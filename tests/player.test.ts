@@ -81,9 +81,10 @@ describe('stepPlayer', () => {
     expect(ev.jumped).toBe(true);
   });
 
-  it('remembers a jump pressed just before landing (jump buffer)', () => {
+  it('remembers a jump pressed just before landing, once the double jump is used (jump buffer)', () => {
     const p = createPlayer(v3(0, 0.3, 0));
     p.vel.y = -5;
+    p.airJumps = 0; // a mid-air press is otherwise the double jump
     stepPlayer(p, { ...idle, jumpPressed: true, jumpHeld: true }, DT, [floor]);
     let jumped = false;
     for (let i = 0; i < 12 && !jumped; i++) jumped = stepPlayer(p, { ...idle, jumpHeld: true }, DT, [floor]).jumped;

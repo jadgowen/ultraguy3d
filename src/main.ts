@@ -109,6 +109,11 @@ function present(): void {
         break;
       case 'charged': sound.play('select', { volume: 0.35, rate: ev.level === 2 ? 1.5 : 1.2 }); break;
       case 'jump': sound.play('jump', { volume: 0.35 }); break;
+      case 'airJump':
+        // A puff of energy under your boots
+        particles.burst(ev.at, ['#9fd8ff', '#ffffff', '#5fb4ff'], 14, 3, 0.06, 0.35, -1);
+        sound.play('jump', { volume: 0.4, rate: 1.35 });
+        break;
       case 'land':
         if (ev.speed > 6) {
           arm.land(ev.speed);
