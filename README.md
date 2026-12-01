@@ -2,6 +2,9 @@
 
 A first-person follow-up to Ultraguy. TypeScript + Three.js + Vite, built in rounds like the 2D game.
 
+Live at https://jadgowen.github.io/ultraguy3d/. `npm run deploy` builds (typecheck, tests, Vite) and
+force-pushes `dist/` to the `gh-pages` branch, which GitHub Pages serves.
+
 ```bash
 npm install
 npm run dev      # http://localhost:5174 (5173 is left for the 2D game)
