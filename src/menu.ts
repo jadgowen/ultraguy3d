@@ -48,6 +48,14 @@ export class Menus {
     for (const el of this.screens.values()) root.append(el);
   }
 
+  /** While models load, START waits (and says so). */
+  setLoading(on: boolean): void {
+    const start = [...this.screens.get('title')!.querySelectorAll('button')].find((b) => b.dataset.start);
+    if (!start) return;
+    start.disabled = on;
+    start.textContent = on ? 'LOADING...' : 'START';
+  }
+
   get screen(): Screen | null {
     return this.current;
   }
@@ -136,7 +144,9 @@ export class Menus {
         <b>JUMP / SLIDE / WPN</b><span>jump (again in the air), slide, switch weapon</span>
       </div>
       <div class="rotate">Turn your phone sideways for a bigger view</div>`;
-    el.querySelector('.buttons')!.append(this.button('START', () => this.on.start(), 'big'), this.button('OPTIONS', () => this.show('options')));
+    const start = this.button('START', () => this.on.start(), 'big');
+    start.dataset.start = '1';
+    el.querySelector('.buttons')!.append(start, this.button('OPTIONS', () => this.show('options')));
     return el;
   }
 

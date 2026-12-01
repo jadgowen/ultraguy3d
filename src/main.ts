@@ -15,6 +15,8 @@ import { Menus } from './menu';
 import { StrikeMeshes, TideMesh, VoltMesh } from './render/boss';
 import { EnemyMeshes, Particles, PickupMeshes, RingMeshes, bubbleBombs, bubblePellets, enemyPellets, orbPellets, playerPellets } from './render/effects';
 import { HeroModel } from './render/hero';
+import { HERO_FILE } from './render/modelContract';
+import { loadModel } from './render/models';
 import { ArmCannon, VIEW_LAYER } from './render/viewmodel';
 import { DoorMeshes, GoalMesh, buildWorld, disposeTree } from './render/world';
 import { loadSave, storeSave } from './save';
@@ -187,6 +189,16 @@ const menus = new Menus(document.getElementById('menu')!, settings, {
   },
 }, 'ULTRAGUY IN THREE DIMENSIONS');
 setMode('title');
+
+// Ultraguy's model for third person. ?model=simple in the address keeps the simple one.
+if (new URLSearchParams(location.search).get('model') !== 'simple') {
+  menus.setLoading(true);
+  void loadModel(HERO_FILE).then((gltf) => {
+    if (gltf) hero.useModel(gltf);
+    menus.setLoading(false);
+  });
+}
+
 // Audio can only start after a click or tap: the first one on the menus starts the title music.
 document.getElementById('menu')!.addEventListener('pointerdown', () => {
   sound.start();
@@ -229,6 +241,7 @@ function present(): void {
       case 'charged': sound.play('select', { volume: 0.35, rate: ev.level === 2 ? 1.5 : 1.2 }); break;
       case 'jump': sound.play('jump', { volume: 0.35 }); break;
       case 'airJump':
+        hero.airJump();
         // A puff of energy under your boots
         particles.burst(ev.at, ['#9fd8ff', '#ffffff', '#5fb4ff'], 14, 3, 0.06, 0.35, -1);
         sound.play('jump', { volume: 0.4, rate: 1.35 });
@@ -255,6 +268,7 @@ function present(): void {
         break;
       case 'enemyShotWall': particles.burst(ev.at, PINK, 5, 3, 0.05, 0.25, 6); break;
       case 'hurt':
+        hero.hurt();
         hud.flashHurt();
         sound.play('hurt', { volume: 0.7 });
         break;
@@ -464,7 +478,7 @@ if (import.meta.env.DEV) {
   Object.assign(window, {
     __ug: {
       get sim() { return sim; }, // the current stage's (it changes when you pick another)
-      debug, renderer, scene, sound, settings, save, start: play, pause, loadStage, STAGES,
+      debug, renderer, scene, sound, settings, save, hero, start: play, pause, loadStage, STAGES,
     },
   });
 }

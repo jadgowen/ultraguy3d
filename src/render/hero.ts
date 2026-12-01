@@ -1,9 +1,15 @@
-// Ultraguy himself, for the third-person view: blue armour in the 2D game's colours, a helmet with
+// Ultraguy himself, for the third-person view. HeroModel plays the rigged model from
+// public/models/hero.glb (see docs/models.md and animator.ts) once it has loaded, and SimpleHero
+// (below) until then, if it can't load, or with ?model=simple in the address.
+//
+// SimpleHero: blue armour in the 2D game's colours, a helmet with
 // a glowing visor, and the arm cannon on his right arm, which points where you aim. Animated in
 // code: run, jump, double jump, slide, firing kick, the charge glow, blinking after a hit, falling
 // when he's beaten. Built facing -Z with his feet at the origin, like the enemies. His right
 // shoulder and cannon match THIRD_ARM in sim.ts, so shots leave the muzzle you see.
 import * as THREE from 'three';
+import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { HeroRig } from './animator';
 
 export interface HeroPose {
   pos: { x: number; y: number; z: number };
@@ -27,7 +33,7 @@ export interface HeroPose {
 
 const CHARGE_GLOW = new THREE.Color('#5fb4ff');
 
-export class HeroModel {
+export class SimpleHero {
   readonly root = new THREE.Group();
   private readonly hips = new THREE.Group();
   private readonly torso = new THREE.Group();
@@ -175,5 +181,56 @@ export class HeroModel {
 
     // Beaten: topples backward
     this.root.rotation.x = p.downFor > 0 ? Math.min(1, p.downFor * 2.5) * (Math.PI / 2) : 0;
+  }
+}
+
+/** Ultraguy in third person: the rigged model when it's loaded, the simple one otherwise. */
+export class HeroModel {
+  private readonly simple: SimpleHero;
+  private rig: HeroRig | null = null;
+  private colors: [string, string] = ['#2a6fdb', '#5fb4ff'];
+
+  constructor(private readonly scene: THREE.Object3D) {
+    this.simple = new SimpleHero(scene);
+  }
+
+  /** True once the rigged model is in use. */
+  get rigged(): boolean {
+    return this.rig !== null;
+  }
+
+  /** Switches to a loaded model (the simple hero stays as the fallback, hidden). */
+  useModel(gltf: GLTF): void {
+    this.rig = new HeroRig(gltf);
+    this.rig.setColors(...this.colors);
+    this.scene.add(this.rig.root);
+  }
+
+  setColors(main: string, light: string): void {
+    this.colors = [main, light];
+    this.simple.setColors(main, light);
+    this.rig?.setColors(main, light);
+  }
+
+  fire(): void {
+    this.simple.fire();
+    this.rig?.fire();
+  }
+
+  hurt(): void {
+    this.rig?.hurt();
+  }
+
+  airJump(): void {
+    this.rig?.airJump();
+  }
+
+  update(dt: number, p: HeroPose, visible: boolean): void {
+    if (!this.rig) {
+      this.simple.update(dt, p, visible);
+      return;
+    }
+    this.simple.update(dt, p, false);
+    this.rig.update(dt, { ...p, down: p.downFor > 0 }, visible && p.shown);
   }
 }

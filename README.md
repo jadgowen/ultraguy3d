@@ -11,6 +11,7 @@ npm run dev      # http://localhost:5174 (5173 is left for the 2D game)
 npm test         # Vitest
 npm run build    # typecheck + tests + static files in dist/
 npm run deploy   # build, then publish dist/ to GitHub Pages (needs an origin remote on GitHub)
+npm run models   # rebuild the placeholder hero model, public/models/hero.glb
 ```
 
 ## Controls
@@ -56,8 +57,14 @@ over one. The game goes fullscreen and asks for landscape when you start.
 - `src/levels/`: the stages. `stage1.ts` is CIRCUIT CLIFFS (Volt), `stage2.ts` SUNKEN REEF (Tide); `index.ts`
   lists them with their place on the stage select. Terrain can include `water` (swim in it: jumps go higher,
   falls slower); a stage can set its own colours (`theme`).
-- `src/render/hero.ts`: Ultraguy's body for the third-person view, animated in code (run, jump, slide, the
-  cannon arm following your aim, the charge glow, the firing kick, toppling when beaten).
+- `src/render/hero.ts`: Ultraguy in third person: the rigged model from `public/models/hero.glb` once it loads,
+  or a simple one built from shapes (until then, if the file won't load, or with `?model=simple`).
+- `src/render/animator.ts`: plays a rigged model: picks the clip from what he's doing, crossfades, layers
+  shooting and flinching on top, and in code aims the cannon arm, recolours him and glows the barrel.
+- `src/render/modelContract.ts`, `docs/models.md`: the art contract (bones, clips, materials, size, facing,
+  where the cannon must be). `tests/models.test.ts` checks every model in `public/models/` against it.
+- `art/hero-model.mjs` (`npm run models`): builds the placeholder hero as a real rigged model with keyframed
+  clips, so the pipeline works end to end before real art arrives.
 - `src/render/`: Three.js. `world.ts` builds lit, world-aligned tiled blocks, sky, a sun whose shadows follow you, shutter doors and the goal; `viewmodel.ts` is the arm cannon (drawn in a second pass so it never clips into walls); `effects.ts` has pellets, drones and particles.
 - `src/main.ts`: runs the sim at a fixed 120 Hz, turns its events into particles and banners, draws.
 - `src/input.ts`, `src/hud.ts`: keyboard/mouse with pointer lock; DOM HUD (life, weapon energy and boss bars, weapon card, weapon wheel, crosshair, FPS, enemy count).
@@ -94,3 +101,4 @@ Mistakes (uneven rows, unknown characters, no spawn) throw with the row and colu
 6. **Title, menus, phones**: a title screen over a slow camera orbit (with the 2D game's title theme), pause and OPTIONS menus with saved settings, touch controls with aim assist, and a GitHub Pages deploy script.
 7. **The stage select and Tide**: a 3x3 stage select (stages you've cleared show CLEAR; the other six bosses wait as COMING SOON), SUNKEN REEF with Mega Man-style water (a flooded hall you jump higher in) and its own colours and music, TIDE in his pool, boss weaknesses from the 2D game (weakness hits freeze the action for a beat), and the BUBBLE BOMB.
 8. **Third person**: an over-the-shoulder view (OPTIONS, or V in play; X swaps shoulders) with Ultraguy's body animated in code. The camera pulls in short of walls and ceilings and hides him when it's very close; shots leave his cannon and hit what's under the crosshair.
+9. **The model pipeline**: the art contract for character models, a placeholder Ultraguy built by script as a rigged glTF with nine clips, a test that checks any model file against the contract, and the game loading and animating it (crossfades, layered shoot and hurt, aim in code), with the simple model as a fallback.
