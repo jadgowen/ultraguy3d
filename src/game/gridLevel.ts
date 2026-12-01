@@ -5,11 +5,11 @@
 import type { Box, Vec3 } from './collision';
 import type { BossKind, BossSpawn } from './boss';
 import type { EnemyKind, EnemySpawn } from './enemies';
-import type { Block, BlockKind, Checkpoint, DoorSpec, Level, PickupSpawn } from './level';
+import type { Block, BlockKind, Checkpoint, DoorSpec, Level, PickupSpawn, Theme } from './level';
 
-/** One box in a cell's column, from `bottom` to `top` metres. */
+/** One box in a cell's column, from `bottom` to `top` metres. 'water' isn't solid: you swim in it. */
 export interface BlockSpec {
-  kind: BlockKind;
+  kind: BlockKind | 'water';
   bottom: number;
   top: number;
 }
@@ -29,6 +29,7 @@ export type ThingSpec =
 
 export interface GridLevelSource {
   name: string;
+  theme?: Theme;
   /** Cell size in metres. */
   cell: number;
   killY: number;
@@ -124,13 +125,13 @@ export function buildGridLevel(src: GridLevelSource): Level {
     }),
   );
   const blocks: Block[] = [];
+  const water: Box[] = [];
   for (const { spec, mask } of byKey.values()) {
     for (const q of mergeCells(mask)) {
-      blocks.push({
-        kind: spec.kind,
-        min: { x: q.c0 * cell, y: spec.bottom, z: q.r0 * cell },
-        max: { x: q.c1 * cell, y: spec.top, z: q.r1 * cell },
-      });
+      const min = { x: q.c0 * cell, y: spec.bottom, z: q.r0 * cell };
+      const max = { x: q.c1 * cell, y: spec.top, z: q.r1 * cell };
+      if (spec.kind === 'water') water.push({ min, max });
+      else blocks.push({ kind: spec.kind, min, max });
     }
   }
 
@@ -205,8 +206,10 @@ export function buildGridLevel(src: GridLevelSource): Level {
         queue.push([nr, nc]);
       }
     }
-    boss = { kind: bossAt.kind, pos: centre(bossAt.r, bossAt.c, topAt(bossAt.r, bossAt.c)), arena };
+    // A boss in water (Tide) sits at its surface; one on land, on the floor.
+    const wet = src.terrain[home].find((b) => b.kind === 'water');
+    boss = { kind: bossAt.kind, pos: centre(bossAt.r, bossAt.c, wet ? wet.top : topAt(bossAt.r, bossAt.c)), arena };
   }
 
-  return { name: src.name, blocks, spawn, spawnYaw: src.spawnYaw, killY: src.killY, checkpoints, enemies, pickups, doors, goal, boss };
+  return { name: src.name, theme: src.theme, blocks, spawn, spawnYaw: src.spawnYaw, killY: src.killY, checkpoints, enemies, pickups, doors, water, goal, boss };
 }

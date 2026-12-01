@@ -113,7 +113,13 @@ export function mountTouch(root: HTMLElement, state: TouchState): void {
     } else {
       fingers.set(e.pointerId, { kind: 'look', x: e.clientX, y: e.clientY });
     }
-    root.setPointerCapture?.(e.pointerId);
+    // Keep getting this finger's moves even if it slides off its button (can throw if the
+    // browser has already dropped the pointer; the finger still works without it).
+    try {
+      root.setPointerCapture?.(e.pointerId);
+    } catch {
+      /* fine */
+    }
   });
 
   root.addEventListener('pointermove', (e) => {

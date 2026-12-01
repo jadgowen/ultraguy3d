@@ -29,8 +29,32 @@ export interface DoorSpec {
   axis: 'x' | 'z';
 }
 
+/** How a stage looks: sky, fog and block colours (CSS colours). */
+export interface Theme {
+  skyTop: string;
+  skyHorizon: string;
+  fog: string;
+  floor: string;
+  wall: string;
+  platform: string;
+  block: string;
+  water: string;
+}
+
+export const DEFAULT_THEME: Theme = {
+  skyTop: '#2a6fdb',
+  skyHorizon: '#9fd8ff',
+  fog: '#9fd8ff',
+  floor: '#5b6b8c',
+  wall: '#2f8f9d',
+  platform: '#f2b233',
+  block: '#c9cfd8',
+  water: '#2aa8c0',
+};
+
 export interface Level {
   name: string;
+  theme?: Theme;
   blocks: Block[];
   spawn: Vec3;
   spawnYaw: number;
@@ -40,6 +64,8 @@ export interface Level {
   enemies: EnemySpawn[];
   pickups: PickupSpawn[];
   doors: DoorSpec[];
+  /** Water: you can go in it, and jump higher and fall slower there. */
+  water: Box[];
   /** Touch it to clear the stage (stages without a boss). */
   goal: Vec3 | null;
   /** Wakes when the door to its room locks behind you. Beat it to clear the stage. */
@@ -114,6 +140,7 @@ export const TEST_LEVEL: Level = {
     { pos: { x: 0, y: 1.8, z: -37 }, big: false }, // far side, on the block
   ],
   doors: [],
+  water: [],
   goal: null,
   boss: null,
 };

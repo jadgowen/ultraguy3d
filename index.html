@@ -56,6 +56,10 @@
       #banner { left: 50%; top: 30%; transform: translateX(-50%); font-size: 32px; color: #ffd23f; opacity: 0; transition: opacity 0.2s; }
       #banner.show { opacity: 1; }
 
+      /* Eyes under water: a blue tint over everything */
+      #game::after { content: ''; position: fixed; inset: 0; pointer-events: none; background: #1fa0c8; opacity: 0; transition: opacity 0.15s; }
+      body.underwater #game::after { opacity: 0.22; }
+
       #hurt { inset: 0; box-shadow: inset 0 0 120px 40px #ff2020; opacity: 0; }
       #hurt.go { animation: hurt 0.45s ease-out; }
       @keyframes hurt { from { opacity: 0.9; } to { opacity: 0; } }
@@ -91,6 +95,21 @@
       #menu .row input[type=range] { width: 100%; accent-color: #ffd23f; }
       #menu .row.toggle input { justify-self: start; width: 22px; height: 22px; accent-color: #ffd23f; }
       #menu .rotate { display: none; color: #ff8a70; }
+
+      /* Stage select: 3x3 */
+      #menu .grid { display: grid; grid-template-columns: repeat(3, minmax(110px, 170px)); gap: 10px; }
+      #menu .tile { --c: #5fb4ff; position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px;
+        padding: 10px 6px; border: 2px solid var(--c); background: #0a1430cc; font-size: 12px; min-height: 96px; justify-content: center; }
+      #menu button.tile { font-size: 12px; letter-spacing: 1px; color: #fff; border-color: var(--c); }
+      #menu button.tile:hover, #menu button.tile:focus-visible { background: #1a2a60; box-shadow: 0 0 16px var(--c); }
+      #menu .tile .face { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 22px;
+        color: #0a1430; background: radial-gradient(circle at 35% 35%, #fff, var(--c)); border: 2px solid #fff; }
+      #menu .tile b { color: var(--c); font-size: 14px; }
+      #menu .tile span { opacity: 0.8; font-size: 10px; }
+      #menu .tile i { position: absolute; top: 4px; right: 6px; font-style: normal; color: #7fff9a; font-size: 10px; }
+      #menu .tile.locked { opacity: 0.35; }
+      #menu .tile.me { --c: #5fb4ff; border-style: dashed; }
+      @media (max-height: 480px) { #menu .tile { min-height: 64px; padding: 4px; } #menu .tile .face { width: 26px; height: 26px; font-size: 14px; } #menu h2 { font-size: 20px; } }
       .touch-only { display: none !important; }
       body.touch .touch-only { display: grid !important; }
       body.touch .desktop-only { display: none !important; }

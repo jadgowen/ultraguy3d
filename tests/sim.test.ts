@@ -23,6 +23,7 @@ function room(enemies: Level['enemies'] = []): Level {
     enemies,
     pickups: [],
     doors: [],
+    water: [],
     goal: null,
     boss: null,
   };

@@ -1,12 +1,19 @@
-// The title screen, the pause menu and OPTIONS: DOM screens over the game.
+// The title screen, the stage select, the pause menu and OPTIONS: DOM screens over the game.
+import { COMING, STAGES } from './levels';
 import { RANGES, type Settings } from './settings';
 
-export type Screen = 'title' | 'pause' | 'options';
+export type Screen = 'title' | 'select' | 'pause' | 'options';
 
 export interface MenuHandlers {
+  /** Title START: on to the stage select. */
   start(): void;
+  /** A stage picked on the stage select. */
+  pickStage(id: string): void;
   resume(): void;
   restart(): void;
+  /** Pause menu: back to the stage select. */
+  quitToSelect(): void;
+  /** Stage select BACK: to the title. */
   quit(): void;
   settingsChanged(s: Settings): void;
   eraseSave(): void;
@@ -33,6 +40,7 @@ export class Menus {
     stageName: string,
   ) {
     this.screens.set('title', this.title(stageName));
+    this.screens.set('select', this.panel('select'));
     this.screens.set('pause', this.pause());
     this.screens.set('options', this.options());
     for (const el of this.screens.values()) root.append(el);
@@ -68,11 +76,43 @@ export class Menus {
     return b;
   }
 
+  /**
+   * The stage select: a 3x3 grid like the 2D game's, you in the middle. Stages you've cleared get a
+   * check; bosses not in the 3D game yet say COMING SOON.
+   */
+  showSelect(beaten: readonly string[], weapons: number): void {
+    const el = this.screens.get('select')!;
+    el.innerHTML = '<h2>STAGE SELECT</h2><div class="grid"></div><div class="buttons"></div>';
+    const grid = el.querySelector('.grid')!;
+    const tiles: HTMLElement[] = Array.from({ length: 9 }, () => document.createElement('div'));
+    for (const st of STAGES) {
+      const done = beaten.includes(st.boss);
+      const b = this.button('', () => this.on.pickStage(st.id), 'tile');
+      b.style.setProperty('--c', st.colour);
+      b.innerHTML = `<div class="face">${st.bossName[0]}</div><b>${st.bossName}</b><span>${st.level.name}</span>${done ? '<i>CLEAR</i>' : ''}`;
+      tiles[st.slot] = b;
+    }
+    for (const c of COMING) {
+      const t = document.createElement('div');
+      t.className = 'tile locked';
+      t.style.setProperty('--c', c.colour);
+      t.innerHTML = `<div class="face">?</div><b>${c.bossName}</b><span>COMING SOON</span>`;
+      tiles[c.slot] = t;
+    }
+    const me = document.createElement('div');
+    me.className = 'tile me';
+    me.innerHTML = `<div class="face">U</div><b>ULTRAGUY</b><span>${weapons} BOSS WEAPON${weapons === 1 ? '' : 'S'}</span>`;
+    tiles[4] = me;
+    grid.append(...tiles);
+    el.querySelector('.buttons')!.append(this.button('BACK', () => this.on.quit()));
+    this.show('select');
+  }
+
   private title(stageName: string): HTMLElement {
     const el = this.panel('title');
     el.innerHTML = `
       <h1>ULTRAGUY <span>3D</span></h1>
-      <div class="sub">STAGE 1: ${stageName}</div>
+      <div class="sub">${stageName}</div>
       <div class="buttons"></div>
       <div class="keys desktop-only">
         <b>WASD</b><span>move</span>
@@ -103,7 +143,7 @@ export class Menus {
       this.button('RESUME', () => this.on.resume(), 'big'),
       this.button('OPTIONS', () => this.show('options')),
       this.button('RESTART STAGE', () => this.on.restart()),
-      this.button('QUIT TO TITLE', () => this.on.quit()),
+      this.button('STAGE SELECT', () => this.on.quitToSelect()),
     );
     return el;
   }

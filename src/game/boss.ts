@@ -1,4 +1,9 @@
-// Bosses. VOLT, the Tesla Knight from the 2D game, now in 3D:
+// Bosses: what they share (health, weaknesses, the intro, dying) and VOLT's fight. TIDE's is in tide.ts.
+//
+// Weaknesses follow the 2D game: each boss takes WEAKNESS_DAMAGE from one weapon (with a longer flash
+// after), and 1 from any other boss weapon. The Ultra Gun does its usual (charge shots more).
+//
+// VOLT, the Tesla Knight from the 2D game, now in 3D:
 //  - warp: fades out (can't be hit) and reappears somewhere else in the room, away from you
 //  - orbs: his battery charges, then a fan of electric orbs flies at you (two fans at half health)
 //  - strike: glowing marks appear where you stand, one after another; lightning falls on each a
@@ -7,29 +12,46 @@
 // that land then glance off. Pure logic.
 import type { Box, Vec3 } from './collision';
 import { ENEMY_SHOT, type EnemyShot } from './enemies';
+import { TIDE, type TideState, createTide, stepTide, tideCentre, tideTangible, tideTouches } from './tide';
 import type { WeaponId } from './weapons';
 
-export type BossKind = 'volt';
+export type BossKind = 'volt' | 'tide';
 
 export interface BossSpawn {
   kind: BossKind;
-  /** Feet. */
+  /** Volt: feet. Tide: the middle of his pool, at the water's surface. */
   pos: Vec3;
-  /** Floor points he can warp to (centres of the room's open floor cells). */
+  /** Volt: floor points he can warp to. Tide: his pool's cells (he circles inside them). */
   arena: Vec3[];
 }
 
+export interface BossDef {
+  name: string;
+  /** The weapon you win. */
+  reward: WeaponId;
+  /** Takes WEAKNESS_DAMAGE from this one. */
+  weakness: WeaponId | null;
+  hp: number;
+  /** Damage from touching him. */
+  contactDamage: number;
+}
+
+/** The 2D game's weakness loop: Volt is weak to Scrap's saw, Tide to Volt's spark. */
+export const BOSS_DEFS: Record<BossKind, BossDef> = {
+  volt: { name: 'VOLT', reward: 'spark', weakness: 'saw', hp: 28, contactDamage: 4 },
+  tide: { name: 'TIDE', reward: 'bubble', weakness: 'spark', hp: 28, contactDamage: 5 },
+};
+
+export const WEAKNESS_DAMAGE = 4;
+export const HIT_INVULN = 0.55; // shots glance off this long after a hit
+export const WEAK_INVULN = 0.73; // and a little longer after a weakness hit
+
 export const VOLT = {
-  name: 'VOLT',
-  reward: 'spark' as WeaponId,
-  /** Takes nothing from his own weapon. */
-  immune: ['spark'] as WeaponId[],
   hp: 28,
   radius: 1.0, // hit sphere around his middle
   centreY: 1.3,
   height: 2.6,
   introTime: 2.2, // warps in while his bar fills
-  hitInvuln: 0.55,
   idleTime: [1.3, 0.8], // [normal, at half health]
   warpTime: 0.5,
   warpMinDist: 6,
@@ -49,7 +71,7 @@ export const VOLT = {
   dyingTime: 2.6,
 };
 
-export type BossMode = 'dormant' | 'intro' | 'idle' | 'warpOut' | 'warpIn' | 'orbs' | 'strike' | 'dying' | 'dead';
+export type BossMode = 'dormant' | 'intro' | 'idle' | 'warpOut' | 'warpIn' | 'orbs' | 'strike' | 'surface' | 'lunge' | 'dying' | 'dead';
 
 export interface Strike {
   pos: Vec3; // on the floor
@@ -81,6 +103,8 @@ export interface Boss {
   strikes: Strike[];
   marksPlaced: number;
   fansFired: number;
+  /** Tide's swimming (null for Volt). */
+  tide: TideState | null;
 }
 
 export interface BossContext {
@@ -88,6 +112,8 @@ export interface BossContext {
   chest: Vec3;
   rng: () => number;
 }
+
+export const bossDef = (b: Boss): BossDef => BOSS_DEFS[b.kind];
 
 export interface BossOut {
   shots: EnemyShot[];
@@ -103,7 +129,7 @@ export function createBoss(spawn: BossSpawn): Boss {
     spawn: { ...spawn.pos },
     arena: spawn.arena,
     pos: { ...spawn.pos },
-    hp: VOLT.hp,
+    hp: BOSS_DEFS[spawn.kind].hp,
     mode: 'dormant',
     t: 0,
     invuln: 0,
@@ -116,20 +142,27 @@ export function createBoss(spawn: BossSpawn): Boss {
     strikes: [],
     marksPlaced: 0,
     fansFired: 0,
+    tide: spawn.kind === 'tide' ? createTide(spawn) : null,
   };
 }
 
-export const bossCentre = (b: Boss): Vec3 => ({ x: b.pos.x, y: b.pos.y + VOLT.centreY, z: b.pos.z });
+/** Where shots aim and hit: Volt's middle, Tide's head. */
+export const bossCentre = (b: Boss): Vec3 => (b.tide ? tideCentre(b) : { x: b.pos.x, y: b.pos.y + VOLT.centreY, z: b.pos.z });
 
-/** Can be touched and shot (not warping, not in the intro, not dead). */
+/** Size of the part you shoot: Volt's middle, Tide's head. */
+export const bossRadius = (b: Boss): number => (b.tide ? TIDE.headRadius : VOLT.radius);
+
+/** Can be touched and shot (not warping or under water, not in the intro, not dead). */
 export function tangible(b: Boss): boolean {
+  if (b.tide) return tideTangible(b);
   return b.mode === 'idle' || b.mode === 'orbs' || b.mode === 'strike';
 }
 
-const phase2 = (b: Boss) => b.hp <= VOLT.hp / 2;
-const pick = <T,>(b: Boss, pair: readonly [T, T] | readonly T[]) => pair[phase2(b) ? 1 : 0];
+export const phase2 = (b: Boss) => b.hp <= BOSS_DEFS[b.kind].hp / 2;
+/** The [normal, half health] value for this boss right now. */
+export const pick = <T,>(b: Boss, pair: readonly [T, T] | readonly T[]) => pair[phase2(b) ? 1 : 0];
 
-function setMode(b: Boss, mode: BossMode): void {
+export function setMode(b: Boss, mode: BossMode): void {
   if (mode !== 'idle') b.last = mode;
   b.mode = mode;
   b.t = 0;
@@ -139,21 +172,28 @@ export function startIntro(b: Boss): void {
   if (b.mode === 'dormant') setMode(b, 'intro');
 }
 
-export function damageBoss(b: Boss, amount: number): 'hit' | 'deflected' | 'killed' | 'ignored' {
+/**
+ * A hit from the player's `weapon`. The Ultra Gun does `amount` (more when charged); its weakness
+ * does WEAKNESS_DAMAGE; any other boss weapon does 1. Shots glance off while he's flashing.
+ */
+export function damageBoss(b: Boss, amount: number, weapon: WeaponId): 'hit' | 'weak' | 'deflected' | 'killed' | 'ignored' {
   if (!tangible(b)) return 'ignored';
   if (b.invuln > 0 || amount <= 0) return 'deflected';
-  b.hp = Math.max(0, b.hp - amount);
-  b.invuln = VOLT.hitInvuln;
-  b.flash = 0.12;
-  if (b.hp > 0) return 'hit';
+  const weak = weapon === bossDef(b).weakness;
+  const dmg = weak ? WEAKNESS_DAMAGE : weapon === 'buster' ? amount : 1;
+  b.hp = Math.max(0, b.hp - dmg);
+  b.invuln = weak ? WEAK_INVULN : HIT_INVULN;
+  b.flash = weak ? 0.25 : 0.12;
+  if (b.hp > 0) return weak ? 'weak' : 'hit';
   setMode(b, 'dying');
   b.strikes = [];
   b.charge = 0;
   return 'killed';
 }
 
-/** Does his body (a standing cylinder) touch the player's box? */
+/** Does his body touch the player's box? (Volt: a standing cylinder. Tide: his head and coils.) */
 export function bossTouches(b: Boss, playerBox: Box): boolean {
+  if (b.tide) return tideTouches(b, playerBox);
   if (!tangible(b)) return false;
   const cx = Math.max(playerBox.min.x, Math.min(b.pos.x, playerBox.max.x));
   const cz = Math.max(playerBox.min.z, Math.min(b.pos.z, playerBox.max.z));
@@ -205,6 +245,10 @@ export function stepBoss(b: Boss, dt: number, ctx: BossContext): BossOut {
   b.t += dt;
   b.invuln = Math.max(0, b.invuln - dt);
   b.flash = Math.max(0, b.flash - dt);
+  if (b.tide) {
+    out.shots = stepTide(b, dt, ctx);
+    return out;
+  }
 
   // Marks count down whatever he's doing now.
   for (let i = b.strikes.length - 1; i >= 0; i--) {

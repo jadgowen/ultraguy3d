@@ -1,7 +1,10 @@
-// VOLT, the Tesla Knight, in 3D: navy armour, lightning-bolt antennae, coil hands, and a battery
-// in his chest that fills as he charges to cast. Plus his lightning marks and bolts.
+// The bosses in 3D. VOLT, the Tesla Knight: navy armour, lightning-bolt antennae, coil hands, and a
+// battery in his chest that fills as he charges to cast; plus his lightning marks and bolts.
+// TIDE, the Leviathan: a sea-green serpent whose coils follow his head, with glowing eyes; plus
+// the lights that show where he'll lunge.
 import * as THREE from 'three';
 import { type Boss, VOLT } from '../game/boss';
+import { TIDE, lungeLights, tideSegments } from '../game/tide';
 
 function boltShape(): THREE.Shape {
   // A zig-zag lightning bolt, about 0.5 m tall
@@ -23,7 +26,7 @@ export class VoltMesh {
   private readonly mats: { mat: THREE.MeshStandardMaterial; color: THREE.Color }[] = [];
   private readonly antennae: THREE.Mesh[] = [];
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Object3D) {
     const mat = (color: string, extra: THREE.MeshStandardMaterialParameters = {}) => {
       const m = new THREE.MeshStandardMaterial({ color, transparent: true, ...extra });
       this.mats.push({ mat: m, color: new THREE.Color(color) });
@@ -90,7 +93,7 @@ export class VoltMesh {
   }
 
   sync(b: Boss | null, time: number): void {
-    if (!b || b.mode === 'dormant' || b.mode === 'dead') {
+    if (!b || b.kind !== 'volt' || b.mode === 'dormant' || b.mode === 'dead') {
       this.root.visible = false;
       return;
     }
@@ -135,7 +138,7 @@ export class StrikeMeshes {
   private readonly marks: THREE.Mesh[] = [];
   private readonly bolts: THREE.Group[] = [];
 
-  constructor(scene: THREE.Scene, slots = 6) {
+  constructor(scene: THREE.Object3D, slots = 6) {
     const markMat = () => new THREE.MeshBasicMaterial({ color: '#fff27a', transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
     const core = new THREE.MeshBasicMaterial({ color: '#ffffff' });
     const outer = new THREE.MeshBasicMaterial({ color: '#9fd8ff', transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -173,4 +176,134 @@ export class StrikeMeshes {
       bolt.scale.set(0.6 + Math.random() * 0.8, 1, 0.6 + Math.random() * 0.8);
     });
   }
+}
+
+export class TideMesh {
+  private readonly head = new THREE.Group();
+  private readonly jaw: THREE.Mesh;
+  private readonly coils: THREE.Group[] = [];
+  private readonly mats: { mat: THREE.MeshStandardMaterial; color: THREE.Color }[] = [];
+  private readonly lights: THREE.Sprite[] = [];
+
+  constructor(scene: THREE.Object3D) {
+    const mat = (color: string, extra: THREE.MeshStandardMaterialParameters = {}) => {
+      const m = new THREE.MeshStandardMaterial({ color, roughness: 0.4, metalness: 0.1, ...extra });
+      this.mats.push({ mat: m, color: new THREE.Color(color) });
+      return m;
+    };
+    const scale = mat('#1f8f8a');
+    const scaleDark = mat('#14605e');
+    const belly = mat('#bff0d8');
+    const fin = mat('#7fd4c0', { side: THREE.DoubleSide });
+    const eye = new THREE.MeshStandardMaterial({ color: '#7fffd4', emissive: '#40ffc0', emissiveIntensity: 1.6 });
+
+    // Head: a long snout facing -Z, a jaw that drops when he spits, glowing eyes, a crest
+    const skull = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.9, 2.0), scale);
+    skull.position.set(0, 0.15, -0.2);
+    const snout = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.6, 0.9), scale);
+    snout.position.set(0, 0.05, -1.5);
+    this.jaw = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.3, 1.8), belly);
+    this.jaw.position.set(0, -0.35, -0.9);
+    for (const x of [-0.45, 0.45]) {
+      const e = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 8), eye);
+      e.position.set(x, 0.45, -0.9);
+      this.head.add(e);
+    }
+    const crest = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.2, 4), fin);
+    crest.position.set(0, 0.9, 0.2);
+    crest.rotation.x = -0.6;
+    this.head.add(skull, snout, this.jaw, crest);
+    this.head.traverse((o) => { o.castShadow = true; });
+    scene.add(this.head);
+
+    // Coils, thinning toward a tail fin
+    for (let i = 0; i < TIDE.segments; i++) {
+      const g = new THREE.Group();
+      const r = TIDE.segmentRadius * (1 - (i / TIDE.segments) * 0.45);
+      const body = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), i % 2 ? scaleDark : scale);
+      const under = new THREE.Mesh(new THREE.SphereGeometry(r * 0.8, 12, 8), belly);
+      under.position.y = -r * 0.3;
+      const spine = new THREE.Mesh(new THREE.ConeGeometry(r * 0.35, r * 1.2, 4), fin);
+      spine.position.y = r * 1.05;
+      g.add(body, under, spine);
+      if (i === TIDE.segments - 1) {
+        const tail = new THREE.Mesh(new THREE.ConeGeometry(0.7, 1.4, 3), fin);
+        tail.rotation.x = Math.PI / 2;
+        tail.position.z = 0.9;
+        g.add(tail);
+      }
+      g.traverse((o) => { o.castShadow = true; });
+      scene.add(g);
+      this.coils.push(g);
+    }
+
+    // Where he'll lunge: a line of sea-green lights on the water
+    const glow = new THREE.SpriteMaterial({ map: glowDot(), color: '#7fffd4', blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+    for (let i = 0; i < 12; i++) {
+      const sp = new THREE.Sprite(glow);
+      sp.visible = false;
+      scene.add(sp);
+      this.lights.push(sp);
+    }
+    this.setVisible(false);
+  }
+
+  private setVisible(on: boolean): void {
+    this.head.visible = on;
+    for (const c of this.coils) c.visible = on;
+  }
+
+  sync(b: Boss | null, time: number): void {
+    const lights = b ? lungeLights(b, this.lights.length) : [];
+    this.lights.forEach((sp, i) => {
+      const p = lights[i];
+      sp.visible = !!p;
+      if (!p) return;
+      sp.position.set(p.x, p.y, p.z);
+      // A ripple running along the line toward where he'll go
+      sp.scale.setScalar(1.4 + 0.8 * Math.max(0, Math.sin(time * 12 - i * 0.7)));
+    });
+
+    if (!b || !b.tide || b.mode === 'dormant' || b.mode === 'dead') {
+      this.setVisible(false);
+      return;
+    }
+    this.setVisible(!(b.mode === 'dying' && Math.floor(time * 16) % 2 === 0));
+    this.head.position.set(b.pos.x, b.pos.y, b.pos.z);
+    this.head.rotation.y = b.yaw;
+    // Jaw opens when he rears up to spit
+    this.jaw.rotation.x = b.mode === 'surface' ? 0.35 + Math.sin(time * 8) * 0.1 : 0;
+
+    const segs = tideSegments(b);
+    let ahead = b.pos;
+    this.coils.forEach((c, i) => {
+      const p = segs[i];
+      c.position.set(p.x, p.y + Math.sin(time * 3 + i * 0.8) * 0.05, p.z);
+      // Each coil faces the one in front, so the fins and tail line up
+      c.lookAt(ahead.x, ahead.y, ahead.z);
+      c.rotateY(Math.PI);
+      ahead = p;
+    });
+
+    const white = b.flash > 0;
+    for (const m of this.mats) {
+      m.mat.color.copy(white ? WHITE : m.color);
+      m.mat.emissive.set(white ? '#ffffff' : '#000000');
+    }
+  }
+}
+
+function glowDot(): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 32;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.4, 'rgba(160,255,220,0.7)');
+  grad.addColorStop(1, 'rgba(0,255,180,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 32, 32);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
 }

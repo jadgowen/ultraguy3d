@@ -5,11 +5,11 @@ import type { Vec3 } from './game/collision';
 
 const SFX = [
   'shoot', 'chargeShot', 'hit', 'weakHit', 'deflect', 'enemyDie', 'hurt', 'die', 'pickup', 'enemyShot',
-  'zap', 'checkpoint', 'door', 'ready', 'jump', 'land', 'explode', 'select', 'whoosh',
+  'zap', 'checkpoint', 'door', 'ready', 'jump', 'land', 'explode', 'select', 'whoosh', 'splash', 'bubble',
 ] as const;
 export type SfxName = (typeof SFX)[number];
 
-const MUSIC = { title: 'music_title', stage: 'music_powerplant', boss: 'music_boss', victory: 'music_jingle_victory' } as const;
+const MUSIC = { title: 'music_title', stage: 'music_powerplant', reef: 'music_reef', boss: 'music_boss', victory: 'music_jingle_victory' } as const;
 export type MusicName = keyof typeof MUSIC;
 
 const MUTE_KEY = 'ultraguy3d.muted';

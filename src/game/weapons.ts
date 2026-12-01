@@ -19,14 +19,14 @@ export const MAX_ENERGY = 28;
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
   buster: { id: 'buster', name: 'ULTRA GUN', cost: 0, main: '#2a6fdb', light: '#5fb4ff', blurb: 'three shots on screen' },
   spark: { id: 'spark', name: 'SPARK RING', cost: 3, main: '#3a2a6a', light: '#f8e040', blurb: 'a shield of sparks; fire again to throw it' },
-  // Not in the 3D game yet: shown as locked slots on the wheel.
+  // Not in the 3D game yet: shown as locked slots on the wheel. (BUBBLE BOMB is Tide's, below.)
   quake: { id: 'quake', name: 'QUAKE WAVE', cost: 3, main: '#7a5230', light: '#d9a066', blurb: '' },
   thorn: { id: 'thorn', name: 'THORN RANG', cost: 2, main: '#2e7d32', light: '#e07ab0', blurb: '' },
   frost: { id: 'frost', name: 'FROST SPIKE', cost: 2, main: '#2a7fa8', light: '#bff0ff', blurb: '' },
   cyclone: { id: 'cyclone', name: 'CYCLONE', cost: 3, main: '#4a8a7a', light: '#d8fff0', blurb: '' },
   flame: { id: 'flame', name: 'FLAME BURST', cost: 2, main: '#a8321e', light: '#ffb347', blurb: '' },
   saw: { id: 'saw', name: 'SAW BLADE', cost: 2, main: '#5a5f66', light: '#c9cfd8', blurb: '' },
-  bubble: { id: 'bubble', name: 'BUBBLE BOMB', cost: 3, main: '#1a4a8a', light: '#7fd4ff', blurb: '' },
+  bubble: { id: 'bubble', name: 'BUBBLE BOMB', cost: 1, main: '#5ab0f0', light: '#d8f0ff', blurb: 'bounces along the floor and bursts on what it hits' },
 };
 
 /** Wheel order: the Ultra Gun in the middle, the eight boss weapons around it clockwise from the top. */
