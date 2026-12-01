@@ -1,18 +1,18 @@
 // Ultraguy 3D: run, jump and shoot through the test level.
 import * as THREE from 'three';
-import { TEST_LEVEL } from './game/level';
+import { STAGE1 } from './levels/stage1';
 import { applyLook } from './game/player';
-import { DEATH_TIME, Sim } from './game/sim';
+import { CLEAR_TIME, DEATH_TIME, Sim } from './game/sim';
 import { Hud } from './hud';
 import { type FrameInput, Input } from './input';
 import { EnemyMeshes, Particles, PickupMeshes, enemyPellets, playerPellets } from './render/effects';
 import { ArmCannon, VIEW_LAYER } from './render/viewmodel';
-import { buildWorld } from './render/world';
+import { DoorMeshes, GoalMesh, buildWorld } from './render/world';
 
 const STEP = 1 / 120;
 const MOUSE_SENSITIVITY = 0.0022;
 
-const sim = new Sim(TEST_LEVEL);
+const sim = new Sim(STAGE1);
 
 // --- Three.js setup ---
 const container = document.getElementById('game')!;
@@ -27,7 +27,9 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(75, 1, 0.05, 500);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
-buildWorld(scene, sim.level);
+const followSun = buildWorld(scene, sim.level);
+const doorMeshes = new DoorMeshes(scene, sim.level.doors);
+const goalMesh = sim.level.goal ? new GoalMesh(scene, sim.level.goal) : null;
 
 function resize(): void {
   const w = container.clientWidth, h = container.clientHeight;
@@ -51,7 +53,12 @@ enemyMeshes.build(sim.enemies);
 // A click always starts play. Where the pointer can be locked the mouse looks around freely;
 // where it can't (some embedded browsers), dragging looks instead.
 let playing = false;
+let introduced = false;
 function setPlaying(on: boolean): void {
+  if (on && !introduced) {
+    introduced = true;
+    hud.say(sim.level.name, 2.2);
+  }
   playing = on;
   input.active = on;
   hud.showOverlay(!on);
@@ -93,7 +100,16 @@ function present(): void {
         break;
       case 'pickup': particles.burst(ev.at, ev.big ? ['#ffd23f', '#ffffff'] : ['#ff3b3b', '#ffffff'], 10, 3, 0.05, 0.4, -2); break;
       case 'checkpoint': hud.say('CHECKPOINT', 1.2); break;
-      case 'cleared': hud.say('AREA CLEAR!', 3); break;
+      case 'cleared': hud.say('ALL ENEMIES DOWN!', 3); break;
+      case 'doorLocked': hud.say('SEALED IN', 1.5); break;
+      case 'stageClear':
+        hud.say('STAGE CLEAR!', CLEAR_TIME);
+        if (sim.level.goal) particles.burst(sim.level.goal, ['#ffd23f', '#ffffff', '#fff3b0'], 60, 8, 0.12, 2, 2);
+        break;
+      case 'restarted': hud.say(sim.level.name, 2.2); break;
+      case 'doorOpening':
+      case 'doorClosing':
+        break;
     }
   }
 }
@@ -158,6 +174,9 @@ function frame(now: number): void {
   enemyShotMeshes.sync(sim.enemyShots);
   enemyMeshes.sync(sim.enemies, camera.position, sim.time);
   pickupMeshes.sync(sim.pickups, sim.time);
+  doorMeshes.sync(sim.doors);
+  goalMesh?.update(sim.time);
+  followSun(camera.position);
 
   // World first, then the arm on a cleared depth buffer so it never sinks into walls.
   renderer.clear();

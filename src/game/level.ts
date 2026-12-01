@@ -22,6 +22,12 @@ export interface PickupSpawn {
   big: boolean;
 }
 
+/** A shutter door. `axis` is the way you walk through it (the door is thin along it). */
+export interface DoorSpec {
+  box: Box;
+  axis: 'x' | 'z';
+}
+
 export interface Level {
   name: string;
   blocks: Block[];
@@ -32,6 +38,9 @@ export interface Level {
   checkpoints: Checkpoint[];
   enemies: EnemySpawn[];
   pickups: PickupSpawn[];
+  doors: DoorSpec[];
+  /** Touch it to clear the stage (the boss will take its place). */
+  goal: Vec3 | null;
 }
 
 const b = (kind: BlockKind, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Block => ({
@@ -101,4 +110,6 @@ export const TEST_LEVEL: Level = {
     { pos: { x: -5, y: 2.3, z: -1 }, big: false }, // on the cover block
     { pos: { x: 0, y: 1.8, z: -37 }, big: false }, // far side, on the block
   ],
+  doors: [],
+  goal: null,
 };

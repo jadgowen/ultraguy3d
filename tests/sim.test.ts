@@ -19,6 +19,8 @@ function room(enemies: Level['enemies'] = []): Level {
     checkpoints: [],
     enemies,
     pickups: [],
+    doors: [],
+    goal: null,
   };
 }
 
