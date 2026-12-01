@@ -1,6 +1,7 @@
 // The whole game state and one fixed step of it. Pure logic: main.ts feeds it input,
 // draws what it holds, and plays the events it reports.
-import { type Vec3, bodyBox, v3 } from './collision';
+import { type Box, type Vec3, bodyBox, v3 } from './collision';
+import { type Door, createDoor, doorSolid, stepDoor } from './doors';
 import { type Enemy, type EnemyShot, DRONE, HOPPER, createEnemy, damageEnemy, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
 import type { Checkpoint, Level } from './level';
 import { type Pickup, healAmount, placedPickup, rollDrop, stepPickup, touchesPlayer } from './pickups';
@@ -12,6 +13,8 @@ export const PIT_DAMAGE = 7;
 export const INVULN_TIME = 1.2; // after a hit, like the blinking in the 2D game
 export const KNOCKBACK = { speed: 6, lift: 3.5, stun: 0.3 };
 export const DEATH_TIME = 1.8;
+export const CLEAR_TIME = 5; // the STAGE CLEAR moment before the stage starts over
+const GOAL_REACH = 1.3;
 const HEAL_TICK = 0.05; // health refills a bar at a time
 
 /** The arm's muzzle relative to the eye, in view space (x right, y up, -z forward). */
@@ -40,7 +43,12 @@ export type SimEvent =
   | { type: 'respawned' }
   | { type: 'pickup'; at: Vec3; big: boolean }
   | { type: 'checkpoint' }
-  | { type: 'cleared' };
+  | { type: 'cleared' }
+  | { type: 'doorOpening'; index: number }
+  | { type: 'doorClosing'; index: number }
+  | { type: 'doorLocked'; index: number }
+  | { type: 'stageClear' }
+  | { type: 'restarted' };
 
 export class Sim {
   player: PlayerState;
@@ -48,12 +56,15 @@ export class Sim {
   shots: Shot[] = [];
   enemyShots: EnemyShot[] = [];
   pickups: Pickup[] = [];
+  doors: Door[] = [];
   hp = MAX_HP;
   /** Health still to tick in from capsules. */
   healing = 0;
   invuln = 0;
   /** >0 while the death sequence plays. */
   dying = 0;
+  /** >0 while STAGE CLEAR shows. */
+  winning = 0;
   checkpoint: Checkpoint;
   time = 0;
   /** Reported since the last drain(). */
@@ -61,6 +72,7 @@ export class Sim {
   private fireCooldown = 0;
   private healTimer = 0;
   private cleared = false;
+  private solidsNow: Box[] = [];
 
   constructor(readonly level: Level, private readonly rng: () => number = Math.random) {
     this.checkpoint = { area: null, spawn: level.spawn, yaw: level.spawnYaw };
@@ -68,8 +80,17 @@ export class Sim {
     this.resetActors();
   }
 
-  get solids() {
-    return this.level.blocks;
+  /** Level blocks plus whatever part of each door is shut right now. */
+  get solids(): readonly Box[] {
+    return this.solidsNow;
+  }
+
+  private updateSolids(): void {
+    this.solidsNow = [...this.level.blocks];
+    for (const d of this.doors) {
+      const b = doorSolid(d);
+      if (b) this.solidsNow.push(b);
+    }
   }
 
   get enemiesLeft(): number {
@@ -100,6 +121,8 @@ export class Sim {
   private resetActors(): void {
     this.enemies = this.level.enemies.map((s, i) => createEnemy(s, i * 1.7));
     this.pickups = this.level.pickups.map((p) => placedPickup(p.pos, p.big));
+    this.doors = this.level.doors.map(createDoor);
+    this.updateSolids();
     this.shots = [];
     this.enemyShots = [];
     this.cleared = false;
@@ -150,6 +173,18 @@ export class Sim {
     this.emit({ type: 'respawned' });
   }
 
+  /** After STAGE CLEAR: the whole stage again from the start. */
+  private restartStage(): void {
+    this.checkpoint = { area: null, spawn: this.level.spawn, yaw: this.level.spawnYaw };
+    this.hp = MAX_HP;
+    this.healing = 0;
+    this.invuln = 0;
+    this.resetActors();
+    this.placeAtCheckpoint();
+    this.emit({ type: 'respawned' });
+    this.emit({ type: 'restarted' }); // after, so its banner wins
+  }
+
   private muzzle(): Vec3 {
     const { yaw, pitch } = this.player;
     const o = MUZZLE_OFFSET;
@@ -184,6 +219,14 @@ export class Sim {
       }
       return;
     }
+    if (this.winning > 0) {
+      this.winning -= dt;
+      if (this.winning <= 0) {
+        this.winning = 0;
+        this.restartStage();
+      }
+      return;
+    }
 
     this.invuln = Math.max(0, this.invuln - dt);
     this.fireCooldown = Math.max(0, this.fireCooldown - dt);
@@ -203,6 +246,29 @@ export class Sim {
           this.checkpoint = cp;
           this.emit({ type: 'checkpoint' });
         }
+      }
+    }
+
+    // Doors
+    let doorsMoved = false;
+    this.doors.forEach((d, index) => {
+      const before = d.open;
+      const ev = stepDoor(d, dt, p.pos);
+      if (d.open !== before) doorsMoved = true;
+      if (ev === 'opening') this.emit({ type: 'doorOpening', index });
+      if (ev === 'closing') this.emit({ type: 'doorClosing', index });
+      if (ev === 'locked') this.emit({ type: 'doorLocked', index });
+    });
+    if (doorsMoved) this.updateSolids();
+
+    const goal = this.level.goal;
+    if (goal) {
+      const c = this.chest();
+      if (Math.hypot(c.x - goal.x, c.y - goal.y, c.z - goal.z) < GOAL_REACH) {
+        this.winning = CLEAR_TIME;
+        p.vel = v3();
+        this.emit({ type: 'stageClear' });
+        return;
       }
     }
 

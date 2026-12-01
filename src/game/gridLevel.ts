@@ -1,0 +1,179 @@
+// Levels drawn as text: a top-down map, one character per cell, north (-Z) at the top.
+// A legend says what each character is: columns of blocks (floor, walls, floating platforms,
+// ceilings) or things standing on another cell (enemies, pickups, spawn, checkpoint, door, goal).
+// buildGridLevel turns the map into a Level, merging matching cells into as few boxes as it can.
+import type { Box, Vec3 } from './collision';
+import type { EnemyKind, EnemySpawn } from './enemies';
+import type { Block, BlockKind, Checkpoint, DoorSpec, Level, PickupSpawn } from './level';
+
+/** One box in a cell's column, from `bottom` to `top` metres. */
+export interface BlockSpec {
+  kind: BlockKind;
+  bottom: number;
+  top: number;
+}
+
+/** A terrain cell: the boxes in its column. The first one is what you stand on. None is a pit. */
+export type CellSpec = BlockSpec[];
+
+/** Something placed on top of another cell (`on`, a terrain character). */
+export type ThingSpec =
+  | { on: string; enemy: EnemyKind; height?: number }
+  | { on: string; pickup: 'small' | 'big' }
+  | { on: string; spawn: true }
+  | { on: string; checkpoint: true }
+  | { on: string; door: true }
+  | { on: string; goal: true };
+
+export interface GridLevelSource {
+  name: string;
+  /** Cell size in metres. */
+  cell: number;
+  killY: number;
+  /** 0 faces north (up the map). */
+  spawnYaw: number;
+  doorHeight: number;
+  doorThickness: number;
+  terrain: Record<string, CellSpec>;
+  things: Record<string, ThingSpec>;
+  rows: string[];
+}
+
+const DEFAULT_DRONE_HEIGHT = 3;
+const CHECKPOINT_REACH = 2; // cells around a checkpoint that count as reaching it
+
+/** Height you stand at on this terrain (0 over a pit, for things that float). */
+function standTop(spec: CellSpec): number {
+  return spec.length ? spec[0].top : 0;
+}
+
+interface Rect {
+  r0: number;
+  c0: number;
+  r1: number; // exclusive
+  c1: number;
+}
+
+/** Greedy merge: covers the marked cells with as few rectangles as it can (rows first, then down). */
+export function mergeCells(mask: boolean[][]): Rect[] {
+  const rows = mask.length, cols = rows ? mask[0].length : 0;
+  const used = mask.map((row) => row.map(() => false));
+  const free = (r: number, c: number) => mask[r][c] && !used[r][c];
+  const rects: Rect[] = [];
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (!free(r, c)) continue;
+      let c1 = c + 1;
+      while (c1 < cols && free(r, c1)) c1++;
+      let r1 = r + 1;
+      while (r1 < rows) {
+        let ok = true;
+        for (let k = c; k < c1 && ok; k++) ok = free(r1, k);
+        if (!ok) break;
+        r1++;
+      }
+      for (let rr = r; rr < r1; rr++) for (let k = c; k < c1; k++) used[rr][k] = true;
+      rects.push({ r0: r, c0: c, r1, c1 });
+    }
+  }
+  return rects;
+}
+
+export function buildGridLevel(src: GridLevelSource): Level {
+  const { rows, cell } = src;
+  if (!rows.length) throw new Error(`${src.name}: no rows`);
+  const width = rows[0].length;
+  rows.forEach((row, r) => {
+    if (row.length !== width) throw new Error(`${src.name}: row ${r} is ${row.length} wide, expected ${width}`);
+  });
+
+  // Each cell's terrain (what's under a thing) and the things themselves.
+  const terrainAt: string[][] = [];
+  const things: { r: number; c: number; spec: ThingSpec }[] = [];
+  rows.forEach((row, r) => {
+    terrainAt.push(
+      [...row].map((ch, c) => {
+        if (ch in src.terrain) return ch;
+        const t = src.things[ch];
+        if (!t) throw new Error(`${src.name}: unknown character '${ch}' at row ${r}, column ${c}`);
+        if (!(t.on in src.terrain)) throw new Error(`${src.name}: '${ch}' stands on unknown terrain '${t.on}'`);
+        things.push({ r, c, spec: t });
+        return t.on;
+      }),
+    );
+  });
+
+  const centre = (r: number, c: number, y: number): Vec3 => ({ x: (c + 0.5) * cell, y, z: (r + 0.5) * cell });
+  const topAt = (r: number, c: number) => standTop(src.terrain[terrainAt[r][c]]);
+
+  // Terrain: one mask per distinct box, merged.
+  const byKey = new Map<string, { spec: BlockSpec; mask: boolean[][] }>();
+  terrainAt.forEach((row, r) =>
+    row.forEach((ch, c) => {
+      for (const spec of src.terrain[ch]) {
+        const key = `${spec.kind}|${spec.bottom}|${spec.top}`;
+        let entry = byKey.get(key);
+        if (!entry) {
+          entry = { spec, mask: rows.map(() => Array<boolean>(width).fill(false)) };
+          byKey.set(key, entry);
+        }
+        entry.mask[r][c] = true;
+      }
+    }),
+  );
+  const blocks: Block[] = [];
+  for (const { spec, mask } of byKey.values()) {
+    for (const q of mergeCells(mask)) {
+      blocks.push({
+        kind: spec.kind,
+        min: { x: q.c0 * cell, y: spec.bottom, z: q.r0 * cell },
+        max: { x: q.c1 * cell, y: spec.top, z: q.r1 * cell },
+      });
+    }
+  }
+
+  let spawn: Vec3 | null = null;
+  const enemies: EnemySpawn[] = [];
+  const pickups: PickupSpawn[] = [];
+  const checkpoints: Checkpoint[] = [];
+  let goal: Vec3 | null = null;
+  const doorMask = rows.map(() => Array<boolean>(width).fill(false));
+
+  for (const { r, c, spec } of things) {
+    const top = topAt(r, c);
+    if ('enemy' in spec) {
+      const y = spec.enemy === 'drone' ? top + (spec.height ?? DEFAULT_DRONE_HEIGHT) : top + 0.55;
+      enemies.push({ kind: spec.enemy, pos: centre(r, c, y) });
+    } else if ('pickup' in spec) {
+      const big = spec.pickup === 'big';
+      pickups.push({ pos: centre(r, c, top + (big ? 0.35 : 0.25)), big });
+    } else if ('spawn' in spec) {
+      if (spawn) throw new Error(`${src.name}: more than one spawn`);
+      spawn = centre(r, c, top);
+    } else if ('checkpoint' in spec) {
+      const reach = CHECKPOINT_REACH * cell;
+      const area: Box = {
+        min: { x: c * cell - reach, y: top - 1, z: r * cell - reach },
+        max: { x: (c + 1) * cell + reach, y: top + 3, z: (r + 1) * cell + reach },
+      };
+      checkpoints.push({ area, spawn: centre(r, c, top), yaw: src.spawnYaw });
+    } else if ('door' in spec) {
+      doorMask[r][c] = true;
+    } else if ('goal' in spec) {
+      goal = centre(r, c, top + 1.2);
+    }
+  }
+  if (!spawn) throw new Error(`${src.name}: no spawn`);
+
+  const doors: DoorSpec[] = mergeCells(doorMask).map((q) => {
+    const top = topAt(q.r0, q.c0);
+    const half = src.doorThickness / 2;
+    const wide = q.c1 - q.c0 >= q.r1 - q.r0; // spans across X, so you walk through along Z
+    const cx = ((q.c0 + q.c1) / 2) * cell, cz = ((q.r0 + q.r1) / 2) * cell;
+    return wide
+      ? { axis: 'z' as const, box: { min: { x: q.c0 * cell, y: top, z: cz - half }, max: { x: q.c1 * cell, y: top + src.doorHeight, z: cz + half } } }
+      : { axis: 'x' as const, box: { min: { x: cx - half, y: top, z: q.r0 * cell }, max: { x: cx + half, y: top + src.doorHeight, z: q.r1 * cell } } };
+  });
+
+  return { name: src.name, blocks, spawn, spawnYaw: src.spawnYaw, killY: src.killY, checkpoints, enemies, pickups, doors, goal };
+}
