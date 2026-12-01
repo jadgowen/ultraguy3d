@@ -63,11 +63,21 @@ const particles = new Particles(scene);
 hud.setHealth(hp);
 hud.setScore(popped);
 
-document.getElementById('overlay')!.addEventListener('click', () => input.requestLock());
+// A click always starts play. Where the pointer can be locked the mouse looks around freely;
+// where it can't (some embedded browsers), dragging looks instead.
+function setPlaying(on: boolean): void {
+  playing = on;
+  input.active = on;
+  hud.showOverlay(!on);
+}
+document.getElementById('overlay')!.addEventListener('click', () => {
+  setPlaying(true);
+  input.requestLock();
+});
 input.onLockChange = (locked) => {
-  playing = locked;
-  hud.showOverlay(!locked);
+  if (!locked) setPlaying(false); // Esc released the lock: pause
 };
+input.onPause = () => setPlaying(false);
 
 // --- Helpers ---
 const tmp = new THREE.Vector3();
@@ -175,7 +185,7 @@ if (import.meta.env.DEV) {
   Object.assign(window, {
     __ug: {
       player, targets, shots, debug,
-      start: () => { playing = true; hud.showOverlay(false); },
+      start: () => setPlaying(true),
       get hp() { return hp; },
       get popped() { return popped; },
     },
