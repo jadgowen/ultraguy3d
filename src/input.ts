@@ -1,0 +1,86 @@
+// Keyboard + mouse with pointer lock. Edges (jump, fire) are latched until the game reads them.
+
+export interface FrameInput {
+  moveX: number;
+  moveZ: number;
+  jumpHeld: boolean;
+  jumpPressed: boolean;
+  fireHeld: boolean;
+  firePressed: boolean;
+  lookX: number;
+  lookY: number;
+}
+
+const JUMP = ['Space'];
+const LEFT = ['KeyA', 'ArrowLeft'];
+const RIGHT = ['KeyD', 'ArrowRight'];
+const FWD = ['KeyW', 'ArrowUp'];
+const BACK = ['KeyS', 'ArrowDown'];
+const FIRE = ['KeyJ', 'KeyF'];
+
+export class Input {
+  private readonly keys = new Set<string>();
+  private jumpLatch = false;
+  private fireLatch = false;
+  private mouseDown = false;
+  private lookX = 0;
+  private lookY = 0;
+  locked = false;
+  onLockChange: (locked: boolean) => void = () => {};
+
+  constructor(private readonly canvas: HTMLCanvasElement) {
+    addEventListener('keydown', (e) => {
+      if (e.repeat) return;
+      this.keys.add(e.code);
+      if (JUMP.includes(e.code)) this.jumpLatch = true;
+      if (FIRE.includes(e.code)) this.fireLatch = true;
+      if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+    });
+    addEventListener('keyup', (e) => this.keys.delete(e.code));
+    addEventListener('blur', () => { this.keys.clear(); this.mouseDown = false; });
+
+    addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || !this.locked) return;
+      this.mouseDown = true;
+      this.fireLatch = true;
+    });
+    addEventListener('mouseup', (e) => { if (e.button === 0) this.mouseDown = false; });
+    addEventListener('mousemove', (e) => {
+      if (!this.locked) return;
+      this.lookX += e.movementX;
+      this.lookY += e.movementY;
+    });
+
+    document.addEventListener('pointerlockchange', () => {
+      this.locked = document.pointerLockElement === this.canvas;
+      if (!this.locked) { this.keys.clear(); this.mouseDown = false; }
+      this.onLockChange(this.locked);
+    });
+  }
+
+  requestLock(): void {
+    const p = this.canvas.requestPointerLock() as unknown;
+    if (p instanceof Promise) p.catch(() => {});
+  }
+
+  private any(codes: string[]): boolean {
+    return codes.some((c) => this.keys.has(c));
+  }
+
+  /** Reads this frame's input and clears the one-shot edges and mouse movement. */
+  read(): FrameInput {
+    const f: FrameInput = {
+      moveX: (this.any(RIGHT) ? 1 : 0) - (this.any(LEFT) ? 1 : 0),
+      moveZ: (this.any(FWD) ? 1 : 0) - (this.any(BACK) ? 1 : 0),
+      jumpHeld: this.any(JUMP),
+      jumpPressed: this.jumpLatch,
+      fireHeld: this.mouseDown || this.any(FIRE),
+      firePressed: this.fireLatch,
+      lookX: this.lookX,
+      lookY: this.lookY,
+    };
+    this.jumpLatch = this.fireLatch = false;
+    this.lookX = this.lookY = 0;
+    return f;
+  }
+}
