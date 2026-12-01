@@ -41,7 +41,7 @@ export type OverlayClip = (typeof OVERLAY_CLIPS)[number];
 export const MATERIALS = {
   main: 'main', // armour: the weapon's main colour
   light: 'light', // trim, helmet, boots: the weapon's light colour
-  barrel: 'barrel', // the cannon: glows while charging (optional: 'light' glows if there's none)
+  barrel: 'barrel', // the cannon: keeps its colour, glows while charging (optional: 'light' glows if there's none)
 } as const;
 
 /** Size: metres, feet at the origin, facing +Z (glTF's and Mixamo's default; the game turns it). */

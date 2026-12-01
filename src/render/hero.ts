@@ -2,7 +2,7 @@
 // public/models/hero.glb (see docs/models.md and animator.ts) once it has loaded, and SimpleHero
 // (below) until then, if it can't load, or with ?model=simple in the address.
 //
-// SimpleHero: blue armour in the 2D game's colours, a helmet with
+// SimpleHero: orange armour in the 2D game's colours, a helmet with
 // a glowing visor, and the arm cannon on his right arm, which points where you aim. Animated in
 // code: run, jump, double jump, slide, firing kick, the charge glow, blinking after a hit, falling
 // when he's beaten. Built facing -Z with his feet at the origin, like the enemies. His right
@@ -51,11 +51,12 @@ export class SimpleHero {
   private flashTime = 0;
 
   constructor(scene: THREE.Object3D) {
-    this.main = new THREE.MeshStandardMaterial({ color: '#2a6fdb', roughness: 0.45, metalness: 0.25 });
-    this.light = new THREE.MeshStandardMaterial({ color: '#5fb4ff', roughness: 0.35, metalness: 0.3 });
-    this.barrel = new THREE.MeshStandardMaterial({ color: '#5fb4ff', roughness: 0.3, metalness: 0.4 });
-    const dark = new THREE.MeshStandardMaterial({ color: '#141c33', roughness: 0.6 });
-    const visor = new THREE.MeshStandardMaterial({ color: '#7ff6ff', emissive: '#2aa8c0', emissiveIntensity: 1.2 });
+    // The 2D game's Ultraguy: orange armour, dark purple suit, mint visor, grey cannon
+    this.main = new THREE.MeshStandardMaterial({ color: '#f28c28', roughness: 0.45, metalness: 0.25 });
+    this.light = new THREE.MeshStandardMaterial({ color: '#ffc070', roughness: 0.35, metalness: 0.3 });
+    this.barrel = new THREE.MeshStandardMaterial({ color: '#8a8fa8', roughness: 0.3, metalness: 0.5 });
+    const dark = new THREE.MeshStandardMaterial({ color: '#2b2540', roughness: 0.6 });
+    const visor = new THREE.MeshStandardMaterial({ color: '#5ef0c8', emissive: '#2aa088', emissiveIntensity: 1.2 });
     const box = (w: number, h: number, d: number, m: THREE.Material, x = 0, y = 0, z = 0) => {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
       mesh.position.set(x, y, z);
@@ -121,7 +122,6 @@ export class SimpleHero {
   setColors(main: string, light: string): void {
     this.main.color.set(main);
     this.light.color.set(light);
-    this.barrel.color.set(light);
   }
 
   fire(): void {
@@ -188,7 +188,7 @@ export class SimpleHero {
 export class HeroModel {
   private readonly simple: SimpleHero;
   private rig: HeroRig | null = null;
-  private colors: [string, string] = ['#2a6fdb', '#5fb4ff'];
+  private colors: [string, string] = ['#f28c28', '#ffc070'];
 
   constructor(private readonly scene: THREE.Object3D) {
     this.simple = new SimpleHero(scene);

@@ -11,7 +11,8 @@ npm run dev      # http://localhost:5174 (5173 is left for the 2D game)
 npm test         # Vitest
 npm run build    # typecheck + tests + static files in dist/
 npm run deploy   # build, then publish dist/ to GitHub Pages (needs an origin remote on GitHub)
-npm run models   # rebuild the placeholder hero model, public/models/hero.glb
+npm run models          # rebuild the placeholder hero (art/models/; add -- --use to make it the game's)
+npm run blender:export  # export art/blender/ultraguy.blend to the game's hero model, then check it
 ```
 
 ## Controls
@@ -65,6 +66,9 @@ over one. The game goes fullscreen and asks for landscape when you start.
   where the cannon must be). `tests/models.test.ts` checks every model in `public/models/` against it.
 - `art/hero-model.mjs` (`npm run models`): builds the placeholder hero as a real rigged model with keyframed
   clips, so the pipeline works end to end before real art arrives.
+- `art/blender/`: `ultraguy.blend`, the starter file for modelling Ultraguy in Blender (skeleton, blockout,
+  named materials, muzzle, clip actions, guides); `make_starter.py` builds it, `export_hero.py` exports it
+  to the game. See docs/models.md, "Working in Blender".
 - `src/render/`: Three.js. `world.ts` builds lit, world-aligned tiled blocks, sky, a sun whose shadows follow you, shutter doors and the goal; `viewmodel.ts` is the arm cannon (drawn in a second pass so it never clips into walls); `effects.ts` has pellets, drones and particles.
 - `src/main.ts`: runs the sim at a fixed 120 Hz, turns its events into particles and banners, draws.
 - `src/input.ts`, `src/hud.ts`: keyboard/mouse with pointer lock; DOM HUD (life, weapon energy and boss bars, weapon card, weapon wheel, crosshair, FPS, enemy count).

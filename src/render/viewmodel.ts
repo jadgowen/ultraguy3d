@@ -17,12 +17,16 @@ export class ArmCannon {
   private bobPhase = 0;
   private bobAmount = 0;
   private landDip = 0;
+  /** The armour on his forearm: the weapon's main colour. */
   private readonly blue: THREE.MeshStandardMaterial;
   private readonly light: THREE.MeshStandardMaterial;
+  /** The cannon itself: grey whatever the weapon (as in the 2D game); it glows while charging. */
+  private readonly barrelMat: THREE.MeshStandardMaterial;
 
   constructor(camera: THREE.Camera) {
-    const blue = (this.blue = new THREE.MeshStandardMaterial({ color: '#2a6fdb', roughness: 0.45, metalness: 0.25 }));
-    const light = (this.light = new THREE.MeshStandardMaterial({ color: '#5fb4ff', roughness: 0.35, metalness: 0.3 }));
+    const blue = (this.blue = new THREE.MeshStandardMaterial({ color: '#f28c28', roughness: 0.45, metalness: 0.25 }));
+    const light = (this.light = new THREE.MeshStandardMaterial({ color: '#ffc070', roughness: 0.35, metalness: 0.3 }));
+    const barrelMat = (this.barrelMat = new THREE.MeshStandardMaterial({ color: '#8a8fa8', roughness: 0.3, metalness: 0.5 }));
     const dark = new THREE.MeshStandardMaterial({ color: '#1a2440', roughness: 0.6 });
 
     const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.065, 0.22, 16), blue);
@@ -31,7 +35,7 @@ export class ArmCannon {
     const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.07, 16), light);
     cuff.rotation.x = Math.PI / 2;
     cuff.position.set(0, 0, 0.0);
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.085, 0.3, 16), light);
+    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.085, 0.3, 16), barrelMat);
     barrel.rotation.x = Math.PI / 2;
     barrel.position.set(0, 0, -0.16);
     const bore = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.02, 16), dark);
@@ -78,7 +82,7 @@ export class ArmCannon {
 
   /** Charging: the barrel glows, then flashes, faster at full charge (like the 2D game). */
   setCharge(level: number, held: number, time: number): void {
-    const glow = this.light.emissive;
+    const glow = this.barrelMat.emissive;
     if (held < 0.15) glow.set('#000000');
     else if (level === 0) glow.set('#000000').lerp(CHARGE_GLOW, Math.min(1, held / 0.5) * 0.5);
     else if (level === 1) glow.set(Math.floor(time * 10) % 2 ? '#5fb4ff' : '#1a4a8a');

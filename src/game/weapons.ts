@@ -17,7 +17,8 @@ export interface WeaponDef {
 export const MAX_ENERGY = 28;
 
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
-  buster: { id: 'buster', name: 'ULTRA GUN', cost: 0, main: '#2a6fdb', light: '#5fb4ff', blurb: 'three shots on screen' },
+  // Ultraguy's own colours, as in the 2D game: orange armour (art/hero.mjs there)
+  buster: { id: 'buster', name: 'ULTRA GUN', cost: 0, main: '#f28c28', light: '#ffc070', blurb: 'three shots on screen' },
   spark: { id: 'spark', name: 'SPARK RING', cost: 3, main: '#3a2a6a', light: '#f8e040', blurb: 'a shield of sparks; fire again to throw it' },
   // Not in the 3D game yet: shown as locked slots on the wheel. (BUBBLE BOMB is Tide's, below.)
   quake: { id: 'quake', name: 'QUAKE WAVE', cost: 3, main: '#7a5230', light: '#d9a066', blurb: '' },

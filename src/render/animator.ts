@@ -129,9 +129,9 @@ export class HeroRig {
   }
 
   setColors(main: string, light: string): void {
+    // The cannon ('barrel') keeps its own colour whatever the weapon, as in the 2D game
     this.mats.get(MATERIALS.main)?.color.set(main);
     this.mats.get(MATERIALS.light)?.color.set(light);
-    this.mats.get(MATERIALS.barrel)?.color.set(light);
   }
 
   fire(): void {
