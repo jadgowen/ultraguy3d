@@ -22,6 +22,12 @@ export const VICTORY_TIME = 7; // after a boss: YOU GOT ... then STAGE CLEAR
 const GOAL_REACH = 1.3;
 const HEAL_TICK = 0.05; // health refills a bar at a time
 
+/**
+ * Third person: his cannon arm, from the right shoulder (this far out and below his eyes) to the
+ * muzzle. Matches the model in src/render/hero.ts.
+ */
+export const THIRD_ARM = { side: 0.36, below: 0.13, reach: 0.88 };
+
 /** The arm's muzzle relative to the eye, in view space (x right, y up, -z forward). */
 export const MUZZLE_OFFSET = v3(0.2, -0.2, -0.65);
 
@@ -104,6 +110,10 @@ export class Sim {
   /** Reported since the last drain(). */
   events: SimEvent[] = [];
   private fireCooldown = 0;
+  /** Third-person view: shots come from Ultraguy's arm and aim along the camera's line. */
+  thirdPerson = false;
+  /** Where the third-person camera is (set by main each frame). */
+  viewOrigin: Vec3 | null = null;
   /** After STAGE CLEAR: start the stage over (true), or report 'stageDone' and stop (false). */
   restartAfterClear = true;
   /** The stage is over and the game has moved on: nothing steps any more. */
@@ -290,8 +300,29 @@ export class Sim {
     this.emit({ type: 'restarted' }); // after, so its banner wins
   }
 
+  /**
+   * Where aiming starts. First person: your eye. Third person: the point on the camera's line level
+   * with Ultraguy's head, so the crosshair picks what's in front of him, never something between
+   * him and the camera.
+   */
+  aimFrom(): Vec3 {
+    const head = this.eye();
+    const cam = this.viewOrigin;
+    if (!this.thirdPerson || !cam) return head;
+    const look = lookDir(this.player.yaw, this.player.pitch);
+    const k = (head.x - cam.x) * look.x + (head.y - cam.y) * look.y + (head.z - cam.z) * look.z;
+    return { x: cam.x + look.x * k, y: cam.y + look.y * k, z: cam.z + look.z * k };
+  }
+
   private muzzle(): Vec3 {
     const { yaw, pitch } = this.player;
+    if (this.thirdPerson) {
+      // His arm cannon: from his right shoulder, reaching along the aim.
+      const look = lookDir(yaw, pitch);
+      const p = this.player.pos;
+      const sh = { x: p.x + Math.cos(yaw) * THIRD_ARM.side, y: p.y + eyeHeight(this.player) - THIRD_ARM.below, z: p.z - Math.sin(yaw) * THIRD_ARM.side };
+      return { x: sh.x + look.x * THIRD_ARM.reach, y: sh.y + look.y * THIRD_ARM.reach, z: sh.z + look.z * THIRD_ARM.reach };
+    }
     const o = MUZZLE_OFFSET;
     // view space -> world: pitch about X, then yaw about Y (camera order YXZ)
     const cp = Math.cos(pitch), sp = Math.sin(pitch), cy = Math.cos(yaw), sy = Math.sin(yaw);
@@ -315,12 +346,12 @@ export class Sim {
   aim(): Vec3 {
     const look = lookDir(this.player.yaw, this.player.pitch);
     if (this.aimAssist <= 0) return look;
-    return assistTarget(this.eye(), look, this.aimAssist, this.solids, this.hittables()) ?? look;
+    return assistTarget(this.aimFrom(), look, this.aimAssist, this.solids, this.hittables()) ?? look;
   }
 
   /** Is a target near the crosshair? (Phones slow looking over one, so it's easier to stay on.) */
   onTarget(maxAngle: number): boolean {
-    return assistTarget(this.eye(), lookDir(this.player.yaw, this.player.pitch), maxAngle, this.solids, this.hittables()) !== null;
+    return assistTarget(this.aimFrom(), lookDir(this.player.yaw, this.player.pitch), maxAngle, this.solids, this.hittables()) !== null;
   }
 
   private fire(level: ChargeLevel = 0): void {
@@ -328,12 +359,12 @@ export class Sim {
     if (this.arsenal.equipped === 'bubble') return this.fireBubble();
     // Charged shots don't wait: letting go always fires.
     if (level === 0 && (this.fireCooldown > 0 || this.shots.length >= SHOT.maxOnScreen)) return;
-    const eye = this.eye();
+    const from = this.aimFrom();
     const look = this.aim();
     let m = this.muzzle();
-    // Hugging a wall? The muzzle may be inside it: fire from the eye instead.
-    if (this.solids.some((s) => m.x > s.min.x && m.x < s.max.x && m.y > s.min.y && m.y < s.max.y && m.z > s.min.z && m.z < s.max.z)) m = eye;
-    this.shots.push(createShot(m, aimFromMuzzle(eye, look, m, this.solids, this.hittables()), level));
+    // Hugging a wall? The muzzle may be inside it: fire from the head instead.
+    if (this.solids.some((s) => m.x > s.min.x && m.x < s.max.x && m.y > s.min.y && m.y < s.max.y && m.z > s.min.z && m.z < s.max.z)) m = this.eye();
+    this.shots.push(createShot(m, aimFromMuzzle(from, look, m, this.solids, this.hittables()), level));
     this.fireCooldown = SHOT.cooldown;
     this.emit({ type: 'fire' });
     if (level > 0) this.emit({ type: 'chargeShot', level });

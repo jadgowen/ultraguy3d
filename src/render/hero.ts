@@ -1,0 +1,179 @@
+// Ultraguy himself, for the third-person view: blue armour in the 2D game's colours, a helmet with
+// a glowing visor, and the arm cannon on his right arm, which points where you aim. Animated in
+// code: run, jump, double jump, slide, firing kick, the charge glow, blinking after a hit, falling
+// when he's beaten. Built facing -Z with his feet at the origin, like the enemies. His right
+// shoulder and cannon match THIRD_ARM in sim.ts, so shots leave the muzzle you see.
+import * as THREE from 'three';
+
+export interface HeroPose {
+  pos: { x: number; y: number; z: number };
+  yaw: number;
+  pitch: number;
+  /** Ground speed, m/s. */
+  speed: number;
+  grounded: boolean;
+  /** Vertical speed (rising > 0). */
+  vy: number;
+  sliding: boolean;
+  /** Charge level 0..2 and seconds held. */
+  chargeLevel: number;
+  charge: number;
+  /** Seconds since he went down (0 while alive). */
+  downFor: number;
+  /** Drawn this frame (false while blinking after a hit). */
+  shown: boolean;
+  time: number;
+}
+
+const CHARGE_GLOW = new THREE.Color('#5fb4ff');
+
+export class HeroModel {
+  readonly root = new THREE.Group();
+  private readonly hips = new THREE.Group();
+  private readonly torso = new THREE.Group();
+  private readonly legL = new THREE.Group();
+  private readonly legR = new THREE.Group();
+  private readonly armL = new THREE.Group();
+  private readonly armR = new THREE.Group();
+  private readonly cannon = new THREE.Group();
+  private readonly flash: THREE.Mesh;
+  private readonly main: THREE.MeshStandardMaterial;
+  private readonly light: THREE.MeshStandardMaterial;
+  private readonly barrel: THREE.MeshStandardMaterial;
+  private phase = 0;
+  private kick = 0;
+  private flashTime = 0;
+
+  constructor(scene: THREE.Object3D) {
+    this.main = new THREE.MeshStandardMaterial({ color: '#2a6fdb', roughness: 0.45, metalness: 0.25 });
+    this.light = new THREE.MeshStandardMaterial({ color: '#5fb4ff', roughness: 0.35, metalness: 0.3 });
+    this.barrel = new THREE.MeshStandardMaterial({ color: '#5fb4ff', roughness: 0.3, metalness: 0.4 });
+    const dark = new THREE.MeshStandardMaterial({ color: '#141c33', roughness: 0.6 });
+    const visor = new THREE.MeshStandardMaterial({ color: '#7ff6ff', emissive: '#2aa8c0', emissiveIntensity: 1.2 });
+    const box = (w: number, h: number, d: number, m: THREE.Material, x = 0, y = 0, z = 0) => {
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+      mesh.position.set(x, y, z);
+      return mesh;
+    };
+
+    // Legs hang from the hips: thigh, shin and a chunky boot
+    for (const [leg, x] of [[this.legL, -0.14], [this.legR, 0.14]] as const) {
+      leg.position.set(x, 0, 0);
+      leg.add(box(0.17, 0.42, 0.2, this.main, 0, -0.22, 0));
+      leg.add(box(0.19, 0.3, 0.22, this.light, 0, -0.58, 0));
+      leg.add(box(0.22, 0.12, 0.32, this.light, 0, -0.78, -0.05));
+      this.hips.add(leg);
+    }
+    this.hips.add(box(0.42, 0.16, 0.26, dark, 0, 0.02, 0));
+
+    // Torso, with a chest light; the head on top
+    this.torso.position.set(0, 0.08, 0);
+    this.torso.add(box(0.52, 0.5, 0.32, this.main, 0, 0.27, 0));
+    this.torso.add(box(0.18, 0.12, 0.04, visor, 0, 0.36, -0.17));
+    this.torso.add(box(0.62, 0.14, 0.34, this.light, 0, 0.5, 0)); // shoulders
+    const head = new THREE.Group();
+    head.position.set(0, 0.72, 0);
+    head.add(box(0.34, 0.32, 0.34, this.light, 0, 0, 0)); // helmet
+    head.add(box(0.28, 0.08, 0.04, visor, 0, 0.0, -0.18)); // visor
+    head.add(box(0.06, 0.16, 0.24, this.main, 0, 0.2, 0.02)); // crest
+    this.torso.add(head);
+
+    // Left arm swings as he runs; the right one carries the cannon and points along the aim
+    for (const [arm, x] of [[this.armL, -0.36], [this.armR, 0.36]] as const) {
+      arm.position.set(x, 0.48, 0);
+      arm.add(box(0.14, 0.36, 0.16, this.main, 0, -0.18, 0));
+      this.torso.add(arm);
+    }
+    this.armL.add(box(0.16, 0.2, 0.18, this.light, 0, -0.44, 0)); // glove
+    // The cannon: forearm, barrel and muzzle, from the elbow on
+    this.cannon.position.set(0, -0.36, 0);
+    const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.09, 0.26, 12), this.light);
+    forearm.position.y = -0.13;
+    const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 0.22, 12), this.barrel);
+    tube.position.y = -0.36;
+    const bore = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.02, 12), dark);
+    bore.position.y = -0.48;
+    this.flash = new THREE.Mesh(
+      new THREE.SphereGeometry(0.12, 12, 8),
+      new THREE.MeshBasicMaterial({ color: '#fff6a0', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
+    );
+    this.flash.position.y = -0.52;
+    this.flash.visible = false;
+    this.cannon.add(forearm, tube, bore, this.flash);
+    this.armR.add(this.cannon);
+
+    this.hips.add(this.torso);
+    this.hips.position.y = 0.86;
+    this.root.add(this.hips);
+    this.root.traverse((o) => { o.castShadow = true; });
+    this.flash.castShadow = false;
+    this.root.visible = false;
+    scene.add(this.root);
+  }
+
+  /** Recolours him for the equipped weapon, like the 2D game. */
+  setColors(main: string, light: string): void {
+    this.main.color.set(main);
+    this.light.color.set(light);
+    this.barrel.color.set(light);
+  }
+
+  fire(): void {
+    this.kick = 1;
+    this.flashTime = 0.06;
+  }
+
+  /** Poses him for this frame. `visible` false hides him (first person, or the camera too close). */
+  update(dt: number, p: HeroPose, visible: boolean): void {
+    this.root.visible = visible && p.shown;
+    if (!visible) return;
+    this.root.position.set(p.pos.x, p.pos.y, p.pos.z);
+    this.root.rotation.set(0, p.yaw, 0);
+    this.kick = Math.max(0, this.kick - dt * 9);
+    this.flashTime = Math.max(0, this.flashTime - dt);
+
+    // Running: legs and the free arm swing faster and wider the faster he goes
+    const k = Math.min(1, p.speed / 7);
+    this.phase += dt * (4 + p.speed * 1.4);
+    const swing = Math.sin(this.phase) * 0.9 * k;
+    let legL = swing, legR = -swing, armL = -swing * 0.8, lean = k * 0.12;
+    let hipsY = 0.86 + Math.abs(Math.sin(this.phase)) * 0.05 * k;
+    if (!p.grounded) {
+      // In the air: one knee up, the other back; tucked tighter on the way up
+      const rising = p.vy > 0 ? 1 : 0.6;
+      legL = -0.7 * rising;
+      legR = 0.45 * rising;
+      armL = -1.1;
+      lean = 0.05;
+      hipsY = 0.86;
+    }
+    if (p.sliding) {
+      // Sliding: low, leaning back, front leg out
+      hipsY = 0.45;
+      lean = -0.55;
+      legL = -1.35;
+      legR = -0.3;
+      armL = -0.4;
+    }
+    this.hips.position.y = hipsY;
+    this.hips.rotation.x = -lean;
+    this.legL.rotation.x = legL;
+    this.legR.rotation.x = legR;
+    this.armL.rotation.x = armL;
+
+    // The cannon arm points along the aim (up and down with the view), kicking back when he fires
+    this.armR.rotation.x = Math.PI / 2 + p.pitch + lean - this.kick * 0.25;
+    this.cannon.position.y = -0.36 + this.kick * 0.06;
+    this.flash.visible = this.flashTime > 0;
+
+    // Charging: the barrel glows, then flashes faster
+    const glow = this.barrel.emissive;
+    if (p.charge < 0.15) glow.set('#000000');
+    else if (p.chargeLevel === 0) glow.set('#000000').lerp(CHARGE_GLOW, Math.min(1, p.charge / 0.5) * 0.5);
+    else if (p.chargeLevel === 1) glow.set(Math.floor(p.time * 10) % 2 ? '#5fb4ff' : '#1a4a8a');
+    else glow.set(['#ffffff', '#7fffd4', '#ffd23f'][Math.floor(p.time * 20) % 3]);
+
+    // Beaten: topples backward
+    this.root.rotation.x = p.downFor > 0 ? Math.min(1, p.downFor * 2.5) * (Math.PI / 2) : 0;
+  }
+}

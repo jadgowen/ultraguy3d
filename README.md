@@ -15,13 +15,13 @@ npm run deploy   # build, then publish dist/ to GitHub Pages (needs an origin re
 
 ## Controls
 The title screen has START (on to the stage select) and OPTIONS (music and effects volume, mouse or touch look speed, field of view,
-invert look, aim assist on phones, erase save). Esc (or the II button on phones) pauses: RESUME, OPTIONS,
+third person view, left shoulder, invert look, aim assist on phones, erase save). Esc (or the II button on phones) pauses: RESUME, OPTIONS,
 RESTART STAGE, STAGE SELECT.
 
 Keyboard and mouse: WASD move, mouse look (click to lock the pointer; drag to look where it won't lock), Space jump (hold for
 higher), click or J fire (hold to charge the Ultra Gun, let go to fire), Shift or C slide, Q / E or the mouse
 wheel or 1-9 switch weapons, hold Tab for the weapon wheel (time slows; move the mouse toward a weapon and let
-go), M sound on/off, Esc pause.
+go), V first / third person, X swap shoulders (third person), M sound on/off, Esc pause.
 
 Phones and tablets: a stick appears under your left thumb wherever you touch; drag anywhere on the right to
 look; FIRE (hold to charge, drag on it to aim), JUMP (again in the air to double jump), SLIDE, WPN (next weapon)
@@ -46,6 +46,8 @@ over one. The game goes fullscreen and asks for landscape when you start.
     for a moment after each hit. Weak to the Saw Blade (not in the game yet). All numbers in `VOLT`.
   - `tide.ts`: TIDE, the Leviathan: swims an oval round his pool under the water, rears up to spit fans of
     bubbles, and lights a line across the water before he lunges along it at your height. Weak to the Spark Ring.
+  - `camera.ts`: the third-person camera: over his shoulder, turning with the mouse as in first person, pulled
+    in short of any wall or ceiling between it and him.
   - `bubble.ts`: BUBBLE BOMB, Tide's weapon: bounces along the floor and bursts on what it touches, splashing
     what's close by; floats up in water.
   - `weapons.ts`: the Ultra Gun and the eight boss weapons (ids and names from the 2D game), energy, switching.
@@ -54,6 +56,8 @@ over one. The game goes fullscreen and asks for landscape when you start.
 - `src/levels/`: the stages. `stage1.ts` is CIRCUIT CLIFFS (Volt), `stage2.ts` SUNKEN REEF (Tide); `index.ts`
   lists them with their place on the stage select. Terrain can include `water` (swim in it: jumps go higher,
   falls slower); a stage can set its own colours (`theme`).
+- `src/render/hero.ts`: Ultraguy's body for the third-person view, animated in code (run, jump, slide, the
+  cannon arm following your aim, the charge glow, the firing kick, toppling when beaten).
 - `src/render/`: Three.js. `world.ts` builds lit, world-aligned tiled blocks, sky, a sun whose shadows follow you, shutter doors and the goal; `viewmodel.ts` is the arm cannon (drawn in a second pass so it never clips into walls); `effects.ts` has pellets, drones and particles.
 - `src/main.ts`: runs the sim at a fixed 120 Hz, turns its events into particles and banners, draws.
 - `src/input.ts`, `src/hud.ts`: keyboard/mouse with pointer lock; DOM HUD (life, weapon energy and boss bars, weapon card, weapon wheel, crosshair, FPS, enemy count).
@@ -89,3 +93,4 @@ Mistakes (uneven rows, unknown characters, no spawn) throw with the row and colu
 5. **Charge, slide, sound**: hold fire to charge the Ultra Gun (glowing, flashing arm and a rising hum; the full charge blasts through what it destroys), the slide (with a low duct in Stage 1's corridor to slide under), and sound: the 2D game's power-plant theme on the stage, its boss theme for Volt, the victory jingle, and effects for everything.
 6. **Title, menus, phones**: a title screen over a slow camera orbit (with the 2D game's title theme), pause and OPTIONS menus with saved settings, touch controls with aim assist, and a GitHub Pages deploy script.
 7. **The stage select and Tide**: a 3x3 stage select (stages you've cleared show CLEAR; the other six bosses wait as COMING SOON), SUNKEN REEF with Mega Man-style water (a flooded hall you jump higher in) and its own colours and music, TIDE in his pool, boss weaknesses from the 2D game (weakness hits freeze the action for a beat), and the BUBBLE BOMB.
+8. **Third person**: an over-the-shoulder view (OPTIONS, or V in play; X swaps shoulders) with Ultraguy's body animated in code. The camera pulls in short of walls and ceilings and hides him when it's very close; shots leave his cannon and hit what's under the crosshair.
