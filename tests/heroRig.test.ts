@@ -38,25 +38,50 @@ describe.each(files)('the game playing %s', (path) => {
       overlay: Map<string, unknown>;
       root: THREE.Group;
       update: HeroRig['update'];
+      fire: HeroRig['fire'];
+      aimWeight: number;
       current: string | null;
     };
     expect([...rig.bones.keys()].sort()).toEqual([...BONES].sort());
     expect(rig.base.size).toBe(7);
-    expect(rig.overlay.size).toBe(2);
+    expect(rig.overlay.size).toBeGreaterThanOrEqual(2); // shoot, hurt (and charge, which is optional)
 
     for (const [over, clip] of [[{}, 'idle'], [{ speed: 7 }, 'run'], [{ grounded: false, vy: 5 }, 'jump'], [{ sliding: true }, 'slide']] as const) {
       for (let i = 0; i < 20; i++) rig.update(1 / 60, pose(over), true);
       expect(rig.current).toBe(clip);
     }
 
-    // Aiming up and to the left: shoulder-to-muzzle should point that way
+    // The cannon arm: how far (radians) shoulder-to-muzzle is from the aim, up and to the left
     const yaw = 0.6, pitch = 0.4;
-    rig.update(1 / 60, pose({ yaw, pitch }), true);
-    rig.root.updateMatrixWorld(true);
-    const sh = rig.bones.get('upperArmR')!.getWorldPosition(new THREE.Vector3());
-    const mz = rig.bones.get('muzzle')!.getWorldPosition(new THREE.Vector3());
-    const dir = mz.sub(sh).normalize();
     const want = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
-    expect(dir.angleTo(want)).toBeLessThan(0.02);
+    const offAim = () => {
+      rig.root.updateMatrixWorld(true);
+      const sh = rig.bones.get('upperArmR')!.getWorldPosition(new THREE.Vector3());
+      const mz = rig.bones.get('muzzle')!.getWorldPosition(new THREE.Vector3());
+      return mz.sub(sh).normalize().angleTo(want);
+    };
+    const frames = (n: number, over: Partial<RigPose> = {}) => {
+      for (let i = 0; i < n; i++) rig.update(1 / 60, pose({ yaw, pitch, ...over }), true);
+    };
+
+    // Not firing: the arm follows the clips (down at his side), nowhere near the aim
+    frames(60);
+    expect(rig.aimWeight).toBe(0);
+    expect(offAim()).toBeGreaterThan(0.5);
+
+    // Firing: up to the aim within a few frames
+    rig.fire();
+    frames(8);
+    expect(rig.aimWeight).toBe(1);
+    expect(offAim()).toBeLessThan(0.02);
+
+    // A while after the last shot it lowers again
+    frames(90);
+    expect(rig.aimWeight).toBe(0);
+    expect(offAim()).toBeGreaterThan(0.5);
+
+    // Charging: aimed for as long as the charge is held
+    frames(120, { charge: 1, chargeLevel: 1 });
+    expect(offAim()).toBeLessThan(0.02);
   });
 });

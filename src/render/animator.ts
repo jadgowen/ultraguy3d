@@ -1,9 +1,10 @@
 // Plays a rigged character model (see docs/models.md): picks a clip from what he's doing, crossfades
-// between clips, layers short moves (shoot, hurt) on top, and then does in code what clips can't
-// know: points the cannon arm where you aim, recolours him per weapon, glows the barrel as you charge.
+// between clips, layers short moves (shoot, hurt, charge) on top, and then does in code what clips
+// can't know: raises the cannon arm to where you aim while you fire or charge (and lowers it after),
+// recolours him per weapon, glows the barrel as you charge.
 import * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { BASE_CLIPS, type BaseClip, BONE_ALIASES, type BoneName, MATERIALS, OVERLAY_CLIPS, type OverlayClip } from './modelContract';
+import { BASE_CLIPS, type BaseClip, BONE_ALIASES, type BoneName, MATERIALS, OPTIONAL_CLIPS, OVERLAY_CLIPS, type OverlayClip } from './modelContract';
 
 /** What he's doing, as far as choosing a clip goes. */
 export interface MotionState {
@@ -30,6 +31,16 @@ export function pickClip(s: MotionState): { clip: BaseClip; timeScale: number } 
 }
 
 const CROSSFADE = 0.12; // seconds to blend from one clip to the next
+/** The cannon arm comes up to aim this fast (fraction per second)... */
+const AIM_RAISE = 14;
+/** ...stays up this long after the last shot... */
+const AIM_HOLD = 0.6;
+/** ...and lowers this fast. */
+const AIM_LOWER = 3.5;
+/** The charge clip fades in and out this fast. */
+const CHARGE_FADE = 8;
+/** Charged shots kick harder: the shoot clip's weight is 1 + this x the charge level. */
+const CHARGED_KICK = 0.8;
 const HOLD: readonly BaseClip[] = ['jump', 'death']; // play once and hold the last frame
 const CHARGE_GLOW = new THREE.Color('#5fb4ff');
 
@@ -58,6 +69,12 @@ export class HeroRig {
   private oneShot: THREE.AnimationAction | null = null;
   private readonly flash: THREE.Mesh;
   private flashTime = 0;
+  /** 0 the arm follows the clips, 1 it points where you aim. */
+  aimWeight = 0;
+  private aimHold = 0;
+  /** The cannon arm's rest pose: put back each frame, so clips that don't move it leave it at rest. */
+  private readonly armRest = new THREE.Quaternion();
+  private chargeWeight = 0;
 
   constructor(gltf: GLTF) {
     const model = gltf.scene;
@@ -93,14 +110,19 @@ export class HeroRig {
       dj.setLoop(THREE.LoopOnce, 1);
       dj.clampWhenFinished = false;
     }
-    // Overlays add on top of the base clip (their first frame is the rest pose)
-    for (const name of OVERLAY_CLIPS) {
+    // Overlays add on top of the base clip: each is measured against his rest pose, so a clip can
+    // start mid-move (the charge starts already braced).
+    const rest = restPoseClip(model, gltf.animations);
+    for (const name of [...OVERLAY_CLIPS, ...OPTIONAL_CLIPS]) {
       const clip = gltf.animations.find((a) => a.name === name);
       if (!clip) continue;
-      const additive = THREE.AnimationUtils.makeClipAdditive(clip.clone());
+      const additive = THREE.AnimationUtils.makeClipAdditive(clip.clone(), 0, rest);
       const action = this.mixer.clipAction(additive);
       action.blendMode = THREE.AdditiveAnimationBlendMode;
-      action.setLoop(THREE.LoopOnce, 1);
+      if (name === 'charge') {
+        action.setLoop(THREE.LoopRepeat, Infinity);
+        action.setEffectiveWeight(0).play(); // always running; its weight follows the charge
+      } else action.setLoop(THREE.LoopOnce, 1);
       this.overlay.set(name, action);
     }
 
@@ -111,6 +133,7 @@ export class HeroRig {
     );
     this.flash.visible = false;
     this.bones.get('muzzle')?.add(this.flash);
+    this.armRest.copy(this.bones.get('upperArmR')?.quaternion ?? this.armRest);
   }
 
   private play(name: BaseClip, timeScale: number): void {
@@ -134,9 +157,12 @@ export class HeroRig {
     this.mats.get(MATERIALS.light)?.color.set(light);
   }
 
-  fire(): void {
-    this.overlayOnce('shoot');
-    this.flashTime = 0.06;
+  /** A shot: the arm comes up (and stays up a moment), the cannon kicks, harder when charged. */
+  fire(chargeLevel = 0): void {
+    this.overlay.get('shoot')?.reset().setEffectiveWeight(1 + chargeLevel * CHARGED_KICK).play();
+    this.flashTime = chargeLevel ? 0.12 : 0.06;
+    this.flash.scale.setScalar(1 + chargeLevel * 0.8);
+    this.aimHold = AIM_HOLD;
   }
 
   hurt(): void {
@@ -165,22 +191,33 @@ export class HeroRig {
       const { clip, timeScale } = pickClip(p);
       this.play(clip, timeScale);
     }
+    // Aim while firing (and a moment after) and while charging; otherwise the arm follows the clips
+    const charging = p.charge > 0.15 && !p.down;
+    this.aimHold = Math.max(0, this.aimHold - dt);
+    const wantAim = !p.down && (this.aimHold > 0 || charging);
+    this.aimWeight = wantAim ? Math.min(1, this.aimWeight + AIM_RAISE * dt) : Math.max(0, this.aimWeight - AIM_LOWER * dt);
+    this.chargeWeight = charging ? Math.min(1, this.chargeWeight + CHARGE_FADE * dt) : Math.max(0, this.chargeWeight - CHARGE_FADE * dt);
+    this.overlay.get('charge')?.setEffectiveWeight(this.chargeWeight);
+
+    // Back to rest first: the clips then set it if they animate it, and the aim blends over that
+    this.bones.get('upperArmR')?.quaternion.copy(this.armRest);
     this.mixer.update(dt);
-    this.aim(p.yaw, p.pitch, p.down);
+    if (this.aimWeight > 0) this.aim(p.yaw, p.pitch, this.aimWeight);
     this.glow(p);
     this.flashTime = Math.max(0, this.flashTime - dt);
     this.flash.visible = this.flashTime > 0;
   }
 
-  /** Points the cannon arm (shoulder to muzzle) along the aim, whatever the clip did with it. */
+  /** Points the cannon arm (shoulder to muzzle) along the aim, blended over the clip by `weight`. */
   private readonly v1 = new THREE.Vector3();
   private readonly v2 = new THREE.Vector3();
   private readonly qa = new THREE.Quaternion();
   private readonly qb = new THREE.Quaternion();
-  private aim(yaw: number, pitch: number, down: boolean): void {
+  private readonly qc = new THREE.Quaternion();
+  private aim(yaw: number, pitch: number, weight: number): void {
     const arm = this.bones.get('upperArmR');
     const muzzle = this.bones.get('muzzle');
-    if (!arm || !muzzle || down) return;
+    if (!arm || !muzzle) return;
     this.root.updateMatrixWorld(true);
     const shoulder = arm.getWorldPosition(this.v1);
     const now = muzzle.getWorldPosition(this.v2).sub(shoulder).normalize();
@@ -189,7 +226,8 @@ export class HeroRig {
     const turn = this.qa.setFromUnitVectors(now, want);
     const armWorld = arm.getWorldQuaternion(this.qb);
     const parentWorld = arm.parent!.getWorldQuaternion(new THREE.Quaternion());
-    arm.quaternion.copy(parentWorld.invert().multiply(turn.multiply(armWorld)));
+    const aimed = parentWorld.invert().multiply(turn.multiply(armWorld));
+    arm.quaternion.copy(this.qc.copy(arm.quaternion).slerp(aimed, weight));
     arm.updateMatrixWorld(true);
   }
 
@@ -203,4 +241,25 @@ export class HeroRig {
     else if (p.chargeLevel === 1) g.set(Math.floor(p.time * 10) % 2 ? '#5fb4ff' : '#1a4a8a');
     else g.set(['#ffffff', '#7fffd4', '#ffd23f'][Math.floor(p.time * 20) % 3]);
   }
+}
+
+/**
+ * A one-frame clip holding his rest pose, for every node the clips animate: the reference that
+ * overlays are measured against (so their own first frame can be anything).
+ */
+function restPoseClip(model: THREE.Object3D, clips: THREE.AnimationClip[]): THREE.AnimationClip {
+  const tracks = new Map<string, THREE.KeyframeTrack>();
+  for (const clip of clips) {
+    for (const t of clip.tracks) {
+      if (tracks.has(t.name)) continue;
+      const dot = t.name.lastIndexOf('.');
+      const node = model.getObjectByName(t.name.slice(0, dot));
+      const prop = t.name.slice(dot + 1);
+      if (!node) continue;
+      if (prop === 'quaternion') tracks.set(t.name, new THREE.QuaternionKeyframeTrack(t.name, [0], node.quaternion.toArray()));
+      else if (prop === 'position') tracks.set(t.name, new THREE.VectorKeyframeTrack(t.name, [0], node.position.toArray()));
+      else if (prop === 'scale') tracks.set(t.name, new THREE.VectorKeyframeTrack(t.name, [0], node.scale.toArray()));
+    }
+  }
+  return new THREE.AnimationClip('rest', 0, [...tracks.values()]);
 }

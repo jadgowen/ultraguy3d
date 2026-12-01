@@ -212,9 +212,10 @@ export class HeroModel {
     this.rig?.setColors(main, light);
   }
 
-  fire(): void {
+  /** A shot (`chargeLevel` 1 or 2 for charged shots, which kick harder). */
+  fire(chargeLevel = 0): void {
     this.simple.fire();
-    this.rig?.fire();
+    this.rig?.fire(chargeLevel);
   }
 
   hurt(): void {

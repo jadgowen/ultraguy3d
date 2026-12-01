@@ -32,10 +32,12 @@ export const BONE_ALIASES: Record<BoneName, string[]> = {
 
 /** Looping and held clips: one plays at a time, crossfading. */
 export const BASE_CLIPS = ['idle', 'run', 'jump', 'fall', 'doubleJump', 'slide', 'death'] as const;
-/** Short moves layered on top of whatever's playing (made additive at load). */
+/** Short moves layered on top of whatever's playing (made additive at load, against the rest pose). */
 export const OVERLAY_CLIPS = ['shoot', 'hurt'] as const;
+/** Layered too, but a model may leave them out: `charge` loops while he charges (bracing, trembling). */
+export const OPTIONAL_CLIPS = ['charge'] as const;
 export type BaseClip = (typeof BASE_CLIPS)[number];
-export type OverlayClip = (typeof OVERLAY_CLIPS)[number];
+export type OverlayClip = (typeof OVERLAY_CLIPS)[number] | (typeof OPTIONAL_CLIPS)[number];
 
 /** Materials the game recolours (per weapon) or lights up (charging). */
 export const MATERIALS = {
