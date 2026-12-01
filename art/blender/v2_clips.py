@@ -1,0 +1,139 @@
+"""Ultraguy v2's nine clips, keyframed on the rig's pose bones.
+
+Rotations are Euler XYZ in each bone's own axes, relative to the rest pose. Signs (checked by
+rendering): legs and arms, which point down, swing forward with a negative X; the spine and hips,
+which point up, lean forward with a positive X. Hip height moves along the hips bone's own Y (up).
+Clips are in place (the game moves him); the shoot and hurt overlays start from the rest pose,
+because the game layers them on top of the others.
+"""
+import bpy
+
+FPS = 30
+CLIPS = ["idle", "run", "jump", "fall", "doubleJump", "slide", "death", "shoot", "hurt"]
+LOOP = {"idle", "run", "fall", "slide"}
+
+
+def add_clips(rig):
+    rig.animation_data_create()
+
+    def clip(name, seconds, keys, hips=None):
+        """keys: bone -> [(fraction 0..1, x, y?, z?)]; hips: [(fraction, metres up or down)]."""
+        action = bpy.data.actions.new(name)
+        action.use_fake_user = True
+        rig.animation_data.action = action
+        frames = round(seconds * FPS)
+        # Every bone keyed at the start (rest unless given), so nothing carries over between clips
+        for pb in rig.pose.bones:
+            pb.rotation_euler = (0, 0, 0)
+            pb.location = (0, 0, 0)
+            pb.keyframe_insert("rotation_euler", frame=1)
+            pb.keyframe_insert("location", frame=1)
+        for bone, ks in keys.items():
+            pb = rig.pose.bones[bone]
+            for k in ks:
+                t, x = k[0], k[1]
+                y = k[2] if len(k) > 2 else 0
+                z = k[3] if len(k) > 3 else 0
+                pb.rotation_euler = (x, y, z)
+                pb.keyframe_insert("rotation_euler", frame=1 + round(t * frames))
+        if hips:
+            pb = rig.pose.bones["hips"]
+            for t, dz in hips:
+                pb.location = (0, dz, 0)
+                pb.keyframe_insert("location", frame=1 + round(t * frames))
+        # Loops ease evenly through the cycle; held clips ease in and out
+        for fc in action.fcurves if hasattr(action, "fcurves") else []:
+            for kp in fc.keyframe_points:
+                kp.interpolation = "BEZIER"
+        action.frame_range = (1, 1 + frames)
+        action.use_frame_range = True
+        action.use_cyclic = name in LOOP
+        return action
+
+    # Standing: a slow breath, the free arm easing
+    clip("idle", 2.0, {
+        "spine": [(0, 0), (0.5, 0.035), (1, 0)],
+        "head": [(0, 0), (0.5, -0.03), (1, 0)],
+        "upperArmL": [(0, 0, 0, 0.08), (0.5, 0.05, 0, 0.1), (1, 0, 0, 0.08)],
+    }, hips=[(0, 0), (0.5, -0.012), (1, 0)])
+
+    # Running: big chunky strides, knees bend as each leg goes back, the free arm pumps, a bob
+    clip("run", 0.6, {
+        "thighL": [(0, -0.95), (0.25, 0), (0.5, 0.75), (0.75, 0), (1, -0.95)],
+        "shinL": [(0, 0.25), (0.25, 0.3), (0.5, 1.2), (0.75, 1.0), (1, 0.25)],
+        "thighR": [(0, 0.75), (0.25, 0), (0.5, -0.95), (0.75, 0), (1, 0.75)],
+        "shinR": [(0, 1.2), (0.25, 1.0), (0.5, 0.25), (0.75, 0.3), (1, 1.2)],
+        "upperArmL": [(0, 0.9, 0, 0.1), (0.5, -0.9, 0, 0.1), (1, 0.9, 0, 0.1)],
+        "foreArmL": [(0, -0.4), (0.5, -1.0), (1, -0.4)],
+        "spine": [(0, 0.16, 0.08), (0.5, 0.16, -0.08), (1, 0.16, 0.08)],
+        "head": [(0, -0.1), (1, -0.1)],
+    }, hips=[(0, 0), (0.25, 0.045), (0.5, 0), (0.75, 0.045), (1, 0)])
+
+    # Rising: one knee up, the other leg back, the free arm up
+    clip("jump", 0.25, {
+        "thighL": [(0, 0), (1, -0.95)],
+        "shinL": [(0, 0), (1, 1.2)],
+        "thighR": [(0, 0), (1, 0.4)],
+        "shinR": [(0, 0), (1, 0.6)],
+        "upperArmL": [(0, 0), (1, -1.6, 0, 0.3)],
+        "spine": [(0, 0), (1, -0.08)],
+    })
+
+    # Falling: legs loose and a little apart, the free arm out for balance
+    clip("fall", 0.8, {
+        "thighL": [(0, -0.45), (0.5, -0.55), (1, -0.45)],
+        "shinL": [(0, 0.6), (1, 0.6)],
+        "thighR": [(0, 0.25), (0.5, 0.35), (1, 0.25)],
+        "shinR": [(0, 0.5), (1, 0.5)],
+        "upperArmL": [(0, -0.5, 0, 0.7), (0.5, -0.6, 0, 0.8), (1, -0.5, 0, 0.7)],
+    })
+
+    # The mid-air jump: a tight tuck, then open out
+    clip("doubleJump", 0.45, {
+        "thighL": [(0, -0.45), (0.4, -1.45), (1, -0.45)],
+        "shinL": [(0, 0.6), (0.4, 1.9), (1, 0.6)],
+        "thighR": [(0, 0.25), (0.4, -1.25), (1, 0.25)],
+        "shinR": [(0, 0.5), (0.4, 1.8), (1, 0.5)],
+        "spine": [(0, 0), (0.4, 0.4), (1, 0)],
+        "upperArmL": [(0, -0.5, 0, 0.7), (0.4, -0.3, 0, 1.2), (1, -0.5, 0, 0.7)],
+    }, hips=[(0, 0), (0.4, 0.08), (1, 0)])
+
+    # Sliding: low, leaning back, front leg out straight, back knee folded under
+    clip("slide", 0.4, {
+        "spine": [(0, -0.6), (1, -0.6)],
+        "head": [(0, 0.35), (1, 0.35)],
+        "thighL": [(0, -1.45), (1, -1.45)],
+        "shinL": [(0, 0.05), (1, 0.05)],
+        "thighR": [(0, -0.35), (1, -0.35)],
+        "shinR": [(0, 1.6), (1, 1.6)],
+        "upperArmL": [(0, -0.5, 0, 0.5), (1, -0.5, 0, 0.5)],
+    }, hips=[(0, -0.34), (1, -0.34)])
+
+    # Beaten: knees buckle, then he topples backward onto the floor
+    clip("death", 1.0, {
+        "hips": [(0, 0), (0.3, 0.25), (1, -1.45)],
+        "thighL": [(0, 0), (0.3, -0.7), (1, -0.25)],
+        "shinL": [(0, 0), (0.3, 1.1), (1, 0.25)],
+        "thighR": [(0, 0), (0.3, -0.6), (1, -0.35)],
+        "shinR": [(0, 0), (0.3, 1.2), (1, 0.35)],
+        "upperArmL": [(0, 0), (1, -0.5, 0, 1.3)],
+        "head": [(0, 0), (1, -0.35)],
+    }, hips=[(0, 0), (0.3, -0.18), (1, -0.5)])
+
+    # Overlays (start at rest): firing kicks the cannon up and rocks him back a touch
+    clip("shoot", 0.18, {
+        "upperArmR": [(0, 0), (0.25, -0.3), (1, 0)],
+        "spine": [(0, 0), (0.25, -0.06), (1, 0)],
+    })
+
+    # Hurt: thrown back for a moment, arm flung up
+    clip("hurt", 0.35, {
+        "spine": [(0, 0), (0.3, -0.4), (1, 0)],
+        "head": [(0, 0), (0.3, -0.35), (1, 0)],
+        "upperArmL": [(0, 0), (0.3, -0.8, 0, 0.6), (1, 0)],
+    })
+
+    rig.animation_data.action = bpy.data.actions["idle"]
+    for pb in rig.pose.bones:
+        pb.rotation_euler = (0, 0, 0)
+        pb.location = (0, 0, 0)

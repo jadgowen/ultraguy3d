@@ -24,9 +24,10 @@ const HEAL_TICK = 0.05; // health refills a bar at a time
 
 /**
  * Third person: his cannon arm, from the right shoulder (this far out and below his eyes) to the
- * muzzle. Matches the model in src/render/hero.ts.
+ * muzzle. Matches Ultraguy's model (public/models/hero.glb, from art/blender/ultraguy-v2.blend: the
+ * 2D sprite's proportions put his shoulder at 1.12 m).
  */
-export const THIRD_ARM = { side: 0.36, below: 0.13, reach: 0.88 };
+export const THIRD_ARM = { side: 0.33, below: 0.43, reach: 0.81 };
 
 /** The arm's muzzle relative to the eye, in view space (x right, y up, -z forward). */
 export const MUZZLE_OFFSET = v3(0.2, -0.2, -0.65);

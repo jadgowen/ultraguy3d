@@ -90,6 +90,13 @@ for pb in rig.pose.bones:
     pb.rotation_mode = "QUATERNION"
 
 # --- Materials (names are the contract: main, light, barrel; others are left alone by the game) ---
+def srgb(hexc):
+    """A CSS hex colour as the linear RGBA Blender's colour fields expect (glTF stores linear too)."""
+    def lin(c):
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+    return (*[lin(int(hexc[i : i + 2], 16) / 255) for i in (1, 3, 5)], 1.0)
+
+
 def material(name, color, emission=None, metallic=0.2, roughness=0.5):
     m = bpy.data.materials.new(name)
     m.use_fake_user = False
@@ -97,12 +104,12 @@ def material(name, color, emission=None, metallic=0.2, roughness=0.5):
     if bsdf is None:
         m.use_nodes = True
         bsdf = m.node_tree.nodes.get("Principled BSDF")
-    rgba = (*[int(color[i : i + 2], 16) / 255 for i in (1, 3, 5)], 1.0)
+    rgba = srgb(color)
     bsdf.inputs["Base Color"].default_value = rgba
     bsdf.inputs["Metallic"].default_value = metallic
     bsdf.inputs["Roughness"].default_value = roughness
     if emission:
-        bsdf.inputs["Emission Color"].default_value = (*[int(emission[i : i + 2], 16) / 255 for i in (1, 3, 5)], 1.0)
+        bsdf.inputs["Emission Color"].default_value = srgb(emission)
         bsdf.inputs["Emission Strength"].default_value = 1.0
     m.diffuse_color = rgba  # the viewport's solid-mode colour
     return m
