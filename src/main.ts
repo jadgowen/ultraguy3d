@@ -1,31 +1,33 @@
-// Ultraguy 3D: the title screen, then Stage 1. Runs the sim at a fixed step, shows what it reports.
+// Ultraguy 3D: the title, the stage select, then a stage. Runs the sim at a fixed step and shows
+// what it reports. Each stage's meshes live under one root, taken down when you leave it.
 import * as THREE from 'three';
-import { STAGE1 } from './levels/stage1';
-import { applyLook, eyeHeight } from './game/player';
-import { CHARGE } from './game/shots';
 import { Sound } from './audio';
+import { applyLook, eyeHeight, inWater } from './game/player';
+import { CHARGE } from './game/shots';
 import { CLEAR_TIME, DEATH_TIME, Sim, VICTORY_TIME } from './game/sim';
 import { WEAPONS, WHEEL, type WeaponId } from './game/weapons';
+import { DEFAULT_THEME } from './game/level';
 import { Hud } from './hud';
 import { type FrameInput, Input } from './input';
-import { StrikeMeshes, VoltMesh } from './render/boss';
-import { EnemyMeshes, Particles, PickupMeshes, RingMeshes, enemyPellets, orbPellets, playerPellets } from './render/effects';
+import { STAGES, type StageInfo } from './levels';
 import { Menus } from './menu';
+import { StrikeMeshes, TideMesh, VoltMesh } from './render/boss';
+import { EnemyMeshes, Particles, PickupMeshes, RingMeshes, bubbleBombs, bubblePellets, enemyPellets, orbPellets, playerPellets } from './render/effects';
+import { ArmCannon, VIEW_LAYER } from './render/viewmodel';
+import { DoorMeshes, GoalMesh, buildWorld, disposeTree } from './render/world';
 import { loadSave, storeSave } from './save';
 import { loadSettings, mouseSensitivity, storeSettings, touchSensitivity } from './settings';
 import { mountTouch } from './touch';
-import { ArmCannon, VIEW_LAYER } from './render/viewmodel';
-import { DoorMeshes, GoalMesh, buildWorld } from './render/world';
 
 const STEP = 1 / 120;
 const AIM_ASSIST = 0.07; // radians (about 4 degrees) a target can be off the crosshair and still pull shots
 const AIM_FRICTION = { angle: 0.12, factor: 0.55 }; // looking slows to this over a target
+const WEAK_HIT_STOP = 0.1; // a weakness hit freezes the action this long, like the 2D game
 
 /** Phones and tablets: touch controls, a lighter renderer, aim assist. */
 const touchDevice = matchMedia('(pointer: coarse)').matches;
 const settings = loadSettings();
 const save = loadSave();
-const sim = new Sim(STAGE1, Math.random, save.weapons);
 
 // --- Three.js setup ---
 const container = document.getElementById('game')!;
@@ -40,9 +42,6 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(settings.fov, 1, 0.05, 500);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
-const followSun = buildWorld(scene, sim.level);
-const doorMeshes = new DoorMeshes(scene, sim.level.doors);
-const goalMesh = sim.level.goal ? new GoalMesh(scene, sim.level.goal) : null;
 
 function resize(): void {
   const w = container.clientWidth, h = container.clientHeight;
@@ -56,24 +55,58 @@ resize();
 const input = new Input(renderer.domElement);
 const hud = new Hud();
 const arm = new ArmCannon(camera);
+// Shots, bubbles and sparks are shared by every stage.
 const shotMeshes = playerPellets(scene);
 const enemyShotMeshes = enemyPellets(scene);
 const orbMeshes = orbPellets(scene);
+const bubbleMeshes = bubblePellets(scene);
+const bombMeshes = bubbleBombs(scene);
 const ringMeshes = new RingMeshes(scene);
-const voltMesh = new VoltMesh(scene);
-const strikeMeshes = new StrikeMeshes(scene);
-const enemyMeshes = new EnemyMeshes(scene);
-const pickupMeshes = new PickupMeshes(scene);
 const particles = new Particles(scene);
 const sound = new Sound();
 sound.setVolumes(settings.music, settings.sfx);
-enemyMeshes.build(sim.enemies);
 mountTouch(document.getElementById('touch')!, input.touch);
 const showTouch = (on: boolean) => document.body.classList.toggle('touch', on);
 showTouch(touchDevice);
 
-// --- Title, playing, paused ---
-type Mode = 'title' | 'playing' | 'paused';
+// --- The stage: its sim and everything drawn for it ---
+let stage: StageInfo = STAGES[0];
+let sim!: Sim;
+let stageRoot: THREE.Group | null = null;
+let followSun!: (focus: THREE.Vector3) => void;
+let doorMeshes!: DoorMeshes;
+let goalMesh: GoalMesh | null = null;
+let enemyMeshes!: EnemyMeshes;
+let pickupMeshes!: PickupMeshes;
+let voltMesh!: VoltMesh;
+let strikeMeshes!: StrikeMeshes;
+let tideMesh!: TideMesh;
+
+function loadStage(info: StageInfo): void {
+  if (stageRoot) {
+    scene.remove(stageRoot);
+    disposeTree(stageRoot);
+  }
+  stage = info;
+  sim = new Sim(info.level, Math.random, save.weapons);
+  sim.restartAfterClear = false; // a clear goes back to the stage select
+  const root = (stageRoot = new THREE.Group());
+  scene.add(root);
+  followSun = buildWorld(root, scene, info.level);
+  doorMeshes = new DoorMeshes(root, info.level.doors);
+  goalMesh = info.level.goal ? new GoalMesh(root, info.level.goal) : null;
+  enemyMeshes = new EnemyMeshes(root);
+  enemyMeshes.build(sim.enemies);
+  pickupMeshes = new PickupMeshes(root);
+  voltMesh = new VoltMesh(root);
+  strikeMeshes = new StrikeMeshes(root);
+  tideMesh = new TideMesh(root);
+  arm.setColors(WEAPONS.buster.main, WEAPONS.buster.light);
+  started = false;
+}
+
+// --- Title, stage select, playing, paused ---
+type Mode = 'title' | 'select' | 'playing' | 'paused';
 let mode: Mode = 'title';
 let started = false;
 let playing = false;
@@ -82,9 +115,10 @@ function setMode(m: Mode): void {
   mode = m;
   playing = m === 'playing';
   input.active = playing;
-  document.body.classList.toggle('on-title', m === 'title');
+  document.body.classList.toggle('on-title', m === 'title' || m === 'select');
   document.body.classList.toggle('paused', m === 'paused');
-  menus.show(m === 'title' ? 'title' : m === 'paused' ? 'pause' : null);
+  if (m === 'select') menus.showSelect(save.beaten, save.weapons.length);
+  else menus.show(m === 'title' ? 'title' : m === 'paused' ? 'pause' : null);
   if (!playing) input.touch.reset();
 }
 
@@ -101,7 +135,7 @@ function play(): void {
   if (!started) {
     started = true;
     hud.say(sim.level.name, 2.2);
-    sound.music('stage');
+    sound.music(stage.music);
     sound.play('ready');
   }
   setMode('playing');
@@ -113,18 +147,26 @@ function pause(): void {
   if (document.pointerLockElement) document.exitPointerLock();
 }
 
+function toSelect(): void {
+  if (document.pointerLockElement) document.exitPointerLock();
+  sound.music('title');
+  setMode('select');
+}
+
+loadStage(STAGES[0]);
 const menus = new Menus(document.getElementById('menu')!, settings, {
-  start: play,
+  start: toSelect,
+  pickStage: (id) => {
+    loadStage(STAGES.find((s) => s.id === id) ?? STAGES[0]);
+    play();
+  },
   resume: play,
   restart: () => {
     sim.restartStage();
     play();
   },
+  quitToSelect: toSelect,
   quit: () => {
-    sim.restartStage();
-    sim.drain();
-    enemyMeshes.build(sim.enemies);
-    started = false;
     sound.music('title');
     setMode('title');
   },
@@ -134,16 +176,17 @@ const menus = new Menus(document.getElementById('menu')!, settings, {
   },
   eraseSave: () => {
     save.weapons = [];
+    save.beaten = [];
     storeSave(save);
     sim.equip('buster');
     sim.arsenal.owned = ['buster'];
   },
-}, sim.level.name);
+}, 'A FIRST-PERSON ULTRAGUY');
 setMode('title');
-// Audio can only start after a click or tap: the first one on the title starts its music.
+// Audio can only start after a click or tap: the first one on the menus starts the title music.
 document.getElementById('menu')!.addEventListener('pointerdown', () => {
   sound.start();
-  if (mode === 'title') sound.music('title');
+  if (mode === 'title' || mode === 'select') sound.music('title');
 });
 
 input.onLockChange = (locked) => {
@@ -158,7 +201,9 @@ addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && e.move
 const SPARK = ['#fff7b0', '#ffd23f'];
 const PINK = ['#ffd0f0', '#ff3b9a'];
 const ZAP = ['#ffffff', '#fff27a', '#9fd8ff'];
+const WATER = ['#ffffff', '#bff0ff', '#5fd0f0'];
 let shake = 0;
+let hitStop = 0;
 
 function present(): void {
   const events = sim.drain();
@@ -170,6 +215,7 @@ function present(): void {
       case 'fire':
         arm.fire();
         if (!charged && sim.arsenal.equipped === 'buster') sound.play('shoot', { volume: 0.5 });
+        if (sim.arsenal.equipped === 'bubble') sound.play('bubble', { volume: 0.6 });
         break;
       case 'chargeShot':
         sound.play('chargeShot', { volume: ev.level === 2 ? 1 : 0.7, rate: ev.level === 2 ? 0.9 : 1.15 });
@@ -217,7 +263,7 @@ function present(): void {
       case 'respawned':
         enemyMeshes.build(sim.enemies);
         hud.say('READY', 1.2);
-        sound.music('stage');
+        sound.music(stage.music);
         sound.play('ready', { volume: 0.6 });
         break;
       case 'pickup': {
@@ -247,14 +293,24 @@ function present(): void {
         sound.music('boss');
         break;
       case 'bossHit':
-        particles.burst(ev.at, ['#ffffff', '#fff7b0', '#3a4fa0'], 8, 6, 0.07, 0.25, 4);
-        sound.play('weakHit', { volume: 0.7 });
+        if (ev.weak) {
+          // A weakness hit lands hard: a freeze, a shake, a big burst
+          particles.burst(ev.at, ['#ffffff', '#fff27a', '#7fffd4'], 20, 9, 0.1, 0.4, 2);
+          sound.play('weakHit');
+          shake = Math.max(shake, 0.35);
+          hitStop = WEAK_HIT_STOP;
+        } else {
+          particles.burst(ev.at, ['#ffffff', '#fff7b0', '#3a4fa0'], 8, 6, 0.07, 0.25, 4);
+          sound.play('hit', { volume: 0.7 });
+        }
         break;
       case 'deflected':
         particles.burst(ev.at, ['#ffffff', '#c9cfd8'], 4, 7, 0.04, 0.15, 0);
         sound.play('deflect', { volume: 0.5 });
         break;
       case 'bossDefeated':
+        if (!save.beaten.includes(ev.boss)) save.beaten.push(ev.boss);
+        storeSave(save);
         hud.say(`${ev.name} DEFEATED`, 2.4);
         // Rings of energy bursting outward, like the 2D game's boss explosions
         for (let i = 0; i < 4; i++) particles.burst(ev.at, ['#ffffff', '#f8e040', '#3a4fa0', '#9fd8ff'], 24, 4 + i * 3, 0.14, 2.2, 0);
@@ -289,6 +345,15 @@ function present(): void {
       case 'ringUp': sound.play('zap', { volume: 0.6 }); break;
       case 'ringThrown': sound.play('whoosh', { volume: 0.6 }); break;
       case 'ringGone': particles.burst(ev.at, SPARK, 8, 4, 0.05, 0.3, 4); break;
+      case 'splash':
+        particles.burst(ev.at, WATER, 14, 4, 0.07, 0.5, 8);
+        sound.play('splash', { volume: 0.5 });
+        break;
+      case 'bubbleBurst':
+        particles.burst(ev.at, WATER, 12, 5, 0.07, 0.35, 0);
+        sound.play('bubble', { volume: 0.7, rate: 0.8, at: ev.at, listener: ear });
+        break;
+      case 'stageDone': toSelect(); break;
       case 'blocked':
         particles.burst(ev.at, ['#fffbc8', '#ff3b9a'], 6, 4, 0.05, 0.2, 0);
         sound.play('deflect', { volume: 0.4 });
@@ -378,7 +443,22 @@ let acc = 0;
 // Dev-only hook for poking at the game from the console or a test browser.
 const debug = { input: null as Partial<FrameInput> | null };
 if (import.meta.env.DEV) {
-  Object.assign(window, { __ug: { sim, debug, renderer, scene, sound, settings, start: play, pause } });
+  Object.assign(window, {
+    __ug: {
+      get sim() { return sim; }, // the current stage's (it changes when you pick another)
+      debug, renderer, scene, sound, settings, save, start: play, pause, loadStage, STAGES,
+    },
+  });
+}
+
+/** With your eyes under water, the world goes blue and close. */
+let wasUnder = false;
+function underwater(under: boolean): void {
+  if (under === wasUnder) return;
+  wasUnder = under;
+  const theme = sim.level.theme ?? DEFAULT_THEME;
+  document.body.classList.toggle('underwater', under);
+  scene.fog = under ? new THREE.Fog(theme.water, 1, 38) : new THREE.Fog(theme.fog, 45, 140);
 }
 
 function frame(now: number): void {
@@ -407,7 +487,9 @@ function frame(now: number): void {
     pendingJump ||= f.jumpPressed;
     pendingFire ||= f.firePressed && !wheelOpen;
     pendingSlide ||= f.slidePressed;
-    acc += wheelOpen ? dt * WHEEL_SLOW : dt;
+    // A weakness hit freezes the action for a moment.
+    if (hitStop > 0) hitStop -= dt;
+    else acc += wheelOpen ? dt * WHEEL_SLOW : dt;
     while (acc >= STEP) {
       sim.step(
         { moveX: f.moveX, moveZ: f.moveZ, jumpHeld: f.jumpHeld, jumpPressed: pendingJump, firePressed: pendingFire, fireHeld: f.fireHeld && !wheelOpen, slidePressed: pendingSlide },
@@ -437,11 +519,14 @@ function frame(now: number): void {
   const p = sim.player;
   arm.update(playing ? dt : 0, Math.hypot(p.vel.x, p.vel.z), p.grounded);
   // Blink while invulnerable after a hit, like the 2D game.
-  arm.root.visible = mode !== 'title' && sim.dying === 0 && (sim.invuln === 0 || Math.floor(sim.time * 15) % 2 === 0);
+  arm.root.visible = (mode === 'playing' || mode === 'paused') && sim.dying === 0 && (sim.invuln === 0 || Math.floor(sim.time * 15) % 2 === 0);
   particles.update(dt);
   shotMeshes.sync(sim.shots, (s) => CHARGE.radius[(s as (typeof sim.shots)[number]).level] / CHARGE.radius[0]);
-  enemyShotMeshes.sync(sim.enemyShots.filter((s) => s.look !== 'orb'));
+  enemyShotMeshes.sync(sim.enemyShots.filter((s) => !s.look || s.look === 'pellet'));
   orbMeshes.sync(sim.enemyShots.filter((s) => s.look === 'orb'));
+  bubbleMeshes.sync(sim.enemyShots.filter((s) => s.look === 'bubble'));
+  bombMeshes.sync(sim.bubbles);
+  tideMesh.sync(sim.boss, sim.time);
   ringMeshes.sync(sim.ring);
   voltMesh.sync(sim.boss, sim.time);
   strikeMeshes.sync(sim.boss, sim.time);
@@ -450,6 +535,7 @@ function frame(now: number): void {
   doorMeshes.sync(sim.doors);
   goalMesh?.update(sim.time);
   followSun(camera.position);
+  underwater(inWater(camera.position.x, camera.position.y, camera.position.z, sim.level.water));
 
   // World first, then the arm on a cleared depth buffer so it never sinks into walls.
   renderer.clear();

@@ -12,7 +12,7 @@ const still: PlayerInput = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: f
 const idle: SimInput = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, firePressed: false };
 
 function room(enemies: Level['enemies'] = []): Level {
-  return { name: 'T', blocks: [{ kind: 'floor', ...floor }], spawn: v3(), spawnYaw: 0, killY: -10, checkpoints: [], enemies, pickups: [], doors: [], goal: null, boss: null };
+  return { name: 'T', blocks: [{ kind: 'floor', ...floor }], spawn: v3(), spawnYaw: 0, killY: -10, checkpoints: [], enemies, pickups: [], doors: [], water: [], goal: null, boss: null };
 }
 
 describe('charge shot', () => {

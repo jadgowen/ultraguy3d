@@ -1,6 +1,7 @@
-// Turns level data into lit, textured meshes, plus sky and sun.
+// Turns level data into lit, textured meshes, plus sky, sun and water, in the stage's colours.
+// Everything goes under one root object, so a stage can be taken down for the next (disposeTree).
 import * as THREE from 'three';
-import type { Block, BlockKind, DoorSpec, Level } from '../game/level';
+import { type Block, type BlockKind, DEFAULT_THEME, type DoorSpec, type Level, type Theme } from '../game/level';
 
 /** Chunky 16px tiles, one per metre, nearest-filtered for a retro look. */
 function tileTexture(base: string, line: string, light: string, style: 'grid' | 'brick' | 'hazard' | 'panel'): THREE.Texture {
@@ -49,12 +50,33 @@ function tileTexture(base: string, line: string, light: string, style: 'grid' | 
   return tex;
 }
 
-const MATERIALS: Record<BlockKind, () => THREE.Material> = {
-  floor: () => new THREE.MeshStandardMaterial({ map: tileTexture('#5b6b8c', '#38445e', '#7d8db0', 'grid'), roughness: 0.9 }),
-  wall: () => new THREE.MeshStandardMaterial({ map: tileTexture('#2f8f9d', '#1c5b66', '#4fb3c0', 'brick'), roughness: 0.85 }),
-  platform: () => new THREE.MeshStandardMaterial({ map: tileTexture('#f2b233', '#3a2c12', '#ffd36b', 'hazard'), roughness: 0.7 }),
-  block: () => new THREE.MeshStandardMaterial({ map: tileTexture('#c9cfd8', '#7c8594', '#eef2f7', 'panel'), roughness: 0.6, metalness: 0.2 }),
-};
+/** A colour made darker (k < 0) or lighter (k > 0), for tile lines and highlights. */
+function shade(css: string, k: number): string {
+  const c = new THREE.Color(css);
+  return `#${(k < 0 ? c.lerp(new THREE.Color('#000000'), -k) : c.lerp(new THREE.Color('#ffffff'), k)).getHexString()}`;
+}
+
+function materials(t: Theme): Record<BlockKind, THREE.Material> {
+  return {
+    floor: new THREE.MeshStandardMaterial({ map: tileTexture(t.floor, shade(t.floor, -0.35), shade(t.floor, 0.25), 'grid'), roughness: 0.9 }),
+    wall: new THREE.MeshStandardMaterial({ map: tileTexture(t.wall, shade(t.wall, -0.35), shade(t.wall, 0.25), 'brick'), roughness: 0.85 }),
+    platform: new THREE.MeshStandardMaterial({ map: tileTexture(t.platform, shade(t.platform, -0.75), shade(t.platform, 0.3), 'hazard'), roughness: 0.7 }),
+    block: new THREE.MeshStandardMaterial({ map: tileTexture(t.block, shade(t.block, -0.35), shade(t.block, 0.4), 'panel'), roughness: 0.6, metalness: 0.2 }),
+  };
+}
+
+/** Frees a stage's GPU memory: every geometry, material and texture under `root`. */
+export function disposeTree(root: THREE.Object3D): void {
+  root.traverse((o) => {
+    const m = o as THREE.Mesh;
+    m.geometry?.dispose();
+    const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
+    for (const mat of mats) {
+      for (const v of Object.values(mat)) if (v instanceof THREE.Texture) v.dispose();
+      mat.dispose();
+    }
+  });
+}
 
 /** A box whose UVs come from world position, so tiles line up across neighbouring blocks. */
 function blockMesh(block: Block, material: THREE.Material): THREE.Mesh {
@@ -79,9 +101,9 @@ function blockMesh(block: Block, material: THREE.Material): THREE.Mesh {
   return mesh;
 }
 
-function skyDome(): THREE.Mesh {
+function skyDome(t: Theme): THREE.Mesh {
   const geo = new THREE.SphereGeometry(400, 32, 16);
-  const top = new THREE.Color('#2a6fdb'), horizon = new THREE.Color('#9fd8ff'), below = new THREE.Color('#10183a');
+  const top = new THREE.Color(t.skyTop), horizon = new THREE.Color(t.skyHorizon), below = new THREE.Color('#10183a');
   const colors: number[] = [];
   const p = geo.getAttribute('position');
   const c = new THREE.Color();
@@ -96,14 +118,18 @@ function skyDome(): THREE.Mesh {
   return new THREE.Mesh(geo, mat);
 }
 
-/** Builds the static world. Returns a function that keeps the sun's shadow box around the player. */
-export function buildWorld(scene: THREE.Scene, level: Level): (focus: THREE.Vector3) => void {
-  scene.add(skyDome());
-  scene.fog = new THREE.Fog('#9fd8ff', 45, 140);
+/**
+ * Builds the static world under `root` (fog goes on `scene`). Returns a function that keeps the
+ * sun's shadow box around the player.
+ */
+export function buildWorld(root: THREE.Object3D, scene: THREE.Scene, level: Level): (focus: THREE.Vector3) => void {
+  const theme = level.theme ?? DEFAULT_THEME;
+  root.add(skyDome(theme));
+  scene.fog = new THREE.Fog(theme.fog, 45, 140);
 
   const hemi = new THREE.HemisphereLight('#cfe8ff', '#3a3550', 1.1);
   hemi.layers.enableAll();
-  scene.add(hemi);
+  root.add(hemi);
 
   const sun = new THREE.DirectionalLight('#fff4dc', 2.2);
   const SUN_OFFSET = new THREE.Vector3(18, 30, 10);
@@ -114,10 +140,22 @@ export function buildWorld(scene: THREE.Scene, level: Level): (focus: THREE.Vect
   sun.shadow.bias = -0.0005;
   sun.shadow.normalBias = 0.03;
   sun.layers.enableAll();
-  scene.add(sun, sun.target);
+  root.add(sun, sun.target);
 
-  const mats = Object.fromEntries(Object.entries(MATERIALS).map(([k, make]) => [k, make()])) as Record<BlockKind, THREE.Material>;
-  for (const block of level.blocks) scene.add(blockMesh(block, mats[block.kind]));
+  const mats = materials(theme);
+  for (const block of level.blocks) root.add(blockMesh(block, mats[block.kind]));
+
+  // Water: see-through volumes (drawn after the solid world).
+  const waterMat = new THREE.MeshStandardMaterial({
+    color: theme.water, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide, roughness: 0.15, metalness: 0.1,
+  });
+  for (const w of level.water) {
+    const size = new THREE.Vector3(w.max.x - w.min.x, w.max.y - w.min.y, w.max.z - w.min.z);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(size.x, size.y, size.z), waterMat);
+    mesh.position.set((w.min.x + w.max.x) / 2, (w.min.y + w.max.y) / 2, (w.min.z + w.max.z) / 2);
+    mesh.renderOrder = 1;
+    root.add(mesh);
+  }
 
   // Snap to whole metres so the shadows don't shimmer as you move.
   return (focus) => {
@@ -131,7 +169,7 @@ export function buildWorld(scene: THREE.Scene, level: Level): (focus: THREE.Vect
 export class DoorMeshes {
   private readonly meshes: THREE.Mesh[] = [];
 
-  constructor(scene: THREE.Scene, doors: readonly DoorSpec[]) {
+  constructor(scene: THREE.Object3D, doors: readonly DoorSpec[]) {
     const tex = shutterTexture();
     for (const d of doors) {
       const { min, max } = d.box;
@@ -189,7 +227,7 @@ export class GoalMesh {
   private readonly root = new THREE.Group();
   private readonly crystal: THREE.Mesh;
 
-  constructor(scene: THREE.Scene, at: { x: number; y: number; z: number }) {
+  constructor(scene: THREE.Object3D, at: { x: number; y: number; z: number }) {
     this.crystal = new THREE.Mesh(
       new THREE.OctahedronGeometry(0.55, 0),
       new THREE.MeshStandardMaterial({ color: '#ffd23f', emissive: '#a06800', flatShading: true, metalness: 0.3, roughness: 0.3 }),

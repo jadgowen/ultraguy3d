@@ -60,7 +60,7 @@ describe('aim assist', () => {
 
   it('bends a shot that would have missed into a drone', () => {
     function shootAt(assist: number) {
-      const level: Level = { name: 'T', blocks: [{ kind: 'floor', min: v3(-20, -1, -20), max: v3(20, 0, 20) }], spawn: v3(), spawnYaw: 0, killY: -10, checkpoints: [], enemies: [{ kind: 'drone', pos: v3(0, 1.55, -10) }], pickups: [], doors: [], goal: null, boss: null };
+      const level: Level = { name: 'T', blocks: [{ kind: 'floor', min: v3(-20, -1, -20), max: v3(20, 0, 20) }], spawn: v3(), spawnYaw: 0, killY: -10, checkpoints: [], enemies: [{ kind: 'drone', pos: v3(0, 1.55, -10) }], pickups: [], doors: [], water: [], goal: null, boss: null };
       const sim = new Sim(level);
       sim.aimAssist = assist;
       const d = sim.enemies[0];
@@ -86,5 +86,17 @@ describe('restart from the pause menu', () => {
     expect(sim.hp).toBe(MAX_HP);
     expect(sim.player.pos).toEqual(STAGE1.spawn);
     expect(sim.enemies.every((e) => e.alive)).toBe(true);
+  });
+});
+
+describe('save', () => {
+  it('counts a boss as beaten if an old save has his weapon', async () => {
+    const store = new Map<string, string>();
+    Object.assign(globalThis, { localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) } });
+    const { loadSave } = await import('../src/save');
+    store.set('ultraguy3d.save', JSON.stringify({ weapons: ['spark'] }));
+    expect(loadSave().beaten).toEqual(['volt']);
+    store.set('ultraguy3d.save', JSON.stringify({ weapons: ['spark', 'bubble'], beaten: ['volt', 'tide'] }));
+    expect(loadSave()).toEqual({ weapons: ['spark', 'bubble'], beaten: ['volt', 'tide'] });
   });
 });

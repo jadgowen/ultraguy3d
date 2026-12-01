@@ -56,6 +56,12 @@ export const playerPellets = (scene: THREE.Scene) =>
   new PelletMeshes(scene, SHOT.maxOnScreen + 6, SHOT.radius, '#fff7b0', ['rgba(255,255,220,1)', 'rgba(255,230,100,0.6)', 'rgba(255,200,50,0)'], 0.75);
 export const enemyPellets = (scene: THREE.Scene) =>
   new PelletMeshes(scene, 24, ENEMY_SHOT.radius, '#ffd0f0', ['rgba(255,230,255,1)', 'rgba(255,60,160,0.7)', 'rgba(255,0,100,0)'], 1.1);
+/** Tide's bubbles. */
+export const bubblePellets = (scene: THREE.Scene) =>
+  new PelletMeshes(scene, 16, 0.3, '#e8fbff', ['rgba(255,255,255,0.9)', 'rgba(150,230,255,0.5)', 'rgba(60,180,255,0)'], 1.2);
+/** Your Bubble Bombs. */
+export const bubbleBombs = (scene: THREE.Scene) =>
+  new PelletMeshes(scene, 4, 0.28, '#d8f0ff', ['rgba(255,255,255,0.9)', 'rgba(90,176,240,0.6)', 'rgba(40,120,220,0)'], 1.0);
 /** Volt's electric orbs. */
 export const orbPellets = (scene: THREE.Scene) =>
   new PelletMeshes(scene, 16, 0.22, '#ffffff', ['rgba(255,255,255,1)', 'rgba(255,240,90,0.75)', 'rgba(120,200,255,0)'], 1.4);
@@ -147,7 +153,7 @@ function hopperMesh(): EnemyMesh {
 export class EnemyMeshes {
   private readonly meshes: EnemyMesh[] = [];
 
-  constructor(private readonly scene: THREE.Scene) {}
+  constructor(private readonly scene: THREE.Object3D) {}
 
   /** Rebuilds the meshes for a fresh set of enemies (level start, respawn). */
   build(enemies: readonly Enemy[]): void {
@@ -200,7 +206,7 @@ export class PickupMeshes {
   private readonly bandBig = new THREE.MeshStandardMaterial({ color: '#ffd23f', emissive: '#806000' });
   private readonly bandWeapon = new THREE.MeshStandardMaterial({ color: '#3aa0ff', emissive: '#103a80' });
 
-  constructor(private readonly scene: THREE.Scene) {}
+  constructor(private readonly scene: THREE.Object3D) {}
 
   private make(p: Pickup): THREE.Group {
     const s = p.big ? 1.5 : 1;

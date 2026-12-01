@@ -16,6 +16,10 @@ export const TUNING = {
   maxFall: 32,
   slideSpeed: 12, // the slide: a quick low burst along the ground
   slideTime: 0.35,
+  // In water, like the 2D game's: floaty, higher jumps, slow falls, a little slower to run.
+  waterGravity: 0.5,
+  waterMaxFall: 8,
+  waterRun: 0.85,
 };
 export type Tuning = typeof TUNING;
 
@@ -56,6 +60,8 @@ export interface PlayerState {
   /** Seconds of slide left (0: not sliding). */
   slide: number;
   slideDir: { x: number; z: number };
+  /** Waist-deep or more in water. */
+  inWater: boolean;
 }
 
 export interface StepEvents {
@@ -66,10 +72,12 @@ export interface StepEvents {
   landed: boolean;
   /** Downward speed at the moment of landing. */
   landSpeed: number;
+  /** Went into the water, or came out of it, this step. */
+  splash: 'in' | 'out' | null;
 }
 
 export function createPlayer(spawn: Vec3, yaw = 0): PlayerState {
-  return { pos: { ...spawn }, vel: v3(), yaw, pitch: 0, grounded: false, coyote: 0, jumpBuffer: 0, airJumps: TUNING.airJumps, jumping: false, stun: 0, slide: 0, slideDir: { x: 0, z: -1 } };
+  return { pos: { ...spawn }, vel: v3(), yaw, pitch: 0, grounded: false, coyote: 0, jumpBuffer: 0, airJumps: TUNING.airJumps, jumping: false, stun: 0, slide: 0, slideDir: { x: 0, z: -1 }, inWater: false };
 }
 
 export function bodyOf(p: PlayerState): Body {
@@ -108,14 +116,20 @@ export function lookDir(yaw: number, pitch: number): Vec3 {
   return { x: -Math.sin(yaw) * cp, y: Math.sin(pitch), z: -Math.cos(yaw) * cp };
 }
 
+/** Is this point inside any of the water? */
+export function inWater(x: number, y: number, z: number, water: readonly Box[]): boolean {
+  return water.some((w) => x > w.min.x && x < w.max.x && y > w.min.y && y < w.max.y && z > w.min.z && z < w.max.z);
+}
+
 export function stepPlayer(
   p: PlayerState,
   input: PlayerInput,
   dt: number,
   solids: readonly Box[],
   t: Tuning = TUNING,
+  water: readonly Box[] = [],
 ): StepEvents {
-  const ev: StepEvents = { slid: false, jumped: false, airJumped: false, landed: false, landSpeed: 0 };
+  const ev: StepEvents = { slid: false, jumped: false, airJumped: false, landed: false, landSpeed: 0, splash: null };
   const wasGrounded = p.grounded;
   const stunned = p.stun > 0;
   p.stun = Math.max(0, p.stun - dt);
@@ -125,6 +139,7 @@ export function stepPlayer(
   p.coyote = p.grounded ? t.coyoteTime : Math.max(0, p.coyote - dt);
 
   // Slide: on the ground, along the keys (or straight ahead).
+  const wet = p.inWater;
   const wish = wishDir(p.yaw, input.moveX, input.moveZ);
   if (input.slidePressed && p.grounded && p.slide === 0) {
     const l = Math.hypot(wish.x, wish.z);
@@ -135,7 +150,8 @@ export function stepPlayer(
   const sliding = p.slide > 0;
 
   // Run: move the ground velocity toward where the keys point.
-  const tx = wish.x * t.runSpeed, tz = wish.z * t.runSpeed;
+  const run = t.runSpeed * (wet ? t.waterRun : 1);
+  const tx = wish.x * run, tz = wish.z * run;
   const holding = wish.x !== 0 || wish.z !== 0;
   // Knocked back: the shove carries you; your keys don't.
   const rate = stunned ? 0 : (p.grounded ? (holding ? t.groundAccel : t.groundDecel) : t.airAccel) * dt;
@@ -173,7 +189,7 @@ export function stepPlayer(
     p.jumping = false;
   }
 
-  p.vel.y = Math.max(p.vel.y - t.gravity * dt, -t.maxFall);
+  p.vel.y = Math.max(p.vel.y - t.gravity * (wet ? t.waterGravity : 1) * dt, -(wet ? t.waterMaxFall : t.maxFall));
   const fallSpeed = -p.vel.y;
 
   const hit = moveAndCollide(p.pos, bodyOf(p), { x: p.vel.x * dt, y: p.vel.y * dt, z: p.vel.z * dt }, solids);
@@ -188,6 +204,10 @@ export function stepPlayer(
   }
   if (p.vel.y <= 0) p.jumping = false;
   if (p.grounded) p.airJumps = t.airJumps;
+
+  const nowWet = inWater(p.pos.x, p.pos.y + 0.9, p.pos.z, water);
+  if (nowWet !== p.inWater) ev.splash = nowWet ? 'in' : 'out';
+  p.inWater = nowWet;
 
   // The slide runs out, or ends at a wall or a ledge, but never under something too low to stand.
   if (p.slide > 0) {

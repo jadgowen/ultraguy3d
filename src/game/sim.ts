@@ -1,12 +1,13 @@
 // The whole game state and one fixed step of it. Pure logic: main.ts feeds it input,
 // draws what it holds, and plays the events it reports.
-import { type Boss, VOLT, bossCentre, bossTouches, boltHits, createBoss, damageBoss, startIntro, stepBoss, tangible } from './boss';
+import { type Boss, VOLT, bossCentre, bossDef, bossRadius, bossTouches, boltHits, createBoss, damageBoss, startIntro, stepBoss, tangible } from './boss';
 import { type Box, type Vec3, bodyBox, v3 } from './collision';
 import { type Door, createDoor, doorSolid, stepDoor } from './doors';
 import { type Enemy, type EnemyShot, DRONE, HOPPER, createEnemy, damageEnemy, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
 import type { Checkpoint, Level } from './level';
 import { type Pickup, healAmount, placedPickup, rollDrop, stepPickup, touchesPlayer } from './pickups';
 import { type PlayerState, bodyOf, createPlayer, eyeHeight, lookDir, stepPlayer } from './player';
+import { BUBBLE, type BubbleBomb, createBubble, splashed, stepBubble } from './bubble';
 import { type SparkRing, RING, createRing, ringMayHit, ringTouches, stepRing, throwRing } from './ring';
 import { CHARGE, type ChargeLevel, type Hittable, SHOT, type Shot, aimFromMuzzle, assistTarget, chargeLevel, createShot, stepShot } from './shots';
 import { type Arsenal, MAX_ENERGY, type WeaponId, createArsenal, cycled, energyOf, neediest, spend } from './weapons';
@@ -58,10 +59,12 @@ export type SimEvent =
   | { type: 'doorLocked'; index: number }
   | { type: 'stageClear' }
   | { type: 'restarted' }
+  /** The STAGE CLEAR moment is over (when `restartAfterClear` is off): time to leave the stage. */
+  | { type: 'stageDone' }
   | { type: 'bossIntro'; name: string }
-  | { type: 'bossHit'; at: Vec3 }
+  | { type: 'bossHit'; at: Vec3; weak: boolean }
   | { type: 'deflected'; at: Vec3 }
-  | { type: 'bossDefeated'; at: Vec3; name: string }
+  | { type: 'bossDefeated'; at: Vec3; name: string; boss: Boss['kind'] }
   | { type: 'strikeMarked'; at: Vec3 }
   | { type: 'bolt'; at: Vec3 }
   | { type: 'weaponGot'; id: WeaponId }
@@ -73,7 +76,9 @@ export type SimEvent =
   | { type: 'blocked'; at: Vec3 }
   | { type: 'charged'; level: ChargeLevel }
   | { type: 'chargeShot'; level: ChargeLevel }
-  | { type: 'slide' };
+  | { type: 'slide' }
+  | { type: 'splash'; at: Vec3 }
+  | { type: 'bubbleBurst'; at: Vec3 };
 
 export class Sim {
   player: PlayerState;
@@ -84,6 +89,7 @@ export class Sim {
   doors: Door[] = [];
   boss: Boss | null = null;
   ring: SparkRing | null = null;
+  bubbles: BubbleBomb[] = [];
   arsenal: Arsenal;
   hp = MAX_HP;
   /** Health still to tick in from capsules. */
@@ -98,6 +104,10 @@ export class Sim {
   /** Reported since the last drain(). */
   events: SimEvent[] = [];
   private fireCooldown = 0;
+  /** After STAGE CLEAR: start the stage over (true), or report 'stageDone' and stop (false). */
+  restartAfterClear = true;
+  /** The stage is over and the game has moved on: nothing steps any more. */
+  finished = false;
   /** Aim assist (phones): radians off the crosshair a target can be and still pull your shots. 0 = off. */
   aimAssist = 0;
   /** Seconds the Ultra Gun has been charging (fire held since the last press). */
@@ -164,6 +174,7 @@ export class Sim {
     this.updateSolids();
     this.boss = this.level.boss ? createBoss(this.level.boss) : null;
     this.ring = null;
+    this.bubbles = [];
     this.charging = false;
     this.charge = 0;
     this.shots = [];
@@ -175,7 +186,7 @@ export class Sim {
   private hittables(): Hittable[] {
     const list: Hittable[] = [...this.enemies];
     const b = this.boss;
-    if (b) list.push({ pos: bossCentre(b), radius: VOLT.radius, alive: tangible(b) });
+    if (b) list.push({ pos: bossCentre(b), radius: bossRadius(b), alive: tangible(b) });
     return list;
   }
 
@@ -209,13 +220,13 @@ export class Sim {
   /** Damage from the player's weapons to the boss. */
   private hitBoss(damage: number, weapon: WeaponId, at: Vec3): void {
     const b = this.boss!;
-    const r = damageBoss(b, VOLT.immune.includes(weapon) ? 0 : damage);
+    const r = damageBoss(b, damage, weapon);
     if (r === 'ignored') return;
     if (r === 'deflected') this.emit({ type: 'deflected', at });
-    if (r === 'hit') this.emit({ type: 'bossHit', at });
+    if (r === 'hit' || r === 'weak') this.emit({ type: 'bossHit', at, weak: r === 'weak' });
     if (r === 'killed') {
       this.enemyShots = [];
-      this.emit({ type: 'bossDefeated', at: bossCentre(b), name: VOLT.name });
+      this.emit({ type: 'bossDefeated', at: bossCentre(b), name: bossDef(b).name, boss: b.kind });
     }
   }
 
@@ -294,6 +305,12 @@ export class Sim {
     return this.charging ? chargeLevel(this.charge) : 0;
   }
 
+  /** The top of the water at this spot (or the spot's own height if it's dry). */
+  waterSurfaceAt(at: Vec3): number {
+    const w = this.level.water.find((b) => at.x > b.min.x && at.x < b.max.x && at.z > b.min.z && at.z < b.max.z);
+    return w ? w.max.y : at.y;
+  }
+
   /** Where you're aiming: straight along your view, or (with aim assist) at the target near the crosshair. */
   aim(): Vec3 {
     const look = lookDir(this.player.yaw, this.player.pitch);
@@ -308,6 +325,7 @@ export class Sim {
 
   private fire(level: ChargeLevel = 0): void {
     if (this.arsenal.equipped === 'spark') return this.fireSpark();
+    if (this.arsenal.equipped === 'bubble') return this.fireBubble();
     // Charged shots don't wait: letting go always fires.
     if (level === 0 && (this.fireCooldown > 0 || this.shots.length >= SHOT.maxOnScreen)) return;
     const eye = this.eye();
@@ -341,6 +359,34 @@ export class Sim {
     this.charging = false;
     this.charge = 0;
     if (level > 0) this.fire(level);
+  }
+
+  private fireBubble(): void {
+    if (this.fireCooldown > 0 || this.bubbles.length >= BUBBLE.maxOnScreen) return;
+    if (!spend(this.arsenal)) {
+      this.emit({ type: 'noEnergy' });
+      return;
+    }
+    const look = this.aim();
+    const c = this.chest();
+    this.bubbles.push(createBubble({ x: c.x + look.x * 0.6, y: c.y, z: c.z + look.z * 0.6 }, look));
+    this.fireCooldown = 0.25;
+    this.emit({ type: 'fire' });
+  }
+
+  /** Bubble Bombs bounce along, and burst on what they touch: everything close by gets splashed. */
+  private updateBubbles(dt: number): void {
+    const targets = this.hittables();
+    for (let i = this.bubbles.length - 1; i >= 0; i--) {
+      const b = this.bubbles[i];
+      if (!stepBubble(b, dt, this.solids, targets, this.level.water)) continue;
+      this.bubbles.splice(i, 1);
+      this.emit({ type: 'bubbleBurst', at: { ...b.pos } });
+      for (const k of splashed(b.pos, targets)) {
+        if (k < this.enemies.length) this.hitEnemy(this.enemies[k], BUBBLE.damage, { ...b.pos });
+        else this.hitBoss(BUBBLE.damage, 'bubble', { ...b.pos });
+      }
+    }
   }
 
   private fireSpark(): void {
@@ -377,7 +423,7 @@ export class Sim {
       if (e.alive && ringTouches(r, e.pos, e.radius) && ringMayHit(r, e)) this.hitEnemy(e, RING.damage, { ...e.pos });
     }
     const b = this.boss;
-    if (b && tangible(b) && ringTouches(r, bossCentre(b), VOLT.radius) && ringMayHit(r, b)) this.hitBoss(RING.damage, 'spark', bossCentre(b));
+    if (b && tangible(b) && ringTouches(r, bossCentre(b), bossRadius(b)) && ringMayHit(r, b)) this.hitBoss(RING.damage, 'spark', bossCentre(b));
     for (let i = this.enemyShots.length - 1; i >= 0; i--) {
       const s = this.enemyShots[i];
       if (!ringTouches(r, s.pos, 0.2)) continue;
@@ -389,7 +435,7 @@ export class Sim {
   /** The boss is beaten: win its weapon, then STAGE CLEAR. */
   private victory(): void {
     const a = this.arsenal;
-    const w = VOLT.reward;
+    const w = bossDef(this.boss!).reward;
     if (!a.owned.includes(w)) {
       a.owned.push(w);
       a.energy[w] = MAX_ENERGY;
@@ -412,11 +458,16 @@ export class Sim {
       }
       return;
     }
+    if (this.finished) return;
     if (this.winning > 0) {
       this.winning -= dt;
       if (this.winning <= 0) {
         this.winning = 0;
-        this.restartStage();
+        if (this.restartAfterClear) this.restartStage();
+        else {
+          this.finished = true;
+          this.emit({ type: 'stageDone' });
+        }
       }
       return;
     }
@@ -427,7 +478,8 @@ export class Sim {
     const solids = this.solids;
 
     // Player
-    const ev = stepPlayer(p, input, dt, solids);
+    const ev = stepPlayer(p, input, dt, solids, undefined, this.level.water);
+    if (ev.splash) this.emit({ type: 'splash', at: { x: p.pos.x, y: this.waterSurfaceAt(p.pos), z: p.pos.z } });
     if (ev.slid) this.emit({ type: 'slide' });
     if (ev.jumped) this.emit({ type: 'jump' });
     if (ev.airJumped) this.emit({ type: 'airJump', at: { ...p.pos } });
@@ -494,13 +546,14 @@ export class Sim {
       if (!pierce) this.shots.splice(i, 1);
     }
     this.updateRing(dt);
+    this.updateBubbles(dt);
 
     // Boss
     const b = this.boss;
     if (b) {
       if (b.mode === 'dormant' && this.doors.some((d) => d.state === 'locked')) {
         startIntro(b);
-        this.emit({ type: 'bossIntro', name: VOLT.name });
+        this.emit({ type: 'bossIntro', name: bossDef(b).name });
       }
       const wasDying = b.mode === 'dying';
       const out = stepBoss(b, dt, { feet: p.pos, chest: this.chest(), rng: this.rng });
@@ -513,7 +566,7 @@ export class Sim {
         this.emit({ type: 'bolt', at: { ...bolt.pos } });
         if (boltHits(bolt, p.pos)) this.hurt(VOLT.strikeDamage, bolt.pos);
       }
-      if (bossTouches(b, bodyBox(p.pos, bodyOf(p)))) this.hurt(VOLT.contactDamage, b.pos);
+      if (bossTouches(b, bodyBox(p.pos, bodyOf(p)))) this.hurt(bossDef(b).contactDamage, b.pos);
       if (wasDying && b.mode === 'dead') this.victory();
       if (this.winning > 0) return;
     }

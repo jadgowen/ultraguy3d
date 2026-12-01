@@ -14,9 +14,9 @@ npm run deploy   # build, then publish dist/ to GitHub Pages (needs an origin re
 ```
 
 ## Controls
-The title screen has START and OPTIONS (music and effects volume, mouse or touch look speed, field of view,
+The title screen has START (on to the stage select) and OPTIONS (music and effects volume, mouse or touch look speed, field of view,
 invert look, aim assist on phones, erase save). Esc (or the II button on phones) pauses: RESUME, OPTIONS,
-RESTART STAGE, QUIT TO TITLE.
+RESTART STAGE, STAGE SELECT.
 
 Keyboard and mouse: WASD move, mouse look (click to lock the pointer; drag to look where it won't lock), Space jump (hold for
 higher), click or J fire (hold to charge the Ultra Gun, let go to fire), Shift or C slide, Q / E or the mouse
@@ -39,13 +39,21 @@ over one. The game goes fullscreen and asks for landscape when you start.
   - `level.ts`: the level type (boxes, spawn, pit depth, checkpoints, enemies, pickups, doors, goal) and the hand-built PROVING GROUND the tests use.
   - `gridLevel.ts`: builds a level from a text map (below).
   - `doors.ts`: shutter doors: roll up as you walk up, shut and lock once you're through.
-  - `boss.ts`: VOLT, the Tesla Knight: warps around his room, throws fans of electric orbs, and marks where
+  - `boss.ts`: what bosses share (health, the intro, dying, weaknesses: as in the 2D game, a boss takes 4 from
+    its weakness weapon and 1 from any other boss weapon; `BOSS_DEFS` has each one's weakness and reward), and
+    VOLT, the Tesla Knight: warps around his room, throws fans of electric orbs, and marks where
     you stand for lightning that falls a moment later. Faster with more orbs at half health; shots glance off
-    for a moment after each hit; immune to his own weapon. All numbers in `VOLT`.
+    for a moment after each hit. Weak to the Saw Blade (not in the game yet). All numbers in `VOLT`.
+  - `tide.ts`: TIDE, the Leviathan: swims an oval round his pool under the water, rears up to spit fans of
+    bubbles, and lights a line across the water before he lunges along it at your height. Weak to the Spark Ring.
+  - `bubble.ts`: BUBBLE BOMB, Tide's weapon: bounces along the floor and bursts on what it touches, splashing
+    what's close by; floats up in water.
   - `weapons.ts`: the Ultra Gun and the eight boss weapons (ids and names from the 2D game), energy, switching.
   - `ring.ts`: SPARK RING, Volt's weapon: a ring of sparks circles you, blocking shots and zapping what it
     brushes; fire again to throw it.
-- `src/levels/`: the stages. `stage1.ts` is CIRCUIT CLIFFS.
+- `src/levels/`: the stages. `stage1.ts` is CIRCUIT CLIFFS (Volt), `stage2.ts` SUNKEN REEF (Tide); `index.ts`
+  lists them with their place on the stage select. Terrain can include `water` (swim in it: jumps go higher,
+  falls slower); a stage can set its own colours (`theme`).
 - `src/render/`: Three.js. `world.ts` builds lit, world-aligned tiled blocks, sky, a sun whose shadows follow you, shutter doors and the goal; `viewmodel.ts` is the arm cannon (drawn in a second pass so it never clips into walls); `effects.ts` has pellets, drones and particles.
 - `src/main.ts`: runs the sim at a fixed 120 Hz, turns its events into particles and banners, draws.
 - `src/input.ts`, `src/hud.ts`: keyboard/mouse with pointer lock; DOM HUD (life, weapon energy and boss bars, weapon card, weapon wheel, crosshair, FPS, enemy count).
@@ -56,7 +64,7 @@ over one. The game goes fullscreen and asks for landscape when you start.
 - `src/menu.ts`, `src/settings.ts`: the title, pause and OPTIONS screens; settings in localStorage (`ultraguy3d.settings`).
 - `src/touch.ts`: phone controls (TouchState is plain logic; mountTouch wires the DOM).
 - `scripts/deploy.mjs`: `npm run deploy`, the same GitHub Pages publish as the 2D game.
-- `src/save.ts`: the weapons you've won, in localStorage (`ultraguy3d.save`; delete it to start fresh).
+- `src/save.ts`: the weapons you've won and the bosses you've beaten, in localStorage (`ultraguy3d.save`; delete it to start fresh).
 
 In dev builds `window.__ug.sim` is the live game state (`__ug.renderer` and `__ug.scene` too), `__ug.start()` starts without pointer lock,
 and `__ug.debug.input = { moveZ: 1, firePressed: true }` fakes input (handy for automated browser checks).
@@ -80,3 +88,4 @@ Mistakes (uneven rows, unknown characters, no spawn) throw with the row and colu
 4. **The first boss**: VOLT behind the shutter (name card, his bar fills, then the fight), the SPARK RING for beating him (saved between visits), weapon energy and blue weapon capsules, the arm recoloured per weapon, Q/E/1-9/mouse-wheel switching and the Tab weapon wheel.
 5. **Charge, slide, sound**: hold fire to charge the Ultra Gun (glowing, flashing arm and a rising hum; the full charge blasts through what it destroys), the slide (with a low duct in Stage 1's corridor to slide under), and sound: the 2D game's power-plant theme on the stage, its boss theme for Volt, the victory jingle, and effects for everything.
 6. **Title, menus, phones**: a title screen over a slow camera orbit (with the 2D game's title theme), pause and OPTIONS menus with saved settings, touch controls with aim assist, and a GitHub Pages deploy script.
+7. **The stage select and Tide**: a 3x3 stage select (stages you've cleared show CLEAR; the other six bosses wait as COMING SOON), SUNKEN REEF with Mega Man-style water (a flooded hall you jump higher in) and its own colours and music, TIDE in his pool, boss weaknesses from the 2D game (weakness hits freeze the action for a beat), and the BUBBLE BOMB.
