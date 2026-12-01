@@ -11,6 +11,8 @@ export const TUNING = {
   jumpCut: 0.45, // let go of jump while rising and the rise is cut to this: short hops
   coyoteTime: 0.1, // seconds after walking off a ledge you can still jump
   jumpBuffer: 0.12, // seconds a jump press is remembered before landing
+  airJumps: 1, // extra jumps in mid-air before you land again (the double jump)
+  airJumpSpeed: 9, // a little lower than a ground jump: about 1.35 m
   maxFall: 32,
   slideSpeed: 12, // the slide: a quick low burst along the ground
   slideTime: 0.35,
@@ -45,6 +47,8 @@ export interface PlayerState {
   grounded: boolean;
   coyote: number;
   jumpBuffer: number;
+  /** Mid-air jumps left; refilled on landing. */
+  airJumps: number;
   /** Rising from a jump that can still be cut short. */
   jumping: boolean;
   /** Seconds of knockback left: no control while it lasts. */
@@ -57,13 +61,15 @@ export interface PlayerState {
 export interface StepEvents {
   slid: boolean;
   jumped: boolean;
+  /** The double jump, in mid-air. */
+  airJumped: boolean;
   landed: boolean;
   /** Downward speed at the moment of landing. */
   landSpeed: number;
 }
 
 export function createPlayer(spawn: Vec3, yaw = 0): PlayerState {
-  return { pos: { ...spawn }, vel: v3(), yaw, pitch: 0, grounded: false, coyote: 0, jumpBuffer: 0, jumping: false, stun: 0, slide: 0, slideDir: { x: 0, z: -1 } };
+  return { pos: { ...spawn }, vel: v3(), yaw, pitch: 0, grounded: false, coyote: 0, jumpBuffer: 0, airJumps: TUNING.airJumps, jumping: false, stun: 0, slide: 0, slideDir: { x: 0, z: -1 } };
 }
 
 export function bodyOf(p: PlayerState): Body {
@@ -109,7 +115,7 @@ export function stepPlayer(
   solids: readonly Box[],
   t: Tuning = TUNING,
 ): StepEvents {
-  const ev: StepEvents = { slid: false, jumped: false, landed: false, landSpeed: 0 };
+  const ev: StepEvents = { slid: false, jumped: false, airJumped: false, landed: false, landSpeed: 0 };
   const wasGrounded = p.grounded;
   const stunned = p.stun > 0;
   p.stun = Math.max(0, p.stun - dt);
@@ -154,6 +160,13 @@ export function stepPlayer(
     p.jumpBuffer = 0;
     p.coyote = 0;
     ev.jumped = true;
+  } else if (input.jumpPressed && !sliding && p.coyote === 0 && p.airJumps > 0) {
+    // Double jump: a fresh press in mid-air (past coyote time) jumps again.
+    p.vel.y = t.airJumpSpeed;
+    p.jumping = true;
+    p.airJumps--;
+    p.jumpBuffer = 0;
+    ev.airJumped = true;
   }
   if (p.jumping && !input.jumpHeld && p.vel.y > 0) {
     p.vel.y *= t.jumpCut;
@@ -174,6 +187,7 @@ export function stepPlayer(
     p.grounded = false;
   }
   if (p.vel.y <= 0) p.jumping = false;
+  if (p.grounded) p.airJumps = t.airJumps;
 
   // The slide runs out, or ends at a wall or a ledge, but never under something too low to stand.
   if (p.slide > 0) {

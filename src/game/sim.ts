@@ -39,6 +39,7 @@ export interface SimInput {
 export type SimEvent =
   | { type: 'fire' }
   | { type: 'jump' }
+  | { type: 'airJump'; at: Vec3 }
   | { type: 'land'; speed: number }
   | { type: 'shotWall'; at: Vec3 }
   | { type: 'enemyHit'; at: Vec3 }
@@ -413,6 +414,7 @@ export class Sim {
     const ev = stepPlayer(p, input, dt, solids);
     if (ev.slid) this.emit({ type: 'slide' });
     if (ev.jumped) this.emit({ type: 'jump' });
+    if (ev.airJumped) this.emit({ type: 'airJump', at: { ...p.pos } });
     if (ev.landed) this.emit({ type: 'land', speed: ev.landSpeed });
 
     if (p.grounded) {
