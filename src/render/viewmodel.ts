@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 
 export const VIEW_LAYER = 1;
+const CHARGE_GLOW = new THREE.Color('#5fb4ff');
 
 const REST = new THREE.Vector3(0.21, -0.2, -0.44);
 
@@ -10,6 +11,7 @@ export class ArmCannon {
   private readonly gun = new THREE.Group();
   private readonly muzzle = new THREE.Object3D();
   private readonly flash: THREE.Mesh;
+  private readonly chargeOrb: THREE.Mesh;
   private kick = 0;
   private flashTime = 0;
   private bobPhase = 0;
@@ -48,6 +50,14 @@ export class ArmCannon {
     this.flash.visible = false;
     this.gun.add(this.flash);
 
+    this.chargeOrb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.07, 12, 8),
+      new THREE.MeshBasicMaterial({ color: '#bff6ff', transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }),
+    );
+    this.chargeOrb.position.copy(this.muzzle.position);
+    this.chargeOrb.visible = false;
+    this.gun.add(this.chargeOrb);
+
     this.root.add(this.gun);
     this.root.position.copy(REST);
     this.root.scale.setScalar(0.62);
@@ -64,6 +74,17 @@ export class ArmCannon {
   setColors(main: string, light: string): void {
     this.blue.color.set(main);
     this.light.color.set(light);
+  }
+
+  /** Charging: the barrel glows, then flashes, faster at full charge (like the 2D game). */
+  setCharge(level: number, held: number, time: number): void {
+    const glow = this.light.emissive;
+    if (held < 0.15) glow.set('#000000');
+    else if (level === 0) glow.set('#000000').lerp(CHARGE_GLOW, Math.min(1, held / 0.5) * 0.5);
+    else if (level === 1) glow.set(Math.floor(time * 10) % 2 ? '#5fb4ff' : '#1a4a8a');
+    else glow.set(['#ffffff', '#7fffd4', '#ffd23f'][Math.floor(time * 20) % 3]);
+    this.chargeOrb.visible = level > 0;
+    this.chargeOrb.scale.setScalar(level === 2 ? 1.15 + Math.sin(time * 40) * 0.15 : 0.7);
   }
 
   fire(): void {

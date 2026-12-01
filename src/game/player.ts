@@ -1,5 +1,5 @@
 // Player movement: platformer feel in first person. Pure logic, tested in tests/player.test.ts.
-import { type Body, type Box, type Vec3, moveAndCollide, v3 } from './collision';
+import { type Body, type Box, type Vec3, bodyBox, boxesOverlap, moveAndCollide, v3 } from './collision';
 
 export const TUNING = {
   runSpeed: 7, // m/s
@@ -12,12 +12,17 @@ export const TUNING = {
   coyoteTime: 0.1, // seconds after walking off a ledge you can still jump
   jumpBuffer: 0.12, // seconds a jump press is remembered before landing
   maxFall: 32,
+  slideSpeed: 12, // the slide: a quick low burst along the ground
+  slideTime: 0.35,
 };
 export type Tuning = typeof TUNING;
 
 /** The player's box, from the feet up. */
 export const PLAYER_BODY: Body = { lo: v3(-0.35, 0, -0.35), hi: v3(0.35, 1.7, 0.35) };
+/** Low enough to slide through a 1 m gap. */
+export const SLIDE_BODY: Body = { lo: v3(-0.35, 0, -0.35), hi: v3(0.35, 0.9, 0.35) };
 export const EYE_HEIGHT = 1.55;
+export const SLIDE_EYE_HEIGHT = 0.75;
 export const MAX_PITCH = Math.PI / 2 - 0.01;
 
 export interface PlayerInput {
@@ -28,6 +33,8 @@ export interface PlayerInput {
   jumpHeld: boolean;
   /** True only on the step the jump key went down. */
   jumpPressed: boolean;
+  /** True only on the step the slide key went down. */
+  slidePressed?: boolean;
 }
 
 export interface PlayerState {
@@ -42,9 +49,13 @@ export interface PlayerState {
   jumping: boolean;
   /** Seconds of knockback left: no control while it lasts. */
   stun: number;
+  /** Seconds of slide left (0: not sliding). */
+  slide: number;
+  slideDir: { x: number; z: number };
 }
 
 export interface StepEvents {
+  slid: boolean;
   jumped: boolean;
   landed: boolean;
   /** Downward speed at the moment of landing. */
@@ -52,7 +63,21 @@ export interface StepEvents {
 }
 
 export function createPlayer(spawn: Vec3, yaw = 0): PlayerState {
-  return { pos: { ...spawn }, vel: v3(), yaw, pitch: 0, grounded: false, coyote: 0, jumpBuffer: 0, jumping: false, stun: 0 };
+  return { pos: { ...spawn }, vel: v3(), yaw, pitch: 0, grounded: false, coyote: 0, jumpBuffer: 0, jumping: false, stun: 0, slide: 0, slideDir: { x: 0, z: -1 } };
+}
+
+export function bodyOf(p: PlayerState): Body {
+  return p.slide > 0 ? SLIDE_BODY : PLAYER_BODY;
+}
+
+export function eyeHeight(p: PlayerState): number {
+  return p.slide > 0 ? SLIDE_EYE_HEIGHT : EYE_HEIGHT;
+}
+
+/** Room to stand up here? (Sliding under something low, you can't until you're out.) */
+export function canStand(p: PlayerState, solids: readonly Box[]): boolean {
+  const box = bodyBox(p.pos, PLAYER_BODY);
+  return !solids.some((s) => boxesOverlap(box, s));
 }
 
 export function applyLook(p: PlayerState, dx: number, dy: number, sensitivity: number): void {
@@ -84,7 +109,7 @@ export function stepPlayer(
   solids: readonly Box[],
   t: Tuning = TUNING,
 ): StepEvents {
-  const ev: StepEvents = { jumped: false, landed: false, landSpeed: 0 };
+  const ev: StepEvents = { slid: false, jumped: false, landed: false, landSpeed: 0 };
   const wasGrounded = p.grounded;
   const stunned = p.stun > 0;
   p.stun = Math.max(0, p.stun - dt);
@@ -93,18 +118,35 @@ export function stepPlayer(
   p.jumpBuffer = input.jumpPressed ? t.jumpBuffer : Math.max(0, p.jumpBuffer - dt);
   p.coyote = p.grounded ? t.coyoteTime : Math.max(0, p.coyote - dt);
 
-  // Run: move the ground velocity toward where the keys point.
+  // Slide: on the ground, along the keys (or straight ahead).
   const wish = wishDir(p.yaw, input.moveX, input.moveZ);
+  if (input.slidePressed && p.grounded && p.slide === 0) {
+    const l = Math.hypot(wish.x, wish.z);
+    p.slideDir = l > 0 ? { x: wish.x / l, z: wish.z / l } : { x: -Math.sin(p.yaw), z: -Math.cos(p.yaw) };
+    p.slide = t.slideTime;
+    ev.slid = true;
+  }
+  const sliding = p.slide > 0;
+
+  // Run: move the ground velocity toward where the keys point.
   const tx = wish.x * t.runSpeed, tz = wish.z * t.runSpeed;
   const holding = wish.x !== 0 || wish.z !== 0;
   // Knocked back: the shove carries you; your keys don't.
   const rate = stunned ? 0 : (p.grounded ? (holding ? t.groundAccel : t.groundDecel) : t.airAccel) * dt;
   const dx = tx - p.vel.x, dz = tz - p.vel.z;
   const gap = Math.hypot(dx, dz);
-  if (gap <= rate) { p.vel.x = tx; p.vel.z = tz; }
+  if (sliding) {
+    p.vel.x = p.slideDir.x * t.slideSpeed;
+    p.vel.z = p.slideDir.z * t.slideSpeed;
+  } else if (gap <= rate) { p.vel.x = tx; p.vel.z = tz; }
   else { p.vel.x += (dx / gap) * rate; p.vel.z += (dz / gap) * rate; }
 
   // Jump (buffered press + coyote time), and cut it short when the key is let go.
+  // Jumping out of a slide stops it, if there's room to stand.
+  if (sliding && p.jumpBuffer > 0 && p.coyote > 0) {
+    if (canStand(p, solids)) p.slide = 0;
+    else p.jumpBuffer = 0;
+  }
   if (p.jumpBuffer > 0 && p.coyote > 0) {
     p.vel.y = t.jumpSpeed;
     p.jumping = true;
@@ -121,7 +163,7 @@ export function stepPlayer(
   p.vel.y = Math.max(p.vel.y - t.gravity * dt, -t.maxFall);
   const fallSpeed = -p.vel.y;
 
-  const hit = moveAndCollide(p.pos, PLAYER_BODY, { x: p.vel.x * dt, y: p.vel.y * dt, z: p.vel.z * dt }, solids);
+  const hit = moveAndCollide(p.pos, bodyOf(p), { x: p.vel.x * dt, y: p.vel.y * dt, z: p.vel.z * dt }, solids);
   if (hit.hitX) p.vel.x = 0;
   if (hit.hitZ) p.vel.z = 0;
   if (hit.hitY) {
@@ -132,6 +174,14 @@ export function stepPlayer(
     p.grounded = false;
   }
   if (p.vel.y <= 0) p.jumping = false;
+
+  // The slide runs out, or ends at a wall or a ledge, but never under something too low to stand.
+  if (p.slide > 0) {
+    p.slide = Math.max(0, p.slide - dt);
+    const ended = p.slide === 0 || hit.hitX || hit.hitZ || !p.grounded;
+    // Still under something low? Keep sliding until you're out.
+    if (ended) p.slide = canStand(p, solids) ? 0 : dt;
+  }
 
   if (p.grounded && !wasGrounded) {
     ev.landed = true;
