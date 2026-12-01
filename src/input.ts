@@ -25,6 +25,10 @@ export interface FrameInput {
   touchLookY: number;
   /** The on-screen pause button. */
   pausePressed: boolean;
+  /** V: first / third person. */
+  viewPressed: boolean;
+  /** X: swap shoulders (third person). */
+  shoulderPressed: boolean;
 }
 
 const JUMP = ['Space'];
@@ -41,6 +45,8 @@ export class Input {
   private jumpLatch = false;
   private slideLatch = false;
   private muteLatch = false;
+  private viewLatch = false;
+  private shoulderLatch = false;
   private fireLatch = false;
   private mouseDown = false;
   private lookX = 0;
@@ -64,6 +70,8 @@ export class Input {
       if (FIRE.includes(e.code)) this.fireLatch = true;
       if (SLIDE.includes(e.code)) this.slideLatch = true;
       if (e.code === 'KeyM') this.muteLatch = true;
+      if (e.code === 'KeyV') this.viewLatch = true;
+      if (e.code === 'KeyX') this.shoulderLatch = true;
       if (e.code === 'Space' || e.code.startsWith('Arrow') || e.code === WHEEL_KEY) e.preventDefault();
       if (e.code === 'KeyQ') this.weaponStep--;
       if (e.code === 'KeyE') this.weaponStep++;
@@ -135,8 +143,10 @@ export class Input {
       touchLookX: t.lookX,
       touchLookY: t.lookY,
       pausePressed: tp('pause'),
+      viewPressed: this.viewLatch,
+      shoulderPressed: this.shoulderLatch,
     };
-    this.jumpLatch = this.fireLatch = this.slideLatch = this.muteLatch = false;
+    this.jumpLatch = this.fireLatch = this.slideLatch = this.muteLatch = this.viewLatch = this.shoulderLatch = false;
     this.lookX = this.lookY = 0;
     this.weaponStep = 0;
     this.weaponKey = null;

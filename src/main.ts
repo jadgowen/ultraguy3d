@@ -2,6 +2,7 @@
 // what it reports. Each stage's meshes live under one root, taken down when you leave it.
 import * as THREE from 'three';
 import { Sound } from './audio';
+import { BOOM, placeBoom } from './game/camera';
 import { applyLook, eyeHeight, inWater } from './game/player';
 import { CHARGE } from './game/shots';
 import { CLEAR_TIME, DEATH_TIME, Sim, VICTORY_TIME } from './game/sim';
@@ -13,6 +14,7 @@ import { STAGES, type StageInfo } from './levels';
 import { Menus } from './menu';
 import { StrikeMeshes, TideMesh, VoltMesh } from './render/boss';
 import { EnemyMeshes, Particles, PickupMeshes, RingMeshes, bubbleBombs, bubblePellets, enemyPellets, orbPellets, playerPellets } from './render/effects';
+import { HeroModel } from './render/hero';
 import { ArmCannon, VIEW_LAYER } from './render/viewmodel';
 import { DoorMeshes, GoalMesh, buildWorld, disposeTree } from './render/world';
 import { loadSave, storeSave } from './save';
@@ -54,7 +56,8 @@ resize();
 
 const input = new Input(renderer.domElement);
 const hud = new Hud();
-const arm = new ArmCannon(camera);
+const arm = new ArmCannon(camera); // first person
+const hero = new HeroModel(scene); // third person
 // Shots, bubbles and sparks are shared by every stage.
 const shotMeshes = playerPellets(scene);
 const enemyShotMeshes = enemyPellets(scene);
@@ -102,6 +105,7 @@ function loadStage(info: StageInfo): void {
   strikeMeshes = new StrikeMeshes(root);
   tideMesh = new TideMesh(root);
   arm.setColors(WEAPONS.buster.main, WEAPONS.buster.light);
+  hero.setColors(WEAPONS.buster.main, WEAPONS.buster.light);
   started = false;
 }
 
@@ -181,7 +185,7 @@ const menus = new Menus(document.getElementById('menu')!, settings, {
     sim.equip('buster');
     sim.arsenal.owned = ['buster'];
   },
-}, 'A FIRST-PERSON ULTRAGUY');
+}, 'ULTRAGUY IN THREE DIMENSIONS');
 setMode('title');
 // Audio can only start after a click or tap: the first one on the menus starts the title music.
 document.getElementById('menu')!.addEventListener('pointerdown', () => {
@@ -214,6 +218,7 @@ function present(): void {
     switch (ev.type) {
       case 'fire':
         arm.fire();
+        hero.fire();
         if (!charged && sim.arsenal.equipped === 'buster') sound.play('shoot', { volume: 0.5 });
         if (sim.arsenal.equipped === 'bubble') sound.play('bubble', { volume: 0.6 });
         break;
@@ -337,6 +342,7 @@ function present(): void {
       case 'weaponSwitched': {
         const w = WEAPONS[ev.id];
         arm.setColors(w.main, w.light);
+        hero.setColors(w.main, w.light);
         hud.note(w.name, w.blurb, 1.4, w.light);
         sound.play('select', { volume: 0.5 });
         break;
@@ -376,6 +382,9 @@ function orbitCamera(time: number): void {
   camera.updateMatrixWorld();
 }
 
+/** Third person: how far the camera ended up from his head (he's hidden when it's very close). */
+let boomDistance: number = BOOM.back;
+
 function placeCamera(dt: number): void {
   const p = sim.player;
   eyeY += (eyeHeight(p) - eyeY) * Math.min(1, dt * 18);
@@ -386,12 +395,21 @@ function placeCamera(dt: number): void {
     camera.updateProjectionMatrix();
   }
   const eye = { x: p.pos.x, y: p.pos.y + eyeY, z: p.pos.z };
-  // Dying: sink to the floor and tip over.
-  const t = sim.dying > 0 ? 1 - sim.dying / DEATH_TIME : 0;
-  const sink = Math.min(1, t * 3);
   const j = shake > 0 ? shake * 0.15 : 0;
-  camera.position.set(eye.x + (Math.random() - 0.5) * j, eye.y - sink * 1.15 + (Math.random() - 0.5) * j, eye.z);
-  camera.rotation.set(p.pitch * (1 - sink), p.yaw, sink * 0.5);
+  const jx = (Math.random() - 0.5) * j, jy = (Math.random() - 0.5) * j;
+  if (settings.thirdPerson) {
+    // Over his shoulder, pulled in short of walls and ceilings. (He topples when beaten; the camera stays.)
+    const boom = placeBoom(eye, p.yaw, p.pitch, settings.leftShoulder ? -1 : 1, sim.solids);
+    boomDistance = boom.distance;
+    camera.position.set(boom.pos.x + jx, boom.pos.y + jy, boom.pos.z);
+    camera.rotation.set(p.pitch, p.yaw, 0);
+  } else {
+    // Dying: sink to the floor and tip over.
+    const t = sim.dying > 0 ? 1 - sim.dying / DEATH_TIME : 0;
+    const sink = Math.min(1, t * 3);
+    camera.position.set(eye.x + jx, eye.y - sink * 1.15 + jy, eye.z);
+    camera.rotation.set(p.pitch * (1 - sink), p.yaw, sink * 0.5);
+  }
   camera.updateMatrixWorld();
 }
 
@@ -484,6 +502,15 @@ function frame(now: number): void {
       }
     }
     if (f.mutePressed) hud.note(sound.toggleMute() ? 'SOUND OFF' : 'SOUND ON', 'M to toggle', 1);
+    if (f.viewPressed) {
+      settings.thirdPerson = !settings.thirdPerson;
+      storeSettings(settings);
+      hud.note(settings.thirdPerson ? 'THIRD PERSON' : 'FIRST PERSON', 'V to switch', 1);
+    }
+    if (f.shoulderPressed && settings.thirdPerson) {
+      settings.leftShoulder = !settings.leftShoulder;
+      storeSettings(settings);
+    }
     pendingJump ||= f.jumpPressed;
     pendingFire ||= f.firePressed && !wheelOpen;
     pendingSlide ||= f.slidePressed;
@@ -519,7 +546,26 @@ function frame(now: number): void {
   const p = sim.player;
   arm.update(playing ? dt : 0, Math.hypot(p.vel.x, p.vel.z), p.grounded);
   // Blink while invulnerable after a hit, like the 2D game.
-  arm.root.visible = (mode === 'playing' || mode === 'paused') && sim.dying === 0 && (sim.invuln === 0 || Math.floor(sim.time * 15) % 2 === 0);
+  const inStage = mode === 'playing' || mode === 'paused';
+  const blinkOn = sim.invuln === 0 || Math.floor(sim.time * 15) % 2 === 0;
+  arm.root.visible = inStage && !settings.thirdPerson && sim.dying === 0 && blinkOn;
+  hero.update(playing ? dt : 0, {
+    pos: p.pos,
+    yaw: p.yaw,
+    pitch: p.pitch,
+    speed: Math.hypot(p.vel.x, p.vel.z),
+    grounded: p.grounded,
+    vy: p.vel.y,
+    sliding: p.slide > 0,
+    chargeLevel: sim.chargeLevel,
+    charge: sim.charge,
+    downFor: sim.dying > 0 ? DEATH_TIME - sim.dying : 0,
+    shown: blinkOn,
+    time: sim.time,
+  }, inStage && settings.thirdPerson && boomDistance > BOOM.hideAt);
+  // The sim aims along the camera's line in third person
+  sim.thirdPerson = settings.thirdPerson;
+  sim.viewOrigin = settings.thirdPerson ? { x: camera.position.x, y: camera.position.y, z: camera.position.z } : null;
   particles.update(dt);
   shotMeshes.sync(sim.shots, (s) => CHARGE.radius[(s as (typeof sim.shots)[number]).level] / CHARGE.radius[0]);
   enemyShotMeshes.sync(sim.enemyShots.filter((s) => !s.look || s.look === 'pellet'));

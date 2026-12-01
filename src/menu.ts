@@ -1,6 +1,6 @@
 // The title screen, the stage select, the pause menu and OPTIONS: DOM screens over the game.
 import { COMING, STAGES } from './levels';
-import { RANGES, type Settings } from './settings';
+import { RANGES, type Settings, type ToggleKey } from './settings';
 
 export type Screen = 'title' | 'select' | 'pause' | 'options';
 
@@ -32,6 +32,8 @@ export class Menus {
   private current: Screen | null = null;
   /** Where OPTIONS' BACK goes. */
   private before: Screen = 'title';
+  /** Brings OPTIONS' controls up to date (settings can change in play, e.g. V for the view). */
+  private readonly syncs: (() => void)[] = [];
 
   constructor(
     private readonly root: HTMLElement,
@@ -52,6 +54,7 @@ export class Menus {
 
   show(screen: Screen | null): void {
     if (screen === 'options' && this.current && this.current !== 'options') this.before = this.current;
+    if (screen === 'options') for (const sync of this.syncs) sync();
     this.current = screen;
     for (const [name, el] of this.screens) el.classList.toggle('open', name === screen);
     this.root.classList.toggle('open', screen !== null);
@@ -122,6 +125,7 @@ export class Menus {
         <b>SHIFT / C</b><span>slide (under low gaps, past shots)</span>
         <b>Q / E</b><span>switch weapon (or 1-9, mouse wheel)</span>
         <b>TAB</b><span>hold for the weapon wheel</span>
+        <b>V / X</b><span>first / third person view; swap shoulder</span>
         <b>M</b><span>sound on / off</span>
         <b>ESC</b><span>pause</span>
       </div>
@@ -172,7 +176,7 @@ export class Menus {
       rows.append(row);
     }
 
-    const toggle = (key: 'invertY' | 'aimAssist', label: string, cls = '') => {
+    const toggle = (key: ToggleKey, label: string, cls = '') => {
       const row = document.createElement('label');
       row.className = `row toggle ${cls}`;
       row.innerHTML = `<span>${label}</span><input type="checkbox"><output></output>`;
@@ -181,6 +185,10 @@ export class Menus {
       const sync = () => (out.textContent = s[key] ? 'ON' : 'OFF');
       input.checked = s[key];
       sync();
+      this.syncs.push(() => {
+        input.checked = s[key];
+        sync();
+      });
       input.addEventListener('change', () => {
         s[key] = input.checked;
         sync();
@@ -188,6 +196,8 @@ export class Menus {
       });
       rows.append(row);
     };
+    toggle('thirdPerson', 'THIRD PERSON VIEW');
+    toggle('leftShoulder', 'LEFT SHOULDER');
     toggle('invertY', 'INVERT LOOK');
     toggle('aimAssist', 'AIM ASSIST', 'touch-only');
 

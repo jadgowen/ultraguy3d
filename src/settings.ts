@@ -14,9 +14,26 @@ export interface Settings {
   fov: number;
   /** Phones: shots bend a little toward an enemy near the crosshair, and looking slows over one. */
   aimAssist: boolean;
+  /** Over-the-shoulder view instead of first person (V switches in play). */
+  thirdPerson: boolean;
+  /** Third person: camera over the left shoulder instead of the right (X switches in play). */
+  leftShoulder: boolean;
 }
 
-export const DEFAULTS: Settings = { music: 7, sfx: 8, mouseSpeed: 5, touchSpeed: 5, invertY: false, fov: 75, aimAssist: true };
+export const DEFAULTS: Settings = {
+  music: 7,
+  sfx: 8,
+  mouseSpeed: 5,
+  touchSpeed: 5,
+  invertY: false,
+  fov: 75,
+  aimAssist: true,
+  thirdPerson: false,
+  leftShoulder: false,
+};
+
+/** The on/off settings (shown as toggles). */
+export type ToggleKey = 'invertY' | 'aimAssist' | 'thirdPerson' | 'leftShoulder';
 
 /** What each setting's range is, for the menu's sliders. */
 export const RANGES = {
@@ -37,7 +54,7 @@ export function clean(raw: unknown): Settings {
     const [lo, hi] = RANGES[k];
     return typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : DEFAULTS[k];
   };
-  const bool = (k: 'invertY' | 'aimAssist') => (typeof r[k] === 'boolean' ? (r[k] as boolean) : DEFAULTS[k]);
+  const bool = (k: ToggleKey) => (typeof r[k] === 'boolean' ? (r[k] as boolean) : DEFAULTS[k]);
   return {
     music: num('music'),
     sfx: num('sfx'),
@@ -46,6 +63,8 @@ export function clean(raw: unknown): Settings {
     fov: num('fov'),
     invertY: bool('invertY'),
     aimAssist: bool('aimAssist'),
+    thirdPerson: bool('thirdPerson'),
+    leftShoulder: bool('leftShoulder'),
   };
 }
 
