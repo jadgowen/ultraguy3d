@@ -26,7 +26,11 @@ export class Input {
   private lookX = 0;
   private lookY = 0;
   locked = false;
+  /** The game is running (with or without pointer lock). */
+  active = false;
   onLockChange: (locked: boolean) => void = () => {};
+  /** Esc pressed while playing without pointer lock (with it, the browser handles Esc). */
+  onPause: () => void = () => {};
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     addEventListener('keydown', (e) => {
@@ -35,26 +39,31 @@ export class Input {
       if (JUMP.includes(e.code)) this.jumpLatch = true;
       if (FIRE.includes(e.code)) this.fireLatch = true;
       if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+      if (e.code === 'Escape' && this.active && !this.locked) this.onPause();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => { this.keys.clear(); this.mouseDown = false; });
 
     addEventListener('mousedown', (e) => {
-      if (e.button !== 0 || !this.locked) return;
+      if (e.button !== 0 || !this.active) return;
       this.mouseDown = true;
       this.fireLatch = true;
     });
     addEventListener('mouseup', (e) => { if (e.button === 0) this.mouseDown = false; });
     addEventListener('mousemove', (e) => {
-      if (!this.locked) return;
+      // Locked: every movement looks. Not locked: only while a button is held (drag to look).
+      if (!this.active || (!this.locked && e.buttons === 0)) return;
       this.lookX += e.movementX;
       this.lookY += e.movementY;
     });
 
+    addEventListener('contextmenu', (e) => { if (this.active) e.preventDefault(); });
+
     document.addEventListener('pointerlockchange', () => {
+      const was = this.locked;
       this.locked = document.pointerLockElement === this.canvas;
-      if (!this.locked) { this.keys.clear(); this.mouseDown = false; }
-      this.onLockChange(this.locked);
+      if (was && !this.locked) { this.keys.clear(); this.mouseDown = false; }
+      if (was !== this.locked) this.onLockChange(this.locked);
     });
   }
 
