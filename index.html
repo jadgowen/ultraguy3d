@@ -2,10 +2,15 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <meta name="theme-color" content="#000000" />
     <title>Ultraguy 3D</title>
     <style>
-      html, body { margin: 0; height: 100%; background: #000; overflow: hidden; user-select: none; -webkit-user-select: none; }
+      html, body { margin: 0; height: 100%; background: #000; overflow: hidden; user-select: none; -webkit-user-select: none;
+        touch-action: none; overscroll-behavior: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
       body { font: bold 14px/1.3 ui-monospace, 'SF Mono', Menlo, monospace; color: #fff; }
       #game { position: fixed; inset: 0; }
       #game canvas { display: block; }
@@ -55,17 +60,63 @@
       #hurt.go { animation: hurt 0.45s ease-out; }
       @keyframes hurt { from { opacity: 0.9; } to { opacity: 0; } }
 
-      #overlay {
-        position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
-        background: radial-gradient(ellipse at center, #0a1a40cc, #000d); cursor: pointer; text-align: center;
-      }
-      #overlay.hidden { display: none; }
-      #overlay h1 { margin: 0; font-size: 56px; color: #5fb4ff; text-shadow: 4px 4px 0 #1a2440; letter-spacing: 4px; }
-      #overlay h1 span { color: #ffd23f; }
-      #overlay .click { margin: 28px 0; font-size: 22px; animation: blink 1s steps(2) infinite; }
-      #overlay .keys { display: grid; grid-template-columns: auto auto; gap: 4px 20px; text-align: left; opacity: 0.85; }
-      #overlay .keys b { color: #ffd23f; }
-      @keyframes blink { 50% { opacity: 0.2; } }
+      /* On the title screen the game HUD hides; the camera orbits behind the menu. */
+      body.on-title #bars, body.on-title #crosshair, body.on-title #score, body.on-title #card { display: none; }
+      body.on-title #touch, body.paused #touch { display: none !important; }
+
+      body.paused #banner, body.paused #card { display: none; }
+
+      /* Menus: title, pause, options */
+      #menu { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; text-align: center;
+        background: radial-gradient(ellipse at center, #0a1a40cc, #000d); padding: env(safe-area-inset-top) 16px env(safe-area-inset-bottom); }
+      body.on-title #menu { background: radial-gradient(ellipse at center, #0a1a4088, #000b); }
+      #menu.open { display: flex; }
+      #menu .screen { display: none; flex-direction: column; align-items: center; gap: 14px; max-height: 100%; overflow-y: auto; }
+      #menu .screen.open { display: flex; }
+      #menu h1 { margin: 0; font-size: clamp(36px, 8vw, 64px); color: #5fb4ff; text-shadow: 4px 4px 0 #1a2440; letter-spacing: 4px; }
+      #menu h1 span { color: #ffd23f; }
+      #menu h2 { margin: 0 0 6px; font-size: 32px; color: #ffd23f; letter-spacing: 3px; }
+      #menu .sub { color: #ffd23f; letter-spacing: 2px; }
+      #menu .buttons { display: flex; flex-direction: column; gap: 8px; min-width: 240px; margin: 8px 0; }
+      #menu button { font: inherit; font-size: 16px; letter-spacing: 2px; color: #fff; background: #1a2440; border: 2px solid #5fb4ff;
+        padding: 10px 18px; cursor: pointer; }
+      #menu button.big { font-size: 22px; border-color: #ffd23f; color: #ffd23f; }
+      #menu button:hover, #menu button:focus-visible { background: #2a6fdb; outline: none; }
+      #menu button.danger { border-color: #ff5a3c; color: #ff8a70; font-size: 13px; }
+      #menu .keys { display: grid; grid-template-columns: auto auto; gap: 4px 20px; text-align: left; opacity: 0.85; font-size: 13px; }
+      #menu .keys b { color: #ffd23f; }
+      #menu .rows { display: flex; flex-direction: column; gap: 10px; min-width: min(420px, 90vw); }
+      #menu .row { display: grid; grid-template-columns: 1fr 160px 44px; align-items: center; gap: 12px; text-align: left; }
+      #menu .row output { text-align: right; color: #ffd23f; }
+      #menu .row input[type=range] { width: 100%; accent-color: #ffd23f; }
+      #menu .row.toggle input { justify-self: start; width: 22px; height: 22px; accent-color: #ffd23f; }
+      #menu .rotate { display: none; color: #ff8a70; }
+      .touch-only { display: none !important; }
+      body.touch .touch-only { display: grid !important; }
+      body.touch .desktop-only { display: none !important; }
+      @media (orientation: portrait) { body.touch #menu .rotate { display: block; } }
+
+      /* Touch controls: stick on the left, look on the right, buttons by the right thumb */
+      #touch { position: fixed; inset: 0; display: none; }
+      body.touch #touch { display: block; }
+      body.touch #crosshair { opacity: 0.8; }
+      #touch .zone { position: absolute; top: 0; bottom: 0; }
+      #touch .zone.move { left: 0; width: 45%; }
+      #touch .zone.look { right: 0; width: 55%; }
+      #touch .stick { position: absolute; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%;
+        border: 2px solid #ffffff55; background: #ffffff14; display: none; pointer-events: none; }
+      #touch .stick.on { display: block; }
+      #touch .knob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; border-radius: 50%;
+        background: #5fb4ffaa; border: 2px solid #fff; transform: translate(-50%, -50%); }
+      #touch .tb { position: absolute; font: inherit; font-size: 13px; letter-spacing: 1px; color: #fff; border-radius: 50%;
+        border: 2px solid #ffffff88; background: #1a244088; touch-action: none; padding: 0; }
+      #touch .tb.held { background: #2a6fdbcc; border-color: #fff; }
+      #touch .fire { right: calc(28px + env(safe-area-inset-right)); bottom: 40px; width: 96px; height: 96px; border-color: #ffd23f; color: #ffd23f; font-size: 16px; }
+      #touch .jump { right: calc(136px + env(safe-area-inset-right)); bottom: 24px; width: 76px; height: 76px; }
+      #touch .slide { right: calc(142px + env(safe-area-inset-right)); bottom: 112px; width: 58px; height: 58px; font-size: 11px; }
+      #touch .weapon { right: calc(44px + env(safe-area-inset-right)); bottom: 150px; width: 58px; height: 58px; font-size: 12px; }
+      #touch .pause { right: calc(16px + env(safe-area-inset-right)); top: 56px; width: 44px; height: 44px; border-radius: 8px; }
+      body.touch #fps { display: none; }
     </style>
   </head>
   <body>
@@ -78,21 +129,8 @@
     <div id="fps" class="hud"></div>
     <div id="score" class="hud"></div>
     <div id="banner" class="hud"></div>
-    <div id="overlay">
-      <h1>ULTRAGUY <span>3D</span></h1>
-      <div class="click">CLICK TO PLAY</div>
-      <div class="keys">
-        <b>WASD</b><span>move</span>
-        <b>MOUSE</b><span>look (drag to look if the pointer won't lock)</span>
-        <b>SPACE</b><span>jump (hold for higher); again in mid-air to double jump</span>
-        <b>CLICK / J</b><span>fire (3 shots on screen); hold to charge, let go to blast</span>
-        <b>SHIFT / C</b><span>slide (under low gaps, past shots)</span>
-        <b>Q / E</b><span>switch weapon (or 1-9, mouse wheel)</span>
-        <b>TAB</b><span>hold for the weapon wheel</span>
-        <b>M</b><span>sound on / off</span>
-        <b>ESC</b><span>pause</span>
-      </div>
-    </div>
+    <div id="touch"></div>
+    <div id="menu"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

@@ -1,4 +1,4 @@
-// Ultraguy 3D: run, jump and shoot through the test level.
+// Ultraguy 3D: the title screen, then Stage 1. Runs the sim at a fixed step, shows what it reports.
 import * as THREE from 'three';
 import { STAGE1 } from './levels/stage1';
 import { applyLook, eyeHeight } from './game/player';
@@ -10,27 +10,34 @@ import { Hud } from './hud';
 import { type FrameInput, Input } from './input';
 import { StrikeMeshes, VoltMesh } from './render/boss';
 import { EnemyMeshes, Particles, PickupMeshes, RingMeshes, enemyPellets, orbPellets, playerPellets } from './render/effects';
+import { Menus } from './menu';
 import { loadSave, storeSave } from './save';
+import { loadSettings, mouseSensitivity, storeSettings, touchSensitivity } from './settings';
+import { mountTouch } from './touch';
 import { ArmCannon, VIEW_LAYER } from './render/viewmodel';
 import { DoorMeshes, GoalMesh, buildWorld } from './render/world';
 
 const STEP = 1 / 120;
-const MOUSE_SENSITIVITY = 0.0022;
+const AIM_ASSIST = 0.07; // radians (about 4 degrees) a target can be off the crosshair and still pull shots
+const AIM_FRICTION = { angle: 0.12, factor: 0.55 }; // looking slows to this over a target
 
+/** Phones and tablets: touch controls, a lighter renderer, aim assist. */
+const touchDevice = matchMedia('(pointer: coarse)').matches;
+const settings = loadSettings();
 const save = loadSave();
 const sim = new Sim(STAGE1, Math.random, save.weapons);
 
 // --- Three.js setup ---
 const container = document.getElementById('game')!;
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, touchDevice ? 1.5 : 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.autoClear = false;
 container.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(75, 1, 0.05, 500);
+const camera = new THREE.PerspectiveCamera(settings.fov, 1, 0.05, 500);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 const followSun = buildWorld(scene, sim.level);
@@ -59,32 +66,93 @@ const enemyMeshes = new EnemyMeshes(scene);
 const pickupMeshes = new PickupMeshes(scene);
 const particles = new Particles(scene);
 const sound = new Sound();
+sound.setVolumes(settings.music, settings.sfx);
 enemyMeshes.build(sim.enemies);
+mountTouch(document.getElementById('touch')!, input.touch);
+const showTouch = (on: boolean) => document.body.classList.toggle('touch', on);
+showTouch(touchDevice);
 
-// A click always starts play. Where the pointer can be locked the mouse looks around freely;
-// where it can't (some embedded browsers), dragging looks instead.
+// --- Title, playing, paused ---
+type Mode = 'title' | 'playing' | 'paused';
+let mode: Mode = 'title';
+let started = false;
 let playing = false;
-let introduced = false;
-function setPlaying(on: boolean): void {
-  if (on) sound.start(); // browsers allow audio only after a click
-  if (on && !introduced) {
-    introduced = true;
+
+function setMode(m: Mode): void {
+  mode = m;
+  playing = m === 'playing';
+  input.active = playing;
+  document.body.classList.toggle('on-title', m === 'title');
+  document.body.classList.toggle('paused', m === 'paused');
+  menus.show(m === 'title' ? 'title' : m === 'paused' ? 'pause' : null);
+  if (!playing) input.touch.reset();
+}
+
+/** Starts or resumes play. Called from a click or tap, which is what lets audio, pointer lock and fullscreen start. */
+function play(): void {
+  sound.start();
+  if (input.touch.used || touchDevice) {
+    // Phones: fill the screen, sideways if the browser allows it.
+    void document.documentElement.requestFullscreen?.().catch(() => {});
+    void (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape').catch(() => {});
+  } else {
+    input.requestLock();
+  }
+  if (!started) {
+    started = true;
     hud.say(sim.level.name, 2.2);
     sound.music('stage');
     sound.play('ready');
   }
-  playing = on;
-  input.active = on;
-  hud.showOverlay(!on);
+  setMode('playing');
 }
-document.getElementById('overlay')!.addEventListener('click', () => {
-  setPlaying(true);
-  input.requestLock();
+
+function pause(): void {
+  if (mode !== 'playing') return;
+  setMode('paused');
+  if (document.pointerLockElement) document.exitPointerLock();
+}
+
+const menus = new Menus(document.getElementById('menu')!, settings, {
+  start: play,
+  resume: play,
+  restart: () => {
+    sim.restartStage();
+    play();
+  },
+  quit: () => {
+    sim.restartStage();
+    sim.drain();
+    enemyMeshes.build(sim.enemies);
+    started = false;
+    sound.music('title');
+    setMode('title');
+  },
+  settingsChanged: (s) => {
+    storeSettings(s);
+    sound.setVolumes(s.music, s.sfx);
+  },
+  eraseSave: () => {
+    save.weapons = [];
+    storeSave(save);
+    sim.equip('buster');
+    sim.arsenal.owned = ['buster'];
+  },
+}, sim.level.name);
+setMode('title');
+// Audio can only start after a click or tap: the first one on the title starts its music.
+document.getElementById('menu')!.addEventListener('pointerdown', () => {
+  sound.start();
+  if (mode === 'title') sound.music('title');
 });
+
 input.onLockChange = (locked) => {
-  if (!locked) setPlaying(false); // Esc released the lock: pause
+  if (!locked) pause(); // Esc released the lock
 };
-input.onPause = () => setPlaying(false);
+input.onPause = pause;
+// A finger on the screen switches to touch controls; a mouse moving switches back.
+addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') showTouch(true); });
+addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && e.movementX + e.movementY !== 0 && !touchDevice) showTouch(false); });
 
 // --- What the simulation reports, shown ---
 const SPARK = ['#fff7b0', '#ffd23f'];
@@ -231,12 +299,22 @@ function present(): void {
 
 // The eye drops smoothly into a slide and back up, and the view widens a little for speed.
 let eyeY = eyeHeight(sim.player);
-let fov = 75;
+let fov = settings.fov;
+
+/** The title screen: a slow orbit over the courtyard. */
+function orbitCamera(time: number): void {
+  const c = sim.level.spawn;
+  const a = time * 0.08;
+  // Inside the courtyard, looking across it and up the terraces
+  camera.position.set(c.x + Math.sin(a) * 8, 4.5 + Math.sin(time * 0.3) * 0.5, c.z - 8 + Math.cos(a) * 7);
+  camera.lookAt(c.x - Math.sin(a) * 4, 2.5, c.z - 14 - Math.cos(a) * 4);
+  camera.updateMatrixWorld();
+}
 
 function placeCamera(dt: number): void {
   const p = sim.player;
   eyeY += (eyeHeight(p) - eyeY) * Math.min(1, dt * 18);
-  const targetFov = p.slide > 0 ? 82 : 75;
+  const targetFov = p.slide > 0 ? settings.fov + 7 : settings.fov;
   if (Math.abs(targetFov - fov) > 0.05) {
     fov += (targetFov - fov) * Math.min(1, dt * 12);
     camera.fov = fov;
@@ -300,7 +378,7 @@ let acc = 0;
 // Dev-only hook for poking at the game from the console or a test browser.
 const debug = { input: null as Partial<FrameInput> | null };
 if (import.meta.env.DEV) {
-  Object.assign(window, { __ug: { sim, debug, renderer, scene, sound, start: () => setPlaying(true) } });
+  Object.assign(window, { __ug: { sim, debug, renderer, scene, sound, settings, start: play, pause } });
 }
 
 function frame(now: number): void {
@@ -311,9 +389,20 @@ function frame(now: number): void {
 
   if (playing) {
     const f = { ...input.read(), ...(debug.input ?? {}) };
+    if (f.pausePressed) pause();
     updateWheel(f);
     if (!wheelOpen) switchWeapons(f);
-    if (sim.dying === 0 && !wheelOpen) applyLook(sim.player, f.lookX, f.lookY, MOUSE_SENSITIVITY);
+    // Phones: shots bend toward a target near the crosshair, and looking slows over one.
+    const assist = input.touch.used && settings.aimAssist;
+    sim.aimAssist = assist ? AIM_ASSIST : 0;
+    if (sim.dying === 0 && !wheelOpen) {
+      const flip = settings.invertY ? -1 : 1;
+      applyLook(sim.player, f.lookX, f.lookY * flip, mouseSensitivity(settings));
+      if (f.touchLookX || f.touchLookY) {
+        const slow = assist && sim.onTarget(AIM_FRICTION.angle) ? AIM_FRICTION.factor : 1;
+        applyLook(sim.player, f.touchLookX, f.touchLookY * flip, touchSensitivity(settings) * slow);
+      }
+    }
     if (f.mutePressed) hud.note(sound.toggleMute() ? 'SOUND OFF' : 'SOUND ON', 'M to toggle', 1);
     pendingJump ||= f.jumpPressed;
     pendingFire ||= f.firePressed && !wheelOpen;
@@ -340,14 +429,15 @@ function frame(now: number): void {
   const b = sim.boss;
   hud.setBoss(!b || b.mode === 'dormant' || b.mode === 'dead' ? null : b.mode === 'intro' ? Math.round(b.introFill * b.hp) : b.hp);
   hud.setEnemies(sim.enemiesLeft, sim.enemies.length);
-  placeCamera(dt);
+  if (mode === 'title') orbitCamera(now / 1000);
+  else placeCamera(dt);
   // The charge: the hum rises, and the arm flashes faster the fuller it gets.
   sound.charge(playing && sim.dying === 0 && sim.charge > 0 ? sim.charge : null, CHARGE.half, CHARGE.full);
   arm.setCharge(sim.chargeLevel, sim.charge, sim.time);
   const p = sim.player;
   arm.update(playing ? dt : 0, Math.hypot(p.vel.x, p.vel.z), p.grounded);
   // Blink while invulnerable after a hit, like the 2D game.
-  arm.root.visible = sim.dying === 0 && (sim.invuln === 0 || Math.floor(sim.time * 15) % 2 === 0);
+  arm.root.visible = mode !== 'title' && sim.dying === 0 && (sim.invuln === 0 || Math.floor(sim.time * 15) % 2 === 0);
   particles.update(dt);
   shotMeshes.sync(sim.shots, (s) => CHARGE.radius[(s as (typeof sim.shots)[number]).level] / CHARGE.radius[0]);
   enemyShotMeshes.sync(sim.enemyShots.filter((s) => s.look !== 'orb'));

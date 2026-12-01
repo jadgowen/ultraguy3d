@@ -8,7 +8,7 @@ import type { Checkpoint, Level } from './level';
 import { type Pickup, healAmount, placedPickup, rollDrop, stepPickup, touchesPlayer } from './pickups';
 import { type PlayerState, bodyOf, createPlayer, eyeHeight, lookDir, stepPlayer } from './player';
 import { type SparkRing, RING, createRing, ringMayHit, ringTouches, stepRing, throwRing } from './ring';
-import { CHARGE, type ChargeLevel, type Hittable, SHOT, type Shot, aimFromMuzzle, chargeLevel, createShot, stepShot } from './shots';
+import { CHARGE, type ChargeLevel, type Hittable, SHOT, type Shot, aimFromMuzzle, assistTarget, chargeLevel, createShot, stepShot } from './shots';
 import { type Arsenal, MAX_ENERGY, type WeaponId, createArsenal, cycled, energyOf, neediest, spend } from './weapons';
 
 export const MAX_HP = 28;
@@ -98,6 +98,8 @@ export class Sim {
   /** Reported since the last drain(). */
   events: SimEvent[] = [];
   private fireCooldown = 0;
+  /** Aim assist (phones): radians off the crosshair a target can be and still pull your shots. 0 = off. */
+  aimAssist = 0;
   /** Seconds the Ultra Gun has been charging (fire held since the last press). */
   charge = 0;
   private charging = false;
@@ -262,8 +264,10 @@ export class Sim {
     this.emit({ type: 'respawned' });
   }
 
-  /** After STAGE CLEAR: the whole stage again from the start. */
-  private restartStage(): void {
+  /** The whole stage again from the start (after STAGE CLEAR, or from the pause menu). */
+  restartStage(): void {
+    this.dying = 0;
+    this.winning = 0;
     for (const w of this.arsenal.owned) this.arsenal.energy[w] = MAX_ENERGY;
     this.checkpoint = { area: null, spawn: this.level.spawn, yaw: this.level.spawnYaw };
     this.hp = MAX_HP;
@@ -290,16 +294,28 @@ export class Sim {
     return this.charging ? chargeLevel(this.charge) : 0;
   }
 
+  /** Where you're aiming: straight along your view, or (with aim assist) at the target near the crosshair. */
+  aim(): Vec3 {
+    const look = lookDir(this.player.yaw, this.player.pitch);
+    if (this.aimAssist <= 0) return look;
+    return assistTarget(this.eye(), look, this.aimAssist, this.solids, this.hittables()) ?? look;
+  }
+
+  /** Is a target near the crosshair? (Phones slow looking over one, so it's easier to stay on.) */
+  onTarget(maxAngle: number): boolean {
+    return assistTarget(this.eye(), lookDir(this.player.yaw, this.player.pitch), maxAngle, this.solids, this.hittables()) !== null;
+  }
+
   private fire(level: ChargeLevel = 0): void {
     if (this.arsenal.equipped === 'spark') return this.fireSpark();
     // Charged shots don't wait: letting go always fires.
     if (level === 0 && (this.fireCooldown > 0 || this.shots.length >= SHOT.maxOnScreen)) return;
     const eye = this.eye();
-    const look = lookDir(this.player.yaw, this.player.pitch);
+    const look = this.aim();
     let m = this.muzzle();
     // Hugging a wall? The muzzle may be inside it: fire from the eye instead.
     if (this.solids.some((s) => m.x > s.min.x && m.x < s.max.x && m.y > s.min.y && m.y < s.max.y && m.z > s.min.z && m.z < s.max.z)) m = eye;
-    this.shots.push(createShot(m, aimFromMuzzle(eye, look, m, this.solids, this.enemies), level));
+    this.shots.push(createShot(m, aimFromMuzzle(eye, look, m, this.solids, this.hittables()), level));
     this.fireCooldown = SHOT.cooldown;
     this.emit({ type: 'fire' });
     if (level > 0) this.emit({ type: 'chargeShot', level });
@@ -339,7 +355,7 @@ export class Sim {
       this.emit({ type: 'ringUp' });
       this.emit({ type: 'fire' });
     } else if (this.ring.mode === 'orbit') {
-      const look = lookDir(this.player.yaw, this.player.pitch);
+      const look = this.aim();
       const c = this.chest();
       throwRing(this.ring, { x: c.x + look.x * 0.5, y: c.y + look.y * 0.5, z: c.z + look.z * 0.5 }, look);
       this.emit({ type: 'ringThrown' });

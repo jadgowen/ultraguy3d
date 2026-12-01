@@ -111,3 +111,29 @@ export function stepShot(s: Shot, dt: number, solids: readonly Box[], targets: r
   s.life -= dt;
   return s.life <= 0 ? { kind: 'expired', point: { ...s.pos } } : null;
 }
+
+/**
+ * Aim assist (phones): the visible target nearest the crosshair within `maxAngle` radians, as a
+ * unit direction from `eye` to it, or null if there isn't one.
+ */
+export function assistTarget(eye: Vec3, look: Vec3, maxAngle: number, solids: readonly Box[], targets: readonly Hittable[]): Vec3 | null {
+  let best: Vec3 | null = null;
+  let bestAngle = maxAngle;
+  for (const h of targets) {
+    if (!h.alive) continue;
+    const to = { x: h.pos.x - eye.x, y: h.pos.y - eye.y, z: h.pos.z - eye.z };
+    const dist = length(to);
+    if (dist < 0.5 || dist > SHOT.aimRange) continue;
+    const dir = { x: to.x / dist, y: to.y / dist, z: to.z / dist };
+    const angle = Math.acos(Math.max(-1, Math.min(1, dir.x * look.x + dir.y * look.y + dir.z * look.z)));
+    if (angle >= bestAngle) continue;
+    // Only what you could actually hit: nothing solid in the way.
+    if (solids.some((s) => {
+      const t = rayVsBox(eye, dir, s, dist);
+      return t !== null && t < dist - h.radius;
+    })) continue;
+    best = dir;
+    bestAngle = angle;
+  }
+  return best;
+}

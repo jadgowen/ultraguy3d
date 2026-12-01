@@ -7,13 +7,23 @@ npm install
 npm run dev      # http://localhost:5174 (5173 is left for the 2D game)
 npm test         # Vitest
 npm run build    # typecheck + tests + static files in dist/
+npm run deploy   # build, then publish dist/ to GitHub Pages (needs an origin remote on GitHub)
 ```
 
 ## Controls
-WASD move, mouse look (click to lock the pointer; drag to look where it won't lock), Space jump (hold for
+The title screen has START and OPTIONS (music and effects volume, mouse or touch look speed, field of view,
+invert look, aim assist on phones, erase save). Esc (or the II button on phones) pauses: RESUME, OPTIONS,
+RESTART STAGE, QUIT TO TITLE.
+
+Keyboard and mouse: WASD move, mouse look (click to lock the pointer; drag to look where it won't lock), Space jump (hold for
 higher), click or J fire (hold to charge the Ultra Gun, let go to fire), Shift or C slide, Q / E or the mouse
 wheel or 1-9 switch weapons, hold Tab for the weapon wheel (time slows; move the mouse toward a weapon and let
 go), M sound on/off, Esc pause.
+
+Phones and tablets: a stick appears under your left thumb wherever you touch; drag anywhere on the right to
+look; FIRE (hold to charge, drag on it to aim), JUMP (again in the air to double jump), SLIDE, WPN (next weapon)
+and II (pause). Aim assist bends shots a few degrees toward an enemy near the crosshair and slows looking
+over one. The game goes fullscreen and asks for landscape when you start.
 
 ## Layout
 - `src/game/`: pure game logic, no Three.js, so Vitest can run it in Node.
@@ -40,6 +50,9 @@ go), M sound on/off, Esc pause.
 - `public/audio/`: the 2D game's ElevenLabs-generated tracks and effects that this game uses (copied from
   `ultraguy/public/assets/audio`; make more there with its `npm run audio`, then copy them over and add the
   name to `SFX` or `MUSIC` in `src/audio.ts`). A missing file just stays silent.
+- `src/menu.ts`, `src/settings.ts`: the title, pause and OPTIONS screens; settings in localStorage (`ultraguy3d.settings`).
+- `src/touch.ts`: phone controls (TouchState is plain logic; mountTouch wires the DOM).
+- `scripts/deploy.mjs`: `npm run deploy`, the same GitHub Pages publish as the 2D game.
 - `src/save.ts`: the weapons you've won, in localStorage (`ultraguy3d.save`; delete it to start fresh).
 
 In dev builds `window.__ug.sim` is the live game state (`__ug.renderer` and `__ug.scene` too), `__ug.start()` starts without pointer lock,
@@ -63,3 +76,4 @@ Mistakes (uneven rows, unknown characters, no spawn) throw with the row and colu
 3. **A real stage**: the text-map level format, CIRCUIT CLIFFS (courtyard, terraces to a high walkway, a pit run under drone fire, a low corridor), checkpoints, a shutter door that seals you in, and a goal crystal (STAGE CLEAR) where the boss will go.
 4. **The first boss**: VOLT behind the shutter (name card, his bar fills, then the fight), the SPARK RING for beating him (saved between visits), weapon energy and blue weapon capsules, the arm recoloured per weapon, Q/E/1-9/mouse-wheel switching and the Tab weapon wheel.
 5. **Charge, slide, sound**: hold fire to charge the Ultra Gun (glowing, flashing arm and a rising hum; the full charge blasts through what it destroys), the slide (with a low duct in Stage 1's corridor to slide under), and sound: the 2D game's power-plant theme on the stage, its boss theme for Volt, the victory jingle, and effects for everything.
+6. **Title, menus, phones**: a title screen over a slow camera orbit (with the 2D game's title theme), pause and OPTIONS menus with saved settings, touch controls with aim assist, and a GitHub Pages deploy script.
