@@ -3,7 +3,8 @@
     blender art/blender/ultraguy-v2.blend --background --python art/blender/render_views.py -- OUT.png [ACTION FRAME]
 
 Sets up a camera and lights for the render only (the file isn't saved). With an action and frame,
-poses him first (to check animations).
+poses him first (to check animations). AIM=1 raises the cannon arm the way the game does when he
+fires; VIEWS=side,3/4 picks which sides to render.
 """
 import math
 import os
@@ -24,6 +25,15 @@ rig = bpy.data.objects["Ultraguy Rig"]
 if ACTION:
     rig.animation_data.action = bpy.data.actions[ACTION]
 scene.frame_set(FRAME)
+if os.environ.get("AIM"):
+    # Raise the cannon arm forward, level, as the game does when he fires or charges. First freeze
+    # the pose where the frame put it (else the animation re-applies itself at render time).
+    rig.animation_data.action = None
+    pb = rig.pose.bones["upperArmR"]
+    pb.rotation_mode = "XYZ"
+    pb.rotation_euler = (-1.57, 0, 0)
+    rig.pose.bones["foreArmR"].rotation_euler = (0, 0, 0)
+    bpy.context.view_layer.update()
 
 engines = [e.identifier for e in bpy.types.RenderSettings.bl_rna.properties["engine"].enum_items]
 scene.render.engine = next((e for e in ("BLENDER_EEVEE", "BLENDER_EEVEE_NEXT") if e in engines), "BLENDER_WORKBENCH")

@@ -2,15 +2,17 @@
 
 Rotations are Euler XYZ in each bone's own axes, relative to the rest pose. Signs (checked by
 rendering): legs and arms, which point down, swing forward with a negative X; the spine and hips,
-which point up, lean forward with a positive X. Hip height moves along the hips bone's own Y (up).
-Clips are in place (the game moves him); the shoot and hurt overlays start from the rest pose,
-because the game layers them on top of the others.
+which point up, lean forward with a positive X. A raised arm swings across the chest with Y (the
+rest pose's down axis): positive Y brings the left arm in toward the middle. Hip height moves along the hips bone's own Y (up).
+Clips are in place (the game moves him). The cannon arm (upperArmR) moves with the clips until he
+fires or charges; then the game raises it to aim, and lowers it again a moment after. The overlays
+(shoot, hurt, charge) are layered on top of the others, measured against the rest pose.
 """
 import bpy
 
 FPS = 30
-CLIPS = ["idle", "run", "jump", "fall", "doubleJump", "slide", "death", "shoot", "hurt"]
-LOOP = {"idle", "run", "fall", "slide"}
+CLIPS = ["idle", "run", "jump", "fall", "doubleJump", "slide", "death", "shoot", "hurt", "charge"]
+LOOP = {"idle", "run", "fall", "slide", "charge"}
 
 
 def add_clips(rig):
@@ -55,6 +57,8 @@ def add_clips(rig):
         "spine": [(0, 0), (0.5, 0.035), (1, 0)],
         "head": [(0, 0), (0.5, -0.03), (1, 0)],
         "upperArmL": [(0, 0, 0, 0.08), (0.5, 0.05, 0, 0.1), (1, 0, 0, 0.08)],
+        "upperArmR": [(0, 0.05), (0.5, 0.0), (1, 0.05)],
+        "foreArmR": [(0, -0.15), (1, -0.15)],
     }, hips=[(0, 0), (0.5, -0.012), (1, 0)])
 
     # Running: big chunky strides, knees bend as each leg goes back, the free arm pumps, a bob
@@ -65,6 +69,8 @@ def add_clips(rig):
         "shinR": [(0, 1.2), (0.25, 1.0), (0.5, 0.25), (0.75, 0.3), (1, 1.2)],
         "upperArmL": [(0, 0.9, 0, 0.1), (0.5, -0.9, 0, 0.1), (1, 0.9, 0, 0.1)],
         "foreArmL": [(0, -0.4), (0.5, -1.0), (1, -0.4)],
+        "upperArmR": [(0, -0.5), (0.5, 0.45), (1, -0.5)],
+        "foreArmR": [(0, -0.35), (0.5, -0.15), (1, -0.35)],
         "spine": [(0, 0.16, 0.08), (0.5, 0.16, -0.08), (1, 0.16, 0.08)],
         "head": [(0, -0.1), (1, -0.1)],
     }, hips=[(0, 0), (0.25, 0.045), (0.5, 0), (0.75, 0.045), (1, 0)])
@@ -76,6 +82,7 @@ def add_clips(rig):
         "thighR": [(0, 0), (1, 0.4)],
         "shinR": [(0, 0), (1, 0.6)],
         "upperArmL": [(0, 0), (1, -1.6, 0, 0.3)],
+        "upperArmR": [(0, 0), (1, 0.5)],
         "spine": [(0, 0), (1, -0.08)],
     })
 
@@ -86,6 +93,7 @@ def add_clips(rig):
         "thighR": [(0, 0.25), (0.5, 0.35), (1, 0.25)],
         "shinR": [(0, 0.5), (1, 0.5)],
         "upperArmL": [(0, -0.5, 0, 0.7), (0.5, -0.6, 0, 0.8), (1, -0.5, 0, 0.7)],
+        "upperArmR": [(0, -0.35), (0.5, -0.45), (1, -0.35)],
     })
 
     # The mid-air jump: a tight tuck, then open out
@@ -96,6 +104,7 @@ def add_clips(rig):
         "shinR": [(0, 0.5), (0.4, 1.8), (1, 0.5)],
         "spine": [(0, 0), (0.4, 0.4), (1, 0)],
         "upperArmL": [(0, -0.5, 0, 0.7), (0.4, -0.3, 0, 1.2), (1, -0.5, 0, 0.7)],
+        "upperArmR": [(0, -0.35), (0.4, -0.9), (1, -0.35)],
     }, hips=[(0, 0), (0.4, 0.08), (1, 0)])
 
     # Sliding: low, leaning back, front leg out straight, back knee folded under
@@ -107,6 +116,7 @@ def add_clips(rig):
         "thighR": [(0, -0.35), (1, -0.35)],
         "shinR": [(0, 1.6), (1, 1.6)],
         "upperArmL": [(0, -0.5, 0, 0.5), (1, -0.5, 0, 0.5)],
+        "upperArmR": [(0, -0.9), (1, -0.9)],
     }, hips=[(0, -0.34), (1, -0.34)])
 
     # Beaten: knees buckle, then he topples backward onto the floor
@@ -117,6 +127,7 @@ def add_clips(rig):
         "thighR": [(0, 0), (0.3, -0.6), (1, -0.35)],
         "shinR": [(0, 0), (0.3, 1.2), (1, 0.35)],
         "upperArmL": [(0, 0), (1, -0.5, 0, 1.3)],
+        "upperArmR": [(0, 0), (1, -0.6)],
         "head": [(0, 0), (1, -0.35)],
     }, hips=[(0, 0), (0.3, -0.18), (1, -0.5)])
 
@@ -132,6 +143,16 @@ def add_clips(rig):
         "head": [(0, 0), (0.3, -0.35), (1, 0)],
         "upperArmL": [(0, 0), (0.3, -0.8, 0, 0.6), (1, 0)],
     })
+
+    # Charging (layered, looping): braced and leaning in, the free hand reaching over to steady the
+    # cannon, a tremble through the body. The game raises the cannon arm to aim while he charges.
+    clip("charge", 0.3, {
+        "spine": [(0, 0.16, 0, 0.02), (0.5, 0.18, 0, -0.02), (1, 0.16, 0, 0.02)],
+        "head": [(0, -0.12), (0.5, -0.1), (1, -0.12)],
+        # raised forward (X), then swung in across the chest (Y: the arm's own axis at rest)
+        "upperArmL": [(0, -1.2, 0.9), (0.5, -1.15, 0.85), (1, -1.2, 0.9)],
+        "foreArmL": [(0, -0.5), (1, -0.5)],
+    }, hips=[(0, -0.04), (0.5, -0.05), (1, -0.04)])
 
     rig.animation_data.action = bpy.data.actions["idle"]
     for pb in rig.pose.bones:

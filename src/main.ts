@@ -230,11 +230,12 @@ function present(): void {
     switch (ev.type) {
       case 'fire':
         arm.fire();
-        hero.fire();
+        if (!charged) hero.fire();
         if (!charged && sim.arsenal.equipped === 'buster') sound.play('shoot', { volume: 0.5 });
         if (sim.arsenal.equipped === 'bubble') sound.play('bubble', { volume: 0.6 });
         break;
       case 'chargeShot':
+        hero.fire(ev.level);
         sound.play('chargeShot', { volume: ev.level === 2 ? 1 : 0.7, rate: ev.level === 2 ? 0.9 : 1.15 });
         shake = Math.max(shake, ev.level === 2 ? 0.15 : 0);
         break;

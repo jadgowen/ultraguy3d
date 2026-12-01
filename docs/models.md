@@ -76,9 +76,13 @@ Named clips, animated **in place** (the game moves him; clips must not):
 | `death` | no (holds) | toppling when beaten |
 | `shoot` | no | a short recoil; layered on top of whatever else is playing |
 | `hurt` | no | flinch from a hit; layered on top |
+| `charge` (optional) | yes | bracing while the cannon charges (e.g. the free hand steadying it); layered on top |
 
-Leave the cannon arm's aiming to the game: whatever the clips do with `upperArmR`, the game points it
-where the player aims.
+Layered clips are measured against the rest pose, so they can start mid-move.
+
+**The cannon arm**: animate `upperArmR` in the clips like any other arm (hanging, swinging as he runs).
+When he fires, the game raises it to point where the player aims, keeps it up a moment after the last
+shot, then lowers it back to the clip; it stays up the whole time he charges.
 
 ## Materials
 Name them so the game can recolour him per weapon, as in the 2D game:
