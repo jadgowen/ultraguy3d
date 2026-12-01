@@ -3,3 +3,5 @@ dist
 .DS_Store
 # Blender keeps the previous save as .blend1
 *.blend1
+# Python bytecode (from the Blender scripts)
+__pycache__/
