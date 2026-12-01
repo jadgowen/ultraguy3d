@@ -1,0 +1,76 @@
+// Player settings (the OPTIONS menu), kept in localStorage. Pure apart from load/store.
+
+export interface Settings {
+  /** 0..10 */
+  music: number;
+  /** 0..10 */
+  sfx: number;
+  /** Mouse look speed, 1..10 (5 is the default feel). */
+  mouseSpeed: number;
+  /** Touch look speed, 1..10. */
+  touchSpeed: number;
+  invertY: boolean;
+  /** Field of view in degrees. */
+  fov: number;
+  /** Phones: shots bend a little toward an enemy near the crosshair, and looking slows over one. */
+  aimAssist: boolean;
+}
+
+export const DEFAULTS: Settings = { music: 7, sfx: 8, mouseSpeed: 5, touchSpeed: 5, invertY: false, fov: 75, aimAssist: true };
+
+/** What each setting's range is, for the menu's sliders. */
+export const RANGES = {
+  music: [0, 10, 1],
+  sfx: [0, 10, 1],
+  mouseSpeed: [1, 10, 1],
+  touchSpeed: [1, 10, 1],
+  fov: [60, 100, 5],
+} as const;
+
+const KEY = 'ultraguy3d.settings';
+
+/** Fills in anything missing or out of range with the defaults (old or hand-edited saves). */
+export function clean(raw: unknown): Settings {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof Settings, unknown>>;
+  const num = (k: keyof typeof RANGES) => {
+    const v = r[k];
+    const [lo, hi] = RANGES[k];
+    return typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : DEFAULTS[k];
+  };
+  const bool = (k: 'invertY' | 'aimAssist') => (typeof r[k] === 'boolean' ? (r[k] as boolean) : DEFAULTS[k]);
+  return {
+    music: num('music'),
+    sfx: num('sfx'),
+    mouseSpeed: num('mouseSpeed'),
+    touchSpeed: num('touchSpeed'),
+    fov: num('fov'),
+    invertY: bool('invertY'),
+    aimAssist: bool('aimAssist'),
+  };
+}
+
+/** Radians of turn per pixel of mouse movement. Speed 5 is the original 0.0022. */
+export function mouseSensitivity(s: Settings): number {
+  return 0.0022 * Math.pow(1.25, s.mouseSpeed - 5);
+}
+
+/** Radians of turn per pixel of finger drag. */
+export function touchSensitivity(s: Settings): number {
+  return 0.006 * Math.pow(1.25, s.touchSpeed - 5);
+}
+
+export function loadSettings(): Settings {
+  try {
+    return clean(JSON.parse(localStorage.getItem(KEY) ?? '{}'));
+  } catch {
+    return { ...DEFAULTS };
+  }
+}
+
+export function storeSettings(s: Settings): void {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(s));
+  } catch {
+    // No storage: the settings last until the page closes.
+  }
+}

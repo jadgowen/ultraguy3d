@@ -9,7 +9,7 @@ const SFX = [
 ] as const;
 export type SfxName = (typeof SFX)[number];
 
-const MUSIC = { stage: 'music_powerplant', boss: 'music_boss', victory: 'music_jingle_victory' } as const;
+const MUSIC = { title: 'music_title', stage: 'music_powerplant', boss: 'music_boss', victory: 'music_jingle_victory' } as const;
 export type MusicName = keyof typeof MUSIC;
 
 const MUTE_KEY = 'ultraguy3d.muted';
@@ -47,10 +47,10 @@ export class Sound {
     this.master.gain.value = this.muted ? 0 : 1;
     this.master.connect(ctx.destination);
     this.sfxBus = ctx.createGain();
-    this.sfxBus.gain.value = 0.7;
+    this.sfxBus.gain.value = (this.volumes.sfx / 10) * 0.85;
     this.sfxBus.connect(this.master);
     this.musicBus = ctx.createGain();
-    this.musicBus.gain.value = 0.35;
+    this.musicBus.gain.value = (this.volumes.music / 10) * 0.5;
     this.musicBus.connect(this.master);
     for (const name of SFX) void this.load(`sfx_${name}`);
     for (const file of Object.values(MUSIC)) void this.load(file).then(() => this.wanted && this.music(this.wanted));
@@ -64,6 +64,16 @@ export class Sound {
     } catch {
       // Undecodable or offline: play on without it.
     }
+  }
+
+  private volumes = { music: 7, sfx: 8 };
+
+  /** Mixer levels, 0..10 each (OPTIONS). */
+  setVolumes(music: number, sfx: number): void {
+    this.volumes = { music, sfx };
+    if (!this.ctx) return;
+    this.musicBus.gain.setTargetAtTime((music / 10) * 0.5, this.ctx.currentTime, 0.05);
+    this.sfxBus.gain.setTargetAtTime((sfx / 10) * 0.85, this.ctx.currentTime, 0.05);
   }
 
   toggleMute(): boolean {

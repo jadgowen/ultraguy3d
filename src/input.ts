@@ -1,4 +1,6 @@
-// Keyboard + mouse with pointer lock. Edges (jump, fire) are latched until the game reads them.
+// Keyboard + mouse with pointer lock, merged with the touch controls. Edges (jump, fire) are
+// latched until the game reads them.
+import { TouchState } from './touch';
 
 export interface FrameInput {
   moveX: number;
@@ -18,6 +20,11 @@ export interface FrameInput {
   slidePressed: boolean;
   /** M: sound on/off. */
   mutePressed: boolean;
+  /** Finger drag to look (separate from the mouse: it turns at its own speed). */
+  touchLookX: number;
+  touchLookY: number;
+  /** The on-screen pause button. */
+  pausePressed: boolean;
 }
 
 const JUMP = ['Space'];
@@ -42,6 +49,7 @@ export class Input {
   private weaponKey: number | null = null;
   private wheelTicks = 0;
   locked = false;
+  readonly touch = new TouchState();
   /** The game is running (with or without pointer lock). */
   active = false;
   onLockChange: (locked: boolean) => void = () => {};
@@ -107,20 +115,26 @@ export class Input {
 
   /** Reads this frame's input and clears the one-shot edges and mouse movement. */
   read(): FrameInput {
+    const t = this.touch.read();
+    const tp = (b: Parameters<TouchState['isHeld']>[0]) => t.pressed.has(b);
+    const stick = this.touch.stick;
     const f: FrameInput = {
-      moveX: (this.any(RIGHT) ? 1 : 0) - (this.any(LEFT) ? 1 : 0),
-      moveZ: (this.any(FWD) ? 1 : 0) - (this.any(BACK) ? 1 : 0),
-      jumpHeld: this.any(JUMP),
-      jumpPressed: this.jumpLatch,
-      fireHeld: this.mouseDown || this.any(FIRE),
-      firePressed: this.fireLatch,
+      moveX: stick.on ? stick.x : (this.any(RIGHT) ? 1 : 0) - (this.any(LEFT) ? 1 : 0),
+      moveZ: stick.on ? -stick.y : (this.any(FWD) ? 1 : 0) - (this.any(BACK) ? 1 : 0),
+      jumpHeld: this.any(JUMP) || this.touch.isHeld('jump'),
+      jumpPressed: this.jumpLatch || tp('jump'),
+      fireHeld: this.mouseDown || this.any(FIRE) || this.touch.isHeld('fire'),
+      firePressed: this.fireLatch || tp('fire'),
       lookX: this.lookX,
       lookY: this.lookY,
-      weaponStep: this.weaponStep,
+      weaponStep: this.weaponStep + (tp('weapon') ? 1 : 0),
       weaponKey: this.weaponKey,
       wheelHeld: this.keys.has(WHEEL_KEY),
-      slidePressed: this.slideLatch,
+      slidePressed: this.slideLatch || tp('slide'),
       mutePressed: this.muteLatch,
+      touchLookX: t.lookX,
+      touchLookY: t.lookY,
+      pausePressed: tp('pause'),
     };
     this.jumpLatch = this.fireLatch = this.slideLatch = this.muteLatch = false;
     this.lookX = this.lookY = 0;

@@ -36,7 +36,6 @@ class Bar {
 export class Hud {
   private readonly fps = document.getElementById('fps')!;
   private readonly score = document.getElementById('score')!;
-  private readonly overlay = document.getElementById('overlay')!;
   private readonly banner = document.getElementById('banner')!;
   private readonly card = document.getElementById('card')!;
   private readonly hurt = document.getElementById('hurt')!;
@@ -113,10 +112,6 @@ export class Hud {
       slot.querySelector<HTMLDivElement>('.name')!.textContent = owned ? WEAPONS[id].name : '???';
       slot.querySelector<HTMLDivElement>('.energy > div')!.style.width = `${(energyOf(a, id) / MAX_ENERGY) * 100}%`;
     }
-  }
-
-  showOverlay(show: boolean): void {
-    this.overlay.classList.toggle('hidden', !show);
   }
 
   flashHurt(): void {
