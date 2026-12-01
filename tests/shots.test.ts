@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { type Box, v3 } from '../src/game/collision';
 import { SHOT, aimFromMuzzle, createShot, stepShot } from '../src/game/shots';
-import { TARGET, createTarget, hitTarget, stepTarget } from '../src/game/targets';
+import { type Enemy, createEnemy } from '../src/game/enemies';
+
+const createTarget = (pos: ReturnType<typeof v3>): Enemy => createEnemy({ kind: 'drone', pos });
 
 const DT = 1 / 120;
 const wall: Box = { min: v3(-5, -5, -10), max: v3(5, 5, -9) };
@@ -42,19 +44,5 @@ describe('shots', () => {
     expect(dir.y).toBeGreaterThan(0);
     const hit = fly(createShot(muzzle, dir), [wall], [t]);
     expect(hit?.kind).toBe('target');
-  });
-});
-
-describe('targets', () => {
-  it('take three hits, then come back after a while', () => {
-    const t = createTarget(v3(0, 2, 0));
-    expect(hitTarget(t, 1)).toBe('hit');
-    expect(hitTarget(t, 1)).toBe('hit');
-    expect(hitTarget(t, 1)).toBe('destroyed');
-    expect(hitTarget(t, 1)).toBe('ignored');
-    let back = false;
-    for (let i = 0; i * DT < TARGET.respawnTime + 0.1 && !back; i++) back = stepTarget(t, DT, i * DT);
-    expect(back).toBe(true);
-    expect(t.hp).toBe(TARGET.hp);
   });
 });

@@ -1,17 +1,18 @@
 // Shot pellets, drone meshes, and particle bursts.
 import * as THREE from 'three';
 import type { Vec3 } from '../game/collision';
+import { ENEMY_SHOT, type Enemy } from '../game/enemies';
+import { PICKUP, type Pickup } from '../game/pickups';
 import { SHOT } from '../game/shots';
-import type { TargetState } from '../game/targets';
 
-function glowTexture(): THREE.Texture {
+function glowTexture(inner: string, mid: string, outer: string): THREE.Texture {
   const c = document.createElement('canvas');
   c.width = c.height = 64;
   const g = c.getContext('2d')!;
   const grad = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  grad.addColorStop(0, 'rgba(255,255,220,1)');
-  grad.addColorStop(0.3, 'rgba(255,230,100,0.6)');
-  grad.addColorStop(1, 'rgba(255,200,50,0)');
+  grad.addColorStop(0, inner);
+  grad.addColorStop(0.3, mid);
+  grad.addColorStop(1, outer);
   g.fillStyle = grad;
   g.fillRect(0, 0, 64, 64);
   const t = new THREE.CanvasTexture(c);
@@ -19,19 +20,19 @@ function glowTexture(): THREE.Texture {
   return t;
 }
 
-/** One reusable mesh per shot slot. */
-export class ShotMeshes {
+/** Glowing pellets, one reusable mesh per slot. */
+export class PelletMeshes {
   private readonly pool: THREE.Group[] = [];
 
-  constructor(scene: THREE.Scene) {
-    const core = new THREE.MeshBasicMaterial({ color: '#fff7b0' });
-    const geo = new THREE.SphereGeometry(SHOT.radius, 12, 8);
-    const halo = new THREE.SpriteMaterial({ map: glowTexture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
-    for (let i = 0; i < SHOT.maxOnScreen + 2; i++) {
+  constructor(scene: THREE.Scene, slots: number, radius: number, core: string, glow: [string, string, string], haloSize: number) {
+    const coreMat = new THREE.MeshBasicMaterial({ color: core });
+    const geo = new THREE.SphereGeometry(radius, 12, 8);
+    const halo = new THREE.SpriteMaterial({ map: glowTexture(...glow), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+    for (let i = 0; i < slots; i++) {
       const g = new THREE.Group();
       const s = new THREE.Sprite(halo);
-      s.scale.setScalar(0.75);
-      g.add(new THREE.Mesh(geo, core), s);
+      s.scale.setScalar(haloSize);
+      g.add(new THREE.Mesh(geo, coreMat), s);
       g.visible = false;
       scene.add(g);
       this.pool.push(g);
@@ -47,48 +48,151 @@ export class ShotMeshes {
   }
 }
 
-/** Hovering practice drones: red shell, a big eye that watches you, a spinning ring. */
-export class DroneMeshes {
-  private readonly drones: { root: THREE.Group; ring: THREE.Mesh; shell: THREE.MeshStandardMaterial }[] = [];
+export const playerPellets = (scene: THREE.Scene) =>
+  new PelletMeshes(scene, SHOT.maxOnScreen + 2, SHOT.radius, '#fff7b0', ['rgba(255,255,220,1)', 'rgba(255,230,100,0.6)', 'rgba(255,200,50,0)'], 0.75);
+export const enemyPellets = (scene: THREE.Scene) =>
+  new PelletMeshes(scene, 24, ENEMY_SHOT.radius, '#ffd0f0', ['rgba(255,230,255,1)', 'rgba(255,60,160,0.7)', 'rgba(255,0,100,0)'], 1.1);
 
-  constructor(scene: THREE.Scene, count: number) {
-    const shellGeo = new THREE.IcosahedronGeometry(0.5, 1);
-    const eyeGeo = new THREE.SphereGeometry(0.22, 16, 12);
-    const pupilGeo = new THREE.SphereGeometry(0.1, 12, 8);
-    const ringGeo = new THREE.TorusGeometry(0.72, 0.05, 6, 24);
-    const eyeMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.3 });
-    const pupilMat = new THREE.MeshBasicMaterial({ color: '#101020' });
-    const ringMat = new THREE.MeshStandardMaterial({ color: '#ffd23f', emissive: '#6a4b00', roughness: 0.4 });
-    for (let i = 0; i < count; i++) {
-      const shell = new THREE.MeshStandardMaterial({ color: '#e0503a', flatShading: true, roughness: 0.55, emissive: '#000000' });
-      const root = new THREE.Group();
-      const body = new THREE.Mesh(shellGeo, shell);
-      const eye = new THREE.Mesh(eyeGeo, eyeMat);
-      eye.position.z = 0.36;
-      const pupil = new THREE.Mesh(pupilGeo, pupilMat);
-      pupil.position.z = 0.53;
-      const ring = new THREE.Mesh(ringGeo, ringMat);
-      ring.rotation.x = Math.PI / 2;
-      root.add(body, eye, pupil, ring);
-      root.traverse((o) => { o.castShadow = true; });
-      scene.add(root);
-      this.drones.push({ root, ring, shell });
+interface EnemyMesh {
+  root: THREE.Group;
+  /** Materials that flash white when hit. */
+  flashMats: { mat: THREE.MeshStandardMaterial; color: THREE.Color }[];
+  ring?: THREE.Mesh;
+  pupil?: THREE.Mesh;
+  pupilMat?: THREE.MeshBasicMaterial;
+  legs?: THREE.Group;
+  body?: THREE.Group;
+}
+
+function flashable(color: string, extra: THREE.MeshStandardMaterialParameters = {}) {
+  const mat = new THREE.MeshStandardMaterial({ color, ...extra });
+  return { mat, color: new THREE.Color(color) };
+}
+
+/** Hovering drone: red shell, a big eye that watches you and glows before it fires, a spinning ring. */
+function droneMesh(): EnemyMesh {
+  const shell = flashable('#e0503a', { flatShading: true, roughness: 0.55 });
+  const root = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5, 1), shell.mat);
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 12), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.3 }));
+  eye.position.z = -0.36;
+  const pupilMat = new THREE.MeshBasicMaterial({ color: '#101020' });
+  const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 8), pupilMat);
+  pupil.position.z = -0.53;
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.05, 6, 24), new THREE.MeshStandardMaterial({ color: '#ffd23f', emissive: '#6a4b00', roughness: 0.4 }));
+  ring.rotation.x = Math.PI / 2;
+  root.add(body, eye, pupil, ring);
+  return { root, flashMats: [shell], ring, pupil, pupilMat };
+}
+
+/** Hopper: a squat green box-bot with a visor slit and two spring legs. */
+function hopperMesh(): EnemyMesh {
+  const shell = flashable('#4caf50', { roughness: 0.5, metalness: 0.1 });
+  const trim = flashable('#2e7d32', { roughness: 0.6 });
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.6, 0.8), shell.mat);
+  const top = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.12, 0.6), trim.mat);
+  top.position.y = 0.36;
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.14, 0.05), new THREE.MeshBasicMaterial({ color: '#111' }));
+  visor.position.set(0, 0.08, -0.41);
+  const slit = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.04, 0.02), new THREE.MeshBasicMaterial({ color: '#ff3b3b' }));
+  slit.position.set(0, 0.08, -0.44);
+  body.add(torso, top, visor, slit);
+  body.position.y = 0.1;
+  const legs = new THREE.Group();
+  const legMat = new THREE.MeshStandardMaterial({ color: '#9aa3ad', metalness: 0.5, roughness: 0.4 });
+  for (const x of [-0.25, 0.25]) {
+    const spring = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.3, 8), legMat);
+    spring.position.set(x, -0.15, 0);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, 0.32), trim.mat);
+    foot.position.set(x, -0.3, -0.04);
+    legs.add(spring, foot);
+  }
+  legs.position.y = -0.15;
+  root.add(body, legs);
+  return { root, flashMats: [shell, trim], legs, body };
+}
+
+export class EnemyMeshes {
+  private readonly meshes: EnemyMesh[] = [];
+
+  constructor(private readonly scene: THREE.Scene) {}
+
+  /** Rebuilds the meshes for a fresh set of enemies (level start, respawn). */
+  build(enemies: readonly Enemy[]): void {
+    for (const m of this.meshes) this.scene.remove(m.root);
+    this.meshes.length = 0;
+    for (const e of enemies) {
+      const m = e.kind === 'drone' ? droneMesh() : hopperMesh();
+      m.root.traverse((o) => { o.castShadow = true; });
+      this.scene.add(m.root);
+      this.meshes.push(m);
     }
   }
 
-  sync(targets: readonly TargetState[], eye: THREE.Vector3, time: number): void {
-    targets.forEach((t, i) => {
-      const d = this.drones[i];
-      d.root.visible = t.alive;
-      if (!t.alive) return;
-      d.root.position.set(t.pos.x, t.pos.y, t.pos.z);
-      d.root.lookAt(eye);
-      d.root.scale.setScalar(Math.min(1, t.age * 4) || 0.001);
-      d.ring.rotation.z = time * 2 + i;
-      d.ring.rotation.y = Math.sin(time * 1.3 + i) * 0.3;
-      d.shell.emissive.set(t.flash > 0 ? '#ffffff' : '#000000');
-      d.shell.color.set(t.flash > 0 ? '#ffffff' : '#e0503a');
+  sync(enemies: readonly Enemy[], eye: THREE.Vector3, time: number): void {
+    enemies.forEach((e, i) => {
+      const m = this.meshes[i];
+      if (!m) return;
+      m.root.visible = e.alive;
+      if (!e.alive) return;
+      m.root.position.set(e.pos.x, e.pos.y, e.pos.z);
+      for (const f of m.flashMats) {
+        f.mat.color.copy(e.flash > 0 ? WHITE : f.color);
+        f.mat.emissive.set(e.flash > 0 ? '#ffffff' : '#000000');
+      }
+      if (e.kind === 'drone') {
+        // Watch the player; models face -Z, so look away from the eye and flip.
+        m.root.lookAt(2 * e.pos.x - eye.x, 2 * e.pos.y - eye.y, 2 * e.pos.z - eye.z);
+        m.ring!.rotation.z = time * 2 + i;
+        const glow = e.telegraph > 0;
+        m.pupilMat!.color.set(glow ? (Math.floor(time * 20) % 2 ? '#ff2060' : '#ffffff') : '#101020');
+        m.pupil!.scale.setScalar(glow ? 1.5 : 1);
+      } else {
+        m.root.rotation.y = e.yaw;
+        // Squash on the ground, stretch in the air.
+        const s = e.grounded ? 1 : 1 + Math.min(0.25, Math.abs(e.vel.y) * 0.03);
+        m.body!.scale.set(1 / Math.sqrt(s), s, 1 / Math.sqrt(s));
+        m.legs!.scale.y = e.grounded ? 1 : 1.6;
+      }
     });
+  }
+}
+
+const WHITE = new THREE.Color('#ffffff');
+
+/** Health capsules: white with a red (small) or gold (big) band, spinning and bobbing. */
+export class PickupMeshes {
+  private readonly map = new Map<Pickup, THREE.Group>();
+  private readonly shell = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#555555', roughness: 0.3 });
+  private readonly bandSmall = new THREE.MeshStandardMaterial({ color: '#ff3b3b', emissive: '#801010' });
+  private readonly bandBig = new THREE.MeshStandardMaterial({ color: '#ffd23f', emissive: '#806000' });
+
+  constructor(private readonly scene: THREE.Scene) {}
+
+  private make(p: Pickup): THREE.Group {
+    const s = p.big ? 1.5 : 1;
+    const g = new THREE.Group();
+    const caps = new THREE.Mesh(new THREE.CapsuleGeometry(0.13 * s, 0.18 * s, 4, 12), this.shell);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.14 * s, 0.14 * s, 0.1 * s, 16), p.big ? this.bandBig : this.bandSmall);
+    g.add(caps, band);
+    g.rotation.z = 0.5;
+    g.traverse((o) => { o.castShadow = true; });
+    this.scene.add(g);
+    return g;
+  }
+
+  sync(pickups: readonly Pickup[], time: number): void {
+    const live = new Set(pickups);
+    for (const [p, g] of this.map) if (!live.has(p)) { this.scene.remove(g); this.map.delete(p); }
+    for (const p of pickups) {
+      let g = this.map.get(p);
+      if (!g) { g = this.make(p); this.map.set(p, g); }
+      g.position.set(p.pos.x, p.pos.y + (p.grounded ? Math.sin(time * 3 + p.pos.x) * 0.06 + 0.05 : 0), p.pos.z);
+      g.rotation.y = time * 2;
+      g.visible = p.life > PICKUP.blinkAt || Math.floor(time * 12) % 2 === 0;
+    }
   }
 }
 
