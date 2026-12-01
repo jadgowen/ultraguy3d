@@ -1,11 +1,25 @@
-// Round 1's test level: an arena with steps and a ledge, then a pit run over floating platforms.
+// The test level: an arena with steps and a ledge, then a pit run over floating platforms.
 // Plain data; src/render/world.ts turns it into meshes. Y is up, the arena's north door faces -Z.
 import type { Box, Vec3 } from './collision';
+import type { EnemySpawn } from './enemies';
 
 export type BlockKind = 'floor' | 'wall' | 'platform' | 'block';
 
 export interface Block extends Box {
   kind: BlockKind;
+}
+
+export interface Checkpoint {
+  /** Stand on the ground inside this box to reach the checkpoint. */
+  area: Box | null;
+  spawn: Vec3;
+  yaw: number;
+}
+
+export interface PickupSpawn {
+  /** Centre of the pickup. */
+  pos: Vec3;
+  big: boolean;
 }
 
 export interface Level {
@@ -15,7 +29,9 @@ export interface Level {
   spawnYaw: number;
   /** Fall below this and you've fallen in a pit. */
   killY: number;
-  targets: Vec3[];
+  checkpoints: Checkpoint[];
+  enemies: EnemySpawn[];
+  pickups: PickupSpawn[];
 }
 
 const b = (kind: BlockKind, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Block => ({
@@ -63,15 +79,26 @@ export const TEST_LEVEL: Level = {
     b('wall', -6, -1, -43, 6, 6, -42),
     b('block', -1, 0, -38, 1, 1.5, -36),
   ],
-  targets: [
-    { x: 0, y: 1.6, z: -4 },
-    { x: -5, y: 3.4, z: -1 },
-    { x: -8, y: 1.6, z: 8 },
-    { x: 10.5, y: 4, z: -6 },
-    { x: 7, y: 2.2, z: 10 },
-    { x: 0, y: 3.2, z: -21 },
-    { x: 0, y: 2.6, z: -37 },
-    { x: 3, y: 3.2, z: -39 },
-    { x: -3, y: 3.2, z: -39 },
+  checkpoints: [
+    { area: { min: { x: -5, y: -1, z: -42 }, max: { x: 5, y: 1, z: -31.5 } }, spawn: { x: 0, y: 0, z: -33 }, yaw: 0 },
+  ],
+  enemies: [
+    // Arena
+    { kind: 'drone', pos: { x: 0, y: 3, z: -6 } },
+    { kind: 'drone', pos: { x: 10, y: 4.6, z: -5 } },
+    { kind: 'hopper', pos: { x: -7, y: 0.6, z: -7 } },
+    { kind: 'hopper', pos: { x: 6, y: 0.6, z: -1 } },
+    // Pit run: shot at while you jump
+    { kind: 'drone', pos: { x: 0, y: 4, z: -22 } },
+    { kind: 'drone', pos: { x: 2.5, y: 4.2, z: -29 } },
+    // Far side
+    { kind: 'hopper', pos: { x: -3, y: 0.6, z: -38.5 } },
+    { kind: 'hopper', pos: { x: 3, y: 0.6, z: -39 } },
+    { kind: 'drone', pos: { x: 0, y: 3.6, z: -40.5 } },
+  ],
+  pickups: [
+    { pos: { x: 10.5, y: 2.75, z: -9 }, big: true }, // reward for climbing to the ledge
+    { pos: { x: -5, y: 2.3, z: -1 }, big: false }, // on the cover block
+    { pos: { x: 0, y: 1.8, z: -37 }, big: false }, // far side, on the block
   ],
 };

@@ -1,22 +1,18 @@
-// Ultraguy 3D, Round 1: a room to run, jump and shoot in.
+// Ultraguy 3D: run, jump and shoot through the test level.
 import * as THREE from 'three';
-import { type Vec3, v3 } from './game/collision';
 import { TEST_LEVEL } from './game/level';
-import { EYE_HEIGHT, applyLook, createPlayer, lookDir, stepPlayer } from './game/player';
-import { SHOT, type Shot, aimFromMuzzle, createShot, stepShot } from './game/shots';
-import { createTarget, hitTarget, stepTarget } from './game/targets';
-import { Hud, MAX_HP } from './hud';
+import { applyLook } from './game/player';
+import { DEATH_TIME, Sim } from './game/sim';
+import { Hud } from './hud';
 import { type FrameInput, Input } from './input';
-import { DroneMeshes, Particles, ShotMeshes } from './render/effects';
+import { EnemyMeshes, Particles, PickupMeshes, enemyPellets, playerPellets } from './render/effects';
 import { ArmCannon, VIEW_LAYER } from './render/viewmodel';
 import { buildWorld } from './render/world';
 
 const STEP = 1 / 120;
 const MOUSE_SENSITIVITY = 0.0022;
-const PIT_DAMAGE = 7;
 
-const level = TEST_LEVEL;
-const solids = level.blocks;
+const sim = new Sim(TEST_LEVEL);
 
 // --- Three.js setup ---
 const container = document.getElementById('game')!;
@@ -31,7 +27,7 @@ const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(75, 1, 0.05, 500);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
-buildWorld(scene, level);
+buildWorld(scene, sim.level);
 
 function resize(): void {
   const w = container.clientWidth, h = container.clientHeight;
@@ -42,29 +38,19 @@ function resize(): void {
 addEventListener('resize', resize);
 resize();
 
-// --- Game state ---
-const player = createPlayer(level.spawn, level.spawnYaw);
-const targets = level.targets.map((p, i) => createTarget(p, i * 1.3));
-const shots: Shot[] = [];
-let hp = MAX_HP;
-let popped = 0;
-let fireCooldown = 0;
-let checkpoint: Vec3 = { ...level.spawn };
-let time = 0;
-let playing = false;
-
 const input = new Input(renderer.domElement);
 const hud = new Hud();
 const arm = new ArmCannon(camera);
-const shotMeshes = new ShotMeshes(scene);
-const drones = new DroneMeshes(scene, targets.length);
+const shotMeshes = playerPellets(scene);
+const enemyShotMeshes = enemyPellets(scene);
+const enemyMeshes = new EnemyMeshes(scene);
+const pickupMeshes = new PickupMeshes(scene);
 const particles = new Particles(scene);
-
-hud.setHealth(hp);
-hud.setScore(popped);
+enemyMeshes.build(sim.enemies);
 
 // A click always starts play. Where the pointer can be locked the mouse looks around freely;
 // where it can't (some embedded browsers), dragging looks instead.
+let playing = false;
 function setPlaying(on: boolean): void {
   playing = on;
   input.active = on;
@@ -79,117 +65,61 @@ input.onLockChange = (locked) => {
 };
 input.onPause = () => setPlaying(false);
 
-// --- Helpers ---
-const tmp = new THREE.Vector3();
+// --- What the simulation reports, shown ---
+const SPARK = ['#fff7b0', '#ffd23f'];
+const PINK = ['#ffd0f0', '#ff3b9a'];
 
-function eyePos(): Vec3 {
-  return { x: player.pos.x, y: player.pos.y + EYE_HEIGHT, z: player.pos.z };
+function present(): void {
+  for (const ev of sim.drain()) {
+    switch (ev.type) {
+      case 'fire': arm.fire(); break;
+      case 'land': if (ev.speed > 6) arm.land(ev.speed); break;
+      case 'shotWall': particles.burst(ev.at, SPARK, 5, 4, 0.05, 0.25, 6); break;
+      case 'enemyHit': particles.burst(ev.at, ['#ffffff', '#fff7b0'], 6, 5, 0.06, 0.2, 4); break;
+      case 'enemyKilled':
+        particles.burst(ev.at, ev.kind === 'drone' ? ['#e0503a', '#ffd23f', '#ffffff', '#1a2440'] : ['#4caf50', '#2e7d32', '#9aa3ad', '#ffffff'], 24, 9, 0.12, 0.7);
+        break;
+      case 'enemyFire': particles.burst(ev.at, PINK, 4, 2, 0.05, 0.2, 0); break;
+      case 'enemyShotWall': particles.burst(ev.at, PINK, 5, 3, 0.05, 0.25, 6); break;
+      case 'hurt': hud.flashHurt(); break;
+      case 'pit': hud.say('FELL!', 1); break;
+      case 'died':
+        hud.say('DOWN!', DEATH_TIME);
+        particles.burst(ev.at, ['#5fb4ff', '#2a6fdb', '#ffffff'], 40, 6, 0.15, 1.4, 0);
+        break;
+      case 'respawned':
+        enemyMeshes.build(sim.enemies);
+        hud.say('READY', 1.2);
+        break;
+      case 'pickup': particles.burst(ev.at, ev.big ? ['#ffd23f', '#ffffff'] : ['#ff3b3b', '#ffffff'], 10, 3, 0.05, 0.4, -2); break;
+      case 'checkpoint': hud.say('CHECKPOINT', 1.2); break;
+      case 'cleared': hud.say('AREA CLEAR!', 3); break;
+    }
+  }
 }
 
 function placeCamera(): void {
-  const e = eyePos();
-  camera.position.set(e.x, e.y, e.z);
-  camera.rotation.set(player.pitch, player.yaw, 0);
+  const eye = sim.eye();
+  const p = sim.player;
+  // Dying: sink to the floor and tip over.
+  const t = sim.dying > 0 ? 1 - sim.dying / DEATH_TIME : 0;
+  const sink = Math.min(1, t * 3);
+  camera.position.set(eye.x, eye.y - sink * 1.15, eye.z);
+  camera.rotation.set(p.pitch * (1 - sink), p.yaw, sink * 0.5);
   camera.updateMatrixWorld();
-}
-
-function respawn(at: Vec3): void {
-  player.pos = { ...at };
-  player.vel = v3();
-  player.yaw = level.spawnYaw;
-  player.pitch = 0;
-}
-
-function hurt(amount: number): void {
-  hp = Math.max(0, hp - amount);
-  hud.flashHurt();
-  if (hp === 0) {
-    hud.say('DOWN! TRY AGAIN');
-    hp = MAX_HP;
-    checkpoint = { ...level.spawn };
-    respawn(checkpoint);
-  }
-  hud.setHealth(hp);
-}
-
-function fire(): void {
-  if (fireCooldown > 0 || shots.length >= SHOT.maxOnScreen) return;
-  placeCamera();
-  const eye = eyePos();
-  const m = arm.muzzleWorld(tmp);
-  let muzzle: Vec3 = { x: m.x, y: m.y, z: m.z };
-  // Hugging a wall? The muzzle may be inside it: fire from the eye instead.
-  const look = lookDir(player.yaw, player.pitch);
-  if (solids.some((s) => muzzle.x > s.min.x && muzzle.x < s.max.x && muzzle.y > s.min.y && muzzle.y < s.max.y && muzzle.z > s.min.z && muzzle.z < s.max.z)) {
-    muzzle = eye;
-  }
-  shots.push(createShot(muzzle, aimFromMuzzle(eye, look, muzzle, solids, targets)));
-  fireCooldown = SHOT.cooldown;
-  arm.fire();
 }
 
 // --- Fixed-step simulation ---
 // Presses are held until a step uses them: at high refresh rates some frames run no step.
 let pendingJump = false;
 let pendingFire = false;
-
-function step(f: FrameInput): void {
-  time += STEP;
-  fireCooldown = Math.max(0, fireCooldown - STEP);
-
-  const ev = stepPlayer(
-    player,
-    { moveX: f.moveX, moveZ: f.moveZ, jumpHeld: f.jumpHeld, jumpPressed: pendingJump },
-    STEP,
-    solids,
-  );
-  if (ev.landed && ev.landSpeed > 6) arm.land(ev.landSpeed);
-  if (player.grounded && player.pos.z < -31) checkpoint = { x: 0, y: 0, z: -33 };
-
-  if (player.pos.y < level.killY) {
-    respawn(checkpoint);
-    hurt(PIT_DAMAGE);
-  }
-
-  pendingJump = false;
-  if (pendingFire) fire();
-  pendingFire = false;
-
-  for (let i = shots.length - 1; i >= 0; i--) {
-    const hit = stepShot(shots[i], STEP, solids, targets);
-    if (!hit) continue;
-    shots.splice(i, 1);
-    if (hit.kind === 'wall') particles.burst(hit.point, ['#fff7b0', '#ffd23f'], 5, 4, 0.05, 0.25, 6);
-    if (hit.kind === 'target') {
-      const t = targets[hit.index];
-      const r = hitTarget(t, SHOT.damage);
-      particles.burst(hit.point, ['#ffffff', '#fff7b0'], 6, 5, 0.06, 0.2, 4);
-      if (r === 'destroyed') {
-        popped++;
-        hud.setScore(popped);
-        particles.burst(t.pos, ['#e0503a', '#ffd23f', '#ffffff', '#1a2440'], 22, 9, 0.12, 0.7);
-      }
-    }
-  }
-
-  for (const t of targets) if (stepTarget(t, STEP, time)) particles.burst(t.pos, ['#9fd8ff', '#ffffff'], 10, 3, 0.06, 0.4, 0);
-}
-
-// --- Frame loop ---
 let last = performance.now();
 let acc = 0;
 
 // Dev-only hook for poking at the game from the console or a test browser.
 const debug = { input: null as Partial<FrameInput> | null };
 if (import.meta.env.DEV) {
-  Object.assign(window, {
-    __ug: {
-      player, targets, shots, debug,
-      start: () => setPlaying(true),
-      get hp() { return hp; },
-      get popped() { return popped; },
-    },
-  });
+  Object.assign(window, { __ug: { sim, debug, start: () => setPlaying(true) } });
 }
 
 function frame(now: number): void {
@@ -200,12 +130,13 @@ function frame(now: number): void {
 
   if (playing) {
     const f = { ...input.read(), ...(debug.input ?? {}) };
-    applyLook(player, f.lookX, f.lookY, MOUSE_SENSITIVITY);
+    if (sim.dying === 0) applyLook(sim.player, f.lookX, f.lookY, MOUSE_SENSITIVITY);
     pendingJump ||= f.jumpPressed;
     pendingFire ||= f.firePressed;
     acc += dt;
     while (acc >= STEP) {
-      step(f);
+      sim.step({ moveX: f.moveX, moveZ: f.moveZ, jumpHeld: f.jumpHeld, jumpPressed: pendingJump, firePressed: pendingFire }, STEP);
+      pendingJump = pendingFire = false;
       acc -= STEP;
     }
     if (debug.input) debug.input = { ...debug.input, jumpPressed: false, firePressed: false };
@@ -213,12 +144,20 @@ function frame(now: number): void {
     input.read(); // drop anything typed while paused
     acc = 0;
   }
+  present();
 
+  hud.setHealth(sim.hp);
+  hud.setEnemies(sim.enemiesLeft, sim.enemies.length);
   placeCamera();
-  arm.update(playing ? dt : 0, Math.hypot(player.vel.x, player.vel.z), player.grounded);
+  const p = sim.player;
+  arm.update(playing ? dt : 0, Math.hypot(p.vel.x, p.vel.z), p.grounded);
+  // Blink while invulnerable after a hit, like the 2D game.
+  arm.root.visible = sim.dying === 0 && (sim.invuln === 0 || Math.floor(sim.time * 15) % 2 === 0);
   particles.update(dt);
-  shotMeshes.sync(shots);
-  drones.sync(targets, camera.position, time);
+  shotMeshes.sync(sim.shots);
+  enemyShotMeshes.sync(sim.enemyShots);
+  enemyMeshes.sync(sim.enemies, camera.position, sim.time);
+  pickupMeshes.sync(sim.pickups, sim.time);
 
   // World first, then the arm on a cleared depth buffer so it never sinks into walls.
   renderer.clear();

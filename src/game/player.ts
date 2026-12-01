@@ -40,6 +40,8 @@ export interface PlayerState {
   jumpBuffer: number;
   /** Rising from a jump that can still be cut short. */
   jumping: boolean;
+  /** Seconds of knockback left: no control while it lasts. */
+  stun: number;
 }
 
 export interface StepEvents {
@@ -50,7 +52,7 @@ export interface StepEvents {
 }
 
 export function createPlayer(spawn: Vec3, yaw = 0): PlayerState {
-  return { pos: { ...spawn }, vel: v3(), yaw, pitch: 0, grounded: false, coyote: 0, jumpBuffer: 0, jumping: false };
+  return { pos: { ...spawn }, vel: v3(), yaw, pitch: 0, grounded: false, coyote: 0, jumpBuffer: 0, jumping: false, stun: 0 };
 }
 
 export function applyLook(p: PlayerState, dx: number, dy: number, sensitivity: number): void {
@@ -84,6 +86,9 @@ export function stepPlayer(
 ): StepEvents {
   const ev: StepEvents = { jumped: false, landed: false, landSpeed: 0 };
   const wasGrounded = p.grounded;
+  const stunned = p.stun > 0;
+  p.stun = Math.max(0, p.stun - dt);
+  if (stunned) input = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false };
 
   p.jumpBuffer = input.jumpPressed ? t.jumpBuffer : Math.max(0, p.jumpBuffer - dt);
   p.coyote = p.grounded ? t.coyoteTime : Math.max(0, p.coyote - dt);
@@ -92,7 +97,8 @@ export function stepPlayer(
   const wish = wishDir(p.yaw, input.moveX, input.moveZ);
   const tx = wish.x * t.runSpeed, tz = wish.z * t.runSpeed;
   const holding = wish.x !== 0 || wish.z !== 0;
-  const rate = (p.grounded ? (holding ? t.groundAccel : t.groundDecel) : t.airAccel) * dt;
+  // Knocked back: the shove carries you; your keys don't.
+  const rate = stunned ? 0 : (p.grounded ? (holding ? t.groundAccel : t.groundDecel) : t.airAccel) * dt;
   const dx = tx - p.vel.x, dz = tz - p.vel.z;
   const gap = Math.hypot(dx, dz);
   if (gap <= rate) { p.vel.x = tx; p.vel.z = tz; }

@@ -1,0 +1,291 @@
+// The whole game state and one fixed step of it. Pure logic: main.ts feeds it input,
+// draws what it holds, and plays the events it reports.
+import { type Vec3, bodyBox, v3 } from './collision';
+import { type Enemy, type EnemyShot, DRONE, HOPPER, createEnemy, damageEnemy, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
+import type { Checkpoint, Level } from './level';
+import { type Pickup, healAmount, placedPickup, rollDrop, stepPickup, touchesPlayer } from './pickups';
+import { EYE_HEIGHT, PLAYER_BODY, type PlayerState, createPlayer, lookDir, stepPlayer } from './player';
+import { SHOT, type Shot, aimFromMuzzle, createShot, stepShot } from './shots';
+
+export const MAX_HP = 28;
+export const PIT_DAMAGE = 7;
+export const INVULN_TIME = 1.2; // after a hit, like the blinking in the 2D game
+export const KNOCKBACK = { speed: 6, lift: 3.5, stun: 0.3 };
+export const DEATH_TIME = 1.8;
+const HEAL_TICK = 0.05; // health refills a bar at a time
+
+/** The arm's muzzle relative to the eye, in view space (x right, y up, -z forward). */
+export const MUZZLE_OFFSET = v3(0.2, -0.2, -0.65);
+
+export interface SimInput {
+  moveX: number;
+  moveZ: number;
+  jumpHeld: boolean;
+  jumpPressed: boolean;
+  firePressed: boolean;
+}
+
+export type SimEvent =
+  | { type: 'fire' }
+  | { type: 'jump' }
+  | { type: 'land'; speed: number }
+  | { type: 'shotWall'; at: Vec3 }
+  | { type: 'enemyHit'; at: Vec3 }
+  | { type: 'enemyKilled'; at: Vec3; kind: Enemy['kind'] }
+  | { type: 'enemyFire'; at: Vec3 }
+  | { type: 'enemyShotWall'; at: Vec3 }
+  | { type: 'hurt'; amount: number }
+  | { type: 'pit' }
+  | { type: 'died'; at: Vec3 }
+  | { type: 'respawned' }
+  | { type: 'pickup'; at: Vec3; big: boolean }
+  | { type: 'checkpoint' }
+  | { type: 'cleared' };
+
+export class Sim {
+  player: PlayerState;
+  enemies: Enemy[] = [];
+  shots: Shot[] = [];
+  enemyShots: EnemyShot[] = [];
+  pickups: Pickup[] = [];
+  hp = MAX_HP;
+  /** Health still to tick in from capsules. */
+  healing = 0;
+  invuln = 0;
+  /** >0 while the death sequence plays. */
+  dying = 0;
+  checkpoint: Checkpoint;
+  time = 0;
+  /** Reported since the last drain(). */
+  events: SimEvent[] = [];
+  private fireCooldown = 0;
+  private healTimer = 0;
+  private cleared = false;
+
+  constructor(readonly level: Level, private readonly rng: () => number = Math.random) {
+    this.checkpoint = { area: null, spawn: level.spawn, yaw: level.spawnYaw };
+    this.player = createPlayer(level.spawn, level.spawnYaw);
+    this.resetActors();
+  }
+
+  get solids() {
+    return this.level.blocks;
+  }
+
+  get enemiesLeft(): number {
+    return this.enemies.filter((e) => e.alive).length;
+  }
+
+  eye(): Vec3 {
+    const p = this.player.pos;
+    return { x: p.x, y: p.y + EYE_HEIGHT, z: p.z };
+  }
+
+  /** Point enemies aim at. */
+  chest(): Vec3 {
+    const p = this.player.pos;
+    return { x: p.x, y: p.y + 1.1, z: p.z };
+  }
+
+  drain(): SimEvent[] {
+    const e = this.events;
+    this.events = [];
+    return e;
+  }
+
+  private emit(e: SimEvent): void {
+    this.events.push(e);
+  }
+
+  private resetActors(): void {
+    this.enemies = this.level.enemies.map((s, i) => createEnemy(s, i * 1.7));
+    this.pickups = this.level.pickups.map((p) => placedPickup(p.pos, p.big));
+    this.shots = [];
+    this.enemyShots = [];
+    this.cleared = false;
+  }
+
+  private placeAtCheckpoint(): void {
+    const cp = this.checkpoint;
+    const p = this.player;
+    p.pos = { ...cp.spawn };
+    p.vel = v3();
+    p.yaw = cp.yaw;
+    p.pitch = 0;
+    p.stun = 0;
+  }
+
+  /** Takes damage unless blinking. `from` is where the hit came from, for knockback. */
+  hurt(amount: number, from: Vec3 | null, ignoreInvuln = false): void {
+    if (this.dying > 0) return;
+    if (this.invuln > 0 && !ignoreInvuln) return;
+    this.hp = Math.max(0, this.hp - amount);
+    this.invuln = INVULN_TIME;
+    this.healing = 0;
+    this.emit({ type: 'hurt', amount });
+    const p = this.player;
+    if (from) {
+      let dx = p.pos.x - from.x, dz = p.pos.z - from.z;
+      const d = Math.hypot(dx, dz) || 1;
+      dx /= d; dz /= d;
+      p.vel.x = dx * KNOCKBACK.speed;
+      p.vel.z = dz * KNOCKBACK.speed;
+      p.vel.y = Math.max(p.vel.y, KNOCKBACK.lift);
+      p.grounded = false;
+      p.jumping = false;
+      p.stun = KNOCKBACK.stun;
+    }
+    if (this.hp === 0) {
+      this.dying = DEATH_TIME;
+      this.emit({ type: 'died', at: this.chest() });
+    }
+  }
+
+  private respawnAfterDeath(): void {
+    this.hp = MAX_HP;
+    this.healing = 0;
+    this.invuln = INVULN_TIME;
+    this.resetActors();
+    this.placeAtCheckpoint();
+    this.emit({ type: 'respawned' });
+  }
+
+  private muzzle(): Vec3 {
+    const { yaw, pitch } = this.player;
+    const o = MUZZLE_OFFSET;
+    // view space -> world: pitch about X, then yaw about Y (camera order YXZ)
+    const cp = Math.cos(pitch), sp = Math.sin(pitch), cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const y1 = o.y * cp - o.z * sp;
+    const z1 = o.y * sp + o.z * cp;
+    const eye = this.eye();
+    return { x: eye.x + o.x * cy + z1 * sy, y: eye.y + y1, z: eye.z - o.x * sy + z1 * cy };
+  }
+
+  private fire(): void {
+    if (this.fireCooldown > 0 || this.shots.length >= SHOT.maxOnScreen) return;
+    const eye = this.eye();
+    const look = lookDir(this.player.yaw, this.player.pitch);
+    let m = this.muzzle();
+    // Hugging a wall? The muzzle may be inside it: fire from the eye instead.
+    if (this.solids.some((s) => m.x > s.min.x && m.x < s.max.x && m.y > s.min.y && m.y < s.max.y && m.z > s.min.z && m.z < s.max.z)) m = eye;
+    this.shots.push(createShot(m, aimFromMuzzle(eye, look, m, this.solids, this.enemies)));
+    this.fireCooldown = SHOT.cooldown;
+    this.emit({ type: 'fire' });
+  }
+
+  step(input: SimInput, dt: number): void {
+    this.time += dt;
+
+    if (this.dying > 0) {
+      this.dying -= dt;
+      if (this.dying <= 0) {
+        this.dying = 0;
+        this.respawnAfterDeath();
+      }
+      return;
+    }
+
+    this.invuln = Math.max(0, this.invuln - dt);
+    this.fireCooldown = Math.max(0, this.fireCooldown - dt);
+    const p = this.player;
+    const solids = this.solids;
+
+    // Player
+    const ev = stepPlayer(p, input, dt, solids);
+    if (ev.jumped) this.emit({ type: 'jump' });
+    if (ev.landed) this.emit({ type: 'land', speed: ev.landSpeed });
+
+    if (p.grounded) {
+      for (const cp of this.level.checkpoints) {
+        const a = cp.area;
+        if (cp === this.checkpoint || !a) continue;
+        if (p.pos.x > a.min.x && p.pos.x < a.max.x && p.pos.y > a.min.y && p.pos.y < a.max.y && p.pos.z > a.min.z && p.pos.z < a.max.z) {
+          this.checkpoint = cp;
+          this.emit({ type: 'checkpoint' });
+        }
+      }
+    }
+
+    if (p.pos.y < this.level.killY) {
+      this.emit({ type: 'pit' });
+      this.hurt(PIT_DAMAGE, null, true);
+      this.placeAtCheckpoint();
+      if (this.dying > 0) return;
+    }
+
+    if (input.firePressed) this.fire();
+
+    // Player shots
+    for (let i = this.shots.length - 1; i >= 0; i--) {
+      const hit = stepShot(this.shots[i], dt, solids, this.enemies);
+      if (!hit) continue;
+      this.shots.splice(i, 1);
+      if (hit.kind === 'wall') this.emit({ type: 'shotWall', at: hit.point });
+      if (hit.kind !== 'target') continue;
+      const e = this.enemies[hit.index];
+      const r = damageEnemy(e, SHOT.damage);
+      this.emit({ type: 'enemyHit', at: hit.point });
+      if (r === 'killed') {
+        this.emit({ type: 'enemyKilled', at: { ...e.pos }, kind: e.kind });
+        const drop = rollDrop(e.pos, this.rng);
+        if (drop) this.pickups.push(drop);
+      }
+    }
+
+    // Enemies
+    const ctx = { target: this.chest(), solids, time: this.time, killY: this.level.killY, rng: this.rng };
+    const pbox = bodyBox(p.pos, PLAYER_BODY);
+    for (const e of this.enemies) {
+      const shot = stepEnemy(e, dt, ctx);
+      if (shot) {
+        this.enemyShots.push(shot);
+        this.emit({ type: 'enemyFire', at: { ...shot.pos } });
+      }
+      if (touches(e, pbox)) {
+        const blinking = this.invuln > 0;
+        this.hurt(e.kind === 'hopper' ? HOPPER.contactDamage : DRONE.shotDamage, e.pos);
+        if (!blinking) recoil(e, p.pos);
+      }
+    }
+
+    // Enemy shots
+    for (let i = this.enemyShots.length - 1; i >= 0; i--) {
+      const s = this.enemyShots[i];
+      const r = stepEnemyShot(s, dt, solids, bodyBox(p.pos, PLAYER_BODY));
+      if (!r) continue;
+      this.enemyShots.splice(i, 1);
+      if (r === 'player') this.hurt(DRONE.shotDamage, s.pos);
+      if (r === 'wall') this.emit({ type: 'enemyShotWall', at: s.pos });
+    }
+
+    // Pickups
+    const box = bodyBox(p.pos, PLAYER_BODY);
+    for (let i = this.pickups.length - 1; i >= 0; i--) {
+      const k = this.pickups[i];
+      if (!stepPickup(k, dt, solids, this.level.killY)) {
+        this.pickups.splice(i, 1);
+        continue;
+      }
+      if (this.dying === 0 && touchesPlayer(k, box)) {
+        this.pickups.splice(i, 1);
+        this.healing += healAmount(k);
+        this.emit({ type: 'pickup', at: k.pos, big: k.big });
+      }
+    }
+
+    // Health ticks in a bar at a time
+    if (this.healing > 0) {
+      this.healTimer -= dt;
+      if (this.healTimer <= 0) {
+        this.healTimer = HEAL_TICK;
+        if (this.hp < MAX_HP) this.hp++;
+        this.healing = this.hp < MAX_HP ? this.healing - 1 : 0;
+      }
+    }
+
+    if (!this.cleared && this.enemiesLeft === 0) {
+      this.cleared = true;
+      this.emit({ type: 'cleared' });
+    }
+  }
+}

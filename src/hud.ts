@@ -1,6 +1,6 @@
 // DOM overlay: crosshair, segmented health bar, counters, the click-to-play card.
 
-export const MAX_HP = 28;
+import { MAX_HP } from './game/sim';
 
 export class Hud {
   private readonly pips: HTMLDivElement[] = [];
@@ -27,8 +27,8 @@ export class Hud {
     this.pips.forEach((p, i) => p.classList.toggle('on', i < hp));
   }
 
-  setScore(popped: number): void {
-    this.score.textContent = `DRONES ${String(popped).padStart(3, '0')}`;
+  setEnemies(left: number, total: number): void {
+    this.score.textContent = `ENEMIES ${left}/${total}`;
   }
 
   showOverlay(show: boolean): void {
