@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { Vec3 } from '../game/collision';
 import { ENEMY_SHOT, type Enemy } from '../game/enemies';
 import { PICKUP, type Pickup } from '../game/pickups';
+import { RING, type SparkRing, sparkPositions } from '../game/ring';
 import { SHOT } from '../game/shots';
 
 function glowTexture(inner: string, mid: string, outer: string): THREE.Texture {
@@ -52,6 +53,32 @@ export const playerPellets = (scene: THREE.Scene) =>
   new PelletMeshes(scene, SHOT.maxOnScreen + 2, SHOT.radius, '#fff7b0', ['rgba(255,255,220,1)', 'rgba(255,230,100,0.6)', 'rgba(255,200,50,0)'], 0.75);
 export const enemyPellets = (scene: THREE.Scene) =>
   new PelletMeshes(scene, 24, ENEMY_SHOT.radius, '#ffd0f0', ['rgba(255,230,255,1)', 'rgba(255,60,160,0.7)', 'rgba(255,0,100,0)'], 1.1);
+/** Volt's electric orbs. */
+export const orbPellets = (scene: THREE.Scene) =>
+  new PelletMeshes(scene, 16, 0.22, '#ffffff', ['rgba(255,255,255,1)', 'rgba(255,240,90,0.75)', 'rgba(120,200,255,0)'], 1.4);
+
+/** The Spark Ring: six sparks circling (or flying) with a faint ring between them. */
+export class RingMeshes {
+  private readonly sparks: PelletMeshes;
+  private readonly hoop: THREE.Mesh;
+
+  constructor(scene: THREE.Scene) {
+    this.sparks = new PelletMeshes(scene, RING.sparks, 0.09, '#fffbc8', ['rgba(255,255,230,1)', 'rgba(248,224,64,0.8)', 'rgba(184,154,16,0)'], 0.6);
+    this.hoop = new THREE.Mesh(
+      new THREE.TorusGeometry(RING.radius, 0.02, 4, 48),
+      new THREE.MeshBasicMaterial({ color: '#f8e040', transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }),
+    );
+    this.hoop.rotation.x = Math.PI / 2;
+    this.hoop.visible = false;
+    scene.add(this.hoop);
+  }
+
+  sync(ring: SparkRing | null): void {
+    this.sparks.sync(ring ? sparkPositions(ring).map((pos) => ({ pos })) : []);
+    this.hoop.visible = !!ring;
+    if (ring) this.hoop.position.set(ring.pos.x, ring.pos.y, ring.pos.z);
+  }
+}
 
 interface EnemyMesh {
   root: THREE.Group;
@@ -168,6 +195,7 @@ export class PickupMeshes {
   private readonly shell = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#555555', roughness: 0.3 });
   private readonly bandSmall = new THREE.MeshStandardMaterial({ color: '#ff3b3b', emissive: '#801010' });
   private readonly bandBig = new THREE.MeshStandardMaterial({ color: '#ffd23f', emissive: '#806000' });
+  private readonly bandWeapon = new THREE.MeshStandardMaterial({ color: '#3aa0ff', emissive: '#103a80' });
 
   constructor(private readonly scene: THREE.Scene) {}
 
@@ -175,7 +203,7 @@ export class PickupMeshes {
     const s = p.big ? 1.5 : 1;
     const g = new THREE.Group();
     const caps = new THREE.Mesh(new THREE.CapsuleGeometry(0.13 * s, 0.18 * s, 4, 12), this.shell);
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.14 * s, 0.14 * s, 0.1 * s, 16), p.big ? this.bandBig : this.bandSmall);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.14 * s, 0.14 * s, 0.1 * s, 16), p.kind === 'weapon' ? this.bandWeapon : p.big ? this.bandBig : this.bandSmall);
     g.add(caps, band);
     g.rotation.z = 0.5;
     g.traverse((o) => { o.castShadow = true; });

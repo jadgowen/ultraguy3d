@@ -1,34 +1,118 @@
-// DOM overlay: crosshair, segmented health bar, counters, the click-to-play card.
-
+// DOM overlay: crosshair, segmented bars (life, weapon energy, boss), counters, banners,
+// the weapon card and the weapon wheel, and the click-to-play card.
 import { MAX_HP } from './game/sim';
+import { type Arsenal, MAX_ENERGY, WEAPONS, WHEEL, type WeaponId, energyOf } from './game/weapons';
+
+/** A Mega Man-style bar of segments, filled from the bottom. */
+class Bar {
+  private readonly pips: HTMLDivElement[] = [];
+  readonly el: HTMLDivElement;
+
+  constructor(parent: HTMLElement, className: string, size: number) {
+    this.el = document.createElement('div');
+    this.el.className = `bar ${className}`;
+    for (let i = 0; i < size; i++) {
+      const p = document.createElement('div');
+      p.className = 'pip';
+      this.el.prepend(p);
+      this.pips.push(p);
+    }
+    parent.append(this.el);
+  }
+
+  set(value: number): void {
+    this.pips.forEach((p, i) => p.classList.toggle('on', i < value));
+  }
+
+  show(on: boolean): void {
+    this.el.style.display = on ? '' : 'none';
+  }
+
+  color(fill: string): void {
+    this.el.style.setProperty('--fill', fill);
+  }
+}
 
 export class Hud {
-  private readonly pips: HTMLDivElement[] = [];
   private readonly fps = document.getElementById('fps')!;
   private readonly score = document.getElementById('score')!;
   private readonly overlay = document.getElementById('overlay')!;
   private readonly banner = document.getElementById('banner')!;
+  private readonly card = document.getElementById('card')!;
   private readonly hurt = document.getElementById('hurt')!;
+  private readonly wheel = document.getElementById('wheel')!;
+  private readonly health: Bar;
+  private readonly weapon: Bar;
+  private readonly boss: Bar;
+  private readonly slots = new Map<WeaponId, HTMLDivElement>();
   private frames = 0;
   private fpsTime = 0;
   private bannerTimer = 0;
+  private cardTimer = 0;
 
   constructor() {
-    const bar = document.getElementById('health')!;
-    for (let i = 0; i < MAX_HP; i++) {
-      const p = document.createElement('div');
-      p.className = 'pip';
-      bar.prepend(p); // first pip at the bottom
-      this.pips.push(p);
-    }
+    const bars = document.getElementById('bars')!;
+    this.health = new Bar(bars, 'life', MAX_HP);
+    this.weapon = new Bar(bars, 'weapon', MAX_ENERGY);
+    this.boss = new Bar(bars, 'boss', MAX_HP);
+    this.weapon.show(false);
+    this.boss.show(false);
+    this.buildWheel();
+  }
+
+  private buildWheel(): void {
+    const all: WeaponId[] = ['buster', ...WHEEL];
+    all.forEach((id, i) => {
+      const slot = document.createElement('div');
+      slot.className = 'slot';
+      if (id === 'buster') slot.classList.add('centre');
+      else {
+        // Clockwise from the top
+        const a = ((i - 1) / WHEEL.length) * Math.PI * 2;
+        slot.style.left = `calc(50% + ${Math.sin(a) * 150}px)`;
+        slot.style.top = `calc(50% - ${Math.cos(a) * 150}px)`;
+      }
+      slot.style.setProperty('--main', WEAPONS[id].main);
+      slot.style.setProperty('--light', WEAPONS[id].light);
+      slot.innerHTML = `<div class="gem"></div><div class="name"></div><div class="energy"><div></div></div>`;
+      this.wheel.append(slot);
+      this.slots.set(id, slot);
+    });
   }
 
   setHealth(hp: number): void {
-    this.pips.forEach((p, i) => p.classList.toggle('on', i < hp));
+    this.health.set(hp);
+  }
+
+  setWeapon(a: Arsenal): void {
+    const id = a.equipped;
+    this.weapon.show(id !== 'buster');
+    this.weapon.color(WEAPONS[id].light);
+    this.weapon.set(energyOf(a));
+  }
+
+  /** null hides the boss bar. */
+  setBoss(value: number | null): void {
+    this.boss.show(value !== null);
+    if (value !== null) this.boss.set(value);
   }
 
   setEnemies(left: number, total: number): void {
-    this.score.textContent = `ENEMIES ${left}/${total}`;
+    this.score.textContent = total ? `ENEMIES ${left}/${total}` : '';
+  }
+
+  /** Opens the wheel with `pick` highlighted (or closes it with null). */
+  showWheel(a: Arsenal | null, pick: WeaponId | null): void {
+    this.wheel.classList.toggle('open', a !== null);
+    if (!a) return;
+    for (const [id, slot] of this.slots) {
+      const owned = a.owned.includes(id);
+      slot.classList.toggle('locked', !owned);
+      slot.classList.toggle('picked', id === pick);
+      slot.classList.toggle('equipped', id === a.equipped);
+      slot.querySelector<HTMLDivElement>('.name')!.textContent = owned ? WEAPONS[id].name : '???';
+      slot.querySelector<HTMLDivElement>('.energy > div')!.style.width = `${(energyOf(a, id) / MAX_ENERGY) * 100}%`;
+    }
   }
 
   showOverlay(show: boolean): void {
@@ -47,6 +131,16 @@ export class Hud {
     this.bannerTimer = seconds;
   }
 
+  /** The smaller card low on the screen: weapon names, tips. */
+  note(title: string, sub = '', seconds = 1.4, color = '#ffd23f'): void {
+    this.card.innerHTML = '<b></b><span></span>';
+    this.card.querySelector('b')!.textContent = title;
+    this.card.querySelector('span')!.textContent = sub;
+    this.card.style.setProperty('--accent', color);
+    this.card.classList.add('show');
+    this.cardTimer = seconds;
+  }
+
   /** Call once per rendered frame with real elapsed time. */
   tick(dt: number): void {
     this.frames++;
@@ -59,6 +153,10 @@ export class Hud {
     if (this.bannerTimer > 0) {
       this.bannerTimer -= dt;
       if (this.bannerTimer <= 0) this.banner.classList.remove('show');
+    }
+    if (this.cardTimer > 0) {
+      this.cardTimer -= dt;
+      if (this.cardTimer <= 0) this.card.classList.remove('show');
     }
   }
 }

@@ -3,6 +3,7 @@
 // ceilings) or things standing on another cell (enemies, pickups, spawn, checkpoint, door, goal).
 // buildGridLevel turns the map into a Level, merging matching cells into as few boxes as it can.
 import type { Box, Vec3 } from './collision';
+import type { BossKind, BossSpawn } from './boss';
 import type { EnemyKind, EnemySpawn } from './enemies';
 import type { Block, BlockKind, Checkpoint, DoorSpec, Level, PickupSpawn } from './level';
 
@@ -23,7 +24,8 @@ export type ThingSpec =
   | { on: string; spawn: true }
   | { on: string; checkpoint: true }
   | { on: string; door: true }
-  | { on: string; goal: true };
+  | { on: string; goal: true }
+  | { on: string; boss: BossKind };
 
 export interface GridLevelSource {
   name: string;
@@ -137,6 +139,7 @@ export function buildGridLevel(src: GridLevelSource): Level {
   const pickups: PickupSpawn[] = [];
   const checkpoints: Checkpoint[] = [];
   let goal: Vec3 | null = null;
+  let bossAt: { r: number; c: number; kind: BossKind } | null = null;
   const doorMask = rows.map(() => Array<boolean>(width).fill(false));
 
   for (const { r, c, spec } of things) {
@@ -161,6 +164,9 @@ export function buildGridLevel(src: GridLevelSource): Level {
       doorMask[r][c] = true;
     } else if ('goal' in spec) {
       goal = centre(r, c, top + 1.2);
+    } else if ('boss' in spec) {
+      if (bossAt) throw new Error(`${src.name}: more than one boss`);
+      bossAt = { r, c, kind: spec.boss };
     }
   }
   if (!spawn) throw new Error(`${src.name}: no spawn`);
@@ -175,5 +181,32 @@ export function buildGridLevel(src: GridLevelSource): Level {
       : { axis: 'x' as const, box: { min: { x: cx - half, y: top, z: q.r0 * cell }, max: { x: cx + half, y: top + src.doorHeight, z: q.r1 * cell } } };
   });
 
-  return { name: src.name, blocks, spawn, spawnYaw: src.spawnYaw, killY: src.killY, checkpoints, enemies, pickups, doors, goal };
+  let boss: BossSpawn | null = null;
+  if (bossAt) {
+    // The boss's room: every cell you can walk to from the boss without going through a door,
+    // a wall or a pit. He warps between its floor cells of the same height as his.
+    const home = terrainAt[bossAt.r][bossAt.c];
+    const passable = (r: number, c: number) => {
+      if (doorMask[r][c]) return false;
+      const spec = src.terrain[terrainAt[r][c]];
+      return spec.length > 0 && spec[0].top < standTop(src.terrain[home]) + 2;
+    };
+    const seen = rows.map(() => Array<boolean>(width).fill(false));
+    const queue: [number, number][] = [[bossAt.r, bossAt.c]];
+    seen[bossAt.r][bossAt.c] = true;
+    const arena: Vec3[] = [];
+    while (queue.length) {
+      const [r, c] = queue.shift()!;
+      if (terrainAt[r][c] === home) arena.push(centre(r, c, topAt(r, c)));
+      for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nr = r + dr, nc = c + dc;
+        if (nr < 0 || nc < 0 || nr >= rows.length || nc >= width || seen[nr][nc] || !passable(nr, nc)) continue;
+        seen[nr][nc] = true;
+        queue.push([nr, nc]);
+      }
+    }
+    boss = { kind: bossAt.kind, pos: centre(bossAt.r, bossAt.c, topAt(bossAt.r, bossAt.c)), arena };
+  }
+
+  return { name: src.name, blocks, spawn, spawnYaw: src.spawnYaw, killY: src.killY, checkpoints, enemies, pickups, doors, goal, boss };
 }

@@ -1,12 +1,15 @@
 // The whole game state and one fixed step of it. Pure logic: main.ts feeds it input,
 // draws what it holds, and plays the events it reports.
+import { type Boss, VOLT, bossCentre, bossTouches, boltHits, createBoss, damageBoss, startIntro, stepBoss, tangible } from './boss';
 import { type Box, type Vec3, bodyBox, v3 } from './collision';
 import { type Door, createDoor, doorSolid, stepDoor } from './doors';
 import { type Enemy, type EnemyShot, DRONE, HOPPER, createEnemy, damageEnemy, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
 import type { Checkpoint, Level } from './level';
 import { type Pickup, healAmount, placedPickup, rollDrop, stepPickup, touchesPlayer } from './pickups';
 import { EYE_HEIGHT, PLAYER_BODY, type PlayerState, createPlayer, lookDir, stepPlayer } from './player';
-import { SHOT, type Shot, aimFromMuzzle, createShot, stepShot } from './shots';
+import { type SparkRing, RING, createRing, ringMayHit, ringTouches, stepRing, throwRing } from './ring';
+import { type Hittable, SHOT, type Shot, aimFromMuzzle, createShot, stepShot } from './shots';
+import { type Arsenal, MAX_ENERGY, type WeaponId, createArsenal, cycled, energyOf, neediest, spend } from './weapons';
 
 export const MAX_HP = 28;
 export const PIT_DAMAGE = 7;
@@ -14,6 +17,7 @@ export const INVULN_TIME = 1.2; // after a hit, like the blinking in the 2D game
 export const KNOCKBACK = { speed: 6, lift: 3.5, stun: 0.3 };
 export const DEATH_TIME = 1.8;
 export const CLEAR_TIME = 5; // the STAGE CLEAR moment before the stage starts over
+export const VICTORY_TIME = 7; // after a boss: YOU GOT ... then STAGE CLEAR
 const GOAL_REACH = 1.3;
 const HEAL_TICK = 0.05; // health refills a bar at a time
 
@@ -41,14 +45,27 @@ export type SimEvent =
   | { type: 'pit' }
   | { type: 'died'; at: Vec3 }
   | { type: 'respawned' }
-  | { type: 'pickup'; at: Vec3; big: boolean }
+  | { type: 'pickup'; at: Vec3; big: boolean; kind: Pickup['kind'] }
   | { type: 'checkpoint' }
   | { type: 'cleared' }
   | { type: 'doorOpening'; index: number }
   | { type: 'doorClosing'; index: number }
   | { type: 'doorLocked'; index: number }
   | { type: 'stageClear' }
-  | { type: 'restarted' };
+  | { type: 'restarted' }
+  | { type: 'bossIntro'; name: string }
+  | { type: 'bossHit'; at: Vec3 }
+  | { type: 'deflected'; at: Vec3 }
+  | { type: 'bossDefeated'; at: Vec3; name: string }
+  | { type: 'strikeMarked'; at: Vec3 }
+  | { type: 'bolt'; at: Vec3 }
+  | { type: 'weaponGot'; id: WeaponId }
+  | { type: 'weaponSwitched'; id: WeaponId }
+  | { type: 'noEnergy' }
+  | { type: 'ringUp' }
+  | { type: 'ringThrown' }
+  | { type: 'ringGone'; at: Vec3 }
+  | { type: 'blocked'; at: Vec3 };
 
 export class Sim {
   player: PlayerState;
@@ -57,6 +74,9 @@ export class Sim {
   enemyShots: EnemyShot[] = [];
   pickups: Pickup[] = [];
   doors: Door[] = [];
+  boss: Boss | null = null;
+  ring: SparkRing | null = null;
+  arsenal: Arsenal;
   hp = MAX_HP;
   /** Health still to tick in from capsules. */
   healing = 0;
@@ -74,7 +94,13 @@ export class Sim {
   private cleared = false;
   private solidsNow: Box[] = [];
 
-  constructor(readonly level: Level, private readonly rng: () => number = Math.random) {
+  constructor(
+    readonly level: Level,
+    private readonly rng: () => number = Math.random,
+    /** Boss weapons already won (from the save). */
+    weapons: readonly WeaponId[] = [],
+  ) {
+    this.arsenal = createArsenal(weapons);
     this.checkpoint = { area: null, spawn: level.spawn, yaw: level.spawnYaw };
     this.player = createPlayer(level.spawn, level.spawnYaw);
     this.resetActors();
@@ -123,9 +149,56 @@ export class Sim {
     this.pickups = this.level.pickups.map((p) => placedPickup(p.pos, p.big));
     this.doors = this.level.doors.map(createDoor);
     this.updateSolids();
+    this.boss = this.level.boss ? createBoss(this.level.boss) : null;
+    this.ring = null;
     this.shots = [];
     this.enemyShots = [];
     this.cleared = false;
+  }
+
+  /** What player shots and the ring can hit: enemies, then the boss (last). */
+  private hittables(): Hittable[] {
+    const list: Hittable[] = [...this.enemies];
+    const b = this.boss;
+    if (b) list.push({ pos: bossCentre(b), radius: VOLT.radius, alive: tangible(b) });
+    return list;
+  }
+
+  equip(id: WeaponId): void {
+    const a = this.arsenal;
+    if (!a.owned.includes(id) || a.equipped === id) return;
+    a.equipped = id;
+    if (this.ring) this.emit({ type: 'ringGone', at: { ...this.ring.pos } });
+    this.ring = null;
+    this.emit({ type: 'weaponSwitched', id });
+  }
+
+  cycleWeapon(step: number): void {
+    this.equip(cycled(this.arsenal, step));
+  }
+
+  /** Damage from the player's weapons to an enemy. */
+  private hitEnemy(e: Enemy, damage: number, at: Vec3): void {
+    const r = damageEnemy(e, damage);
+    if (r === 'ignored') return;
+    this.emit({ type: 'enemyHit', at });
+    if (r !== 'killed') return;
+    this.emit({ type: 'enemyKilled', at: { ...e.pos }, kind: e.kind });
+    const drop = rollDrop(e.pos, this.rng, this.arsenal.owned.length > 1);
+    if (drop) this.pickups.push(drop);
+  }
+
+  /** Damage from the player's weapons to the boss. */
+  private hitBoss(damage: number, weapon: WeaponId, at: Vec3): void {
+    const b = this.boss!;
+    const r = damageBoss(b, VOLT.immune.includes(weapon) ? 0 : damage);
+    if (r === 'ignored') return;
+    if (r === 'deflected') this.emit({ type: 'deflected', at });
+    if (r === 'hit') this.emit({ type: 'bossHit', at });
+    if (r === 'killed') {
+      this.enemyShots = [];
+      this.emit({ type: 'bossDefeated', at: bossCentre(b), name: VOLT.name });
+    }
   }
 
   private placeAtCheckpoint(): void {
@@ -175,6 +248,7 @@ export class Sim {
 
   /** After STAGE CLEAR: the whole stage again from the start. */
   private restartStage(): void {
+    for (const w of this.arsenal.owned) this.arsenal.energy[w] = MAX_ENERGY;
     this.checkpoint = { area: null, spawn: this.level.spawn, yaw: this.level.spawnYaw };
     this.hp = MAX_HP;
     this.healing = 0;
@@ -197,6 +271,7 @@ export class Sim {
   }
 
   private fire(): void {
+    if (this.arsenal.equipped === 'spark') return this.fireSpark();
     if (this.fireCooldown > 0 || this.shots.length >= SHOT.maxOnScreen) return;
     const eye = this.eye();
     const look = lookDir(this.player.yaw, this.player.pitch);
@@ -206,6 +281,64 @@ export class Sim {
     this.shots.push(createShot(m, aimFromMuzzle(eye, look, m, this.solids, this.enemies)));
     this.fireCooldown = SHOT.cooldown;
     this.emit({ type: 'fire' });
+  }
+
+  private fireSpark(): void {
+    if (this.fireCooldown > 0) return;
+    this.fireCooldown = 0.2;
+    if (!this.ring) {
+      if (!spend(this.arsenal)) {
+        this.emit({ type: 'noEnergy' });
+        return;
+      }
+      this.ring = createRing(this.chest());
+      this.emit({ type: 'ringUp' });
+      this.emit({ type: 'fire' });
+    } else if (this.ring.mode === 'orbit') {
+      const look = lookDir(this.player.yaw, this.player.pitch);
+      const c = this.chest();
+      throwRing(this.ring, { x: c.x + look.x * 0.5, y: c.y + look.y * 0.5, z: c.z + look.z * 0.5 }, look);
+      this.emit({ type: 'ringThrown' });
+      this.emit({ type: 'fire' });
+    }
+  }
+
+  /** The Spark Ring: moves, zaps what it touches, eats enemy shots. */
+  private updateRing(dt: number): void {
+    const r = this.ring;
+    if (!r) return;
+    const end = stepRing(r, dt, this.chest(), this.solids);
+    if (end) {
+      this.ring = null;
+      this.emit({ type: 'ringGone', at: { ...r.pos } });
+      return;
+    }
+    for (const e of this.enemies) {
+      if (e.alive && ringTouches(r, e.pos, e.radius) && ringMayHit(r, e)) this.hitEnemy(e, RING.damage, { ...e.pos });
+    }
+    const b = this.boss;
+    if (b && tangible(b) && ringTouches(r, bossCentre(b), VOLT.radius) && ringMayHit(r, b)) this.hitBoss(RING.damage, 'spark', bossCentre(b));
+    for (let i = this.enemyShots.length - 1; i >= 0; i--) {
+      const s = this.enemyShots[i];
+      if (!ringTouches(r, s.pos, 0.2)) continue;
+      this.enemyShots.splice(i, 1);
+      this.emit({ type: 'blocked', at: { ...s.pos } });
+    }
+  }
+
+  /** The boss is beaten: win its weapon, then STAGE CLEAR. */
+  private victory(): void {
+    const a = this.arsenal;
+    const w = VOLT.reward;
+    if (!a.owned.includes(w)) {
+      a.owned.push(w);
+      a.energy[w] = MAX_ENERGY;
+    }
+    this.emit({ type: 'weaponGot', id: w });
+    this.emit({ type: 'stageClear' });
+    this.winning = VICTORY_TIME;
+    this.ring = null;
+    this.player.vel = v3();
   }
 
   step(input: SimInput, dt: number): void {
@@ -282,20 +415,39 @@ export class Sim {
     if (input.firePressed) this.fire();
 
     // Player shots
+    const targets = this.hittables();
     for (let i = this.shots.length - 1; i >= 0; i--) {
-      const hit = stepShot(this.shots[i], dt, solids, this.enemies);
+      const hit = stepShot(this.shots[i], dt, solids, targets);
       if (!hit) continue;
       this.shots.splice(i, 1);
       if (hit.kind === 'wall') this.emit({ type: 'shotWall', at: hit.point });
       if (hit.kind !== 'target') continue;
-      const e = this.enemies[hit.index];
-      const r = damageEnemy(e, SHOT.damage);
-      this.emit({ type: 'enemyHit', at: hit.point });
-      if (r === 'killed') {
-        this.emit({ type: 'enemyKilled', at: { ...e.pos }, kind: e.kind });
-        const drop = rollDrop(e.pos, this.rng);
-        if (drop) this.pickups.push(drop);
+      if (hit.index < this.enemies.length) this.hitEnemy(this.enemies[hit.index], SHOT.damage, hit.point);
+      else this.hitBoss(SHOT.damage, 'buster', hit.point);
+    }
+    this.updateRing(dt);
+
+    // Boss
+    const b = this.boss;
+    if (b) {
+      if (b.mode === 'dormant' && this.doors.some((d) => d.state === 'locked')) {
+        startIntro(b);
+        this.emit({ type: 'bossIntro', name: VOLT.name });
       }
+      const wasDying = b.mode === 'dying';
+      const out = stepBoss(b, dt, { feet: p.pos, chest: this.chest(), rng: this.rng });
+      for (const s of out.shots) {
+        this.enemyShots.push(s);
+        this.emit({ type: 'enemyFire', at: { ...s.pos } });
+      }
+      if (out.marked) this.emit({ type: 'strikeMarked', at: { ...b.strikes[b.strikes.length - 1].pos } });
+      for (const bolt of out.bolts) {
+        this.emit({ type: 'bolt', at: { ...bolt.pos } });
+        if (boltHits(bolt, p.pos)) this.hurt(VOLT.strikeDamage, bolt.pos);
+      }
+      if (bossTouches(b, bodyBox(p.pos, PLAYER_BODY))) this.hurt(VOLT.contactDamage, b.pos);
+      if (wasDying && b.mode === 'dead') this.victory();
+      if (this.winning > 0) return;
     }
 
     // Enemies
@@ -320,7 +472,7 @@ export class Sim {
       const r = stepEnemyShot(s, dt, solids, bodyBox(p.pos, PLAYER_BODY));
       if (!r) continue;
       this.enemyShots.splice(i, 1);
-      if (r === 'player') this.hurt(DRONE.shotDamage, s.pos);
+      if (r === 'player') this.hurt(s.damage ?? DRONE.shotDamage, s.pos);
       if (r === 'wall') this.emit({ type: 'enemyShotWall', at: s.pos });
     }
 
@@ -334,8 +486,13 @@ export class Sim {
       }
       if (this.dying === 0 && touchesPlayer(k, box)) {
         this.pickups.splice(i, 1);
-        this.healing += healAmount(k);
-        this.emit({ type: 'pickup', at: k.pos, big: k.big });
+        this.emit({ type: 'pickup', at: k.pos, big: k.big, kind: k.kind });
+        if (k.kind === 'health') this.healing += healAmount(k);
+        else {
+          const a = this.arsenal;
+          const w = a.equipped !== 'buster' && energyOf(a) < MAX_ENERGY ? a.equipped : neediest(a);
+          if (w) a.energy[w] = Math.min(MAX_ENERGY, energyOf(a, w) + healAmount(k));
+        }
       }
     }
 
@@ -349,7 +506,7 @@ export class Sim {
       }
     }
 
-    if (!this.cleared && this.enemiesLeft === 0) {
+    if (!this.cleared && this.enemiesLeft === 0 && this.enemies.length > 0) {
       this.cleared = true;
       this.emit({ type: 'cleared' });
     }

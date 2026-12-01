@@ -2,17 +2,21 @@
 import * as THREE from 'three';
 import { STAGE1 } from './levels/stage1';
 import { applyLook } from './game/player';
-import { CLEAR_TIME, DEATH_TIME, Sim } from './game/sim';
+import { CLEAR_TIME, DEATH_TIME, Sim, VICTORY_TIME } from './game/sim';
+import { WEAPONS, WHEEL, type WeaponId } from './game/weapons';
 import { Hud } from './hud';
 import { type FrameInput, Input } from './input';
-import { EnemyMeshes, Particles, PickupMeshes, enemyPellets, playerPellets } from './render/effects';
+import { StrikeMeshes, VoltMesh } from './render/boss';
+import { EnemyMeshes, Particles, PickupMeshes, RingMeshes, enemyPellets, orbPellets, playerPellets } from './render/effects';
+import { loadSave, storeSave } from './save';
 import { ArmCannon, VIEW_LAYER } from './render/viewmodel';
 import { DoorMeshes, GoalMesh, buildWorld } from './render/world';
 
 const STEP = 1 / 120;
 const MOUSE_SENSITIVITY = 0.0022;
 
-const sim = new Sim(STAGE1);
+const save = loadSave();
+const sim = new Sim(STAGE1, Math.random, save.weapons);
 
 // --- Three.js setup ---
 const container = document.getElementById('game')!;
@@ -45,6 +49,10 @@ const hud = new Hud();
 const arm = new ArmCannon(camera);
 const shotMeshes = playerPellets(scene);
 const enemyShotMeshes = enemyPellets(scene);
+const orbMeshes = orbPellets(scene);
+const ringMeshes = new RingMeshes(scene);
+const voltMesh = new VoltMesh(scene);
+const strikeMeshes = new StrikeMeshes(scene);
 const enemyMeshes = new EnemyMeshes(scene);
 const pickupMeshes = new PickupMeshes(scene);
 const particles = new Particles(scene);
@@ -75,9 +83,13 @@ input.onPause = () => setPlaying(false);
 // --- What the simulation reports, shown ---
 const SPARK = ['#fff7b0', '#ffd23f'];
 const PINK = ['#ffd0f0', '#ff3b9a'];
+const ZAP = ['#ffffff', '#fff27a', '#9fd8ff'];
+let shake = 0;
 
 function present(): void {
-  for (const ev of sim.drain()) {
+  const events = sim.drain();
+  const gotWeapon = events.some((e) => e.type === 'weaponGot');
+  for (const ev of events) {
     switch (ev.type) {
       case 'fire': arm.fire(); break;
       case 'land': if (ev.speed > 6) arm.land(ev.speed); break;
@@ -98,18 +110,57 @@ function present(): void {
         enemyMeshes.build(sim.enemies);
         hud.say('READY', 1.2);
         break;
-      case 'pickup': particles.burst(ev.at, ev.big ? ['#ffd23f', '#ffffff'] : ['#ff3b3b', '#ffffff'], 10, 3, 0.05, 0.4, -2); break;
+      case 'pickup': {
+        const colors = ev.kind === 'weapon' ? ['#3aa0ff', '#ffffff'] : ev.big ? ['#ffd23f', '#ffffff'] : ['#ff3b3b', '#ffffff'];
+        particles.burst(ev.at, colors, 10, 3, 0.05, 0.4, -2);
+        break;
+      }
       case 'checkpoint': hud.say('CHECKPOINT', 1.2); break;
       case 'cleared': hud.say('ALL ENEMIES DOWN!', 3); break;
       case 'doorLocked': hud.say('SEALED IN', 1.5); break;
       case 'stageClear':
-        hud.say('STAGE CLEAR!', CLEAR_TIME);
+        if (!gotWeapon) hud.say('STAGE CLEAR!', CLEAR_TIME);
         if (sim.level.goal) particles.burst(sim.level.goal, ['#ffd23f', '#ffffff', '#fff3b0'], 60, 8, 0.12, 2, 2);
         break;
       case 'restarted': hud.say(sim.level.name, 2.2); break;
       case 'doorOpening':
       case 'doorClosing':
         break;
+      case 'bossIntro': hud.say(ev.name, 2.2); break;
+      case 'bossHit': particles.burst(ev.at, ['#ffffff', '#fff7b0', '#3a4fa0'], 8, 6, 0.07, 0.25, 4); break;
+      case 'deflected': particles.burst(ev.at, ['#ffffff', '#c9cfd8'], 4, 7, 0.04, 0.15, 0); break;
+      case 'bossDefeated':
+        hud.say(`${ev.name} DEFEATED`, 2.4);
+        // Rings of energy bursting outward, like the 2D game's boss explosions
+        for (let i = 0; i < 4; i++) particles.burst(ev.at, ['#ffffff', '#f8e040', '#3a4fa0', '#9fd8ff'], 24, 4 + i * 3, 0.14, 2.2, 0);
+        shake = 0.6;
+        break;
+      case 'strikeMarked': particles.burst({ ...ev.at, y: ev.at.y + 0.1 }, ZAP, 6, 2, 0.05, 0.3, 0); break;
+      case 'bolt': {
+        particles.burst({ ...ev.at, y: ev.at.y + 0.2 }, ZAP, 18, 7, 0.08, 0.5, 6);
+        const p = sim.player.pos;
+        if (Math.hypot(p.x - ev.at.x, p.z - ev.at.z) < 8) shake = Math.max(shake, 0.25);
+        break;
+      }
+      case 'weaponGot': {
+        const w = WEAPONS[ev.id];
+        if (!save.weapons.includes(ev.id)) save.weapons.push(ev.id);
+        storeSave(save);
+        hud.say(`YOU GOT ${w.name}`, VICTORY_TIME);
+        hud.note(w.blurb.toUpperCase(), 'Q / E or hold TAB to switch weapons', VICTORY_TIME, w.light);
+        break;
+      }
+      case 'weaponSwitched': {
+        const w = WEAPONS[ev.id];
+        arm.setColors(w.main, w.light);
+        hud.note(w.name, w.blurb, 1.4, w.light);
+        break;
+      }
+      case 'noEnergy': hud.note('NO ENERGY', '', 0.8, '#ff5a3c'); break;
+      case 'ringUp': break;
+      case 'ringThrown': break;
+      case 'ringGone': particles.burst(ev.at, SPARK, 8, 4, 0.05, 0.3, 4); break;
+      case 'blocked': particles.burst(ev.at, ['#fffbc8', '#ff3b9a'], 6, 4, 0.05, 0.2, 0); break;
     }
   }
 }
@@ -120,7 +171,8 @@ function placeCamera(): void {
   // Dying: sink to the floor and tip over.
   const t = sim.dying > 0 ? 1 - sim.dying / DEATH_TIME : 0;
   const sink = Math.min(1, t * 3);
-  camera.position.set(eye.x, eye.y - sink * 1.15, eye.z);
+  const j = shake > 0 ? shake * 0.15 : 0;
+  camera.position.set(eye.x + (Math.random() - 0.5) * j, eye.y - sink * 1.15 + (Math.random() - 0.5) * j, eye.z);
   camera.rotation.set(p.pitch * (1 - sink), p.yaw, sink * 0.5);
   camera.updateMatrixWorld();
 }
@@ -129,13 +181,50 @@ function placeCamera(): void {
 // Presses are held until a step uses them: at high refresh rates some frames run no step.
 let pendingJump = false;
 let pendingFire = false;
+
+// The weapon wheel: hold Tab, move the mouse toward a weapon, let go. Time slows while it's open.
+const WHEEL_SLOW = 0.25;
+let wheelOpen = false;
+let wheelX = 0, wheelY = 0;
+let wheelPick: WeaponId = 'buster';
+
+function updateWheel(f: FrameInput): void {
+  if (f.wheelHeld && sim.dying === 0 && sim.winning === 0) {
+    if (!wheelOpen) {
+      wheelOpen = true;
+      wheelX = wheelY = 0;
+    }
+    wheelX += f.lookX;
+    wheelY += f.lookY;
+    const len = Math.hypot(wheelX, wheelY);
+    if (len > 160) { wheelX *= 160 / len; wheelY *= 160 / len; }
+    if (len < 40) wheelPick = 'buster';
+    else {
+      const a = (Math.atan2(wheelX, -wheelY) + Math.PI * 2) % (Math.PI * 2); // 0 at the top, clockwise
+      wheelPick = WHEEL[Math.round(a / ((Math.PI * 2) / WHEEL.length)) % WHEEL.length];
+    }
+    hud.showWheel(sim.arsenal, wheelPick);
+  } else if (wheelOpen) {
+    wheelOpen = false;
+    hud.showWheel(null, null);
+    sim.equip(wheelPick);
+  }
+}
+
+function switchWeapons(f: FrameInput): void {
+  if (f.weaponStep) sim.cycleWeapon(Math.sign(f.weaponStep));
+  if (f.weaponKey !== null) {
+    const id = f.weaponKey === 1 ? 'buster' : WHEEL[f.weaponKey - 2];
+    if (id) sim.equip(id);
+  }
+}
 let last = performance.now();
 let acc = 0;
 
 // Dev-only hook for poking at the game from the console or a test browser.
 const debug = { input: null as Partial<FrameInput> | null };
 if (import.meta.env.DEV) {
-  Object.assign(window, { __ug: { sim, debug, start: () => setPlaying(true) } });
+  Object.assign(window, { __ug: { sim, debug, renderer, scene, start: () => setPlaying(true) } });
 }
 
 function frame(now: number): void {
@@ -146,10 +235,12 @@ function frame(now: number): void {
 
   if (playing) {
     const f = { ...input.read(), ...(debug.input ?? {}) };
-    if (sim.dying === 0) applyLook(sim.player, f.lookX, f.lookY, MOUSE_SENSITIVITY);
+    updateWheel(f);
+    if (!wheelOpen) switchWeapons(f);
+    if (sim.dying === 0 && !wheelOpen) applyLook(sim.player, f.lookX, f.lookY, MOUSE_SENSITIVITY);
     pendingJump ||= f.jumpPressed;
-    pendingFire ||= f.firePressed;
-    acc += dt;
+    pendingFire ||= f.firePressed && !wheelOpen;
+    acc += wheelOpen ? dt * WHEEL_SLOW : dt;
     while (acc >= STEP) {
       sim.step({ moveX: f.moveX, moveZ: f.moveZ, jumpHeld: f.jumpHeld, jumpPressed: pendingJump, firePressed: pendingFire }, STEP);
       pendingJump = pendingFire = false;
@@ -161,8 +252,12 @@ function frame(now: number): void {
     acc = 0;
   }
   present();
+  shake = Math.max(0, shake - dt);
 
   hud.setHealth(sim.hp);
+  hud.setWeapon(sim.arsenal);
+  const b = sim.boss;
+  hud.setBoss(!b || b.mode === 'dormant' || b.mode === 'dead' ? null : b.mode === 'intro' ? Math.round(b.introFill * b.hp) : b.hp);
   hud.setEnemies(sim.enemiesLeft, sim.enemies.length);
   placeCamera();
   const p = sim.player;
@@ -171,7 +266,11 @@ function frame(now: number): void {
   arm.root.visible = sim.dying === 0 && (sim.invuln === 0 || Math.floor(sim.time * 15) % 2 === 0);
   particles.update(dt);
   shotMeshes.sync(sim.shots);
-  enemyShotMeshes.sync(sim.enemyShots);
+  enemyShotMeshes.sync(sim.enemyShots.filter((s) => s.look !== 'orb'));
+  orbMeshes.sync(sim.enemyShots.filter((s) => s.look === 'orb'));
+  ringMeshes.sync(sim.ring);
+  voltMesh.sync(sim.boss, sim.time);
+  strikeMeshes.sync(sim.boss, sim.time);
   enemyMeshes.sync(sim.enemies, camera.position, sim.time);
   pickupMeshes.sync(sim.pickups, sim.time);
   doorMeshes.sync(sim.doors);

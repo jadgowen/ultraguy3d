@@ -4,6 +4,9 @@ import type { Level } from '../src/game/level';
 import { placedPickup } from '../src/game/pickups';
 import { DEATH_TIME, INVULN_TIME, MAX_HP, PIT_DAMAGE, Sim, type SimInput } from '../src/game/sim';
 import { TEST_LEVEL } from '../src/game/level';
+import { VOLT } from '../src/game/boss';
+import { MAX_ENERGY } from '../src/game/weapons';
+import { STAGE1 } from '../src/levels/stage1';
 
 const DT = 1 / 120;
 const idle: SimInput = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, firePressed: false };
@@ -21,6 +24,7 @@ function room(enemies: Level['enemies'] = []): Level {
     pickups: [],
     doors: [],
     goal: null,
+    boss: null,
   };
 }
 
@@ -94,5 +98,50 @@ describe('Sim', () => {
     const sim = new Sim(TEST_LEVEL);
     run(sim, 4);
     expect(sim.hp).toBeLessThan(MAX_HP);
+  });
+
+  it('beating the boss wins his weapon, then the stage starts over with it', () => {
+    const sim = new Sim(STAGE1, () => 0.99);
+    const b = sim.boss!;
+    b.mode = 'idle';
+    b.fade = 1;
+    b.hp = 1;
+    // Stand in front of him and shoot
+    sim.player.pos = { x: b.pos.x, y: 0, z: b.pos.z + 6 };
+    sim.player.yaw = 0;
+    sim.player.pitch = Math.atan2(VOLT.centreY - 1.55, 6);
+    sim.step({ ...idle, firePressed: true }, DT);
+    const seen: string[] = [];
+    for (let i = 0; i < 120 * 12 && !seen.includes('restarted'); i++) {
+      sim.step(idle, DT);
+      seen.push(...sim.drain().map((e) => e.type));
+    }
+    expect(seen).toContain('bossDefeated');
+    expect(seen).toContain('weaponGot');
+    expect(seen).toContain('restarted');
+    expect(sim.arsenal.owned).toContain('spark');
+  });
+
+  it('the Spark Ring costs energy, blocks shots around you, and is thrown by a second press', () => {
+    const sim = new Sim(room(), () => 0.99, ['spark']);
+    sim.equip('spark');
+    run(sim, 0.3);
+    sim.step({ ...idle, firePressed: true }, DT);
+    expect(sim.ring?.mode).toBe('orbit');
+    expect(sim.arsenal.energy.spark).toBe(MAX_ENERGY - 3);
+    // A shot coming in at the ring's edge is eaten
+    const c = sim.chest();
+    sim.enemyShots.push({ pos: { x: c.x, y: c.y, z: c.z - 3 }, vel: { x: 0, y: 0, z: 8 }, life: 3 });
+    run(sim, 0.3);
+    expect(sim.enemyShots).toHaveLength(0);
+    expect(sim.hp).toBe(MAX_HP);
+    sim.step({ ...idle, firePressed: true }, DT);
+    expect(sim.ring?.mode).toBe('thrown');
+  });
+
+  it('will not switch to a weapon you have not won', () => {
+    const sim = new Sim(room());
+    sim.equip('spark');
+    expect(sim.arsenal.equipped).toBe('buster');
   });
 });

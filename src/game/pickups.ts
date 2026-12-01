@@ -6,6 +6,8 @@ export const PICKUP = {
   big: 10,
   dropSmall: 0.3, // chance an enemy drops a small capsule
   dropBig: 0.08, // chance it drops a big one instead
+  dropWeapon: 0.2, // chance of a weapon energy capsule, once you have a boss weapon
+  weapon: 6,
   dropLife: 8, // seconds a dropped capsule stays
   blinkAt: 2.5, // it blinks for its last seconds
   gravity: 20,
@@ -18,6 +20,8 @@ export interface Pickup {
   pos: Vec3; // centre
   vel: Vec3;
   big: boolean;
+  /** Refills health, or the boss weapons' energy. */
+  kind: 'health' | 'weapon';
   /** Placed in the level (stays put, never expires) or dropped. */
   fixed: boolean;
   /** Seconds left before a dropped one vanishes. */
@@ -30,18 +34,22 @@ export function pickupBody(p: Pickup): Body {
 }
 
 export function placedPickup(pos: Vec3, big: boolean): Pickup {
-  return { pos: { ...pos }, vel: v3(), big, fixed: true, life: Infinity, grounded: true };
+  return { pos: { ...pos }, vel: v3(), big, kind: 'health', fixed: true, life: Infinity, grounded: true };
 }
 
 /** A capsule popping out of a destroyed enemy, or null if it dropped nothing. */
-export function rollDrop(at: Vec3, rng: () => number): Pickup | null {
+export function rollDrop(at: Vec3, rng: () => number, weaponDrops = false): Pickup | null {
   const r = rng();
-  if (r >= PICKUP.dropSmall + PICKUP.dropBig) return null;
-  const big = r < PICKUP.dropBig;
-  return { pos: { ...at }, vel: v3(0, 5, 0), big, fixed: false, life: PICKUP.dropLife, grounded: false };
+  const health = PICKUP.dropSmall + PICKUP.dropBig;
+  const drop = (big: boolean, kind: Pickup['kind']): Pickup => ({ pos: { ...at }, vel: v3(0, 5, 0), big, kind, fixed: false, life: PICKUP.dropLife, grounded: false });
+  if (r < PICKUP.dropBig) return drop(true, 'health');
+  if (r < health) return drop(false, 'health');
+  if (weaponDrops && r < health + PICKUP.dropWeapon) return drop(false, 'weapon');
+  return null;
 }
 
 export function healAmount(p: Pickup): number {
+  if (p.kind === 'weapon') return PICKUP.weapon;
   return p.big ? PICKUP.big : PICKUP.small;
 }
 
