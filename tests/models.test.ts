@@ -10,8 +10,15 @@ import { EYE_HEIGHT } from '../src/game/player';
 import { THIRD_ARM } from '../src/game/sim';
 import { BASE_CLIPS, BONES, BONE_ALIASES, type BoneName, HERO_SIZE, MATERIALS, OVERLAY_CLIPS } from '../src/render/modelContract';
 
-const DIR = join(__dirname, '../public/models');
-const files = readdirSync(DIR).filter((f) => f.endsWith('.glb'));
+// The game's models, the placeholder, and (with MODELS_DIR) any other folder, e.g. a fresh Blender export.
+const DIRS = [join(__dirname, '../public/models'), join(__dirname, '../art/models'), ...(process.env.MODELS_DIR ? [process.env.MODELS_DIR] : [])];
+const files = DIRS.flatMap((d) => {
+  try {
+    return readdirSync(d).filter((f) => f.endsWith('.glb')).map((f) => join(d, f));
+  } catch {
+    return [];
+  }
+});
 /** As three.js renames nodes on load: no '.', ':', '/', '[' or ']'. */
 const sanitize = (n: string) => n.replace(/[[\].:/]/g, '');
 
@@ -20,8 +27,7 @@ function findBone(doc: Document, bone: BoneName) {
   return doc.getRoot().listNodes().find((n) => names.includes(sanitize(n.getName())));
 }
 
-describe.each(files)('model %s', (file) => {
-  const path = join(DIR, file);
+describe.each(files)('model %s', (path) => {
   const load = () => new NodeIO().read(path);
 
   it('has every bone the game drives', async () => {
@@ -96,7 +102,6 @@ describe.each(files)('model %s', (file) => {
   });
 });
 
-it('there is a hero model', () => {
-  expect(files).toContain('hero.glb');
-  expect(readFileSync(join(DIR, 'hero.glb')).length).toBeGreaterThan(0);
+it('there is a hero model for the game', () => {
+  expect(readFileSync(join(__dirname, '../public/models/hero.glb')).length).toBeGreaterThan(0);
 });

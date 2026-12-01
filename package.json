@@ -11,7 +11,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "deploy": "node scripts/deploy.mjs",
-    "models": "node art/hero-model.mjs"
+    "models": "node art/hero-model.mjs",
+    "blender:starter": "blender --background --python art/blender/make_starter.py --",
+    "blender:export": "blender art/blender/ultraguy.blend --background --python art/blender/export_hero.py && vitest run tests/models.test.ts"
   },
   "dependencies": {
     "three": "^0.187.0"

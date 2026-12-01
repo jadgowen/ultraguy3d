@@ -275,7 +275,7 @@ function present(): void {
       case 'pit': hud.say('FELL!', 1); break;
       case 'died':
         hud.say('DOWN!', DEATH_TIME);
-        particles.burst(ev.at, ['#5fb4ff', '#2a6fdb', '#ffffff'], 40, 6, 0.15, 1.4, 0);
+        particles.burst(ev.at, ['#ffc070', '#f28c28', '#ffffff'], 40, 6, 0.15, 1.4, 0); // him, in pieces
         sound.music(null);
         sound.play('die');
         break;

@@ -1,8 +1,27 @@
 # Character models: the art contract
 
 What a model file needs for the game to use it. The game loads `public/models/hero.glb` for Ultraguy in
-the third-person view. Until a real model replaces it, that file is a placeholder made by
-`npm run models` (`art/hero-model.mjs`) from simple shapes, so the whole pipeline runs end to end.
+the third-person view. Until a real model replaces it, that file is a placeholder built from simple
+shapes by `npm run models -- --use` (`art/hero-model.mjs`), so the whole pipeline runs end to end.
+
+## Working in Blender
+`art/blender/ultraguy.blend` is a starter file with all of this already set up:
+- **"Ultraguy Rig"**, the skeleton, with the bone names below and the shoulder where the game needs it;
+- today's blocky pieces, each parented to its bone, with the named materials: reshape them or replace them;
+- **"muzzle"**, an empty at the cannon's mouth (keep it there if you change the cannon);
+- the nine clips as actions (each just the rest pose until you animate it);
+- guides that aren't exported: a 1.7 m height box, and the 2D Ultraguy as a side reference (numpad 3).
+
+Model each piece and attach it to its bone (select the piece, then shift-select the bone in Pose mode,
+Ctrl+P → Bone). Animate in the Dope Sheet's Action Editor, one action per clip.
+
+To get it into the game, save, then either:
+- `npm run blender:export` (exports to `public/models/hero.glb` and runs the contract test), or
+- in Blender: Scripting tab → `export_hero.py` → Run Script, then `npm test`.
+
+The export joins the bone-attached pieces into one skinned mesh for the game and leaves your file as it
+was. `npm run blender:starter -- --force` rebuilds the starter file from scratch (it won't replace your
+file without `--force`).
 
 Any source works (Blender by hand, a Krea draft rigged in Mixamo, an artist) as long as the file follows
 this contract. `npm test` checks every model in `public/models/` against it and says what's missing.
@@ -57,6 +76,10 @@ where the player aims.
 Name them so the game can recolour him per weapon, as in the 2D game:
 - `main`: the armour (the weapon's main colour)
 - `light`: trim, helmet, boots (the weapon's light colour)
-- `barrel` (optional): the cannon, which glows while charging (`light` glows if there's no `barrel`)
+- `barrel` (optional): the cannon, which keeps its own colour whatever the weapon (grey, as in the 2D
+  game) and glows while charging (`light` glows if there's no `barrel`)
+
+His own colours, from the 2D game: orange armour `#f28c28` (`main`) with light orange `#ffc070`
+(`light`), a dark purple suit `#2b2540`, a mint visor `#5ef0c8`, a grey cannon `#8a8fa8`.
 
 Other materials are left as they are.

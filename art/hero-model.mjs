@@ -1,6 +1,10 @@
-// Builds the placeholder Ultraguy model: public/models/hero.glb.
+// Builds the placeholder Ultraguy model: art/models/hero-placeholder.glb.
 //
-//   npm run models
+//   npm run models            # writes the placeholder (the game's hero.glb is left alone)
+//   npm run models -- --use   # ...and makes it the game's model, public/models/hero.glb
+//
+// The game's hero.glb is the real model once there is one (exported from Blender: art/blender/),
+// so this never replaces it unless you ask with --use.
 //
 // Today's simple shapes, but as a real rigged model: a skeleton with the contract's bone names, the
 // boxes and cylinders skinned rigidly to their bones, and keyframed clips (idle, run, jump, fall,
@@ -9,7 +13,7 @@
 // that follows docs/models.md replaces this file and nothing else changes.
 //
 // Facing +Z, metres, feet at the origin (see docs/models.md). Rest pose: standing, arms down.
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { copyFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
@@ -19,7 +23,8 @@ import { NodeIO } from '@gltf-transform/core';
 import { dedup, prune } from '@gltf-transform/functions';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const OUT = join(ROOT, 'public/models/hero.glb');
+const OUT = join(ROOT, 'art/models/hero-placeholder.glb');
+const GAME = join(ROOT, 'public/models/hero.glb');
 
 // The exporter reads its output through a browser FileReader; Node has Blob but not that.
 globalThis.FileReader ??= class {
@@ -71,11 +76,12 @@ const boneWorld = (name) => new THREE.Vector3().setFromMatrixPosition(bones.get(
 
 // --- Materials (names are part of the contract: main, light, barrel) ---
 const MATS = {
-  main: new THREE.MeshStandardMaterial({ name: 'main', color: '#2a6fdb', roughness: 0.45, metalness: 0.25 }),
-  light: new THREE.MeshStandardMaterial({ name: 'light', color: '#5fb4ff', roughness: 0.35, metalness: 0.3 }),
-  barrel: new THREE.MeshStandardMaterial({ name: 'barrel', color: '#5fb4ff', roughness: 0.3, metalness: 0.4 }),
-  dark: new THREE.MeshStandardMaterial({ name: 'dark', color: '#141c33', roughness: 0.6 }),
-  visor: new THREE.MeshStandardMaterial({ name: 'visor', color: '#7ff6ff', emissive: '#40d8f0' }), // strength 1: no glTF extension needed
+  // The 2D game's Ultraguy: orange armour, dark purple suit, mint visor, grey cannon
+  main: new THREE.MeshStandardMaterial({ name: 'main', color: '#f28c28', roughness: 0.45, metalness: 0.25 }),
+  light: new THREE.MeshStandardMaterial({ name: 'light', color: '#ffc070', roughness: 0.35, metalness: 0.3 }),
+  barrel: new THREE.MeshStandardMaterial({ name: 'barrel', color: '#8a8fa8', roughness: 0.3, metalness: 0.5 }),
+  dark: new THREE.MeshStandardMaterial({ name: 'dark', color: '#2b2540', roughness: 0.6 }),
+  visor: new THREE.MeshStandardMaterial({ name: 'visor', color: '#5ef0c8', emissive: '#2aa088' }), // strength 1: no glTF extension needed
 };
 
 // --- Parts: a shape, the bone it rides on, its offset from that bone, its material ---
@@ -233,3 +239,7 @@ mkdirSync(dirname(OUT), { recursive: true });
 const bytes = await io.writeBinary(doc);
 writeFileSync(OUT, bytes);
 console.log(`Wrote ${OUT.replace(ROOT + '/', '')}: ${(bytes.length / 1024).toFixed(1)} KB, ${boneList.length} bones, ${CLIPS.length} clips`);
+if (process.argv.includes('--use')) {
+  copyFileSync(OUT, GAME);
+  console.log(`...and copied it to ${GAME.replace(ROOT + '/', '')} (the game's model)`);
+}
