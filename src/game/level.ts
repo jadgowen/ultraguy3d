@@ -1,6 +1,7 @@
 // The test level: an arena with steps and a ledge, then a pit run over floating platforms.
 // Plain data; src/render/world.ts turns it into meshes. Y is up, the arena's north door faces -Z.
 import type { Box, Vec3 } from './collision';
+import type { BossSpawn } from './boss';
 import type { EnemySpawn } from './enemies';
 
 export type BlockKind = 'floor' | 'wall' | 'platform' | 'block';
@@ -39,8 +40,10 @@ export interface Level {
   enemies: EnemySpawn[];
   pickups: PickupSpawn[];
   doors: DoorSpec[];
-  /** Touch it to clear the stage (the boss will take its place). */
+  /** Touch it to clear the stage (stages without a boss). */
   goal: Vec3 | null;
+  /** Wakes when the door to its room locks behind you. Beat it to clear the stage. */
+  boss: BossSpawn | null;
 }
 
 const b = (kind: BlockKind, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Block => ({
@@ -112,4 +115,5 @@ export const TEST_LEVEL: Level = {
   ],
   doors: [],
   goal: null,
+  boss: null,
 };

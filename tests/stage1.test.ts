@@ -6,9 +6,9 @@ import { Sim } from '../src/game/sim';
 import { STAGE1, STAGE1_SOURCE } from '../src/levels/stage1';
 
 describe('Stage 1', () => {
-  it('has one shutter door, a goal and a checkpoint either side of the pit and before the door', () => {
+  it('has one shutter door, Volt behind it, and a checkpoint after the pit and before the door', () => {
     expect(STAGE1.doors).toHaveLength(1);
-    expect(STAGE1.goal).not.toBeNull();
+    expect(STAGE1.boss?.kind).toBe('volt');
     expect(STAGE1.checkpoints).toHaveLength(2);
     expect(STAGE1.enemies.length).toBeGreaterThanOrEqual(10);
   });
@@ -39,27 +39,24 @@ describe('Stage 1', () => {
     for (let i = 1; i < terraces.length; i++) expect(terraces[i] - terraces[i - 1]).toBeLessThan(jumpHeight - 0.3);
   });
 
-  it('ends the stage at the goal, then starts it over', () => {
-    const sim = new Sim(STAGE1, () => 0.99);
-    sim.player.pos = { x: STAGE1.goal!.x, y: STAGE1.goal!.y - 1.1, z: STAGE1.goal!.z };
-    sim.step({ moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, firePressed: false }, 1 / 120);
-    expect(sim.drain().map((e) => e.type)).toContain('stageClear');
-    for (let i = 0; i < 120 * 6; i++) sim.step({ moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, firePressed: false }, 1 / 120);
-    expect(sim.drain().map((e) => e.type)).toContain('restarted');
-    expect(sim.player.pos.z).toBeCloseTo(STAGE1.spawn.z, 0);
+  it("gives Volt the boss room's floor to warp around, and nothing past the door", () => {
+    const arena = STAGE1.boss!.arena;
+    const doorZ = STAGE1.doors[0].box.min.z;
+    expect(arena.length).toBeGreaterThan(60);
+    expect(arena.every((p) => p.z < doorZ)).toBe(true);
   });
 
-  it('walking north from the door checkpoint goes through the shutter, seals it, and reaches the goal', () => {
+  it('walking north from the door checkpoint goes through the shutter, seals it, and wakes Volt', () => {
     const sim = new Sim(STAGE1, () => 0.99);
     const cp = STAGE1.checkpoints.reduce((a, b) => (a.spawn.z < b.spawn.z ? a : b)); // the one nearest the door
     sim.player.pos = { ...cp.spawn };
     const seen: string[] = [];
-    for (let i = 0; i < 120 * 5 && !seen.includes('stageClear'); i++) {
+    for (let i = 0; i < 120 * 3 && !seen.includes('bossIntro'); i++) {
       sim.step({ moveX: 0, moveZ: 1, jumpHeld: false, jumpPressed: false, firePressed: false }, 1 / 120);
       seen.push(...sim.drain().map((e) => e.type));
     }
     expect(seen).toContain('doorOpening');
     expect(seen).toContain('doorLocked');
-    expect(seen).toContain('stageClear');
+    expect(seen).toContain('bossIntro');
   });
 });

@@ -16,10 +16,34 @@
       #crosshair::before { left: 8px; top: 0; width: 2px; height: 18px; }
       #crosshair::after { left: 0; top: 8px; width: 18px; height: 2px; }
 
-      /* Segmented health bar, filled from the bottom */
-      #health { left: 24px; top: 24px; display: flex; flex-direction: column; gap: 2px; padding: 3px; background: #000; border: 2px solid #fff; }
-      #health .pip { width: 16px; height: 4px; background: #333; }
-      #health .pip.on { background: linear-gradient(90deg, #fff6c8, #ffd23f 60%, #fff6c8); }
+      /* Segmented bars, filled from the bottom: life, weapon energy, boss */
+      #bars { left: 24px; top: 24px; display: flex; gap: 6px; align-items: flex-start; }
+      .bar { --fill: #ffd23f; display: flex; flex-direction: column; gap: 2px; padding: 3px; background: #000; border: 2px solid #fff; }
+      .bar .pip { width: 16px; height: 4px; background: #333; }
+      .bar .pip.on { background: linear-gradient(90deg, #fff, var(--fill) 60%, #fff); }
+      .bar.boss { --fill: #ff5a3c; }
+
+      /* Weapon name card */
+      #card { left: 50%; bottom: 14%; transform: translateX(-50%); text-align: center; opacity: 0; transition: opacity 0.2s; }
+      #card.show { opacity: 1; }
+      #card b { display: block; font-size: 22px; color: var(--accent, #ffd23f); }
+      #card span { font-size: 13px; opacity: 0.9; }
+
+      /* Weapon wheel (hold Tab) */
+      #wheel { inset: 0; display: none; background: radial-gradient(circle at center, #0008 0, #0008 230px, transparent 320px); }
+      #wheel.open { display: block; }
+      #wheel .slot { position: absolute; width: 112px; margin: -34px 0 0 -56px; text-align: center; font-size: 11px; opacity: 0.85; }
+      #wheel .slot.centre { left: 50%; top: 50%; }
+      #wheel .gem { width: 34px; height: 34px; margin: 0 auto 4px; border-radius: 50%; border: 3px solid #fff;
+        background: radial-gradient(circle at 35% 35%, var(--light), var(--main)); }
+      #wheel .energy { width: 60px; height: 4px; margin: 3px auto 0; background: #333; }
+      #wheel .energy > div { height: 100%; background: var(--light); }
+      #wheel .slot.locked { opacity: 0.35; }
+      #wheel .slot.locked .gem { background: #222; }
+      #wheel .slot.locked .energy { visibility: hidden; }
+      #wheel .slot.equipped .name { color: #ffd23f; }
+      #wheel .slot.picked { opacity: 1; transform: scale(1.25); }
+      #wheel .slot.picked .gem { box-shadow: 0 0 0 3px #ffd23f, 0 0 18px var(--light); }
 
       #fps { right: 16px; top: 12px; font-size: 12px; opacity: 0.8; }
       #score { right: 16px; top: 32px; color: #ffd23f; }
@@ -48,7 +72,9 @@
     <div id="game"></div>
     <div id="hurt" class="hud"></div>
     <div id="crosshair" class="hud"></div>
-    <div id="health" class="hud"></div>
+    <div id="bars" class="hud"></div>
+    <div id="card" class="hud"></div>
+    <div id="wheel" class="hud"></div>
     <div id="fps" class="hud"></div>
     <div id="score" class="hud"></div>
     <div id="banner" class="hud"></div>
@@ -60,6 +86,8 @@
         <b>MOUSE</b><span>look (drag to look if the pointer won't lock)</span>
         <b>SPACE</b><span>jump (hold for higher)</span>
         <b>CLICK / J</b><span>fire (3 shots on screen)</span>
+        <b>Q / E</b><span>switch weapon (or 1-9, mouse wheel)</span>
+        <b>TAB</b><span>hold for the weapon wheel</span>
         <b>ESC</b><span>pause</span>
       </div>
     </div>

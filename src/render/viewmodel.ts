@@ -15,10 +15,12 @@ export class ArmCannon {
   private bobPhase = 0;
   private bobAmount = 0;
   private landDip = 0;
+  private readonly blue: THREE.MeshStandardMaterial;
+  private readonly light: THREE.MeshStandardMaterial;
 
   constructor(camera: THREE.Camera) {
-    const blue = new THREE.MeshStandardMaterial({ color: '#2a6fdb', roughness: 0.45, metalness: 0.25 });
-    const light = new THREE.MeshStandardMaterial({ color: '#5fb4ff', roughness: 0.35, metalness: 0.3 });
+    const blue = (this.blue = new THREE.MeshStandardMaterial({ color: '#2a6fdb', roughness: 0.45, metalness: 0.25 }));
+    const light = (this.light = new THREE.MeshStandardMaterial({ color: '#5fb4ff', roughness: 0.35, metalness: 0.3 }));
     const dark = new THREE.MeshStandardMaterial({ color: '#1a2440', roughness: 0.6 });
 
     const forearm = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.065, 0.22, 16), blue);
@@ -56,6 +58,12 @@ export class ArmCannon {
 
   muzzleWorld(target: THREE.Vector3): THREE.Vector3 {
     return this.muzzle.getWorldPosition(target);
+  }
+
+  /** Recolours the arm for the equipped weapon, the classic way to show it. */
+  setColors(main: string, light: string): void {
+    this.blue.color.set(main);
+    this.light.color.set(light);
   }
 
   fire(): void {
