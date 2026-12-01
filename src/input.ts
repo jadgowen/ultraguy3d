@@ -15,6 +15,9 @@ export interface FrameInput {
   weaponKey: number | null;
   /** Tab held: the weapon wheel is open. */
   wheelHeld: boolean;
+  slidePressed: boolean;
+  /** M: sound on/off. */
+  mutePressed: boolean;
 }
 
 const JUMP = ['Space'];
@@ -24,10 +27,13 @@ const FWD = ['KeyW', 'ArrowUp'];
 const BACK = ['KeyS', 'ArrowDown'];
 const FIRE = ['KeyJ', 'KeyF'];
 const WHEEL_KEY = 'Tab';
+const SLIDE = ['ShiftLeft', 'ShiftRight', 'KeyC'];
 
 export class Input {
   private readonly keys = new Set<string>();
   private jumpLatch = false;
+  private slideLatch = false;
+  private muteLatch = false;
   private fireLatch = false;
   private mouseDown = false;
   private lookX = 0;
@@ -48,6 +54,8 @@ export class Input {
       this.keys.add(e.code);
       if (JUMP.includes(e.code)) this.jumpLatch = true;
       if (FIRE.includes(e.code)) this.fireLatch = true;
+      if (SLIDE.includes(e.code)) this.slideLatch = true;
+      if (e.code === 'KeyM') this.muteLatch = true;
       if (e.code === 'Space' || e.code.startsWith('Arrow') || e.code === WHEEL_KEY) e.preventDefault();
       if (e.code === 'KeyQ') this.weaponStep--;
       if (e.code === 'KeyE') this.weaponStep++;
@@ -111,8 +119,10 @@ export class Input {
       weaponStep: this.weaponStep,
       weaponKey: this.weaponKey,
       wheelHeld: this.keys.has(WHEEL_KEY),
+      slidePressed: this.slideLatch,
+      mutePressed: this.muteLatch,
     };
-    this.jumpLatch = this.fireLatch = false;
+    this.jumpLatch = this.fireLatch = this.slideLatch = this.muteLatch = false;
     this.lookX = this.lookY = 0;
     this.weaponStep = 0;
     this.weaponKey = null;

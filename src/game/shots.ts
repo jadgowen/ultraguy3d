@@ -11,10 +11,28 @@ export const SHOT = {
   aimRange: 80,
 };
 
+/** Hold fire to charge the Ultra Gun: a bigger shot at half charge, a huge one at full. */
+export const CHARGE = {
+  half: 0.5, // seconds held for a half charge
+  full: 1.4, // and for a full one
+  /** By charge level (0 = plain shot): damage, size, speed. */
+  damage: [1, 2, 4],
+  radius: [SHOT.radius, 0.22, 0.38],
+  speed: [SHOT.speed, 30, 26],
+};
+
+/** 0 plain, 1 half charge, 2 full charge. */
+export type ChargeLevel = 0 | 1 | 2;
+
+export function chargeLevel(held: number): ChargeLevel {
+  return held >= CHARGE.full ? 2 : held >= CHARGE.half ? 1 : 0;
+}
+
 export interface Shot {
   pos: Vec3;
   vel: Vec3;
   life: number;
+  level: ChargeLevel;
 }
 
 /** Anything a shot can hit besides walls. */
@@ -29,9 +47,10 @@ export type ShotHit =
   | { kind: 'target'; index: number; point: Vec3 }
   | { kind: 'expired'; point: Vec3 };
 
-export function createShot(from: Vec3, dir: Vec3): Shot {
+export function createShot(from: Vec3, dir: Vec3, level: ChargeLevel = 0): Shot {
   const d = normalize(dir);
-  return { pos: { ...from }, vel: { x: d.x * SHOT.speed, y: d.y * SHOT.speed, z: d.z * SHOT.speed }, life: SHOT.life };
+  const v = CHARGE.speed[level];
+  return { pos: { ...from }, vel: { x: d.x * v, y: d.y * v, z: d.z * v }, life: SHOT.life, level };
 }
 
 /** Nearest thing along a ray: distance and what it is (-1 for walls). */
@@ -80,7 +99,7 @@ export function stepShot(s: Shot, dt: number, solids: readonly Box[], targets: r
   const move = { x: s.vel.x * dt, y: s.vel.y * dt, z: s.vel.z * dt };
   const dist = length(move);
   const dir = { x: move.x / dist, y: move.y / dist, z: move.z / dist };
-  const hit = castRay(s.pos, dir, dist, solids, targets, SHOT.radius);
+  const hit = castRay(s.pos, dir, dist, solids, targets, CHARGE.radius[s.level]);
   if (hit) {
     const point = { x: s.pos.x + dir.x * hit.t, y: s.pos.y + dir.y * hit.t, z: s.pos.z + dir.z * hit.t };
     s.pos = point;

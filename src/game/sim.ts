@@ -6,9 +6,9 @@ import { type Door, createDoor, doorSolid, stepDoor } from './doors';
 import { type Enemy, type EnemyShot, DRONE, HOPPER, createEnemy, damageEnemy, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
 import type { Checkpoint, Level } from './level';
 import { type Pickup, healAmount, placedPickup, rollDrop, stepPickup, touchesPlayer } from './pickups';
-import { EYE_HEIGHT, PLAYER_BODY, type PlayerState, createPlayer, lookDir, stepPlayer } from './player';
+import { type PlayerState, bodyOf, createPlayer, eyeHeight, lookDir, stepPlayer } from './player';
 import { type SparkRing, RING, createRing, ringMayHit, ringTouches, stepRing, throwRing } from './ring';
-import { type Hittable, SHOT, type Shot, aimFromMuzzle, createShot, stepShot } from './shots';
+import { CHARGE, type ChargeLevel, type Hittable, SHOT, type Shot, aimFromMuzzle, chargeLevel, createShot, stepShot } from './shots';
 import { type Arsenal, MAX_ENERGY, type WeaponId, createArsenal, cycled, energyOf, neediest, spend } from './weapons';
 
 export const MAX_HP = 28;
@@ -30,6 +30,10 @@ export interface SimInput {
   jumpHeld: boolean;
   jumpPressed: boolean;
   firePressed: boolean;
+  /** Fire is held down (charges the Ultra Gun). */
+  fireHeld?: boolean;
+  /** True only on the step the slide key went down. */
+  slidePressed?: boolean;
 }
 
 export type SimEvent =
@@ -65,7 +69,10 @@ export type SimEvent =
   | { type: 'ringUp' }
   | { type: 'ringThrown' }
   | { type: 'ringGone'; at: Vec3 }
-  | { type: 'blocked'; at: Vec3 };
+  | { type: 'blocked'; at: Vec3 }
+  | { type: 'charged'; level: ChargeLevel }
+  | { type: 'chargeShot'; level: ChargeLevel }
+  | { type: 'slide' };
 
 export class Sim {
   player: PlayerState;
@@ -90,6 +97,9 @@ export class Sim {
   /** Reported since the last drain(). */
   events: SimEvent[] = [];
   private fireCooldown = 0;
+  /** Seconds the Ultra Gun has been charging (fire held since the last press). */
+  charge = 0;
+  private charging = false;
   private healTimer = 0;
   private cleared = false;
   private solidsNow: Box[] = [];
@@ -125,13 +135,13 @@ export class Sim {
 
   eye(): Vec3 {
     const p = this.player.pos;
-    return { x: p.x, y: p.y + EYE_HEIGHT, z: p.z };
+    return { x: p.x, y: p.y + eyeHeight(this.player), z: p.z };
   }
 
-  /** Point enemies aim at. */
+  /** Point enemies aim at (low while you slide). */
   chest(): Vec3 {
     const p = this.player.pos;
-    return { x: p.x, y: p.y + 1.1, z: p.z };
+    return { x: p.x, y: p.y + (this.player.slide > 0 ? 0.5 : 1.1), z: p.z };
   }
 
   drain(): SimEvent[] {
@@ -151,6 +161,8 @@ export class Sim {
     this.updateSolids();
     this.boss = this.level.boss ? createBoss(this.level.boss) : null;
     this.ring = null;
+    this.charging = false;
+    this.charge = 0;
     this.shots = [];
     this.enemyShots = [];
     this.cleared = false;
@@ -168,6 +180,8 @@ export class Sim {
     const a = this.arsenal;
     if (!a.owned.includes(id) || a.equipped === id) return;
     a.equipped = id;
+    this.charging = false;
+    this.charge = 0;
     if (this.ring) this.emit({ type: 'ringGone', at: { ...this.ring.pos } });
     this.ring = null;
     this.emit({ type: 'weaponSwitched', id });
@@ -178,14 +192,15 @@ export class Sim {
   }
 
   /** Damage from the player's weapons to an enemy. */
-  private hitEnemy(e: Enemy, damage: number, at: Vec3): void {
+  private hitEnemy(e: Enemy, damage: number, at: Vec3): 'hit' | 'killed' | 'ignored' {
     const r = damageEnemy(e, damage);
-    if (r === 'ignored') return;
+    if (r === 'ignored') return r;
     this.emit({ type: 'enemyHit', at });
-    if (r !== 'killed') return;
+    if (r !== 'killed') return r;
     this.emit({ type: 'enemyKilled', at: { ...e.pos }, kind: e.kind });
     const drop = rollDrop(e.pos, this.rng, this.arsenal.owned.length > 1);
     if (drop) this.pickups.push(drop);
+    return r;
   }
 
   /** Damage from the player's weapons to the boss. */
@@ -270,17 +285,45 @@ export class Sim {
     return { x: eye.x + o.x * cy + z1 * sy, y: eye.y + y1, z: eye.z - o.x * sy + z1 * cy };
   }
 
-  private fire(): void {
+  get chargeLevel(): ChargeLevel {
+    return this.charging ? chargeLevel(this.charge) : 0;
+  }
+
+  private fire(level: ChargeLevel = 0): void {
     if (this.arsenal.equipped === 'spark') return this.fireSpark();
-    if (this.fireCooldown > 0 || this.shots.length >= SHOT.maxOnScreen) return;
+    // Charged shots don't wait: letting go always fires.
+    if (level === 0 && (this.fireCooldown > 0 || this.shots.length >= SHOT.maxOnScreen)) return;
     const eye = this.eye();
     const look = lookDir(this.player.yaw, this.player.pitch);
     let m = this.muzzle();
     // Hugging a wall? The muzzle may be inside it: fire from the eye instead.
     if (this.solids.some((s) => m.x > s.min.x && m.x < s.max.x && m.y > s.min.y && m.y < s.max.y && m.z > s.min.z && m.z < s.max.z)) m = eye;
-    this.shots.push(createShot(m, aimFromMuzzle(eye, look, m, this.solids, this.enemies)));
+    this.shots.push(createShot(m, aimFromMuzzle(eye, look, m, this.solids, this.enemies), level));
     this.fireCooldown = SHOT.cooldown;
     this.emit({ type: 'fire' });
+    if (level > 0) this.emit({ type: 'chargeShot', level });
+  }
+
+  /** Fire pressed, held and let go: a plain shot on the press, a charged one on release. */
+  private handleFire(input: SimInput, dt: number): void {
+    if (input.firePressed) {
+      this.fire();
+      this.charge = 0;
+      this.charging = this.arsenal.equipped === 'buster';
+      return;
+    }
+    if (!this.charging) return;
+    if (input.fireHeld) {
+      const before = chargeLevel(this.charge);
+      this.charge += dt;
+      const now = chargeLevel(this.charge);
+      if (now > before) this.emit({ type: 'charged', level: now });
+      return;
+    }
+    const level = chargeLevel(this.charge);
+    this.charging = false;
+    this.charge = 0;
+    if (level > 0) this.fire(level);
   }
 
   private fireSpark(): void {
@@ -368,6 +411,7 @@ export class Sim {
 
     // Player
     const ev = stepPlayer(p, input, dt, solids);
+    if (ev.slid) this.emit({ type: 'slide' });
     if (ev.jumped) this.emit({ type: 'jump' });
     if (ev.landed) this.emit({ type: 'land', speed: ev.landSpeed });
 
@@ -412,18 +456,24 @@ export class Sim {
       if (this.dying > 0) return;
     }
 
-    if (input.firePressed) this.fire();
+    this.handleFire(input, dt);
 
     // Player shots
     const targets = this.hittables();
     for (let i = this.shots.length - 1; i >= 0; i--) {
-      const hit = stepShot(this.shots[i], dt, solids, targets);
+      const shot = this.shots[i];
+      const hit = stepShot(shot, dt, solids, targets);
       if (!hit) continue;
-      this.shots.splice(i, 1);
+      const damage = CHARGE.damage[shot.level];
+      let pierce = false;
       if (hit.kind === 'wall') this.emit({ type: 'shotWall', at: hit.point });
-      if (hit.kind !== 'target') continue;
-      if (hit.index < this.enemies.length) this.hitEnemy(this.enemies[hit.index], SHOT.damage, hit.point);
-      else this.hitBoss(SHOT.damage, 'buster', hit.point);
+      if (hit.kind === 'target') {
+        if (hit.index < this.enemies.length) {
+          // A full charge blasts straight through anything it destroys.
+          pierce = this.hitEnemy(this.enemies[hit.index], damage, hit.point) === 'killed' && shot.level === 2;
+        } else this.hitBoss(damage, 'buster', hit.point);
+      }
+      if (!pierce) this.shots.splice(i, 1);
     }
     this.updateRing(dt);
 
@@ -445,14 +495,14 @@ export class Sim {
         this.emit({ type: 'bolt', at: { ...bolt.pos } });
         if (boltHits(bolt, p.pos)) this.hurt(VOLT.strikeDamage, bolt.pos);
       }
-      if (bossTouches(b, bodyBox(p.pos, PLAYER_BODY))) this.hurt(VOLT.contactDamage, b.pos);
+      if (bossTouches(b, bodyBox(p.pos, bodyOf(p)))) this.hurt(VOLT.contactDamage, b.pos);
       if (wasDying && b.mode === 'dead') this.victory();
       if (this.winning > 0) return;
     }
 
     // Enemies
     const ctx = { target: this.chest(), solids, time: this.time, killY: this.level.killY, rng: this.rng };
-    const pbox = bodyBox(p.pos, PLAYER_BODY);
+    const pbox = bodyBox(p.pos, bodyOf(p));
     for (const e of this.enemies) {
       const shot = stepEnemy(e, dt, ctx);
       if (shot) {
@@ -469,7 +519,7 @@ export class Sim {
     // Enemy shots
     for (let i = this.enemyShots.length - 1; i >= 0; i--) {
       const s = this.enemyShots[i];
-      const r = stepEnemyShot(s, dt, solids, bodyBox(p.pos, PLAYER_BODY));
+      const r = stepEnemyShot(s, dt, solids, bodyBox(p.pos, bodyOf(p)));
       if (!r) continue;
       this.enemyShots.splice(i, 1);
       if (r === 'player') this.hurt(s.damage ?? DRONE.shotDamage, s.pos);
@@ -477,7 +527,7 @@ export class Sim {
     }
 
     // Pickups
-    const box = bodyBox(p.pos, PLAYER_BODY);
+    const box = bodyBox(p.pos, bodyOf(p));
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const k = this.pickups[i];
       if (!stepPickup(k, dt, solids, this.level.killY)) {

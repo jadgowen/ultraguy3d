@@ -1,7 +1,9 @@
 // Ultraguy 3D: run, jump and shoot through the test level.
 import * as THREE from 'three';
 import { STAGE1 } from './levels/stage1';
-import { applyLook } from './game/player';
+import { applyLook, eyeHeight } from './game/player';
+import { CHARGE } from './game/shots';
+import { Sound } from './audio';
 import { CLEAR_TIME, DEATH_TIME, Sim, VICTORY_TIME } from './game/sim';
 import { WEAPONS, WHEEL, type WeaponId } from './game/weapons';
 import { Hud } from './hud';
@@ -56,6 +58,7 @@ const strikeMeshes = new StrikeMeshes(scene);
 const enemyMeshes = new EnemyMeshes(scene);
 const pickupMeshes = new PickupMeshes(scene);
 const particles = new Particles(scene);
+const sound = new Sound();
 enemyMeshes.build(sim.enemies);
 
 // A click always starts play. Where the pointer can be locked the mouse looks around freely;
@@ -63,9 +66,12 @@ enemyMeshes.build(sim.enemies);
 let playing = false;
 let introduced = false;
 function setPlaying(on: boolean): void {
+  if (on) sound.start(); // browsers allow audio only after a click
   if (on && !introduced) {
     introduced = true;
     hud.say(sim.level.name, 2.2);
+    sound.music('stage');
+    sound.play('ready');
   }
   playing = on;
   input.active = on;
@@ -89,57 +95,106 @@ let shake = 0;
 function present(): void {
   const events = sim.drain();
   const gotWeapon = events.some((e) => e.type === 'weaponGot');
+  const charged = events.some((e) => e.type === 'chargeShot');
+  const ear = camera.position;
   for (const ev of events) {
     switch (ev.type) {
-      case 'fire': arm.fire(); break;
-      case 'land': if (ev.speed > 6) arm.land(ev.speed); break;
+      case 'fire':
+        arm.fire();
+        if (!charged && sim.arsenal.equipped === 'buster') sound.play('shoot', { volume: 0.5 });
+        break;
+      case 'chargeShot':
+        sound.play('chargeShot', { volume: ev.level === 2 ? 1 : 0.7, rate: ev.level === 2 ? 0.9 : 1.15 });
+        shake = Math.max(shake, ev.level === 2 ? 0.15 : 0);
+        break;
+      case 'charged': sound.play('select', { volume: 0.35, rate: ev.level === 2 ? 1.5 : 1.2 }); break;
+      case 'jump': sound.play('jump', { volume: 0.35 }); break;
+      case 'land':
+        if (ev.speed > 6) {
+          arm.land(ev.speed);
+          sound.play('land', { volume: Math.min(0.6, ev.speed / 30) });
+        }
+        break;
+      case 'slide': sound.play('whoosh', { volume: 0.5, rate: 1.2 }); break;
       case 'shotWall': particles.burst(ev.at, SPARK, 5, 4, 0.05, 0.25, 6); break;
-      case 'enemyHit': particles.burst(ev.at, ['#ffffff', '#fff7b0'], 6, 5, 0.06, 0.2, 4); break;
+      case 'enemyHit':
+        particles.burst(ev.at, ['#ffffff', '#fff7b0'], 6, 5, 0.06, 0.2, 4);
+        sound.play('hit', { volume: 0.5, at: ev.at, listener: ear });
+        break;
       case 'enemyKilled':
         particles.burst(ev.at, ev.kind === 'drone' ? ['#e0503a', '#ffd23f', '#ffffff', '#1a2440'] : ['#4caf50', '#2e7d32', '#9aa3ad', '#ffffff'], 24, 9, 0.12, 0.7);
+        sound.play('enemyDie', { volume: 0.8, at: ev.at, listener: ear });
         break;
-      case 'enemyFire': particles.burst(ev.at, PINK, 4, 2, 0.05, 0.2, 0); break;
+      case 'enemyFire':
+        particles.burst(ev.at, PINK, 4, 2, 0.05, 0.2, 0);
+        sound.play('enemyShot', { volume: 0.6, at: ev.at, listener: ear });
+        break;
       case 'enemyShotWall': particles.burst(ev.at, PINK, 5, 3, 0.05, 0.25, 6); break;
-      case 'hurt': hud.flashHurt(); break;
+      case 'hurt':
+        hud.flashHurt();
+        sound.play('hurt', { volume: 0.7 });
+        break;
       case 'pit': hud.say('FELL!', 1); break;
       case 'died':
         hud.say('DOWN!', DEATH_TIME);
         particles.burst(ev.at, ['#5fb4ff', '#2a6fdb', '#ffffff'], 40, 6, 0.15, 1.4, 0);
+        sound.music(null);
+        sound.play('die');
         break;
       case 'respawned':
         enemyMeshes.build(sim.enemies);
         hud.say('READY', 1.2);
+        sound.music('stage');
+        sound.play('ready', { volume: 0.6 });
         break;
       case 'pickup': {
         const colors = ev.kind === 'weapon' ? ['#3aa0ff', '#ffffff'] : ev.big ? ['#ffd23f', '#ffffff'] : ['#ff3b3b', '#ffffff'];
         particles.burst(ev.at, colors, 10, 3, 0.05, 0.4, -2);
+        sound.play('pickup', { volume: 0.6 });
         break;
       }
-      case 'checkpoint': hud.say('CHECKPOINT', 1.2); break;
+      case 'checkpoint':
+        hud.say('CHECKPOINT', 1.2);
+        sound.play('checkpoint', { volume: 0.6 });
+        break;
       case 'cleared': hud.say('ALL ENEMIES DOWN!', 3); break;
       case 'doorLocked': hud.say('SEALED IN', 1.5); break;
       case 'stageClear':
         if (!gotWeapon) hud.say('STAGE CLEAR!', CLEAR_TIME);
         if (sim.level.goal) particles.burst(sim.level.goal, ['#ffd23f', '#ffffff', '#fff3b0'], 60, 8, 0.12, 2, 2);
+        sound.music('victory');
         break;
       case 'restarted': hud.say(sim.level.name, 2.2); break;
       case 'doorOpening':
       case 'doorClosing':
+        sound.play('door', { volume: 0.7 });
         break;
-      case 'bossIntro': hud.say(ev.name, 2.2); break;
-      case 'bossHit': particles.burst(ev.at, ['#ffffff', '#fff7b0', '#3a4fa0'], 8, 6, 0.07, 0.25, 4); break;
-      case 'deflected': particles.burst(ev.at, ['#ffffff', '#c9cfd8'], 4, 7, 0.04, 0.15, 0); break;
+      case 'bossIntro':
+        hud.say(ev.name, 2.2);
+        sound.music('boss');
+        break;
+      case 'bossHit':
+        particles.burst(ev.at, ['#ffffff', '#fff7b0', '#3a4fa0'], 8, 6, 0.07, 0.25, 4);
+        sound.play('weakHit', { volume: 0.7 });
+        break;
+      case 'deflected':
+        particles.burst(ev.at, ['#ffffff', '#c9cfd8'], 4, 7, 0.04, 0.15, 0);
+        sound.play('deflect', { volume: 0.5 });
+        break;
       case 'bossDefeated':
         hud.say(`${ev.name} DEFEATED`, 2.4);
         // Rings of energy bursting outward, like the 2D game's boss explosions
         for (let i = 0; i < 4; i++) particles.burst(ev.at, ['#ffffff', '#f8e040', '#3a4fa0', '#9fd8ff'], 24, 4 + i * 3, 0.14, 2.2, 0);
         shake = 0.6;
+        sound.music(null);
+        sound.play('explode');
         break;
       case 'strikeMarked': particles.burst({ ...ev.at, y: ev.at.y + 0.1 }, ZAP, 6, 2, 0.05, 0.3, 0); break;
       case 'bolt': {
         particles.burst({ ...ev.at, y: ev.at.y + 0.2 }, ZAP, 18, 7, 0.08, 0.5, 6);
         const p = sim.player.pos;
         if (Math.hypot(p.x - ev.at.x, p.z - ev.at.z) < 8) shake = Math.max(shake, 0.25);
+        sound.play('zap', { at: ev.at, listener: ear });
         break;
       }
       case 'weaponGot': {
@@ -154,20 +209,35 @@ function present(): void {
         const w = WEAPONS[ev.id];
         arm.setColors(w.main, w.light);
         hud.note(w.name, w.blurb, 1.4, w.light);
+        sound.play('select', { volume: 0.5 });
         break;
       }
       case 'noEnergy': hud.note('NO ENERGY', '', 0.8, '#ff5a3c'); break;
-      case 'ringUp': break;
-      case 'ringThrown': break;
+      case 'ringUp': sound.play('zap', { volume: 0.6 }); break;
+      case 'ringThrown': sound.play('whoosh', { volume: 0.6 }); break;
       case 'ringGone': particles.burst(ev.at, SPARK, 8, 4, 0.05, 0.3, 4); break;
-      case 'blocked': particles.burst(ev.at, ['#fffbc8', '#ff3b9a'], 6, 4, 0.05, 0.2, 0); break;
+      case 'blocked':
+        particles.burst(ev.at, ['#fffbc8', '#ff3b9a'], 6, 4, 0.05, 0.2, 0);
+        sound.play('deflect', { volume: 0.4 });
+        break;
     }
   }
 }
 
-function placeCamera(): void {
-  const eye = sim.eye();
+// The eye drops smoothly into a slide and back up, and the view widens a little for speed.
+let eyeY = eyeHeight(sim.player);
+let fov = 75;
+
+function placeCamera(dt: number): void {
   const p = sim.player;
+  eyeY += (eyeHeight(p) - eyeY) * Math.min(1, dt * 18);
+  const targetFov = p.slide > 0 ? 82 : 75;
+  if (Math.abs(targetFov - fov) > 0.05) {
+    fov += (targetFov - fov) * Math.min(1, dt * 12);
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+  }
+  const eye = { x: p.pos.x, y: p.pos.y + eyeY, z: p.pos.z };
   // Dying: sink to the floor and tip over.
   const t = sim.dying > 0 ? 1 - sim.dying / DEATH_TIME : 0;
   const sink = Math.min(1, t * 3);
@@ -181,6 +251,7 @@ function placeCamera(): void {
 // Presses are held until a step uses them: at high refresh rates some frames run no step.
 let pendingJump = false;
 let pendingFire = false;
+let pendingSlide = false;
 
 // The weapon wheel: hold Tab, move the mouse toward a weapon, let go. Time slows while it's open.
 const WHEEL_SLOW = 0.25;
@@ -224,7 +295,7 @@ let acc = 0;
 // Dev-only hook for poking at the game from the console or a test browser.
 const debug = { input: null as Partial<FrameInput> | null };
 if (import.meta.env.DEV) {
-  Object.assign(window, { __ug: { sim, debug, renderer, scene, start: () => setPlaying(true) } });
+  Object.assign(window, { __ug: { sim, debug, renderer, scene, sound, start: () => setPlaying(true) } });
 }
 
 function frame(now: number): void {
@@ -238,12 +309,17 @@ function frame(now: number): void {
     updateWheel(f);
     if (!wheelOpen) switchWeapons(f);
     if (sim.dying === 0 && !wheelOpen) applyLook(sim.player, f.lookX, f.lookY, MOUSE_SENSITIVITY);
+    if (f.mutePressed) hud.note(sound.toggleMute() ? 'SOUND OFF' : 'SOUND ON', 'M to toggle', 1);
     pendingJump ||= f.jumpPressed;
     pendingFire ||= f.firePressed && !wheelOpen;
+    pendingSlide ||= f.slidePressed;
     acc += wheelOpen ? dt * WHEEL_SLOW : dt;
     while (acc >= STEP) {
-      sim.step({ moveX: f.moveX, moveZ: f.moveZ, jumpHeld: f.jumpHeld, jumpPressed: pendingJump, firePressed: pendingFire }, STEP);
-      pendingJump = pendingFire = false;
+      sim.step(
+        { moveX: f.moveX, moveZ: f.moveZ, jumpHeld: f.jumpHeld, jumpPressed: pendingJump, firePressed: pendingFire, fireHeld: f.fireHeld && !wheelOpen, slidePressed: pendingSlide },
+        STEP,
+      );
+      pendingJump = pendingFire = pendingSlide = false;
       acc -= STEP;
     }
     if (debug.input) debug.input = { ...debug.input, jumpPressed: false, firePressed: false };
@@ -259,13 +335,16 @@ function frame(now: number): void {
   const b = sim.boss;
   hud.setBoss(!b || b.mode === 'dormant' || b.mode === 'dead' ? null : b.mode === 'intro' ? Math.round(b.introFill * b.hp) : b.hp);
   hud.setEnemies(sim.enemiesLeft, sim.enemies.length);
-  placeCamera();
+  placeCamera(dt);
+  // The charge: the hum rises, and the arm flashes faster the fuller it gets.
+  sound.charge(playing && sim.dying === 0 && sim.charge > 0 ? sim.charge : null, CHARGE.half, CHARGE.full);
+  arm.setCharge(sim.chargeLevel, sim.charge, sim.time);
   const p = sim.player;
   arm.update(playing ? dt : 0, Math.hypot(p.vel.x, p.vel.z), p.grounded);
   // Blink while invulnerable after a hit, like the 2D game.
   arm.root.visible = sim.dying === 0 && (sim.invuln === 0 || Math.floor(sim.time * 15) % 2 === 0);
   particles.update(dt);
-  shotMeshes.sync(sim.shots);
+  shotMeshes.sync(sim.shots, (s) => CHARGE.radius[(s as (typeof sim.shots)[number]).level] / CHARGE.radius[0]);
   enemyShotMeshes.sync(sim.enemyShots.filter((s) => s.look !== 'orb'));
   orbMeshes.sync(sim.enemyShots.filter((s) => s.look === 'orb'));
   ringMeshes.sync(sim.ring);

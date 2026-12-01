@@ -1,6 +1,6 @@
 // Stage 1: CIRCUIT CLIFFS. Read it bottom to top: you start at S and head north (up the map).
 // Courtyard -> terraces up to a high walkway -> drop down across floating platforms over a pit ->
-// a low corridor -> the shutter door -> VOLT's room (B). Beat him for the SPARK RING.
+// a low corridor with a duct to slide under -> the shutter door -> VOLT's room (B). Beat him for the SPARK RING.
 import { type GridLevelSource, buildGridLevel } from '../game/gridLevel';
 
 const floor = (top: number) => [{ kind: 'floor' as const, bottom: -3, top }];
@@ -31,6 +31,7 @@ export const STAGE1_SOURCE: GridLevelSource = {
     e: platform(3.2),
     n: [...floor(0), { kind: 'wall', bottom: 3.6, top: WALL_TOP }], // corridor with a ceiling
     L: [...floor(0), { kind: 'wall', bottom: 4, top: WALL_TOP }], // doorway: floor and lintel
+    v: [...floor(0), { kind: 'block', bottom: 1, top: WALL_TOP }], // low duct: slide under it
   },
   things: {
     S: { on: '.', spawn: true },
@@ -61,7 +62,7 @@ export const STAGE1_SOURCE: GridLevelSource = {
     '#####...k..#####',
     '#####nnnnnn#####', // low corridor
     '#####nnjnnn#####',
-    '#####nnnnnn#####',
+    '#####vvvvvv#####', // slide under
     '#####nnnnjn#####',
     '#####nnnnnn#####',
     '#####......#####',

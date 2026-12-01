@@ -11,14 +11,15 @@ npm run build    # typecheck + tests + static files in dist/
 
 ## Controls
 WASD move, mouse look (click to lock the pointer; drag to look where it won't lock), Space jump (hold for
-higher), click or J fire, Q / E or the mouse wheel or 1-9 switch weapons, hold Tab for the weapon wheel
-(time slows; move the mouse toward a weapon and let go), Esc pause.
+higher), click or J fire (hold to charge the Ultra Gun, let go to fire), Shift or C slide, Q / E or the mouse
+wheel or 1-9 switch weapons, hold Tab for the weapon wheel (time slows; move the mouse toward a weapon and let
+go), M sound on/off, Esc pause.
 
 ## Layout
 - `src/game/`: pure game logic, no Three.js, so Vitest can run it in Node.
   - `collision.ts`: box collision (axis by axis, in sub-steps so nothing tunnels), ray-vs-box, segment-vs-sphere.
-  - `player.ts`: movement with a platformer feel: snappy run, air control, variable jump height, coyote time, jump buffer. All numbers in `TUNING`.
-  - `shots.ts`: visible pellets, three on screen at once, aimed from the arm toward whatever is under the crosshair.
+  - `player.ts`: movement with a platformer feel: snappy run, air control, variable jump height, coyote time, jump buffer, and the slide (low and fast; fits through 1 m gaps, won't stand up under one). All numbers in `TUNING`.
+  - `shots.ts`: visible pellets, three on screen at once, aimed from the arm toward whatever is under the crosshair; the charge shot (`CHARGE`: half charge 2 damage, full charge 4 and blasts through what it destroys).
   - `enemies.ts`: drones (hover, eye glows, then fire a slow pink shot) and hoppers (chase on foot, hop, won't walk off ledges, bounce off after hitting you). All numbers in `DRONE` / `HOPPER`.
   - `pickups.ts`: health capsules, placed or dropped by enemies (small +4, big +10).
   - `sim.ts`: the whole game state and one fixed step: damage, blinking invulnerability, knockback, pits, checkpoints, death and respawn. Reports events (`fire`, `hurt`, `enemyKilled`...) for main.ts to show.
@@ -35,6 +36,10 @@ higher), click or J fire, Q / E or the mouse wheel or 1-9 switch weapons, hold T
 - `src/render/`: Three.js. `world.ts` builds lit, world-aligned tiled blocks, sky, a sun whose shadows follow you, shutter doors and the goal; `viewmodel.ts` is the arm cannon (drawn in a second pass so it never clips into walls); `effects.ts` has pellets, drones and particles.
 - `src/main.ts`: runs the sim at a fixed 120 Hz, turns its events into particles and banners, draws.
 - `src/input.ts`, `src/hud.ts`: keyboard/mouse with pointer lock; DOM HUD (life, weapon energy and boss bars, weapon card, weapon wheel, crosshair, FPS, enemy count).
+- `src/audio.ts`: music and sound effects (Web Audio), plus a synthesized charge hum. M mutes (remembered).
+- `public/audio/`: the 2D game's ElevenLabs-generated tracks and effects that this game uses (copied from
+  `ultraguy/public/assets/audio`; make more there with its `npm run audio`, then copy them over and add the
+  name to `SFX` or `MUSIC` in `src/audio.ts`). A missing file just stays silent.
 - `src/save.ts`: the weapons you've won, in localStorage (`ultraguy3d.save`; delete it to start fresh).
 
 In dev builds `window.__ug.sim` is the live game state (`__ug.renderer` and `__ug.scene` too), `__ug.start()` starts without pointer lock,
@@ -57,3 +62,4 @@ Mistakes (uneven rows, unknown characters, no spawn) throw with the row and colu
 2. **Enemies that fight back**: shooting drones and hopping chasers, damage with knockback and blinking, death and respawn at a checkpoint, health capsules (placed and dropped), AREA CLEAR when all nine are down.
 3. **A real stage**: the text-map level format, CIRCUIT CLIFFS (courtyard, terraces to a high walkway, a pit run under drone fire, a low corridor), checkpoints, a shutter door that seals you in, and a goal crystal (STAGE CLEAR) where the boss will go.
 4. **The first boss**: VOLT behind the shutter (name card, his bar fills, then the fight), the SPARK RING for beating him (saved between visits), weapon energy and blue weapon capsules, the arm recoloured per weapon, Q/E/1-9/mouse-wheel switching and the Tab weapon wheel.
+5. **Charge, slide, sound**: hold fire to charge the Ultra Gun (glowing, flashing arm and a rising hum; the full charge blasts through what it destroys), the slide (with a low duct in Stage 1's corridor to slide under), and sound: the 2D game's power-plant theme on the stage, its boss theme for Volt, the victory jingle, and effects for everything.

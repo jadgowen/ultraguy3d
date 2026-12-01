@@ -40,17 +40,20 @@ export class PelletMeshes {
     }
   }
 
-  sync(shots: readonly { pos: Vec3 }[]): void {
+  /** `scale` sizes each pellet (charged shots are bigger). */
+  sync(shots: readonly { pos: Vec3 }[], scale?: (s: { pos: Vec3 }) => number): void {
     this.pool.forEach((g, i) => {
       const s = shots[i];
       g.visible = !!s;
-      if (s) g.position.set(s.pos.x, s.pos.y, s.pos.z);
+      if (!s) return;
+      g.position.set(s.pos.x, s.pos.y, s.pos.z);
+      g.scale.setScalar(scale ? scale(s) : 1);
     });
   }
 }
 
 export const playerPellets = (scene: THREE.Scene) =>
-  new PelletMeshes(scene, SHOT.maxOnScreen + 2, SHOT.radius, '#fff7b0', ['rgba(255,255,220,1)', 'rgba(255,230,100,0.6)', 'rgba(255,200,50,0)'], 0.75);
+  new PelletMeshes(scene, SHOT.maxOnScreen + 6, SHOT.radius, '#fff7b0', ['rgba(255,255,220,1)', 'rgba(255,230,100,0.6)', 'rgba(255,200,50,0)'], 0.75);
 export const enemyPellets = (scene: THREE.Scene) =>
   new PelletMeshes(scene, 24, ENEMY_SHOT.radius, '#ffd0f0', ['rgba(255,230,255,1)', 'rgba(255,60,160,0.7)', 'rgba(255,0,100,0)'], 1.1);
 /** Volt's electric orbs. */
