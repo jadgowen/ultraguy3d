@@ -13,7 +13,9 @@
     "deploy": "node scripts/deploy.mjs",
     "models": "node art/hero-model.mjs",
     "blender:starter": "blender --background --python art/blender/make_starter.py --",
-    "blender:export": "blender art/blender/ultraguy.blend --background --python art/blender/export_hero.py && vitest run tests/models.test.ts"
+    "blender:export": "blender art/blender/ultraguy-v2.blend --background --python art/blender/export_hero.py && vitest run tests/models.test.ts tests/heroRig.test.ts",
+    "blender:v2": "blender --background --python art/blender/make_v2.py -- --force",
+    "blender:export:starter": "blender art/blender/ultraguy.blend --background --python art/blender/export_hero.py && vitest run tests/models.test.ts tests/heroRig.test.ts"
   },
   "dependencies": {
     "three": "^0.187.0"

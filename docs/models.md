@@ -5,7 +5,14 @@ the third-person view. Until a real model replaces it, that file is a placeholde
 shapes by `npm run models -- --use` (`art/hero-model.mjs`), so the whole pipeline runs end to end.
 
 ## Working in Blender
-`art/blender/ultraguy.blend` is a starter file with all of this already set up:
+`art/blender/ultraguy-v2.blend` is the game's Ultraguy: modelled on the 2D sprite by
+`art/blender/make_v2.py` (shapes, materials, skeleton) and `v2_clips.py` (the nine clips). Change the
+scripts and run `npm run blender:v2` to rebuild it, or open the file and work on it by hand (then don't
+rebuild: that replaces it). `npm run blender:export` exports it to the game and checks it.
+`art/blender/render_views.py` renders him from four sides (or a pose: an action and a frame) to check by eye.
+
+`art/blender/ultraguy.blend` is the simpler starter file (`npm run blender:export:starter` exports that
+one instead), with all of this already set up:
 - **"Ultraguy Rig"**, the skeleton, with the bone names below and the shoulder where the game needs it;
 - today's blocky pieces, each parented to its bone, with the named materials: reshape them or replace them;
 - **"muzzle"**, an empty at the cannon's mouth (keep it there if you change the cannon);
@@ -51,8 +58,9 @@ use its Mixamo name (shown), so a Mixamo rig works without renaming:
 | `muzzle` | (add it) | an empty or bone at the cannon's mouth, child of the right forearm or hand |
 
 **Line up the cannon with the game**: shots leave from a point set in the game's rules (`THIRD_ARM` in
-`src/game/sim.ts`): the right shoulder about 0.36 m out from the middle and 1.42 m up, and the muzzle
-about 0.88 m from the shoulder. The contract test checks this, so shots leave the cannon you see.
+`src/game/sim.ts`): the right shoulder about 0.33 m out from the middle and 1.12 m up, and the muzzle
+about 0.81 m from the shoulder (the 2D sprite's chunky proportions). The contract test checks this, so
+shots leave the cannon you see. If a model's arm ends up elsewhere, change `THIRD_ARM` to match.
 
 ## Animations
 Named clips, animated **in place** (the game moves him; clips must not):

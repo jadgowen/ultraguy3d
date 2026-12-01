@@ -64,7 +64,8 @@ describe.each(files)('model %s', (path) => {
     expect(findBone(doc, 'upperArmR')!.getWorldTranslation()[0]).toBeLessThan(0);
   });
 
-  it('puts the cannon where the game fires from (THIRD_ARM)', async () => {
+  // The old placeholder (art/models) keeps its own proportions; the game's model must match the game.
+  it.skipIf(path.includes('/art/models/'))('puts the cannon where the game fires from (THIRD_ARM)', async () => {
     const doc = await load();
     const shoulder = findBone(doc, 'upperArmR')!.getWorldTranslation();
     const muzzle = findBone(doc, 'muzzle')!.getWorldTranslation();
