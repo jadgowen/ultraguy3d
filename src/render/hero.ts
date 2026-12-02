@@ -10,6 +10,8 @@
 import * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HeroRig } from './animator';
+import type { ToolId } from '../game/tools';
+import { HeroKit, type KitState, type Landmarks, NO_KIT } from './kit';
 
 export interface HeroPose {
   pos: { x: number; y: number; z: number };
@@ -29,7 +31,33 @@ export interface HeroPose {
   /** Drawn this frame (false while blinking after a hit). */
   shown: boolean;
   time: number;
+  /** His tools, and what he's doing with them. */
+  kit?: KitState;
 }
+
+/** Where the simple model's parts are, for the kit (see the shapes below). */
+const SIMPLE_MARKS: Landmarks = {
+  head: { x: 0, y: 1.66, z: 0 },
+  headR: 0.18,
+  visorY: 1.66,
+  visorHalfW: 0.14,
+  visorH: 0.08,
+  visorZ: -0.2,
+  visorR: 0,
+  chest: { x: 0, y: 1.21, z: 0 },
+  chestSize: [0.52, 0.5, 0.32],
+  shoulder: { x: 0.33, y: 1.44, z: 0 },
+  foreArmL: { x: -0.36, y: 1.15, z: 0 },
+  fistL: { x: -0.36, y: 0.98, z: 0 },
+  muzzle: { x: 0.36, y: 0.54, z: 0 },
+  barrel: { x: 0.36, y: 0.7, z: 0 },
+  barrelR: 0.085,
+  boot: { x: -0.14, y: 0.08, z: -0.05 },
+  bootSize: [0.22, 0.12, 0.32],
+  ankleY: 0.16,
+  belt: { x: 0, y: 0.88, z: 0 },
+  beltSize: [0.42, 0.26],
+};
 
 const CHARGE_GLOW = new THREE.Color('#5fb4ff');
 
@@ -49,6 +77,7 @@ export class SimpleHero {
   private phase = 0;
   private kick = 0;
   private flashTime = 0;
+  readonly kit: HeroKit;
 
   constructor(scene: THREE.Object3D) {
     // The 2D game's Ultraguy: orange armour, dark purple suit, mint visor, grey cannon
@@ -115,6 +144,11 @@ export class SimpleHero {
     this.root.traverse((o) => { o.castShadow = true; });
     this.flash.castShadow = false;
     this.root.visible = false;
+    this.kit = new HeroKit(this.root, {
+      hips: this.hips, spine: this.torso, head, upperArmL: this.armL, foreArmL: this.armL, upperArmR: this.armR, foreArmR: this.cannon,
+      thighL: this.legL, shinL: this.legL, thighR: this.legR, shinR: this.legR,
+    }, SIMPLE_MARKS, scene);
+    this.kit.makeAfterimages();
     scene.add(this.root);
   }
 
@@ -132,7 +166,10 @@ export class SimpleHero {
   /** Poses him for this frame. `visible` false hides him (first person, or the camera too close). */
   update(dt: number, p: HeroPose, visible: boolean): void {
     this.root.visible = visible && p.shown;
+    const kitPose = { time: p.time, grounded: p.grounded, speed: p.speed, down: p.downFor > 0, aimWeight: p.charge > 0.15 || this.kick > 0 ? 1 : 0 };
+    this.kit.update(dt, p.kit ?? NO_KIT, kitPose, visible && p.shown);
     if (!visible) return;
+    this.kit.restPose();
     this.root.position.set(p.pos.x, p.pos.y, p.pos.z);
     this.root.rotation.set(0, p.yaw, 0);
     this.kick = Math.max(0, this.kick - dt * 9);
@@ -181,6 +218,8 @@ export class SimpleHero {
 
     // Beaten: topples backward
     this.root.rotation.x = p.downFor > 0 ? Math.min(1, p.downFor * 2.5) * (Math.PI / 2) : 0;
+    this.root.updateMatrixWorld(true);
+    this.kit.pose(kitPose);
   }
 }
 
@@ -201,7 +240,7 @@ export class HeroModel {
 
   /** Switches to a loaded model (the simple hero stays as the fallback, hidden). */
   useModel(gltf: GLTF): void {
-    this.rig = new HeroRig(gltf);
+    this.rig = new HeroRig(gltf, this.scene);
     this.rig.setColors(...this.colors);
     this.scene.add(this.rig.root);
   }
@@ -224,14 +263,44 @@ export class HeroModel {
 
   airJump(): void {
     this.rig?.airJump();
+    this.kit.airJump();
+  }
+
+  /** His tools' armour and moves, on whichever model is in use. */
+  private get kit(): HeroKit {
+    return this.rig?.kit ?? this.simple.kit;
+  }
+
+  /** A tool just taken: its armour forges onto him. */
+  forge(tool: ToolId): void {
+    this.kit.forge(tool);
+  }
+
+  shellHit(broke: boolean): void {
+    this.kit.shellHit(broke);
+  }
+
+  shellFull(): void {
+    this.kit.shellFull();
+  }
+
+  /** The Ray Line flicked out and back (a yank, or nothing to grab). */
+  lineFlick(to: { x: number; y: number; z: number }): void {
+    this.kit.lineFlick(to);
+  }
+
+  /** Where the Ray Line leaves him in third person (null: it doesn't show, or he hasn't got it). */
+  reelPoint(): THREE.Vector3 | null {
+    return this.kit.reelPoint();
   }
 
   update(dt: number, p: HeroPose, visible: boolean): void {
+    const shown = p.shown && !this.kit.flickering; // the Clip Dash: he's not quite there
     if (!this.rig) {
-      this.simple.update(dt, p, visible);
+      this.simple.update(dt, { ...p, shown }, visible);
       return;
     }
     this.simple.update(dt, p, false);
-    this.rig.update(dt, { ...p, down: p.downFor > 0 }, visible && p.shown);
+    this.rig.update(dt, { ...p, down: p.downFor > 0 }, visible && shown);
   }
 }

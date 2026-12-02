@@ -4,6 +4,7 @@
 // recolours him per weapon, glows the barrel as you charge.
 import * as THREE from 'three';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { HeroKit, type KitBones, type KitState, NO_KIT, RIG_MARKS } from './kit';
 import { BASE_CLIPS, type BaseClip, BONE_ALIASES, type BoneName, MATERIALS, OPTIONAL_CLIPS, OVERLAY_CLIPS, type OverlayClip } from './modelContract';
 
 /** What he's doing, as far as choosing a clip goes. */
@@ -54,6 +55,8 @@ export interface RigPose extends MotionState {
   chargeLevel: number;
   charge: number;
   time: number;
+  /** His tools, and what he's doing with them. */
+  kit?: KitState;
 }
 
 export class HeroRig {
@@ -75,8 +78,11 @@ export class HeroRig {
   /** The cannon arm's rest pose: put back each frame, so clips that don't move it leave it at rest. */
   private readonly armRest = new THREE.Quaternion();
   private chargeWeight = 0;
+  /** His tools' armour and moves (null if the model lacks a bone they hang off). */
+  readonly kit: HeroKit | null = null;
 
-  constructor(gltf: GLTF) {
+  /** `scene`: where the kit puts what's around him (the shell's flash, afterimages). */
+  constructor(gltf: GLTF, scene: THREE.Object3D = new THREE.Group()) {
     const model = gltf.scene;
     model.rotation.y = Math.PI;
     this.root.add(model);
@@ -134,6 +140,13 @@ export class HeroRig {
     this.flash.visible = false;
     this.bones.get('muzzle')?.add(this.flash);
     this.armRest.copy(this.bones.get('upperArmR')?.quaternion ?? this.armRest);
+
+    const need = ['hips', 'spine', 'head', 'upperArmL', 'foreArmL', 'upperArmR', 'foreArmR', 'thighL', 'shinL', 'thighR', 'shinR'] as const;
+    if (need.every((n) => this.bones.has(n))) {
+      const bones = Object.fromEntries(need.map((n) => [n, this.bones.get(n)!])) as unknown as KitBones;
+      this.kit = new HeroKit(this.root, bones, RIG_MARKS, scene);
+      this.kit.makeAfterimages();
+    }
   }
 
   private play(name: BaseClip, timeScale: number): void {
@@ -181,7 +194,10 @@ export class HeroRig {
 
   update(dt: number, p: RigPose, visible: boolean): void {
     this.root.visible = visible;
-    if (!visible) return;
+    if (!visible) {
+      this.kit?.update(dt, p.kit ?? NO_KIT, { time: p.time, grounded: p.grounded, speed: p.speed, down: p.down, aimWeight: 0 }, false);
+      return;
+    }
     this.root.position.set(p.pos.x, p.pos.y, p.pos.z);
     this.root.rotation.y = p.yaw;
 
@@ -198,11 +214,16 @@ export class HeroRig {
     this.aimWeight = wantAim ? Math.min(1, this.aimWeight + AIM_RAISE * dt) : Math.max(0, this.aimWeight - AIM_LOWER * dt);
     this.chargeWeight = charging ? Math.min(1, this.chargeWeight + CHARGE_FADE * dt) : Math.max(0, this.chargeWeight - CHARGE_FADE * dt);
     this.overlay.get('charge')?.setEffectiveWeight(this.chargeWeight);
+    const kitPose = { time: p.time, grounded: p.grounded, speed: p.speed, down: p.down, aimWeight: this.aimWeight };
+    this.kit?.update(dt, p.kit ?? NO_KIT, kitPose, visible);
 
     // Back to rest first: the clips then set it if they animate it, and the aim blends over that
+    this.kit?.restPose();
     this.bones.get('upperArmR')?.quaternion.copy(this.armRest);
     this.mixer.update(dt);
     if (this.aimWeight > 0) this.aim(p.yaw, p.pitch, this.aimWeight);
+    this.root.updateMatrixWorld(true);
+    this.kit?.pose(kitPose);
     this.glow(p);
     this.flashTime = Math.max(0, this.flashTime - dt);
     this.flash.visible = this.flashTime > 0;

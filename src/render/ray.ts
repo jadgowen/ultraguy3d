@@ -104,11 +104,12 @@ export class RayMesh {
 
   private lineT = 0;
 
-  sync(b: Boss | null, time: number, pull: LinePull | null, eye: Vec3): void {
-    // The Ray Line: from just under your eye to the anchor (while it pulls), or a quick flick out and back (a yank)
+  sync(b: Boss | null, time: number, pull: LinePull | null, eye: Vec3, from: Vec3 | null = null): void {
+    // The Ray Line: from just under your eye (or, in third person, his knuckles) to the anchor (while it
+    // pulls), or a quick flick out and back (a yank)
     this.lineT += 1 / 60;
     const to = pull?.to ?? (this.lineTo && this.lineT < 0.18 ? this.lineTo : null);
-    if (to) stretch(this.cord, { x: eye.x, y: eye.y - 0.35, z: eye.z }, to, 0.03);
+    if (to) stretch(this.cord, from ?? { x: eye.x, y: eye.y - 0.35, z: eye.z }, to, 0.03);
     else this.cord.visible = false;
 
     const r = b?.ray;
