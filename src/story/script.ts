@@ -2,7 +2,7 @@
 // and change (docs/story.md has the story they tell). Who says what, when: the triggers are named in
 // the level maps (src/levels/prologue.ts, workshop.ts).
 
-export type Speaker = 'RIVET' | 'PIP' | 'JARED' | 'CULL' | 'VERTEX' | 'EDGE' | 'FACE' | 'NOTE' | 'TABLE' | 'WALL' | '';
+export type Speaker = 'RIVET' | 'PIP' | 'JARED' | 'CULL' | 'VERTEX' | 'EDGE' | 'FACE' | 'RAY' | 'NOTE' | 'TABLE' | 'WALL' | '';
 
 export interface Line {
   who: Speaker;
@@ -16,6 +16,7 @@ const C = (text: string): Line => ({ who: 'CULL', text });
 const V = (text: string): Line => ({ who: 'VERTEX', text });
 const E = (text: string): Line => ({ who: 'EDGE', text });
 const F = (text: string): Line => ({ who: 'FACE', text });
+const Y = (text: string): Line => ({ who: 'RAY', text });
 
 /** The opening, typed out on black before the Prologue. */
 export const CRAWL = [
@@ -186,6 +187,30 @@ export const MISSION3: Record<string, Line[]> = {
   won: [F('...I HAVE BEEN... SEEN THROUGH.'), R('Its panels! Grab one. I can make that into something.')],
 };
 
+/** Mission 4: LINE OF SIGHT, RAY's tower (src/levels/mission4.ts), by trigger and event. */
+export const MISSION4: Record<string, Line[]> = {
+  start: [
+    R("See that tower at the end of the canyon? That's RAY. And that beam coming off the top is it LOOKING."),
+    R("Anything it looks at, it hits. So don't be anything it looks at. Stay behind something solid."),
+    J("Like a wall, man. Be a guy behind a wall."),
+  ],
+  canyon: [R("The beam's sweeping the street. Wait for it to pass, then move. Cover to cover.")],
+  cover: [R("Halfway! If it locks on, you've got about a second. Get something between you and it.")],
+  base: [R("You're under it! It can't see straight down. Nobody ever looks straight down.")],
+  climb: [R("Round the back there's a way up. Ledges, all the way to the top. Spring Boots, UltraGuy!")],
+  spotted: [R('It sees you! Break the line!')],
+  unseen: [R("It lost you. Phew.")],
+  hit: [R('Ow! Okay, so THAT is what it does.'), J('Man, that thing does NOT miss.')],
+  intro: [
+    Y('I SEE YOU.'),
+    Y('I SEE EVERYTHING I LOOK AT. AND I LOOK AT EVERYTHING.'),
+    Y('HOLD STILL.'),
+  ],
+  half: [Y('YOU KEEP MOVING OUT OF MY LINE. STOP THAT.')],
+  hint: [R("Its lens only opens when it's aiming! Shoot it then, and duck before it fires.")],
+  won: [Y('...I DID NOT... SEE THAT... COMING.'), R("Grab its beam! I bet I can make a line out of that.")],
+};
+
 /** Mission 3: a core salvaged (one at random). */
 export const CORE_GOT: Line[][] = [[R('Got one!')], [R("That's another! Keep going.")], [P('BWEE!')], [R('Nice. FACE is going to be so annoyed.')]];
 
@@ -260,9 +285,21 @@ export const HAULER = {
     { who: 'WALL', text: "THE TROPHY WALL. VERTEX's spring, a chip off EDGE's blade, and one of FACE's hex panels, still faintly glowing." },
     { who: 'WALL', text: 'Five spaces to go.' },
   ] as Line[],
+  table4: [
+    { who: 'TABLE', text: 'MISSION 4: LINE OF SIGHT. A canyon city, inland. One tower, and something on top of it, watching.' },
+    R("I'll walk the Hauler as close as I dare. After that it's you, and a lot of things to hide behind."),
+  ] as Line[],
+  back4: [
+    R("You're back! In one piece! I was watching the whole thing through the periscope. Don't tell RAY."),
+    R("There: the Ray Line. Aim at anything that glows and it'll pull you over. I put a couple of anchors on the beach to practise on."),
+  ] as Line[],
+  wall4: [
+    { who: 'WALL', text: "THE TROPHY WALL. VERTEX's spring, a chip off EDGE's blade, one of FACE's hex panels, and RAY's cracked lens." },
+    { who: 'WALL', text: 'Four spaces to go.' },
+  ] as Line[],
   tableDone: [
-    { who: 'TABLE', text: 'MISSION 3: SURFACE TENSION. Done. FACE is scrap and the shell is yours.' },
-    { who: 'TABLE', text: 'MISSION 4: Not built yet. Check back soon.' },
+    { who: 'TABLE', text: 'MISSION 4: LINE OF SIGHT. Done. RAY is blind and the line is yours.' },
+    { who: 'TABLE', text: 'ACT 3: WHAT YOU CAN\'T SEE. MISSION 5: Not built yet. Check back soon.' },
   ] as Line[],
   wall: [
     { who: 'WALL', text: "THE TROPHY WALL, bolted to the Hauler's side. VERTEX's spring, and a chip off EDGE's blade." },
@@ -287,6 +324,10 @@ export const NOTES: Record<string, { title: string; text: string }> = {
   faces: {
     title: 'DEV NOTE #5',
     text: "Every surface only has one side that counts: the side facing the camera. Turn it round and you can see straight through. Keep the player facing the right way. -C",
+  },
+  rays: {
+    title: 'DEV NOTE #6',
+    text: "To draw a thing, follow a line from the eye until it hits something. If it hits nothing, there's nothing there. Simple. Faster if you only check the things in front. -C",
   },
   backs: {
     title: 'DEV NOTE #4',

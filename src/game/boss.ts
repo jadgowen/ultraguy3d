@@ -18,8 +18,10 @@ import { FACE, type FaceOut, type FaceState, createFace, faceCentre, faceTangibl
 import { EDGE, type EdgeOut, type EdgeState, createEdge, edgeCentre, edgeGuards, edgeTangible, edgeTouches, stepEdge } from './edge';
 import { VERTEX, type VertexOut, type VertexState, createVertex, stepVertex, vertexCentre, vertexTangible, vertexTouches } from './vertex';
 import type { WeaponId } from './weapons';
+import type { PathPoint } from './level';
+import { RAY, type RayOut, type RayState, type Sight, createRay, rayCentre, rayOpen, rayTangible, rayTouches, stepRay } from './ray';
 
-export type BossKind = 'volt' | 'tide' | 'vertex' | 'edge' | 'face';
+export type BossKind = 'volt' | 'tide' | 'vertex' | 'edge' | 'face' | 'ray';
 
 export interface BossSpawn {
   kind: BossKind;
@@ -50,6 +52,7 @@ export const BOSS_DEFS: Record<BossKind, BossDef> = {
   vertex: { name: 'VERTEX', reward: null, tool: 'springBoots', weakness: null, hp: 28, contactDamage: VERTEX.contactDamage },
   edge: { name: 'EDGE', reward: null, tool: 'edgeBlade', weakness: null, hp: 28, contactDamage: EDGE.contactDamage },
   face: { name: 'FACE', reward: null, tool: 'aegisShell', weakness: null, hp: 28, contactDamage: FACE.contactDamage },
+  ray: { name: 'RAY', reward: null, tool: 'rayLine', weakness: null, hp: RAY.hp, contactDamage: RAY.contactDamage },
 };
 
 export const WEAKNESS_DAMAGE = 4;
@@ -81,7 +84,7 @@ export const VOLT = {
   dyingTime: 2.6,
 };
 
-export type BossMode = 'dormant' | 'intro' | 'idle' | 'warpOut' | 'warpIn' | 'orbs' | 'strike' | 'surface' | 'lunge' | 'bounce' | 'slam' | 'crack' | 'slash' | 'wave' | 'cut' | 'dash' | 'volley' | 'pulse' | 'dying' | 'dead';
+export type BossMode = 'dormant' | 'intro' | 'idle' | 'warpOut' | 'warpIn' | 'orbs' | 'strike' | 'surface' | 'lunge' | 'bounce' | 'slam' | 'crack' | 'slash' | 'wave' | 'cut' | 'dash' | 'volley' | 'pulse' | 'hop' | 'dying' | 'dead';
 
 export interface Strike {
   pos: Vec3; // on the floor
@@ -121,6 +124,8 @@ export interface Boss {
   edge: EdgeState | null;
   /** Face's shell (null for the others). */
   face: FaceState | null;
+  /** Ray's eye (null for the others). */
+  ray: RayState | null;
 }
 
 export interface BossContext {
@@ -129,6 +134,8 @@ export interface BossContext {
   rng: () => number;
   /** Edge: the bridge section the player stands on (it can cut it), if any. */
   deckUnder?: string | null;
+  /** Ray: what's on the line between two points. */
+  sight?: (a: Vec3, b: Vec3) => Sight;
 }
 
 export const bossDef = (b: Boss): BossDef => BOSS_DEFS[b.kind];
@@ -145,10 +152,12 @@ export interface BossOut {
   edge: EdgeOut | null;
   /** Face: what happened this step. */
   face: FaceOut | null;
+  /** Ray: what happened this step. */
+  ray: RayOut | null;
 }
 
-/** `lost`: FACE's extra panels, from the cores it salvaged before you. */
-export function createBoss(spawn: BossSpawn, lost = 0): Boss {
+/** `lost`: FACE's extra panels, from the cores it salvaged before you. `route`: where RAY's gaze sweeps. */
+export function createBoss(spawn: BossSpawn, lost = 0, route: PathPoint[] = []): Boss {
   const b: Boss = {
     kind: spawn.kind,
     spawn: { ...spawn.pos },
@@ -171,6 +180,7 @@ export function createBoss(spawn: BossSpawn, lost = 0): Boss {
     vertex: spawn.kind === 'vertex' ? createVertex(spawn) : null,
     edge: spawn.kind === 'edge' ? createEdge(spawn) : null,
     face: spawn.kind === 'face' ? createFace(spawn, lost) : null,
+    ray: spawn.kind === 'ray' ? createRay(spawn, route) : null,
   };
   if (b.vertex) b.pos.y = b.vertex.floorY; // on the tower floor, not the water under it
   return b;
@@ -178,10 +188,10 @@ export function createBoss(spawn: BossSpawn, lost = 0): Boss {
 
 /** Where shots aim and hit: Volt's middle, Tide's head. */
 export const bossCentre = (b: Boss): Vec3 =>
-  b.tide ? tideCentre(b) : b.vertex ? vertexCentre(b) : b.edge ? edgeCentre(b) : b.face ? faceCentre(b) : { x: b.pos.x, y: b.pos.y + VOLT.centreY, z: b.pos.z };
+  b.tide ? tideCentre(b) : b.vertex ? vertexCentre(b) : b.edge ? edgeCentre(b) : b.face ? faceCentre(b) : b.ray ? rayCentre(b) : { x: b.pos.x, y: b.pos.y + VOLT.centreY, z: b.pos.z };
 
 /** Size of the part you shoot: Volt's middle, Tide's head. */
-export const bossRadius = (b: Boss): number => (b.tide ? TIDE.headRadius : b.vertex ? VERTEX.radius : b.edge ? EDGE.radius : b.face ? FACE.shell : VOLT.radius);
+export const bossRadius = (b: Boss): number => (b.tide ? TIDE.headRadius : b.vertex ? VERTEX.radius : b.edge ? EDGE.radius : b.face ? FACE.shell : b.ray ? RAY.radius : VOLT.radius);
 
 /** Can be touched and shot (not warping or under water, not in the intro, not dead). */
 export function tangible(b: Boss): boolean {
@@ -189,6 +199,7 @@ export function tangible(b: Boss): boolean {
   if (b.vertex) return vertexTangible(b);
   if (b.edge) return edgeTangible(b);
   if (b.face) return faceTangible(b);
+  if (b.ray) return rayTangible(b);
   return b.mode === 'idle' || b.mode === 'orbs' || b.mode === 'strike';
 }
 
@@ -219,6 +230,7 @@ export function damageBoss(
 ): 'hit' | 'weak' | 'deflected' | 'guarded' | 'panel' | 'broke' | 'killed' | 'ignored' {
   if (!tangible(b)) return 'ignored';
   if (b.edge && at && edgeGuards(b, at)) return 'guarded';
+  if (b.ray && !rayOpen(b)) return 'guarded'; // its lens is shut
   if (b.face && at) {
     // The shell takes it first: a panel, or through a gap to the core (or past it)
     const r = hitShell(b, amount, at, dir);
@@ -244,6 +256,7 @@ export function bossTouches(b: Boss, playerBox: Box): boolean {
   if (b.vertex) return vertexTouches(b, playerBox);
   if (b.edge) return edgeTouches(b, playerBox);
   if (b.face) return faceTouches(b, playerBox);
+  if (b.ray) return rayTouches(b, playerBox);
   if (!tangible(b)) return false;
   const cx = Math.max(playerBox.min.x, Math.min(b.pos.x, playerBox.max.x));
   const cz = Math.max(playerBox.min.z, Math.min(b.pos.z, playerBox.max.z));
@@ -291,7 +304,7 @@ function fan(b: Boss, chest: Vec3): EnemyShot[] {
 }
 
 export function stepBoss(b: Boss, dt: number, ctx: BossContext): BossOut {
-  const out: BossOut = { shots: [], bolts: [], marked: false, vertex: null, edge: null, face: null };
+  const out: BossOut = { shots: [], bolts: [], marked: false, vertex: null, edge: null, face: null, ray: null };
   b.t += dt;
   b.invuln = Math.max(0, b.invuln - dt);
   b.flash = Math.max(0, b.flash - dt);
@@ -310,6 +323,11 @@ export function stepBoss(b: Boss, dt: number, ctx: BossContext): BossOut {
   if (b.face) {
     out.face = stepFace(b, dt, ctx);
     out.shots = out.face.shots;
+    return out;
+  }
+  if (b.ray) {
+    out.ray = stepRay(b, dt, ctx);
+    out.shots = out.ray.shots;
     return out;
   }
 

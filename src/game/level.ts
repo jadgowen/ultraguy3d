@@ -112,6 +112,10 @@ export interface Level {
   spawners?: Vec3[];
   /** Mission 3's shield cores, where they lie (their middles). */
   cores?: Vec3[];
+  /** RAY's gaze route before the fight (Mission 4). */
+  gaze?: PathPoint[];
+  /** What the Ray Line can pull you to. */
+  anchors?: Vec3[];
 }
 
 const b = (kind: BlockKind, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Block => ({

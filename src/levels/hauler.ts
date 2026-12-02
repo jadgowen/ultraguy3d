@@ -44,6 +44,7 @@ export const HAULER_SOURCE: GridLevelSource = {
     l: { on: '.', prop: 'lamp' },
     t: { on: 'o', prop: 'truck' },
     j: { on: 'o', interact: 'jared' },
+    A: { on: 'o', anchor: true, height: 5 }, // anchors to practise the Ray Line on
   },
   rows: [
     'ooo#########ooo', // the cab, up front
@@ -60,7 +61,7 @@ export const HAULER_SOURCE: GridLevelSource = {
     'ooooooooooooooo',
     'oooootoooojoooo', // Black Jared's truck
     'ooooooooooooooo',
-    'ooooooooooooooo',
+    'oAooooooooooAoo',
     'wwwwwwwwwwwwwww', // the sea
     'wwwwwwwwwwwwwww',
     'wwwwwwwwwwwwwww',
