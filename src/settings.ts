@@ -9,10 +9,12 @@ export interface Settings {
   mouseSpeed: number;
   /** Touch look speed, 1..10. */
   touchSpeed: number;
+  /** Game pad (right stick) look speed, 1..10. */
+  padSpeed: number;
   invertY: boolean;
   /** Field of view in degrees. */
   fov: number;
-  /** Phones: shots bend a little toward an enemy near the crosshair, and looking slows over one. */
+  /** Phones and game pads: shots bend a little toward an enemy near the crosshair, and looking slows over one. */
   aimAssist: boolean;
   /** Over-the-shoulder view instead of first person (V switches in play). */
   thirdPerson: boolean;
@@ -25,6 +27,7 @@ export const DEFAULTS: Settings = {
   sfx: 8,
   mouseSpeed: 5,
   touchSpeed: 5,
+  padSpeed: 5,
   invertY: false,
   fov: 75,
   aimAssist: true,
@@ -41,6 +44,7 @@ export const RANGES = {
   sfx: [0, 10, 1],
   mouseSpeed: [1, 10, 1],
   touchSpeed: [1, 10, 1],
+  padSpeed: [1, 10, 1],
   fov: [60, 100, 5],
 } as const;
 
@@ -60,6 +64,7 @@ export function clean(raw: unknown): Settings {
     sfx: num('sfx'),
     mouseSpeed: num('mouseSpeed'),
     touchSpeed: num('touchSpeed'),
+    padSpeed: num('padSpeed'),
     fov: num('fov'),
     invertY: bool('invertY'),
     aimAssist: bool('aimAssist'),
@@ -71,6 +76,11 @@ export function clean(raw: unknown): Settings {
 /** Radians of turn per pixel of mouse movement. Speed 5 is the original 0.0022. */
 export function mouseSensitivity(s: Settings): number {
   return 0.0022 * Math.pow(1.25, s.mouseSpeed - 5);
+}
+
+/** The right stick's turn rate at full tilt, radians per second. Speed 5 is PAD_TURN. */
+export function padTurnRate(s: Settings): number {
+  return 3.2 * Math.pow(1.25, s.padSpeed - 5);
 }
 
 /** Radians of turn per pixel of finger drag. */

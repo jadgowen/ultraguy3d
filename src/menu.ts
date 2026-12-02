@@ -24,6 +24,7 @@ const LABELS: Record<keyof typeof RANGES, string> = {
   sfx: 'EFFECTS',
   mouseSpeed: 'MOUSE SPEED',
   touchSpeed: 'TOUCH LOOK SPEED',
+  padSpeed: 'CONTROLLER LOOK SPEED',
   fov: 'FIELD OF VIEW',
 };
 
@@ -46,6 +47,52 @@ export class Menus {
     this.screens.set('pause', this.pause());
     this.screens.set('options', this.options());
     for (const el of this.screens.values()) root.append(el);
+  }
+
+  // --- Game pad: move between controls, choose, go back ---
+
+  /** The controls you can move between on the current screen (buttons, sliders, switches), in order. */
+  private controls(): HTMLElement[] {
+    const el = this.current ? this.screens.get(this.current) : null;
+    if (!el) return [];
+    return [...el.querySelectorAll<HTMLElement>('button:not([disabled]), input')].filter((c) => c.offsetParent !== null);
+  }
+
+  /** D-pad or left stick: up/down move between controls; left/right nudge a slider, or move between stages. */
+  navigate(dir: 'up' | 'down' | 'left' | 'right'): void {
+    const list = this.controls();
+    if (!list.length) return;
+    const at = list.indexOf(document.activeElement as HTMLElement);
+    const focused = list[at];
+    if ((dir === 'left' || dir === 'right') && focused instanceof HTMLInputElement && focused.type === 'range') {
+      if (dir === 'left') focused.stepDown();
+      else focused.stepUp();
+      focused.dispatchEvent(new Event('input'));
+      return;
+    }
+    if ((dir === 'left' || dir === 'right') && this.current !== 'select') return;
+    // Up/left go back a control, down/right forward (on the stage select, from stage to stage)
+    const step = dir === 'up' || dir === 'left' ? -1 : 1;
+    const next = at < 0 ? 0 : at + step;
+    list[(next + list.length) % list.length].focus({ preventScroll: true });
+  }
+
+  /** A: press the focused control (or the first one, if nothing is focused yet). */
+  activate(): void {
+    const list = this.controls();
+    const focused = list.find((c) => c === document.activeElement) ?? list[0];
+    if (!focused) return;
+    if (focused !== document.activeElement) focused.focus({ preventScroll: true });
+    focused.click(); // buttons press; switches flip
+  }
+
+  /** B: back out of this screen. */
+  back(): void {
+    if (this.current === 'options') {
+      const el = this.screens.get('options')!;
+      [...el.querySelectorAll('button')].find((b) => b.textContent === 'BACK')?.click();
+    } else if (this.current === 'select') this.on.quit();
+    else if (this.current === 'pause') this.on.resume();
   }
 
   /** While models load, START waits (and says so). */
@@ -137,6 +184,15 @@ export class Menus {
         <b>M</b><span>sound on / off</span>
         <b>ESC</b><span>pause</span>
       </div>
+      <div class="keys pad-only">
+        <b>LEFT / RIGHT STICK</b><span>move / look</span>
+        <b>A</b><span>jump (again in the air to double jump)</span>
+        <b>RT or X</b><span>fire; hold to charge</span>
+        <b>B</b><span>slide</span>
+        <b>LB / RB</b><span>previous / next weapon (hold LT for the wheel)</span>
+        <b>BACK / R3</b><span>first / third person; swap shoulder</span>
+        <b>START</b><span>pause</span>
+      </div>
       <div class="keys touch-only">
         <b>LEFT THUMB</b><span>move (the stick appears where you touch)</span>
         <b>RIGHT THUMB</b><span>drag to look</span>
@@ -172,7 +228,7 @@ export class Menus {
     for (const key of Object.keys(RANGES) as (keyof typeof RANGES)[]) {
       const [lo, hi, step] = RANGES[key];
       const row = document.createElement('label');
-      row.className = `row${key === 'touchSpeed' ? ' touch-only' : key === 'mouseSpeed' ? ' desktop-only' : ''}`;
+      row.className = `row${key === 'touchSpeed' ? ' touch-only' : key === 'mouseSpeed' ? ' desktop-only' : key === 'padSpeed' ? ' pad-only' : ''}`;
       row.innerHTML = `<span>${LABELS[key]}</span><input type="range" min="${lo}" max="${hi}" step="${step}"><output></output>`;
       const input = row.querySelector('input')!;
       const out = row.querySelector('output')!;
@@ -209,7 +265,7 @@ export class Menus {
     toggle('thirdPerson', 'THIRD PERSON VIEW');
     toggle('leftShoulder', 'LEFT SHOULDER');
     toggle('invertY', 'INVERT LOOK');
-    toggle('aimAssist', 'AIM ASSIST', 'touch-only');
+    toggle('aimAssist', 'AIM ASSIST', 'assist-only');
 
     // Erasing the save takes two presses.
     const erase = this.button('ERASE SAVE', () => {

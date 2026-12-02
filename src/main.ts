@@ -20,7 +20,8 @@ import { loadModel } from './render/models';
 import { ArmCannon, VIEW_LAYER } from './render/viewmodel';
 import { DoorMeshes, GoalMesh, buildWorld, disposeTree } from './render/world';
 import { loadSave, storeSave } from './save';
-import { loadSettings, mouseSensitivity, storeSettings, touchSensitivity } from './settings';
+import { loadSettings, mouseSensitivity, padTurnRate, storeSettings, touchSensitivity } from './settings';
+import { rumble } from './gamepad';
 import { mountTouch } from './touch';
 
 const STEP = 1 / 120;
@@ -235,6 +236,7 @@ function present(): void {
         if (sim.arsenal.equipped === 'bubble') sound.play('bubble', { volume: 0.6 });
         break;
       case 'chargeShot':
+        if (ev.level === 2) rumble(input.padDevice, 120, 0.5, 0.3);
         hero.fire(ev.level);
         sound.play('chargeShot', { volume: ev.level === 2 ? 1 : 0.7, rate: ev.level === 2 ? 0.9 : 1.15 });
         shake = Math.max(shake, ev.level === 2 ? 0.15 : 0);
@@ -269,12 +271,14 @@ function present(): void {
         break;
       case 'enemyShotWall': particles.burst(ev.at, PINK, 5, 3, 0.05, 0.25, 6); break;
       case 'hurt':
+        rumble(input.padDevice, 180, 0.7, 0.4);
         hero.hurt();
         hud.flashHurt();
         sound.play('hurt', { volume: 0.7 });
         break;
       case 'pit': hud.say('FELL!', 1); break;
       case 'died':
+        rumble(input.padDevice, 450, 1, 1);
         hud.say('DOWN!', DEATH_TIME);
         particles.burst(ev.at, ['#ffc070', '#f28c28', '#ffffff'], 40, 6, 0.15, 1.4, 0); // him, in pieces
         sound.music(null);
@@ -446,8 +450,14 @@ function updateWheel(f: FrameInput): void {
       wheelOpen = true;
       wheelX = wheelY = 0;
     }
-    wheelX += f.lookX;
-    wheelY += f.lookY;
+    if (f.wheelStick) {
+      // Pad: the right stick points straight at a weapon (back to the middle for the Ultra Gun)
+      wheelX = f.wheelStick.x * 160;
+      wheelY = f.wheelStick.y * 160;
+    } else {
+      wheelX += f.lookX;
+      wheelY += f.lookY;
+    }
     const len = Math.hypot(wheelX, wheelY);
     if (len > 160) { wheelX *= 160 / len; wheelY *= 160 / len; }
     if (len < 40) wheelPick = 'buster';
@@ -501,20 +511,20 @@ function frame(now: number): void {
   hud.tick(dt);
 
   if (playing) {
-    const f = { ...input.read(), ...(debug.input ?? {}) };
+    const f = { ...input.read(dt, padTurnRate(settings)), ...(debug.input ?? {}) };
     if (f.pausePressed) pause();
     updateWheel(f);
     if (!wheelOpen) switchWeapons(f);
-    // Phones: shots bend toward a target near the crosshair, and looking slows over one.
-    const assist = input.touch.used && settings.aimAssist;
+    // Phones and pads: shots bend toward a target near the crosshair, and looking slows over one.
+    const assist = (input.touch.used || input.padActive) && settings.aimAssist;
     sim.aimAssist = assist ? AIM_ASSIST : 0;
     if (sim.dying === 0 && !wheelOpen) {
       const flip = settings.invertY ? -1 : 1;
       applyLook(sim.player, f.lookX, f.lookY * flip, mouseSensitivity(settings));
-      if (f.touchLookX || f.touchLookY) {
-        const slow = assist && sim.onTarget(AIM_FRICTION.angle) ? AIM_FRICTION.factor : 1;
-        applyLook(sim.player, f.touchLookX, f.touchLookY * flip, touchSensitivity(settings) * slow);
-      }
+      const slow = assist && sim.onTarget(AIM_FRICTION.angle) ? AIM_FRICTION.factor : 1;
+      if (f.touchLookX || f.touchLookY) applyLook(sim.player, f.touchLookX, f.touchLookY * flip, touchSensitivity(settings) * slow);
+      // The right stick: already in radians for this frame
+      if (f.padLookX || f.padLookY) applyLook(sim.player, f.padLookX, f.padLookY * flip, slow);
     }
     if (f.mutePressed) hud.note(sound.toggleMute() ? 'SOUND OFF' : 'SOUND ON', 'M to toggle', 1);
     if (f.viewPressed) {
@@ -542,7 +552,21 @@ function frame(now: number): void {
     }
     if (debug.input) debug.input = { ...debug.input, jumpPressed: false, firePressed: false };
   } else {
-    input.read(); // drop anything typed while paused
+    input.read(dt); // drop anything typed while paused
+    // Pads in the menus: D-pad or stick to move, A to choose, B to go back, Start to start or resume
+    const pp = input.padFrame?.pressed;
+    if (pp?.size) {
+      if (pp.has('menuUp')) menus.navigate('up');
+      if (pp.has('menuDown')) menus.navigate('down');
+      if (pp.has('menuLeft')) menus.navigate('left');
+      if (pp.has('menuRight')) menus.navigate('right');
+      if (pp.has('A')) menus.activate();
+      if (pp.has('B')) menus.back();
+      if (pp.has('START')) {
+        if (mode === 'paused') play();
+        else if (mode === 'title') toSelect();
+      }
+    }
     acc = 0;
   }
   present();
