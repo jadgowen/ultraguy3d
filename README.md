@@ -26,6 +26,12 @@ higher), click or J fire (hold to charge the Ultra Gun, let go to fire), Shift o
 wheel or 1-9 switch weapons, hold Tab for the weapon wheel (time slows; move the mouse toward a weapon and let
 go), V first / third person, X swap shoulders (third person), M sound on/off, Esc pause.
 
+Game pads (any the browser maps to the standard layout: Xbox, PlayStation, Switch Pro...): left stick
+move, right stick look, A jump, RT or X fire (hold to charge), B or L3 slide, LB / RB weapons (hold LT for
+the wheel and point the right stick), Back first / third person, R3 swap shoulders, Start pause. In the
+menus: D-pad or left stick, A, B, Start. Aim assist and rumble as on phones; CONTROLLER LOOK SPEED in
+OPTIONS. (Browsers don't count a pad press as a click for starting sound: click or press a key once.)
+
 Phones and tablets: a stick appears under your left thumb wherever you touch; drag anywhere on the right to
 look; FIRE (hold to charge, drag on it to aim), JUMP (again in the air to double jump), SLIDE, WPN (next weapon)
 and II (pause). Aim assist bends shots a few degrees toward an enemy near the crosshair and slows looking
@@ -77,6 +83,7 @@ over one. The game goes fullscreen and asks for landscape when you start.
 - `public/audio/`: the 2D game's ElevenLabs-generated tracks and effects that this game uses (copied from
   `ultraguy/public/assets/audio`; make more there with its `npm run audio`, then copy them over and add the
   name to `SFX` or `MUSIC` in `src/audio.ts`). A missing file just stays silent.
+- `src/gamepad.ts`: game pads (PadReader is plain logic, tested with made-up pads).
 - `src/menu.ts`, `src/settings.ts`: the title, pause and OPTIONS screens; settings in localStorage (`ultraguy3d.settings`).
 - `src/touch.ts`: phone controls (TouchState is plain logic; mountTouch wires the DOM).
 - `scripts/deploy.mjs`: `npm run deploy`, the same GitHub Pages publish as the 2D game.

@@ -1,5 +1,6 @@
 // Keyboard + mouse with pointer lock, merged with the touch controls. Edges (jump, fire) are
 // latched until the game reads them.
+import { PAD_TURN, type PadFrame, type PadLike, PadReader } from './gamepad';
 import { TouchState } from './touch';
 
 export interface FrameInput {
@@ -29,6 +30,11 @@ export interface FrameInput {
   viewPressed: boolean;
   /** X: swap shoulders (third person). */
   shoulderPressed: boolean;
+  /** Right stick turn this frame, radians (already scaled by look speed and time). */
+  padLookX: number;
+  padLookY: number;
+  /** Weapon wheel open on the pad: where the right stick points (else null). */
+  wheelStick: { x: number; y: number } | null;
 }
 
 const JUMP = ['Space'];
@@ -56,6 +62,13 @@ export class Input {
   private wheelTicks = 0;
   locked = false;
   readonly touch = new TouchState();
+  readonly pad = new PadReader();
+  /** This frame's pad reading (menus read their presses from it). */
+  padFrame: PadFrame | null = null;
+  /** The pad in use, for rumble. */
+  padDevice: PadLike | null = null;
+  /** The pad was used more recently than the mouse and keyboard (aim assist is for pads and touch). */
+  padActive = false;
   /** The game is running (with or without pointer lock). */
   active = false;
   onLockChange: (locked: boolean) => void = () => {};
@@ -64,6 +77,7 @@ export class Input {
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     addEventListener('keydown', (e) => {
+      this.padActive = false;
       if (e.repeat) return;
       this.keys.add(e.code);
       if (JUMP.includes(e.code)) this.jumpLatch = true;
@@ -89,6 +103,7 @@ export class Input {
     });
     addEventListener('mouseup', (e) => { if (e.button === 0) this.mouseDown = false; });
     addEventListener('mousemove', (e) => {
+      if (e.movementX || e.movementY) this.padActive = false;
       // Locked: every movement looks. Not locked: only while a button is held (drag to look).
       if (!this.active || (!this.locked && e.buttons === 0 && !this.keys.has(WHEEL_KEY))) return;
       this.lookX += e.movementX;
@@ -122,29 +137,40 @@ export class Input {
   }
 
   /** Reads this frame's input and clears the one-shot edges and mouse movement. */
-  read(): FrameInput {
+  /** `dt`: seconds since the last read (for the pad's look speed); `padTurn`: its turn rate at full tilt. */
+  read(dt = 1 / 60, padTurn = PAD_TURN): FrameInput {
     const t = this.touch.read();
+    const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? [...navigator.getGamepads()] : [];
+    const gp = this.pad.pick(pads as (PadLike | null)[]);
+    const pf = (this.padFrame = this.pad.read(gp, dt, padTurn));
+    this.padDevice = gp;
+    const pp = (k: Parameters<typeof pf.pressed.has>[0]) => pf.pressed.has(k);
+    const padMoving = pf.moveX !== 0 || pf.moveZ !== 0;
+    if (padMoving || pf.lookX || pf.lookY || pf.pressed.size || pf.fireHeld) this.padActive = true;
     const tp = (b: Parameters<TouchState['isHeld']>[0]) => t.pressed.has(b);
     const stick = this.touch.stick;
     const f: FrameInput = {
-      moveX: stick.on ? stick.x : (this.any(RIGHT) ? 1 : 0) - (this.any(LEFT) ? 1 : 0),
-      moveZ: stick.on ? -stick.y : (this.any(FWD) ? 1 : 0) - (this.any(BACK) ? 1 : 0),
-      jumpHeld: this.any(JUMP) || this.touch.isHeld('jump'),
-      jumpPressed: this.jumpLatch || tp('jump'),
-      fireHeld: this.mouseDown || this.any(FIRE) || this.touch.isHeld('fire'),
-      firePressed: this.fireLatch || tp('fire'),
+      moveX: stick.on ? stick.x : padMoving ? pf.moveX : (this.any(RIGHT) ? 1 : 0) - (this.any(LEFT) ? 1 : 0),
+      moveZ: stick.on ? -stick.y : padMoving ? pf.moveZ : (this.any(FWD) ? 1 : 0) - (this.any(BACK) ? 1 : 0),
+      jumpHeld: this.any(JUMP) || this.touch.isHeld('jump') || pf.jumpHeld,
+      jumpPressed: this.jumpLatch || tp('jump') || pp('A'),
+      fireHeld: this.mouseDown || this.any(FIRE) || this.touch.isHeld('fire') || pf.fireHeld,
+      firePressed: this.fireLatch || tp('fire') || pp('fire'),
       lookX: this.lookX,
       lookY: this.lookY,
-      weaponStep: this.weaponStep + (tp('weapon') ? 1 : 0),
+      weaponStep: this.weaponStep + (tp('weapon') ? 1 : 0) + (pp('RB') ? 1 : 0) - (pp('LB') ? 1 : 0),
       weaponKey: this.weaponKey,
-      wheelHeld: this.keys.has(WHEEL_KEY),
-      slidePressed: this.slideLatch || tp('slide'),
+      wheelHeld: this.keys.has(WHEEL_KEY) || pf.wheelHeld,
+      slidePressed: this.slideLatch || tp('slide') || pp('slide'),
       mutePressed: this.muteLatch,
       touchLookX: t.lookX,
       touchLookY: t.lookY,
-      pausePressed: tp('pause'),
-      viewPressed: this.viewLatch,
-      shoulderPressed: this.shoulderLatch,
+      pausePressed: tp('pause') || pp('START'),
+      viewPressed: this.viewLatch || pp('BACK'),
+      shoulderPressed: this.shoulderLatch || pp('R3'),
+      padLookX: pf.lookX,
+      padLookY: pf.lookY,
+      wheelStick: pf.wheelHeld ? { x: pf.stickX, y: pf.stickY } : null,
     };
     this.jumpLatch = this.fireLatch = this.slideLatch = this.muteLatch = this.viewLatch = this.shoulderLatch = false;
     this.lookX = this.lookY = 0;
