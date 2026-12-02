@@ -1,6 +1,7 @@
-// The keyboard's bindings: which keys do what, changeable in OPTIONS > CONTROLS and kept with the settings.
-// Each action has up to two keys; a key belongs to one action at a time (binding it somewhere takes it off
-// wherever it was). The mouse buttons, number keys and Esc stay fixed. Pure.
+// The bindings: which keys, and which pad buttons, do what. Changeable in OPTIONS > CONTROLS and kept with
+// the settings. Each action has up to two; a key (or button) belongs to one action at a time (binding it
+// somewhere takes it off wherever it was). The mouse buttons, number keys, Esc and the pad's START stay
+// fixed, and so do the menus' own pad controls (D-pad, A, B). Pure.
 
 export type Action =
   | 'forward' | 'back' | 'left' | 'right'
@@ -59,29 +60,23 @@ export function reserved(code: string): boolean {
 
 export const defaultKeys = (): Bindings => Object.fromEntries(ACTIONS.map((a) => [a.id, [...DEFAULT_KEYS[a.id]]])) as Bindings;
 
-/** Fills in anything missing or broken with the defaults; drops duplicates (first action listed keeps a key). */
-export function cleanKeys(raw: unknown): Bindings {
-  const r = (raw && typeof raw === 'object' ? raw : null) as Partial<Record<Action, unknown>> | null;
-  if (!r) return defaultKeys();
-  const out = {} as Bindings;
+function cleanAny<A extends string>(raw: unknown, order: readonly { id: A }[], defaults: Record<A, string[]>, isReserved: (c: string) => boolean, valid: (c: string) => boolean): Record<A, string[]> {
+  const r = (raw && typeof raw === 'object' ? raw : null) as Partial<Record<A, unknown>> | null;
+  const out = {} as Record<A, string[]>;
   const taken = new Set<string>();
-  for (const { id } of ACTIONS) {
-    const v = r[id];
-    const list = Array.isArray(v) ? v.filter((c): c is string => typeof c === 'string' && !!c && !reserved(c)) : [...DEFAULT_KEYS[id]];
+  for (const { id } of order) {
+    const v = r?.[id];
+    const list = Array.isArray(v) ? v.filter((c): c is string => typeof c === 'string' && valid(c) && !isReserved(c)) : [...defaults[id]];
     out[id] = list.filter((c) => !taken.has(c)).slice(0, MAX_KEYS);
     for (const c of out[id]) taken.add(c);
   }
   return out;
 }
 
-/**
- * Puts `code` in `action`'s slot (0 or 1), taking it off any other action that had it. Returns the action
- * it was taken from, if any (the menu says so).
- */
-export function bind(keys: Bindings, action: Action, slot: number, code: string): Action | null {
-  if (reserved(code)) return null;
-  let from: Action | null = null;
-  for (const { id } of ACTIONS) {
+function bindAny<A extends string>(keys: Record<A, string[]>, order: readonly { id: A }[], action: A, slot: number, code: string, isReserved: (c: string) => boolean): A | null {
+  if (isReserved(code)) return null;
+  let from: A | null = null;
+  for (const { id } of order) {
     const i = keys[id].indexOf(code);
     if (i >= 0 && !(id === action && i === slot)) {
       keys[id].splice(i, 1);
@@ -95,8 +90,21 @@ export function bind(keys: Bindings, action: Action, slot: number, code: string)
   return from;
 }
 
-/** Clears `action`'s key in `slot`. */
-export function unbind(keys: Bindings, action: Action, slot: number): void {
+/** Fills in anything missing or broken with the defaults; drops duplicates (first action listed keeps a key). */
+export function cleanKeys(raw: unknown): Bindings {
+  return cleanAny(raw, ACTIONS, DEFAULT_KEYS, reserved, (c) => !!c);
+}
+
+/**
+ * Puts `code` in `action`'s slot (0 or 1), taking it off any other action that had it. Returns the action
+ * it was taken from, if any (the menu says so).
+ */
+export function bind(keys: Bindings, action: Action, slot: number, code: string): Action | null {
+  return bindAny(keys, ACTIONS, action, slot, code, reserved);
+}
+
+/** Clears an action's key (or button) in `slot`. */
+export function unbind<A extends string>(keys: Record<A, string[]>, action: A, slot: number): void {
   keys[action].splice(slot, 1);
 }
 
@@ -127,4 +135,73 @@ export function keyName(code: string): string {
 /** An action's keys, for hints: 'R', or 'W / ↑', or '—' if it has none. */
 export function keysFor(keys: Bindings, action: Action): string {
   return keys[action].length ? keys[action].map(keyName).join(' / ') : '—';
+}
+
+// --- The pad ---
+
+/** Buttons by their standard-layout names (see BTN in gamepad.ts). */
+export const PAD_BUTTONS = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'BACK', 'START', 'L3', 'R3', 'UP', 'DOWN', 'LEFT', 'RIGHT'] as const;
+export type PadButton = (typeof PAD_BUTTONS)[number];
+
+export type PadAction = 'jump' | 'fire' | 'slide' | 'use' | 'blade' | 'line' | 'prevWeapon' | 'nextWeapon' | 'wheel' | 'view' | 'shoulder';
+export type PadBindings = Record<PadAction, string[]>;
+
+export const PAD_ACTIONS: { id: PadAction; label: string }[] = [
+  { id: 'jump', label: 'JUMP' },
+  { id: 'fire', label: 'FIRE (HOLD TO CHARGE)' },
+  { id: 'slide', label: 'SLIDE' },
+  { id: 'use', label: 'TALK / USE' },
+  { id: 'blade', label: 'EDGE BLADE (NEXT WEAPON BEFORE IT)' },
+  { id: 'line', label: 'RAY LINE (PREVIOUS WEAPON BEFORE IT)' },
+  { id: 'prevWeapon', label: 'PREVIOUS WEAPON' },
+  { id: 'nextWeapon', label: 'NEXT WEAPON' },
+  { id: 'wheel', label: 'WEAPON WHEEL (HOLD)' },
+  { id: 'view', label: 'FIRST / THIRD PERSON' },
+  { id: 'shoulder', label: 'SWAP SHOULDER' },
+];
+
+export const DEFAULT_PAD: PadBindings = {
+  jump: ['A'],
+  fire: ['RT', 'X'],
+  slide: ['B', 'L3'],
+  use: ['Y'],
+  blade: ['RB'],
+  line: ['LB'],
+  prevWeapon: ['LEFT'],
+  nextWeapon: ['RIGHT'],
+  wheel: ['LT'],
+  view: ['BACK'],
+  shoulder: ['R3'],
+};
+
+/** START always pauses. */
+export const padReserved = (b: string) => b === 'START';
+
+export const defaultPad = (): PadBindings => Object.fromEntries(PAD_ACTIONS.map((a) => [a.id, [...DEFAULT_PAD[a.id]]])) as PadBindings;
+
+export function cleanPad(raw: unknown): PadBindings {
+  return cleanAny(raw, PAD_ACTIONS, DEFAULT_PAD, padReserved, (c) => (PAD_BUTTONS as readonly string[]).includes(c));
+}
+
+export function bindPad(pad: PadBindings, action: PadAction, slot: number, button: string): PadAction | null {
+  return bindAny(pad, PAD_ACTIONS, action, slot, button, padReserved);
+}
+
+/** Which kind of pad, for naming its buttons the way they're printed on it. */
+export type PadKind = 'xbox' | 'playstation';
+
+/** Sony pads (DualSense, DualShock) say so in their id, or by Sony's USB vendor number. */
+export function padKindOf(id: string | undefined): PadKind {
+  return id && /dualsense|dualshock|playstation|054c/i.test(id) ? 'playstation' : 'xbox';
+}
+
+const PS_NAMES: Record<string, string> = {
+  A: '✕ CROSS', B: '○ CIRCLE', X: '□ SQUARE', Y: '△ TRIANGLE', LB: 'L1', RB: 'R1', LT: 'L2', RT: 'R2',
+  BACK: 'CREATE', START: 'OPTIONS', L3: 'L3', R3: 'R3',
+};
+const PAD_NAMES: Record<string, string> = { UP: 'D-PAD ↑', DOWN: 'D-PAD ↓', LEFT: 'D-PAD ←', RIGHT: 'D-PAD →', BACK: 'VIEW', START: 'MENU' };
+
+/** A pad button as printed on this kind of pad. */
+export function padName(button: string, kind: PadKind = 'xbox'): string {
+  return (kind === 'playstation' ? PS_NAMES[button] : undefined) ?? PAD_NAMES[button] ?? button;
 }

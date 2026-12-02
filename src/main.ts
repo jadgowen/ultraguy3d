@@ -32,7 +32,7 @@ import { ConvoyMeshes } from './render/convoy';
 import { BladeView, EdgeMesh, SlashArc } from './render/edge';
 import { VertexMesh } from './render/vertex';
 import { TOOLS } from './game/tools';
-import { keysFor } from './keys';
+import { PAD_BUTTONS, keysFor } from './keys';
 import type { Vec3 } from './game/collision';
 import { loadSave, storeSave } from './save';
 import { loadSettings, mouseSensitivity, padTurnRate, storeSettings, touchSensitivity } from './settings';
@@ -72,7 +72,7 @@ function resize(): void {
 addEventListener('resize', resize);
 resize();
 
-const input = new Input(renderer.domElement, () => settings.keys);
+const input = new Input(renderer.domElement, () => settings.keys, () => settings.pad);
 const hud = new Hud();
 const arm = new ArmCannon(camera); // first person
 const bladeView = new BladeView(camera); // the Edge Blade, in first person
@@ -1296,7 +1296,12 @@ function frame(now: number): void {
     input.read(dt); // drop anything typed while paused
     // Pads in the menus: D-pad or stick to move, A to choose, B to go back, Start to start or resume
     const pp = input.padFrame?.pressed;
-    if (pp?.size) {
+    menus.setPadKind(input.padKind);
+    if (pp?.size && menus.listeningPad) {
+      // CONTROLS is waiting for a pad button: this press is it
+      const b = PAD_BUTTONS.find((x) => pp.has(x));
+      if (b) menus.padButton(b);
+    } else if (pp?.size) {
       if (pp.has('menuUp')) menus.navigate('up');
       if (pp.has('menuDown')) menus.navigate('down');
       if (pp.has('menuLeft')) menus.navigate('left');

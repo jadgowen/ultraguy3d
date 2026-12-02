@@ -2,7 +2,7 @@
 // latched until the game reads them.
 import { PAD_TURN, type PadFrame, type PadLike, PadReader } from './gamepad';
 import { TouchState } from './touch';
-import { type Action, type Bindings, actionOf } from './keys';
+import { type Action, type Bindings, type PadAction, type PadBindings, type PadKind, actionOf, padKindOf } from './keys';
 
 export interface FrameInput {
   moveX: number;
@@ -88,8 +88,11 @@ export class Input {
   /** Menus are waiting for a key to bind: the game ignores key presses meanwhile. */
   capturing = false;
 
-  /** `bindings`: the keyboard's current bindings (they can change in OPTIONS while the game runs). */
-  constructor(private readonly canvas: HTMLCanvasElement, private readonly bindings: () => Bindings) {
+  /** Which kind of pad is in use (to name its buttons as they're printed). */
+  padKind: PadKind = 'xbox';
+
+  /** `bindings`, `padBindings`: the current bindings (they can change in OPTIONS while the game runs). */
+  constructor(private readonly canvas: HTMLCanvasElement, private readonly bindings: () => Bindings, private readonly padBindings: () => PadBindings) {
     addEventListener('keydown', (e) => {
       this.padActive = false;
       if (e.repeat || this.capturing) return;
@@ -178,7 +181,12 @@ export class Input {
     const gp = this.pad.pick(pads as (PadLike | null)[]);
     const pf = (this.padFrame = this.pad.read(gp, dt, padTurn));
     this.padDevice = gp;
+    if (gp) this.padKind = padKindOf(gp.id);
     const pp = (k: Parameters<typeof pf.pressed.has>[0]) => pf.pressed.has(k);
+    const pb = this.padBindings();
+    /** A pad action pressed this frame, or held. */
+    const pa = (a: PadAction) => pb[a].some((b) => pf.pressed.has(b as never));
+    const ph = (a: PadAction) => pb[a].some((b) => pf.held.has(b as never));
     const padMoving = pf.moveX !== 0 || pf.moveZ !== 0;
     if (padMoving || pf.lookX || pf.lookY || pf.pressed.size || pf.fireHeld) this.padActive = true;
     const tp = (b: Parameters<TouchState['isHeld']>[0]) => t.pressed.has(b);
@@ -186,29 +194,29 @@ export class Input {
     const f: FrameInput = {
       moveX: stick.on ? stick.x : padMoving ? pf.moveX : (this.held('right') ? 1 : 0) - (this.held('left') ? 1 : 0),
       moveZ: stick.on ? -stick.y : padMoving ? pf.moveZ : (this.held('forward') ? 1 : 0) - (this.held('back') ? 1 : 0),
-      jumpHeld: this.held('jump') || this.touch.isHeld('jump') || pf.jumpHeld,
-      jumpPressed: this.jumpLatch || tp('jump') || pp('A'),
-      fireHeld: this.mouseDown || this.held('fire') || this.touch.isHeld('fire') || pf.fireHeld,
-      firePressed: this.fireLatch || tp('fire') || pp('fire'),
+      jumpHeld: this.held('jump') || this.touch.isHeld('jump') || ph('jump'),
+      jumpPressed: this.jumpLatch || tp('jump') || pa('jump'),
+      fireHeld: this.mouseDown || this.held('fire') || this.touch.isHeld('fire') || ph('fire'),
+      firePressed: this.fireLatch || tp('fire') || pa('fire'),
       lookX: this.lookX,
       lookY: this.lookY,
-      weaponStep: this.weaponStep + (tp('weapon') && !this.useAvailable ? 1 : 0) + (pp('RB') && !this.bladeOnPad ? 1 : 0) - (pp('LB') && !this.lineOnPad ? 1 : 0),
+      weaponStep: this.weaponStep + (tp('weapon') && !this.useAvailable ? 1 : 0) + (pa('nextWeapon') ? 1 : 0) - (pa('prevWeapon') ? 1 : 0) + (pa('blade') && !this.bladeOnPad ? 1 : 0) - (pa('line') && !this.lineOnPad ? 1 : 0),
       weaponKey: this.weaponKey,
-      wheelHeld: this.held('wheel') || pf.wheelHeld,
-      slidePressed: this.slideLatch || tp('slide') || pp('slide'),
+      wheelHeld: this.held('wheel') || ph('wheel'),
+      slidePressed: this.slideLatch || tp('slide') || pa('slide'),
       mutePressed: this.muteLatch,
       touchLookX: t.lookX,
       touchLookY: t.lookY,
       pausePressed: tp('pause') || pp('START'),
-      viewPressed: this.viewLatch || pp('BACK'),
-      shoulderPressed: this.shoulderLatch || pp('R3'),
+      viewPressed: this.viewLatch || pa('view'),
+      shoulderPressed: this.shoulderLatch || pa('shoulder'),
       padLookX: pf.lookX,
       padLookY: pf.lookY,
-      wheelStick: pf.wheelHeld ? { x: pf.stickX, y: pf.stickY } : null,
-      usePressed: this.useLatch || pp('Y') || (tp('weapon') && this.useAvailable),
-      linePressed: this.lineLatch || tp('line') || (pp('LB') && this.lineOnPad),
-      meleePressed: this.meleeLatch || tp('blade') || (pp('RB') && this.bladeOnPad),
-      meleeHeld: this.rightDown || this.held('blade') || this.touch.isHeld('blade') || (pf.rbHeld && this.bladeOnPad),
+      wheelStick: ph('wheel') ? { x: pf.stickX, y: pf.stickY } : null,
+      usePressed: this.useLatch || pa('use') || (tp('weapon') && this.useAvailable),
+      linePressed: this.lineLatch || tp('line') || (pa('line') && this.lineOnPad),
+      meleePressed: this.meleeLatch || tp('blade') || (pa('blade') && this.bladeOnPad),
+      meleeHeld: this.rightDown || this.held('blade') || this.touch.isHeld('blade') || (ph('blade') && this.bladeOnPad),
     };
     this.jumpLatch = this.fireLatch = this.useLatch = this.meleeLatch = this.lineLatch = this.slideLatch = this.muteLatch = this.viewLatch = this.shoulderLatch = false;
     this.lookX = this.lookY = 0;

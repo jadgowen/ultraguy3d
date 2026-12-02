@@ -52,3 +52,32 @@ describe('key bindings', () => {
     expect(keysFor(defaultKeys(), 'nextWeapon')).toBe('—');
   });
 });
+
+describe('pad bindings', () => {
+  it('start like the old layout, and a button moves when bound elsewhere', async () => {
+    const { bindPad, cleanPad, defaultPad, padKindOf, padName } = await import('../src/keys');
+    const p = defaultPad();
+    expect(p.jump).toEqual(['A']);
+    expect(p.blade).toEqual(['RB']);
+    expect(bindPad(p, 'jump', 0, 'RB')).toBe('blade');
+    expect(p.jump).toEqual(['RB']);
+    expect(p.blade).toEqual([]);
+    expect(bindPad(p, 'fire', 0, 'START')).toBe(null); // START always pauses
+    expect(p.fire).toEqual(['RT', 'X']);
+    expect(cleanPad({ jump: ['NOPE', 'Y'] }).jump).toEqual(['Y']);
+    expect(cleanPad({ jump: ['NOPE', 'Y'] }).use).toEqual([]); // Y went to jump first
+    expect(padKindOf('DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)')).toBe('playstation');
+    expect(padKindOf('Xbox Wireless Controller')).toBe('xbox');
+    expect(padName('A', 'playstation')).toBe('✕ CROSS');
+    expect(padName('RT', 'playstation')).toBe('R2');
+    expect(padName('RT', 'xbox')).toBe('RT');
+  });
+
+  it('the reader reports what is held, for bound actions', async () => {
+    const { BTN, PadReader } = await import('../src/gamepad');
+    const buttons = Array.from({ length: 17 }, (_, i) => ({ pressed: i === BTN.RB, value: i === BTN.RB ? 1 : 0 }));
+    const f = new PadReader().read({ connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons }, 1 / 60);
+    expect(f.held.has('RB')).toBe(true);
+    expect(f.pressed.has('RB')).toBe(true);
+  });
+});
