@@ -265,6 +265,7 @@ export class StoryMeshes {
   private truckPath: { from: Vec3; to: Vec3[]; t: number } | null = null;
   private readonly outlineMat = new THREE.LineBasicMaterial({ color: '#7fe8ff', transparent: true, opacity: 0, depthWrite: false });
   private outlines: THREE.LineSegments[] = [];
+  private readonly outlinesOf = new Map<string, THREE.LineSegments[]>();
   /** Seconds since the last cull, for the outline's fade in. */
   private sinceCull = 0;
 
@@ -352,8 +353,20 @@ export class StoryMeshes {
       line.position.set((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2);
       this.root.add(line);
       this.outlines.push(line);
+      this.outlinesOf.set(group, [...(this.outlinesOf.get(group) ?? []), line]);
     }
     this.sinceCull = 0;
+  }
+
+  /** A deleted group is back (trying VERTEX's fight again): its meshes return, its outline goes. */
+  restore(group: string): void {
+    for (const m of this.grouped.get(group) ?? []) m.visible = true;
+    for (const line of this.outlinesOf.get(group) ?? []) {
+      line.removeFromParent();
+      line.geometry.dispose();
+      this.outlines = this.outlines.filter((l) => l !== line);
+    }
+    this.outlinesOf.delete(group);
   }
 
   update(v: StoryView): void {

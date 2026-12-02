@@ -1,5 +1,7 @@
 // The whole game state and one fixed step of it. Pure logic: main.ts feeds it input,
 // draws what it holds, and plays the events it reports.
+import { ALL_TOOLS, type ToolId } from './tools';
+import { VERTEX, waveHits } from './vertex';
 import { type Boss, VOLT, bossCentre, bossDef, bossRadius, bossTouches, boltHits, createBoss, damageBoss, startIntro, stepBoss, tangible } from './boss';
 import { type Box, type Vec3, bodyBox, v3 } from './collision';
 import { type Door, createDoor, doorSolid, stepDoor } from './doors';
@@ -15,12 +17,13 @@ import { type Arsenal, MAX_ENERGY, type WeaponId, createArsenal, cycled, energyO
 
 export const MAX_HP = 28;
 
-/** Tools bosses give in the sequel (docs/story.md). Only the first exists so far. */
-export type ToolId = 'springBoots';
-export const ALL_TOOLS: readonly ToolId[] = ['springBoots'];
+/** Tools bosses give in the sequel (src/game/tools.ts). */
+export { ALL_TOOLS, type ToolId };
 /** The use button reaches this far, and he has to be facing it within this angle (radians). */
 const USE_REACH = 3.6;
 const USE_ANGLE = 0.9;
+/** The cull group of VERTEX's tower floor, deleted when it slams through it. */
+export const VERTEX_FLOOR = 'towerFloor';
 export const PIT_DAMAGE = 7;
 export const INVULN_TIME = 1.2; // after a hit, like the blinking in the 2D game
 export const KNOCKBACK = { speed: 6, lift: 3.5, stun: 0.3 };
@@ -85,6 +88,11 @@ export type SimEvent =
   | { type: 'strikeMarked'; at: Vec3 }
   | { type: 'bolt'; at: Vec3 }
   | { type: 'weaponGot'; id: WeaponId }
+  | { type: 'toolGot'; id: ToolId }
+  /** VERTEX: hit the floor; a shockwave set off; slammed through the floor (it's being deleted). */
+  | { type: 'vertexLand'; at: Vec3 }
+  | { type: 'vertexWave'; at: Vec3 }
+  | { type: 'vertexCrack'; at: Vec3 }
   | { type: 'weaponSwitched'; id: WeaponId }
   | { type: 'noEnergy' }
   | { type: 'ringUp' }
@@ -100,6 +108,8 @@ export type SimEvent =
   | { type: 'trigger'; id: string }
   /** A cull group was deleted from the world. */
   | { type: 'culled'; group: string; boxes: Box[] }
+  /** A deleted group is back (VERTEX's floor, when you try the fight again). */
+  | { type: 'restored'; group: string }
   /** Picked up one of the Creator's developer notes. */
   | { type: 'note'; id: string }
   /** Used something (talked to Rivet, the mission table...). */
@@ -219,6 +229,13 @@ export class Sim {
     this.enemies = this.level.enemies.map((s, i) => createEnemy(s, i * 1.7));
     this.pickups = this.level.pickups.map((p) => placedPickup(p.pos, p.big));
     this.doors = this.level.doors.map(createDoor);
+    // A fresh go at VERTEX gets its tower floor back
+    if (this.culled.delete(VERTEX_FLOOR)) this.emit({ type: 'restored', group: VERTEX_FLOOR });
+    // Nothing comes back on ground that's been deleted
+    const gone = this.level.blocks.filter((b) => b.group && this.culled.has(b.group));
+    const over = (q: Vec3) => gone.some((b) => q.x > b.min.x && q.x < b.max.x && q.z > b.min.z && q.z < b.max.z);
+    for (const e of this.enemies) if (over(e.pos)) e.alive = false;
+    this.pickups = this.pickups.filter((k) => !over(k.pos));
     this.updateSolids();
     this.boss = this.level.boss ? createBoss(this.level.boss) : null;
     this.ring = null;
@@ -575,12 +592,19 @@ export class Sim {
   /** The boss is beaten: win its weapon, then STAGE CLEAR. */
   private victory(): void {
     const a = this.arsenal;
-    const w = bossDef(this.boss!).reward;
-    if (!a.owned.includes(w)) {
-      a.owned.push(w);
-      a.energy[w] = MAX_ENERGY;
+    const def = bossDef(this.boss!);
+    const w = def.reward;
+    if (w) {
+      if (!a.owned.includes(w)) {
+        a.owned.push(w);
+        a.energy[w] = MAX_ENERGY;
+      }
+      this.emit({ type: 'weaponGot', id: w });
     }
-    this.emit({ type: 'weaponGot', id: w });
+    if (def.tool) {
+      this.tools.add(def.tool);
+      this.emit({ type: 'toolGot', id: def.tool });
+    }
     this.emit({ type: 'stageClear' });
     this.winning = VICTORY_TIME;
     this.ring = null;
@@ -709,6 +733,33 @@ export class Sim {
       for (const bolt of out.bolts) {
         this.emit({ type: 'bolt', at: { ...bolt.pos } });
         if (boltHits(bolt, p.pos)) this.hurt(VOLT.strikeDamage, bolt.pos);
+      }
+      const vo = out.vertex;
+      if (vo && b.vertex) {
+        if (vo.landed) this.emit({ type: 'vertexLand', at: vo.landed });
+        if (vo.wave) this.emit({ type: 'vertexWave', at: vo.wave });
+        if (vo.crack) {
+          // The floor of the tower goes, all but the ledge round it: it bounces off the water now
+          this.emit({ type: 'vertexCrack', at: { ...b.pos } });
+          this.cullGroup(VERTEX_FLOOR);
+          // From now on it skips off the water in the tank, inside its edges
+          const tank = this.level.water.find((w) => {
+            const c = this.level.boss!.pos;
+            return c.x > w.min.x && c.x < w.max.x && c.z > w.min.z && c.z < w.max.z;
+          });
+          if (tank) {
+            const r = VERTEX.radius;
+            b.vertex.floorY = tank.max.y;
+            b.vertex.min = { x: tank.min.x + r, z: tank.min.z + r };
+            b.vertex.max = { x: tank.max.x - r, z: tank.max.z - r };
+          }
+        }
+        for (const w of b.vertex.waves) {
+          if (waveHits(w, p.pos)) {
+            w.hit = true;
+            this.hurt(VERTEX.waveDamage, w.centre);
+          }
+        }
       }
       if (bossTouches(b, bodyBox(p.pos, bodyOf(p)))) this.hurt(bossDef(b).contactDamage, b.pos);
       if (wasDying && b.mode === 'dead') this.victory();

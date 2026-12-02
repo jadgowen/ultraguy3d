@@ -1,6 +1,8 @@
 // What the player has won, kept in the browser between visits.
 import { BOSS_DEFS, type BossKind } from './game/boss';
+import { ALL_TOOLS, type ToolId } from './game/tools';
 import { WEAPONS, type WeaponId } from './game/weapons';
+import { CHAPTERS, type Chapter } from './levels';
 
 const KEY = 'ultraguy3d.save';
 
@@ -9,7 +11,10 @@ export interface Save {
   /** Bosses beaten (their stage shows a check on the stage select). */
   beaten: BossKind[];
   /** The story: where you're up to (null: not started), and the Creator's notes you've found. */
-  chapter: 'prologue' | 'hub' | null;
+  chapter: Chapter | null;
+  /** Tools won in the story, and missions done. */
+  tools: ToolId[];
+  done: string[];
   notes: string[];
   /** People you've talked to (their first conversation is only once). */
   met: string[];
@@ -22,12 +27,13 @@ export function loadSave(): Save {
     // Saves from before the stage select: having a boss's weapon means you beat him.
     const beaten = Array.isArray(raw.beaten)
       ? raw.beaten.filter((b): b is BossKind => b in BOSS_DEFS)
-      : (Object.keys(BOSS_DEFS) as BossKind[]).filter((b) => weapons.includes(BOSS_DEFS[b].reward));
-    const chapter = raw.chapter === 'prologue' || raw.chapter === 'hub' ? raw.chapter : null;
+      : (Object.keys(BOSS_DEFS) as BossKind[]).filter((b) => { const r = BOSS_DEFS[b].reward; return r !== null && weapons.includes(r); });
+    const chapter = typeof raw.chapter === 'string' && raw.chapter in CHAPTERS ? raw.chapter : null;
     const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
-    return { weapons, beaten, chapter, notes: strings(raw.notes), met: strings(raw.met) };
+    const tools = strings(raw.tools).filter((t): t is ToolId => (ALL_TOOLS as string[]).includes(t));
+    return { weapons, beaten, chapter, notes: strings(raw.notes), met: strings(raw.met), tools, done: strings(raw.done) };
   } catch {
-    return { weapons: [], beaten: [], chapter: null, notes: [], met: [] };
+    return { weapons: [], beaten: [], chapter: null, notes: [], met: [], tools: [], done: [] };
   }
 }
 

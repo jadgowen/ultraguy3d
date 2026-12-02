@@ -151,7 +151,8 @@
       #dialogue[data-who="PIP"] { --who: #9af0e0; border-color: #4ab8a8; }
       #dialogue[data-who="JARED"] { --who: #ffd23f; border-color: #ffd23f; }
       #dialogue[data-who="CULL"] { --who: #ffffff; border-color: #ffffff; background: #000e; }
-      #dialogue[data-who="CULL"] .text { letter-spacing: 3px; }
+      #dialogue[data-who="CULL"] .text, #dialogue[data-who="VERTEX"] .text { letter-spacing: 3px; }
+      #dialogue[data-who="VERTEX"] { --who: #c8f040; border-color: #c8f040; background: #0a1a08e6; }
       #dialogue[data-who="NOTE"], #dialogue[data-who="TABLE"], #dialogue[data-who="WALL"] { --who: #ffd23f; border-color: #c9a060; }
       @keyframes blink { to { visibility: hidden; } }
       body:has(#dialogue.show) #card { bottom: calc(7% + 110px); }

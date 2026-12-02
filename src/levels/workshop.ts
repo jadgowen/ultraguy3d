@@ -29,7 +29,7 @@ export const WORKSHOP_SOURCE: GridLevelSource = {
   terrain: {
     '.': room,
     '#': [{ kind: 'wall', bottom: -1, top: CEILING + 0.5 }],
-    B: [...room.slice(0, 1), { kind: 'block', bottom: 0, top: 1.0 }, room[1]], // a workbench
+    B: [{ kind: 'block', bottom: -1, top: 1.0 }, room[1]], // a workbench (things on it sit on top)
   },
   things: {
     S: { on: '.', spawn: true },
