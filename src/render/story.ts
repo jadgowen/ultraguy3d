@@ -149,6 +149,128 @@ export function truck(): THREE.Group {
   return root;
 }
 
+// --- The Hauler ---
+
+const UP = new THREE.Vector3(0, 1, 0);
+
+/** A rod from a to b (a unit cylinder stretched and turned to fit). */
+function strut(m: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3): void {
+  const d = b.clone().sub(a);
+  m.position.copy(a).addScaledVector(d, 0.5);
+  m.scale.set(1, Math.max(0.001, d.length()), 1);
+  m.quaternion.setFromUnitVectors(UP, d.normalize());
+}
+
+/**
+ * Rivet's Hauler: a huge teal repair rig on four long legs. The body is a hollow shell (you walk in at the
+ * open back: it faces -Z, the back at +Z), the cab windows up front, his name down the sides, exhaust stacks
+ * and a light bar on the roof. It walks in from far off over the rooftops, then kneels where it's placed.
+ */
+class HaulerRig {
+  readonly root = new THREE.Group();
+  private readonly body = new THREE.Group();
+  private readonly legs: { thigh: THREE.Mesh; shin: THREE.Mesh; foot: THREE.Mesh; side: number; z: number; phase: number }[] = [];
+  private t = -1;
+  static readonly WALK = 6;
+  static readonly KNEEL = 2.6;
+  static readonly HIGH = 14;
+  static readonly FROM = 55;
+
+  constructor() {
+    const teal = mat('#2aa8a0', { metalness: 0.5, roughness: 0.35 });
+    const dark = mat('#2a3038', { metalness: 0.6, roughness: 0.4 });
+    const steel = mat('#9aa3ad', { metalness: 0.85, roughness: 0.25 });
+    const W = 3.1, L = 5, H = 4.9;
+    const b = this.body;
+    add(b, new THREE.BoxGeometry(W * 2, 1, L * 2), dark, 0, -0.95, 0); // the belly, under the deck
+    add(b, new THREE.BoxGeometry(W * 2 + 0.2, 0.35, L * 2 + 0.2), teal, 0, H - 0.1, 0); // the roof
+    for (const sx of [-1, 1]) add(b, new THREE.BoxGeometry(0.2, H, L * 2), teal, sx * (W - 0.1), H / 2 - 0.2, 0); // the sides
+    add(b, new THREE.BoxGeometry(W * 2, H, 0.2), teal, 0, H / 2 - 0.2, -L + 0.1); // the front wall
+    // The cab: a snout out front with a wide window
+    add(b, new THREE.BoxGeometry(W * 2 - 0.6, 2.4, 2), teal, 0, H - 1.6, -L - 1);
+    add(b, new THREE.BoxGeometry(W * 2 - 0.9, 1.0, 0.05), mat('#8fe0f0', { emissive: '#2a6a7a', metalness: 0.6, roughness: 0.1 }), 0, H - 1.3, -L - 2.02);
+    // The open back: a frame, and warm light from inside
+    add(b, new THREE.BoxGeometry(W * 2 + 0.2, 0.6, 0.3), mat('#f2b233'), 0, H - 0.5, L);
+    for (const sx of [-1, 1]) add(b, new THREE.BoxGeometry(0.3, H, 0.3), mat('#f2b233'), sx * W, H / 2 - 0.2, L);
+    const inside = new THREE.PointLight('#ffc888', 30, 14, 1.4);
+    inside.position.set(0, H - 1, 0);
+    b.add(inside);
+    // Its name, down both sides
+    const tex = signTexture(512, 96, (g, w, h) => {
+      g.fillStyle = '#1e3a40';
+      g.fillRect(0, 0, w, h);
+      signText(g, "RIVET'S HAULER", w / 2, h / 2, 34, '#f2b233');
+    });
+    for (const sx of [-1, 1]) {
+      const sign = add(b, new THREE.PlaneGeometry(7, 1.3), new THREE.MeshStandardMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.35 }), sx * (W + 0.02), H - 1.3, 0);
+      sign.rotation.y = sx * Math.PI / 2;
+    }
+    // On the roof: exhaust stacks, a crane, an orange light bar
+    for (const sx of [-1.8, -1.2]) add(b, new THREE.CylinderGeometry(0.18, 0.2, 1.8, 10), steel, sx, H + 0.9, -L + 1.5);
+    add(b, new THREE.BoxGeometry(2.4, 0.2, 0.4), mat('#ff8a20', { emissive: '#ff6a00', emissiveIntensity: 1.2 }), 0, H + 0.2, -L - 0.4);
+    const boom = add(b, new THREE.BoxGeometry(0.3, 0.3, 6), steel, 1.6, H + 1.2, 0.5);
+    boom.rotation.x = 0.25;
+    // Four long legs: a thigh and a shin each, and a big foot
+    const rod = new THREE.CylinderGeometry(0.32, 0.26, 1, 10);
+    for (const side of [-1, 1]) {
+      for (const z of [-3.2, 3.2]) {
+        const thigh = add(this.root, rod, steel);
+        const shin = add(this.root, rod, dark);
+        const foot = add(this.root, new THREE.CylinderGeometry(0.7, 0.9, 0.4, 12), teal);
+        this.legs.push({ thigh, shin, foot, side, z, phase: side * z > 0 ? 0 : Math.PI });
+      }
+    }
+    this.root.add(b);
+    this.root.visible = false;
+  }
+
+  /** Starts it walking in. */
+  arrive(): void {
+    if (this.t < 0) this.t = 0;
+  }
+
+  /** It's walking or kneeling (not there yet). */
+  get moving(): boolean {
+    return this.t >= 0 && this.t < HaulerRig.WALK + HaulerRig.KNEEL;
+  }
+
+  /** Already where it's going (skips the walk). */
+  park(): void {
+    this.t = HaulerRig.WALK + HaulerRig.KNEEL;
+    this.update(0, 0);
+  }
+
+  update(dt: number, time: number): void {
+    if (this.t < 0) return;
+    this.root.visible = true;
+    this.t += dt;
+    const walk = Math.min(1, this.t / HaulerRig.WALK);
+    const kneel = Math.max(0, Math.min(1, (this.t - HaulerRig.WALK) / HaulerRig.KNEEL));
+    const ease = (k: number) => k * k * (3 - 2 * k);
+    // From far off (-Z), high over the rooftops, to here; then down
+    const back = (1 - ease(walk)) * HaulerRig.FROM;
+    const high = HaulerRig.HIGH * (1 - ease(kneel));
+    const stride = walk < 1 ? back : 0;
+    this.body.position.set(0, high + (walk < 1 ? Math.abs(Math.sin(stride * 0.6)) * 0.4 : 0), -back);
+    this.body.rotation.z = walk < 1 ? Math.sin(stride * 0.3) * 0.03 : 0;
+    for (const l of this.legs) {
+      const hip = new THREE.Vector3(l.side * 3.3, this.body.position.y + 1.4, this.body.position.z + l.z);
+      // Walking: feet on the ground under the body, stepping. Knelt: down in the hole, knees up high.
+      const step = walk < 1 ? Math.sin(stride * 0.6 + l.phase) : 0;
+      const lift = walk < 1 ? Math.max(0, Math.cos(stride * 0.6 + l.phase)) * 1.5 : 0;
+      const groundY = -6 * ease(kneel);
+      const foot = new THREE.Vector3(l.side * (5 - 1.5 * kneel), groundY + lift, hip.z + step * 2);
+      const knee = hip.clone().lerp(foot, 0.5);
+      knee.x += l.side * (2.2 + kneel * 1.2);
+      knee.y += 1 + kneel * 3;
+      strut(l.thigh, hip, knee);
+      strut(l.shin, knee, foot);
+      l.foot.position.copy(foot);
+    }
+    void time;
+  }
+}
+
 /** The QUIK MART's front: a lit sign, a striped awning, glass doors. Faces -Z, against the wall behind it. */
 function quikmart(): THREE.Group {
   const root = new THREE.Group();
@@ -262,6 +384,7 @@ export class StoryMeshes {
   private readonly grouped = new Map<string, THREE.Mesh[]>();
   private readonly props: { obj: THREE.Object3D; pos: Vec3 }[] = [];
   private truckObj: THREE.Group | null = null;
+  private hauler: HaulerRig | null = null;
   private truckPath: { from: Vec3; to: Vec3[]; t: number } | null = null;
   private readonly outlineMat = new THREE.LineBasicMaterial({ color: '#7fe8ff', transparent: true, opacity: 0, depthWrite: false });
   private outlines: THREE.LineSegments[] = [];
@@ -315,6 +438,10 @@ export class StoryMeshes {
       if (p.id === 'truck') this.truckObj = place(truck(), p) as THREE.Group;
       else if (p.id === 'quikmart') this.props.push({ obj: place(quikmart(), p), pos: p.pos });
       else if (p.id === 'lamp') place(lamp(), p);
+      else if (p.id === 'hauler') {
+        this.hauler = new HaulerRig();
+        place(this.hauler.root, p);
+      }
     }
     for (const n of level.notes ?? []) this.notes.set(n.id, place(notePage(), n) as THREE.Group);
     for (const it of level.interacts ?? []) {
@@ -334,6 +461,21 @@ export class StoryMeshes {
   truckEscape(to: Vec3[]): void {
     if (!this.truckObj || this.truckPath) return;
     this.truckPath = { from: this.truckObj.position.clone(), to, t: 0 };
+  }
+
+  /** Rivet's Hauler walks in over the rooftops and kneels. */
+  haulerArrive(): void {
+    this.hauler?.arrive();
+  }
+
+  /** ...already knelt down (coming back to the chapter later). */
+  haulerParked(): void {
+    this.hauler?.park();
+  }
+
+  /** It's on its way (not knelt down yet). */
+  get haulerMoving(): boolean {
+    return this.hauler?.moving ?? false;
   }
 
   /** How far the truck has to go still (0 when parked, or when there's no truck). */
@@ -402,6 +544,7 @@ export class StoryMeshes {
       n.children[0].position.y = Math.sin(t * 2.2) * 0.08;
     }
     for (const h of this.holos) h.rotation.y = t * 0.5;
+    this.hauler?.update(v.dt, t);
 
     // Watched ground: solid while seen, a flicker as it goes, then only a wireframe
     for (const [b, w] of this.watched) {
