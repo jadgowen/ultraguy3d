@@ -5,7 +5,7 @@
 import type { Box, Vec3 } from './collision';
 import type { BossKind, BossSpawn } from './boss';
 import type { EnemyKind, EnemySpawn } from './enemies';
-import type { Block, BlockKind, Checkpoint, DoorSpec, Level, PickupSpawn, Placed, Theme, Trigger } from './level';
+import type { Block, BlockKind, Checkpoint, DoorSpec, Level, PathPoint, PickupSpawn, Placed, Theme, Trigger } from './level';
 
 /** One box in a cell's column, from `bottom` to `top` metres. 'water' isn't solid: you swim in it. */
 export interface BlockSpec {
@@ -14,8 +14,10 @@ export interface BlockSpec {
   top: number;
   /** Culled ground: there only while looked at. */
   watched?: boolean;
-  /** A group the story can delete on cue. */
+  /** A group the story can delete on cue. Ending in '#': one group per row (the '#' becomes the row). */
   group?: string;
+  /** Breakable, with this much health (its group goes when it breaks). */
+  breakable?: number;
 }
 
 /** A terrain cell: the boxes in its column. The first one is what you stand on. None is a pit. */
@@ -36,7 +38,11 @@ export type ThingSpec =
   | { on: string; interact: string; yaw?: number }
   | { on: string; note: string }
   | { on: string; npc: string; yaw?: number }
-  | { on: string; prop: string; yaw?: number };
+  | { on: string; prop: string; yaw?: number }
+  /** A point on the convoy's road (numbered in order); `hold`: the convoy crawls from here. */
+  | { on: string; path: number; hold?: boolean }
+  /** Enemy waves fly in from here, this high. */
+  | { on: string; spawner: true; height?: number };
 
 export interface GridLevelSource {
   name: string;
@@ -126,10 +132,11 @@ export function buildGridLevel(src: GridLevelSource): Level {
     row.forEach((ch, c) => {
       for (const spec of src.terrain[ch]) {
         // Watched ground comes in one piece per row, so it goes a piece at a time
-        const key = `${spec.kind}|${spec.bottom}|${spec.top}|${spec.watched ? `w${r}` : ''}|${spec.group ?? ''}`;
+        const group = spec.group?.endsWith('#') ? `${spec.group.slice(0, -1)}${r}` : spec.group;
+        const key = `${spec.kind}|${spec.bottom}|${spec.top}|${spec.watched ? `w${r}` : ''}|${group ?? ''}|${spec.breakable ?? ''}`;
         let entry = byKey.get(key);
         if (!entry) {
-          entry = { spec, mask: rows.map(() => Array<boolean>(width).fill(false)) };
+          entry = { spec: { ...spec, group }, mask: rows.map(() => Array<boolean>(width).fill(false)) };
           byKey.set(key, entry);
         }
         entry.mask[r][c] = true;
@@ -147,6 +154,7 @@ export function buildGridLevel(src: GridLevelSource): Level {
         const block: Block = { kind: spec.kind, min, max };
         if (spec.watched) block.watched = true;
         if (spec.group) block.group = spec.group;
+        if (spec.breakable) block.breakable = spec.breakable;
         blocks.push(block);
       }
     }
@@ -163,6 +171,8 @@ export function buildGridLevel(src: GridLevelSource): Level {
   const notes: Placed[] = [];
   const npcs: Placed[] = [];
   const props: Placed[] = [];
+  const path: { n: number; point: PathPoint }[] = [];
+  const spawners: Vec3[] = [];
   const doorMask = rows.map(() => Array<boolean>(width).fill(false));
 
   for (const { r, c, spec } of things) {
@@ -201,6 +211,10 @@ export function buildGridLevel(src: GridLevelSource): Level {
       npcs.push({ id: spec.npc, pos: centre(r, c, top), yaw: spec.yaw ?? 0 });
     } else if ('prop' in spec) {
       props.push({ id: spec.prop, pos: centre(r, c, top), yaw: spec.yaw ?? 0 });
+    } else if ('path' in spec) {
+      path.push({ n: spec.path, point: { pos: centre(r, c, top), hold: !!spec.hold } });
+    } else if ('spawner' in spec) {
+      spawners.push(centre(r, c, top + (spec.height ?? DEFAULT_DRONE_HEIGHT)));
     }
   }
   if (!spawn) throw new Error(`${src.name}: no spawn`);
@@ -245,5 +259,7 @@ export function buildGridLevel(src: GridLevelSource): Level {
   }
 
   return { name: src.name, theme: src.theme, blocks, spawn, spawnYaw: src.spawnYaw, killY: src.killY, checkpoints, enemies, pickups, doors, water, goal, boss,
-    triggers: [...triggers].map(([id, areas]): Trigger => ({ id, areas })), interacts, notes, npcs, props };
+    triggers: [...triggers].map(([id, areas]): Trigger => ({ id, areas })), interacts, notes, npcs, props,
+    ...(path.length ? { path: path.sort((a, b) => a.n - b.n).map((p) => p.point) } : {}),
+    ...(spawners.length ? { spawners } : {}) };
 }

@@ -118,6 +118,7 @@ export class Dialogue {
       this.timer -= dt;
       if (this.timer <= 0) this.next();
     }
+    if (!this.line) return; // that was the last one
     this.text.textContent = this.line.text.slice(0, Math.floor(this.shown));
   }
 }

@@ -64,6 +64,9 @@ export interface PlayerState {
   slideDir: { x: number; z: number };
   /** Waist-deep or more in water. */
   inWater: boolean;
+  /** Seconds of a lunge left (the Edge Blade's charged swing): a fast, straight dash, air or ground. */
+  dash: number;
+  dashVel: { x: number; z: number };
 }
 
 export interface StepEvents {
@@ -79,7 +82,7 @@ export interface StepEvents {
 }
 
 export function createPlayer(spawn: Vec3, yaw = 0): PlayerState {
-  return { pos: { ...spawn }, vel: v3(), yaw, pitch: 0, grounded: false, coyote: 0, jumpBuffer: 0, airJumps: TUNING.airJumps, maxAirJumps: TUNING.airJumps, jumping: false, stun: 0, slide: 0, slideDir: { x: 0, z: -1 }, inWater: false };
+  return { pos: { ...spawn }, vel: v3(), yaw, pitch: 0, grounded: false, coyote: 0, jumpBuffer: 0, airJumps: TUNING.airJumps, maxAirJumps: TUNING.airJumps, jumping: false, stun: 0, slide: 0, slideDir: { x: 0, z: -1 }, inWater: false, dash: 0, dashVel: { x: 0, z: 0 } };
 }
 
 export function bodyOf(p: PlayerState): Body {
@@ -159,7 +162,10 @@ export function stepPlayer(
   const rate = stunned ? 0 : (p.grounded ? (holding ? t.groundAccel : t.groundDecel) : t.airAccel) * dt;
   const dx = tx - p.vel.x, dz = tz - p.vel.z;
   const gap = Math.hypot(dx, dz);
-  if (sliding) {
+  if (p.dash > 0) {
+    p.vel.x = p.dashVel.x;
+    p.vel.z = p.dashVel.z;
+  } else if (sliding) {
     p.vel.x = p.slideDir.x * t.slideSpeed;
     p.vel.z = p.slideDir.z * t.slideSpeed;
   } else if (gap <= rate) { p.vel.x = tx; p.vel.z = tz; }
@@ -191,12 +197,18 @@ export function stepPlayer(
     p.jumping = false;
   }
 
+  if (p.dash > 0) p.vel.y = Math.max(p.vel.y, 0); // a lunge holds you up
   p.vel.y = Math.max(p.vel.y - t.gravity * (wet ? t.waterGravity : 1) * dt, -(wet ? t.waterMaxFall : t.maxFall));
   const fallSpeed = -p.vel.y;
 
   const hit = moveAndCollide(p.pos, bodyOf(p), { x: p.vel.x * dt, y: p.vel.y * dt, z: p.vel.z * dt }, solids);
   if (hit.hitX) p.vel.x = 0;
   if (hit.hitZ) p.vel.z = 0;
+  if (p.dash > 0) {
+    p.dash = Math.max(0, p.dash - dt);
+    if (hit.hitX || hit.hitZ) p.dash = 0;
+    if (p.dash === 0) { p.vel.x *= 0.35; p.vel.z *= 0.35; }
+  }
   if (hit.hitY) {
     p.grounded = p.vel.y < 0;
     p.vel.y = 0;

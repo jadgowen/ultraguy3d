@@ -112,7 +112,7 @@ function pip(): { root: THREE.Group; body: THREE.Group; fins: THREE.Mesh[]; spar
 // --- Props ---
 
 /** Black Jared's food truck: black, a yellow stripe, a serving hatch and a sign on both sides. Faces -Z. */
-function truck(): THREE.Group {
+export function truck(): THREE.Group {
   const root = new THREE.Group();
   const black = mat('#1e1e24', { metalness: 0.5, roughness: 0.35 });
   add(root, new THREE.BoxGeometry(2.0, 2.1, 3.2), black, 0, 1.55, 0.5); // the kitchen
@@ -356,6 +356,11 @@ export class StoryMeshes {
       this.outlinesOf.set(group, [...(this.outlinesOf.get(group) ?? []), line]);
     }
     this.sinceCull = 0;
+  }
+
+  /** A group is gone without a trace (a barricade shot down, a cut in the bridge). */
+  gone(group: string): void {
+    for (const m of this.grouped.get(group) ?? []) m.visible = false;
   }
 
   /** A deleted group is back (trying VERTEX's fight again): its meshes return, its outline goes. */

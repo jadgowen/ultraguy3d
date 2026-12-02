@@ -97,6 +97,11 @@ export class Hud {
     if (value !== null) this.boss.set(value);
   }
 
+  /** The counter's corner, for something else (the convoy's health). */
+  setScore(text: string): void {
+    this.score.textContent = text;
+  }
+
   setEnemies(left: number, total: number): void {
     this.score.textContent = total ? `ENEMIES ${left}/${total}` : '';
   }

@@ -2,10 +2,13 @@
 // draws what it holds, and plays the events it reports.
 import { ALL_TOOLS, type ToolId } from './tools';
 import { VERTEX, waveHits } from './vertex';
+import { BLADE, type BladeState, createBlade, inCut, parrying, stepBlade } from './blade';
+import { CONVOY, type Convoy, createConvoy, damageConvoy, holding, stepConvoy, vehicleBoxes, vehicleCentres } from './convoy';
+import { EDGE, slashHits, waveCatches } from './edge';
 import { type Boss, VOLT, bossCentre, bossDef, bossRadius, bossTouches, boltHits, createBoss, damageBoss, startIntro, stepBoss, tangible } from './boss';
 import { type Box, type Vec3, bodyBox, v3 } from './collision';
 import { type Door, createDoor, doorSolid, stepDoor } from './doors';
-import { type Enemy, type EnemyShot, DRONE, HOPPER, createEnemy, damageEnemy, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
+import { type Enemy, type EnemyShot, DRONE, HOPPER, ENEMY_SHOT, createEnemy, damageEnemy, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
 import type { Block, Checkpoint, Level } from './level';
 import { type Pickup, healAmount, placedPickup, rollDrop, stepPickup, touchesPlayer } from './pickups';
 import { type PlayerState, bodyOf, createPlayer, eyeHeight, lookDir, stepPlayer } from './player';
@@ -24,6 +27,10 @@ const USE_REACH = 3.6;
 const USE_ANGLE = 0.9;
 /** The cull group of VERTEX's tower floor, deleted when it slams through it. */
 export const VERTEX_FLOOR = 'towerFloor';
+/** Bridge sections EDGE can cut: groups named deck0, deck1... (one per map row: 'deck#'). */
+export const DECK = 'deck';
+/** While the convoy crawls over the bridge, drones come from the spawners: one this often, this many at most. */
+export const HOLD_WAVES = { every: 3.2, first: 1.5, maxAlive: 5 };
 export const PIT_DAMAGE = 7;
 export const INVULN_TIME = 1.2; // after a hit, like the blinking in the 2D game
 export const KNOCKBACK = { speed: 6, lift: 3.5, stun: 0.3 };
@@ -55,6 +62,9 @@ export interface SimInput {
   fireHeld?: boolean;
   /** True only on the step the slide key went down. */
   slidePressed?: boolean;
+  /** The Edge Blade's button: pressed this step, and held. */
+  meleePressed?: boolean;
+  meleeHeld?: boolean;
 }
 
 export type SimEvent =
@@ -113,7 +123,27 @@ export type SimEvent =
   /** Picked up one of the Creator's developer notes. */
   | { type: 'note'; id: string }
   /** Used something (talked to Rivet, the mission table...). */
-  | { type: 'interact'; id: string };
+  | { type: 'interact'; id: string }
+  /** A barricade was shot down (its group is gone). */
+  | { type: 'broken'; group: string; at: Vec3; boxes: Box[] }
+  /** Shots knocked a chip off a barricade. */
+  | { type: 'chipped'; at: Vec3 }
+  /** The convoy: hit by a shot; wrecked (the mission goes back to the checkpoint); across the road. */
+  | { type: 'convoyHit'; at: Vec3 }
+  | { type: 'convoyLost' }
+  | { type: 'convoyArrived' }
+  /** New enemies joined (the bridge's waves): the meshes need building again. */
+  | { type: 'spawned'; at: Vec3 }
+  /** EDGE: a slash, a flung wave, the bridge cut. A shot glanced off his guard. */
+  | { type: 'edgeSlash'; at: Vec3 }
+  | { type: 'edgeWave'; at: Vec3 }
+  | { type: 'edgeCut'; group: string; boxes: Box[] }
+  | { type: 'guarded'; at: Vec3 }
+  /** The Edge Blade: a cut (0-2 of the combo), a lunge, a hit with it, a shot sent back. */
+  | { type: 'swing'; combo: number }
+  | { type: 'lunge' }
+  | { type: 'bladeHit'; at: Vec3 }
+  | { type: 'parried'; at: Vec3 };
 
 export class Sim {
   player: PlayerState;
@@ -169,6 +199,16 @@ export class Sim {
   readonly notesTaken: Set<string>;
   /** What the use button would use right now (null: nothing in reach). */
   useTarget: string | null = null;
+  /** Rivet's convoy, on a level with a road (Mission 2). */
+  convoy: Convoy | null = null;
+  /** How far along the road it was at the last checkpoint, and whether it had set off. */
+  private convoySaved = { d: -1, started: false };
+  /** Barricades' health, by group. */
+  readonly barricades = new Map<string, number>();
+  /** Seconds to the next drone of the bridge's waves. */
+  private waveTimer = 0;
+  /** The Edge Blade. */
+  readonly blade: BladeState = createBlade();
 
   constructor(
     readonly level: Level,
@@ -231,6 +271,22 @@ export class Sim {
     this.doors = this.level.doors.map(createDoor);
     // A fresh go at VERTEX gets its tower floor back
     if (this.culled.delete(VERTEX_FLOOR)) this.emit({ type: 'restored', group: VERTEX_FLOOR });
+    // ...and EDGE's bridge back in one piece
+    for (const g of [...this.culled]) {
+      if (!g.startsWith(DECK)) continue;
+      this.culled.delete(g);
+      this.emit({ type: 'restored', group: g });
+    }
+    // Barricades still standing are whole again
+    for (const b of this.level.blocks) if (b.breakable && b.group && !this.culled.has(b.group)) this.barricades.set(b.group, b.breakable);
+    // The convoy goes back to where it was at the checkpoint
+    if (this.level.path?.length) {
+      this.convoy = createConvoy(this.level.path);
+      if (this.convoySaved.d >= 0) this.convoy.d = this.convoySaved.d;
+      this.convoy.started = this.convoySaved.started;
+      stepConvoy(this.convoy, 0, () => true, this.player?.pos ?? this.level.spawn);
+    }
+    this.waveTimer = HOLD_WAVES.first;
     // Nothing comes back on ground that's been deleted
     const gone = this.level.blocks.filter((b) => b.group && this.culled.has(b.group));
     const over = (q: Vec3) => gone.some((b) => q.x > b.min.x && q.x < b.max.x && q.z > b.min.z && q.z < b.max.z);
@@ -285,8 +341,9 @@ export class Sim {
   /** Damage from the player's weapons to the boss. */
   private hitBoss(damage: number, weapon: WeaponId, at: Vec3): void {
     const b = this.boss!;
-    const r = damageBoss(b, damage, weapon);
+    const r = damageBoss(b, damage, weapon, at);
     if (r === 'ignored') return;
+    if (r === 'guarded') this.emit({ type: 'guarded', at });
     if (r === 'deflected') this.emit({ type: 'deflected', at });
     if (r === 'hit' || r === 'weak') this.emit({ type: 'bossHit', at, weak: r === 'weak' });
     if (r === 'killed') {
@@ -345,8 +402,22 @@ export class Sim {
     if (!this.culled.has(group)) this.cullPending.add(group);
   }
 
-  /** Deletes a cull group from the world now. */
-  cullGroup(group: string): void {
+  /** Brings a deleted group back. */
+  restoreGroup(group: string): void {
+    if (!this.culled.delete(group)) return;
+    this.emit({ type: 'restored', group });
+    this.updateSolids();
+  }
+
+  /** Sets Rivet's convoy off (from the mission's opening). */
+  startConvoy(): void {
+    if (this.convoy) this.convoy.started = true;
+    if (this.convoySaved.d < 0 && this.convoy) this.convoySaved = { d: this.convoy.d, started: true };
+    else this.convoySaved.started = true;
+  }
+
+  /** Deletes a cull group from the world now. 'broken': shot down (a barricade), 'cut': EDGE's doing. */
+  cullGroup(group: string, how: 'culled' | 'broken' | 'cut' = 'culled', at?: Vec3): void {
     if (this.culled.has(group)) return;
     this.cullPending.delete(group);
     this.culled.add(group);
@@ -355,8 +426,40 @@ export class Sim {
     const over = (q: Vec3) => boxes.some((b) => q.x > b.min.x && q.x < b.max.x && q.z > b.min.z && q.z < b.max.z);
     for (const e of this.enemies) if (e.alive && over(e.pos)) e.alive = false;
     this.pickups = this.pickups.filter((k) => !over(k.pos));
-    this.emit({ type: 'culled', group, boxes });
+    if (how === 'broken') this.emit({ type: 'broken', group, at: at ?? { ...boxes[0].min }, boxes });
+    else if (how === 'cut') this.emit({ type: 'edgeCut', group, boxes });
+    else this.emit({ type: 'culled', group, boxes });
     this.updateSolids();
+  }
+
+  /** Damage to a barricade at this point (a shot or a cut that hit it). */
+  private chipBarricade(at: Vec3, damage: number): boolean {
+    const e = 0.08;
+    const b = this.level.blocks.find(
+      (k) => k.breakable && k.group && !this.culled.has(k.group) &&
+        at.x > k.min.x - e && at.x < k.max.x + e && at.y > k.min.y - e && at.y < k.max.y + e && at.z > k.min.z - e && at.z < k.max.z + e,
+    );
+    if (!b) return false;
+    const g = b.group!;
+    const left = (this.barricades.get(g) ?? b.breakable!) - damage;
+    this.barricades.set(g, left);
+    if (left <= 0) this.cullGroup(g, 'broken', at);
+    else this.emit({ type: 'chipped', at });
+    return true;
+  }
+
+  /** Is a barricade (still standing) across the road between these points? */
+  private roadBlocked(from: Vec3, to: Vec3): boolean {
+    const w = CONVOY.halfWidth;
+    for (const b of this.level.blocks) {
+      if (!b.breakable || !b.group || this.culled.has(b.group)) continue;
+      // Sample along the stretch, a truck's width wide
+      for (let k = 0; k <= 8; k++) {
+        const x = from.x + ((to.x - from.x) * k) / 8, z = from.z + ((to.z - from.z) * k) / 8;
+        if (x > b.min.x - w && x < b.max.x + w && z > b.min.z - w && z < b.max.z + w) return true;
+      }
+    }
+    return false;
   }
 
   /** CULL's rules each step: watched ground comes and goes with his gaze; pending groups go when unwatched. */
@@ -410,6 +513,8 @@ export class Sim {
   /** The whole stage again from the start (after STAGE CLEAR, or from the pause menu). */
   restartStage(): void {
     this.fired.clear();
+    this.convoySaved = { d: -1, started: false };
+    this.barricades.clear();
     this.culled.clear();
     this.cullPending.clear();
     for (const w of this.watch.values()) Object.assign(w, createWatch());
@@ -589,6 +694,109 @@ export class Sim {
     }
   }
 
+  /** The bridge section he's standing on, if any. */
+  private deckUnder(): string | null {
+    const p = this.player.pos;
+    for (const b of this.level.blocks) {
+      if (!b.group?.startsWith(DECK) || this.culled.has(b.group)) continue;
+      if (p.x > b.min.x && p.x < b.max.x && p.z > b.min.z && p.z < b.max.z && p.y > b.max.y - 1 && p.y < b.max.y + 3) return b.group;
+    }
+    return null;
+  }
+
+  private shotHitsConvoy(s: EnemyShot): boolean {
+    const r = ENEMY_SHOT.radius;
+    return vehicleBoxes(this.convoy!).some(
+      (b) => s.pos.x > b.min.x - r && s.pos.x < b.max.x + r && s.pos.y > b.min.y - r && s.pos.y < b.max.y + r && s.pos.z > b.min.z - r && s.pos.z < b.max.z + r,
+    );
+  }
+
+  /** The convoy drives on; while it crawls over the bridge, drones keep coming. */
+  private updateConvoy(dt: number): void {
+    const c = this.convoy;
+    if (!c) return;
+    const r = stepConvoy(c, dt, (a, b) => this.roadBlocked(a, b), this.player.pos);
+    if (r === 'arrived') {
+      this.convoySaved = { d: c.d, started: true }; // across for good
+      this.enemyShots = [];
+      for (const e of this.enemies) if (e.alive && e.kind === 'drone' && e.spawned) e.alive = false;
+      this.emit({ type: 'convoyArrived' });
+    }
+    if (!holding(c) || !this.level.spawners?.length) return;
+    this.waveTimer -= dt;
+    if (this.waveTimer > 0) return;
+    this.waveTimer = HOLD_WAVES.every;
+    if (this.enemies.filter((e) => e.alive && e.spawned).length >= HOLD_WAVES.maxAlive) return;
+    const sp = this.level.spawners[Math.floor(this.rng() * this.level.spawners.length)];
+    const e = createEnemy({ kind: 'drone', pos: { ...sp } }, this.rng() * 6);
+    e.spawned = true;
+    e.aware = true;
+    this.enemies.push(e);
+    this.emit({ type: 'spawned', at: { ...sp } });
+  }
+
+  /** The Edge Blade: cuts, the lunge, and parries. */
+  private updateBlade(input: SimInput, dt: number): void {
+    if (!this.tools.has('edgeBlade')) return;
+    const s = this.blade;
+    const p = this.player;
+    const out = stepBlade(s, dt, !!input.meleePressed, !!input.meleeHeld);
+    const eye = this.eye();
+    const targets: { at: Vec3; hit: (dmg: number) => void; key: unknown; radius: number }[] = [];
+    for (const e of this.enemies) if (e.alive) targets.push({ at: e.pos, radius: e.radius, key: e, hit: (d) => this.hitEnemy(e, d, { ...e.pos }) });
+    const b = this.boss;
+    if (b && tangible(b)) {
+      const c = bossCentre(b);
+      // Where the blade meets him: the side of him facing you
+      const dx = eye.x - c.x, dz = eye.z - c.z, l = Math.hypot(dx, dz) || 1;
+      const at = { x: c.x + (dx / l) * bossRadius(b), y: c.y, z: c.z + (dz / l) * bossRadius(b) };
+      targets.push({ at: c, radius: bossRadius(b), key: b, hit: (d) => this.hitBoss(d, 'buster', at) });
+    }
+    if (out.swing !== null) {
+      this.emit({ type: 'swing', combo: out.swing });
+      const dmg = BLADE.damage[out.swing];
+      for (const t of targets) {
+        if (!inCut(eye, p.yaw, t.at, BLADE.reach, t.radius)) continue;
+        this.emit({ type: 'bladeHit', at: { ...t.at } });
+        t.hit(dmg);
+      }
+      // Barricades in reach
+      const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw);
+      for (let k = 0.6; k <= BLADE.reach; k += 0.5) {
+        if (this.chipBarricade({ x: eye.x + fx * k, y: p.pos.y + 1, z: eye.z + fz * k }, BLADE.breakDamage)) break;
+      }
+    }
+    if (out.lunge) {
+      p.dash = BLADE.lungeTime;
+      p.dashVel = { x: -Math.sin(p.yaw) * BLADE.lungeSpeed, z: -Math.cos(p.yaw) * BLADE.lungeSpeed };
+      p.slide = 0;
+      this.emit({ type: 'lunge' });
+    }
+    if (s.lunge > 0) {
+      const c = this.chest();
+      for (const t of targets) {
+        if (s.lungeHit.has(t.key) || Math.hypot(t.at.x - c.x, t.at.y - c.y, t.at.z - c.z) > 1.3 + t.radius) continue;
+        s.lungeHit.add(t.key);
+        this.emit({ type: 'bladeHit', at: { ...t.at } });
+        t.hit(BLADE.lungeDamage);
+      }
+    }
+    // Parry: shots just in front of you, early in a swing, go back where they came from
+    if (parrying(s)) {
+      const c = this.chest();
+      const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw);
+      for (let i = this.enemyShots.length - 1; i >= 0; i--) {
+        const sh = this.enemyShots[i];
+        const dx = sh.pos.x - c.x, dy = sh.pos.y - c.y, dz = sh.pos.z - c.z;
+        const d = Math.hypot(dx, dy, dz);
+        if (d > BLADE.parryReach || (d > 0.5 && (dx * fx + dz * fz) / Math.hypot(dx, dz) < Math.cos(BLADE.cone))) continue;
+        this.enemyShots.splice(i, 1);
+        this.shots.push(createShot(sh.pos, { x: -sh.vel.x, y: -sh.vel.y, z: -sh.vel.z }, 1));
+        this.emit({ type: 'parried', at: { ...sh.pos } });
+      }
+    }
+  }
+
   /** The boss is beaten: win its weapon, then STAGE CLEAR. */
   private victory(): void {
     const a = this.arsenal;
@@ -655,6 +863,7 @@ export class Sim {
         if (cp === this.checkpoint || !a) continue;
         if (p.pos.x > a.min.x && p.pos.x < a.max.x && p.pos.y > a.min.y && p.pos.y < a.max.y && p.pos.z > a.min.z && p.pos.z < a.max.z) {
           this.checkpoint = cp;
+          if (this.convoy) this.convoySaved = { d: this.convoy.d, started: this.convoy.started };
           this.emit({ type: 'checkpoint' });
         }
       }
@@ -704,7 +913,7 @@ export class Sim {
       if (!hit) continue;
       const damage = CHARGE.damage[shot.level];
       let pierce = false;
-      if (hit.kind === 'wall') this.emit({ type: 'shotWall', at: hit.point });
+      if (hit.kind === 'wall' && !this.chipBarricade(hit.point, damage)) this.emit({ type: 'shotWall', at: hit.point });
       if (hit.kind === 'target') {
         if (hit.index < this.enemies.length) {
           // A full charge blasts straight through anything it destroys.
@@ -715,16 +924,18 @@ export class Sim {
     }
     this.updateRing(dt);
     this.updateBubbles(dt);
+    this.updateBlade(input, dt);
+    this.updateConvoy(dt);
 
     // Boss
     const b = this.boss;
     if (b) {
-      if (b.mode === 'dormant' && this.doors.some((d) => d.state === 'locked')) {
+      if (b.mode === 'dormant' && (this.doors.some((d) => d.state === 'locked') || (b.edge && this.convoy?.arrived))) {
         startIntro(b);
         this.emit({ type: 'bossIntro', name: bossDef(b).name });
       }
       const wasDying = b.mode === 'dying';
-      const out = stepBoss(b, dt, { feet: p.pos, chest: this.chest(), rng: this.rng });
+      const out = stepBoss(b, dt, { feet: p.pos, chest: this.chest(), rng: this.rng, deckUnder: b.edge ? this.deckUnder() : null });
       for (const s of out.shots) {
         this.enemyShots.push(s);
         this.emit({ type: 'enemyFire', at: { ...s.pos } });
@@ -761,6 +972,26 @@ export class Sim {
           }
         }
       }
+      const eo = out.edge;
+      if (eo && b.edge) {
+        if (eo.slashStart) this.emit({ type: 'edgeSlash', at: { ...b.pos } });
+        if (eo.slashing) {
+          if (slashHits(b, p.pos)) {
+            b.edge.slashHit = true;
+            this.hurt(EDGE.slashDamage, b.pos);
+          }
+        }
+        if (eo.waveAt) this.emit({ type: 'edgeWave', at: eo.waveAt });
+        if (eo.cut) this.cullGroup(eo.cut, 'cut');
+        for (const g of eo.regrown) this.restoreGroup(g);
+        const pb = bodyBox(p.pos, bodyOf(p));
+        for (const w of b.edge.waves) {
+          if (waveCatches(w, pb)) {
+            w.hit = true;
+            this.hurt(EDGE.waveDamage, w.pos);
+          }
+        }
+      }
       if (bossTouches(b, bodyBox(p.pos, bodyOf(p)))) this.hurt(bossDef(b).contactDamage, b.pos);
       if (wasDying && b.mode === 'dead') this.victory();
       if (this.winning > 0) return;
@@ -769,8 +1000,16 @@ export class Sim {
     // Enemies
     const ctx = { target: this.chest(), solids, time: this.time, killY: this.level.killY, rng: this.rng };
     const pbox = bodyBox(p.pos, bodyOf(p));
+    const trucks = this.convoy?.started && !this.convoy.arrived ? vehicleCentres(this.convoy) : [];
     for (const e of this.enemies) {
-      const shot = stepEnemy(e, dt, ctx);
+      // Drones go for whichever is nearer: you, or a truck of the convoy
+      let target = ctx.target;
+      if (e.kind === 'drone') {
+        for (const t of trucks) {
+          if (Math.hypot(t.x - e.pos.x, t.z - e.pos.z) < Math.hypot(target.x - e.pos.x, target.z - e.pos.z)) target = t;
+        }
+      }
+      const shot = stepEnemy(e, dt, target === ctx.target ? ctx : { ...ctx, target });
       if (shot) {
         this.enemyShots.push(shot);
         this.emit({ type: 'enemyFire', at: { ...shot.pos } });
@@ -786,6 +1025,16 @@ export class Sim {
     for (let i = this.enemyShots.length - 1; i >= 0; i--) {
       const s = this.enemyShots[i];
       const r = stepEnemyShot(s, dt, solids, bodyBox(p.pos, bodyOf(p)));
+      if (!r && this.convoy && !this.convoy.arrived && this.shotHitsConvoy(s)) {
+        this.enemyShots.splice(i, 1);
+        this.emit({ type: 'convoyHit', at: { ...s.pos } });
+        if (damageConvoy(this.convoy, CONVOY.shotDamage)) {
+          this.emit({ type: 'convoyLost' });
+          this.hurt(MAX_HP, null, true);
+          return;
+        }
+        continue;
+      }
       if (!r) continue;
       this.enemyShots.splice(i, 1);
       if (r === 'player') this.hurt(s.damage ?? DRONE.shotDamage, s.pos);
