@@ -143,8 +143,10 @@ export function buildWorld(root: THREE.Object3D, scene: THREE.Scene, level: Leve
   root.add(sun, sun.target);
 
   const mats = materials(theme);
+  // What the Gravity Boots hold to: violet stripes
+  const grip = new THREE.MeshStandardMaterial({ map: tileTexture('#6a4aa8', '#c8a0ff', '#e0d0ff', 'hazard'), roughness: 0.6, emissive: '#1a0838' });
   for (const block of level.blocks) {
-    const mesh = blockMesh(block, mats[block.kind]);
+    const mesh = blockMesh(block, block.grip ? grip : mats[block.kind]);
     mesh.userData.block = block; // CULL's effects find their blocks by this (src/render/story.ts)
     root.add(mesh);
   }

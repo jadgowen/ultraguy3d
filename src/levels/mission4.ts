@@ -49,6 +49,10 @@ export const MISSION4_SOURCE: GridLevelSource = {
     g: ledge(6),
   },
   things: {
+    // CULL's newer machines (see src/game/enemies.ts)
+    Q: { on: '.', enemy: 'sentry' },
+    Z: { on: '.', enemy: 'rammer' },
+    m: { on: '.', enemy: 'mine', height: 2 },
     S: { on: '.', spawn: true },
     M: { on: '.', checkpoint: true },
     C: { on: '.', checkpoint: true },
@@ -83,15 +87,15 @@ export const MISSION4_SOURCE: GridLevelSource = {
     '#.....TTRTTT....#', // its perch, on the rim
     '#.......n...P...#', // right under it: it can't see straight down
     '#ttttttttttttttt#',
-    '#.....5.........#',
-    '#.BB.....ww..BB.#',
+    '#.....5......Q..#',
+    '#.BB..m..ww..BB.#',
     '#.BB.........BB.#',
     '#......xx....6..#',
     '#.ww.4.......xx.#',
     '#.....BBB.......#',
     '#.....BBB...ww..#',
     '#.x....3....xH..#',
-    '#.BBB...........#',
+    '#.BBB.....Z.....#',
     '#.BBBM....BB....#',
     '#....k....BB.2..#',
     '#..ww...1...ww..#',

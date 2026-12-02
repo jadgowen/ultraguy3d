@@ -1,10 +1,10 @@
 // Tools: what UltraGuy takes from the bosses he beats in the story (docs/story.md), instead of the first
 // game's boss weapons. Each adds a way to move or fight. Pure data.
 
-export type ToolId = 'springBoots' | 'edgeBlade' | 'aegisShell' | 'rayLine' | 'scanVisor';
+export type ToolId = 'springBoots' | 'edgeBlade' | 'aegisShell' | 'rayLine' | 'scanVisor' | 'gravityBoots';
 
 /** Every tool (the prototype stages play with all of them). */
-export const ALL_TOOLS: readonly ToolId[] = ['springBoots', 'edgeBlade', 'aegisShell', 'rayLine', 'scanVisor'];
+export const ALL_TOOLS: readonly ToolId[] = ['springBoots', 'edgeBlade', 'aegisShell', 'rayLine', 'scanVisor', 'gravityBoots'];
 
 export const TOOLS: Record<ToolId, { name: string; blurb: string; how: string; colour: string }> = {
   springBoots: {
@@ -36,5 +36,11 @@ export const TOOLS: Record<ToolId, { name: string; blurb: string; how: string; c
     blurb: "FOG's mist, seen through",
     how: 'always on: fog and dark thin out, and you see much further',
     colour: '#b8f0d8',
+  },
+  gravityBoots: {
+    name: 'GRAVITY BOOTS',
+    blurb: "NORMAL's pull: which way is up is up to you",
+    how: 'walk into a wall marked with violet stripes to climb it; jump up to a striped ceiling and hold jump to hang from it',
+    colour: '#b080ff',
   },
 };

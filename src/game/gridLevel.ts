@@ -18,6 +18,8 @@ export interface BlockSpec {
   group?: string;
   /** Breakable, with this much health (its group goes when it breaks). */
   breakable?: number;
+  /** The Gravity Boots grip it (climb it, hang from it). */
+  grip?: boolean;
 }
 
 /** A terrain cell: the boxes in its column. The first one is what you stand on. None is a pit. */
@@ -139,7 +141,7 @@ export function buildGridLevel(src: GridLevelSource): Level {
       for (const spec of src.terrain[ch]) {
         // Watched ground comes in one piece per row, so it goes a piece at a time
         const group = spec.group?.endsWith('#') ? `${spec.group.slice(0, -1)}${r}` : spec.group;
-        const key = `${spec.kind}|${spec.bottom}|${spec.top}|${spec.watched ? `w${r}` : ''}|${group ?? ''}|${spec.breakable ?? ''}`;
+        const key = `${spec.kind}|${spec.bottom}|${spec.top}|${spec.watched ? `w${r}` : ''}|${group ?? ''}|${spec.breakable ?? ''}|${spec.grip ? 'g' : ''}`;
         let entry = byKey.get(key);
         if (!entry) {
           entry = { spec: { ...spec, group }, mask: rows.map(() => Array<boolean>(width).fill(false)) };
@@ -160,6 +162,7 @@ export function buildGridLevel(src: GridLevelSource): Level {
         const block: Block = { kind: spec.kind, min, max };
         if (spec.watched) block.watched = true;
         if (spec.group) block.group = spec.group;
+        if (spec.grip) block.grip = true;
         if (spec.breakable) block.breakable = spec.breakable;
         blocks.push(block);
       }
@@ -187,7 +190,7 @@ export function buildGridLevel(src: GridLevelSource): Level {
   for (const { r, c, spec } of things) {
     const top = topAt(r, c);
     if ('enemy' in spec) {
-      const y = spec.enemy === 'drone' ? top + (spec.height ?? DEFAULT_DRONE_HEIGHT) : top + 0.55;
+      const y = spec.enemy === 'drone' || spec.enemy === 'mine' ? top + (spec.height ?? DEFAULT_DRONE_HEIGHT) : top + 0.55;
       enemies.push({ kind: spec.enemy, pos: centre(r, c, y) });
     } else if ('pickup' in spec) {
       const big = spec.pickup === 'big';

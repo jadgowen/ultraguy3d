@@ -2,7 +2,7 @@
 // and change (docs/story.md has the story they tell). Who says what, when: the triggers are named in
 // the level maps (src/levels/prologue.ts, workshop.ts).
 
-export type Speaker = 'RIVET' | 'PIP' | 'JARED' | 'CULL' | 'VERTEX' | 'EDGE' | 'FACE' | 'RAY' | 'FOG' | 'NOTE' | 'TABLE' | 'WALL' | '';
+export type Speaker = 'RIVET' | 'PIP' | 'JARED' | 'CULL' | 'VERTEX' | 'EDGE' | 'FACE' | 'RAY' | 'FOG' | 'NORMAL' | 'NOTE' | 'TABLE' | 'WALL' | '';
 
 export interface Line {
   who: Speaker;
@@ -18,6 +18,7 @@ const E = (text: string): Line => ({ who: 'EDGE', text });
 const F = (text: string): Line => ({ who: 'FACE', text });
 const Y = (text: string): Line => ({ who: 'RAY', text });
 const G = (text: string): Line => ({ who: 'FOG', text });
+const N = (text: string): Line => ({ who: 'NORMAL', text });
 
 /** The opening, typed out on black before the Prologue. */
 export const CRAWL = [
@@ -240,6 +241,39 @@ export const MISSION5: Record<string, Line[]> = {
 };
 
 /** Mission 3: a core salvaged (one at random). */
+/** Mission 6: WHICH WAY IS UP (src/levels/mission6.ts). Keyed by trigger id, plus the fight's lines. */
+export const MISSION6: Record<string, Line[]> = {
+  start: [
+    R("That's NORMAL's fortress. Rooms, hanging in the sky, on nothing. Don't ask me how. I think CULL stopped asking."),
+    R("Word is, NORMAL decides which way is up in there. Pip's scans say every room's door is in the wrong place."),
+    P('bwee? (it tilts sideways to look at it)'),
+  ],
+  fortress: [R("Gun posts on those ledges. CULL's new toys. They fire in threes: count them, then move.")],
+  roomA: [
+    R("See that switch on the wall? Shoot it. I'm fairly sure the room will turn. I'm a LITTLE sure."),
+    R("The way out's up on the ceiling. Turn the room until it's a door you can walk through."),
+  ],
+  outA: [
+    R("You turned a ROOM. With you in it. My stomach turned with it, and I'm not even there."),
+    R("Big bot on the walkway! It charges in a straight line: step aside and let it hit the wall. Then it's open."),
+  ],
+  roomB: [R("Two switches this time. One turns it one way, one the other. Think it through: where does the door have to end up?")],
+  outB: [R("Rammers ahead, and something on the walkway. Shoot it from a distance.")],
+  roomC: [R("Three turns for this one, I reckon. If you get lost, keep going: four of the same turn brings it back round.")],
+  outC: [R("Those floating ones are mines. They come to you. Shoot them before they get close, or they go up in your face.")],
+  intro: [
+    N('YOU HAVE BEEN STANDING THE WRONG WAY UP.'),
+    N('I AM HERE TO CORRECT THAT.'),
+    R("Shots bounce right off it! It's too sure of its footing. Use the switches: knock the floor out from under it!"),
+  ],
+  dazed: [R("It's down! Hit it while it's off its feet!")],
+  half: [N('ENOUGH. I WILL DECIDE WHICH WAY IS UP.')],
+  won: [
+    N('...WHICH WAY... IS... UP...?'),
+    R("Ha! Whichever way YOU say, now. Grab its boots. I want to see you walk up a wall."),
+  ],
+};
+
 export const CORE_GOT: Line[][] = [[R('Got one!')], [R("That's another! Keep going.")], [P('BWEE!')], [R('Nice. FACE is going to be so annoyed.')]];
 
 /** The end of Act 1: home, to find the workshop gone (src/levels/homecoming.ts). */
@@ -358,9 +392,23 @@ export const HAULER = {
     { who: 'WALL', text: "THE TROPHY WALL. VERTEX's spring, a chip off EDGE's blade, one of FACE's panels, RAY's cracked lens," },
     { who: 'WALL', text: "and a jar of FOG's mist, swirling, that won't settle. Three spaces to go." },
   ] as Line[],
+  table6: [
+    { who: 'TABLE', text: "MISSION 6: WHICH WAY IS UP. NORMAL's fortress. Rooms in the sky, and all of them on their sides." },
+    R("I'll take us as close as the Hauler can walk. After that it's straight up. Or down. Or sideways."),
+    P('bwee!'),
+  ] as Line[],
+  back6: [
+    R("You're back, and the right way up! Mostly. Here: the Gravity Boots. NORMAL's pull, in your soles."),
+    R("Walk into a wall with violet stripes and you'll walk right up it. Hold jump under a striped ceiling and you'll hang there."),
+    R("I've striped a wall and a bit of ceiling out on the beach for you. Try it! Don't put a foot through anything."),
+  ] as Line[],
+  wall6: [
+    { who: 'WALL', text: "THE TROPHY WALL. VERTEX's spring, EDGE's blade chip, FACE's panel, RAY's lens, FOG's mist," },
+    { who: 'WALL', text: "and NORMAL's arrow, bolted on sideways. Nobody's sure which way is right. Two spaces to go." },
+  ] as Line[],
   tableDone: [
-    { who: 'TABLE', text: 'MISSION 5: DRAW DISTANCE. Done. Pip is home, and the fog is thinner.' },
-    { who: 'TABLE', text: 'MISSION 6: WHICH WAY IS UP. Not built yet. Check back soon.' },
+    { who: 'TABLE', text: 'MISSION 6: WHICH WAY IS UP. Done. The fortress is just rooms now, the right way up.' },
+    { who: 'TABLE', text: 'MISSION 7: NEAR PLANE. Not built yet. Check back soon.' },
   ] as Line[],
   wall: [
     { who: 'WALL', text: "THE TROPHY WALL, bolted to the Hauler's side. VERTEX's spring, and a chip off EDGE's blade." },
@@ -389,6 +437,10 @@ export const NOTES: Record<string, { title: string; text: string }> = {
   rays: {
     title: 'DEV NOTE #6',
     text: "To draw a thing, follow a line from the eye until it hits something. If it hits nothing, there's nothing there. Simple. Faster if you only check the things in front. -C",
+  },
+  normals: {
+    title: 'DEV NOTE #8',
+    text: "Every surface has a normal: an arrow straight out of it that says which way it faces. Flip one and the light goes wrong. Flip them all and up is down. Don't flip them all. -C",
   },
   distance: {
     title: 'DEV NOTE #7',

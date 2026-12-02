@@ -51,6 +51,10 @@ export const MISSION2_SOURCE: GridLevelSource = {
     '|': [{ kind: 'floor', bottom: -0.6, top: 0 }, { kind: 'block', bottom: 0, top: 1 }],
   },
   things: {
+    // CULL's newer machines (see src/game/enemies.ts)
+    Q: { on: 't', enemy: 'sentry' },
+    Z: { on: 'r', enemy: 'rammer' },
+    m: { on: 's', enemy: 'mine', height: 2 },
     S: { on: 'r', spawn: true },
     // The convoy's road
     '0': { on: 'r', path: 0 },
@@ -103,7 +107,7 @@ export const MISSION2_SOURCE: GridLevelSource = {
     '##zzzzzzzz##', // barricade 3
     '##tttttttt##',
     '##jttctttj##',
-    '##tttttgtt##',
+    '##tttttgtQ##',
     '##tNtttttt##',
     '##tgttcttj##',
     '##tttt2ttt##',
@@ -113,7 +117,7 @@ export const MISSION2_SOURCE: GridLevelSource = {
     '##ssssssss##',
     '##isbsssbs##',
     '##sssesssi##',
-    '##ssssssss##',
+    '##ssmsssss##',
     '##spssesss##',
     '##ssss1sss##',
     '##ssssKsss##',
@@ -122,7 +126,7 @@ export const MISSION2_SOURCE: GridLevelSource = {
     '##rrrrrrrr##',
     '##rrarrrrr##',
     '##hrrrdrah##',
-    '##rrrrrrrr##',
+    '##rrrrrZrr##',
     '##uuuuuuuu##',
     '##rrrrrrrr##',
     '##hrrrrrrh##',
