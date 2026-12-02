@@ -2,7 +2,7 @@
 // and change (docs/story.md has the story they tell). Who says what, when: the triggers are named in
 // the level maps (src/levels/prologue.ts, workshop.ts).
 
-export type Speaker = 'RIVET' | 'PIP' | 'JARED' | 'CULL' | 'VERTEX' | 'EDGE' | 'FACE' | 'RAY' | 'FOG' | 'NORMAL' | 'CLIP' | 'NOTE' | 'TABLE' | 'WALL' | '';
+export type Speaker = 'RIVET' | 'PIP' | 'JARED' | 'CULL' | 'VERTEX' | 'EDGE' | 'FACE' | 'RAY' | 'FOG' | 'NORMAL' | 'CLIP' | 'MESH' | 'NOTE' | 'TABLE' | 'WALL' | '';
 
 export interface Line {
   who: Speaker;
@@ -20,6 +20,7 @@ const Y = (text: string): Line => ({ who: 'RAY', text });
 const G = (text: string): Line => ({ who: 'FOG', text });
 const N = (text: string): Line => ({ who: 'NORMAL', text });
 const K = (text: string): Line => ({ who: 'CLIP', text });
+const M = (text: string): Line => ({ who: 'MESH', text });
 
 /** The opening, typed out on black before the Prologue. */
 export const CRAWL = [
@@ -315,6 +316,55 @@ export const MISSION7: Record<string, Line[]> = {
   ],
 };
 
+/** Act 4 begins: on black, before Mission 8. */
+export const ACT4_CRAWL = [
+  'EVERY WORLD HAS A FRONT.',
+  'THE SIDE THAT FACES YOU.',
+  'THE CREATOR NEVER FINISHED THE OTHER SIDE.',
+  'THAT IS WHERE CULL LIVES.',
+  'ACT 4: THE BACKFACE',
+];
+
+export const MISSION8: Record<string, Line[]> = {
+  start: [
+    R("That crack in the edge: Pip says there's something BEHIND it. Behind the world. I didn't know the world HAD a behind."),
+    R("CLIP's wall's in the way. Good thing you've got CLIP's trick now. Jump, and dash right through."),
+  ],
+  crack: [P('bweeee... (very quietly)')],
+  vertexEcho: [
+    V('boing... boing... (an echo, from somewhere above)'),
+    R("That's... Downtown? Upside down, and grey, and hanging off nothing. Those planks are CULL's: look at them or they're gone."),
+  ],
+  rayEcho: [
+    Y('I... SEE... (it sounds a long way off)'),
+    R("The canyon, or the back of it. Climb the stripes, then swing the gap. There's an anchor over it."),
+  ],
+  normalEcho: [
+    N('WHICH... WAY...'),
+    R("One of NORMAL's rooms! The way out's on the ceiling again. You know what to do: the switch."),
+  ],
+  outRoom: [R("Ha! Still got it. Your stomach okay? Mine's not, and I'm in the Hauler.")],
+  clipEcho: [
+    K('n-n-not again...'),
+    R("Machines, and another of CLIP's walls at the end. Clear the way, then dash through."),
+  ],
+  intro: [
+    M('WE ARE WHAT WAS LEFT.'),
+    M('A SPRING. A BLADE. A LENS. AN ARROW. A FLICKER. HE SEWED US TOGETHER.'),
+    R("It's ALL of them! Watch what it's wearing: it fights like whoever it is right then!"),
+  ],
+  vertex: [V('BOING. (MESH hops like VERTEX: jump the shockwave!)')],
+  normal: [N('DOWN IS WHERE I SAY. (spikes: keep moving!)')],
+  ray: [Y('I SEE YOU. (get behind a pillar before it fires!)')],
+  clip: [K('c-can\'t hide from this one. (its shots go through the pillars: dodge!)')],
+  half: [M('WE ARE COMING APART. WE ARE NOT FINISHED.')],
+  won: [
+    M('...NOBODY... FINISHED... US...'),
+    R("It's down. They're all down. And Pip's picking up something past that wall: a light. The middle of everything."),
+    R("That's where CULL is. Come back to the Hauler first. We're not walking in there tired."),
+  ],
+};
+
 export const CORE_GOT: Line[][] = [[R('Got one!')], [R("That's another! Keep going.")], [P('BWEE!')], [R('Nice. FACE is going to be so annoyed.')]];
 
 /** The end of Act 1: home, to find the workshop gone (src/levels/homecoming.ts). */
@@ -461,9 +511,22 @@ export const HAULER = {
     { who: 'WALL', text: "THE TROPHY WALL. VERTEX's spring, EDGE's chip, FACE's panel, RAY's lens, FOG's mist, NORMAL's arrow," },
     { who: 'WALL', text: "and a flicker of CLIP, in a jar. It's never quite where you look. One space to go." },
   ] as Line[],
+  table8: [
+    { who: 'TABLE', text: 'MISSION 8: BEHIND EVERYTHING. The crack at the edge of the world, and whatever is behind it.' },
+    R("I'll park the Hauler right at the edge. You go in. Every tool you've got, you'll need. I've a feeling."),
+    P('bwee! (it bumps your arm: good luck)'),
+  ] as Line[],
+  back8: [
+    R("You're back! From BEHIND the world! It's all grey back there, isn't it? Pip showed me. Unfinished."),
+    R("CULL's in the middle of it. Inside the camera's own view, Pip says. When you're ready, the table."),
+  ] as Line[],
+  wall8: [
+    { who: 'WALL', text: 'THE TROPHY WALL. A spring, a chip, a panel, a lens, the mist, an arrow, a flicker,' },
+    { who: 'WALL', text: "and a grey stitch off MESH, holding them all together. One space left: the middle one." },
+  ] as Line[],
   tableDone: [
-    { who: 'TABLE', text: "MISSION 7: NEAR PLANE. Done. The world's edge has stopped moving. For now." },
-    { who: 'TABLE', text: 'MISSION 8: BEHIND EVERYTHING. Not built yet. Check back soon.' },
+    { who: 'TABLE', text: 'MISSION 8: BEHIND EVERYTHING. Done. The lieutenants are gone. Only CULL now.' },
+    { who: 'TABLE', text: 'MISSION 9: CULL. Not built yet. Check back soon.' },
   ] as Line[],
   wall: [
     { who: 'WALL', text: "THE TROPHY WALL, bolted to the Hauler's side. VERTEX's spring, and a chip off EDGE's blade." },
@@ -500,6 +563,10 @@ export const NOTES: Record<string, { title: string; text: string }> = {
   nearplane: {
     title: 'DEV NOTE #9',
     text: "Near plane: anything closer to the camera than this gets cut away. Nobody stands that close to anything. If they do, they see the inside, and the inside isn't finished. -C",
+  },
+  backface: {
+    title: 'DEV NOTE #10',
+    text: "Backface culling: don't draw the side of anything that faces away. Halves the work. The player never goes round the back. If they do, there's nothing there. That's fine. That's FINE. -C",
   },
   distance: {
     title: 'DEV NOTE #7',

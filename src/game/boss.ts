@@ -22,10 +22,11 @@ import type { PathPoint } from './level';
 import { RAY, type RayOut, type RayState, type Sight, createRay, rayCentre, rayOpen, rayTangible, rayTouches, stepRay } from './ray';
 import { NORMAL, type NormalOut, type NormalState, createNormal, normalCentre, normalOpen, normalTangible, normalTouches, stepNormal } from './normal';
 import type { RoomSpec } from './turn';
+import { MESH, type MeshOut, type MeshState, createMesh, meshCentre, meshTangible, meshTouches, stepMesh } from './meshboss';
 import { CLIP, type ClipOut, type ClipState, clipCentre, clipTangible, clipTouches, createClip, stepClip } from './clip';
 import { FOG, type FogOut, type FogState, createFog, flushFog, fogCentre, fogHidden, fogRadius, fogTangible, fogTouches, stepFog } from './fog';
 
-export type BossKind = 'volt' | 'tide' | 'vertex' | 'edge' | 'face' | 'ray' | 'fog' | 'normal' | 'clip';
+export type BossKind = 'volt' | 'tide' | 'vertex' | 'edge' | 'face' | 'ray' | 'fog' | 'normal' | 'clip' | 'mesh';
 
 export interface BossSpawn {
   kind: BossKind;
@@ -62,6 +63,8 @@ export const BOSS_DEFS: Record<BossKind, BossDef> = {
   fog: { name: 'FOG', reward: null, tool: 'scanVisor', weakness: null, hp: FOG.hp, contactDamage: FOG.contactDamage },
   normal: { name: 'NORMAL', reward: null, tool: 'gravityBoots', weakness: null, hp: NORMAL.hp, contactDamage: NORMAL.contactDamage },
   clip: { name: 'CLIP', reward: null, tool: 'clipDash', weakness: null, hp: CLIP.hp, contactDamage: CLIP.contactDamage },
+  // The lieutenants' last stand: nothing to take from it but the way on
+  mesh: { name: 'MESH', reward: null, weakness: null, hp: MESH.hp, contactDamage: MESH.contactDamage },
 };
 
 export const WEAKNESS_DAMAGE = 4;
@@ -141,6 +144,8 @@ export interface Boss {
   normal: NormalState | null;
   /** Clip's island (null for the others). */
   clip: ClipState | null;
+  /** Mesh's forms (null for the others). */
+  mesh: MeshState | null;
 }
 
 export interface BossContext {
@@ -175,6 +180,8 @@ export interface BossOut {
   normal: NormalOut | null;
   /** Clip: what happened this step. */
   clip: ClipOut | null;
+  /** Mesh: what happened this step. */
+  mesh: MeshOut | null;
 }
 
 /** `lost`: FACE's extra panels, from the cores it salvaged before you. `route`: where RAY's gaze sweeps. */
@@ -205,6 +212,7 @@ export function createBoss(spawn: BossSpawn, lost = 0, route: PathPoint[] = []):
     fog: spawn.kind === 'fog' ? createFog(spawn) : null,
     normal: spawn.kind === 'normal' ? createNormal(spawn) : null,
     clip: spawn.kind === 'clip' ? createClip(spawn) : null,
+    mesh: spawn.kind === 'mesh' ? createMesh(spawn) : null,
   };
   if (b.vertex) b.pos.y = b.vertex.floorY; // on the tower floor, not the water under it
   return b;
@@ -212,10 +220,10 @@ export function createBoss(spawn: BossSpawn, lost = 0, route: PathPoint[] = []):
 
 /** Where shots aim and hit: Volt's middle, Tide's head. */
 export const bossCentre = (b: Boss): Vec3 =>
-  b.tide ? tideCentre(b) : b.vertex ? vertexCentre(b) : b.edge ? edgeCentre(b) : b.face ? faceCentre(b) : b.ray ? rayCentre(b) : b.fog ? fogCentre(b) : b.normal ? normalCentre(b) : b.clip ? clipCentre(b) : { x: b.pos.x, y: b.pos.y + VOLT.centreY, z: b.pos.z };
+  b.tide ? tideCentre(b) : b.vertex ? vertexCentre(b) : b.edge ? edgeCentre(b) : b.face ? faceCentre(b) : b.ray ? rayCentre(b) : b.fog ? fogCentre(b) : b.normal ? normalCentre(b) : b.clip ? clipCentre(b) : b.mesh ? meshCentre(b) : { x: b.pos.x, y: b.pos.y + VOLT.centreY, z: b.pos.z };
 
 /** Size of the part you shoot: Volt's middle, Tide's head. */
-export const bossRadius = (b: Boss): number => (b.tide ? TIDE.headRadius : b.vertex ? VERTEX.radius : b.edge ? EDGE.radius : b.face ? FACE.shell : b.ray ? RAY.radius : b.fog ? fogRadius(b) : b.normal ? NORMAL.radius : b.clip ? CLIP.radius : VOLT.radius);
+export const bossRadius = (b: Boss): number => (b.tide ? TIDE.headRadius : b.vertex ? VERTEX.radius : b.edge ? EDGE.radius : b.face ? FACE.shell : b.ray ? RAY.radius : b.fog ? fogRadius(b) : b.normal ? NORMAL.radius : b.clip ? CLIP.radius : b.mesh ? MESH.radius : VOLT.radius);
 
 /** Can be touched and shot (not warping or under water, not in the intro, not dead). */
 export function tangible(b: Boss): boolean {
@@ -227,6 +235,7 @@ export function tangible(b: Boss): boolean {
   if (b.fog) return fogTangible(b);
   if (b.normal) return normalTangible(b);
   if (b.clip) return clipTangible(b);
+  if (b.mesh) return meshTangible(b);
   return b.mode === 'idle' || b.mode === 'orbs' || b.mode === 'strike';
 }
 
@@ -293,6 +302,7 @@ export function bossTouches(b: Boss, playerBox: Box): boolean {
   if (b.fog) return fogTouches(b, playerBox);
   if (b.normal) return normalTouches(b, playerBox);
   if (b.clip) return clipTouches(b, playerBox);
+  if (b.mesh) return meshTouches(b, playerBox);
   if (!tangible(b)) return false;
   const cx = Math.max(playerBox.min.x, Math.min(b.pos.x, playerBox.max.x));
   const cz = Math.max(playerBox.min.z, Math.min(b.pos.z, playerBox.max.z));
@@ -340,7 +350,7 @@ function fan(b: Boss, chest: Vec3): EnemyShot[] {
 }
 
 export function stepBoss(b: Boss, dt: number, ctx: BossContext): BossOut {
-  const out: BossOut = { shots: [], bolts: [], marked: false, vertex: null, edge: null, face: null, ray: null, fog: null, normal: null, clip: null };
+  const out: BossOut = { shots: [], bolts: [], marked: false, vertex: null, edge: null, face: null, ray: null, fog: null, normal: null, clip: null, mesh: null };
   b.t += dt;
   b.invuln = Math.max(0, b.invuln - dt);
   b.flash = Math.max(0, b.flash - dt);
@@ -379,6 +389,11 @@ export function stepBoss(b: Boss, dt: number, ctx: BossContext): BossOut {
   if (b.clip) {
     out.clip = stepClip(b, dt, ctx);
     out.shots = out.clip.shots;
+    return out;
+  }
+  if (b.mesh) {
+    out.mesh = stepMesh(b, dt, ctx);
+    out.shots = out.mesh.shots;
     return out;
   }
 

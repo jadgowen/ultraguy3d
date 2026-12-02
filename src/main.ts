@@ -21,13 +21,14 @@ import { FogMesh } from './render/fog';
 import { NormalMesh } from './render/normal';
 import { RoomMeshes } from './render/turn';
 import { ClipMesh, EdgeFront } from './render/clip';
+import { MeshBossMesh } from './render/meshboss';
 import { HeroModel } from './render/hero';
 import { HERO_FILE } from './render/modelContract';
 import { loadModel } from './render/models';
 import { ArmCannon, VIEW_LAYER } from './render/viewmodel';
 import { StoryMeshes } from './render/story';
 import { COLLAPSE_PLANE, DoorMeshes, GoalMesh, buildWorld, disposeTree, glitchFlicker } from './render/world';
-import { ACT2_CRAWL, ACT3_CRAWL, CORE_GOT, CRAWL, HAULER, HINTS, HOMECOMING, HUB, type Line, MISSION1, MISSION2, MISSION3, MISSION4, MISSION5, MISSION6, MISSION7, NOTES, PROLOGUE } from './story/script';
+import { ACT2_CRAWL, ACT3_CRAWL, ACT4_CRAWL, CORE_GOT, CRAWL, HAULER, HINTS, HOMECOMING, HUB, type Line, MISSION1, MISSION2, MISSION3, MISSION4, MISSION5, MISSION6, MISSION7, MISSION8, NOTES, PROLOGUE } from './story/script';
 import { RAMP_GROUP, WORKSHOP_GROUP } from './levels/homecoming';
 import { ROAD_CULLS } from './levels/mission2';
 import { CONVOY, holding } from './game/convoy';
@@ -142,6 +143,7 @@ let normalMesh!: NormalMesh;
 let roomMeshes!: RoomMeshes;
 let clipMesh!: ClipMesh;
 let edgeFront!: EdgeFront;
+let meshBossMesh!: MeshBossMesh;
 /** Island tiles shaking before they fall (CLIP's fight), and until when. */
 const shaking = new Map<string, number>();
 /** Your eyes were under water last frame. */
@@ -261,6 +263,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   roomMeshes = new RoomMeshes(root, sim.rooms);
   clipMesh = new ClipMesh(root);
   edgeFront = new EdgeFront(root);
+  meshBossMesh = new MeshBossMesh(root);
   shaking.clear();
   wasUnder = false;
   const air = airFog();
@@ -344,6 +347,9 @@ function beginChapter(): void {
   } else if (chapter === 'mission7') {
     dialogue.radio(MISSION7.start);
     hud.note('MISSION 7', "the world's edge is coming: run, and don't stop", 5, '#40ffd0');
+  } else if (chapter === 'mission8') {
+    dialogue.radio(MISSION8.start);
+    hud.note('MISSION 8', 'through the crack, and behind everything', 5, '#d8dcff');
   } else if (chapter === 'homecoming') {
     // The workshop's been cut out of the world; the Hauler's ramp isn't down yet
     sim.cullGroup(WORKSHOP_GROUP);
@@ -359,6 +365,7 @@ function beginChapter(): void {
     if (arriving === 'mission5') dialogue.radio(HAULER.back5);
     if (arriving === 'mission6') dialogue.radio(HAULER.back6);
     if (arriving === 'mission7') dialogue.radio(HAULER.back7);
+    if (arriving === 'mission8') dialogue.radio(HAULER.back8);
     arriving = null;
     // CLIP's wall on the beach, once you can dash through it
     if (save.done.includes('mission7')) sim.restoreGroup('clipwallBeach');
@@ -428,8 +435,14 @@ function interact(id: string): void {
   } else if (id === 'pip') lines = pick(chapter === 'hauler' ? (save.done.includes('mission5') ? HAULER.pipBack : HAULER.pip) : HUB.pip);
   else if (id === 'jared') lines = pick(HAULER.jared);
   else if (id === 'table' && chapter === 'hauler') {
-    const next = !save.done.includes('mission3') ? 'mission3' : !save.done.includes('mission4') ? 'mission4' : !save.done.includes('mission5') ? 'mission5' : !save.done.includes('mission6') ? 'mission6' : !save.done.includes('mission7') ? 'mission7' : null;
+    const next = !save.done.includes('mission3') ? 'mission3' : !save.done.includes('mission4') ? 'mission4' : !save.done.includes('mission5') ? 'mission5' : !save.done.includes('mission6') ? 'mission6' : !save.done.includes('mission7') ? 'mission7' : !save.done.includes('mission8') ? 'mission8' : null;
     if (!next) lines = HAULER.tableDone;
+    else if (next === 'mission8') {
+      // Act 4 starts on black
+      sound.play('select', { volume: 0.4 });
+      dialogue.talk(HAULER.table8, () => startAct4());
+      return;
+    }
     else if (next === 'mission5') {
       sound.play('select', { volume: 0.4 });
       if (pipTaken()) {
@@ -463,7 +476,7 @@ function interact(id: string): void {
       return;
     }
   }
-  else if (id === 'wall' && chapter === 'hauler') lines = save.done.includes('mission7') ? HAULER.wall7 : save.done.includes('mission6') ? HAULER.wall6 : save.done.includes('mission5') ? HAULER.wall5 : save.done.includes('mission4') ? HAULER.wall4 : save.done.includes('mission3') ? HAULER.wall3 : HAULER.wall;
+  else if (id === 'wall' && chapter === 'hauler') lines = save.done.includes('mission8') ? HAULER.wall8 : save.done.includes('mission7') ? HAULER.wall7 : save.done.includes('mission6') ? HAULER.wall6 : save.done.includes('mission5') ? HAULER.wall5 : save.done.includes('mission4') ? HAULER.wall4 : save.done.includes('mission3') ? HAULER.wall3 : HAULER.wall;
   else if (id === 'table') {
     if (!save.done.includes('mission1')) {
       // The mission starts when the briefing ends
@@ -501,8 +514,8 @@ function interact(id: string): void {
 function storyTrigger(id: string): void {
   if (chapter === 'mission1') return missionTrigger(id);
   if (chapter === 'homecoming') return homecomingTrigger(id);
-  if (chapter === 'mission2' || chapter === 'mission3' || chapter === 'mission4' || chapter === 'mission5' || chapter === 'mission6' || chapter === 'mission7') {
-    const lines = (chapter === 'mission2' ? MISSION2 : chapter === 'mission3' ? MISSION3 : chapter === 'mission4' ? MISSION4 : chapter === 'mission5' ? MISSION5 : chapter === 'mission6' ? MISSION6 : MISSION7)[id];
+  if (chapter === 'mission2' || chapter === 'mission3' || chapter === 'mission4' || chapter === 'mission5' || chapter === 'mission6' || chapter === 'mission7' || chapter === 'mission8') {
+    const lines = (chapter === 'mission2' ? MISSION2 : chapter === 'mission3' ? MISSION3 : chapter === 'mission4' ? MISSION4 : chapter === 'mission5' ? MISSION5 : chapter === 'mission6' ? MISSION6 : chapter === 'mission7' ? MISSION7 : MISSION8)[id];
     // On the run there's no time to wait: what's happening now cuts in
     if (lines) dialogue.radio(lines, chapter === 'mission7' && id !== 'edge');
     return;
@@ -594,6 +607,18 @@ function endAct2(): void {
   if (document.pointerLockElement) document.exitPointerLock();
   dialogue.crawl(ACT3_CRAWL, () => {
     loadChapter('mission5');
+    play();
+  });
+}
+
+/** Act 3 is over: a card on black, then the backface. */
+function startAct4(): void {
+  dialogue.clear();
+  sound.music(null);
+  setMode('crawl');
+  if (document.pointerLockElement) document.exitPointerLock();
+  dialogue.crawl(ACT4_CRAWL, () => {
+    loadChapter('mission8');
     play();
   });
 }
@@ -769,6 +794,13 @@ function present(): void {
       case 'cleared': if (!chapter) hud.say('ALL ENEMIES DOWN!', 3); break;
       case 'doorLocked': hud.say('SEALED IN', 1.5); break;
       case 'stageClear':
+        if (chapter === 'mission8') {
+          // Nothing to take from MESH: the mission's done, and the way to CULL is open
+          if (!save.done.includes('mission8')) save.done.push('mission8');
+          save.chapter = 'hub';
+          storeSave(save);
+          dialogue.radio(MISSION8.won);
+        }
         if (!gotWeapon) hud.say(chapter ? 'MISSION COMPLETE!' : 'STAGE CLEAR!', CLEAR_TIME);
         if (sim.level.goal) particles.burst(sim.level.goal, ['#ffd23f', '#ffffff', '#fff3b0'], 60, 8, 0.12, 2, 2);
         sound.music('victory');
@@ -788,6 +820,7 @@ function present(): void {
         if (chapter === 'mission5') dialogue.radio(MISSION5.intro);
         if (chapter === 'mission6') dialogue.radio(MISSION6.intro);
         if (chapter === 'mission7') dialogue.radio(MISSION7.intro);
+        if (chapter === 'mission8') dialogue.radio(MISSION8.intro);
         break;
       case 'bossHit':
         if (ev.weak) {
@@ -888,6 +921,28 @@ function present(): void {
         sound.play('glitch', { volume: ev.out ? 0.6 : 0.4, rate: ev.out ? 1.2 : 0.9, at: ev.at, listener: ear });
         if (!ev.out) particles.burst(ev.at, ['#40ffd0', '#ff40c0'], 12, 4, 0.06, 0.3, 0);
         break;
+      case 'meshShift':
+        particles.burst(ev.at, ['#ffffff', '#d8dcff', ev.form === 'vertex' ? '#c8f040' : ev.form === 'normal' ? '#b080ff' : ev.form === 'ray' ? '#ffcf3a' : '#40ffd0'], 30, 6, 0.1, 0.5, 0);
+        sound.play('glitch', { volume: 0.7, rate: 0.7, at: ev.at, listener: ear });
+        if (chapter === 'mission8' && !said.has(`form:${ev.form}`)) {
+          said.add(`form:${ev.form}`);
+          dialogue.radio(MISSION8[ev.form], true);
+        }
+        break;
+      case 'meshLand': {
+        const p = sim.player.pos;
+        const d = Math.hypot(p.x - ev.at.x, p.z - ev.at.z);
+        shake = Math.max(shake, 0.3 * Math.max(0.2, 1 - d / 14));
+        particles.burst({ ...ev.at, y: ev.at.y + 0.2 }, ['#c8f040', '#ffffff', '#7a7a84'], 24, 8, 0.1, 0.5, 6);
+        sound.play('punch', { volume: 0.9, rate: 0.6, at: ev.at, listener: ear });
+        break;
+      }
+      case 'meshSnipe':
+        rayMesh.snipe(ev.from, ev.to);
+        particles.burst(ev.to, ['#ffffff', '#ffcf3a', '#ff8a3a'], 16, 7, 0.08, 0.4, 2);
+        sound.play('zap', { volume: 1, rate: 0.5 });
+        shake = Math.max(shake, ev.hit ? 0.4 : 0.15);
+        break;
       case 'clipStreak':
         sound.play('whoosh', { volume: 0.9, rate: 0.8, at: ev.at, listener: ear });
         sound.play('glitch', { volume: 0.6, rate: 1.6, at: ev.at, listener: ear });
@@ -929,7 +984,7 @@ function present(): void {
         sound.play('bubble', { volume: 0.7, rate: 0.8, at: ev.at, listener: ear });
         break;
       case 'stageDone':
-        if (chapter === 'mission1' || chapter === 'mission2' || chapter === 'mission3' || chapter === 'mission4' || chapter === 'mission5' || chapter === 'mission6' || chapter === 'mission7') {
+        if (chapter === 'mission1' || chapter === 'mission2' || chapter === 'mission3' || chapter === 'mission4' || chapter === 'mission5' || chapter === 'mission6' || chapter === 'mission7' || chapter === 'mission8') {
           arriving = chapter;
           loadChapter('hub');
           play();
@@ -1511,6 +1566,7 @@ function frame(now: number): void {
   arrowMeshes.sync(sim.enemyShots.filter((s) => s.look === 'arrow'));
   glitchMeshes.sync(sim.enemyShots.filter((s) => s.look === 'glitch'));
   clipMesh.sync(sim.boss, sim.time, camera.position);
+  meshBossMesh.sync(sim.boss, sim.time);
   edgeFront.sync(sim.collapse, sim.time, sim.player.pos);
   COLLAPSE_PLANE.constant = sim.collapse?.on ? sim.collapse.z : 1e6;
   glitchFlicker(sim.time);
@@ -1539,6 +1595,13 @@ function frame(now: number): void {
     if (b && b.hp <= 12 && b.mode !== 'dying' && b.mode !== 'dead' && !said.has('half')) {
       said.add('half');
       dialogue.radio(MISSION6.half);
+    }
+  }
+  if (chapter === 'mission8') {
+    const b = sim.boss;
+    if (b && b.hp <= 16 && b.mode !== 'dying' && b.mode !== 'dead' && !said.has('half')) {
+      said.add('half');
+      dialogue.radio(MISSION8.half);
     }
   }
   if (chapter === 'mission7') {
