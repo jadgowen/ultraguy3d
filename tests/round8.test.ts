@@ -20,11 +20,30 @@ describe('over-the-shoulder camera', () => {
     expect(placeBoom(head, 0, 0, -1, []).pos.x).toBeCloseTo(-BOOM.side); // the other shoulder
   });
 
-  it('pulls in short of a wall behind him', () => {
+  it('keeps its distance past a wall behind him, and cuts the wall away instead', () => {
     const wall: Box = { min: v3(-5, 0, 1.5), max: v3(5, 5, 2) };
     const c = placeBoom(head, 0, 0, 1, [wall]);
-    expect(c.pos.z).toBeLessThan(wall.min.z - BOOM.margin + 0.001);
-    expect(c.distance).toBeLessThan(BOOM.back);
+    expect(c.pos.z).toBeCloseTo(BOOM.back); // no closer
+    // The near plane reaches just past the wall's inside face (1.5 from his head), short of him
+    expect(c.near).toBeCloseTo(BOOM.back - 1.5 + 0.05, 2);
+    expect(c.near).toBeLessThan(BOOM.back - BOOM.keep + 1e-9);
+    // In the open, the near plane is the usual
+    expect(placeBoom(head, 0, 0, 1, []).near).toBe(BOOM.near);
+  });
+
+  it("doesn't pump in and out walking between two close walls", () => {
+    // A narrow stairwell: walls either side, looking a little across it
+    const walls: Box[] = [{ min: v3(-2.2, 0, -20), max: v3(-1.2, 8, 20) }, { min: v3(1.2, 0, -20), max: v3(2.2, 8, 20) }];
+    const dists: number[] = [];
+    for (let x = -0.8; x <= 0.8; x += 0.1) dists.push(placeBoom({ ...head, x }, 0.35, 0, 1, walls).distance);
+    expect(Math.max(...dists) - Math.min(...dists)).toBeLessThan(0.8); // only the sideways nudge at the shoulder
+    for (const d of dists) expect(d).toBeGreaterThan(BOOM.back - 0.1);
+  });
+
+  it('a wall cut-away never cuts into him, even with his back to it', () => {
+    const wall: Box = { min: v3(-5, 0, 0.36), max: v3(5, 5, 1) };
+    const c = placeBoom(head, 0, 0, 1, [wall]);
+    expect(c.near).toBeLessThanOrEqual(BOOM.back - BOOM.keep + 1e-9);
   });
 
   it('stays out of a wall right beside his shoulder', () => {
@@ -124,10 +143,16 @@ describe('third-person aiming', () => {
 });
 
 describe('view settings', () => {
-  it('default to first person over the right shoulder, and keep what was saved', () => {
-    expect(DEFAULTS.thirdPerson).toBe(false);
+  it('default to third person over the right shoulder, and keep what was saved', () => {
+    expect(DEFAULTS.thirdPerson).toBe(true);
     expect(DEFAULTS.leftShoulder).toBe(false);
-    expect(clean({ thirdPerson: true, leftShoulder: true })).toMatchObject({ thirdPerson: true, leftShoulder: true });
-    expect(clean({ thirdPerson: 'yes' }).thirdPerson).toBe(false);
+    expect(clean({ v: 2, thirdPerson: false, leftShoulder: true })).toMatchObject({ thirdPerson: false, leftShoulder: true });
+    expect(clean({ v: 2, thirdPerson: 'yes' }).thirdPerson).toBe(true);
+  });
+
+  it('settings saved before third person was the default switch to it, once', () => {
+    const old = clean({ thirdPerson: false });
+    expect(old.thirdPerson).toBe(true);
+    expect(clean({ ...old, thirdPerson: false }).thirdPerson).toBe(false); // picked first person since: stays
   });
 });

@@ -1,7 +1,9 @@
-// Enemies: hovering drones that shoot, and hoppers that chase you on foot. Pure logic.
+// Enemies: hovering drones that shoot, and hoppers that chase you on foot. CULL's newer machines (from
+// Mission 6 on): sentries (gun posts that fire bursts), rammers (bull bots that wind up and charge in a
+// straight line, and stun themselves on walls) and seeker mines (drift at you, blow up). Pure logic.
 import { type Body, type Box, type Vec3, boxesOverlap, bodyBox, moveAndCollide, normalize, rayVsBox, v3 } from './collision';
 
-export type EnemyKind = 'drone' | 'hopper' | 'collector';
+export type EnemyKind = 'drone' | 'hopper' | 'collector' | 'sentry' | 'rammer' | 'mine';
 
 export interface EnemySpawn {
   kind: EnemyKind;
@@ -45,6 +47,56 @@ export const COLLECTOR = {
   body: { lo: v3(-0.4, -0.4, -0.4), hi: v3(0.4, 0.4, 0.4) } as Body,
 };
 
+/** A gun post: doesn't move; its lens glows, then three quick shots. Tougher than a drone. */
+export const SENTRY = {
+  hp: 6,
+  radius: 0.6,
+  range: 26,
+  firstShot: 1.2,
+  telegraph: 0.6,
+  burst: 3,
+  burstGap: 0.14,
+  cooldown: 2.6,
+  shotSpeed: 15,
+  shotDamage: 2,
+  contactDamage: 2,
+};
+
+/**
+ * A bull bot: sees you, scrapes its feet (wind-up), then charges straight where you were. Sidestep it.
+ * Into a wall, it's stunned a while and takes double damage. It won't charge off a ledge.
+ */
+export const RAMMER = {
+  hp: 6,
+  radius: 0.6,
+  range: 18,
+  walk: 2.2,
+  windUp: 0.75,
+  charge: 15,
+  chargeTime: 1.1,
+  stunned: 1.6,
+  rest: 0.9,
+  gravity: 25,
+  contactDamage: 3,
+  chargeDamage: 6,
+  body: { lo: v3(-0.5, -0.55, -0.5), hi: v3(0.5, 0.55, 0.5) } as Body,
+};
+
+/** A seeker mine: drifts at you; close in, it beeps (the fuse) and blows. Shoot it first: it blows there. */
+export const MINE = {
+  hp: 1,
+  radius: 0.45,
+  range: 20,
+  speed: 2.6,
+  /** Starts its fuse this close. */
+  trigger: 2.4,
+  fuse: 0.7,
+  /** Hurts you within this of where it blows. */
+  blast: 2.6,
+  damage: 5,
+  bob: 0.15,
+};
+
 export const ENEMY_SHOT = { radius: 0.18, life: 3 };
 
 export interface Enemy {
@@ -68,6 +120,12 @@ export interface Enemy {
   phase: number;
   /** Came in a wave mid-fight, not placed on the map. */
   spawned?: boolean;
+  /** Rammer: what it's doing. */
+  state?: 'idle' | 'wind' | 'charge' | 'stunned';
+  /** Sentry: shots left in this burst. */
+  burst?: number;
+  /** Mine: it blew up this step (the sim hurts what's near, once). */
+  boom?: boolean;
 }
 
 export interface EnemyShot {
@@ -75,7 +133,7 @@ export interface EnemyShot {
   vel: Vec3;
   life: number;
   /** How it's drawn: a drone's pink pellet (default), Volt's electric orb, Tide's bubble. */
-  look?: 'pellet' | 'orb' | 'bubble' | 'shard' | 'mist';
+  look?: 'pellet' | 'orb' | 'bubble' | 'shard' | 'mist' | 'arrow';
   /** Damage on hit (default: a drone shot's). */
   damage?: number;
 }
@@ -90,6 +148,17 @@ export interface EnemyContext {
   rng: () => number;
 }
 
+const STATS: Record<EnemyKind, { hp: number; radius: number }> = { drone: DRONE, hopper: HOPPER, collector: COLLECTOR, sentry: SENTRY, rammer: RAMMER, mine: MINE };
+
+/** Damage from touching it. */
+export function contactDamage(e: Enemy): number {
+  if (e.kind === 'rammer') return e.state === 'charge' ? RAMMER.chargeDamage : RAMMER.contactDamage;
+  if (e.kind === 'hopper') return HOPPER.contactDamage;
+  if (e.kind === 'collector') return COLLECTOR.contactDamage;
+  if (e.kind === 'sentry') return SENTRY.contactDamage;
+  return DRONE.shotDamage;
+}
+
 export function createEnemy(spawn: EnemySpawn, phase = 0): Enemy {
   const kind = spawn.kind;
   return {
@@ -97,12 +166,12 @@ export function createEnemy(spawn: EnemySpawn, phase = 0): Enemy {
     spawn: { ...spawn.pos },
     pos: { ...spawn.pos },
     vel: v3(),
-    radius: kind === 'drone' ? DRONE.radius : kind === 'collector' ? COLLECTOR.radius : HOPPER.radius,
-    hp: kind === 'drone' ? DRONE.hp : kind === 'collector' ? COLLECTOR.hp : HOPPER.hp,
+    radius: STATS[kind].radius,
+    hp: STATS[kind].hp,
     alive: true,
     flash: 0,
     yaw: 0,
-    timer: kind === 'drone' ? DRONE.firstShot : HOPPER.hopEvery[0],
+    timer: kind === 'drone' ? DRONE.firstShot : kind === 'sentry' ? SENTRY.firstShot : kind === 'rammer' ? RAMMER.rest : HOPPER.hopEvery[0],
     telegraph: 0,
     aware: false,
     grounded: false,
@@ -112,11 +181,13 @@ export function createEnemy(spawn: EnemySpawn, phase = 0): Enemy {
 
 export function damageEnemy(e: Enemy, amount: number): 'hit' | 'killed' | 'ignored' {
   if (!e.alive) return 'ignored';
-  e.hp -= amount;
+  // A stunned rammer's open: double
+  e.hp -= e.kind === 'rammer' && e.state === 'stunned' ? amount * 2 : amount;
   e.flash = 0.12;
   e.aware = true; // shooting something wakes it up
   if (e.hp > 0) return 'hit';
   e.alive = false;
+  if (e.kind === 'mine') e.boom = true; // shot, it blows where it is
   return 'killed';
 }
 
@@ -222,8 +293,147 @@ export function stepEnemy(e: Enemy, dt: number, ctx: EnemyContext): EnemyShot | 
     stepCollector(e, dt, ctx);
     return null;
   }
+  if (e.kind === 'sentry') return stepSentry(e, dt, ctx);
+  if (e.kind === 'rammer') {
+    stepRammer(e, dt, ctx);
+    return null;
+  }
+  if (e.kind === 'mine') {
+    stepMine(e, dt, ctx);
+    return null;
+  }
   stepHopper(e, dt, ctx);
   return null;
+}
+
+/** Sentry step: turns to you; when it can see you, the lens glows, then a burst of three. */
+function stepSentry(e: Enemy, dt: number, ctx: EnemyContext): EnemyShot | null {
+  const sees = senses(e, ctx, SENTRY.range);
+  if (sees) {
+    e.aware = true;
+    face(e, ctx.target);
+  }
+  if ((e.burst ?? 0) > 0) {
+    // Mid-burst: keeps firing even if you duck (at where you were)
+    e.timer -= dt;
+    if (e.timer > 0) return null;
+    e.burst = (e.burst ?? 1) - 1;
+    e.timer = e.burst > 0 ? SENTRY.burstGap : SENTRY.cooldown;
+    const dir = normalize({ x: ctx.target.x - e.pos.x, y: ctx.target.y - e.pos.y, z: ctx.target.z - e.pos.z });
+    const s = SENTRY.shotSpeed;
+    const from = { x: e.pos.x + dir.x * 0.7, y: e.pos.y + 0.2 + dir.y * 0.7, z: e.pos.z + dir.z * 0.7 };
+    return { pos: from, vel: { x: dir.x * s, y: dir.y * s, z: dir.z * s }, life: ENEMY_SHOT.life, look: 'shard', damage: SENTRY.shotDamage };
+  }
+  if (!sees) {
+    e.telegraph = 0;
+    e.timer = Math.max(e.timer, 0.6);
+    return null;
+  }
+  if (e.telegraph > 0) {
+    e.telegraph -= dt;
+    if (e.telegraph <= 0) {
+      e.telegraph = 0;
+      e.burst = SENTRY.burst;
+      e.timer = 0;
+    }
+    return null;
+  }
+  e.timer -= dt;
+  if (e.timer <= 0) e.telegraph = SENTRY.telegraph;
+  return null;
+}
+
+/** Rammer step: walk at you, wind up, charge in a straight line; a wall stuns it. */
+function stepRammer(e: Enemy, dt: number, ctx: EnemyContext): void {
+  const st = e.state ?? 'idle';
+  const sees = senses(e, ctx, RAMMER.range);
+  if (sees) e.aware = true;
+  const dx = ctx.target.x - e.pos.x, dz = ctx.target.z - e.pos.z;
+  const d = Math.hypot(dx, dz) || 1;
+  const feet = e.pos.y + RAMMER.body.lo.y;
+  const ledge = (ux: number, uz: number) => !groundAt(e.pos.x + ux * 0.9, feet - 0.3, e.pos.z + uz * 0.9, ctx.solids);
+  let vx = 0, vz = 0;
+  e.timer -= dt;
+  if (st === 'idle') {
+    if (e.aware) {
+      face(e, ctx.target);
+      if (d > 1 && !ledge(dx / d, dz / d)) {
+        vx = (dx / d) * RAMMER.walk;
+        vz = (dz / d) * RAMMER.walk;
+      }
+      if (sees && e.timer <= 0 && e.grounded) {
+        e.state = 'wind';
+        e.timer = RAMMER.windUp;
+      }
+    }
+  } else if (st === 'wind') {
+    face(e, ctx.target); // locks on as the wind-up ends
+    if (e.timer <= 0) {
+      e.state = 'charge';
+      e.timer = RAMMER.chargeTime;
+      vx = -Math.sin(e.yaw) * RAMMER.charge;
+      vz = -Math.cos(e.yaw) * RAMMER.charge;
+    }
+  } else if (st === 'charge') {
+    const s = Math.hypot(e.vel.x, e.vel.z) || 1;
+    if (ledge(e.vel.x / s, e.vel.z / s) || e.timer <= 0) {
+      e.state = 'idle';
+      e.timer = RAMMER.rest;
+    } else {
+      vx = e.vel.x;
+      vz = e.vel.z;
+    }
+  } else if (st === 'stunned' && e.timer <= 0) {
+    e.state = 'idle';
+    e.timer = RAMMER.rest;
+  }
+  e.vel.x = vx;
+  e.vel.z = vz;
+  e.vel.y -= RAMMER.gravity * dt;
+  const hit = moveAndCollide(e.pos, RAMMER.body, { x: e.vel.x * dt, y: e.vel.y * dt, z: e.vel.z * dt }, ctx.solids);
+  if ((hit.hitX || hit.hitZ) && e.state === 'charge') {
+    // Into a wall: dazed
+    e.state = 'stunned';
+    e.timer = RAMMER.stunned;
+  }
+  if (hit.hitX) e.vel.x = 0;
+  if (hit.hitZ) e.vel.z = 0;
+  e.grounded = hit.hitY && e.vel.y < 0;
+  if (hit.hitY) e.vel.y = 0;
+  if (e.pos.y < ctx.killY) e.alive = false;
+}
+
+/** Mine step: drifts at you once it's seen you; close in, the fuse; then it blows. */
+function stepMine(e: Enemy, dt: number, ctx: EnemyContext): void {
+  if (senses(e, ctx, MINE.range)) e.aware = true;
+  const dx = ctx.target.x - e.pos.x, dy = ctx.target.y - e.pos.y, dz = ctx.target.z - e.pos.z;
+  const d = Math.hypot(dx, dy, dz) || 1;
+  if (e.telegraph > 0) {
+    e.telegraph -= dt;
+    if (e.telegraph <= 0) {
+      e.alive = false;
+      e.boom = true;
+    }
+    return;
+  }
+  if (!e.aware) {
+    e.pos.y = e.spawn.y + Math.sin(ctx.time * 2 + e.phase) * MINE.bob;
+    return;
+  }
+  face(e, ctx.target);
+  if (d < MINE.trigger) {
+    e.telegraph = MINE.fuse;
+    return;
+  }
+  const step = MINE.speed * dt;
+  moveAndCollide(e.pos, { lo: v3(-0.35, -0.35, -0.35), hi: v3(0.35, 0.35, 0.35) }, { x: (dx / d) * step, y: (dy / d) * step, z: (dz / d) * step }, ctx.solids);
+}
+
+/** A rammer that hits you mid-charge stops there (it doesn't plough on through you). */
+export function rammed(e: Enemy): void {
+  if (e.kind !== 'rammer' || e.state !== 'charge') return;
+  e.state = 'idle';
+  e.timer = RAMMER.rest * 1.5;
 }
 
 /** Collector step: swims straight for its target (a core: ctx.target), up and over anything in the way. */
@@ -256,6 +466,7 @@ export function recoil(e: Enemy, from: Vec3): void {
 export function touches(e: Enemy, playerBox: Box): boolean {
   if (!e.alive) return false;
   if (e.kind === 'hopper') return boxesOverlap(bodyBox(e.pos, HOPPER.body), playerBox);
+  if (e.kind === 'rammer') return boxesOverlap(bodyBox(e.pos, RAMMER.body), playerBox);
   const cx = Math.max(playerBox.min.x, Math.min(e.pos.x, playerBox.max.x));
   const cy = Math.max(playerBox.min.y, Math.min(e.pos.y, playerBox.max.y));
   const cz = Math.max(playerBox.min.z, Math.min(e.pos.z, playerBox.max.z));

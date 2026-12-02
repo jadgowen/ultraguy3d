@@ -3,6 +3,7 @@
 import type { Box, Vec3 } from './collision';
 import type { BossSpawn } from './boss';
 import type { EnemySpawn } from './enemies';
+import type { RoomSpec, SwitchSpec } from './turn';
 
 export type BlockKind = 'floor' | 'wall' | 'platform' | 'block';
 
@@ -14,6 +15,10 @@ export interface Block extends Box {
   group?: string;
   /** Breakable (a barricade): shots knock this much off it, and at 0 its group is gone. */
   breakable?: number;
+  /** The Gravity Boots grip it: climb it as a wall, hang from it as a ceiling. */
+  grip?: boolean;
+  /** Part of a turning room (its id): it turns with the room (src/game/turn.ts). */
+  room?: string;
 }
 
 /** A point on the convoy's road. `hold`: from here it crawls, and the bridge has to be held. */
@@ -119,6 +124,9 @@ export interface Level {
   gaze?: PathPoint[];
   /** What the Ray Line can pull you to. */
   anchors?: Vec3[];
+  /** Turning rooms (Mission 6), and the switches on their walls that turn them. */
+  rooms?: RoomSpec[];
+  switches?: SwitchSpec[];
 }
 
 const b = (kind: BlockKind, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Block => ({

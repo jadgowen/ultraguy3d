@@ -40,6 +40,11 @@ export const MISSION5_SOURCE: GridLevelSource = {
     o: [{ kind: 'floor', bottom: -2, top: -1.2 }, { kind: 'water', bottom: -1.2, top: MARSH_SURFACE }], // FOG's pond
   },
   things: {
+    // CULL's newer machines (see src/game/enemies.ts): mines drifting out of the fog
+    m: { on: ',', enemy: 'mine', height: 1.5 },
+    Q: { on: '~', enemy: 'mine', height: 1.5 },
+    Z: { on: '.', enemy: 'sentry' },
+    R: { on: ',', enemy: 'rammer' },
     S: { on: '.', spawn: true },
     M: { on: '.', checkpoint: true },
     C: { on: '.', checkpoint: true },
@@ -67,20 +72,20 @@ export const MISSION5_SOURCE: GridLevelSource = {
     '#TTT..ooooo..TTT#',
     '#TTTTyyyCyyyTTTT#',
     '#~~~TT.....TT~~~#',
-    '#~~~~T.PtP.T~~~~#',
+    '#~~~~T.PtPZT~~~~#',
     '#~~~~TT...TT~~~~#',
     '#~~~~~~=====A~~~#', // the boardwalk, over the deep water
     '#~~~~~~=~~~~~~~~#',
-    '#~~..~~=~~~~D~~~#',
+    '#~~..~~=~~Q~D~~~#',
     '#~~.n~~====~~~~~#', // a note, out on a tussock
     '#~~~~~~~~~=~~A~~#',
     '#,,~~~~~~~=~~~,,#',
     '#T,,~~~u==M,,,,T#',
     '#TT,,,,,T.,,,TTT#',
     '#T,,TT,,TT,,G,,T#',
-    '#T,H,T,,,,,TT,,T#',
+    '#T,H,T,,m,,TT,,T#',
     '#TT,,TTTT,,,T,kT#',
-    '#T,,,,,TT,,T,,,T#',
+    '#T,,,,,TT,,T,R,T#',
     '#T,TTT,,,,TT,T,T#',
     '#T,,,T,H,,,,,T,T#', // the shallows: dead trees, and things in the fog
     '#vvvvvvvvvvvvvvv#',

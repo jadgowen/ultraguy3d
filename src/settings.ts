@@ -25,6 +25,8 @@ export interface Settings {
   keys: Bindings;
   /** The pad's bindings (OPTIONS > CONTROLS). */
   pad: PadBindings;
+  /** Which version of the defaults these were saved under (2: third person became the default). */
+  v: number;
 }
 
 export const DEFAULTS: Settings = {
@@ -36,10 +38,11 @@ export const DEFAULTS: Settings = {
   invertY: false,
   fov: 75,
   aimAssist: true,
-  thirdPerson: false,
+  thirdPerson: true, // over the shoulder; first person is an option
   leftShoulder: false,
   keys: defaultKeys(),
   pad: defaultPad(),
+  v: 2,
 };
 
 /** The on/off settings (shown as toggles). */
@@ -75,10 +78,12 @@ export function clean(raw: unknown): Settings {
     fov: num('fov'),
     invertY: bool('invertY'),
     aimAssist: bool('aimAssist'),
-    thirdPerson: bool('thirdPerson'),
+    // Saved before third person was the default: it is now (once; after that, what you pick stays)
+    thirdPerson: r.v === 2 ? bool('thirdPerson') : true,
     leftShoulder: bool('leftShoulder'),
     keys: cleanKeys(r.keys),
     pad: cleanPad(r.pad),
+    v: 2,
   };
 }
 

@@ -20,9 +20,11 @@ import { VERTEX, type VertexOut, type VertexState, createVertex, stepVertex, ver
 import type { WeaponId } from './weapons';
 import type { PathPoint } from './level';
 import { RAY, type RayOut, type RayState, type Sight, createRay, rayCentre, rayOpen, rayTangible, rayTouches, stepRay } from './ray';
+import { NORMAL, type NormalOut, type NormalState, createNormal, normalCentre, normalOpen, normalTangible, normalTouches, stepNormal } from './normal';
+import type { RoomSpec } from './turn';
 import { FOG, type FogOut, type FogState, createFog, flushFog, fogCentre, fogHidden, fogRadius, fogTangible, fogTouches, stepFog } from './fog';
 
-export type BossKind = 'volt' | 'tide' | 'vertex' | 'edge' | 'face' | 'ray' | 'fog';
+export type BossKind = 'volt' | 'tide' | 'vertex' | 'edge' | 'face' | 'ray' | 'fog' | 'normal';
 
 export interface BossSpawn {
   kind: BossKind;
@@ -30,6 +32,8 @@ export interface BossSpawn {
   pos: Vec3;
   /** Volt: floor points he can warp to. Tide: his pool's cells (he circles inside them). */
   arena: Vec3[];
+  /** NORMAL: the turning room it fights in. */
+  room?: RoomSpec;
 }
 
 export interface BossDef {
@@ -55,6 +59,7 @@ export const BOSS_DEFS: Record<BossKind, BossDef> = {
   face: { name: 'FACE', reward: null, tool: 'aegisShell', weakness: null, hp: 28, contactDamage: FACE.contactDamage },
   ray: { name: 'RAY', reward: null, tool: 'rayLine', weakness: null, hp: RAY.hp, contactDamage: RAY.contactDamage },
   fog: { name: 'FOG', reward: null, tool: 'scanVisor', weakness: null, hp: FOG.hp, contactDamage: FOG.contactDamage },
+  normal: { name: 'NORMAL', reward: null, tool: 'gravityBoots', weakness: null, hp: NORMAL.hp, contactDamage: NORMAL.contactDamage },
 };
 
 export const WEAKNESS_DAMAGE = 4;
@@ -130,6 +135,8 @@ export interface Boss {
   ray: RayState | null;
   /** Fog's mist (null for the others). */
   fog: FogState | null;
+  /** Normal's room (null for the others). */
+  normal: NormalState | null;
 }
 
 export interface BossContext {
@@ -160,6 +167,8 @@ export interface BossOut {
   ray: RayOut | null;
   /** Fog: what happened this step. */
   fog: FogOut | null;
+  /** Normal: what happened this step. */
+  normal: NormalOut | null;
 }
 
 /** `lost`: FACE's extra panels, from the cores it salvaged before you. `route`: where RAY's gaze sweeps. */
@@ -188,6 +197,7 @@ export function createBoss(spawn: BossSpawn, lost = 0, route: PathPoint[] = []):
     face: spawn.kind === 'face' ? createFace(spawn, lost) : null,
     ray: spawn.kind === 'ray' ? createRay(spawn, route) : null,
     fog: spawn.kind === 'fog' ? createFog(spawn) : null,
+    normal: spawn.kind === 'normal' ? createNormal(spawn) : null,
   };
   if (b.vertex) b.pos.y = b.vertex.floorY; // on the tower floor, not the water under it
   return b;
@@ -195,10 +205,10 @@ export function createBoss(spawn: BossSpawn, lost = 0, route: PathPoint[] = []):
 
 /** Where shots aim and hit: Volt's middle, Tide's head. */
 export const bossCentre = (b: Boss): Vec3 =>
-  b.tide ? tideCentre(b) : b.vertex ? vertexCentre(b) : b.edge ? edgeCentre(b) : b.face ? faceCentre(b) : b.ray ? rayCentre(b) : b.fog ? fogCentre(b) : { x: b.pos.x, y: b.pos.y + VOLT.centreY, z: b.pos.z };
+  b.tide ? tideCentre(b) : b.vertex ? vertexCentre(b) : b.edge ? edgeCentre(b) : b.face ? faceCentre(b) : b.ray ? rayCentre(b) : b.fog ? fogCentre(b) : b.normal ? normalCentre(b) : { x: b.pos.x, y: b.pos.y + VOLT.centreY, z: b.pos.z };
 
 /** Size of the part you shoot: Volt's middle, Tide's head. */
-export const bossRadius = (b: Boss): number => (b.tide ? TIDE.headRadius : b.vertex ? VERTEX.radius : b.edge ? EDGE.radius : b.face ? FACE.shell : b.ray ? RAY.radius : b.fog ? fogRadius(b) : VOLT.radius);
+export const bossRadius = (b: Boss): number => (b.tide ? TIDE.headRadius : b.vertex ? VERTEX.radius : b.edge ? EDGE.radius : b.face ? FACE.shell : b.ray ? RAY.radius : b.fog ? fogRadius(b) : b.normal ? NORMAL.radius : VOLT.radius);
 
 /** Can be touched and shot (not warping or under water, not in the intro, not dead). */
 export function tangible(b: Boss): boolean {
@@ -208,6 +218,7 @@ export function tangible(b: Boss): boolean {
   if (b.face) return faceTangible(b);
   if (b.ray) return rayTangible(b);
   if (b.fog) return fogTangible(b);
+  if (b.normal) return normalTangible(b);
   return b.mode === 'idle' || b.mode === 'orbs' || b.mode === 'strike';
 }
 
@@ -244,6 +255,7 @@ export function damageBoss(
   }
   if (b.edge && at && edgeGuards(b, at)) return 'guarded';
   if (b.ray && !rayOpen(b)) return 'guarded'; // its lens is shut
+  if (b.normal && !normalOpen(b)) return 'deflected'; // on its feet: nothing gets through
   if (b.face && at) {
     // The shell takes it first: a panel, or through a gap to the core (or past it)
     const r = hitShell(b, amount, at, dir);
@@ -271,6 +283,7 @@ export function bossTouches(b: Boss, playerBox: Box): boolean {
   if (b.face) return faceTouches(b, playerBox);
   if (b.ray) return rayTouches(b, playerBox);
   if (b.fog) return fogTouches(b, playerBox);
+  if (b.normal) return normalTouches(b, playerBox);
   if (!tangible(b)) return false;
   const cx = Math.max(playerBox.min.x, Math.min(b.pos.x, playerBox.max.x));
   const cz = Math.max(playerBox.min.z, Math.min(b.pos.z, playerBox.max.z));
@@ -318,7 +331,7 @@ function fan(b: Boss, chest: Vec3): EnemyShot[] {
 }
 
 export function stepBoss(b: Boss, dt: number, ctx: BossContext): BossOut {
-  const out: BossOut = { shots: [], bolts: [], marked: false, vertex: null, edge: null, face: null, ray: null, fog: null };
+  const out: BossOut = { shots: [], bolts: [], marked: false, vertex: null, edge: null, face: null, ray: null, fog: null, normal: null };
   b.t += dt;
   b.invuln = Math.max(0, b.invuln - dt);
   b.flash = Math.max(0, b.flash - dt);
@@ -347,6 +360,11 @@ export function stepBoss(b: Boss, dt: number, ctx: BossContext): BossOut {
   if (b.fog) {
     out.fog = stepFog(b, dt, ctx);
     out.shots = out.fog.shots;
+    return out;
+  }
+  if (b.normal) {
+    out.normal = stepNormal(b, dt, ctx);
+    out.shots = out.normal.shots;
     return out;
   }
 

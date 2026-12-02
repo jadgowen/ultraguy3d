@@ -10,9 +10,12 @@ import { RAY, type Sight } from './ray';
 import { LINE, type LinePull, lineTarget } from './line';
 import { type Boss, VOLT, bossCentre, bossDef, bossRadius, bossTouches, boltHits, createBoss, damageBoss, startIntro, stepBoss, tangible } from './boss';
 import { fogHidden } from './fog';
-import { type Box, type Vec3, bodyBox, moveAndCollide, rayVsBox, v3 } from './collision';
+import { NORMAL, normalTurned, spikeHits } from './normal';
+import { type Grip, gripStep } from './boots';
+import { type RoomState, SEAL, TURN, type Turn, applyTurn, createRoom, insideRoom, quarterPoint, resetRoom, rotatePoint, startTurn, turnEase } from './turn';
+import { type Box, type Vec3, bodyBox, boxesOverlap, moveAndCollide, rayVsBox, v3 } from './collision';
 import { type Door, createDoor, doorSolid, stepDoor } from './doors';
-import { type Enemy, type EnemyShot, COLLECTOR, DRONE, HOPPER, ENEMY_SHOT, createEnemy, damageEnemy, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
+import { type Enemy, type EnemyShot, COLLECTOR, DRONE, ENEMY_SHOT, MINE, contactDamage, createEnemy, damageEnemy, rammed, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
 import type { Block, Checkpoint, Level } from './level';
 import { type Pickup, healAmount, placedPickup, rollDrop, stepPickup, touchesPlayer } from './pickups';
 import { type PlayerState, bodyOf, createPlayer, eyeHeight, lookDir, stepPlayer } from './player';
@@ -180,7 +183,19 @@ export type SimEvent =
   | { type: 'swing'; combo: number }
   | { type: 'lunge' }
   | { type: 'bladeHit'; at: Vec3 }
-  | { type: 'parried'; at: Vec3 };
+  | { type: 'parried'; at: Vec3 }
+  /** Mission 6: a switch was shot; a room started turning, and finished. `byYou`: a switch, not NORMAL. */
+  | { type: 'switchHit'; at: Vec3 }
+  | { type: 'turnStart'; room: string; byYou: boolean }
+  | { type: 'turnEnd'; room: string }
+  /** NORMAL: a spike mark; spikes up; a stamp (its shockwave). */
+  | { type: 'spikeMarked'; at: Vec3 }
+  | { type: 'spikes'; at: Vec3 }
+  | { type: 'normalSlam'; at: Vec3 }
+  /** A seeker mine blew up. */
+  | { type: 'mineBoom'; at: Vec3 }
+  /** The Gravity Boots took hold (climbing a wall, or hanging from a ceiling). */
+  | { type: 'grip'; how: 'climb' | 'hang' };
 
 export class Sim {
   player: PlayerState;
@@ -258,6 +273,12 @@ export class Sim {
   shell = 0;
   private shellWait = 0;
   private shellTick = 0;
+  /** Turning rooms (Mission 6): their boxes, switches and turns so far. */
+  readonly rooms: RoomState[] = [];
+  /** A room turning now with you (and NORMAL) inside: where you were when it started. */
+  private carry: { room: RoomState; chest: Vec3 | null; boss: Vec3 | null; byYou: boolean } | null = null;
+  /** What the Gravity Boots are doing (null: nothing). */
+  grip: Grip = null;
 
   constructor(
     readonly level: Level,
@@ -275,7 +296,149 @@ export class Sim {
     this.arsenal = createArsenal(weapons);
     this.checkpoint = { area: null, spawn: level.spawn, yaw: level.spawnYaw };
     this.player = createPlayer(level.spawn, level.spawnYaw);
+    // Each turning room owns copies of its blocks (it turns them in place; the level stays as built)
+    for (const spec of level.rooms ?? []) {
+      const own = level.blocks.filter((b) => b.room === spec.id).map((b) => ({ ...b, min: { ...b.min }, max: { ...b.max } }));
+      this.rooms.push(createRoom(spec, own, level.switches ?? []));
+    }
     this.resetActors();
+  }
+
+  /** Rooms not got through yet, back as they were (and NORMAL's, if `all`: a fresh go at the fight). */
+  private resetRooms(all: boolean): void {
+    const bossRoom = this.boss?.normal?.room.id;
+    for (const r of this.rooms) {
+      if (this.solved(r) || (!all && r.spec.id === bossRoom)) continue;
+      if (this.carry?.room === r) this.carry = null;
+      resetRoom(r);
+    }
+    if (all) this.carry = null;
+    this.updateSolids();
+  }
+
+  /** Has this room been got through (it stays as it is from then on)? */
+  solved(r: RoomState): boolean {
+    return !!r.spec.solvedBy && this.fired.has(r.spec.solvedBy);
+  }
+
+  /** Every switch, in order (shots find them by their place in this list). */
+  private switchList() {
+    return this.rooms.flatMap((room) => room.switches.map((sw) => ({ room, sw })));
+  }
+
+  /** Can this room be turned now? */
+  turnable(r: RoomState): boolean {
+    return !r.turning && r.cool <= 0 && !this.solved(r);
+  }
+
+  /** How far through its turn a room is (0..1, eased), or 0 if it isn't turning. */
+  turnProgress(r: RoomState): number {
+    return r.turning ? turnEase(r.turning.t / TURN.time) : 0;
+  }
+
+  /** Turns a room (a switch shot, or NORMAL's doing). Anyone inside goes round with it. */
+  turnRoom(r: RoomState, t: Turn, byYou: boolean): boolean {
+    if (!this.turnable(r) || !startTurn(r, t.axis, t.dir)) return false;
+    const chest = this.chest();
+    const b = this.boss;
+    this.carry = {
+      room: r,
+      chest: insideRoom(r.spec, chest, 1) ? chest : null,
+      boss: b?.normal && b.normal.room.id === r.spec.id ? { ...b.pos } : null,
+      byYou,
+    };
+    if (this.carry.chest) {
+      this.player.vel = v3();
+      this.line = null;
+    }
+    this.updateSolids();
+    this.emit({ type: 'turnStart', room: r.spec.id, byYou });
+    return true;
+  }
+
+  /** Rooms turning: carry whoever's inside round, and at the end, put the turn in place. */
+  private updateRooms(dt: number): void {
+    for (const r of this.rooms) {
+      r.cool = Math.max(0, r.cool - dt);
+      const t = r.turning;
+      if (!t) continue;
+      t.t += dt;
+      const c = this.carry?.room === r ? this.carry : null;
+      const k = turnEase(t.t / TURN.time);
+      const angle = (t.dir * Math.PI * k) / 2;
+      const chestUp = this.chest().y - this.player.pos.y;
+      if (c?.chest) {
+        const q = rotatePoint(c.chest, r.spec.centre, t.axis, angle);
+        this.player.pos = { x: q.x, y: q.y - chestUp, z: q.z };
+      }
+      if (c?.boss && this.boss) {
+        const from = { x: c.boss.x, y: c.boss.y + NORMAL.centreY, z: c.boss.z };
+        const q = rotatePoint(from, r.spec.centre, t.axis, angle);
+        this.boss.pos = { x: q.x, y: q.y - NORMAL.centreY, z: q.z };
+      }
+      if (t.t < TURN.time) continue;
+      // Done: the boxes where the turn leaves them
+      r.turning = null;
+      r.cool = TURN.cool;
+      applyTurn(r, t);
+      this.updateSolids();
+      if (c?.chest) {
+        const q = quarterPoint(c.chest, r.spec.centre, t.axis, t.dir);
+        this.player.pos = { x: q.x, y: q.y - chestUp, z: q.z };
+        this.player.vel = v3();
+        this.player.grounded = false;
+        this.unstick(r);
+      }
+      if (c?.boss && this.boss?.normal) {
+        this.boss.pos = { ...c.boss };
+        normalTurned(this.boss, t, c.byYou);
+      }
+      if (c) this.carry = null;
+      this.emit({ type: 'turnEnd', room: r.spec.id });
+    }
+  }
+
+  /** After a turn: if a wall's turned into you, out you come, toward the room's middle. */
+  private unstick(r: RoomState): void {
+    const p = this.player;
+    const c = r.spec.centre;
+    for (let i = 0; i < 60; i++) {
+      const box = bodyBox(p.pos, bodyOf(p));
+      if (!this.solids.some((s) => boxesOverlap(box, s))) return;
+      const mid = { x: c.x, y: c.y - 0.85, z: c.z };
+      const dx = mid.x - p.pos.x, dy = mid.y - p.pos.y, dz = mid.z - p.pos.z;
+      const d = Math.hypot(dx, dy, dz) || 1;
+      p.pos = { x: p.pos.x + (dx / d) * 0.1, y: p.pos.y + (dy / d) * 0.1, z: p.pos.z + (dz / d) * 0.1 };
+    }
+  }
+
+  /** A shot found a switch: its room turns. */
+  private hitSwitch(i: number, at: Vec3): void {
+    const s = this.switchList()[i];
+    if (!s || !this.turnable(s.room)) return;
+    this.emit({ type: 'switchHit', at });
+    this.turnRoom(s.room, { axis: s.sw.spec.axis, dir: s.sw.spec.dir }, true);
+  }
+
+  /** What a player hit at this index in hittables() is. */
+  private hitTarget(index: number, damage: number, weapon: WeaponId, at: Vec3, dir?: Vec3): 'killed' | 'other' {
+    const n = this.enemies.length;
+    if (index < n) return this.hitEnemy(this.enemies[index], damage, at) === 'killed' ? 'killed' : 'other';
+    if (index === n) {
+      if (this.boss) this.hitBoss(damage, weapon, at, dir);
+      return 'other';
+    }
+    this.hitSwitch(index - n - 1, at);
+    return 'other';
+  }
+
+  /** A seeker mine went off: it hurts you if you're close. */
+  private blowMine(e: Enemy): void {
+    if (!e.boom) return;
+    e.boom = false;
+    this.emit({ type: 'mineBoom', at: { ...e.pos } });
+    const c = this.chest();
+    if (Math.hypot(c.x - e.pos.x, c.y - e.pos.y, c.z - e.pos.z) < MINE.blast) this.hurt(MINE.damage, e.pos);
   }
 
   /** Level blocks plus whatever part of each door is shut right now. */
@@ -284,7 +447,10 @@ export class Sim {
   }
 
   private updateSolids(): void {
-    this.solidsNow = this.level.blocks.filter((b) => !(b.group && this.culled.has(b.group)) && (!b.watched || this.watch.get(b)!.solid));
+    const keep = (b: Block) => !(b.group && this.culled.has(b.group)) && (!b.watched || this.watch.get(b)!.solid);
+    this.solidsNow = this.level.blocks.filter((b) => !b.room && keep(b));
+    // A turning room's walls aren't there while it turns (you go round with it)
+    for (const r of this.rooms) if (!r.turning) for (const b of r.boxes as Block[]) if (keep(b)) this.solidsNow.push(b);
     for (const d of this.doors) {
       const b = doorSolid(d);
       if (b) this.solidsNow.push(b);
@@ -349,6 +515,9 @@ export class Sim {
     const over = (q: Vec3) => gone.some((b) => q.x > b.min.x && q.x < b.max.x && q.z > b.min.z && q.z < b.max.z);
     for (const e of this.enemies) if (over(e.pos)) e.alive = false;
     this.pickups = this.pickups.filter((k) => !over(k.pos));
+    // Rooms not got through yet are as they were; NORMAL's door is open again
+    this.resetRooms(true);
+    if (!this.culled.has(SEAL) && this.level.blocks.some((b) => b.group === SEAL)) this.cullGroup(SEAL, 'hidden');
     this.updateSolids();
     this.boss = this.level.boss ? createBoss(this.level.boss, this.coresLost, this.level.gaze) : null;
     this.line = null;
@@ -377,7 +546,10 @@ export class Sim {
   private hittables(aiming = false): Hittable[] {
     const list: Hittable[] = [...this.enemies];
     const b = this.boss;
+    // The boss's place is kept even without one: the switches come after it
     if (b) list.push({ pos: bossCentre(b), radius: bossRadius(b), alive: tangible(b) && !(aiming && b.fog && fogHidden(b)) });
+    else list.push({ pos: v3(0, -1e4, 0), radius: 0, alive: false });
+    for (const { room, sw } of this.switchList()) list.push({ pos: sw.pos, radius: TURN.switchRadius, alive: this.turnable(room) });
     return list;
   }
 
@@ -403,6 +575,7 @@ export class Sim {
     this.emit({ type: 'enemyHit', at });
     if (r !== 'killed') return r;
     this.emit({ type: 'enemyKilled', at: { ...e.pos }, kind: e.kind });
+    this.blowMine(e);
     const drop = rollDrop(e.pos, this.rng, this.arsenal.owned.length > 1);
     if (drop) this.pickups.push(drop);
     return r;
@@ -732,10 +905,7 @@ export class Sim {
       if (!stepBubble(b, dt, this.solids, targets, this.level.water)) continue;
       this.bubbles.splice(i, 1);
       this.emit({ type: 'bubbleBurst', at: { ...b.pos } });
-      for (const k of splashed(b.pos, targets)) {
-        if (k < this.enemies.length) this.hitEnemy(this.enemies[k], BUBBLE.damage, { ...b.pos });
-        else this.hitBoss(BUBBLE.damage, 'bubble', { ...b.pos });
-      }
+      for (const k of splashed(b.pos, targets)) this.hitTarget(k, BUBBLE.damage, 'bubble', { ...b.pos });
     }
   }
 
@@ -835,7 +1005,7 @@ export class Sim {
     const p = this.player.pos;
     const f = { x: look.x, z: look.z };
     const fl = Math.hypot(f.x, f.z) || 1;
-    e.pos = { x: p.x + (f.x / fl) * LINE.yankTo, y: e.kind === 'hopper' ? p.y : p.y + 1, z: p.z + (f.z / fl) * LINE.yankTo };
+    e.pos = { x: p.x + (f.x / fl) * LINE.yankTo, y: e.kind === 'hopper' || e.kind === 'rammer' || e.kind === 'sentry' ? p.y + 0.6 : p.y + 1, z: p.z + (f.z / fl) * LINE.yankTo };
     e.spawn = { ...e.pos }; // a drone hovers about its spawn: it's here now
     this.emit({ type: 'lineFired', from: eye, to: from, yank: true });
     this.hitEnemy(e, LINE.yankDamage, e.pos);
@@ -1106,7 +1276,13 @@ export class Sim {
     // Player (or the Ray Line pulling him)
     this.lineCooldown = Math.max(0, this.lineCooldown - dt);
     if (input.linePressed) this.fireLine();
-    const ev = this.line ? this.pullLine(input, dt) : stepPlayer(p, input, dt, solids, undefined, this.level.water);
+    const carried = !!this.carry?.chest;
+    const still = { jumped: false, airJumped: false, landed: false, landSpeed: 0, slid: false, splash: null };
+    const ev = carried ? still : this.line ? this.pullLine(input, dt) : stepPlayer(p, input, dt, solids, undefined, this.level.water);
+    // The Gravity Boots: up grip walls, and hanging from grip ceilings
+    const grip = !carried && !this.line && this.tools.has('gravityBoots') ? gripStep(p, input, dt, solids as readonly Block[]) : null;
+    if (grip && grip !== this.grip) this.emit({ type: 'grip', how: grip });
+    this.grip = grip;
     if (ev.splash) this.emit({ type: 'splash', at: { x: p.pos.x, y: this.waterSurfaceAt(p.pos), z: p.pos.z } });
     if (ev.slid) this.emit({ type: 'slide' });
     if (ev.jumped) this.emit({ type: 'jump' });
@@ -1155,6 +1331,8 @@ export class Sim {
     if (p.pos.y < this.level.killY) {
       this.emit({ type: 'pit' });
       this.hurt(PIT_DAMAGE, null, true);
+      // Fell out of a turning room: it's back as it was, so you can get in again
+      if (this.rooms.length) this.resetRooms(false);
       this.placeAtCheckpoint();
       if (this.dying > 0) return;
     }
@@ -1170,12 +1348,8 @@ export class Sim {
       const damage = CHARGE.damage[shot.level];
       let pierce = false;
       if (hit.kind === 'wall' && !this.chipBarricade(hit.point, damage)) this.emit({ type: 'shotWall', at: hit.point });
-      if (hit.kind === 'target') {
-        if (hit.index < this.enemies.length) {
-          // A full charge blasts straight through anything it destroys.
-          pierce = this.hitEnemy(this.enemies[hit.index], damage, hit.point) === 'killed' && shot.level === 2;
-        } else this.hitBoss(damage, 'buster', hit.point, shot.vel);
-      }
+      // A full charge blasts straight through anything it destroys.
+      if (hit.kind === 'target') pierce = this.hitTarget(hit.index, damage, 'buster', hit.point, shot.vel) === 'killed' && shot.level === 2;
       if (!pierce) this.shots.splice(i, 1);
     }
     this.updateRing(dt);
@@ -1184,16 +1358,22 @@ export class Sim {
     this.updateConvoy(dt);
     this.updateShell(dt);
     this.updateCores(dt);
+    this.updateRooms(dt);
 
     // Boss
     const b = this.boss;
     if (b) {
-      if (b.mode === 'dormant' && (this.doors.some((d) => d.state === 'locked') || (b.edge && this.convoy?.arrived) || ((b.ray || b.fog) && this.onRoof(b)))) {
+      const nr = b.normal?.room;
+      const inArena = !!nr && Math.abs(p.pos.x - nr.centre.x) < nr.half - 1.5 && Math.abs(p.pos.z - nr.centre.z) < nr.half - 1.5 && Math.abs(p.pos.y + 1 - nr.centre.y) < nr.half;
+      if (b.mode === 'dormant' && (this.doors.some((d) => d.state === 'locked') || (b.edge && this.convoy?.arrived) || ((b.ray || b.fog) && this.onRoof(b)) || inArena)) {
         startIntro(b);
         this.emit({ type: 'bossIntro', name: bossDef(b).name });
+        if (b.normal) this.restoreGroup(SEAL); // the door shuts behind you
       }
       const wasDying = b.mode === 'dying';
-      const out = stepBoss(b, dt, { feet: p.pos, chest: this.chest(), rng: this.rng, deckUnder: b.edge ? this.deckUnder() : null, sight: (x, y) => this.sight(x, y) });
+      // NORMAL holds still while its room turns (it's going round with it)
+      const held = !!this.carry?.boss;
+      const out = held ? { shots: [], bolts: [], marked: false, vertex: null, edge: null, face: null, ray: null, fog: null, normal: null } : stepBoss(b, dt, { feet: p.pos, chest: this.chest(), rng: this.rng, deckUnder: b.edge ? this.deckUnder() : null, sight: (x, y) => this.sight(x, y) });
       for (const s of out.shots) {
         this.enemyShots.push(s);
         this.emit({ type: 'enemyFire', at: { ...s.pos } });
@@ -1249,6 +1429,33 @@ export class Sim {
         if (fo.lunged) this.emit({ type: 'fogLunge', at: { ...b.pos } });
         if (fo.sank) this.emit({ type: 'fogSink', at: { ...b.pos } });
       }
+      const no = out.normal;
+      if (no && b.normal) {
+        if (no.marked) this.emit({ type: 'spikeMarked', at: { ...b.normal.spikes[b.normal.spikes.length - 1].pos } });
+        for (const at of no.rose) this.emit({ type: 'spikes', at });
+        if (no.wave) this.emit({ type: 'normalSlam', at: no.wave });
+        if (no.turn) {
+          // It turns its own room: it's ready for it (no daze)
+          const r = this.rooms.find((k) => k.spec.id === b.normal!.room.id);
+          const sws = r?.switches ?? [];
+          if (r && sws.length) {
+            const s = sws[Math.floor(this.rng() * sws.length)].spec;
+            this.turnRoom(r, { axis: s.axis, dir: s.dir }, false);
+          }
+        }
+      }
+      for (const s of b.normal?.spikes ?? []) {
+        if (spikeHits(s, p.pos)) {
+          s.hit = true;
+          this.hurt(NORMAL.spikeDamage, null);
+        }
+      }
+      for (const w of b.normal?.waves ?? []) {
+        if (waveHits(w, p.pos)) {
+          w.hit = true;
+          this.hurt(NORMAL.waveDamage, w.centre);
+        }
+      }
       for (const w of b.face?.waves ?? []) {
         if (waveHits(w, p.pos)) {
           w.hit = true;
@@ -1298,11 +1505,17 @@ export class Sim {
         this.enemyShots.push(shot);
         this.emit({ type: 'enemyFire', at: { ...shot.pos } });
       }
-      if (touches(e, pbox)) {
+      if (e.kind === 'mine' && touches(e, pbox)) {
+        // Bumped into: it goes off now
+        e.alive = false;
+        e.boom = true;
+      } else if (touches(e, pbox)) {
         const blinking = this.invuln > 0;
-        this.hurt(e.kind === 'hopper' ? HOPPER.contactDamage : e.kind === 'collector' ? COLLECTOR.contactDamage : DRONE.shotDamage, e.pos);
+        this.hurt(contactDamage(e), e.pos);
+        rammed(e);
         if (!blinking) recoil(e, p.pos);
       }
+      this.blowMine(e);
     }
 
     // Enemy shots

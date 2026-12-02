@@ -264,27 +264,29 @@ export class Menus {
       rows.append(row);
     }
 
-    const toggle = (key: ToggleKey, label: string, cls = '') => {
+    /** `flip`: the row reads the other way round (FIRST PERSON VIEW is on when thirdPerson is off). */
+    const toggle = (key: ToggleKey, label: string, cls = '', flip = false) => {
       const row = document.createElement('label');
       row.className = `row toggle ${cls}`;
       row.innerHTML = `<span>${label}</span><input type="checkbox"><output></output>`;
       const input = row.querySelector('input')!;
       const out = row.querySelector('output')!;
-      const sync = () => (out.textContent = s[key] ? 'ON' : 'OFF');
-      input.checked = s[key];
+      const on = () => s[key] !== flip;
+      const sync = () => (out.textContent = on() ? 'ON' : 'OFF');
+      input.checked = on();
       sync();
       this.syncs.push(() => {
-        input.checked = s[key];
+        input.checked = on();
         sync();
       });
       input.addEventListener('change', () => {
-        s[key] = input.checked;
+        s[key] = input.checked !== flip;
         sync();
         changed();
       });
       rows.append(row);
     };
-    toggle('thirdPerson', 'THIRD PERSON VIEW');
+    toggle('thirdPerson', 'FIRST PERSON VIEW', '', true);
     toggle('leftShoulder', 'LEFT SHOULDER');
     toggle('invertY', 'INVERT LOOK');
     toggle('aimAssist', 'AIM ASSIST', 'assist-only');
