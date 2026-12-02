@@ -1,13 +1,11 @@
 // EDGE, drawn: a tall, thin duellist robot in crimson and white, its sword a long sharpened shard that
 // glows along its edge. Its poses follow what it's doing (on guard, winding up, cutting, driving the
 // blade into the bridge). Also its waves (glowing blades of light skimming the deck at waist height),
-// the glow on the bridge section it's about to cut, and BladeView: the Edge Blade in first person.
+// the glow on the bridge section it's about to cut.
 import * as THREE from 'three';
 import type { Boss } from '../game/boss';
 import { EDGE } from '../game/edge';
 import type { Level } from '../game/level';
-import { BLADE, type BladeState } from '../game/blade';
-import { VIEW_LAYER } from './viewmodel';
 
 const RED = '#ff5a6a';
 const WAVES = 4;
@@ -251,64 +249,6 @@ export class EdgeMesh {
         this.cutMat.opacity = 0.25 + 0.5 * Math.abs(Math.sin(time * (8 + k * 20)));
       }
     }
-  }
-}
-
-/** The Edge Blade in first person, in his left hand: it sweeps across on each cut, and glows when charged. */
-export class BladeView {
-  private readonly root = new THREE.Group();
-  private readonly pivot = new THREE.Group();
-  private readonly glow = new THREE.MeshBasicMaterial({ color: RED });
-  private swingT = 99;
-  private combo = 0;
-
-  constructor(camera: THREE.Camera) {
-    const s = sword(0.75, this.glow);
-    s.scale.setScalar(0.38);
-    this.pivot.add(s);
-    this.root.add(this.pivot);
-    this.root.position.set(-0.3, -0.27, -0.5);
-    this.root.traverse((o) => o.layers.set(VIEW_LAYER));
-    this.root.visible = false;
-    camera.add(this.root);
-  }
-
-  swing(combo: number): void {
-    this.swingT = 0;
-    this.combo = combo;
-  }
-
-  update(dt: number, shown: boolean, s: BladeState): void {
-    this.root.visible = shown;
-    if (!shown) return;
-    this.swingT += dt;
-    const charged = s.held >= BLADE.chargeTime;
-    this.glow.color.set(charged && Math.floor(performance.now() / 60) % 2 === 0 ? '#ffffff' : RED);
-    // At rest: held up at an angle, ready
-    let rx = -1.0, rz = 0.45, x = 0;
-    if (s.held > 0.12) {
-      // Drawing back for the lunge
-      const k = Math.min(1, s.held / BLADE.chargeTime);
-      rx = -1.0 - k * 0.5;
-      rz = 0.5 + k * 0.4;
-      x = -k * 0.05;
-    }
-    if (this.swingT < 0.22) {
-      // Sweeps right to left, left to right, then straight down for the third
-      const k = this.swingT / 0.22;
-      const e = 1 - (1 - k) * (1 - k);
-      if (this.combo === 2) {
-        rx = -1.6 + e * 1.4;
-        rz = 0;
-      } else {
-        const dir = this.combo === 0 ? 1 : -1;
-        rx = -1.3;
-        rz = dir * (1.2 - e * 2.4);
-        x = dir * (0.1 - e * 0.25);
-      }
-    }
-    this.pivot.rotation.set(rx, 0, rz);
-    this.pivot.position.x = x;
   }
 }
 

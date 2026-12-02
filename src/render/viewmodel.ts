@@ -1,5 +1,10 @@
 // The arm cannon in the lower right. Drawn in its own pass (layer 1) so it never clips into walls.
+// With the Edge Blade it's bigger (a housing round the barrel, an emitter at its mouth) and swings a
+// plasma blade out of the muzzle: three cuts, a wind-up, a lunge.
 import * as THREE from 'three';
+import type { BladeState } from '../game/blade';
+import { TOOLS } from '../game/tools';
+import { PlasmaBlade } from './plasma';
 
 export const VIEW_LAYER = 1;
 const CHARGE_GLOW = new THREE.Color('#5fb4ff');
@@ -22,6 +27,12 @@ export class ArmCannon {
   private readonly light: THREE.MeshStandardMaterial;
   /** The cannon itself: grey whatever the weapon (as in the 2D game); it glows while charging. */
   private readonly barrelMat: THREE.MeshStandardMaterial;
+  /** The Edge Blade's housing and emitter, and its plasma. */
+  private readonly edge = new THREE.Group();
+  private readonly plasma = new PlasmaBlade(1.5, 0.05);
+  private blade: BladeState | null = null;
+  private swingT = 99;
+  private combo = 0;
 
   constructor(camera: THREE.Camera) {
     const blue = (this.blue = new THREE.MeshStandardMaterial({ color: '#f28c28', roughness: 0.45, metalness: 0.25 }));
@@ -62,6 +73,33 @@ export class ArmCannon {
     this.chargeOrb.visible = false;
     this.gun.add(this.chargeOrb);
 
+    // The Edge Blade: a gunmetal housing with glowing vents round the barrel, a collar with prongs at the mouth
+    const gunmetal = new THREE.MeshStandardMaterial({ color: '#4a4652', roughness: 0.3, metalness: 0.8 });
+    const red = new THREE.MeshStandardMaterial({ color: TOOLS.edgeBlade.colour, emissive: TOOLS.edgeBlade.colour, emissiveIntensity: 0.6, roughness: 0.4 });
+    const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.108, 0.115, 0.2, 16), gunmetal);
+    housing.rotation.x = Math.PI / 2;
+    housing.position.z = -0.14;
+    this.edge.add(housing);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+      const vent = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.16), red);
+      vent.position.set(Math.cos(a) * 0.112, Math.sin(a) * 0.112, -0.14);
+      this.edge.add(vent);
+    }
+    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.018, 8, 20), red);
+    collar.position.z = -0.3;
+    this.edge.add(collar);
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 + Math.PI / 2;
+      const prong = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.08), gunmetal);
+      prong.position.set(Math.cos(a) * 0.085, Math.sin(a) * 0.085, -0.34);
+      this.edge.add(prong);
+    }
+    this.edge.visible = false;
+    this.plasma.root.position.copy(this.muzzle.position);
+    this.plasma.root.rotation.x = -Math.PI / 2; // out of the muzzle
+    this.gun.add(this.edge, this.plasma.root);
+
     this.root.add(this.gun);
     this.root.position.copy(REST);
     this.root.scale.setScalar(0.62);
@@ -96,6 +134,18 @@ export class ArmCannon {
     this.flashTime = 0.06;
   }
 
+  /** Whether he has the Edge Blade (the bigger cannon), and what it's doing. */
+  setBlade(has: boolean, state: BladeState | null): void {
+    this.edge.visible = has;
+    this.blade = has ? state : null;
+  }
+
+  /** A cut: the plasma ignites and the cannon sweeps it across. */
+  swing(combo: number): void {
+    this.swingT = 0;
+    this.combo = combo;
+  }
+
   land(speed: number): void {
     this.landDip = Math.min(1, speed / 20);
   }
@@ -115,7 +165,40 @@ export class ArmCannon {
       REST.y - Math.abs(Math.sin(this.bobPhase)) * 0.018 * this.bobAmount - this.landDip * 0.05,
       REST.z + k * 0.07,
     );
-    this.gun.rotation.x = k * 0.18;
+    this.gun.rotation.set(k * 0.18, 0, 0);
+
+    // The plasma blade: cuts sweep the cannon across the view (right to left, back, then down from overhead)
+    this.swingT += dt;
+    const b = this.blade;
+    const sweep = 0.26, hold = 0.18, back = 0.15;
+    let cut = 0;
+    if (b) {
+      if (this.swingT < sweep + hold) cut = 1;
+      else if (this.swingT < sweep + hold + back) cut = 1 - (this.swingT - sweep - hold) / back;
+    }
+    const e = 1 - (1 - Math.min(1, this.swingT / sweep)) ** 3;
+    let rx = 0, ry = 0, rz = 0, px = 0, pz = 0;
+    if (this.combo === 2) {
+      rx = 1.3 - e * 1.9;
+      ry = 0.35;
+      px = -0.1;
+    } else {
+      const dir = this.combo === 0 ? 1 : -1;
+      ry = dir * (-0.5 + e * 1.6) + (dir < 0 ? 0.6 : 0);
+      rz = 0.7 * dir;
+      rx = 0.15;
+      px = -0.08 * e;
+    }
+    const held = b && b.lunge <= 0 ? Math.max(0, Math.min(1, (b.held - 0.12) / 0.4)) : 0;
+    const lunge = b && b.lunge > 0 ? 1 : 0;
+    this.gun.rotation.x += rx * cut + 0.45 * held + 0.05 * lunge;
+    this.gun.rotation.y += ry * cut + 0.25 * held + 0.3 * lunge;
+    this.gun.rotation.z += rz * cut - 0.3 * held;
+    this.root.position.x += px * cut - 0.06 * lunge;
+    this.root.position.z += pz * cut + 0.06 * held - 0.1 * lunge;
+    const on = !!b && (cut > 0.3 || held > 0 || lunge > 0);
+    const heat = b ? Math.max(this.swingT < sweep ? 1 : 0, lunge, held) : 0;
+    this.plasma.update(dt, on, heat, performance.now() / 1000);
 
     this.flash.visible = this.flashTime > 0;
     this.flash.scale.setScalar(1 + (0.06 - this.flashTime) * 12);

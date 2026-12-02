@@ -6,7 +6,7 @@ import { Dialogue } from './dialogue';
 import { BOOM, placeBoom } from './game/camera';
 import { applyLook, eyeHeight, inWater } from './game/player';
 import { CHARGE } from './game/shots';
-import { CLEAR_TIME, DEATH_TIME, Sim, VICTORY_TIME } from './game/sim';
+import { CLEAR_TIME, DEATH_TIME, SHELL, Sim, VICTORY_TIME } from './game/sim';
 import { WEAPONS, WHEEL, type WeaponId } from './game/weapons';
 import { DEFAULT_THEME, type Level } from './game/level';
 import { Hud } from './hud';
@@ -33,7 +33,7 @@ import { RAMP_GROUP, WORKSHOP_GROUP } from './levels/homecoming';
 import { ROAD_CULLS } from './levels/mission2';
 import { CONVOY, holding } from './game/convoy';
 import { ConvoyMeshes } from './render/convoy';
-import { BladeView, EdgeMesh, SlashArc } from './render/edge';
+import { EdgeMesh, SlashArc } from './render/edge';
 import { VertexMesh } from './render/vertex';
 import { TOOLS } from './game/tools';
 import { PAD_BUTTONS, keysFor, padKindOf, padName } from './keys';
@@ -80,7 +80,6 @@ resize();
 const input = new Input(renderer.domElement, () => settings.keys, () => settings.pad);
 const hud = new Hud();
 const arm = new ArmCannon(camera); // first person
-const bladeView = new BladeView(camera); // the Edge Blade, in first person
 const hero = new HeroModel(scene); // third person
 const slashArc = new SlashArc(scene); // the Edge Blade, in third person
 // Shots, bubbles and sparks are shared by every stage.
@@ -996,6 +995,7 @@ function present(): void {
         if (chapter && !save.done.includes(chapter)) save.done.push(chapter);
         save.chapter = 'hub';
         storeSave(save);
+        hero.forge(ev.id); // its armour, onto him
         hud.say(`YOU GOT ${t.name}`, VICTORY_TIME);
         hud.note(t.blurb.toUpperCase(), t.how, VICTORY_TIME, t.colour);
         dialogue.radio(chapter === 'mission7' ? MISSION7.won : chapter === 'mission6' ? MISSION6.won : chapter === 'mission5' ? MISSION5.won : chapter === 'mission4' ? MISSION4.won : chapter === 'mission3' ? MISSION3.won : chapter === 'mission2' ? MISSION2.won : MISSION1.won);
@@ -1063,9 +1063,13 @@ function present(): void {
       case 'shellHit':
         hud.flashHurt();
         sound.play(ev.broke ? 'punchBlock' : 'deflect', { volume: 0.6, rate: 1.4 });
+        hero.shellHit(ev.broke);
         if (ev.broke) hud.note('SHELL DOWN', '', 0.8, '#5fe0ff');
         break;
-      case 'shellFull': sound.play('checkpoint', { volume: 0.35, rate: 1.4 }); break;
+      case 'shellFull':
+        hero.shellFull();
+        sound.play('checkpoint', { volume: 0.35, rate: 1.4 });
+        break;
       case 'spotted':
         sound.play('select', { volume: 0.9, rate: 0.6 });
         hud.say('SPOTTED!', 0.9);
@@ -1095,6 +1099,7 @@ function present(): void {
       case 'rayHop': sound.play('jump', { volume: 0.8, rate: 0.6, at: sim.boss?.pos, listener: ear }); break;
       case 'lineFired':
         rayMesh.line(ev.from, ev.to);
+        if (ev.miss || ev.yank) hero.lineFlick(ev.to);
         sound.play('whoosh', { volume: 0.8, rate: 1.4 });
         if (ev.miss) {
           particles.burst(ev.to, ['#ffcf3a', '#ffffff'], 6, 3, 0.05, 0.2, 0);
@@ -1185,15 +1190,13 @@ function present(): void {
         }
         break;
       case 'swing':
-        bladeView.swing(ev.combo);
+        arm.swing(ev.combo);
         if (settings.thirdPerson) {
           slashArc.swing(sim.chest(), sim.player.yaw, ev.combo);
-          hero.fire();
         }
         sound.play('whoosh', { volume: 0.5, rate: 1.3 + ev.combo * 0.15 });
         break;
       case 'lunge':
-        bladeView.swing(2);
         if (settings.thirdPerson) slashArc.swing(sim.chest(), sim.player.yaw, 2);
         sound.play('whoosh', { volume: 0.8, rate: 0.9 });
         break;
@@ -1534,6 +1537,7 @@ function frame(now: number): void {
   sound.charge(playing && sim.dying === 0 && sim.charge > 0 ? sim.charge : null, CHARGE.half, CHARGE.full);
   arm.setCharge(sim.chargeLevel, sim.charge, sim.time);
   const p = sim.player;
+  arm.setBlade(hasBlade, sim.blade);
   arm.update(playing ? dt : 0, Math.hypot(p.vel.x, p.vel.z), p.grounded);
   // Blink while invulnerable after a hit, like the 2D game.
   const inStage = mode === 'playing' || mode === 'paused';
@@ -1552,6 +1556,14 @@ function frame(now: number): void {
     downFor: sim.dying > 0 ? DEATH_TIME - sim.dying : 0,
     shown: blinkOn,
     time: sim.time,
+    kit: {
+      tools: sim.tools,
+      shell: sim.tools.has('aegisShell') ? sim.shell / SHELL.max : 0,
+      grip: sim.grip,
+      lineTo: sim.line?.to ?? null,
+      dash: sim.clipDash.t,
+      blade: hasBlade ? sim.blade : null,
+    },
   }, inStage && settings.thirdPerson && boomDistance > BOOM.hideAt);
   // The sim aims along the camera's line in third person
   sim.thirdPerson = settings.thirdPerson;
@@ -1576,7 +1588,7 @@ function frame(now: number): void {
   fogMesh.sync(sim.boss, sim.time, playing ? dt : 0, camera.position);
   faceMesh.sync(sim.boss, sim.time);
   coreMeshes.sync(sim.cores, sim.time);
-  rayMesh.sync(sim.boss, sim.time, sim.line, sim.eye());
+  rayMesh.sync(sim.boss, sim.time, sim.line, sim.eye(), settings.thirdPerson ? hero.reelPoint() : null);
   anchorMeshes.sync(sim.time);
   bombMeshes.sync(sim.bubbles);
   tideMesh.sync(sim.boss, sim.time);
@@ -1589,7 +1601,6 @@ function frame(now: number): void {
   vertexMesh.sync(sim.boss, sim.time);
   edgeMesh.sync(sim.boss, sim.time, sim.culled);
   convoyMeshes.sync(sim.convoy, sim.time);
-  bladeView.update(playing ? dt : 0, hasBlade && !settings.thirdPerson && inStage && sim.dying === 0, sim.blade);
   if (chapter === 'mission6') {
     const b = sim.boss;
     if (b && b.hp <= 12 && b.mode !== 'dying' && b.mode !== 'dead' && !said.has('half')) {
