@@ -2,6 +2,7 @@
 // the middle). Bosses not in the 3D game yet have their place, marked COMING SOON.
 import type { BossKind } from '../game/boss';
 import type { Level } from '../game/level';
+import { MISSION1 } from './mission1';
 import { PROLOGUE } from './prologue';
 import { STAGE1 } from './stage1';
 import { STAGE2 } from './stage2';
@@ -34,16 +35,17 @@ export const COMING: { bossName: string; slot: number; colour: string }[] = [
   { bossName: 'SCRAP', slot: 8, colour: '#9aa3ad' },
 ];
 
-/** The story, in order (docs/story.md). Mission 1 comes next. */
-export type Chapter = 'prologue' | 'hub';
+/** The story, in order (docs/story.md). */
+export type Chapter = 'prologue' | 'hub' | 'mission1';
 
 export interface StoryStage {
   id: Chapter;
   level: Level;
-  music: 'prologue' | 'hub';
+  music: 'prologue' | 'hub' | 'chase';
 }
 
 export const CHAPTERS: Record<Chapter, StoryStage> = {
   prologue: { id: 'prologue', level: PROLOGUE, music: 'prologue' },
   hub: { id: 'hub', level: WORKSHOP, music: 'hub' },
+  mission1: { id: 'mission1', level: MISSION1, music: 'chase' },
 };

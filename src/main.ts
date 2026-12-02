@@ -21,7 +21,10 @@ import { loadModel } from './render/models';
 import { ArmCannon, VIEW_LAYER } from './render/viewmodel';
 import { StoryMeshes } from './render/story';
 import { DoorMeshes, GoalMesh, buildWorld, disposeTree } from './render/world';
-import { CRAWL, HINTS, HUB, type Line, NOTES, PROLOGUE } from './story/script';
+import { CRAWL, HINTS, HUB, type Line, MISSION1, NOTES, PROLOGUE } from './story/script';
+import { VertexMesh } from './render/vertex';
+import { TOOLS } from './game/tools';
+import type { Vec3 } from './game/collision';
 import { loadSave, storeSave } from './save';
 import { loadSettings, mouseSensitivity, padTurnRate, storeSettings, touchSensitivity } from './settings';
 import { rumble } from './gamepad';
@@ -87,7 +90,10 @@ let storyMeshes!: StoryMeshes;
 /** The Prologue: the street gets culled once Black Jared's truck is out of it. */
 let cullOnceParked = false;
 /** Just came through the workshop door (Rivet and Pip say hello). */
-let arriving = false;
+let arriving: Chapter | null = null;
+let vertexMesh!: VertexMesh;
+/** Mission 1: VERTEX leading you over the roofs (before the fight). Where it is, where it's hopping to. */
+let lead: { pos: Vec3; from: Vec3; to: Vec3 | null; t: number; squash: number } | null = null;
 let sim!: Sim;
 let stageRoot: THREE.Group | null = null;
 let followSun!: (focus: THREE.Vector3) => void;
@@ -109,7 +115,56 @@ function loadChapter(id: Chapter): void {
   chapter = id;
   save.chapter = id;
   storeSave(save);
-  build(CHAPTERS[id], new Sim(CHAPTERS[id].level, Math.random, [], { tools: [], notes: save.notes }));
+  build(CHAPTERS[id], new Sim(CHAPTERS[id].level, Math.random, [], { tools: save.tools, notes: save.notes }));
+  const start = sim.level.props?.find((p) => p.id === 'vertex0');
+  lead = start ? { pos: { ...start.pos }, from: { ...start.pos }, to: null, t: 0, squash: 0 } : null;
+}
+
+/** VERTEX bounces on ahead: to the mark called `id`, or (null) up and over into its tower. */
+function leadTo(id: string | null): void {
+  if (!lead) return;
+  const mark = id ? sim.level.props?.find((p) => p.id === id)?.pos : null;
+  const boss = sim.level.boss?.pos;
+  const to = mark ?? (boss ? { x: boss.x, y: 17, z: boss.z } : null);
+  if (!to) return;
+  lead.from = { ...lead.pos };
+  lead.to = { ...to };
+  lead.t = 0;
+  sound.play('jump', { volume: 0.6, rate: 0.6, at: lead.pos, listener: camera.position });
+}
+
+/** Moves the leading VERTEX: arcs between roofs, bounces on the spot while it waits. */
+function updateLead(dt: number, time: number): void {
+  const bossAwake = sim.boss && sim.boss.mode !== 'dormant';
+  if (!lead || bossAwake) return; // in the fight, vertexMesh.sync draws it
+  const p = sim.player.pos;
+  const yaw = Math.atan2(-(p.x - lead.pos.x), -(p.z - lead.pos.z));
+  lead.squash = Math.max(0, lead.squash - dt * 4);
+  if (lead.to) {
+    lead.t = Math.min(1, lead.t + dt / 1.2);
+    const k = lead.t;
+    const high = Math.max(lead.from.y, lead.to.y) + 7;
+    // A parabola through from, the top and to
+    const y = (1 - k) * (1 - k) * lead.from.y + 2 * k * (1 - k) * (2 * high - (lead.from.y + lead.to.y) / 2) + k * k * lead.to.y;
+    lead.pos = { x: lead.from.x + (lead.to.x - lead.from.x) * k, y, z: lead.from.z + (lead.to.z - lead.from.z) * k };
+    if (k >= 1) {
+      const over = lead.to.y > 10; // gone into its tower
+      lead.to = null;
+      lead.squash = 1;
+      if (over) {
+        vertexMesh.lead(null, 0, 0, false, time);
+        lead = null;
+        return;
+      }
+      sound.play('land', { volume: 0.5, at: lead.pos, listener: camera.position });
+    }
+    vertexMesh.lead(lead.pos, yaw, lead.squash, true, time);
+    return;
+  }
+  // Waiting: little bounces on the spot
+  const hop = Math.abs(Math.sin(time * 3.2)) * 0.7;
+  if (hop < 0.05) lead.squash = Math.max(lead.squash, 0.6);
+  vertexMesh.lead({ x: lead.pos.x, y: lead.pos.y + hop, z: lead.pos.z }, yaw, lead.squash, hop > 0.05, time);
 }
 
 function build(info: { level: Level; music: MusicName }, s: Sim): void {
@@ -134,6 +189,8 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   strikeMeshes = new StrikeMeshes(root);
   tideMesh = new TideMesh(root);
   storyMeshes = new StoryMeshes(root, info.level);
+  vertexMesh = new VertexMesh(root);
+  lead = null;
   arm.setColors(WEAPONS.buster.main, WEAPONS.buster.light);
   hero.setColors(WEAPONS.buster.main, WEAPONS.buster.light);
   started = false;
@@ -189,9 +246,13 @@ function beginChapter(): void {
   if (chapter === 'prologue') {
     dialogue.radio(PROLOGUE.start);
     hud.note(...HINTS.start, 6, '#9fd8ff');
+  } else if (chapter === 'mission1') {
+    dialogue.radio(MISSION1.start);
+    hud.note('MISSION 1', 'keep VERTEX in sight', 4, '#c8f040');
   } else if (chapter === 'hub') {
-    if (arriving) dialogue.radio(HUB.arrive);
-    arriving = false;
+    if (arriving === 'prologue') dialogue.radio(HUB.arrive);
+    if (arriving === 'mission1') dialogue.radio(HUB.back);
+    arriving = null;
     if (!save.met.includes('rivet')) hud.note("RIVET'S WORKSHOP", `walk up to Rivet and press ${useKey()} to talk`, 5, '#9fd8ff');
   }
 }
@@ -233,14 +294,29 @@ function interact(id: string): void {
   const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
   let lines: Line[];
   if (id === 'rivet') {
-    lines = save.met.includes('rivet') ? pick(HUB.rivetAgain) : HUB.rivetFirst;
+    const again = save.done.includes('mission1') ? HUB.rivetAfter : HUB.rivetAgain;
+    lines = save.met.includes('rivet') ? pick(again) : HUB.rivetFirst;
     if (!save.met.includes('rivet')) {
       save.met.push('rivet');
       storeSave(save);
     }
   } else if (id === 'pip') lines = pick(HUB.pip);
-  else if (id === 'table') lines = HUB.table;
-  else if (id === 'wall') lines = HUB.wall;
+  else if (id === 'table') {
+    if (!save.done.includes('mission1')) {
+      // The mission starts when the briefing ends
+      sound.play('select', { volume: 0.4 });
+      dialogue.talk(HUB.table, () => {
+        loadChapter('mission1');
+        play();
+      });
+      return;
+    }
+    lines = HUB.tableDone;
+  } else if (id === 'wall') {
+    lines = save.done.includes('mission1')
+      ? [{ who: 'WALL', text: "THE TROPHY WALL. One of VERTEX's springs hangs in the first space. Seven to go." }]
+      : HUB.wall;
+  }
   else if (id === 'notes') {
     lines = save.notes.length
       ? save.notes.filter((n) => NOTES[n]).map((n) => ({ who: 'NOTE' as const, text: `${NOTES[n].title}: ${NOTES[n].text}` }))
@@ -252,6 +328,7 @@ function interact(id: string): void {
 
 /** The Prologue's story beats, as he walks into them. */
 function storyTrigger(id: string): void {
+  if (chapter === 'mission1') return missionTrigger(id);
   if (chapter !== 'prologue') return;
   const hint = HINTS[id];
   if (hint) hud.note(...hint, 5, '#9fd8ff');
@@ -267,13 +344,30 @@ function storyTrigger(id: string): void {
     return;
   }
   if (id === 'arrive') {
-    arriving = true;
+    arriving = 'prologue';
     started = false;
     loadChapter('hub');
     play();
     return;
   }
   const lines = PROLOGUE[id];
+  if (lines) dialogue.radio(lines);
+}
+
+/** Mission 1's beats: each new roof sends VERTEX on, and deletes the roof before last when unseen. */
+function missionTrigger(id: string): void {
+  const next: Record<string, [string | null, string | null]> = {
+    hop1: ['vertex1', null],
+    roof2: ['vertex2', 'roof1'],
+    roof3: ['vertex3', 'roof2'],
+    roof4: ['vertex4', 'roof3'],
+    tower: [null, 'roof4'],
+  };
+  const step = next[id];
+  if (!step) return;
+  leadTo(step[0]);
+  if (step[1]) sim.cullWhenUnseen(step[1]);
+  const lines = MISSION1[id];
   if (lines) dialogue.radio(lines);
 }
 
@@ -366,7 +460,7 @@ let hitStop = 0;
 
 function present(): void {
   const events = sim.drain();
-  const gotWeapon = events.some((e) => e.type === 'weaponGot');
+  const gotWeapon = events.some((e) => e.type === 'weaponGot' || e.type === 'toolGot');
   const charged = events.some((e) => e.type === 'chargeShot');
   const ear = camera.position;
   for (const ev of events) {
@@ -445,7 +539,7 @@ function present(): void {
       case 'cleared': if (!chapter) hud.say('ALL ENEMIES DOWN!', 3); break;
       case 'doorLocked': hud.say('SEALED IN', 1.5); break;
       case 'stageClear':
-        if (!gotWeapon) hud.say('STAGE CLEAR!', CLEAR_TIME);
+        if (!gotWeapon) hud.say(chapter ? 'MISSION COMPLETE!' : 'STAGE CLEAR!', CLEAR_TIME);
         if (sim.level.goal) particles.burst(sim.level.goal, ['#ffd23f', '#ffffff', '#fff3b0'], 60, 8, 0.12, 2, 2);
         sound.music('victory');
         break;
@@ -457,6 +551,7 @@ function present(): void {
       case 'bossIntro':
         hud.say(ev.name, 2.2);
         sound.music('boss');
+        if (chapter === 'mission1') dialogue.radio(MISSION1.intro);
         break;
       case 'bossHit':
         if (ev.weak) {
@@ -520,7 +615,46 @@ function present(): void {
         particles.burst(ev.at, WATER, 12, 5, 0.07, 0.35, 0);
         sound.play('bubble', { volume: 0.7, rate: 0.8, at: ev.at, listener: ear });
         break;
-      case 'stageDone': toSelect(); break;
+      case 'stageDone':
+        if (chapter === 'mission1') {
+          arriving = 'mission1';
+          loadChapter('hub');
+          play();
+        } else toSelect();
+        break;
+      case 'toolGot': {
+        const t = TOOLS[ev.id];
+        if (!save.tools.includes(ev.id)) save.tools.push(ev.id);
+        if (chapter && !save.done.includes(chapter)) save.done.push(chapter);
+        save.chapter = 'hub';
+        storeSave(save);
+        hud.say(`YOU GOT ${t.name}`, VICTORY_TIME);
+        hud.note(t.blurb.toUpperCase(), t.how, VICTORY_TIME, t.colour);
+        dialogue.radio(MISSION1.won);
+        break;
+      }
+      case 'restored': storyMeshes.restore(ev.group); break;
+      case 'vertexLand': {
+        const p = sim.player.pos;
+        const d = Math.hypot(p.x - ev.at.x, p.z - ev.at.z);
+        if (d < 10) shake = Math.max(shake, 0.18 * (1 - d / 10));
+        particles.burst(ev.at, ['#c8f040', '#ffffff', '#9aa3ad'], 8, 4, 0.06, 0.3, 0);
+        sound.play('land', { volume: 0.8, rate: 0.7, at: ev.at, listener: ear });
+        break;
+      }
+      case 'vertexWave':
+        shake = Math.max(shake, 0.3);
+        rumble(input.padDevice, 200, 0.6, 0.6);
+        particles.burst(ev.at, ['#c8f040', '#f8ffd0', '#ffffff'], 24, 9, 0.1, 0.5, 2);
+        sound.play('explode', { volume: 0.6, rate: 1.3 });
+        break;
+      case 'vertexCrack':
+        shake = 0.7;
+        rumble(input.padDevice, 500, 1, 1);
+        particles.burst(ev.at, ['#8a5a40', '#6a6e78', '#c8f040', '#ffffff'], 50, 10, 0.14, 1.2, 0);
+        sound.play('explode');
+        dialogue.radio(MISSION1.crack);
+        break;
       case 'trigger': storyTrigger(ev.id); break;
       case 'interact': interact(ev.id); break;
       case 'note': {
@@ -535,9 +669,11 @@ function present(): void {
       }
       case 'culled':
         storyMeshes.culled(ev.group, ev.boxes);
-        sound.music(null); // the music goes with it
-        sound.play('zap', { volume: 0.4, rate: 0.5 });
-        dialogue.radio([...PROLOGUE.cull, ...PROLOGUE.culled]);
+        if (chapter === 'prologue') {
+          sound.music(null); // the music goes with it
+          sound.play('zap', { volume: 0.4, rate: 0.5 });
+          dialogue.radio([...PROLOGUE.cull, ...PROLOGUE.culled]);
+        }
         break;
       case 'blocked':
         particles.burst(ev.at, ['#fffbc8', '#ff3b9a'], 6, 4, 0.05, 0.2, 0);
@@ -650,7 +786,7 @@ if (import.meta.env.DEV) {
   Object.assign(window, {
     __ug: {
       get sim() { return sim; }, // the current stage's (it changes when you pick another)
-      debug, renderer, scene, sound, settings, save, hero, start: play, pause, loadStage, loadChapter, dialogue, STAGES,
+      debug, renderer, scene, sound, settings, save, hero, start: play, pause, loadStage, loadChapter, dialogue, STAGES, get lead() { return lead; },
     },
   });
 }
@@ -793,6 +929,8 @@ function frame(now: number): void {
   enemyMeshes.sync(sim.enemies, camera.position, sim.time);
   pickupMeshes.sync(sim.pickups, sim.time);
   doorMeshes.sync(sim.doors);
+  vertexMesh.sync(sim.boss, sim.time);
+  updateLead(playing ? dt : 0, sim.time);
   storyMeshes.update({ time: sim.time, dt: playing ? dt : 0, player: sim.player.pos, watch: sim.watch, notesTaken: sim.notesTaken });
   if (cullOnceParked && !storyMeshes.truckDriving) {
     cullOnceParked = false;

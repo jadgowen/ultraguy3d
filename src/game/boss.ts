@@ -13,9 +13,11 @@
 import type { Box, Vec3 } from './collision';
 import { ENEMY_SHOT, type EnemyShot } from './enemies';
 import { TIDE, type TideState, createTide, stepTide, tideCentre, tideTangible, tideTouches } from './tide';
+import type { ToolId } from './tools';
+import { VERTEX, type VertexOut, type VertexState, createVertex, stepVertex, vertexCentre, vertexTangible, vertexTouches } from './vertex';
 import type { WeaponId } from './weapons';
 
-export type BossKind = 'volt' | 'tide';
+export type BossKind = 'volt' | 'tide' | 'vertex';
 
 export interface BossSpawn {
   kind: BossKind;
@@ -27,8 +29,10 @@ export interface BossSpawn {
 
 export interface BossDef {
   name: string;
-  /** The weapon you win. */
-  reward: WeaponId;
+  /** The weapon you win (the first game's bosses)... */
+  reward: WeaponId | null;
+  /** ...or the tool (the story's). */
+  tool?: ToolId;
   /** Takes WEAKNESS_DAMAGE from this one. */
   weakness: WeaponId | null;
   hp: number;
@@ -40,6 +44,8 @@ export interface BossDef {
 export const BOSS_DEFS: Record<BossKind, BossDef> = {
   volt: { name: 'VOLT', reward: 'spark', weakness: 'saw', hp: 28, contactDamage: 4 },
   tide: { name: 'TIDE', reward: 'bubble', weakness: 'spark', hp: 28, contactDamage: 5 },
+  // The story's bosses have no weakness: they give tools, not weapons
+  vertex: { name: 'VERTEX', reward: null, tool: 'springBoots', weakness: null, hp: 28, contactDamage: VERTEX.contactDamage },
 };
 
 export const WEAKNESS_DAMAGE = 4;
@@ -71,7 +77,7 @@ export const VOLT = {
   dyingTime: 2.6,
 };
 
-export type BossMode = 'dormant' | 'intro' | 'idle' | 'warpOut' | 'warpIn' | 'orbs' | 'strike' | 'surface' | 'lunge' | 'dying' | 'dead';
+export type BossMode = 'dormant' | 'intro' | 'idle' | 'warpOut' | 'warpIn' | 'orbs' | 'strike' | 'surface' | 'lunge' | 'bounce' | 'slam' | 'crack' | 'dying' | 'dead';
 
 export interface Strike {
   pos: Vec3; // on the floor
@@ -103,8 +109,10 @@ export interface Boss {
   strikes: Strike[];
   marksPlaced: number;
   fansFired: number;
-  /** Tide's swimming (null for Volt). */
+  /** Tide's swimming (null for the others). */
   tide: TideState | null;
+  /** Vertex's bouncing (null for the others). */
+  vertex: VertexState | null;
 }
 
 export interface BossContext {
@@ -121,10 +129,12 @@ export interface BossOut {
   bolts: Strike[];
   /** A new mark appeared. */
   marked: boolean;
+  /** Vertex: what happened this step. */
+  vertex: VertexOut | null;
 }
 
 export function createBoss(spawn: BossSpawn): Boss {
-  return {
+  const b: Boss = {
     kind: spawn.kind,
     spawn: { ...spawn.pos },
     arena: spawn.arena,
@@ -143,18 +153,23 @@ export function createBoss(spawn: BossSpawn): Boss {
     marksPlaced: 0,
     fansFired: 0,
     tide: spawn.kind === 'tide' ? createTide(spawn) : null,
+    vertex: spawn.kind === 'vertex' ? createVertex(spawn) : null,
   };
+  if (b.vertex) b.pos.y = b.vertex.floorY; // on the tower floor, not the water under it
+  return b;
 }
 
 /** Where shots aim and hit: Volt's middle, Tide's head. */
-export const bossCentre = (b: Boss): Vec3 => (b.tide ? tideCentre(b) : { x: b.pos.x, y: b.pos.y + VOLT.centreY, z: b.pos.z });
+export const bossCentre = (b: Boss): Vec3 =>
+  b.tide ? tideCentre(b) : b.vertex ? vertexCentre(b) : { x: b.pos.x, y: b.pos.y + VOLT.centreY, z: b.pos.z };
 
 /** Size of the part you shoot: Volt's middle, Tide's head. */
-export const bossRadius = (b: Boss): number => (b.tide ? TIDE.headRadius : VOLT.radius);
+export const bossRadius = (b: Boss): number => (b.tide ? TIDE.headRadius : b.vertex ? VERTEX.radius : VOLT.radius);
 
 /** Can be touched and shot (not warping or under water, not in the intro, not dead). */
 export function tangible(b: Boss): boolean {
   if (b.tide) return tideTangible(b);
+  if (b.vertex) return vertexTangible(b);
   return b.mode === 'idle' || b.mode === 'orbs' || b.mode === 'strike';
 }
 
@@ -194,6 +209,7 @@ export function damageBoss(b: Boss, amount: number, weapon: WeaponId): 'hit' | '
 /** Does his body touch the player's box? (Volt: a standing cylinder. Tide: his head and coils.) */
 export function bossTouches(b: Boss, playerBox: Box): boolean {
   if (b.tide) return tideTouches(b, playerBox);
+  if (b.vertex) return vertexTouches(b, playerBox);
   if (!tangible(b)) return false;
   const cx = Math.max(playerBox.min.x, Math.min(b.pos.x, playerBox.max.x));
   const cz = Math.max(playerBox.min.z, Math.min(b.pos.z, playerBox.max.z));
@@ -241,12 +257,16 @@ function fan(b: Boss, chest: Vec3): EnemyShot[] {
 }
 
 export function stepBoss(b: Boss, dt: number, ctx: BossContext): BossOut {
-  const out: BossOut = { shots: [], bolts: [], marked: false };
+  const out: BossOut = { shots: [], bolts: [], marked: false, vertex: null };
   b.t += dt;
   b.invuln = Math.max(0, b.invuln - dt);
   b.flash = Math.max(0, b.flash - dt);
   if (b.tide) {
     out.shots = stepTide(b, dt, ctx);
+    return out;
+  }
+  if (b.vertex) {
+    out.vertex = stepVertex(b, dt, ctx);
     return out;
   }
 
