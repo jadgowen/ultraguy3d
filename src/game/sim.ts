@@ -126,6 +126,8 @@ export type SimEvent =
   | { type: 'interact'; id: string }
   /** A barricade was shot down (its group is gone). */
   | { type: 'broken'; group: string; at: Vec3; boxes: Box[] }
+  /** A group taken away without a trace (the Hauler's ramp, until it's down). */
+  | { type: 'hidden'; group: string }
   /** Shots knocked a chip off a barricade. */
   | { type: 'chipped'; at: Vec3 }
   /** The convoy: hit by a shot; wrecked (the mission goes back to the checkpoint); across the road. */
@@ -417,7 +419,7 @@ export class Sim {
   }
 
   /** Deletes a cull group from the world now. 'broken': shot down (a barricade), 'cut': EDGE's doing. */
-  cullGroup(group: string, how: 'culled' | 'broken' | 'cut' = 'culled', at?: Vec3): void {
+  cullGroup(group: string, how: 'culled' | 'broken' | 'cut' | 'hidden' = 'culled', at?: Vec3): void {
     if (this.culled.has(group)) return;
     this.cullPending.delete(group);
     this.culled.add(group);
@@ -428,6 +430,7 @@ export class Sim {
     this.pickups = this.pickups.filter((k) => !over(k.pos));
     if (how === 'broken') this.emit({ type: 'broken', group, at: at ?? { ...boxes[0].min }, boxes });
     else if (how === 'cut') this.emit({ type: 'edgeCut', group, boxes });
+    else if (how === 'hidden') this.emit({ type: 'hidden', group });
     else this.emit({ type: 'culled', group, boxes });
     this.updateSolids();
   }

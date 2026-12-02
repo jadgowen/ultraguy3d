@@ -102,18 +102,6 @@ export const HUB = {
     R("Jared's food truck is stuck over there, and he's not leaving without it. So we're going to get him."),
     R("I'll drive the tow truck. You clear the road. Anything gets in the way, shoot it. Let's roll!"),
   ] as Line[],
-  /** ...and after both. */
-  tableDone2: [
-    { who: 'TABLE', text: 'MISSION 2: CUTTING EDGE. Complete. EDGE: beaten. EDGE BLADE: yours.' },
-    { who: 'TABLE', text: "MISSION 3: not built yet. CULL's next machine is out there somewhere." },
-  ] as Line[],
-  /** Back from Mission 2. */
-  back2: [J("Home sweet workshop! I'm parking the truck right outside. Hot dogs on the house!"), R("And you've got yourself a sword. Mind the furniture."), P('BWEE!')],
-  rivetAfter2: [
-    [R('The Edge Blade! Press R or the right mouse button to swing. Three in a row and the last one really bites.')],
-    [R("Hold the button, then let go: you'll lunge. And swing just as a shot reaches you: it goes right back where it came from.")],
-    [R("EDGE was a show-off. But he knew his business. That blade'll cut through anything CULL can build.")],
-  ],
   /** Back from Mission 1. */
   back: [R("You're back! And you've got... springs. In your boots. Let's see you jump."), P('BWEE!')],
   rivetAfter: [
@@ -173,6 +161,74 @@ export const MISSION2: Record<string, Line[]> = {
   lost: [R("We're hit! We're... we're done for. Back up, let's try that again.")],
 };
 
+/** The end of Act 1: home, to find the workshop gone (src/levels/homecoming.ts). */
+export const HOMECOMING = {
+  start: [
+    J("Home sweet home, man! I'm doing hot dogs for everybody. Rivet's gonna love th..."),
+    J('...uh. UltraGuy? Is it me, or is the end of the street kind of... missing?'),
+  ] as Line[],
+  look: [J('Where is it. Where is the WORKSHOP, man?'), P('...')] as Line[],
+  /** At the edge of the hole: a conversation (the Hauler walks in when it ends). */
+  edge: [
+    J("It's gone. Like the street. Like it was never drawn."),
+    J('Rivet was IN there. And Pip. And my good spatula.'),
+    { who: 'CULL', text: 'IT WAS NOT SEEN. IT WAS NOT NEEDED.' },
+    J('...'),
+    R('...ltraGuy? UltraGuy! Can you hear me? Oh, thank goodness.'),
+    R("We're fine! Pip's fine! I saw it coming. Bits of the roof kept going missing whenever I wasn't looking."),
+    R("So I got everything that mattered out, and we left in the one thing I'd built that CULL hadn't seen yet."),
+    R("Look up. No, further. Over the rooftops."),
+  ] as Line[],
+  arrive: [R('Meet the Hauler! Mind the legs.'), P('BWEE!')] as Line[],
+  ramp: [R("Ramp's down. Come aboard, both of you. We're not staying anywhere CULL knows about.")] as Line[],
+  notYet: [R('Hang on, hang on! Let me get her parked first.')] as Line[],
+};
+
+/** Between Act 1 and Act 2, on black. */
+export const ACT2_CRAWL = [
+  'THE WORKSHOP WAS GONE.',
+  'BUT RIVET HAD BUILT SOMETHING THAT COULD WALK.',
+  'AND WHATEVER CULL TOOK,',
+  'THEY WOULD CARRY THE REST WITH THEM.',
+  'ACT 2: SURFACES',
+];
+
+/** In the Hauler: the home base from Act 2 on (src/levels/hauler.ts). */
+export const HAULER = {
+  arrive: [
+    R("Welcome to the Hauler! Kitchen's in the back. Well, Jared's truck is. Close enough."),
+    R("She walks wherever we need. And since CULL never saw her coming, she's not on its list."),
+  ] as Line[],
+  rivetFirst: [
+    R("I saved the important stuff. The mission table. The trophy wall. Your notes. Pip."),
+    R("The workshop, though... forty years of bolts. Gone in a blink."),
+    R("No. You know what? It's not gone. It's just not here. That's different. I'll remember where everything was."),
+    R("And now we're by the sea. There's a reef down there, and something's stealing from it. Check the table."),
+  ] as Line[],
+  rivet: [
+    [R("Mind the cables. And the walls. And the floor, sometimes. She's still settling.")],
+    [R("Every act, we park somewhere new. Today: the beach! Don't track sand in.")],
+    [R('CULL deletes what nobody looks at. So we look after it. All of it. Every bolt.')],
+    [R('The Edge Blade! Press R or the right mouse button to swing. Three in a row and the last one really bites.')],
+    [R("Hold the blade button, then let go: you'll lunge. Swing just as a shot reaches you and it goes right back where it came from.")],
+    [R("EDGE was a show-off. But he knew his business. That blade'll cut through anything CULL can build.")],
+  ] as Line[][],
+  pip: [[P('BWEE!')], [P('bwee... (it peers out of the open back at the sea)')], [P('BWEE BWEE! (it has found a crab)')]] as Line[][],
+  jared: [
+    [J("Hot dogs! THREE-DIMENSIONAL hot dogs! Now with a SEA VIEW.")],
+    [J("I'm telling you, man, I parked right behind the Hauler on PURPOSE. Nothing gets culled on Rivet's watch.")],
+    [J("Rivet let me plug the truck in. The fryer's never been so stable.")],
+  ] as Line[][],
+  table: [
+    { who: 'TABLE', text: 'ACT 2: SURFACES. MISSION 3: SURFACE TENSION. A sunken reef, just off this beach.' },
+    { who: 'TABLE', text: "Something called FACE is pulling the reef's shield cores out of the water. Not built yet: check back soon." },
+  ] as Line[],
+  wall: [
+    { who: 'WALL', text: "THE TROPHY WALL, bolted to the Hauler's side. VERTEX's spring, and a chip off EDGE's blade." },
+    { who: 'WALL', text: 'Rivet carried it out of the workshop himself. Six spaces to go.' },
+  ] as Line[],
+};
+
 /** The Creator's developer notes: the collectibles. */
 export const NOTES: Record<string, { title: string; text: string }> = {
   fronts: {
@@ -186,5 +242,9 @@ export const NOTES: Record<string, { title: string; text: string }> = {
   edges: {
     title: 'DEV NOTE #3',
     text: 'Edges are where two faces agree to meet. Get them wrong and you can see straight through the world. -C',
+  },
+  backs: {
+    title: 'DEV NOTE #4',
+    text: "Ran out of time again. Left the backs of the buildings blank. I'll finish them in the next version. Promise. -C",
   },
 };

@@ -21,7 +21,8 @@ import { loadModel } from './render/models';
 import { ArmCannon, VIEW_LAYER } from './render/viewmodel';
 import { StoryMeshes } from './render/story';
 import { DoorMeshes, GoalMesh, buildWorld, disposeTree } from './render/world';
-import { CRAWL, HINTS, HUB, type Line, MISSION1, MISSION2, NOTES, PROLOGUE } from './story/script';
+import { ACT2_CRAWL, CRAWL, HAULER, HINTS, HOMECOMING, HUB, type Line, MISSION1, MISSION2, NOTES, PROLOGUE } from './story/script';
+import { RAMP_GROUP, WORKSHOP_GROUP } from './levels/homecoming';
 import { ROAD_CULLS } from './levels/mission2';
 import { CONVOY, holding } from './game/convoy';
 import { ConvoyMeshes } from './render/convoy';
@@ -94,6 +95,12 @@ let chapter: Chapter | null = null;
 let storyMeshes!: StoryMeshes;
 /** The Prologue: the street gets culled once Black Jared's truck is out of it. */
 let cullOnceParked = false;
+/** The end of Act 1: the Hauler isn't here yet, is walking in, or is parked with its ramp down. */
+let hauler: 'away' | 'coming' | 'here' = 'away';
+/** It said "not yet" to you walking aboard early. */
+let toldNotYet = false;
+/** Seconds to the Hauler's next footstep. */
+let stomp = 0;
 /** Just came through the workshop door (Rivet and Pip say hello). */
 let arriving: Chapter | null = null;
 let vertexMesh!: VertexMesh;
@@ -119,9 +126,17 @@ function loadStage(info: StageInfo): void {
   build(info, new Sim(info.level, Math.random, save.weapons));
 }
 
+/** Where home is: the workshop in Act 1; after Mission 2, the way home (where it's gone); then the Hauler. */
+function homeBase(): Chapter {
+  if (!save.done.includes('mission2')) return 'hub';
+  return save.done.includes('homecoming') ? 'hauler' : 'homecoming';
+}
+
 /** A chapter of the story: no boss weapons or tools yet (they're won in the missions). */
 function loadChapter(id: Chapter): void {
+  if (id === 'hub') id = homeBase();
   chapter = id;
+  hauler = 'away';
   save.chapter = id;
   storeSave(save);
   build(CHAPTERS[id], new Sim(CHAPTERS[id].level, Math.random, [], { tools: save.tools, notes: save.notes }));
@@ -265,10 +280,21 @@ function beginChapter(): void {
     dialogue.radio(MISSION2.start);
     hud.note('MISSION 2', 'clear the road for the convoy', 4, '#ff5a6a');
     sim.startConvoy();
+  } else if (chapter === 'homecoming') {
+    // The workshop's been cut out of the world; the Hauler's ramp isn't down yet
+    sim.cullGroup(WORKSHOP_GROUP);
+    sim.cullGroup(RAMP_GROUP, 'hidden');
+    toldNotYet = false;
+    arriving = null;
+    dialogue.radio(HOMECOMING.start);
+    hud.note('HOME', 'back to the workshop', 4, '#ffb070');
+  } else if (chapter === 'hauler') {
+    if (arriving === 'homecoming') dialogue.radio(HAULER.arrive);
+    arriving = null;
+    if (!save.met.includes('hauler')) hud.note('THE HAULER', `the new home base · talk to Rivet with ${useKey()}`, 5, '#2aa8a0');
   } else if (chapter === 'hub') {
     if (arriving === 'prologue') dialogue.radio(HUB.arrive);
     if (arriving === 'mission1') dialogue.radio(HUB.back);
-    if (arriving === 'mission2') dialogue.radio(HUB.back2);
     arriving = null;
     if (!save.met.includes('rivet')) hud.note("RIVET'S WORKSHOP", `walk up to Rivet and press ${useKey()} to talk`, 5, '#9fd8ff');
   }
@@ -304,6 +330,7 @@ const USE_LABELS: Record<string, string> = {
   table: 'MISSION TABLE',
   wall: 'TROPHY WALL',
   notes: 'NOTES BOARD',
+  jared: 'TALK TO JARED',
 };
 
 /** Pressed the use button at something in the workshop. */
@@ -311,13 +338,26 @@ function interact(id: string): void {
   const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
   let lines: Line[];
   if (id === 'rivet') {
-    const again = save.done.includes('mission2') ? HUB.rivetAfter2 : save.done.includes('mission1') ? HUB.rivetAfter : HUB.rivetAgain;
+    if (chapter === 'hauler') {
+      lines = save.met.includes('hauler') ? pick(HAULER.rivet) : HAULER.rivetFirst;
+      if (!save.met.includes('hauler')) {
+        save.met.push('hauler');
+        storeSave(save);
+      }
+      sound.play('select', { volume: 0.4 });
+      dialogue.talk(lines);
+      return;
+    }
+    const again = save.done.includes('mission1') ? HUB.rivetAfter : HUB.rivetAgain;
     lines = save.met.includes('rivet') ? pick(again) : HUB.rivetFirst;
     if (!save.met.includes('rivet')) {
       save.met.push('rivet');
       storeSave(save);
     }
-  } else if (id === 'pip') lines = pick(HUB.pip);
+  } else if (id === 'pip') lines = pick(chapter === 'hauler' ? HAULER.pip : HUB.pip);
+  else if (id === 'jared') lines = pick(HAULER.jared);
+  else if (id === 'table' && chapter === 'hauler') lines = HAULER.table;
+  else if (id === 'wall' && chapter === 'hauler') lines = HAULER.wall;
   else if (id === 'table') {
     if (!save.done.includes('mission1')) {
       // The mission starts when the briefing ends
@@ -336,11 +376,9 @@ function interact(id: string): void {
       });
       return;
     }
-    lines = HUB.tableDone2;
+    lines = HUB.tableDone;
   } else if (id === 'wall') {
-    lines = save.done.includes('mission2')
-      ? [{ who: 'WALL', text: "THE TROPHY WALL. VERTEX's spring, and a chip off EDGE's blade. Six spaces to go." }]
-      : save.done.includes('mission1')
+    lines = save.done.includes('mission1')
         ? [{ who: 'WALL', text: "THE TROPHY WALL. One of VERTEX's springs hangs in the first space. Seven to go." }]
         : HUB.wall;
   }
@@ -356,6 +394,7 @@ function interact(id: string): void {
 /** The Prologue's story beats, as he walks into them. */
 function storyTrigger(id: string): void {
   if (chapter === 'mission1') return missionTrigger(id);
+  if (chapter === 'homecoming') return homecomingTrigger(id);
   if (chapter === 'mission2') {
     const lines = MISSION2[id];
     if (lines) dialogue.radio(lines);
@@ -401,6 +440,43 @@ function missionTrigger(id: string): void {
   if (step[1]) sim.cullWhenUnseen(step[1]);
   const lines = MISSION1[id];
   if (lines) dialogue.radio(lines);
+}
+
+/** The way home: the workshop's gone; Rivet calls; the Hauler walks in; aboard, Act 1 ends. */
+function homecomingTrigger(id: string): void {
+  if (id === 'look') dialogue.radio(HOMECOMING.look);
+  if (id === 'edge') {
+    dialogue.talk(HOMECOMING.edge, () => {
+      hauler = 'coming';
+      storyMeshes.haulerArrive();
+      dialogue.radio(HOMECOMING.arrive);
+    });
+  }
+  if (id === 'board') {
+    if (hauler !== 'here') {
+      // Jumped aboard before it's parked: it'll fire again once it is
+      if (!toldNotYet) dialogue.radio(HOMECOMING.notYet);
+      toldNotYet = true;
+      return;
+    }
+    endAct1();
+  }
+}
+
+/** Aboard the Hauler: Act 1 is over. A card on black, then the new home base. */
+function endAct1(): void {
+  if (!save.done.includes('homecoming')) save.done.push('homecoming');
+  save.chapter = 'hauler';
+  storeSave(save);
+  dialogue.clear();
+  sound.music(null);
+  setMode('crawl');
+  if (document.pointerLockElement) document.exitPointerLock();
+  dialogue.crawl(ACT2_CRAWL, () => {
+    arriving = 'homecoming';
+    loadChapter('hauler');
+    play();
+  });
 }
 
 function toSelect(): void {
@@ -746,6 +822,7 @@ function present(): void {
         hud.note('PARRY!', '', 0.6, '#ff5a6a');
         break;
       case 'restored': storyMeshes.restore(ev.group); break;
+      case 'hidden': storyMeshes.gone(ev.group); break;
       case 'vertexLand': {
         const p = sim.player.pos;
         const d = Math.hypot(p.x - ev.at.x, p.z - ev.at.z);
@@ -1073,6 +1150,25 @@ function frame(now: number): void {
   }
   updateLead(playing ? dt : 0, sim.time);
   storyMeshes.update({ time: sim.time, dt: playing ? dt : 0, player: sim.player.pos, watch: sim.watch, notesTaken: sim.notesTaken });
+  if (chapter === 'homecoming' && hauler === 'coming' && storyMeshes.haulerMoving) {
+    // Its footsteps: heavy, and getting closer
+    stomp -= dt;
+    if (stomp <= 0) {
+      stomp = 0.85;
+      shake = Math.max(shake, 0.12);
+      sound.play('land', { volume: 0.9, rate: 0.45 });
+    }
+  }
+  if (chapter === 'homecoming' && hauler === 'coming' && !storyMeshes.haulerMoving) {
+    // Knelt down: its ramp is there to walk up
+    hauler = 'here';
+    sim.restoreGroup(RAMP_GROUP);
+    sim.fired.delete('board');
+    shake = Math.max(shake, 0.4);
+    sound.play('land', { volume: 1, rate: 0.5 });
+    sound.play('door', { volume: 0.8 });
+    dialogue.radio(HOMECOMING.ramp);
+  }
   if (cullOnceParked && !storyMeshes.truckDriving) {
     cullOnceParked = false;
     sim.cullWhenUnseen('street');
