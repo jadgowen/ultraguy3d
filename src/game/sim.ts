@@ -5,10 +5,11 @@ import { VERTEX, waveHits } from './vertex';
 import { BLADE, type BladeState, createBlade, inCut, parrying, stepBlade } from './blade';
 import { CONVOY, type Convoy, createConvoy, damageConvoy, holding, stepConvoy, vehicleBoxes, vehicleCentres } from './convoy';
 import { EDGE, slashHits, waveCatches } from './edge';
+import { FACE, createFace } from './face';
 import { type Boss, VOLT, bossCentre, bossDef, bossRadius, bossTouches, boltHits, createBoss, damageBoss, startIntro, stepBoss, tangible } from './boss';
 import { type Box, type Vec3, bodyBox, v3 } from './collision';
 import { type Door, createDoor, doorSolid, stepDoor } from './doors';
-import { type Enemy, type EnemyShot, DRONE, HOPPER, ENEMY_SHOT, createEnemy, damageEnemy, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
+import { type Enemy, type EnemyShot, COLLECTOR, DRONE, HOPPER, ENEMY_SHOT, createEnemy, damageEnemy, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
 import type { Block, Checkpoint, Level } from './level';
 import { type Pickup, healAmount, placedPickup, rollDrop, stepPickup, touchesPlayer } from './pickups';
 import { type PlayerState, bodyOf, createPlayer, eyeHeight, lookDir, stepPlayer } from './player';
@@ -31,6 +32,10 @@ export const VERTEX_FLOOR = 'towerFloor';
 export const DECK = 'deck';
 /** While the convoy crawls over the bridge, drones come from the spawners: one this often, this many at most. */
 export const HOLD_WAVES = { every: 3.2, first: 1.5, maxAlive: 5 };
+/** FACE's collectors (Mission 3): one this often, this many at a time, the first a little after you start. */
+export const COLLECTORS = { every: 9, first: 7, maxAlive: 2 };
+/** The Aegis Shell: armour over your health. Takes hits first; refills after `wait` without one. */
+export const SHELL = { max: 8, wait: 3, refill: 4 };
 export const PIT_DAMAGE = 7;
 export const INVULN_TIME = 1.2; // after a hit, like the blinking in the 2D game
 export const KNOCKBACK = { speed: 6, lift: 3.5, stun: 0.3 };
@@ -124,6 +129,16 @@ export type SimEvent =
   | { type: 'note'; id: string }
   /** Used something (talked to Rivet, the mission table...). */
   | { type: 'interact'; id: string }
+  /** Mission 3: salvaged a shield core; a collector got one first. */
+  | { type: 'coreGot'; at: Vec3; got: number; total: number }
+  | { type: 'coreLost'; at: Vec3; lost: number }
+  /** FACE: a panel took a hit, broke, or a pulse went out along the floor. */
+  | { type: 'panelHit'; at: Vec3 }
+  | { type: 'panelBroke'; at: Vec3 }
+  | { type: 'facePulse'; at: Vec3 }
+  /** The Aegis Shell took (some of) a hit; it's full again. */
+  | { type: 'shellHit'; amount: number; broke: boolean }
+  | { type: 'shellFull' }
   /** A barricade was shot down (its group is gone). */
   | { type: 'broken'; group: string; at: Vec3; boxes: Box[] }
   /** A group taken away without a trace (the Hauler's ramp, until it's down). */
@@ -211,6 +226,13 @@ export class Sim {
   private waveTimer = 0;
   /** The Edge Blade. */
   readonly blade: BladeState = createBlade();
+  /** Mission 3's shield cores: still lying there, salvaged, or taken by FACE. (Kept through a retry.) */
+  readonly cores: { pos: Vec3; state: 'here' | 'got' | 'lost' }[];
+  private collectorTimer: number = COLLECTORS.first;
+  /** The Aegis Shell's armour, and seconds until it starts refilling. */
+  shell = 0;
+  private shellWait = 0;
+  private shellTick = 0;
 
   constructor(
     readonly level: Level,
@@ -222,6 +244,8 @@ export class Sim {
   ) {
     this.tools = new Set(opts.tools ?? ALL_TOOLS);
     this.notesTaken = new Set(opts.notes ?? []);
+    this.cores = (level.cores ?? []).map((pos) => ({ pos: { ...pos }, state: 'here' as const }));
+    this.shell = this.tools.has('aegisShell') ? SHELL.max : 0;
     for (const b of level.blocks) if (b.watched) this.watch.set(b, createWatch());
     this.arsenal = createArsenal(weapons);
     this.checkpoint = { area: null, spawn: level.spawn, yaw: level.spawnYaw };
@@ -295,7 +319,8 @@ export class Sim {
     for (const e of this.enemies) if (over(e.pos)) e.alive = false;
     this.pickups = this.pickups.filter((k) => !over(k.pos));
     this.updateSolids();
-    this.boss = this.level.boss ? createBoss(this.level.boss) : null;
+    this.boss = this.level.boss ? createBoss(this.level.boss, this.coresLost) : null;
+    this.collectorTimer = COLLECTORS.first;
     this.ring = null;
     this.bubbles = [];
     this.charging = false;
@@ -303,6 +328,14 @@ export class Sim {
     this.shots = [];
     this.enemyShots = [];
     this.cleared = false;
+  }
+
+  get coresGot(): number {
+    return this.cores.filter((c) => c.state === 'got').length;
+  }
+
+  get coresLost(): number {
+    return this.cores.filter((c) => c.state === 'lost').length;
   }
 
   /** What player shots and the ring can hit: enemies, then the boss (last). */
@@ -341,10 +374,12 @@ export class Sim {
   }
 
   /** Damage from the player's weapons to the boss. */
-  private hitBoss(damage: number, weapon: WeaponId, at: Vec3): void {
+  private hitBoss(damage: number, weapon: WeaponId, at: Vec3, dir?: Vec3): void {
     const b = this.boss!;
-    const r = damageBoss(b, damage, weapon, at);
+    const r = damageBoss(b, damage, weapon, at, dir);
     if (r === 'ignored') return;
+    if (r === 'panel') this.emit({ type: 'panelHit', at });
+    if (r === 'broke') this.emit({ type: 'panelBroke', at });
     if (r === 'guarded') this.emit({ type: 'guarded', at });
     if (r === 'deflected') this.emit({ type: 'deflected', at });
     if (r === 'hit' || r === 'weak') this.emit({ type: 'bossHit', at, weak: r === 'weak' });
@@ -368,10 +403,22 @@ export class Sim {
   hurt(amount: number, from: Vec3 | null, ignoreInvuln = false): void {
     if (this.dying > 0) return;
     if (this.invuln > 0 && !ignoreInvuln) return;
+    // The Aegis Shell takes what it can first
+    if (this.tools.has('aegisShell')) {
+      this.shellWait = SHELL.wait;
+      if (this.shell > 0) {
+        const took = Math.min(this.shell, amount);
+        this.shell -= took;
+        amount -= took;
+        this.emit({ type: 'shellHit', amount: took, broke: this.shell === 0 });
+      }
+    }
     this.hp = Math.max(0, this.hp - amount);
     this.invuln = INVULN_TIME;
-    this.healing = 0;
-    this.emit({ type: 'hurt', amount });
+    if (amount > 0) {
+      this.healing = 0;
+      this.emit({ type: 'hurt', amount });
+    }
     const p = this.player;
     if (from) {
       let dx = p.pos.x - from.x, dz = p.pos.z - from.z;
@@ -392,6 +439,7 @@ export class Sim {
 
   private respawnAfterDeath(): void {
     this.hp = MAX_HP;
+    if (this.tools.has('aegisShell')) this.shell = SHELL.max;
     this.healing = 0;
     this.invuln = INVULN_TIME;
     this.resetActors();
@@ -714,6 +762,75 @@ export class Sim {
     );
   }
 
+  /** The Aegis Shell refills, a bar at a time, once you've gone a while without a hit. */
+  private updateShell(dt: number): void {
+    if (!this.tools.has('aegisShell') || this.shell >= SHELL.max) return;
+    this.shellWait = Math.max(0, this.shellWait - dt);
+    if (this.shellWait > 0) return;
+    this.shellTick -= dt;
+    if (this.shellTick > 0) return;
+    this.shellTick = 1 / SHELL.refill;
+    this.shell++;
+    if (this.shell === SHELL.max) this.emit({ type: 'shellFull' });
+  }
+
+  /** Where a collector's going: the nearest core still lying there (or nowhere: it stays put). */
+  private collectorTarget(e: Enemy): Vec3 {
+    let best: Vec3 | null = null;
+    let bd = Infinity;
+    for (const c of this.cores) {
+      if (c.state !== 'here') continue;
+      const d = Math.hypot(c.pos.x - e.pos.x, c.pos.y - e.pos.y, c.pos.z - e.pos.z);
+      if (d < bd) {
+        bd = d;
+        best = c.pos;
+      }
+    }
+    return best ?? e.pos;
+  }
+
+  /** Mission 3: salvaging the shield cores, before FACE's collectors take them. */
+  private updateCores(dt: number): void {
+    if (!this.cores.length) return;
+    const chest = this.chest();
+    for (const c of this.cores) {
+      if (c.state !== 'here') continue;
+      if (Math.hypot(c.pos.x - chest.x, c.pos.y - chest.y, c.pos.z - chest.z) < 1.3) {
+        c.state = 'got';
+        this.emit({ type: 'coreGot', at: { ...c.pos }, got: this.coresGot, total: this.cores.length });
+      }
+    }
+    const left = this.cores.some((c) => c.state === 'here');
+    for (const e of this.enemies) {
+      if (!e.alive || e.kind !== 'collector') continue;
+      if (!left || (this.boss && this.boss.mode !== 'dormant')) {
+        e.alive = false; // nothing left to take, or FACE is fighting: they go home
+        continue;
+      }
+      const c = this.cores.find((k) => k.state === 'here' && Math.hypot(k.pos.x - e.pos.x, k.pos.y - e.pos.y, k.pos.z - e.pos.z) < COLLECTOR.reach);
+      if (!c) continue;
+      c.state = 'lost';
+      e.alive = false;
+      this.emit({ type: 'coreLost', at: { ...c.pos }, lost: this.coresLost });
+      // FACE grows its shell from it
+      const b = this.boss;
+      if (b?.face && b.mode === 'dormant' && this.level.boss) b.face = createFace(this.level.boss, this.coresLost);
+    }
+    // More come while there are cores to take (and FACE hasn't woken: then it has what it has)
+    if (!left || !this.level.spawners?.length || (this.boss && this.boss.mode !== 'dormant')) return;
+    this.collectorTimer -= dt;
+    if (this.collectorTimer > 0) return;
+    this.collectorTimer = COLLECTORS.every;
+    if (this.enemies.filter((e) => e.alive && e.kind === 'collector').length >= COLLECTORS.maxAlive) return;
+    // From the spawner furthest from you: they come from the deep
+    const p = this.player.pos;
+    const sp = [...this.level.spawners].sort((a, b) => Math.hypot(b.x - p.x, b.z - p.z) - Math.hypot(a.x - p.x, a.z - p.z))[Math.floor(this.rng() * 2) % this.level.spawners.length];
+    const e = createEnemy({ kind: 'collector', pos: { ...sp } });
+    e.spawned = true;
+    this.enemies.push(e);
+    this.emit({ type: 'spawned', at: { ...sp } });
+  }
+
   /** The convoy drives on; while it crawls over the bridge, drones keep coming. */
   private updateConvoy(dt: number): void {
     const c = this.convoy;
@@ -921,7 +1038,7 @@ export class Sim {
         if (hit.index < this.enemies.length) {
           // A full charge blasts straight through anything it destroys.
           pierce = this.hitEnemy(this.enemies[hit.index], damage, hit.point) === 'killed' && shot.level === 2;
-        } else this.hitBoss(damage, 'buster', hit.point);
+        } else this.hitBoss(damage, 'buster', hit.point, shot.vel);
       }
       if (!pierce) this.shots.splice(i, 1);
     }
@@ -929,6 +1046,8 @@ export class Sim {
     this.updateBubbles(dt);
     this.updateBlade(input, dt);
     this.updateConvoy(dt);
+    this.updateShell(dt);
+    this.updateCores(dt);
 
     // Boss
     const b = this.boss;
@@ -975,6 +1094,13 @@ export class Sim {
           }
         }
       }
+      if (out.face?.pulse) this.emit({ type: 'facePulse', at: out.face.pulse });
+      for (const w of b.face?.waves ?? []) {
+        if (waveHits(w, p.pos)) {
+          w.hit = true;
+          this.hurt(FACE.pulseDamage, w.centre);
+        }
+      }
       const eo = out.edge;
       if (eo && b.edge) {
         if (eo.slashStart) this.emit({ type: 'edgeSlash', at: { ...b.pos } });
@@ -1007,7 +1133,8 @@ export class Sim {
     for (const e of this.enemies) {
       // Drones go for whichever is nearer: you, or a truck of the convoy
       let target = ctx.target;
-      if (e.kind === 'drone') {
+      if (e.kind === 'collector') target = this.collectorTarget(e);
+      else if (e.kind === 'drone') {
         for (const t of trucks) {
           if (Math.hypot(t.x - e.pos.x, t.z - e.pos.z) < Math.hypot(target.x - e.pos.x, target.z - e.pos.z)) target = t;
         }
@@ -1019,7 +1146,7 @@ export class Sim {
       }
       if (touches(e, pbox)) {
         const blinking = this.invuln > 0;
-        this.hurt(e.kind === 'hopper' ? HOPPER.contactDamage : DRONE.shotDamage, e.pos);
+        this.hurt(e.kind === 'hopper' ? HOPPER.contactDamage : e.kind === 'collector' ? COLLECTOR.contactDamage : DRONE.shotDamage, e.pos);
         if (!blinking) recoil(e, p.pos);
       }
     }

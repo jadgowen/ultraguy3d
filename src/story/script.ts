@@ -2,7 +2,7 @@
 // and change (docs/story.md has the story they tell). Who says what, when: the triggers are named in
 // the level maps (src/levels/prologue.ts, workshop.ts).
 
-export type Speaker = 'RIVET' | 'PIP' | 'JARED' | 'CULL' | 'VERTEX' | 'EDGE' | 'NOTE' | 'TABLE' | 'WALL' | '';
+export type Speaker = 'RIVET' | 'PIP' | 'JARED' | 'CULL' | 'VERTEX' | 'EDGE' | 'FACE' | 'NOTE' | 'TABLE' | 'WALL' | '';
 
 export interface Line {
   who: Speaker;
@@ -15,6 +15,7 @@ const J = (text: string): Line => ({ who: 'JARED', text });
 const C = (text: string): Line => ({ who: 'CULL', text });
 const V = (text: string): Line => ({ who: 'VERTEX', text });
 const E = (text: string): Line => ({ who: 'EDGE', text });
+const F = (text: string): Line => ({ who: 'FACE', text });
 
 /** The opening, typed out on black before the Prologue. */
 export const CRAWL = [
@@ -161,6 +162,33 @@ export const MISSION2: Record<string, Line[]> = {
   lost: [R("We're hit! We're... we're done for. Back up, let's try that again.")],
 };
 
+/** Mission 3: SURFACE TENSION, the salvage dive (src/levels/mission3.ts), by trigger and event. */
+export const MISSION3: Record<string, Line[]> = {
+  start: [
+    R("Okay, I'm on the radio from the Hauler. The reef's right off the beach. Walk in, you'll sink. You're heavy."),
+    R("There are five shield cores down there, from the old sea defences. Grab every one you can find."),
+    R("FACE is sending things to collect them. Every core it gets makes its shell thicker. Don't let it."),
+  ],
+  reef: [J('He can breathe under there, right? Rivet? He can breathe?'), R("He's a robot, Jared."), J('That is NOT a yes, man.')],
+  deep: [R("That's the deep reef. Watch for the collectors: little blue fish things with a claw. They go straight for the cores.")],
+  wreck: [R("There's an old wreck there. I'd bet a core rolled inside. Find the way in.")],
+  trench: [R("A trench! Don't fall in. I can't see the bottom, and I don't think there is one.")],
+  dome: [R("That's it. FACE's dome. Whatever's in there, it's been waiting for you.")],
+  lost: [R("A collector got one! That's going to show up on FACE's shell.")],
+  all: [R("That's all five! FACE has nothing. Go and knock on its door.")],
+  intro: [
+    F('HALT. YOU ARE OUTSIDE.'),
+    F('I AM THE SURFACE. EVERYTHING HAS ONE. NOTHING GETS PAST IT.'),
+    F('I WILL SHOW YOU MY GOOD SIDE. I HAVE ONLY GOOD SIDES.'),
+  ],
+  half: [F('A GAP? THERE ARE NO GAPS. THERE IS ONLY... REPAIR.')],
+  hint: [R("Its panels break! Make a hole and shoot the core through it, before it grows back.")],
+  won: [F('...I HAVE BEEN... SEEN THROUGH.'), R('Its panels! Grab one. I can make that into something.')],
+};
+
+/** Mission 3: a core salvaged (one at random). */
+export const CORE_GOT: Line[][] = [[R('Got one!')], [R("That's another! Keep going.")], [P('BWEE!')], [R('Nice. FACE is going to be so annoyed.')]];
+
 /** The end of Act 1: home, to find the workshop gone (src/levels/homecoming.ts). */
 export const HOMECOMING = {
   start: [
@@ -221,7 +249,20 @@ export const HAULER = {
   ] as Line[][],
   table: [
     { who: 'TABLE', text: 'ACT 2: SURFACES. MISSION 3: SURFACE TENSION. A sunken reef, just off this beach.' },
-    { who: 'TABLE', text: "Something called FACE is pulling the reef's shield cores out of the water. Not built yet: check back soon." },
+    { who: 'TABLE', text: "Something called FACE is pulling the reef's shield cores out of the water. Get them first." },
+    R("Five cores. Every one FACE gets is another layer between you and it. Off you go, and don't track sand in when you're back!"),
+  ] as Line[],
+  back: [
+    R("You're back! And dripping. On my deck. Give that panel here."),
+    R("There. Bolted to your back: the Aegis Shell. It takes hits for you, then grows back. Just like FACE's did."),
+  ] as Line[],
+  wall3: [
+    { who: 'WALL', text: "THE TROPHY WALL. VERTEX's spring, a chip off EDGE's blade, and one of FACE's hex panels, still faintly glowing." },
+    { who: 'WALL', text: 'Five spaces to go.' },
+  ] as Line[],
+  tableDone: [
+    { who: 'TABLE', text: 'MISSION 3: SURFACE TENSION. Done. FACE is scrap and the shell is yours.' },
+    { who: 'TABLE', text: 'MISSION 4: Not built yet. Check back soon.' },
   ] as Line[],
   wall: [
     { who: 'WALL', text: "THE TROPHY WALL, bolted to the Hauler's side. VERTEX's spring, and a chip off EDGE's blade." },
@@ -242,6 +283,10 @@ export const NOTES: Record<string, { title: string; text: string }> = {
   edges: {
     title: 'DEV NOTE #3',
     text: 'Edges are where two faces agree to meet. Get them wrong and you can see straight through the world. -C',
+  },
+  faces: {
+    title: 'DEV NOTE #5',
+    text: "Every surface only has one side that counts: the side facing the camera. Turn it round and you can see straight through. Keep the player facing the right way. -C",
   },
   backs: {
     title: 'DEV NOTE #4',

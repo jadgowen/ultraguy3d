@@ -42,7 +42,9 @@ export type ThingSpec =
   /** A point on the convoy's road (numbered in order); `hold`: the convoy crawls from here. */
   | { on: string; path: number; hold?: boolean }
   /** Enemy waves fly in from here, this high. */
-  | { on: string; spawner: true; height?: number };
+  | { on: string; spawner: true; height?: number }
+  /** A shield core to salvage (Mission 3). */
+  | { on: string; core: true };
 
 export interface GridLevelSource {
   name: string;
@@ -173,6 +175,7 @@ export function buildGridLevel(src: GridLevelSource): Level {
   const props: Placed[] = [];
   const path: { n: number; point: PathPoint }[] = [];
   const spawners: Vec3[] = [];
+  const cores: Vec3[] = [];
   const doorMask = rows.map(() => Array<boolean>(width).fill(false));
 
   for (const { r, c, spec } of things) {
@@ -213,6 +216,8 @@ export function buildGridLevel(src: GridLevelSource): Level {
       props.push({ id: spec.prop, pos: centre(r, c, top), yaw: spec.yaw ?? 0 });
     } else if ('path' in spec) {
       path.push({ n: spec.path, point: { pos: centre(r, c, top), hold: !!spec.hold } });
+    } else if ('core' in spec) {
+      cores.push(centre(r, c, top + 0.9));
     } else if ('spawner' in spec) {
       spawners.push(centre(r, c, top + (spec.height ?? DEFAULT_DRONE_HEIGHT)));
     }
@@ -253,13 +258,14 @@ export function buildGridLevel(src: GridLevelSource): Level {
         queue.push([nr, nc]);
       }
     }
-    // A boss in water (Tide) sits at its surface; one on land, on the floor.
-    const wet = src.terrain[home].find((b) => b.kind === 'water');
+    // A boss in water (Tide) sits at its surface; one on land, on the floor. FACE, underwater, on the floor too.
+    const wet = bossAt.kind === 'face' ? undefined : src.terrain[home].find((b) => b.kind === 'water');
     boss = { kind: bossAt.kind, pos: centre(bossAt.r, bossAt.c, wet ? wet.top : topAt(bossAt.r, bossAt.c)), arena };
   }
 
   return { name: src.name, theme: src.theme, blocks, spawn, spawnYaw: src.spawnYaw, killY: src.killY, checkpoints, enemies, pickups, doors, water, goal, boss,
     triggers: [...triggers].map(([id, areas]): Trigger => ({ id, areas })), interacts, notes, npcs, props,
     ...(path.length ? { path: path.sort((a, b) => a.n - b.n).map((p) => p.point) } : {}),
-    ...(spawners.length ? { spawners } : {}) };
+    ...(spawners.length ? { spawners } : {}),
+    ...(cores.length ? { cores } : {}) };
 }

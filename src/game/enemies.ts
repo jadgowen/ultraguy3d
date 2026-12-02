@@ -1,7 +1,7 @@
 // Enemies: hovering drones that shoot, and hoppers that chase you on foot. Pure logic.
 import { type Body, type Box, type Vec3, boxesOverlap, bodyBox, moveAndCollide, normalize, rayVsBox, v3 } from './collision';
 
-export type EnemyKind = 'drone' | 'hopper';
+export type EnemyKind = 'drone' | 'hopper' | 'collector';
 
 export interface EnemySpawn {
   kind: EnemyKind;
@@ -34,6 +34,17 @@ export const HOPPER = {
   body: { lo: v3(-0.45, -0.5, -0.45), hi: v3(0.45, 0.45, 0.45) } as Body,
 };
 
+/** FACE's collectors (Mission 3): they swim for the shield cores, and take them if you let them. */
+export const COLLECTOR = {
+  hp: 3,
+  radius: 0.5,
+  speed: 3.4,
+  /** Close enough to a core to take it. */
+  reach: 0.9,
+  contactDamage: 2,
+  body: { lo: v3(-0.4, -0.4, -0.4), hi: v3(0.4, 0.4, 0.4) } as Body,
+};
+
 export const ENEMY_SHOT = { radius: 0.18, life: 3 };
 
 export interface Enemy {
@@ -64,7 +75,7 @@ export interface EnemyShot {
   vel: Vec3;
   life: number;
   /** How it's drawn: a drone's pink pellet (default), Volt's electric orb, Tide's bubble. */
-  look?: 'pellet' | 'orb' | 'bubble';
+  look?: 'pellet' | 'orb' | 'bubble' | 'shard';
   /** Damage on hit (default: a drone shot's). */
   damage?: number;
 }
@@ -86,8 +97,8 @@ export function createEnemy(spawn: EnemySpawn, phase = 0): Enemy {
     spawn: { ...spawn.pos },
     pos: { ...spawn.pos },
     vel: v3(),
-    radius: kind === 'drone' ? DRONE.radius : HOPPER.radius,
-    hp: kind === 'drone' ? DRONE.hp : HOPPER.hp,
+    radius: kind === 'drone' ? DRONE.radius : kind === 'collector' ? COLLECTOR.radius : HOPPER.radius,
+    hp: kind === 'drone' ? DRONE.hp : kind === 'collector' ? COLLECTOR.hp : HOPPER.hp,
     alive: true,
     flash: 0,
     yaw: 0,
@@ -207,8 +218,26 @@ export function stepEnemy(e: Enemy, dt: number, ctx: EnemyContext): EnemyShot | 
   if (!e.alive) return null;
   e.flash = Math.max(0, e.flash - dt);
   if (e.kind === 'drone') return stepDrone(e, dt, ctx);
+  if (e.kind === 'collector') {
+    stepCollector(e, dt, ctx);
+    return null;
+  }
   stepHopper(e, dt, ctx);
   return null;
+}
+
+/** Collector step: swims straight for its target (a core: ctx.target), up and over anything in the way. */
+function stepCollector(e: Enemy, dt: number, ctx: EnemyContext): void {
+  e.aware = true;
+  face(e, ctx.target);
+  const dx = ctx.target.x - e.pos.x, dy = ctx.target.y - e.pos.y, dz = ctx.target.z - e.pos.z;
+  const d = Math.hypot(dx, dy, dz) || 1;
+  const s = COLLECTOR.speed;
+  e.vel = { x: (dx / d) * s, y: (dy / d) * s, z: (dz / d) * s };
+  // Blocked last step: rise over it
+  if (e.grounded) e.vel.y = s;
+  const hit = moveAndCollide(e.pos, COLLECTOR.body, { x: e.vel.x * dt, y: e.vel.y * dt, z: e.vel.z * dt }, ctx.solids);
+  e.grounded = hit.hitX || hit.hitZ; // (used as "blocked" here)
 }
 
 /** A hopper that just hit you bounces back off, so it can't pin you against a wall. */

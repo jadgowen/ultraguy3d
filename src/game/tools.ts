@@ -1,10 +1,10 @@
 // Tools: what UltraGuy takes from the bosses he beats in the story (docs/story.md), instead of the first
 // game's boss weapons. Each adds a way to move or fight. Pure data.
 
-export type ToolId = 'springBoots' | 'edgeBlade';
+export type ToolId = 'springBoots' | 'edgeBlade' | 'aegisShell';
 
 /** Every tool (the prototype stages play with all of them). */
-export const ALL_TOOLS: readonly ToolId[] = ['springBoots', 'edgeBlade'];
+export const ALL_TOOLS: readonly ToolId[] = ['springBoots', 'edgeBlade', 'aegisShell'];
 
 export const TOOLS: Record<ToolId, { name: string; blurb: string; how: string; colour: string }> = {
   springBoots: {
@@ -18,5 +18,11 @@ export const TOOLS: Record<ToolId, { name: string; blurb: string; how: string; c
     blurb: "EDGE's sword: a sharpened edge of the world",
     how: 'swing it (right mouse / R / pad RB): three cuts in a row; hold, then let go to lunge; swing as a shot arrives to send it back',
     colour: '#ff5a6a',
+  },
+  aegisShell: {
+    name: 'AEGIS SHELL',
+    blurb: "FACE's panels, worn as armour",
+    how: 'a shield bar over your health: it takes hits first, and refills after a few seconds without one',
+    colour: '#5fe0ff',
   },
 };
