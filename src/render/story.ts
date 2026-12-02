@@ -516,6 +516,11 @@ export class StoryMeshes {
     this.outlinesOf.delete(group);
   }
 
+  /** Pip is here, or not (taken by the fog). */
+  setPip(shown: boolean): void {
+    for (const p of this.pips) p.root.visible = shown;
+  }
+
   update(v: StoryView): void {
     const t = v.time;
     // Characters look at you when you're near

@@ -20,8 +20,9 @@ import { VERTEX, type VertexOut, type VertexState, createVertex, stepVertex, ver
 import type { WeaponId } from './weapons';
 import type { PathPoint } from './level';
 import { RAY, type RayOut, type RayState, type Sight, createRay, rayCentre, rayOpen, rayTangible, rayTouches, stepRay } from './ray';
+import { FOG, type FogOut, type FogState, createFog, flushFog, fogCentre, fogHidden, fogRadius, fogTangible, fogTouches, stepFog } from './fog';
 
-export type BossKind = 'volt' | 'tide' | 'vertex' | 'edge' | 'face' | 'ray';
+export type BossKind = 'volt' | 'tide' | 'vertex' | 'edge' | 'face' | 'ray' | 'fog';
 
 export interface BossSpawn {
   kind: BossKind;
@@ -53,6 +54,7 @@ export const BOSS_DEFS: Record<BossKind, BossDef> = {
   edge: { name: 'EDGE', reward: null, tool: 'edgeBlade', weakness: null, hp: 28, contactDamage: EDGE.contactDamage },
   face: { name: 'FACE', reward: null, tool: 'aegisShell', weakness: null, hp: 28, contactDamage: FACE.contactDamage },
   ray: { name: 'RAY', reward: null, tool: 'rayLine', weakness: null, hp: RAY.hp, contactDamage: RAY.contactDamage },
+  fog: { name: 'FOG', reward: null, tool: 'scanVisor', weakness: null, hp: FOG.hp, contactDamage: FOG.contactDamage },
 };
 
 export const WEAKNESS_DAMAGE = 4;
@@ -84,7 +86,7 @@ export const VOLT = {
   dyingTime: 2.6,
 };
 
-export type BossMode = 'dormant' | 'intro' | 'idle' | 'warpOut' | 'warpIn' | 'orbs' | 'strike' | 'surface' | 'lunge' | 'bounce' | 'slam' | 'crack' | 'slash' | 'wave' | 'cut' | 'dash' | 'volley' | 'pulse' | 'hop' | 'dying' | 'dead';
+export type BossMode = 'dormant' | 'intro' | 'idle' | 'warpOut' | 'warpIn' | 'orbs' | 'strike' | 'surface' | 'lunge' | 'bounce' | 'slam' | 'crack' | 'slash' | 'wave' | 'cut' | 'dash' | 'volley' | 'pulse' | 'hop' | 'dazed' | 'sink' | 'dying' | 'dead';
 
 export interface Strike {
   pos: Vec3; // on the floor
@@ -126,6 +128,8 @@ export interface Boss {
   face: FaceState | null;
   /** Ray's eye (null for the others). */
   ray: RayState | null;
+  /** Fog's mist (null for the others). */
+  fog: FogState | null;
 }
 
 export interface BossContext {
@@ -154,6 +158,8 @@ export interface BossOut {
   face: FaceOut | null;
   /** Ray: what happened this step. */
   ray: RayOut | null;
+  /** Fog: what happened this step. */
+  fog: FogOut | null;
 }
 
 /** `lost`: FACE's extra panels, from the cores it salvaged before you. `route`: where RAY's gaze sweeps. */
@@ -181,6 +187,7 @@ export function createBoss(spawn: BossSpawn, lost = 0, route: PathPoint[] = []):
     edge: spawn.kind === 'edge' ? createEdge(spawn) : null,
     face: spawn.kind === 'face' ? createFace(spawn, lost) : null,
     ray: spawn.kind === 'ray' ? createRay(spawn, route) : null,
+    fog: spawn.kind === 'fog' ? createFog(spawn) : null,
   };
   if (b.vertex) b.pos.y = b.vertex.floorY; // on the tower floor, not the water under it
   return b;
@@ -188,10 +195,10 @@ export function createBoss(spawn: BossSpawn, lost = 0, route: PathPoint[] = []):
 
 /** Where shots aim and hit: Volt's middle, Tide's head. */
 export const bossCentre = (b: Boss): Vec3 =>
-  b.tide ? tideCentre(b) : b.vertex ? vertexCentre(b) : b.edge ? edgeCentre(b) : b.face ? faceCentre(b) : b.ray ? rayCentre(b) : { x: b.pos.x, y: b.pos.y + VOLT.centreY, z: b.pos.z };
+  b.tide ? tideCentre(b) : b.vertex ? vertexCentre(b) : b.edge ? edgeCentre(b) : b.face ? faceCentre(b) : b.ray ? rayCentre(b) : b.fog ? fogCentre(b) : { x: b.pos.x, y: b.pos.y + VOLT.centreY, z: b.pos.z };
 
 /** Size of the part you shoot: Volt's middle, Tide's head. */
-export const bossRadius = (b: Boss): number => (b.tide ? TIDE.headRadius : b.vertex ? VERTEX.radius : b.edge ? EDGE.radius : b.face ? FACE.shell : b.ray ? RAY.radius : VOLT.radius);
+export const bossRadius = (b: Boss): number => (b.tide ? TIDE.headRadius : b.vertex ? VERTEX.radius : b.edge ? EDGE.radius : b.face ? FACE.shell : b.ray ? RAY.radius : b.fog ? fogRadius(b) : VOLT.radius);
 
 /** Can be touched and shot (not warping or under water, not in the intro, not dead). */
 export function tangible(b: Boss): boolean {
@@ -200,6 +207,7 @@ export function tangible(b: Boss): boolean {
   if (b.edge) return edgeTangible(b);
   if (b.face) return faceTangible(b);
   if (b.ray) return rayTangible(b);
+  if (b.fog) return fogTangible(b);
   return b.mode === 'idle' || b.mode === 'orbs' || b.mode === 'strike';
 }
 
@@ -227,8 +235,13 @@ export function damageBoss(
   weapon: WeaponId,
   at?: Vec3,
   dir?: Vec3,
-): 'hit' | 'weak' | 'deflected' | 'guarded' | 'panel' | 'broke' | 'killed' | 'ignored' {
+): 'hit' | 'weak' | 'deflected' | 'guarded' | 'panel' | 'broke' | 'flushed' | 'killed' | 'ignored' {
   if (!tangible(b)) return 'ignored';
+  if (b.fog && fogHidden(b)) {
+    // Found it in the mist: no damage, but up it comes
+    flushFog(b);
+    return 'flushed';
+  }
   if (b.edge && at && edgeGuards(b, at)) return 'guarded';
   if (b.ray && !rayOpen(b)) return 'guarded'; // its lens is shut
   if (b.face && at) {
@@ -257,6 +270,7 @@ export function bossTouches(b: Boss, playerBox: Box): boolean {
   if (b.edge) return edgeTouches(b, playerBox);
   if (b.face) return faceTouches(b, playerBox);
   if (b.ray) return rayTouches(b, playerBox);
+  if (b.fog) return fogTouches(b, playerBox);
   if (!tangible(b)) return false;
   const cx = Math.max(playerBox.min.x, Math.min(b.pos.x, playerBox.max.x));
   const cz = Math.max(playerBox.min.z, Math.min(b.pos.z, playerBox.max.z));
@@ -304,7 +318,7 @@ function fan(b: Boss, chest: Vec3): EnemyShot[] {
 }
 
 export function stepBoss(b: Boss, dt: number, ctx: BossContext): BossOut {
-  const out: BossOut = { shots: [], bolts: [], marked: false, vertex: null, edge: null, face: null, ray: null };
+  const out: BossOut = { shots: [], bolts: [], marked: false, vertex: null, edge: null, face: null, ray: null, fog: null };
   b.t += dt;
   b.invuln = Math.max(0, b.invuln - dt);
   b.flash = Math.max(0, b.flash - dt);
@@ -328,6 +342,11 @@ export function stepBoss(b: Boss, dt: number, ctx: BossContext): BossOut {
   if (b.ray) {
     out.ray = stepRay(b, dt, ctx);
     out.shots = out.ray.shots;
+    return out;
+  }
+  if (b.fog) {
+    out.fog = stepFog(b, dt, ctx);
+    out.shots = out.fog.shots;
     return out;
   }
 

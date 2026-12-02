@@ -9,6 +9,7 @@ import { FACE, createFace } from './face';
 import { RAY, type Sight } from './ray';
 import { LINE, type LinePull, lineTarget } from './line';
 import { type Boss, VOLT, bossCentre, bossDef, bossRadius, bossTouches, boltHits, createBoss, damageBoss, startIntro, stepBoss, tangible } from './boss';
+import { fogHidden } from './fog';
 import { type Box, type Vec3, bodyBox, moveAndCollide, rayVsBox, v3 } from './collision';
 import { type Door, createDoor, doorSolid, stepDoor } from './doors';
 import { type Enemy, type EnemyShot, COLLECTOR, DRONE, HOPPER, ENEMY_SHOT, createEnemy, damageEnemy, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
@@ -150,8 +151,13 @@ export type SimEvent =
   | { type: 'unseen' }
   | { type: 'snipe'; from: Vec3; to: Vec3; hit: boolean }
   | { type: 'rayHop' }
+  | { type: 'pipBeep'; at: Vec3; urgent: boolean }
+  | { type: 'fogRise'; at: Vec3 }
+  | { type: 'fogLunge'; at: Vec3 }
+  | { type: 'fogSink'; at: Vec3 }
+  | { type: 'fogFlushed'; at: Vec3 }
   /** The Ray Line: fired at an anchor (pulling you) or a machine (yanking it); let go. */
-  | { type: 'lineFired'; from: Vec3; to: Vec3; yank: boolean }
+  | { type: 'lineFired'; from: Vec3; to: Vec3; yank: boolean; miss?: boolean }
   | { type: 'lineEnd' }
   /** A barricade was shot down (its group is gone). */
   | { type: 'broken'; group: string; at: Vec3; boxes: Box[] }
@@ -228,6 +234,8 @@ export class Sim {
   readonly fired = new Set<string>();
   /** Developer notes picked up (here or in an earlier play). */
   readonly notesTaken: Set<string>;
+  /** Characters who aren't here right now (Pip, taken by the fog): nothing to talk to. */
+  readonly away = new Set<string>();
   /** What the use button would use right now (null: nothing in reach). */
   useTarget: string | null = null;
   /** Rivet's convoy, on a level with a road (Mission 2). */
@@ -362,11 +370,14 @@ export class Sim {
     return this.cores.filter((c) => c.state === 'lost').length;
   }
 
-  /** What player shots and the ring can hit: enemies, then the boss (last). */
-  private hittables(): Hittable[] {
+  /**
+   * What player shots and the ring can hit: enemies, then the boss (last). `aiming`: for aim assist, which
+   * leaves out FOG hidden in its mist (finding it is the point).
+   */
+  private hittables(aiming = false): Hittable[] {
     const list: Hittable[] = [...this.enemies];
     const b = this.boss;
-    if (b) list.push({ pos: bossCentre(b), radius: bossRadius(b), alive: tangible(b) });
+    if (b) list.push({ pos: bossCentre(b), radius: bossRadius(b), alive: tangible(b) && !(aiming && b.fog && fogHidden(b)) });
     return list;
   }
 
@@ -406,6 +417,7 @@ export class Sim {
     if (r === 'broke') this.emit({ type: 'panelBroke', at });
     if (r === 'guarded') this.emit({ type: 'guarded', at });
     if (r === 'deflected') this.emit({ type: 'deflected', at });
+    if (r === 'flushed') this.emit({ type: 'fogFlushed', at: bossCentre(b) });
     if (r === 'hit' || r === 'weak') this.emit({ type: 'bossHit', at, weak: r === 'weak' });
     if (r === 'killed') {
       this.enemyShots = [];
@@ -576,6 +588,7 @@ export class Sim {
     let best: { id: string; d: number } | null = null;
     // Things to use, and characters to talk to
     for (const it of [...(this.level.interacts ?? []), ...(this.level.npcs ?? [])]) {
+      if (this.away.has(it.id)) continue;
       const dx = it.pos.x - p.x, dz = it.pos.z - p.z;
       const d = Math.hypot(dx, dz);
       if (d > USE_REACH || (d > 0.4 && (dx * fx + dz * fz) / d < Math.cos(USE_ANGLE))) continue;
@@ -652,12 +665,12 @@ export class Sim {
   aim(): Vec3 {
     const look = lookDir(this.player.yaw, this.player.pitch);
     if (this.aimAssist <= 0) return look;
-    return assistTarget(this.aimFrom(), look, this.aimAssist, this.solids, this.hittables()) ?? look;
+    return assistTarget(this.aimFrom(), look, this.aimAssist, this.solids, this.hittables(true)) ?? look;
   }
 
   /** Is a target near the crosshair? (Phones slow looking over one, so it's easier to stay on.) */
   onTarget(maxAngle: number): boolean {
-    return assistTarget(this.aimFrom(), lookDir(this.player.yaw, this.player.pitch), maxAngle, this.solids, this.hittables()) !== null;
+    return assistTarget(this.aimFrom(), lookDir(this.player.yaw, this.player.pitch), maxAngle, this.solids, this.hittables(true)) !== null;
   }
 
   private fire(level: ChargeLevel = 0): void {
@@ -670,7 +683,7 @@ export class Sim {
     let m = this.muzzle();
     // Hugging a wall? The muzzle may be inside it: fire from the head instead.
     if (this.solids.some((s) => m.x > s.min.x && m.x < s.max.x && m.y > s.min.y && m.y < s.max.y && m.z > s.min.z && m.z < s.max.z)) m = this.eye();
-    this.shots.push(createShot(m, aimFromMuzzle(from, look, m, this.solids, this.hittables()), level));
+    this.shots.push(createShot(m, aimFromMuzzle(from, look, m, this.solids, this.hittables(true)), level));
     this.fireCooldown = SHOT.cooldown;
     this.emit({ type: 'fire' });
     if (level > 0) this.emit({ type: 'chargeShot', level });
@@ -787,16 +800,30 @@ export class Sim {
   }
 
   /** The Ray Line: at the anchor or machine nearest your aim. */
+  /** What the Ray Line would grab if fired now: an anchor (by index), then a small machine after them; -1 for nothing. */
+  lineAim(): number {
+    if (!this.tools.has('rayLine')) return -1;
+    const anchors = this.level.anchors ?? [];
+    const small = this.enemies.filter((e) => e.alive);
+    const points = [...anchors, ...small.map((e) => ({ x: e.pos.x, y: e.pos.y + 0.5, z: e.pos.z }))];
+    return lineTarget(this.eye(), lookDir(this.player.yaw, this.player.pitch), points, this.solids);
+  }
+
   private fireLine(): void {
     if (!this.tools.has('rayLine') || this.line || this.lineCooldown > 0 || this.dying > 0) return;
     const eye = this.eye();
     const look = lookDir(this.player.yaw, this.player.pitch);
     const anchors = this.level.anchors ?? [];
     const small = this.enemies.filter((e) => e.alive);
-    const points = [...anchors, ...small.map((e) => ({ x: e.pos.x, y: e.pos.y + 0.5, z: e.pos.z }))];
-    const i = lineTarget(eye, look, points, this.solids);
-    if (i < 0) return;
+    const i = this.lineAim();
     this.lineCooldown = LINE.cooldown;
+    if (i < 0) {
+      // Nothing to grab: it flicks out as far as it goes (or to the wall) and snaps back
+      const far = { x: eye.x + look.x * LINE.range, y: eye.y + look.y * LINE.range, z: eye.z + look.z * LINE.range };
+      const s = this.sight(eye, far);
+      this.emit({ type: 'lineFired', from: eye, to: s.clear ? far : s.at, yank: false, miss: true });
+      return;
+    }
     if (i < anchors.length) {
       this.line = { to: { ...anchors[i] }, t: 0 };
       this.emit({ type: 'lineFired', from: eye, to: { ...anchors[i] }, yank: false });
@@ -862,9 +889,10 @@ export class Sim {
   }
 
   /** On RAY's roof (where the fight starts)? */
-  private onRoof(b: { spawn: Vec3; arena: Vec3[] }): boolean {
+  /** In the boss's arena: up on RAY's roof, or wading in FOG's pond (its spawn is the water's surface). */
+  private onRoof(b: { spawn: Vec3; arena: Vec3[]; fog: unknown }): boolean {
     const p = this.player.pos;
-    if (p.y < b.spawn.y - 0.5) return false;
+    if (p.y < b.spawn.y - (b.fog ? 3 : 0.5)) return false;
     return b.arena.some((q) => Math.abs(q.x - p.x) < 1.1 && Math.abs(q.z - p.z) < 1.1);
   }
 
@@ -1160,7 +1188,7 @@ export class Sim {
     // Boss
     const b = this.boss;
     if (b) {
-      if (b.mode === 'dormant' && (this.doors.some((d) => d.state === 'locked') || (b.edge && this.convoy?.arrived) || (b.ray && this.onRoof(b)))) {
+      if (b.mode === 'dormant' && (this.doors.some((d) => d.state === 'locked') || (b.edge && this.convoy?.arrived) || ((b.ray || b.fog) && this.onRoof(b)))) {
         startIntro(b);
         this.emit({ type: 'bossIntro', name: bossDef(b).name });
       }
@@ -1213,6 +1241,13 @@ export class Sim {
           if (ro.snipe.hit) this.hurt(RAY.snipeDamage, ro.snipe.from);
           if (ro.snipe.group) this.cullGroup(ro.snipe.group, 'broken', ro.snipe.to);
         }
+      }
+      const fo = out.fog;
+      if (fo) {
+        if (fo.beep) this.emit({ type: 'pipBeep', at: fo.beep.at, urgent: fo.beep.urgent });
+        if (fo.rose) this.emit({ type: 'fogRise', at: { ...b.pos } });
+        if (fo.lunged) this.emit({ type: 'fogLunge', at: { ...b.pos } });
+        if (fo.sank) this.emit({ type: 'fogSink', at: { ...b.pos } });
       }
       for (const w of b.face?.waves ?? []) {
         if (waveHits(w, p.pos)) {

@@ -125,7 +125,7 @@ function skyDome(t: Theme): THREE.Mesh {
 export function buildWorld(root: THREE.Object3D, scene: THREE.Scene, level: Level): (focus: THREE.Vector3) => void {
   const theme = level.theme ?? DEFAULT_THEME;
   root.add(skyDome(theme));
-  scene.fog = new THREE.Fog(theme.fog, 45, 140);
+  scene.fog = new THREE.Fog(theme.fog, theme.fogNear ?? 45, theme.fogFar ?? 140);
 
   const hemi = new THREE.HemisphereLight('#cfe8ff', '#3a3550', 1.1);
   hemi.layers.enableAll();

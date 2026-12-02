@@ -311,3 +311,43 @@ export class BladeView {
     this.pivot.position.x = x;
   }
 }
+
+/**
+ * The Edge Blade seen from behind him (third person): a red arc of light sweeping across in front of him
+ * with each cut (the last of three, and the lunge, wider and brighter).
+ */
+export class SlashArc {
+  private readonly mesh: THREE.Mesh;
+  private readonly mat = new THREE.MeshBasicMaterial({ color: '#ff5a6a', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  private t = 9;
+  private big = false;
+  private dir = 1;
+
+  constructor(scene: THREE.Object3D) {
+    // A flat crescent: a ring, a little over half of it
+    this.mesh = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.5, 24, 1, 0, Math.PI * 1.1), this.mat);
+    this.mesh.visible = false;
+    this.mesh.rotation.order = 'YXZ';
+    scene.add(this.mesh);
+  }
+
+  swing(at: { x: number; y: number; z: number }, yaw: number, combo: number): void {
+    this.t = 0;
+    this.big = combo >= 2;
+    this.dir = combo === 1 ? -1 : 1;
+    // Upright, just in front of him, facing back toward the camera behind him
+    this.mesh.position.set(at.x - Math.sin(yaw) * 0.9, at.y, at.z - Math.cos(yaw) * 0.9);
+    this.mesh.rotation.set(-0.3, yaw, 0);
+    this.mesh.scale.setScalar(this.big ? 1.35 : 1);
+  }
+
+  update(dt: number): void {
+    this.t += dt;
+    const k = this.t / 0.22;
+    this.mesh.visible = k < 1;
+    if (!this.mesh.visible) return;
+    this.mat.opacity = (this.big ? 0.95 : 0.75) * (1 - k);
+    // Sweeping across: down to the right, down to the left, then over the top
+    this.mesh.rotation.z = (this.dir > 0 ? -0.4 : Math.PI + 0.4) + this.dir * (k * 1.4 - 0.7) - (this.big ? 0.3 : 0);
+  }
+}

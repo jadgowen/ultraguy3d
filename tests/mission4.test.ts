@@ -173,7 +173,7 @@ describe('the Ray Line', () => {
     expect(sim.player.vel.y).toBeGreaterThan(0);
   });
 
-  it("does nothing without it, or with nothing to aim at", () => {
+  it("does nothing without it; with nothing to aim at it misses", () => {
     const sim = new Sim(HAULER, () => 0.5, [], { tools: [] });
     const a = HAULER.anchors![0];
     sim.player.pos = v3(a.x, 0, a.z - 4);
@@ -183,7 +183,12 @@ describe('the Ray Line', () => {
     const other = new Sim(HAULER, () => 0.5, [], { tools: ['rayLine'] });
     other.player.pos = v3(a.x, 0, a.z - 4);
     other.player.yaw = 0; // facing away
-    expect(run(other, DT, { linePressed: true }).some((e) => e.type === 'lineFired')).toBe(false);
+    other.player.pitch = 0;
+    // It still flicks out (so you know it's there), but grabs nothing
+    const ev = run(other, DT, { linePressed: true });
+    expect(ev.find((e) => e.type === 'lineFired')).toMatchObject({ miss: true });
+    expect(other.line).toBeNull();
+    expect(other.lineAim()).toBe(-1);
   });
 
   it('aimed at a small machine, it yanks it to you', () => {

@@ -1,8 +1,9 @@
 // The title screen, the stage select, the pause menu and OPTIONS: DOM screens over the game.
 import { COMING, STAGES } from './levels';
+import { ACTIONS, type Action, MAX_KEYS, bind, defaultKeys, keyName, reserved, unbind } from './keys';
 import { RANGES, type Settings, type ToggleKey } from './settings';
 
-export type Screen = 'title' | 'select' | 'pause' | 'options';
+export type Screen = 'title' | 'select' | 'pause' | 'options' | 'controls';
 
 export interface MenuHandlers {
   /** Title START: a new game (the story from the beginning). */
@@ -21,6 +22,8 @@ export interface MenuHandlers {
   quit(): void;
   settingsChanged(s: Settings): void;
   eraseSave(): void;
+  /** CONTROLS is waiting for a key to bind (the game should ignore key presses meanwhile). */
+  capture(on: boolean): void;
 }
 
 const LABELS: Record<keyof typeof RANGES, string> = {
@@ -50,6 +53,7 @@ export class Menus {
     this.screens.set('select', this.panel('select'));
     this.screens.set('pause', this.pause());
     this.screens.set('options', this.options());
+    this.screens.set('controls', this.controlsScreen());
     for (const el of this.screens.values()) root.append(el);
   }
 
@@ -92,7 +96,10 @@ export class Menus {
 
   /** B: back out of this screen. */
   back(): void {
-    if (this.current === 'options') {
+    if (this.current === 'controls') {
+      if (this.listening) this.stopListening();
+      else this.show('options');
+    } else if (this.current === 'options') {
       const el = this.screens.get('options')!;
       [...el.querySelectorAll('button')].find((b) => b.textContent === 'BACK')?.click();
     } else if (this.current === 'select') this.on.quit();
@@ -130,7 +137,9 @@ export class Menus {
   }
 
   show(screen: Screen | null): void {
-    if (screen === 'options' && this.current && this.current !== 'options') this.before = this.current;
+    if (screen === 'options' && this.current && this.current !== 'options' && this.current !== 'controls') this.before = this.current;
+    if (this.listening) this.stopListening();
+    if (screen === 'controls') this.redrawKeys();
     if (screen === 'options') for (const sync of this.syncs) sync();
     this.current = screen;
     for (const [name, el] of this.screens) el.classList.toggle('open', name === screen);
@@ -194,39 +203,6 @@ export class Menus {
       <h1>ULTRAGUY <span>3D</span></h1>
       <div class="sub">${stageName}</div>
       <div class="buttons"></div>
-      <div class="keys desktop-only">
-        <b>WASD</b><span>move</span>
-        <b>MOUSE</b><span>look (drag to look if the pointer won't lock)</span>
-        <b>SPACE</b><span>jump (hold for higher); again in mid-air to double jump</span>
-        <b>CLICK / J</b><span>fire; hold to charge, let go to blast</span>
-        <b>SHIFT / C</b><span>slide (under low gaps, past shots)</span>
-        <b>E</b><span>talk, use (when something's in reach)</span>
-        <b>R / RIGHT CLICK</b><span>the Edge Blade (once you have it): swing, hold to lunge</span>
-        <b>G / MIDDLE CLICK</b><span>the Ray Line (once you have it): pull yourself to an anchor, or a machine to you</span>
-        <b>Q / E</b><span>switch weapon (or 1-9, mouse wheel)</span>
-        <b>TAB</b><span>hold for the weapon wheel</span>
-        <b>V / X</b><span>first / third person view; swap shoulder</span>
-        <b>M</b><span>sound on / off</span>
-        <b>ESC</b><span>pause</span>
-      </div>
-      <div class="keys pad-only">
-        <b>LEFT / RIGHT STICK</b><span>move / look</span>
-        <b>A</b><span>jump (again in the air to double jump)</span>
-        <b>RT or X</b><span>fire; hold to charge</span>
-        <b>B</b><span>slide</span>
-        <b>Y</b><span>talk, use</span>
-        <b>RB</b><span>the Edge Blade, once you have it (hold to lunge)</span>
-        <b>LB / RB</b><span>previous / next weapon (hold LT for the wheel)</span>
-        <b>BACK / R3</b><span>first / third person; swap shoulder</span>
-        <b>START</b><span>pause</span>
-      </div>
-      <div class="keys touch-only">
-        <b>LEFT THUMB</b><span>move (the stick appears where you touch)</span>
-        <b>RIGHT THUMB</b><span>drag to look</span>
-        <b>FIRE</b><span>hold to charge; drag on it to aim</span>
-        <b>JUMP / SLIDE / WPN</b><span>jump (again in the air), slide, switch weapon (or talk, near someone)</span>
-        <b>CUT</b><span>the Edge Blade, once you have it</span>
-      </div>
       <div class="rotate">Turn your phone sideways for a bigger view</div>`;
     const start = this.button('START', () => this.on.start(), 'big');
     start.dataset.start = '1';
@@ -320,12 +296,145 @@ export class Menus {
       }
     }, 'danger');
     el.querySelector('.buttons')!.append(
+      this.button('CONTROLS', () => this.show('controls')),
       this.button('BACK', () => {
         erase.textContent = 'ERASE SAVE';
         delete erase.dataset.armed;
         this.show(this.before);
       }, 'big'),
       erase,
+    );
+    return el;
+  }
+
+  // --- CONTROLS: the keyboard's bindings (click a key, press the new one), and what the pad and touch do ---
+
+  /** The key button waiting for a press, if any. */
+  private listening: { action: Action; slot: number; button: HTMLButtonElement } | null = null;
+  private readonly keyButtons: { action: Action; slot: number; button: HTMLButtonElement }[] = [];
+  private status!: HTMLElement;
+
+  private redrawKeys(): void {
+    const keys = this.settings.keys;
+    for (const k of this.keyButtons) {
+      const code = keys[k.action][k.slot];
+      k.button.textContent = code ? keyName(code) : '—';
+      k.button.classList.toggle('empty', !code);
+      // The second slot only once there's a first
+      k.button.disabled = k.slot > keys[k.action].length;
+    }
+  }
+
+  private stopListening(): void {
+    this.listening?.button.classList.remove('listening');
+    this.listening = null;
+    this.on.capture(false);
+    this.redrawKeys();
+  }
+
+  private listen(action: Action, slot: number, button: HTMLButtonElement): void {
+    if (this.listening) this.stopListening();
+    this.listening = { action, slot, button };
+    button.textContent = 'PRESS A KEY';
+    button.classList.add('listening');
+    this.status.textContent = 'Press the new key. ESC: cancel · BACKSPACE: clear';
+    this.on.capture(true);
+  }
+
+  /** A key pressed while a binding is waiting for one. Returns true if it was used. */
+  private captureKey(e: KeyboardEvent): boolean {
+    const l = this.listening;
+    if (!l) return false;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    const keys = this.settings.keys;
+    const label = ACTIONS.find((a) => a.id === l.action)!.label;
+    if (e.code === 'Escape') this.status.textContent = '';
+    else if (e.code === 'Backspace' || e.code === 'Delete') {
+      unbind(keys, l.action, l.slot);
+      this.status.textContent = `${label}: key cleared`;
+    } else if (reserved(e.code)) {
+      this.status.textContent = `${keyName(e.code)} is kept for ${e.code === 'Escape' ? 'pause' : 'picking weapons'}. Try another key.`;
+      return true; // still listening
+    } else {
+      const from = bind(keys, l.action, l.slot, e.code);
+      const fromLabel = from ? ACTIONS.find((a) => a.id === from)!.label : null;
+      this.status.textContent = fromLabel ? `${keyName(e.code)} moved here from ${fromLabel}` : `${label}: ${keyName(e.code)}`;
+    }
+    this.on.settingsChanged(this.settings);
+    // Let go of the focus ring after the key's own keyup
+    const button = l.button;
+    this.stopListening();
+    button.focus({ preventScroll: true });
+    return true;
+  }
+
+  private controlsScreen(): HTMLElement {
+    const el = this.panel('controls');
+    el.innerHTML = `
+      <h2>CONTROLS</h2>
+      <div class="desktop-only bind-section">
+        <h3>KEYBOARD</h3>
+        <div class="bind-rows"></div>
+        <div class="bind-status"></div>
+        <div class="keys">
+          <b>MOUSE</b><span>look (drag to look if the pointer won't lock)</span>
+          <b>LEFT CLICK</b><span>fire; hold to charge, let go to blast</span>
+          <b>RIGHT CLICK</b><span>the Edge Blade: swing; hold, then let go, to lunge</span>
+          <b>MIDDLE CLICK</b><span>the Ray Line: at a glowing anchor (the crosshair turns gold)</span>
+          <b>WHEEL / 1-9</b><span>switch weapon</span>
+          <b>ESC</b><span>pause</span>
+        </div>
+      </div>
+      <div class="bind-section">
+        <h3>CONTROLLER</h3>
+        <div class="keys">
+          <b>LEFT / RIGHT STICK</b><span>move / look</span>
+          <b>A</b><span>jump (again in the air to double jump)</span>
+          <b>RT or X</b><span>fire; hold to charge</span>
+          <b>B or L3</b><span>slide</span>
+          <b>Y</b><span>talk, use</span>
+          <b>RB</b><span>the Edge Blade, once you have it (hold to lunge); next weapon before then</span>
+          <b>LB</b><span>the Ray Line, once you have it; previous weapon before then</span>
+          <b>LT (HOLD)</b><span>weapon wheel: point with the right stick</span>
+          <b>BACK / R3</b><span>first / third person; swap shoulder</span>
+          <b>START</b><span>pause</span>
+        </div>
+      </div>
+      <div class="touch-only bind-section">
+        <h3>TOUCH</h3>
+        <div class="keys">
+          <b>LEFT THUMB</b><span>move (the stick appears where you touch)</span>
+          <b>RIGHT THUMB</b><span>drag to look</span>
+          <b>FIRE</b><span>hold to charge; drag on it to aim</span>
+          <b>JUMP / SLIDE / WPN</b><span>jump (again in the air), slide, switch weapon (or talk, near someone)</span>
+          <b>CUT / LINE</b><span>the Edge Blade and the Ray Line, once you have them</span>
+        </div>
+      </div>
+      <div class="buttons"></div>`;
+    const rows = el.querySelector('.bind-rows')!;
+    this.status = el.querySelector('.bind-status')!;
+    for (const a of ACTIONS) {
+      const row = document.createElement('div');
+      row.className = 'bind-row';
+      row.innerHTML = `<span>${a.label}</span>`;
+      for (let slot = 0; slot < MAX_KEYS; slot++) {
+        const b = this.button('', () => this.listen(a.id, slot, b), 'key');
+        this.keyButtons.push({ action: a.id, slot, button: b });
+        row.append(b);
+      }
+      rows.append(row);
+    }
+    // Waiting for a key: catch it before anything else does (the game, the menus' own keys)
+    addEventListener('keydown', (e) => this.captureKey(e), { capture: true });
+    el.querySelector('.buttons')!.append(
+      this.button('RESET TO DEFAULTS', () => {
+        this.settings.keys = defaultKeys();
+        this.on.settingsChanged(this.settings);
+        this.status.textContent = 'Keys back to how they started.';
+        this.redrawKeys();
+      }),
+      this.button('BACK', () => this.show('options'), 'big'),
     );
     return el;
   }

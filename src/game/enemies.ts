@@ -75,7 +75,7 @@ export interface EnemyShot {
   vel: Vec3;
   life: number;
   /** How it's drawn: a drone's pink pellet (default), Volt's electric orb, Tide's bubble. */
-  look?: 'pellet' | 'orb' | 'bubble' | 'shard';
+  look?: 'pellet' | 'orb' | 'bubble' | 'shard' | 'mist';
   /** Damage on hit (default: a drone shot's). */
   damage?: number;
 }

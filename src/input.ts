@@ -2,6 +2,7 @@
 // latched until the game reads them.
 import { PAD_TURN, type PadFrame, type PadLike, PadReader } from './gamepad';
 import { TouchState } from './touch';
+import { type Action, type Bindings, actionOf } from './keys';
 
 export interface FrameInput {
   moveX: number;
@@ -44,15 +45,6 @@ export interface FrameInput {
   linePressed: boolean;
 }
 
-const JUMP = ['Space'];
-const LEFT = ['KeyA', 'ArrowLeft'];
-const RIGHT = ['KeyD', 'ArrowRight'];
-const FWD = ['KeyW', 'ArrowUp'];
-const BACK = ['KeyS', 'ArrowDown'];
-const FIRE = ['KeyJ', 'KeyF'];
-const WHEEL_KEY = 'Tab';
-const SLIDE = ['ShiftLeft', 'ShiftRight', 'KeyC'];
-const MELEE = 'KeyR';
 
 export class Input {
   private readonly keys = new Set<string>();
@@ -93,22 +85,29 @@ export class Input {
   /** Esc pressed while playing without pointer lock (with it, the browser handles Esc). */
   onPause: () => void = () => {};
 
-  constructor(private readonly canvas: HTMLCanvasElement) {
+  /** Menus are waiting for a key to bind: the game ignores key presses meanwhile. */
+  capturing = false;
+
+  /** `bindings`: the keyboard's current bindings (they can change in OPTIONS while the game runs). */
+  constructor(private readonly canvas: HTMLCanvasElement, private readonly bindings: () => Bindings) {
     addEventListener('keydown', (e) => {
       this.padActive = false;
-      if (e.repeat) return;
+      if (e.repeat || this.capturing) return;
       this.keys.add(e.code);
-      if (JUMP.includes(e.code)) this.jumpLatch = true;
-      if (FIRE.includes(e.code)) this.fireLatch = true;
-      if (SLIDE.includes(e.code)) this.slideLatch = true;
-      if (e.code === 'KeyM') this.muteLatch = true;
-      if (e.code === 'KeyV') this.viewLatch = true;
-      if (e.code === 'KeyX') this.shoulderLatch = true;
-      if (e.code === MELEE) this.meleeLatch = true;
-      if (e.code === 'KeyG') this.lineLatch = true;
-      if (e.code === 'Space' || e.code.startsWith('Arrow') || e.code === WHEEL_KEY) e.preventDefault();
-      if (e.code === 'KeyQ') this.weaponStep--;
-      if (e.code === 'KeyE') {
+      const act = actionOf(this.bindings(), e.code);
+      if (act === 'jump') this.jumpLatch = true;
+      if (act === 'fire') this.fireLatch = true;
+      if (act === 'slide') this.slideLatch = true;
+      if (act === 'mute') this.muteLatch = true;
+      if (act === 'view') this.viewLatch = true;
+      if (act === 'shoulder') this.shoulderLatch = true;
+      if (act === 'blade') this.meleeLatch = true;
+      if (act === 'line') this.lineLatch = true;
+      // Keys the browser would use for itself (scrolling, focus), while playing
+      if (act && (this.active || e.code === 'Space' || e.code.startsWith('Arrow') || act === 'wheel') && !e.metaKey && !e.ctrlKey) e.preventDefault();
+      if (act === 'prevWeapon') this.weaponStep--;
+      if (act === 'nextWeapon') this.weaponStep++;
+      if (act === 'use') {
         if (this.useAvailable) this.useLatch = true;
         else this.weaponStep++;
       }
@@ -139,7 +138,7 @@ export class Input {
     addEventListener('mousemove', (e) => {
       if (e.movementX || e.movementY) this.padActive = false;
       // Locked: every movement looks. Not locked: only while a button is held (drag to look).
-      if (!this.active || (!this.locked && e.buttons === 0 && !this.keys.has(WHEEL_KEY))) return;
+      if (!this.active || (!this.locked && e.buttons === 0 && !this.held('wheel'))) return;
       this.lookX += e.movementX;
       this.lookY += e.movementY;
     });
@@ -166,8 +165,9 @@ export class Input {
     if (p instanceof Promise) p.catch(() => {});
   }
 
-  private any(codes: string[]): boolean {
-    return codes.some((c) => this.keys.has(c));
+  /** Is any key for this action held? */
+  private held(action: Action): boolean {
+    return this.bindings()[action].some((c) => this.keys.has(c));
   }
 
   /** Reads this frame's input and clears the one-shot edges and mouse movement. */
@@ -184,17 +184,17 @@ export class Input {
     const tp = (b: Parameters<TouchState['isHeld']>[0]) => t.pressed.has(b);
     const stick = this.touch.stick;
     const f: FrameInput = {
-      moveX: stick.on ? stick.x : padMoving ? pf.moveX : (this.any(RIGHT) ? 1 : 0) - (this.any(LEFT) ? 1 : 0),
-      moveZ: stick.on ? -stick.y : padMoving ? pf.moveZ : (this.any(FWD) ? 1 : 0) - (this.any(BACK) ? 1 : 0),
-      jumpHeld: this.any(JUMP) || this.touch.isHeld('jump') || pf.jumpHeld,
+      moveX: stick.on ? stick.x : padMoving ? pf.moveX : (this.held('right') ? 1 : 0) - (this.held('left') ? 1 : 0),
+      moveZ: stick.on ? -stick.y : padMoving ? pf.moveZ : (this.held('forward') ? 1 : 0) - (this.held('back') ? 1 : 0),
+      jumpHeld: this.held('jump') || this.touch.isHeld('jump') || pf.jumpHeld,
       jumpPressed: this.jumpLatch || tp('jump') || pp('A'),
-      fireHeld: this.mouseDown || this.any(FIRE) || this.touch.isHeld('fire') || pf.fireHeld,
+      fireHeld: this.mouseDown || this.held('fire') || this.touch.isHeld('fire') || pf.fireHeld,
       firePressed: this.fireLatch || tp('fire') || pp('fire'),
       lookX: this.lookX,
       lookY: this.lookY,
       weaponStep: this.weaponStep + (tp('weapon') && !this.useAvailable ? 1 : 0) + (pp('RB') && !this.bladeOnPad ? 1 : 0) - (pp('LB') && !this.lineOnPad ? 1 : 0),
       weaponKey: this.weaponKey,
-      wheelHeld: this.keys.has(WHEEL_KEY) || pf.wheelHeld,
+      wheelHeld: this.held('wheel') || pf.wheelHeld,
       slidePressed: this.slideLatch || tp('slide') || pp('slide'),
       mutePressed: this.muteLatch,
       touchLookX: t.lookX,
@@ -208,7 +208,7 @@ export class Input {
       usePressed: this.useLatch || pp('Y') || (tp('weapon') && this.useAvailable),
       linePressed: this.lineLatch || tp('line') || (pp('LB') && this.lineOnPad),
       meleePressed: this.meleeLatch || tp('blade') || (pp('RB') && this.bladeOnPad),
-      meleeHeld: this.rightDown || this.keys.has(MELEE) || this.touch.isHeld('blade') || (pf.rbHeld && this.bladeOnPad),
+      meleeHeld: this.rightDown || this.held('blade') || this.touch.isHeld('blade') || (pf.rbHeld && this.bladeOnPad),
     };
     this.jumpLatch = this.fireLatch = this.useLatch = this.meleeLatch = this.lineLatch = this.slideLatch = this.muteLatch = this.viewLatch = this.shoulderLatch = false;
     this.lookX = this.lookY = 0;

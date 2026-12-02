@@ -20,6 +20,8 @@
       #crosshair::before, #crosshair::after { content: ''; position: absolute; background: #fff; box-shadow: 0 0 0 1px #0008; }
       #crosshair::before { left: 8px; top: 0; width: 2px; height: 18px; }
       #crosshair::after { left: 0; top: 8px; width: 18px; height: 2px; }
+      body.line-ready #crosshair::before, body.line-ready #crosshair::after { background: #ffcf3a; box-shadow: 0 0 6px #ffcf3a; }
+      body.line-ready #crosshair { outline: 2px solid #ffcf3a; outline-offset: 4px; border-radius: 50%; }
 
       /* Segmented bars, filled from the bottom: life, weapon energy, boss */
       #bars { left: 24px; top: 24px; display: flex; gap: 6px; align-items: flex-start; }
@@ -99,6 +101,15 @@
       #menu .row input[type=range] { width: 100%; accent-color: #ffd23f; }
       #menu .row.toggle input { justify-self: start; width: 22px; height: 22px; accent-color: #ffd23f; }
       #menu .rotate { display: none; color: #ff8a70; }
+      #menu h3 { margin: 4px 0 6px; font-size: 16px; color: #5fb4ff; letter-spacing: 2px; }
+      #menu .bind-section { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+      #menu .bind-rows { display: flex; flex-direction: column; gap: 4px; min-width: min(520px, 92vw); }
+      #menu .bind-row { display: grid; grid-template-columns: 1fr 130px 130px; align-items: center; gap: 8px; text-align: left; font-size: 13px; }
+      #menu button.key { font-size: 13px; padding: 4px 6px; color: #ffd23f; min-height: 28px; }
+      #menu button.key.empty { color: #fff6; }
+      #menu button.key.listening { background: #ffd23f; color: #1a2440; border-color: #fff; }
+      #menu button.key:disabled { opacity: 0.25; cursor: default; }
+      #menu .bind-status { min-height: 18px; font-size: 13px; color: #7fff9a; }
 
       /* Stage select: 3x3 */
       #menu .grid { display: grid; grid-template-columns: repeat(3, minmax(110px, 170px)); gap: 10px; }

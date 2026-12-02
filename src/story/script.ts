@@ -2,7 +2,7 @@
 // and change (docs/story.md has the story they tell). Who says what, when: the triggers are named in
 // the level maps (src/levels/prologue.ts, workshop.ts).
 
-export type Speaker = 'RIVET' | 'PIP' | 'JARED' | 'CULL' | 'VERTEX' | 'EDGE' | 'FACE' | 'RAY' | 'NOTE' | 'TABLE' | 'WALL' | '';
+export type Speaker = 'RIVET' | 'PIP' | 'JARED' | 'CULL' | 'VERTEX' | 'EDGE' | 'FACE' | 'RAY' | 'FOG' | 'NOTE' | 'TABLE' | 'WALL' | '';
 
 export interface Line {
   who: Speaker;
@@ -17,6 +17,7 @@ const V = (text: string): Line => ({ who: 'VERTEX', text });
 const E = (text: string): Line => ({ who: 'EDGE', text });
 const F = (text: string): Line => ({ who: 'FACE', text });
 const Y = (text: string): Line => ({ who: 'RAY', text });
+const G = (text: string): Line => ({ who: 'FOG', text });
 
 /** The opening, typed out on black before the Prologue. */
 export const CRAWL = [
@@ -211,6 +212,33 @@ export const MISSION4: Record<string, Line[]> = {
   won: [Y('...I DID NOT... SEE THAT... COMING.'), R("Grab its beam! I bet I can make a line out of that.")],
 };
 
+/** Mission 5: DRAW DISTANCE, FOG's marsh (src/levels/mission5.ts), by trigger and event. */
+export const MISSION5: Record<string, Line[]> = {
+  start: [
+    R("This is as far in as the Hauler can go. Past here the world just... isn't drawn. Fog where the world should be."),
+    R("But listen. Hear that beeping? That's Pip! It's in there somewhere, and it's calling."),
+    J('Follow the beep, man. Like a smoke alarm. A good smoke alarm.'),
+  ],
+  marsh: [R("Can't see a thing. Go by the beeps: louder is closer. And watch for its light blinking through the fog.")],
+  deep: [R("That's deep water. You can swim it, or find the old boardwalk in this. Or: see those lights glowing out over the water? Ray Line!")],
+  close: [R("The beeps are loud now. It's close. Really close.")],
+  pond: [R("The fog's thickest over that pond. Pip's in there. And something else is too.")],
+  intro: [
+    G('YOU CAME A LONG WAY TO SEE NOTHING.'),
+    G('PAST HERE, THERE IS NOTHING TO DRAW. THERE IS ONLY ME.'),
+    G('AND THE LITTLE LIGHT. IT IS MINE NOW.'),
+  ],
+  hint: [R("It's gone under! Watch the water for ripples, and listen for Pip. Shoot where it is and you'll flush it out!")],
+  flushed: [R("There it is! Hit it before it sinks back in!")],
+  lunge: [R('Bubbles! It\'s coming up! Get out of the way, then let it have it!')],
+  half: [G('STOP LOOKING FOR ME. NOBODY LOOKS THIS FAR.')],
+  won: [
+    G('...THE FOG... IS... LIFTING...'),
+    P('BWEEEEEEE!'),
+    R("PIP! Oh, come here, you. And UltraGuy: grab some of that mist. I want to know how it sees through itself."),
+  ],
+};
+
 /** Mission 3: a core salvaged (one at random). */
 export const CORE_GOT: Line[][] = [[R('Got one!')], [R("That's another! Keep going.")], [P('BWEE!')], [R('Nice. FACE is going to be so annoyed.')]];
 
@@ -244,6 +272,15 @@ export const ACT2_CRAWL = [
   'AND WHATEVER CULL TOOK,',
   'THEY WOULD CARRY THE REST WITH THEM.',
   'ACT 2: SURFACES',
+];
+
+/** Between Act 2 and Act 3, on black (after the fog takes Pip). */
+export const ACT3_CRAWL = [
+  'NOTHING IS DRAWN PAST A CERTAIN DISTANCE.',
+  'CULL HAD LEARNED TO PULL THAT DISTANCE IN.',
+  'AND SOMEWHERE IN THE GREY,',
+  'PIP WAS STILL BEEPING.',
+  "ACT 3: WHAT YOU CAN'T SEE",
 ];
 
 /** In the Hauler: the home base from Act 2 on (src/levels/hauler.ts). */
@@ -297,9 +334,33 @@ export const HAULER = {
     { who: 'WALL', text: "THE TROPHY WALL. VERTEX's spring, a chip off EDGE's blade, one of FACE's hex panels, and RAY's cracked lens." },
     { who: 'WALL', text: 'Four spaces to go.' },
   ] as Line[],
+  /** Mission 5's briefing: it starts, and then the fog comes in and takes Pip. */
+  table5: [
+    { who: 'TABLE', text: 'MISSION 5: DRAW DISTANCE. A marsh, a day east. The map just... stops there. It goes grey.' },
+    R("Grey isn't a place. Pip, give us some light on that, would you?"),
+    P('Bwee!'),
+  ] as Line[],
+  taken: [
+    C('THAT LIGHT LOOKS AT TOO MUCH.'),
+    R('PIP!'),
+    J('The fog, man! It came in the back and it just... TOOK it!'),
+    R("Then we follow the fog. Hold on to something. I'm walking her east, and I'm not stopping till we're there."),
+  ] as Line[],
+  /** Pip's gone: what's left where it hovers. */
+  pipGone: [{ who: '', text: "Pip's charging dock. Empty, still warm." }] as Line[],
+  back5: [
+    R("Pip's home. Pip's HOME. Nobody so much as LOOKS at the back door for a week."),
+    P('bwee bwee bwee bwee!'),
+    R("And this is for you: the Scan Visor. FOG's mist, turned inside out. Fog, dark, whatever CULL hides behind: you'll see through it now."),
+  ] as Line[],
+  pipBack: [[P('BWEE! (it bumps into your shoulder, on purpose)')], [P('bwee... (it is keeping an eye on the back door)')], [P('BWEE BWEE! (it would like to come next time)')]] as Line[][],
+  wall5: [
+    { who: 'WALL', text: "THE TROPHY WALL. VERTEX's spring, a chip off EDGE's blade, one of FACE's panels, RAY's cracked lens," },
+    { who: 'WALL', text: "and a jar of FOG's mist, swirling, that won't settle. Three spaces to go." },
+  ] as Line[],
   tableDone: [
-    { who: 'TABLE', text: 'MISSION 4: LINE OF SIGHT. Done. RAY is blind and the line is yours.' },
-    { who: 'TABLE', text: 'ACT 3: WHAT YOU CAN\'T SEE. MISSION 5: Not built yet. Check back soon.' },
+    { who: 'TABLE', text: 'MISSION 5: DRAW DISTANCE. Done. Pip is home, and the fog is thinner.' },
+    { who: 'TABLE', text: 'MISSION 6: WHICH WAY IS UP. Not built yet. Check back soon.' },
   ] as Line[],
   wall: [
     { who: 'WALL', text: "THE TROPHY WALL, bolted to the Hauler's side. VERTEX's spring, and a chip off EDGE's blade." },
@@ -328,6 +389,10 @@ export const NOTES: Record<string, { title: string; text: string }> = {
   rays: {
     title: 'DEV NOTE #6',
     text: "To draw a thing, follow a line from the eye until it hits something. If it hits nothing, there's nothing there. Simple. Faster if you only check the things in front. -C",
+  },
+  distance: {
+    title: 'DEV NOTE #7',
+    text: "Draw distance: past a certain point, don't draw anything. Hide the edge with fog and nobody notices. Things out there don't stop existing. They just stop being drawn. -C",
   },
   backs: {
     title: 'DEV NOTE #4',

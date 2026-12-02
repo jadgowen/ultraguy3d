@@ -6,11 +6,11 @@ import type { Vec3 } from './game/collision';
 const SFX = [
   'shoot', 'chargeShot', 'hit', 'weakHit', 'deflect', 'enemyDie', 'hurt', 'die', 'pickup', 'enemyShot',
   'zap', 'checkpoint', 'door', 'ready', 'jump', 'land', 'explode', 'select', 'whoosh', 'splash', 'bubble',
-  'crumble', 'punch', 'punchBlock',
+  'crumble', 'punch', 'punchBlock', 'pip_chirp', 'pip_startle', 'wind', 'glitch',
 ] as const;
 export type SfxName = (typeof SFX)[number];
 
-const MUSIC = { title: 'music_title', stage: 'music_powerplant', reef: 'music_reef', boss: 'music_boss', victory: 'music_jingle_victory', prologue: 'music_intro', hub: 'music_shop', chase: 'music_chase', foundry: 'music_foundry', memories: 'music_memories', climb: 'music_climb' } as const;
+const MUSIC = { title: 'music_title', stage: 'music_powerplant', reef: 'music_reef', boss: 'music_boss', victory: 'music_jingle_victory', prologue: 'music_intro', hub: 'music_shop', chase: 'music_chase', foundry: 'music_foundry', memories: 'music_memories', climb: 'music_climb', marsh: 'music_canopy' } as const;
 export type MusicName = keyof typeof MUSIC;
 
 const MUTE_KEY = 'ultraguy3d.muted';
@@ -23,6 +23,10 @@ export interface PlayOptions {
   /** Where it happens: quieter the farther it is from `listener`. */
   at?: Vec3;
   listener?: Vec3;
+  /** Which way the listener faces (yaw, 0 = -Z): with it, a sound off to one side plays more in that ear. */
+  facing?: number;
+  /** How quickly it fades with distance (metres to half volume; default 8). */
+  reach?: number;
 }
 
 export class Sound {
@@ -93,9 +97,15 @@ export class Sound {
     if (now - (this.lastPlayed.get(name) ?? -1) < 0.03) return;
     this.lastPlayed.set(name, now);
     let volume = o.volume ?? 1;
+    let pan = 0;
     if (o.at && o.listener) {
-      const d = Math.hypot(o.at.x - o.listener.x, o.at.y - o.listener.y, o.at.z - o.listener.z);
-      volume /= 1 + d / 8;
+      const dx = o.at.x - o.listener.x, dz = o.at.z - o.listener.z;
+      const d = Math.hypot(dx, o.at.y - o.listener.y, dz);
+      volume /= 1 + d / (o.reach ?? 8);
+      if (o.facing !== undefined && d > 0.5) {
+        // Its right is (cos yaw, -sin yaw) on the ground
+        pan = Math.max(-1, Math.min(1, ((dx * Math.cos(o.facing) - dz * Math.sin(o.facing)) / (Math.hypot(dx, dz) || 1)) * 0.85));
+      }
     }
     if (volume < 0.03) return;
     const src = ctx.createBufferSource();
@@ -103,7 +113,11 @@ export class Sound {
     src.playbackRate.value = (o.rate ?? 1) * (0.96 + Math.random() * 0.08);
     const gain = ctx.createGain();
     gain.gain.value = volume;
-    src.connect(gain).connect(this.sfxBus);
+    if (pan) {
+      const panner = ctx.createStereoPanner();
+      panner.pan.value = pan;
+      src.connect(gain).connect(panner).connect(this.sfxBus);
+    } else src.connect(gain).connect(this.sfxBus);
     src.start();
   }
 
