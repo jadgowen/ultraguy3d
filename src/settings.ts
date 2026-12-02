@@ -1,5 +1,5 @@
 // Player settings (the OPTIONS menu), kept in localStorage. Pure apart from load/store.
-import { type Bindings, cleanKeys, defaultKeys } from './keys';
+import { type Bindings, type PadBindings, cleanKeys, cleanPad, defaultKeys, defaultPad } from './keys';
 
 export interface Settings {
   /** 0..10 */
@@ -23,6 +23,8 @@ export interface Settings {
   leftShoulder: boolean;
   /** The keyboard's bindings (OPTIONS > CONTROLS). */
   keys: Bindings;
+  /** The pad's bindings (OPTIONS > CONTROLS). */
+  pad: PadBindings;
 }
 
 export const DEFAULTS: Settings = {
@@ -37,6 +39,7 @@ export const DEFAULTS: Settings = {
   thirdPerson: false,
   leftShoulder: false,
   keys: defaultKeys(),
+  pad: defaultPad(),
 };
 
 /** The on/off settings (shown as toggles). */
@@ -75,6 +78,7 @@ export function clean(raw: unknown): Settings {
     thirdPerson: bool('thirdPerson'),
     leftShoulder: bool('leftShoulder'),
     keys: cleanKeys(r.keys),
+    pad: cleanPad(r.pad),
   };
 }
 

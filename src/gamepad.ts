@@ -20,6 +20,8 @@ const TRIGGER_ON = 0.4; // a trigger counts as held past this
 
 /** What the browser gives for a pad (the parts we use), so tests can make their own. */
 export interface PadLike {
+  /** The browser's name for it (says DualSense for a PS5 pad). */
+  id?: string;
   connected: boolean;
   mapping: string;
   axes: readonly number[];
@@ -58,6 +60,8 @@ export interface PadFrame {
   wheelHeld: boolean;
   /** RB held (the Edge Blade, once you have it). */
   rbHeld: boolean;
+  /** Buttons held right now. */
+  held: Set<keyof typeof BTN>;
   /** Presses this frame (each once). */
   pressed: Set<keyof typeof BTN | 'fire' | 'slide' | 'menuUp' | 'menuDown' | 'menuLeft' | 'menuRight'>;
 }
@@ -87,7 +91,7 @@ export class PadReader {
 
   /** One frame of a pad. `turn` is radians per second at full tilt (the look speed setting). */
   read(pad: PadLike | null, dt: number, turn = PAD_TURN): PadFrame {
-    const frame: PadFrame = { moveX: 0, moveZ: 0, lookX: 0, lookY: 0, stickX: 0, stickY: 0, jumpHeld: false, fireHeld: false, wheelHeld: false, rbHeld: false, pressed: new Set() };
+    const frame: PadFrame = { moveX: 0, moveZ: 0, lookX: 0, lookY: 0, stickX: 0, stickY: 0, jumpHeld: false, fireHeld: false, wheelHeld: false, rbHeld: false, held: new Set(), pressed: new Set() };
     this.connected = !!pad;
     if (!pad) {
       this.prev.clear();
@@ -114,6 +118,7 @@ export class PadReader {
     // Presses: down now, not last frame
     const now = new Set<string>();
     for (const [name, i] of Object.entries(BTN)) if (b(i)) now.add(name);
+    frame.held = now as Set<keyof typeof BTN>;
     for (const name of now) if (!this.prev.has(name)) frame.pressed.add(name as keyof typeof BTN);
     if (frame.pressed.has('RT') || frame.pressed.has('X')) frame.pressed.add('fire');
     if (frame.pressed.has('B') || frame.pressed.has('L3')) frame.pressed.add('slide');

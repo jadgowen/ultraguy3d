@@ -1,6 +1,6 @@
 // The title screen, the stage select, the pause menu and OPTIONS: DOM screens over the game.
 import { COMING, STAGES } from './levels';
-import { ACTIONS, type Action, MAX_KEYS, bind, defaultKeys, keyName, reserved, unbind } from './keys';
+import { ACTIONS, type Action, MAX_KEYS, PAD_ACTIONS, type PadAction, type PadKind, bind, bindPad, defaultKeys, defaultPad, keyName, padName, padReserved, reserved, unbind } from './keys';
 import { RANGES, type Settings, type ToggleKey } from './settings';
 
 export type Screen = 'title' | 'select' | 'pause' | 'options' | 'controls';
@@ -87,6 +87,11 @@ export class Menus {
 
   /** A: press the focused control (or the first one, if nothing is focused yet). */
   activate(): void {
+    if (this.listening?.device === 'key') {
+      // A pad pressing a keyboard slot: point them at the controller's own rows
+      this.status.textContent = "That's a keyboard key: press one on the keyboard, or B, then pick a CONTROLLER row below.";
+      return;
+    }
     const list = this.controls();
     const focused = list.find((c) => c === document.activeElement) ?? list[0];
     if (!focused) return;
@@ -309,19 +314,42 @@ export class Menus {
 
   // --- CONTROLS: the keyboard's bindings (click a key, press the new one), and what the pad and touch do ---
 
-  /** The key button waiting for a press, if any. */
-  private listening: { action: Action; slot: number; button: HTMLButtonElement } | null = null;
-  private readonly keyButtons: { action: Action; slot: number; button: HTMLButtonElement }[] = [];
+  /** The slot waiting for a key (or a pad button), if any. */
+  private listening: { device: 'key' | 'pad'; action: string; slot: number; button: HTMLButtonElement } | null = null;
+  private readonly keyButtons: { device: 'key' | 'pad'; action: string; slot: number; button: HTMLButtonElement }[] = [];
   private status!: HTMLElement;
+  private padStatus!: HTMLElement;
+  private padKind: PadKind = 'xbox';
+
+  /** Waiting for a pad button: the pad's presses go to padButton, not to moving round the menu. */
+  get listeningPad(): boolean {
+    return this.listening?.device === 'pad';
+  }
+
+  /** Name the pad's buttons as printed on this kind of pad (PlayStation: ✕ ○ □ △, L1, R2...). */
+  setPadKind(kind: PadKind): void {
+    if (kind === this.padKind) return;
+    this.padKind = kind;
+    const el = this.screens.get('controls')!;
+    el.querySelector('.pad-start')!.textContent = padName('START', kind);
+    el.querySelector('.pad-a')!.textContent = padName('A', kind);
+    el.querySelector('.pad-b')!.textContent = padName('B', kind);
+    if (this.current === 'controls') this.redrawKeys();
+  }
+
+  private listFor(device: 'key' | 'pad'): Record<string, string[]> {
+    return device === 'key' ? this.settings.keys : this.settings.pad;
+  }
 
   private redrawKeys(): void {
-    const keys = this.settings.keys;
     for (const k of this.keyButtons) {
-      const code = keys[k.action][k.slot];
-      k.button.textContent = code ? keyName(code) : '—';
+      if (this.listening?.button === k.button) continue;
+      const list = this.listFor(k.device)[k.action];
+      const code = list[k.slot];
+      k.button.textContent = code ? (k.device === 'key' ? keyName(code) : padName(code, this.padKind)) : '—';
       k.button.classList.toggle('empty', !code);
       // The second slot only once there's a first
-      k.button.disabled = k.slot > keys[k.action].length;
+      k.button.disabled = k.slot > list.length;
     }
   }
 
@@ -332,13 +360,32 @@ export class Menus {
     this.redrawKeys();
   }
 
-  private listen(action: Action, slot: number, button: HTMLButtonElement): void {
+  private listen(device: 'key' | 'pad', action: string, slot: number, button: HTMLButtonElement): void {
     if (this.listening) this.stopListening();
-    this.listening = { action, slot, button };
-    button.textContent = 'PRESS A KEY';
+    this.listening = { device, action, slot, button };
+    button.textContent = device === 'key' ? 'PRESS A KEY' : 'PRESS A BUTTON';
     button.classList.add('listening');
-    this.status.textContent = 'Press the new key. ESC: cancel · BACKSPACE: clear';
+    if (device === 'key') this.status.textContent = 'Press the new key. ESC: cancel · BACKSPACE: clear';
+    else this.padStatus.textContent = `Press the new button on the controller. ${padName('START', this.padKind)}: cancel · BACKSPACE: clear`;
     this.on.capture(true);
+  }
+
+  /** A pad button pressed while a pad slot waits for one. */
+  padButton(b: string): void {
+    const l = this.listening;
+    if (!l || l.device !== 'pad') return;
+    const label = PAD_ACTIONS.find((a) => a.id === l.action)!.label;
+    if (padReserved(b)) this.padStatus.textContent = '';
+    else {
+      const from = bindPad(this.settings.pad, l.action as PadAction, l.slot, b);
+      const fromLabel = from ? PAD_ACTIONS.find((a) => a.id === from)!.label : null;
+      const name = padName(b, this.padKind);
+      this.padStatus.textContent = fromLabel ? `${name} moved here from ${fromLabel}` : `${label}: ${name}`;
+      this.on.settingsChanged(this.settings);
+    }
+    const button = l.button;
+    this.stopListening();
+    button.focus({ preventScroll: true });
   }
 
   /** A key pressed while a binding is waiting for one. Returns true if it was used. */
@@ -347,17 +394,32 @@ export class Menus {
     if (!l) return false;
     e.preventDefault();
     e.stopImmediatePropagation();
+    if (l.device === 'pad') {
+      // Waiting for a pad button: the keyboard can only cancel or clear
+      if (e.code === 'Escape' || e.code === 'Backspace' || e.code === 'Delete') {
+        if (e.code !== 'Escape') {
+          unbind(this.settings.pad, l.action as PadAction, l.slot);
+          this.on.settingsChanged(this.settings);
+          this.padStatus.textContent = 'Button cleared';
+        } else this.padStatus.textContent = '';
+        const button = l.button;
+        this.stopListening();
+        button.focus({ preventScroll: true });
+      }
+      return true;
+    }
     const keys = this.settings.keys;
-    const label = ACTIONS.find((a) => a.id === l.action)!.label;
+    const action = l.action as Action;
+    const label = ACTIONS.find((a) => a.id === action)!.label;
     if (e.code === 'Escape') this.status.textContent = '';
     else if (e.code === 'Backspace' || e.code === 'Delete') {
-      unbind(keys, l.action, l.slot);
+      unbind(keys, action, l.slot);
       this.status.textContent = `${label}: key cleared`;
     } else if (reserved(e.code)) {
       this.status.textContent = `${keyName(e.code)} is kept for ${e.code === 'Escape' ? 'pause' : 'picking weapons'}. Try another key.`;
       return true; // still listening
     } else {
-      const from = bind(keys, l.action, l.slot, e.code);
+      const from = bind(keys, action, l.slot, e.code);
       const fromLabel = from ? ACTIONS.find((a) => a.id === from)!.label : null;
       this.status.textContent = fromLabel ? `${keyName(e.code)} moved here from ${fromLabel}` : `${label}: ${keyName(e.code)}`;
     }
@@ -388,17 +450,12 @@ export class Menus {
       </div>
       <div class="bind-section">
         <h3>CONTROLLER</h3>
+        <div class="bind-rows pad-rows"></div>
+        <div class="bind-status pad-status"></div>
         <div class="keys">
-          <b>LEFT / RIGHT STICK</b><span>move / look</span>
-          <b>A</b><span>jump (again in the air to double jump)</span>
-          <b>RT or X</b><span>fire; hold to charge</span>
-          <b>B or L3</b><span>slide</span>
-          <b>Y</b><span>talk, use</span>
-          <b>RB</b><span>the Edge Blade, once you have it (hold to lunge); next weapon before then</span>
-          <b>LB</b><span>the Ray Line, once you have it; previous weapon before then</span>
-          <b>LT (HOLD)</b><span>weapon wheel: point with the right stick</span>
-          <b>BACK / R3</b><span>first / third person; swap shoulder</span>
-          <b>START</b><span>pause</span>
+          <b>LEFT / RIGHT STICK</b><span>move / look (the weapon wheel: point with the right stick)</span>
+          <b class="pad-start">START</b><span>pause</span>
+          <b>MENUS</b><span>D-pad or left stick to move, <span class="pad-a">A</span> to choose, <span class="pad-b">B</span> to go back</span>
         </div>
       </div>
       <div class="touch-only bind-section">
@@ -412,26 +469,32 @@ export class Menus {
         </div>
       </div>
       <div class="buttons"></div>`;
-    const rows = el.querySelector('.bind-rows')!;
     this.status = el.querySelector('.bind-status')!;
-    for (const a of ACTIONS) {
-      const row = document.createElement('div');
-      row.className = 'bind-row';
-      row.innerHTML = `<span>${a.label}</span>`;
-      for (let slot = 0; slot < MAX_KEYS; slot++) {
-        const b = this.button('', () => this.listen(a.id, slot, b), 'key');
-        this.keyButtons.push({ action: a.id, slot, button: b });
-        row.append(b);
+    this.padStatus = el.querySelector('.pad-status')!;
+    const addRows = (device: 'key' | 'pad', list: { id: string; label: string }[], rows: Element) => {
+      for (const a of list) {
+        const row = document.createElement('div');
+        row.className = 'bind-row';
+        row.innerHTML = `<span>${a.label}</span>`;
+        for (let slot = 0; slot < MAX_KEYS; slot++) {
+          const b = this.button('', () => this.listen(device, a.id, slot, b), 'key');
+          this.keyButtons.push({ device, action: a.id, slot, button: b });
+          row.append(b);
+        }
+        rows.append(row);
       }
-      rows.append(row);
-    }
+    };
+    addRows('key', ACTIONS, el.querySelector('.bind-rows')!);
+    addRows('pad', PAD_ACTIONS, el.querySelector('.pad-rows')!);
     // Waiting for a key: catch it before anything else does (the game, the menus' own keys)
     addEventListener('keydown', (e) => this.captureKey(e), { capture: true });
     el.querySelector('.buttons')!.append(
       this.button('RESET TO DEFAULTS', () => {
         this.settings.keys = defaultKeys();
+        this.settings.pad = defaultPad();
         this.on.settingsChanged(this.settings);
         this.status.textContent = 'Keys back to how they started.';
+        this.padStatus.textContent = 'Buttons back to how they started.';
         this.redrawKeys();
       }),
       this.button('BACK', () => this.show('options'), 'big'),
