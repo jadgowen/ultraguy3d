@@ -66,6 +66,10 @@ export const bubbleBombs = (scene: THREE.Scene) =>
 export const orbPellets = (scene: THREE.Scene) =>
   new PelletMeshes(scene, 16, 0.22, '#ffffff', ['rgba(255,255,255,1)', 'rgba(255,240,90,0.75)', 'rgba(120,200,255,0)'], 1.4);
 
+/** FACE's panels, thrown as shards: cyan hexagons of light. */
+export const shardPellets = (scene: THREE.Scene) =>
+  new PelletMeshes(scene, 12, 0.26, '#e0fbff', ['rgba(255,255,255,1)', 'rgba(90,224,255,0.75)', 'rgba(40,140,255,0)'], 1.5);
+
 /** The Spark Ring: six sparks circling (or flying) with a faint ring between them. */
 export class RingMeshes {
   private readonly sparks: PelletMeshes;
@@ -150,6 +154,33 @@ function hopperMesh(): EnemyMesh {
   return { root, flashMats: [shell, trim], legs, body };
 }
 
+/** Collector: a sleek cyan fish-like drone with a grabbing claw and a glowing hex on its back. */
+function collectorMesh(): EnemyMesh {
+  const shell = flashable('#2ab0d0', { metalness: 0.6, roughness: 0.3 });
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  const hull = new THREE.Mesh(new THREE.SphereGeometry(0.4, 14, 10), shell.mat);
+  hull.scale.set(0.8, 0.6, 1.4);
+  const hex = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.06, 6), new THREE.MeshBasicMaterial({ color: '#9ff4ff' }));
+  hex.position.y = 0.24;
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshBasicMaterial({ color: '#ff3b9a' }));
+  eye.position.set(0, 0.05, -0.52);
+  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.45, 4), shell.mat);
+  tail.rotation.x = -Math.PI / 2;
+  tail.position.z = 0.72;
+  body.add(hull, hex, eye, tail);
+  const legs = new THREE.Group(); // the claw, under its chin
+  const clawMat = new THREE.MeshStandardMaterial({ color: '#9aa3ad', metalness: 0.7, roughness: 0.3 });
+  for (const x of [-0.12, 0.12]) {
+    const c = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.3, 0.05), clawMat);
+    c.position.set(x, -0.3, -0.35);
+    c.rotation.z = x > 0 ? -0.3 : 0.3;
+    legs.add(c);
+  }
+  root.add(body, legs);
+  return { root, flashMats: [shell], legs, body };
+}
+
 export class EnemyMeshes {
   private readonly meshes: EnemyMesh[] = [];
 
@@ -160,7 +191,7 @@ export class EnemyMeshes {
     for (const m of this.meshes) this.scene.remove(m.root);
     this.meshes.length = 0;
     for (const e of enemies) {
-      const m = e.kind === 'drone' ? droneMesh() : hopperMesh();
+      const m = e.kind === 'drone' ? droneMesh() : e.kind === 'collector' ? collectorMesh() : hopperMesh();
       m.root.traverse((o) => { o.castShadow = true; });
       this.scene.add(m.root);
       this.meshes.push(m);
@@ -185,6 +216,10 @@ export class EnemyMeshes {
         const glow = e.telegraph > 0;
         m.pupilMat!.color.set(glow ? (Math.floor(time * 20) % 2 ? '#ff2060' : '#ffffff') : '#101020');
         m.pupil!.scale.setScalar(glow ? 1.5 : 1);
+      } else if (e.kind === 'collector') {
+        m.root.rotation.y = e.yaw;
+        m.body!.rotation.z = Math.sin(time * 6 + i) * 0.2; // swimming
+        m.legs!.scale.y = 1 + Math.sin(time * 9 + i) * 0.25;
       } else {
         m.root.rotation.y = e.yaw;
         // Squash on the ground, stretch in the air.

@@ -14,14 +14,15 @@ import { type FrameInput, Input } from './input';
 import { CHAPTERS, type Chapter, STAGES, type StageInfo } from './levels';
 import { Menus } from './menu';
 import { StrikeMeshes, TideMesh, VoltMesh } from './render/boss';
-import { EnemyMeshes, Particles, PickupMeshes, RingMeshes, bubbleBombs, bubblePellets, enemyPellets, orbPellets, playerPellets } from './render/effects';
+import { EnemyMeshes, Particles, PickupMeshes, RingMeshes, bubbleBombs, bubblePellets, enemyPellets, orbPellets, playerPellets, shardPellets } from './render/effects';
+import { CoreMeshes, FaceMesh } from './render/face';
 import { HeroModel } from './render/hero';
 import { HERO_FILE } from './render/modelContract';
 import { loadModel } from './render/models';
 import { ArmCannon, VIEW_LAYER } from './render/viewmodel';
 import { StoryMeshes } from './render/story';
 import { DoorMeshes, GoalMesh, buildWorld, disposeTree } from './render/world';
-import { ACT2_CRAWL, CRAWL, HAULER, HINTS, HOMECOMING, HUB, type Line, MISSION1, MISSION2, NOTES, PROLOGUE } from './story/script';
+import { ACT2_CRAWL, CORE_GOT, CRAWL, HAULER, HINTS, HOMECOMING, HUB, type Line, MISSION1, MISSION2, MISSION3, NOTES, PROLOGUE } from './story/script';
 import { RAMP_GROUP, WORKSHOP_GROUP } from './levels/homecoming';
 import { ROAD_CULLS } from './levels/mission2';
 import { CONVOY, holding } from './game/convoy';
@@ -78,6 +79,7 @@ const shotMeshes = playerPellets(scene);
 const enemyShotMeshes = enemyPellets(scene);
 const orbMeshes = orbPellets(scene);
 const bubbleMeshes = bubblePellets(scene);
+const shardMeshes = shardPellets(scene);
 const bombMeshes = bubbleBombs(scene);
 const ringMeshes = new RingMeshes(scene);
 const particles = new Particles(scene);
@@ -120,6 +122,8 @@ let pickupMeshes!: PickupMeshes;
 let voltMesh!: VoltMesh;
 let strikeMeshes!: StrikeMeshes;
 let tideMesh!: TideMesh;
+let faceMesh!: FaceMesh;
+let coreMeshes!: CoreMeshes;
 
 function loadStage(info: StageInfo): void {
   chapter = null;
@@ -216,6 +220,8 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   vertexMesh = new VertexMesh(root);
   convoyMeshes = new ConvoyMeshes(root);
   edgeMesh = new EdgeMesh(root, info.level);
+  faceMesh = new FaceMesh(root);
+  coreMeshes = new CoreMeshes(root, sim.cores);
   said.clear();
   lead = null;
   arm.setColors(WEAPONS.buster.main, WEAPONS.buster.light);
@@ -280,6 +286,9 @@ function beginChapter(): void {
     dialogue.radio(MISSION2.start);
     hud.note('MISSION 2', 'clear the road for the convoy', 4, '#ff5a6a');
     sim.startConvoy();
+  } else if (chapter === 'mission3') {
+    dialogue.radio(MISSION3.start);
+    hud.note('MISSION 3', 'salvage the shield cores before FACE does', 4, '#5fe0ff');
   } else if (chapter === 'homecoming') {
     // The workshop's been cut out of the world; the Hauler's ramp isn't down yet
     sim.cullGroup(WORKSHOP_GROUP);
@@ -290,6 +299,7 @@ function beginChapter(): void {
     hud.note('HOME', 'back to the workshop', 4, '#ffb070');
   } else if (chapter === 'hauler') {
     if (arriving === 'homecoming') dialogue.radio(HAULER.arrive);
+    if (arriving === 'mission3') dialogue.radio(HAULER.back);
     arriving = null;
     if (!save.met.includes('hauler')) hud.note('THE HAULER', `the new home base · talk to Rivet with ${useKey()}`, 5, '#2aa8a0');
   } else if (chapter === 'hub') {
@@ -356,8 +366,18 @@ function interact(id: string): void {
     }
   } else if (id === 'pip') lines = pick(chapter === 'hauler' ? HAULER.pip : HUB.pip);
   else if (id === 'jared') lines = pick(HAULER.jared);
-  else if (id === 'table' && chapter === 'hauler') lines = HAULER.table;
-  else if (id === 'wall' && chapter === 'hauler') lines = HAULER.wall;
+  else if (id === 'table' && chapter === 'hauler') {
+    if (save.done.includes('mission3')) lines = HAULER.tableDone;
+    else {
+      sound.play('select', { volume: 0.4 });
+      dialogue.talk(HAULER.table, () => {
+        loadChapter('mission3');
+        play();
+      });
+      return;
+    }
+  }
+  else if (id === 'wall' && chapter === 'hauler') lines = save.done.includes('mission3') ? HAULER.wall3 : HAULER.wall;
   else if (id === 'table') {
     if (!save.done.includes('mission1')) {
       // The mission starts when the briefing ends
@@ -395,8 +415,8 @@ function interact(id: string): void {
 function storyTrigger(id: string): void {
   if (chapter === 'mission1') return missionTrigger(id);
   if (chapter === 'homecoming') return homecomingTrigger(id);
-  if (chapter === 'mission2') {
-    const lines = MISSION2[id];
+  if (chapter === 'mission2' || chapter === 'mission3') {
+    const lines = (chapter === 'mission2' ? MISSION2 : MISSION3)[id];
     if (lines) dialogue.radio(lines);
     return;
   }
@@ -661,6 +681,7 @@ function present(): void {
         sound.music('boss');
         if (chapter === 'mission1') dialogue.radio(MISSION1.intro);
         if (chapter === 'mission2') dialogue.radio(MISSION2.intro);
+        if (chapter === 'mission3') dialogue.radio(MISSION3.intro);
         break;
       case 'bossHit':
         if (ev.weak) {
@@ -725,7 +746,7 @@ function present(): void {
         sound.play('bubble', { volume: 0.7, rate: 0.8, at: ev.at, listener: ear });
         break;
       case 'stageDone':
-        if (chapter === 'mission1' || chapter === 'mission2') {
+        if (chapter === 'mission1' || chapter === 'mission2' || chapter === 'mission3') {
           arriving = chapter;
           loadChapter('hub');
           play();
@@ -739,7 +760,8 @@ function present(): void {
         storeSave(save);
         hud.say(`YOU GOT ${t.name}`, VICTORY_TIME);
         hud.note(t.blurb.toUpperCase(), t.how, VICTORY_TIME, t.colour);
-        dialogue.radio(chapter === 'mission2' ? MISSION2.won : MISSION1.won);
+        dialogue.radio(chapter === 'mission3' ? MISSION3.won : chapter === 'mission2' ? MISSION2.won : MISSION1.won);
+        if (ev.id === 'aegisShell') hud.setShell(sim.shell);
         if (ev.id === 'edgeBlade') hud.note(t.blurb.toUpperCase(), 'R or right mouse to swing · hold to lunge · swing into shots to send them back', VICTORY_TIME, t.colour);
         break;
       }
@@ -767,6 +789,42 @@ function present(): void {
           dialogue.radio([{ who: 'RIVET', text: "We're taking a beating back here! Get those drones off us!" }]);
         }
         break;
+      case 'coreGot':
+        particles.burst(ev.at, ['#5fe0ff', '#ffffff', '#bff4ff'], 24, 5, 0.08, 0.6, 0);
+        sound.play('pickup', { volume: 0.8, rate: 0.8 });
+        hud.say(`CORE ${ev.got}/${ev.total}`, 1.4);
+        dialogue.radio(sim.cores.every((c) => c.state !== 'here') && sim.coresLost === 0 ? MISSION3.all : CORE_GOT[Math.floor(Math.random() * CORE_GOT.length)]);
+        break;
+      case 'coreLost':
+        particles.burst(ev.at, ['#5fe0ff', '#1a2440', '#ffffff'], 16, 4, 0.08, 0.5, 0);
+        sound.play('enemyDie', { volume: 0.7, rate: 1.3, at: ev.at, listener: ear });
+        hud.say('A CORE WAS TAKEN', 1.6);
+        dialogue.radio(MISSION3.lost);
+        break;
+      case 'panelHit':
+        particles.burst(ev.at, ['#5fe0ff', '#ffffff'], 6, 4, 0.05, 0.2, 0);
+        sound.play('deflect', { volume: 0.45, rate: 1.3, at: ev.at, listener: ear });
+        faceMesh.flash(ev.at);
+        break;
+      case 'panelBroke':
+        particles.burst(ev.at, ['#5fe0ff', '#bff4ff', '#ffffff'], 18, 7, 0.08, 0.5, 2);
+        sound.play('punchBlock', { volume: 0.7, rate: 1.2, at: ev.at, listener: ear });
+        if (!said.has('hint')) {
+          said.add('hint');
+          dialogue.radio(MISSION3.hint);
+        }
+        break;
+      case 'facePulse':
+        particles.burst(ev.at, ['#5fe0ff', '#ffffff'], 20, 6, 0.08, 0.4, 0);
+        sound.play('zap', { volume: 0.7, rate: 0.6, at: ev.at, listener: ear });
+        shake = Math.max(shake, 0.15);
+        break;
+      case 'shellHit':
+        hud.flashHurt();
+        sound.play(ev.broke ? 'punchBlock' : 'deflect', { volume: 0.6, rate: 1.4 });
+        if (ev.broke) hud.note('SHELL DOWN', '', 0.8, '#5fe0ff');
+        break;
+      case 'shellFull': sound.play('checkpoint', { volume: 0.35, rate: 1.4 }); break;
       case 'convoyLost':
         hud.say('CONVOY LOST', DEATH_TIME);
         dialogue.radio(MISSION2.lost);
@@ -1075,6 +1133,7 @@ function frame(now: number): void {
   shake = Math.max(0, shake - dt);
 
   hud.setHealth(sim.hp);
+  hud.setShell(sim.tools.has('aegisShell') ? sim.shell : null);
   hud.setWeapon(sim.arsenal);
   const b = sim.boss;
   hud.setBoss(!b || b.mode === 'dormant' || b.mode === 'dead' ? null : b.mode === 'intro' ? Math.round(b.introFill * b.hp) : b.hp);
@@ -1084,6 +1143,7 @@ function frame(now: number): void {
     const n = Math.ceil((convoy.hp / CONVOY.hp) * 12);
     hud.setScore(`CONVOY ${'■'.repeat(n)}${'□'.repeat(12 - n)}${convoy.started && !convoy.moving ? ' · STOPPED' : ''}`);
   }
+  if (sim.cores.length) hud.setScore(`CORES ${sim.coresGot}/${sim.cores.length}${sim.coresLost ? ` · FACE HAS ${sim.coresLost}` : ''}`);
   // The Edge Blade: on pads, RB swings it; on phones, a CUT button
   const hasBlade = sim.tools.has('edgeBlade');
   input.bladeOnPad = hasBlade;
@@ -1121,6 +1181,9 @@ function frame(now: number): void {
   enemyShotMeshes.sync(sim.enemyShots.filter((s) => !s.look || s.look === 'pellet'));
   orbMeshes.sync(sim.enemyShots.filter((s) => s.look === 'orb'));
   bubbleMeshes.sync(sim.enemyShots.filter((s) => s.look === 'bubble'));
+  shardMeshes.sync(sim.enemyShots.filter((s) => s.look === 'shard'));
+  faceMesh.sync(sim.boss, sim.time);
+  coreMeshes.sync(sim.cores, sim.time);
   bombMeshes.sync(sim.bubbles);
   tideMesh.sync(sim.boss, sim.time);
   ringMeshes.sync(sim.ring);
@@ -1133,6 +1196,13 @@ function frame(now: number): void {
   edgeMesh.sync(sim.boss, sim.time, sim.culled);
   convoyMeshes.sync(sim.convoy, sim.time);
   bladeView.update(playing ? dt : 0, hasBlade && !settings.thirdPerson && inStage && sim.dying === 0, sim.blade);
+  if (chapter === 'mission3') {
+    const b = sim.boss;
+    if (b && b.hp <= 14 && b.mode !== 'dying' && b.mode !== 'dead' && !said.has('half')) {
+      said.add('half');
+      dialogue.radio(MISSION3.half);
+    }
+  }
   if (chapter === 'mission2' && convoy) {
     // Each stretch of road goes once both trucks are past it; the bridge's waves get a line
     for (const r of ROAD_CULLS) {

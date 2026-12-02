@@ -9,6 +9,8 @@ import { MAX_ENERGY } from '../src/game/weapons';
 import { STAGE1 } from '../src/levels/stage1';
 
 const DT = 1 / 120;
+/** These tests are about your health: no Aegis Shell soaking the hits. */
+const NO_SHELL = { tools: ['springBoots', 'edgeBlade'] as const };
 const idle: SimInput = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, firePressed: false };
 
 /** A flat room with whatever enemies a test needs. */
@@ -35,7 +37,7 @@ function run(sim: Sim, seconds: number, input: SimInput = idle) {
 
 describe('Sim', () => {
   it('blinks after a hit so the next hit right away does nothing', () => {
-    const sim = new Sim(room());
+    const sim = new Sim(room(), undefined, undefined, NO_SHELL);
     sim.hurt(3, v3(0, 0, -1));
     sim.hurt(3, v3(0, 0, -1));
     expect(sim.hp).toBe(MAX_HP - 3);
@@ -53,7 +55,7 @@ describe('Sim', () => {
   });
 
   it('dies at zero, then respawns full with the enemies back', () => {
-    const sim = new Sim(room([{ kind: 'drone', pos: v3(0, 3, -30) }]));
+    const sim = new Sim(room([{ kind: 'drone', pos: v3(0, 3, -30) }]), undefined, undefined, NO_SHELL);
     sim.enemies[0].alive = false;
     sim.hurt(MAX_HP, null);
     expect(sim.dying).toBeGreaterThan(0);
@@ -65,7 +67,7 @@ describe('Sim', () => {
   });
 
   it('falling in a pit costs health and puts you back at the checkpoint', () => {
-    const sim = new Sim(TEST_LEVEL);
+    const sim = new Sim(TEST_LEVEL, undefined, undefined, NO_SHELL);
     sim.player.pos = v3(0, -20, -21);
     sim.step(idle, DT);
     expect(sim.hp).toBe(MAX_HP - PIT_DAMAGE);
@@ -96,7 +98,7 @@ describe('Sim', () => {
   });
 
   it('a drone in the test level hurts a player who stands still in its view', () => {
-    const sim = new Sim(TEST_LEVEL);
+    const sim = new Sim(TEST_LEVEL, undefined, undefined, NO_SHELL);
     run(sim, 4);
     expect(sim.hp).toBeLessThan(MAX_HP);
   });

@@ -1,6 +1,6 @@
 // DOM overlay: crosshair, segmented bars (life, weapon energy, boss), counters, banners,
 // the weapon card and the weapon wheel, and the click-to-play card.
-import { MAX_HP } from './game/sim';
+import { MAX_HP, SHELL } from './game/sim';
 import { type Arsenal, MAX_ENERGY, WEAPONS, WHEEL, type WeaponId, energyOf } from './game/weapons';
 
 /** A Mega Man-style bar of segments, filled from the bottom. */
@@ -42,6 +42,8 @@ export class Hud {
   private readonly wheel = document.getElementById('wheel')!;
   private readonly use = document.getElementById('use')!;
   private readonly health: Bar;
+  /** The Aegis Shell: sits on top of the life bar. */
+  private readonly shell: Bar;
   private readonly weapon: Bar;
   private readonly boss: Bar;
   private readonly slots = new Map<WeaponId, HTMLDivElement>();
@@ -52,7 +54,12 @@ export class Hud {
 
   constructor() {
     const bars = document.getElementById('bars')!;
-    this.health = new Bar(bars, 'life', MAX_HP);
+    const stack = document.createElement('div');
+    stack.className = 'stack';
+    bars.append(stack);
+    this.shell = new Bar(stack, 'shell', SHELL.max);
+    this.health = new Bar(stack, 'life', MAX_HP);
+    this.shell.show(false);
     this.weapon = new Bar(bars, 'weapon', MAX_ENERGY);
     this.boss = new Bar(bars, 'boss', MAX_HP);
     this.weapon.show(false);
@@ -82,6 +89,12 @@ export class Hud {
 
   setHealth(hp: number): void {
     this.health.set(hp);
+  }
+
+  /** null: no Aegis Shell (yet). */
+  setShell(value: number | null): void {
+    this.shell.show(value !== null);
+    if (value !== null) this.shell.set(value);
   }
 
   setWeapon(a: Arsenal): void {
