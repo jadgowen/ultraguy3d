@@ -97,6 +97,6 @@ describe('save', () => {
     store.set('ultraguy3d.save', JSON.stringify({ weapons: ['spark'] }));
     expect(loadSave().beaten).toEqual(['volt']);
     store.set('ultraguy3d.save', JSON.stringify({ weapons: ['spark', 'bubble'], beaten: ['volt', 'tide'] }));
-    expect(loadSave()).toEqual({ weapons: ['spark', 'bubble'], beaten: ['volt', 'tide'] });
+    expect(loadSave()).toEqual({ weapons: ['spark', 'bubble'], beaten: ['volt', 'tide'], chapter: null, notes: [], met: [] });
   });
 });

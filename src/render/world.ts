@@ -143,7 +143,11 @@ export function buildWorld(root: THREE.Object3D, scene: THREE.Scene, level: Leve
   root.add(sun, sun.target);
 
   const mats = materials(theme);
-  for (const block of level.blocks) root.add(blockMesh(block, mats[block.kind]));
+  for (const block of level.blocks) {
+    const mesh = blockMesh(block, mats[block.kind]);
+    mesh.userData.block = block; // CULL's effects find their blocks by this (src/render/story.ts)
+    root.add(mesh);
+  }
 
   // Water: see-through volumes (drawn after the solid world).
   const waterMat = new THREE.MeshStandardMaterial({

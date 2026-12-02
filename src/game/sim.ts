@@ -4,15 +4,23 @@ import { type Boss, VOLT, bossCentre, bossDef, bossRadius, bossTouches, boltHits
 import { type Box, type Vec3, bodyBox, v3 } from './collision';
 import { type Door, createDoor, doorSolid, stepDoor } from './doors';
 import { type Enemy, type EnemyShot, DRONE, HOPPER, createEnemy, damageEnemy, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
-import type { Checkpoint, Level } from './level';
+import type { Block, Checkpoint, Level } from './level';
 import { type Pickup, healAmount, placedPickup, rollDrop, stepPickup, touchesPlayer } from './pickups';
 import { type PlayerState, bodyOf, createPlayer, eyeHeight, lookDir, stepPlayer } from './player';
+import { type WatchState, createWatch, seesBox, stepWatch } from './culling';
 import { BUBBLE, type BubbleBomb, createBubble, splashed, stepBubble } from './bubble';
 import { type SparkRing, RING, createRing, ringMayHit, ringTouches, stepRing, throwRing } from './ring';
 import { CHARGE, type ChargeLevel, type Hittable, SHOT, type Shot, aimFromMuzzle, assistTarget, chargeLevel, createShot, stepShot } from './shots';
 import { type Arsenal, MAX_ENERGY, type WeaponId, createArsenal, cycled, energyOf, neediest, spend } from './weapons';
 
 export const MAX_HP = 28;
+
+/** Tools bosses give in the sequel (docs/story.md). Only the first exists so far. */
+export type ToolId = 'springBoots';
+export const ALL_TOOLS: readonly ToolId[] = ['springBoots'];
+/** The use button reaches this far, and he has to be facing it within this angle (radians). */
+const USE_REACH = 3.6;
+const USE_ANGLE = 0.9;
 export const PIT_DAMAGE = 7;
 export const INVULN_TIME = 1.2; // after a hit, like the blinking in the 2D game
 export const KNOCKBACK = { speed: 6, lift: 3.5, stun: 0.3 };
@@ -38,6 +46,8 @@ export interface SimInput {
   jumpHeld: boolean;
   jumpPressed: boolean;
   firePressed: boolean;
+  /** The use button: talk to, or use, what's in front of him. */
+  usePressed?: boolean;
   /** Fire is held down (charges the Ultra Gun). */
   fireHeld?: boolean;
   /** True only on the step the slide key went down. */
@@ -85,7 +95,15 @@ export type SimEvent =
   | { type: 'chargeShot'; level: ChargeLevel }
   | { type: 'slide' }
   | { type: 'splash'; at: Vec3 }
-  | { type: 'bubbleBurst'; at: Vec3 };
+  | { type: 'bubbleBurst'; at: Vec3 }
+  /** A story trigger fired (see src/story/). */
+  | { type: 'trigger'; id: string }
+  /** A cull group was deleted from the world. */
+  | { type: 'culled'; group: string; boxes: Box[] }
+  /** Picked up one of the Creator's developer notes. */
+  | { type: 'note'; id: string }
+  /** Used something (talked to Rivet, the mission table...). */
+  | { type: 'interact'; id: string };
 
 export class Sim {
   player: PlayerState;
@@ -127,13 +145,32 @@ export class Sim {
   private healTimer = 0;
   private cleared = false;
   private solidsNow: Box[] = [];
+  /** Tools he has (the Spring Boots give the double jump). */
+  readonly tools: Set<ToolId>;
+  /** Watched ground's state, by block. */
+  readonly watch = new Map<Block, WatchState>();
+  /** Cull groups deleted from the world. */
+  readonly culled = new Set<string>();
+  /** Groups to delete the moment nobody's looking at them. */
+  private readonly cullPending = new Set<string>();
+  /** Story triggers already fired. */
+  readonly fired = new Set<string>();
+  /** Developer notes picked up (here or in an earlier play). */
+  readonly notesTaken: Set<string>;
+  /** What the use button would use right now (null: nothing in reach). */
+  useTarget: string | null = null;
 
   constructor(
     readonly level: Level,
     private readonly rng: () => number = Math.random,
     /** Boss weapons already won (from the save). */
     weapons: readonly WeaponId[] = [],
+    /** Tools he has (default: everything so far, for the prototype stages) and notes already found. */
+    opts: { tools?: readonly ToolId[]; notes?: readonly string[] } = {},
   ) {
+    this.tools = new Set(opts.tools ?? ALL_TOOLS);
+    this.notesTaken = new Set(opts.notes ?? []);
+    for (const b of level.blocks) if (b.watched) this.watch.set(b, createWatch());
     this.arsenal = createArsenal(weapons);
     this.checkpoint = { area: null, spawn: level.spawn, yaw: level.spawnYaw };
     this.player = createPlayer(level.spawn, level.spawnYaw);
@@ -146,7 +183,7 @@ export class Sim {
   }
 
   private updateSolids(): void {
-    this.solidsNow = [...this.level.blocks];
+    this.solidsNow = this.level.blocks.filter((b) => !(b.group && this.culled.has(b.group)) && (!b.watched || this.watch.get(b)!.solid));
     for (const d of this.doors) {
       const b = doorSolid(d);
       if (b) this.solidsNow.push(b);
@@ -286,8 +323,79 @@ export class Sim {
     this.emit({ type: 'respawned' });
   }
 
+  /** Deletes a cull group from the world the moment nothing of it is in view (now, if it isn't). */
+  cullWhenUnseen(group: string): void {
+    if (!this.culled.has(group)) this.cullPending.add(group);
+  }
+
+  /** Deletes a cull group from the world now. */
+  cullGroup(group: string): void {
+    if (this.culled.has(group)) return;
+    this.cullPending.delete(group);
+    this.culled.add(group);
+    const boxes = this.level.blocks.filter((b) => b.group === group);
+    // Whatever stood on it goes with it
+    const over = (q: Vec3) => boxes.some((b) => q.x > b.min.x && q.x < b.max.x && q.z > b.min.z && q.z < b.max.z);
+    for (const e of this.enemies) if (e.alive && over(e.pos)) e.alive = false;
+    this.pickups = this.pickups.filter((k) => !over(k.pos));
+    this.emit({ type: 'culled', group, boxes });
+    this.updateSolids();
+  }
+
+  /** CULL's rules each step: watched ground comes and goes with his gaze; pending groups go when unwatched. */
+  private updateCulling(dt: number): void {
+    const eye = this.eye();
+    const look = lookDir(this.player.yaw, this.player.pitch);
+    const box = bodyBox(this.player.pos, bodyOf(this.player));
+    let changed = false;
+    for (const [b, w] of this.watch) {
+      const inside = box.min.x < b.max.x && box.max.x > b.min.x && box.min.y < b.max.y && box.max.y > b.min.y && box.min.z < b.max.z && box.max.z > b.min.z;
+      if (stepWatch(w, seesBox(eye, look, b), dt, inside)) changed = true;
+    }
+    if (changed) this.updateSolids();
+    for (const g of this.cullPending) {
+      const blocks = this.level.blocks.filter((b) => b.group === g);
+      if (!blocks.some((b) => seesBox(eye, look, b))) this.cullGroup(g);
+    }
+  }
+
+  /** Triggers he's walked into, notes he's touched, and what the use button would use. */
+  private updateStory(input: SimInput): void {
+    const p = this.player.pos;
+    const inBox = (a: Box) => p.x > a.min.x && p.x < a.max.x && p.y > a.min.y && p.y < a.max.y && p.z > a.min.z && p.z < a.max.z;
+    for (const t of this.level.triggers ?? []) {
+      if (this.fired.has(t.id) || !t.areas.some(inBox)) continue;
+      this.fired.add(t.id);
+      this.emit({ type: 'trigger', id: t.id });
+    }
+    const chest = this.chest();
+    for (const n of this.level.notes ?? []) {
+      if (this.notesTaken.has(n.id)) continue;
+      if (Math.hypot(n.pos.x - chest.x, n.pos.y - chest.y, n.pos.z - chest.z) < 1.1) {
+        this.notesTaken.add(n.id);
+        this.emit({ type: 'note', id: n.id });
+      }
+    }
+    // The use button: the nearest thing within reach that he's facing
+    const fx = -Math.sin(this.player.yaw), fz = -Math.cos(this.player.yaw);
+    let best: { id: string; d: number } | null = null;
+    // Things to use, and characters to talk to
+    for (const it of [...(this.level.interacts ?? []), ...(this.level.npcs ?? [])]) {
+      const dx = it.pos.x - p.x, dz = it.pos.z - p.z;
+      const d = Math.hypot(dx, dz);
+      if (d > USE_REACH || (d > 0.4 && (dx * fx + dz * fz) / d < Math.cos(USE_ANGLE))) continue;
+      if (!best || d < best.d) best = { id: it.id, d };
+    }
+    this.useTarget = best?.id ?? null;
+    if (input.usePressed && this.useTarget) this.emit({ type: 'interact', id: this.useTarget });
+  }
+
   /** The whole stage again from the start (after STAGE CLEAR, or from the pause menu). */
   restartStage(): void {
+    this.fired.clear();
+    this.culled.clear();
+    this.cullPending.clear();
+    for (const w of this.watch.values()) Object.assign(w, createWatch());
     this.dying = 0;
     this.winning = 0;
     for (const w of this.arsenal.owned) this.arsenal.energy[w] = MAX_ENERGY;
@@ -527,6 +635,10 @@ export class Sim {
         }
       }
     }
+
+    this.player.maxAirJumps = this.tools.has('springBoots') ? 1 : 0;
+    this.updateCulling(dt);
+    this.updateStory(input);
 
     // Doors
     let doorsMoved = false;

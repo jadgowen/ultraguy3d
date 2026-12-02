@@ -5,13 +5,17 @@ import { RANGES, type Settings, type ToggleKey } from './settings';
 export type Screen = 'title' | 'select' | 'pause' | 'options';
 
 export interface MenuHandlers {
-  /** Title START: on to the stage select. */
+  /** Title START: a new game (the story from the beginning). */
   start(): void;
+  /** Title CONTINUE: back to where the story's up to. */
+  continueGame(): void;
+  /** Title PROTOTYPE STAGES: the stage select (the first rounds' Volt and Tide stages). */
+  prototypes(): void;
   /** A stage picked on the stage select. */
   pickStage(id: string): void;
   resume(): void;
   restart(): void;
-  /** Pause menu: back to the stage select. */
+  /** Pause menu: back to the stage select (prototype stages) or the title (the story). */
   quitToSelect(): void;
   /** Stage select BACK: to the title. */
   quit(): void;
@@ -97,10 +101,28 @@ export class Menus {
 
   /** While models load, START waits (and says so). */
   setLoading(on: boolean): void {
-    const start = [...this.screens.get('title')!.querySelectorAll('button')].find((b) => b.dataset.start);
-    if (!start) return;
-    start.disabled = on;
-    start.textContent = on ? 'LOADING...' : 'START';
+    for (const b of this.screens.get('title')!.querySelectorAll<HTMLButtonElement>('button[data-label]')) {
+      b.disabled = on;
+      b.textContent = on ? 'LOADING...' : b.dataset.label!;
+    }
+  }
+
+  /** The title's CONTINUE shows once there's a story to continue (START becomes NEW GAME). */
+  setContinue(on: boolean): void {
+    const el = this.screens.get('title')!;
+    el.querySelector<HTMLElement>('[data-continue]')!.hidden = !on;
+    const start = el.querySelector<HTMLButtonElement>('[data-start]')!;
+    start.dataset.label = on ? 'NEW GAME' : 'START';
+    if (!start.disabled) start.textContent = start.dataset.label;
+    start.classList.toggle('big', !on);
+  }
+
+  /** In the story the pause menu's way out goes to the title; in a prototype stage, the stage select. */
+  setStory(on: boolean): void {
+    const b = this.screens.get('pause')!.querySelector<HTMLButtonElement>('[data-quit]')!;
+    b.textContent = on ? 'TITLE SCREEN' : 'STAGE SELECT';
+    const r = this.screens.get('pause')!.querySelector<HTMLButtonElement>('[data-restart]')!;
+    r.textContent = on ? 'RESTART CHAPTER' : 'RESTART STAGE';
   }
 
   get screen(): Screen | null {
@@ -114,7 +136,7 @@ export class Menus {
     for (const [name, el] of this.screens) el.classList.toggle('open', name === screen);
     this.root.classList.toggle('open', screen !== null);
     // Keyboard players: Enter picks the first button.
-    if (screen) this.screens.get(screen)!.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
+    if (screen) this.screens.get(screen)!.querySelector<HTMLButtonElement>('button:not([hidden])')?.focus({ preventScroll: true });
   }
 
   private panel(cls: string): HTMLElement {
@@ -178,6 +200,7 @@ export class Menus {
         <b>SPACE</b><span>jump (hold for higher); again in mid-air to double jump</span>
         <b>CLICK / J</b><span>fire; hold to charge, let go to blast</span>
         <b>SHIFT / C</b><span>slide (under low gaps, past shots)</span>
+        <b>E</b><span>talk, use (when something's in reach)</span>
         <b>Q / E</b><span>switch weapon (or 1-9, mouse wheel)</span>
         <b>TAB</b><span>hold for the weapon wheel</span>
         <b>V / X</b><span>first / third person view; swap shoulder</span>
@@ -189,6 +212,7 @@ export class Menus {
         <b>A</b><span>jump (again in the air to double jump)</span>
         <b>RT or X</b><span>fire; hold to charge</span>
         <b>B</b><span>slide</span>
+        <b>Y</b><span>talk, use</span>
         <b>LB / RB</b><span>previous / next weapon (hold LT for the wheel)</span>
         <b>BACK / R3</b><span>first / third person; swap shoulder</span>
         <b>START</b><span>pause</span>
@@ -197,12 +221,22 @@ export class Menus {
         <b>LEFT THUMB</b><span>move (the stick appears where you touch)</span>
         <b>RIGHT THUMB</b><span>drag to look</span>
         <b>FIRE</b><span>hold to charge; drag on it to aim</span>
-        <b>JUMP / SLIDE / WPN</b><span>jump (again in the air), slide, switch weapon</span>
+        <b>JUMP / SLIDE / WPN</b><span>jump (again in the air), slide, switch weapon (or talk, near someone)</span>
       </div>
       <div class="rotate">Turn your phone sideways for a bigger view</div>`;
     const start = this.button('START', () => this.on.start(), 'big');
     start.dataset.start = '1';
-    el.querySelector('.buttons')!.append(start, this.button('OPTIONS', () => this.show('options')));
+    start.dataset.label = 'START';
+    const cont = this.button('CONTINUE', () => this.on.continueGame(), 'big');
+    cont.dataset.continue = '1';
+    cont.dataset.label = 'CONTINUE';
+    cont.hidden = true;
+    el.querySelector('.buttons')!.append(
+      cont,
+      start,
+      this.button('PROTOTYPE STAGES', () => this.on.prototypes()),
+      this.button('OPTIONS', () => this.show('options')),
+    );
     return el;
   }
 
@@ -215,6 +249,9 @@ export class Menus {
       this.button('RESTART STAGE', () => this.on.restart()),
       this.button('STAGE SELECT', () => this.on.quitToSelect()),
     );
+    const [, , restart, quit] = el.querySelectorAll('button');
+    restart.dataset.restart = '1';
+    quit.dataset.quit = '1';
     return el;
   }
 

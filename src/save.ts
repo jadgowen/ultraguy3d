@@ -8,6 +8,11 @@ export interface Save {
   weapons: WeaponId[];
   /** Bosses beaten (their stage shows a check on the stage select). */
   beaten: BossKind[];
+  /** The story: where you're up to (null: not started), and the Creator's notes you've found. */
+  chapter: 'prologue' | 'hub' | null;
+  notes: string[];
+  /** People you've talked to (their first conversation is only once). */
+  met: string[];
 }
 
 export function loadSave(): Save {
@@ -18,9 +23,11 @@ export function loadSave(): Save {
     const beaten = Array.isArray(raw.beaten)
       ? raw.beaten.filter((b): b is BossKind => b in BOSS_DEFS)
       : (Object.keys(BOSS_DEFS) as BossKind[]).filter((b) => weapons.includes(BOSS_DEFS[b].reward));
-    return { weapons, beaten };
+    const chapter = raw.chapter === 'prologue' || raw.chapter === 'hub' ? raw.chapter : null;
+    const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
+    return { weapons, beaten, chapter, notes: strings(raw.notes), met: strings(raw.met) };
   } catch {
-    return { weapons: [], beaten: [] };
+    return { weapons: [], beaten: [], chapter: null, notes: [], met: [] };
   }
 }
 

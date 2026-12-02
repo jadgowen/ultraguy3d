@@ -1,16 +1,17 @@
 // Ultraguy 3D: the title, the stage select, then a stage. Runs the sim at a fixed step and shows
 // what it reports. Each stage's meshes live under one root, taken down when you leave it.
 import * as THREE from 'three';
-import { Sound } from './audio';
+import { type MusicName, Sound } from './audio';
+import { Dialogue } from './dialogue';
 import { BOOM, placeBoom } from './game/camera';
 import { applyLook, eyeHeight, inWater } from './game/player';
 import { CHARGE } from './game/shots';
 import { CLEAR_TIME, DEATH_TIME, Sim, VICTORY_TIME } from './game/sim';
 import { WEAPONS, WHEEL, type WeaponId } from './game/weapons';
-import { DEFAULT_THEME } from './game/level';
+import { DEFAULT_THEME, type Level } from './game/level';
 import { Hud } from './hud';
 import { type FrameInput, Input } from './input';
-import { STAGES, type StageInfo } from './levels';
+import { CHAPTERS, type Chapter, STAGES, type StageInfo } from './levels';
 import { Menus } from './menu';
 import { StrikeMeshes, TideMesh, VoltMesh } from './render/boss';
 import { EnemyMeshes, Particles, PickupMeshes, RingMeshes, bubbleBombs, bubblePellets, enemyPellets, orbPellets, playerPellets } from './render/effects';
@@ -18,7 +19,9 @@ import { HeroModel } from './render/hero';
 import { HERO_FILE } from './render/modelContract';
 import { loadModel } from './render/models';
 import { ArmCannon, VIEW_LAYER } from './render/viewmodel';
+import { StoryMeshes } from './render/story';
 import { DoorMeshes, GoalMesh, buildWorld, disposeTree } from './render/world';
+import { CRAWL, HINTS, HUB, type Line, NOTES, PROLOGUE } from './story/script';
 import { loadSave, storeSave } from './save';
 import { loadSettings, mouseSensitivity, padTurnRate, storeSettings, touchSensitivity } from './settings';
 import { rumble } from './gamepad';
@@ -70,13 +73,21 @@ const bombMeshes = bubbleBombs(scene);
 const ringMeshes = new RingMeshes(scene);
 const particles = new Particles(scene);
 const sound = new Sound();
+const dialogue = new Dialogue();
 sound.setVolumes(settings.music, settings.sfx);
 mountTouch(document.getElementById('touch')!, input.touch);
 const showTouch = (on: boolean) => document.body.classList.toggle('touch', on);
 showTouch(touchDevice);
 
 // --- The stage: its sim and everything drawn for it ---
-let stage: StageInfo = STAGES[0];
+let stage: { level: Level; music: MusicName } = STAGES[0];
+/** In the story: which chapter (null: a prototype stage, from the stage select). */
+let chapter: Chapter | null = null;
+let storyMeshes!: StoryMeshes;
+/** The Prologue: the street gets culled once Black Jared's truck is out of it. */
+let cullOnceParked = false;
+/** Just came through the workshop door (Rivet and Pip say hello). */
+let arriving = false;
 let sim!: Sim;
 let stageRoot: THREE.Group | null = null;
 let followSun!: (focus: THREE.Vector3) => void;
@@ -89,12 +100,27 @@ let strikeMeshes!: StrikeMeshes;
 let tideMesh!: TideMesh;
 
 function loadStage(info: StageInfo): void {
+  chapter = null;
+  build(info, new Sim(info.level, Math.random, save.weapons));
+}
+
+/** A chapter of the story: no boss weapons or tools yet (they're won in the missions). */
+function loadChapter(id: Chapter): void {
+  chapter = id;
+  save.chapter = id;
+  storeSave(save);
+  build(CHAPTERS[id], new Sim(CHAPTERS[id].level, Math.random, [], { tools: [], notes: save.notes }));
+}
+
+function build(info: { level: Level; music: MusicName }, s: Sim): void {
   if (stageRoot) {
     scene.remove(stageRoot);
     disposeTree(stageRoot);
   }
   stage = info;
-  sim = new Sim(info.level, Math.random, save.weapons);
+  sim = s;
+  dialogue.clear();
+  cullOnceParked = false;
   sim.restartAfterClear = false; // a clear goes back to the stage select
   const root = (stageRoot = new THREE.Group());
   scene.add(root);
@@ -107,13 +133,14 @@ function loadStage(info: StageInfo): void {
   voltMesh = new VoltMesh(root);
   strikeMeshes = new StrikeMeshes(root);
   tideMesh = new TideMesh(root);
+  storyMeshes = new StoryMeshes(root, info.level);
   arm.setColors(WEAPONS.buster.main, WEAPONS.buster.light);
   hero.setColors(WEAPONS.buster.main, WEAPONS.buster.light);
   started = false;
 }
 
 // --- Title, stage select, playing, paused ---
-type Mode = 'title' | 'select' | 'playing' | 'paused';
+type Mode = 'title' | 'select' | 'playing' | 'paused' | 'crawl';
 let mode: Mode = 'title';
 let started = false;
 let playing = false;
@@ -122,10 +149,11 @@ function setMode(m: Mode): void {
   mode = m;
   playing = m === 'playing';
   input.active = playing;
-  document.body.classList.toggle('on-title', m === 'title' || m === 'select');
+  document.body.classList.toggle('on-title', m === 'title' || m === 'select' || m === 'crawl');
   document.body.classList.toggle('paused', m === 'paused');
   if (m === 'select') menus.showSelect(save.beaten, save.weapons.length);
   else menus.show(m === 'title' ? 'title' : m === 'paused' ? 'pause' : null);
+  if (m === 'title') menus.setContinue(save.chapter !== null);
   if (!playing) input.touch.reset();
 }
 
@@ -139,11 +167,13 @@ function play(): void {
   } else {
     input.requestLock();
   }
+  menus.setStory(chapter !== null);
   if (!started) {
     started = true;
     hud.say(sim.level.name, 2.2);
     sound.music(stage.music);
     sound.play('ready');
+    beginChapter();
   }
   setMode('playing');
 }
@@ -154,6 +184,99 @@ function pause(): void {
   if (document.pointerLockElement) document.exitPointerLock();
 }
 
+/** The first lines of a chapter. */
+function beginChapter(): void {
+  if (chapter === 'prologue') {
+    dialogue.radio(PROLOGUE.start);
+    hud.note(...HINTS.start, 6, '#9fd8ff');
+  } else if (chapter === 'hub') {
+    if (arriving) dialogue.radio(HUB.arrive);
+    arriving = false;
+    if (!save.met.includes('rivet')) hud.note("RIVET'S WORKSHOP", `walk up to Rivet and press ${useKey()} to talk`, 5, '#9fd8ff');
+  }
+}
+
+/** The opening crawl, then the Prologue. */
+function newGame(): void {
+  save.chapter = null;
+  save.notes = [];
+  save.met = [];
+  storeSave(save);
+  sound.music(null);
+  setMode('crawl');
+  dialogue.crawl(CRAWL, () => {
+    loadChapter('prologue');
+    play();
+  });
+}
+
+function continueGame(): void {
+  loadChapter(save.chapter ?? 'prologue');
+  play();
+}
+
+/** What to press to talk or use, on what you're playing with. */
+function useKey(): string {
+  return input.padActive ? 'Y' : input.touch.used ? 'WPN' : 'E';
+}
+
+const USE_LABELS: Record<string, string> = {
+  rivet: 'TALK TO RIVET',
+  pip: 'TALK TO PIP',
+  table: 'MISSION TABLE',
+  wall: 'TROPHY WALL',
+  notes: 'NOTES BOARD',
+};
+
+/** Pressed the use button at something in the workshop. */
+function interact(id: string): void {
+  const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
+  let lines: Line[];
+  if (id === 'rivet') {
+    lines = save.met.includes('rivet') ? pick(HUB.rivetAgain) : HUB.rivetFirst;
+    if (!save.met.includes('rivet')) {
+      save.met.push('rivet');
+      storeSave(save);
+    }
+  } else if (id === 'pip') lines = pick(HUB.pip);
+  else if (id === 'table') lines = HUB.table;
+  else if (id === 'wall') lines = HUB.wall;
+  else if (id === 'notes') {
+    lines = save.notes.length
+      ? save.notes.filter((n) => NOTES[n]).map((n) => ({ who: 'NOTE' as const, text: `${NOTES[n].title}: ${NOTES[n].text}` }))
+      : HUB.notesNone;
+  } else return;
+  sound.play('select', { volume: 0.4 });
+  dialogue.talk(lines);
+}
+
+/** The Prologue's story beats, as he walks into them. */
+function storyTrigger(id: string): void {
+  if (chapter !== 'prologue') return;
+  const hint = HINTS[id];
+  if (hint) hud.note(...hint, 5, '#9fd8ff');
+  if (id === 'cull') {
+    // Black Jared gets his truck out of the street, then it's deleted the moment you're not looking
+    dialogue.radio(PROLOGUE.truckGo);
+    const truck = sim.level.props?.find((p) => p.id === 'truck');
+    if (truck) {
+      const { x, y, z } = truck.pos;
+      storyMeshes.truckEscape([{ x, y, z: z - 6 }, { x: x - 3, y, z: z - 14 }]);
+      cullOnceParked = true;
+    } else sim.cullWhenUnseen('street');
+    return;
+  }
+  if (id === 'arrive') {
+    arriving = true;
+    started = false;
+    loadChapter('hub');
+    play();
+    return;
+  }
+  const lines = PROLOGUE[id];
+  if (lines) dialogue.radio(lines);
+}
+
 function toSelect(): void {
   if (document.pointerLockElement) document.exitPointerLock();
   sound.music('title');
@@ -162,17 +285,26 @@ function toSelect(): void {
 
 loadStage(STAGES[0]);
 const menus = new Menus(document.getElementById('menu')!, settings, {
-  start: toSelect,
+  start: newGame,
+  continueGame,
+  prototypes: toSelect,
   pickStage: (id) => {
     loadStage(STAGES.find((s) => s.id === id) ?? STAGES[0]);
     play();
   },
   resume: play,
   restart: () => {
-    sim.restartStage();
+    if (chapter) loadChapter(chapter);
+    else sim.restartStage();
     play();
   },
-  quitToSelect: toSelect,
+  quitToSelect: () => {
+    if (!chapter) return toSelect();
+    if (document.pointerLockElement) document.exitPointerLock();
+    dialogue.clear();
+    sound.music('title');
+    setMode('title');
+  },
   quit: () => {
     sound.music('title');
     setMode('title');
@@ -184,7 +316,11 @@ const menus = new Menus(document.getElementById('menu')!, settings, {
   eraseSave: () => {
     save.weapons = [];
     save.beaten = [];
+    save.chapter = null;
+    save.notes = [];
+    save.met = [];
     storeSave(save);
+    menus.setContinue(false);
     sim.equip('buster');
     sim.arsenal.owned = ['buster'];
   },
@@ -204,6 +340,12 @@ if (new URLSearchParams(location.search).get('model') !== 'simple') {
 document.getElementById('menu')!.addEventListener('pointerdown', () => {
   sound.start();
   if (mode === 'title' || mode === 'select') sound.music('title');
+});
+
+// The crawl: a click or a key press shows it all, then begins
+document.getElementById('crawl')!.addEventListener('pointerdown', () => dialogue.advance());
+addEventListener('keydown', (e) => {
+  if (mode === 'crawl' && !e.repeat && e.code !== 'Escape') dialogue.advance();
 });
 
 input.onLockChange = (locked) => {
@@ -287,7 +429,7 @@ function present(): void {
       case 'respawned':
         enemyMeshes.build(sim.enemies);
         hud.say('READY', 1.2);
-        sound.music(stage.music);
+        if (!sim.culled.size) sound.music(stage.music);
         sound.play('ready', { volume: 0.6 });
         break;
       case 'pickup': {
@@ -300,7 +442,7 @@ function present(): void {
         hud.say('CHECKPOINT', 1.2);
         sound.play('checkpoint', { volume: 0.6 });
         break;
-      case 'cleared': hud.say('ALL ENEMIES DOWN!', 3); break;
+      case 'cleared': if (!chapter) hud.say('ALL ENEMIES DOWN!', 3); break;
       case 'doorLocked': hud.say('SEALED IN', 1.5); break;
       case 'stageClear':
         if (!gotWeapon) hud.say('STAGE CLEAR!', CLEAR_TIME);
@@ -379,6 +521,24 @@ function present(): void {
         sound.play('bubble', { volume: 0.7, rate: 0.8, at: ev.at, listener: ear });
         break;
       case 'stageDone': toSelect(); break;
+      case 'trigger': storyTrigger(ev.id); break;
+      case 'interact': interact(ev.id); break;
+      case 'note': {
+        const n = NOTES[ev.id];
+        if (!save.notes.includes(ev.id)) save.notes.push(ev.id);
+        storeSave(save);
+        particles.burst(sim.player.pos, ['#ffd23f', '#ffffff'], 16, 3, 0.05, 0.6, -2);
+        sound.play('pickup', { volume: 0.7 });
+        hud.note(n?.title ?? 'DEV NOTE', 'the Creator left this · read it again on the workshop notes board', 4);
+        if (n) dialogue.radio([{ who: 'NOTE', text: n.text }]);
+        break;
+      }
+      case 'culled':
+        storyMeshes.culled(ev.group, ev.boxes);
+        sound.music(null); // the music goes with it
+        sound.play('zap', { volume: 0.4, rate: 0.5 });
+        dialogue.radio([...PROLOGUE.cull, ...PROLOGUE.culled]);
+        break;
       case 'blocked':
         particles.burst(ev.at, ['#fffbc8', '#ff3b9a'], 6, 4, 0.05, 0.2, 0);
         sound.play('deflect', { volume: 0.4 });
@@ -437,6 +597,7 @@ function placeCamera(dt: number): void {
 let pendingJump = false;
 let pendingFire = false;
 let pendingSlide = false;
+let pendingUse = false;
 
 // The weapon wheel: hold Tab, move the mouse toward a weapon, let go. Time slows while it's open.
 const WHEEL_SLOW = 0.25;
@@ -489,7 +650,7 @@ if (import.meta.env.DEV) {
   Object.assign(window, {
     __ug: {
       get sim() { return sim; }, // the current stage's (it changes when you pick another)
-      debug, renderer, scene, sound, settings, save, hero, start: play, pause, loadStage, STAGES,
+      debug, renderer, scene, sound, settings, save, hero, start: play, pause, loadStage, loadChapter, dialogue, STAGES,
     },
   });
 }
@@ -509,8 +670,19 @@ function frame(now: number): void {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   hud.tick(dt);
+  if (playing) dialogue.tick(dt);
+  const talking = playing && dialogue.talking;
+  document.body.classList.toggle('talking', talking);
+  input.useAvailable = playing && !talking && sim.useTarget !== null;
 
-  if (playing) {
+  if (playing && talking) {
+    // A conversation: the action waits; any press moves it on
+    const f = { ...input.read(dt, padTurnRate(settings)), ...(debug.input ?? {}) };
+    if (f.pausePressed) pause();
+    if (f.jumpPressed || f.firePressed || f.usePressed || input.padFrame?.pressed.has('A')) dialogue.advance();
+    if (debug.input) debug.input = { ...debug.input, jumpPressed: false, firePressed: false, usePressed: false };
+    acc = 0;
+  } else if (playing) {
     const f = { ...input.read(dt, padTurnRate(settings)), ...(debug.input ?? {}) };
     if (f.pausePressed) pause();
     updateWheel(f);
@@ -539,18 +711,19 @@ function frame(now: number): void {
     pendingJump ||= f.jumpPressed;
     pendingFire ||= f.firePressed && !wheelOpen;
     pendingSlide ||= f.slidePressed;
+    pendingUse ||= f.usePressed;
     // A weakness hit freezes the action for a moment.
     if (hitStop > 0) hitStop -= dt;
     else acc += wheelOpen ? dt * WHEEL_SLOW : dt;
     while (acc >= STEP) {
       sim.step(
-        { moveX: f.moveX, moveZ: f.moveZ, jumpHeld: f.jumpHeld, jumpPressed: pendingJump, firePressed: pendingFire, fireHeld: f.fireHeld && !wheelOpen, slidePressed: pendingSlide },
+        { moveX: f.moveX, moveZ: f.moveZ, jumpHeld: f.jumpHeld, jumpPressed: pendingJump, firePressed: pendingFire, fireHeld: f.fireHeld && !wheelOpen, slidePressed: pendingSlide, usePressed: pendingUse },
         STEP,
       );
-      pendingJump = pendingFire = pendingSlide = false;
+      pendingJump = pendingFire = pendingSlide = pendingUse = false;
       acc -= STEP;
     }
-    if (debug.input) debug.input = { ...debug.input, jumpPressed: false, firePressed: false };
+    if (debug.input) debug.input = { ...debug.input, jumpPressed: false, firePressed: false, usePressed: false };
   } else {
     input.read(dt); // drop anything typed while paused
     // Pads in the menus: D-pad or stick to move, A to choose, B to go back, Start to start or resume
@@ -560,11 +733,13 @@ function frame(now: number): void {
       if (pp.has('menuDown')) menus.navigate('down');
       if (pp.has('menuLeft')) menus.navigate('left');
       if (pp.has('menuRight')) menus.navigate('right');
-      if (pp.has('A')) menus.activate();
+      if (mode === 'crawl') {
+        if (pp.has('A') || pp.has('START')) dialogue.advance();
+      } else if (pp.has('A')) menus.activate();
       if (pp.has('B')) menus.back();
       if (pp.has('START')) {
         if (mode === 'paused') play();
-        else if (mode === 'title') toSelect();
+        else if (mode === 'title') menus.activate();
       }
     }
     acc = 0;
@@ -576,7 +751,7 @@ function frame(now: number): void {
   hud.setWeapon(sim.arsenal);
   const b = sim.boss;
   hud.setBoss(!b || b.mode === 'dormant' || b.mode === 'dead' ? null : b.mode === 'intro' ? Math.round(b.introFill * b.hp) : b.hp);
-  hud.setEnemies(sim.enemiesLeft, sim.enemies.length);
+  hud.setEnemies(sim.enemiesLeft, chapter ? 0 : sim.enemies.length); // the story doesn't count
   if (mode === 'title') orbitCamera(now / 1000);
   else placeCamera(dt);
   // The charge: the hum rises, and the arm flashes faster the fuller it gets.
@@ -618,6 +793,12 @@ function frame(now: number): void {
   enemyMeshes.sync(sim.enemies, camera.position, sim.time);
   pickupMeshes.sync(sim.pickups, sim.time);
   doorMeshes.sync(sim.doors);
+  storyMeshes.update({ time: sim.time, dt: playing ? dt : 0, player: sim.player.pos, watch: sim.watch, notesTaken: sim.notesTaken });
+  if (cullOnceParked && !storyMeshes.truckDriving) {
+    cullOnceParked = false;
+    sim.cullWhenUnseen('street');
+  }
+  hud.setUse(useKey(), input.useAvailable && sim.useTarget ? USE_LABELS[sim.useTarget] ?? 'USE' : null);
   goalMesh?.update(sim.time);
   followSun(camera.position);
   underwater(inWater(camera.position.x, camera.position.y, camera.position.z, sim.level.water));

@@ -53,6 +53,8 @@ export interface PlayerState {
   jumpBuffer: number;
   /** Mid-air jumps left; refilled on landing. */
   airJumps: number;
+  /** Mid-air jumps he can make at all: 0 until he has the Spring Boots (the double jump). */
+  maxAirJumps: number;
   /** Rising from a jump that can still be cut short. */
   jumping: boolean;
   /** Seconds of knockback left: no control while it lasts. */
@@ -77,7 +79,7 @@ export interface StepEvents {
 }
 
 export function createPlayer(spawn: Vec3, yaw = 0): PlayerState {
-  return { pos: { ...spawn }, vel: v3(), yaw, pitch: 0, grounded: false, coyote: 0, jumpBuffer: 0, airJumps: TUNING.airJumps, jumping: false, stun: 0, slide: 0, slideDir: { x: 0, z: -1 }, inWater: false };
+  return { pos: { ...spawn }, vel: v3(), yaw, pitch: 0, grounded: false, coyote: 0, jumpBuffer: 0, airJumps: TUNING.airJumps, maxAirJumps: TUNING.airJumps, jumping: false, stun: 0, slide: 0, slideDir: { x: 0, z: -1 }, inWater: false };
 }
 
 export function bodyOf(p: PlayerState): Body {
@@ -176,7 +178,7 @@ export function stepPlayer(
     p.jumpBuffer = 0;
     p.coyote = 0;
     ev.jumped = true;
-  } else if (input.jumpPressed && !sliding && p.coyote === 0 && p.airJumps > 0) {
+  } else if (input.jumpPressed && !sliding && p.coyote === 0 && p.airJumps > 0 && p.maxAirJumps > 0) {
     // Double jump: a fresh press in mid-air (past coyote time) jumps again.
     p.vel.y = t.airJumpSpeed;
     p.jumping = true;
@@ -203,7 +205,7 @@ export function stepPlayer(
     p.grounded = false;
   }
   if (p.vel.y <= 0) p.jumping = false;
-  if (p.grounded) p.airJumps = t.airJumps;
+  if (p.grounded) p.airJumps = Math.min(t.airJumps, p.maxAirJumps);
 
   const nowWet = inWater(p.pos.x, p.pos.y + 0.9, p.pos.z, water);
   if (nowWet !== p.inWater) ev.splash = nowWet ? 'in' : 'out';

@@ -40,6 +40,7 @@ export class Hud {
   private readonly card = document.getElementById('card')!;
   private readonly hurt = document.getElementById('hurt')!;
   private readonly wheel = document.getElementById('wheel')!;
+  private readonly use = document.getElementById('use')!;
   private readonly health: Bar;
   private readonly weapon: Bar;
   private readonly boss: Bar;
@@ -112,6 +113,13 @@ export class Hud {
       slot.querySelector<HTMLDivElement>('.name')!.textContent = owned ? WEAPONS[id].name : '???';
       slot.querySelector<HTMLDivElement>('.energy > div')!.style.width = `${(energyOf(a, id) / MAX_ENERGY) * 100}%`;
     }
+  }
+
+  /** What the use button would do ("E  TALK TO RIVET"), or nothing. */
+  setUse(key: string, label: string | null): void {
+    const text = label ? `<b>${key}</b>${label}` : '';
+    if (this.use.innerHTML !== text) this.use.innerHTML = text;
+    this.use.classList.toggle('show', !!label);
   }
 
   flashHurt(): void {
