@@ -6,6 +6,7 @@ import { MISSION1 } from './mission1';
 import { MISSION2 } from './mission2';
 import { MISSION3 } from './mission3';
 import { MISSION4 } from './mission4';
+import { MISSION5 } from './mission5';
 import { HOMECOMING } from './homecoming';
 import { HAULER } from './hauler';
 import { PROLOGUE } from './prologue';
@@ -41,12 +42,12 @@ export const COMING: { bossName: string; slot: number; colour: string }[] = [
 ];
 
 /** The story, in order (docs/story.md). */
-export type Chapter = 'prologue' | 'hub' | 'mission1' | 'mission2' | 'homecoming' | 'hauler' | 'mission3' | 'mission4';
+export type Chapter = 'prologue' | 'hub' | 'mission1' | 'mission2' | 'homecoming' | 'hauler' | 'mission3' | 'mission4' | 'mission5';
 
 export interface StoryStage {
   id: Chapter;
   level: Level;
-  music: 'prologue' | 'hub' | 'chase' | 'foundry' | 'memories' | 'reef' | 'climb';
+  music: 'prologue' | 'hub' | 'chase' | 'foundry' | 'memories' | 'reef' | 'climb' | 'marsh';
 }
 
 export const CHAPTERS: Record<Chapter, StoryStage> = {
@@ -58,4 +59,5 @@ export const CHAPTERS: Record<Chapter, StoryStage> = {
   hauler: { id: 'hauler', level: HAULER, music: 'hub' },
   mission3: { id: 'mission3', level: MISSION3, music: 'reef' },
   mission4: { id: 'mission4', level: MISSION4, music: 'climb' },
+  mission5: { id: 'mission5', level: MISSION5, music: 'marsh' },
 };

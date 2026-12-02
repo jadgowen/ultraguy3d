@@ -14,23 +14,25 @@ import { type FrameInput, Input } from './input';
 import { CHAPTERS, type Chapter, STAGES, type StageInfo } from './levels';
 import { Menus } from './menu';
 import { StrikeMeshes, TideMesh, VoltMesh } from './render/boss';
-import { EnemyMeshes, Particles, PickupMeshes, RingMeshes, bubbleBombs, bubblePellets, enemyPellets, orbPellets, playerPellets, shardPellets } from './render/effects';
+import { EnemyMeshes, Particles, PickupMeshes, RingMeshes, bubbleBombs, bubblePellets, enemyPellets, mistPellets, orbPellets, playerPellets, shardPellets } from './render/effects';
 import { CoreMeshes, FaceMesh } from './render/face';
 import { AnchorMeshes, RayMesh } from './render/ray';
+import { FogMesh } from './render/fog';
 import { HeroModel } from './render/hero';
 import { HERO_FILE } from './render/modelContract';
 import { loadModel } from './render/models';
 import { ArmCannon, VIEW_LAYER } from './render/viewmodel';
 import { StoryMeshes } from './render/story';
 import { DoorMeshes, GoalMesh, buildWorld, disposeTree } from './render/world';
-import { ACT2_CRAWL, CORE_GOT, CRAWL, HAULER, HINTS, HOMECOMING, HUB, type Line, MISSION1, MISSION2, MISSION3, MISSION4, NOTES, PROLOGUE } from './story/script';
+import { ACT2_CRAWL, ACT3_CRAWL, CORE_GOT, CRAWL, HAULER, HINTS, HOMECOMING, HUB, type Line, MISSION1, MISSION2, MISSION3, MISSION4, MISSION5, NOTES, PROLOGUE } from './story/script';
 import { RAMP_GROUP, WORKSHOP_GROUP } from './levels/homecoming';
 import { ROAD_CULLS } from './levels/mission2';
 import { CONVOY, holding } from './game/convoy';
 import { ConvoyMeshes } from './render/convoy';
-import { BladeView, EdgeMesh } from './render/edge';
+import { BladeView, EdgeMesh, SlashArc } from './render/edge';
 import { VertexMesh } from './render/vertex';
 import { TOOLS } from './game/tools';
+import { keysFor } from './keys';
 import type { Vec3 } from './game/collision';
 import { loadSave, storeSave } from './save';
 import { loadSettings, mouseSensitivity, padTurnRate, storeSettings, touchSensitivity } from './settings';
@@ -70,17 +72,19 @@ function resize(): void {
 addEventListener('resize', resize);
 resize();
 
-const input = new Input(renderer.domElement);
+const input = new Input(renderer.domElement, () => settings.keys);
 const hud = new Hud();
 const arm = new ArmCannon(camera); // first person
 const bladeView = new BladeView(camera); // the Edge Blade, in first person
 const hero = new HeroModel(scene); // third person
+const slashArc = new SlashArc(scene); // the Edge Blade, in third person
 // Shots, bubbles and sparks are shared by every stage.
 const shotMeshes = playerPellets(scene);
 const enemyShotMeshes = enemyPellets(scene);
 const orbMeshes = orbPellets(scene);
 const bubbleMeshes = bubblePellets(scene);
 const shardMeshes = shardPellets(scene);
+const mistMeshes = mistPellets(scene);
 const bombMeshes = bubbleBombs(scene);
 const ringMeshes = new RingMeshes(scene);
 const particles = new Particles(scene);
@@ -127,6 +131,9 @@ let faceMesh!: FaceMesh;
 let coreMeshes!: CoreMeshes;
 let rayMesh!: RayMesh;
 let anchorMeshes!: AnchorMeshes;
+let fogMesh!: FogMesh;
+/** Your eyes were under water last frame. */
+let wasUnder = false;
 
 function loadStage(info: StageInfo): void {
   chapter = null;
@@ -147,8 +154,18 @@ function loadChapter(id: Chapter): void {
   save.chapter = id;
   storeSave(save);
   build(CHAPTERS[id], new Sim(CHAPTERS[id].level, Math.random, [], { tools: save.tools, notes: save.notes }));
+  if (id === 'hauler' && pipTaken()) {
+    // The fog took Pip: its dock's empty until you bring it home
+    sim.away.add('pip');
+    storyMeshes.setPip(false);
+  }
   const start = sim.level.props?.find((p) => p.id === 'vertex0');
   lead = start ? { pos: { ...start.pos }, from: { ...start.pos }, to: null, t: 0, squash: 0 } : null;
+}
+
+/** Between Missions 4 and 5: the fog came into the Hauler and took Pip. */
+function pipTaken(): boolean {
+  return save.met.includes('pipTaken') && save.done.includes('mission4') && !save.done.includes('mission5');
 }
 
 /** VERTEX bounces on ahead: to the mark called `id`, or (null) up and over into its tower. */
@@ -227,6 +244,10 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   coreMeshes = new CoreMeshes(root, sim.cores);
   rayMesh = new RayMesh(root);
   anchorMeshes = new AnchorMeshes(root, info.level.anchors ?? []);
+  fogMesh = new FogMesh(root);
+  wasUnder = false;
+  const air = airFog();
+  scene.fog = new THREE.Fog((info.level.theme ?? DEFAULT_THEME).fog, air.near, air.far);
   said.clear();
   lead = null;
   arm.setColors(WEAPONS.buster.main, WEAPONS.buster.light);
@@ -297,6 +318,9 @@ function beginChapter(): void {
   } else if (chapter === 'mission4') {
     dialogue.radio(MISSION4.start);
     hud.note('MISSION 4', "reach RAY's tower without being seen", 4, '#ffcf3a');
+  } else if (chapter === 'mission5') {
+    dialogue.radio(MISSION5.start);
+    hud.note('MISSION 5', 'find Pip: follow its beeps', 4, '#b8f0d8');
   } else if (chapter === 'homecoming') {
     // The workshop's been cut out of the world; the Hauler's ramp isn't down yet
     sim.cullGroup(WORKSHOP_GROUP);
@@ -309,6 +333,7 @@ function beginChapter(): void {
     if (arriving === 'homecoming') dialogue.radio(HAULER.arrive);
     if (arriving === 'mission3') dialogue.radio(HAULER.back);
     if (arriving === 'mission4') dialogue.radio(HAULER.back4);
+    if (arriving === 'mission5') dialogue.radio(HAULER.back5);
     arriving = null;
     if (!save.met.includes('hauler')) hud.note('THE HAULER', `the new home base · talk to Rivet with ${useKey()}`, 5, '#2aa8a0');
   } else if (chapter === 'hub') {
@@ -340,7 +365,7 @@ function continueGame(): void {
 
 /** What to press to talk or use, on what you're playing with. */
 function useKey(): string {
-  return input.padActive ? 'Y' : input.touch.used ? 'WPN' : 'E';
+  return input.padActive ? 'Y' : input.touch.used ? 'WPN' : keysFor(settings.keys, 'use').split(' / ')[0];
 }
 
 const USE_LABELS: Record<string, string> = {
@@ -373,12 +398,36 @@ function interact(id: string): void {
       save.met.push('rivet');
       storeSave(save);
     }
-  } else if (id === 'pip') lines = pick(chapter === 'hauler' ? HAULER.pip : HUB.pip);
+  } else if (id === 'pip') lines = pick(chapter === 'hauler' ? (save.done.includes('mission5') ? HAULER.pipBack : HAULER.pip) : HUB.pip);
   else if (id === 'jared') lines = pick(HAULER.jared);
   else if (id === 'table' && chapter === 'hauler') {
-    const next = !save.done.includes('mission3') ? 'mission3' : !save.done.includes('mission4') ? 'mission4' : null;
+    const next = !save.done.includes('mission3') ? 'mission3' : !save.done.includes('mission4') ? 'mission4' : !save.done.includes('mission5') ? 'mission5' : null;
     if (!next) lines = HAULER.tableDone;
-    else {
+    else if (next === 'mission5') {
+      sound.play('select', { volume: 0.4 });
+      if (pipTaken()) {
+        // Seen it already: straight to the marsh
+        dialogue.talk([HAULER.table5[0], HAULER.taken[3]], () => endAct2());
+        return;
+      }
+      dialogue.talk(HAULER.table5, () => {
+        // The fog comes in the back, and Pip's gone
+        const at = sim.level.npcs?.find((n) => n.id === 'pip')?.pos;
+        if (at) {
+          const c = { x: at.x, y: at.y + 1.2, z: at.z };
+          particles.burst(c, ['#d8e0da', '#b0bcb0', '#ffffff', '#ff4a3a'], 50, 4, 0.2, 1.6, -1);
+          sound.play('pip_startle', { volume: 0.9, at: c, listener: camera.position });
+        }
+        sound.play('wind', { volume: 0.9 });
+        storyMeshes.setPip(false);
+        sim.away.add('pip');
+        if (!save.met.includes('pipTaken')) save.met.push('pipTaken');
+        storeSave(save);
+        shake = Math.max(shake, 0.3);
+        dialogue.talk(HAULER.taken, () => endAct2());
+      });
+      return;
+    } else {
       sound.play('select', { volume: 0.4 });
       dialogue.talk(next === 'mission3' ? HAULER.table : HAULER.table4, () => {
         loadChapter(next);
@@ -387,7 +436,7 @@ function interact(id: string): void {
       return;
     }
   }
-  else if (id === 'wall' && chapter === 'hauler') lines = save.done.includes('mission4') ? HAULER.wall4 : save.done.includes('mission3') ? HAULER.wall3 : HAULER.wall;
+  else if (id === 'wall' && chapter === 'hauler') lines = save.done.includes('mission5') ? HAULER.wall5 : save.done.includes('mission4') ? HAULER.wall4 : save.done.includes('mission3') ? HAULER.wall3 : HAULER.wall;
   else if (id === 'table') {
     if (!save.done.includes('mission1')) {
       // The mission starts when the briefing ends
@@ -425,8 +474,8 @@ function interact(id: string): void {
 function storyTrigger(id: string): void {
   if (chapter === 'mission1') return missionTrigger(id);
   if (chapter === 'homecoming') return homecomingTrigger(id);
-  if (chapter === 'mission2' || chapter === 'mission3' || chapter === 'mission4') {
-    const lines = (chapter === 'mission2' ? MISSION2 : chapter === 'mission3' ? MISSION3 : MISSION4)[id];
+  if (chapter === 'mission2' || chapter === 'mission3' || chapter === 'mission4' || chapter === 'mission5') {
+    const lines = (chapter === 'mission2' ? MISSION2 : chapter === 'mission3' ? MISSION3 : chapter === 'mission4' ? MISSION4 : MISSION5)[id];
     if (lines) dialogue.radio(lines);
     return;
   }
@@ -509,6 +558,18 @@ function endAct1(): void {
   });
 }
 
+/** Pip's gone into the fog: Act 2 is over. A card on black, then the marsh. */
+function endAct2(): void {
+  dialogue.clear();
+  sound.music(null);
+  setMode('crawl');
+  if (document.pointerLockElement) document.exitPointerLock();
+  dialogue.crawl(ACT3_CRAWL, () => {
+    loadChapter('mission5');
+    play();
+  });
+}
+
 function toSelect(): void {
   if (document.pointerLockElement) document.exitPointerLock();
   sound.music('title');
@@ -544,6 +605,9 @@ const menus = new Menus(document.getElementById('menu')!, settings, {
   settingsChanged: (s) => {
     storeSettings(s);
     sound.setVolumes(s.music, s.sfx);
+  },
+  capture: (on) => {
+    input.capturing = on;
   },
   eraseSave: () => {
     save.weapons = [];
@@ -693,6 +757,7 @@ function present(): void {
         if (chapter === 'mission2') dialogue.radio(MISSION2.intro);
         if (chapter === 'mission3') dialogue.radio(MISSION3.intro);
         if (chapter === 'mission4') dialogue.radio(MISSION4.intro);
+        if (chapter === 'mission5') dialogue.radio(MISSION5.intro);
         break;
       case 'bossHit':
         if (ev.weak) {
@@ -757,7 +822,7 @@ function present(): void {
         sound.play('bubble', { volume: 0.7, rate: 0.8, at: ev.at, listener: ear });
         break;
       case 'stageDone':
-        if (chapter === 'mission1' || chapter === 'mission2' || chapter === 'mission3' || chapter === 'mission4') {
+        if (chapter === 'mission1' || chapter === 'mission2' || chapter === 'mission3' || chapter === 'mission4' || chapter === 'mission5') {
           arriving = chapter;
           loadChapter('hub');
           play();
@@ -771,10 +836,11 @@ function present(): void {
         storeSave(save);
         hud.say(`YOU GOT ${t.name}`, VICTORY_TIME);
         hud.note(t.blurb.toUpperCase(), t.how, VICTORY_TIME, t.colour);
-        dialogue.radio(chapter === 'mission4' ? MISSION4.won : chapter === 'mission3' ? MISSION3.won : chapter === 'mission2' ? MISSION2.won : MISSION1.won);
+        dialogue.radio(chapter === 'mission5' ? MISSION5.won : chapter === 'mission4' ? MISSION4.won : chapter === 'mission3' ? MISSION3.won : chapter === 'mission2' ? MISSION2.won : MISSION1.won);
         if (ev.id === 'aegisShell') hud.setShell(sim.shell);
-        if (ev.id === 'rayLine') hud.note(t.blurb.toUpperCase(), 'G, middle mouse or pad LB at a glowing anchor', VICTORY_TIME, t.colour);
-        if (ev.id === 'edgeBlade') hud.note(t.blurb.toUpperCase(), 'R or right mouse to swing · hold to lunge · swing into shots to send them back', VICTORY_TIME, t.colour);
+        if (ev.id === 'scanVisor') sound.play('glitch', { volume: 0.8, rate: 0.8 }); // and the fog lifts (see airFog)
+        if (ev.id === 'rayLine') hud.note(t.blurb.toUpperCase(), `${keysFor(settings.keys, 'line')}, middle mouse or pad LB at a glowing anchor`, VICTORY_TIME, t.colour);
+        if (ev.id === 'edgeBlade') hud.note(t.blurb.toUpperCase(), `${keysFor(settings.keys, 'blade')}, right mouse or pad RB to swing · hold to lunge · swing into shots to send them back`, VICTORY_TIME, t.colour);
         break;
       }
       case 'broken': {
@@ -867,9 +933,53 @@ function present(): void {
       case 'lineFired':
         rayMesh.line(ev.from, ev.to);
         sound.play('whoosh', { volume: 0.8, rate: 1.4 });
-        sound.play('zap', { volume: 0.4, rate: 1.6 });
+        if (ev.miss) {
+          particles.burst(ev.to, ['#ffcf3a', '#ffffff'], 6, 3, 0.05, 0.2, 0);
+          if (!said.has('lineMiss')) {
+            said.add('lineMiss');
+            hud.note('NOTHING TO GRAB', 'aim at a glowing anchor or a small machine: the crosshair turns gold', 2.5, TOOLS.rayLine.colour);
+          }
+        } else sound.play('zap', { volume: 0.4, rate: 1.6 });
         break;
       case 'lineEnd': rayMesh.line(null, null); break;
+      case 'pipBeep':
+        // Pip, from inside FOG: you find it by ear (and by its light, blinking through the fog)
+        fogMesh.beep(ev.urgent);
+        sound.play('pip_chirp', { volume: ev.urgent ? 1.6 : 1.4, rate: ev.urgent ? 1.5 : 1.15, at: ev.at, listener: ear, facing: sim.player.yaw, reach: 14 });
+        break;
+      case 'fogRise':
+        particles.burst(ev.at, ['#ffffff', '#d8e8e0', '#9fb8a8'], 14, 3, 0.08, 0.6, -2);
+        sound.play('bubble', { volume: 1, rate: 0.6, at: ev.at, listener: ear, facing: sim.player.yaw, reach: 14 });
+        if (!said.has('lunge')) {
+          said.add('lunge');
+          dialogue.radio(MISSION5.lunge);
+        }
+        break;
+      case 'fogLunge':
+        particles.burst(ev.at, ['#ffffff', '#d8e8e0', '#4a6a58'], 30, 7, 0.12, 0.8, 6);
+        sound.play('splash', { volume: 1, rate: 0.7 });
+        sound.play('wind', { volume: 0.7, rate: 1.3, at: ev.at, listener: ear });
+        shake = Math.max(shake, 0.2);
+        break;
+      case 'fogSink':
+        particles.burst(ev.at, ['#ffffff', '#d8e8e0'], 12, 3, 0.1, 0.6, 4);
+        sound.play('splash', { volume: 0.6, rate: 0.6, at: ev.at, listener: ear });
+        if (!said.has('fogHint')) {
+          said.add('fogHint');
+          dialogue.radio(MISSION5.hint);
+        }
+        break;
+      case 'fogFlushed':
+        particles.burst(ev.at, ['#ffffff', '#e8fff0', '#ff4a3a'], 24, 6, 0.1, 0.6, 2);
+        sound.play('weakHit', { volume: 0.8 });
+        sound.play('pip_startle', { volume: 0.8, at: ev.at, listener: ear });
+        hud.note('FLUSHED OUT!', '', 0.9, '#b8f0d8');
+        shake = Math.max(shake, 0.2);
+        if (!said.has('flushed')) {
+          said.add('flushed');
+          dialogue.radio(MISSION5.flushed);
+        }
+        break;
       case 'convoyLost':
         hud.say('CONVOY LOST', DEATH_TIME);
         dialogue.radio(MISSION2.lost);
@@ -913,10 +1023,15 @@ function present(): void {
         break;
       case 'swing':
         bladeView.swing(ev.combo);
+        if (settings.thirdPerson) {
+          slashArc.swing(sim.chest(), sim.player.yaw, ev.combo);
+          hero.fire();
+        }
         sound.play('whoosh', { volume: 0.5, rate: 1.3 + ev.combo * 0.15 });
         break;
       case 'lunge':
         bladeView.swing(2);
+        if (settings.thirdPerson) slashArc.swing(sim.chest(), sim.player.yaw, 2);
         sound.play('whoosh', { volume: 0.8, rate: 0.9 });
         break;
       case 'bladeHit':
@@ -1089,14 +1204,31 @@ if (import.meta.env.DEV) {
   });
 }
 
-/** With your eyes under water, the world goes blue and close. */
-let wasUnder = false;
-function underwater(under: boolean): void {
-  if (under === wasUnder) return;
-  wasUnder = under;
+/** How far you see in the open air: the stage's fog, pushed well back by the Scan Visor. */
+function airFog(): { near: number; far: number } {
   const theme = sim.level.theme ?? DEFAULT_THEME;
-  document.body.classList.toggle('underwater', under);
-  scene.fog = under ? new THREE.Fog(theme.water, 1, 38) : new THREE.Fog(theme.fog, 45, 140);
+  const near = theme.fogNear ?? 45, far = theme.fogFar ?? 140;
+  if (!sim.tools.has('scanVisor') || far >= 140) return { near, far };
+  return { near: Math.max(near, far * 0.6), far: far * 3 };
+}
+
+/** With your eyes under water, the world goes blue and close. */
+function underwater(under: boolean, dt: number): void {
+  const theme = sim.level.theme ?? DEFAULT_THEME;
+  if (under !== wasUnder) {
+    wasUnder = under;
+    document.body.classList.toggle('underwater', under);
+    const air = airFog();
+    scene.fog = under ? new THREE.Fog(theme.water, 1, 38) : new THREE.Fog(theme.fog, air.near, air.far);
+  }
+  // In the air, the fog eases to where it should be (the Scan Visor lifts it)
+  const fog = scene.fog;
+  if (!under && fog instanceof THREE.Fog) {
+    const air = airFog();
+    const k = Math.min(1, dt * 0.8);
+    fog.near += (air.near - fog.near) * k;
+    fog.far += (air.far - fog.far) * k;
+  }
 }
 
 function frame(now: number): void {
@@ -1132,11 +1264,11 @@ function frame(now: number): void {
       // The right stick: already in radians for this frame
       if (f.padLookX || f.padLookY) applyLook(sim.player, f.padLookX, f.padLookY * flip, slow);
     }
-    if (f.mutePressed) hud.note(sound.toggleMute() ? 'SOUND OFF' : 'SOUND ON', 'M to toggle', 1);
+    if (f.mutePressed) hud.note(sound.toggleMute() ? 'SOUND OFF' : 'SOUND ON', `${keysFor(settings.keys, 'mute')} to toggle`, 1);
     if (f.viewPressed) {
       settings.thirdPerson = !settings.thirdPerson;
       storeSettings(settings);
-      hud.note(settings.thirdPerson ? 'THIRD PERSON' : 'FIRST PERSON', 'V to switch', 1);
+      hud.note(settings.thirdPerson ? 'THIRD PERSON' : 'FIRST PERSON', `${keysFor(settings.keys, 'view')} to switch`, 1);
     }
     if (f.shoulderPressed && settings.thirdPerson) {
       settings.leftShoulder = !settings.leftShoulder;
@@ -1203,6 +1335,9 @@ function frame(now: number): void {
   input.bladeOnPad = hasBlade;
   input.lineOnPad = sim.tools.has('rayLine');
   document.body.classList.toggle('line', input.lineOnPad);
+  // The crosshair turns gold when the Ray Line has something to grab
+  document.body.classList.toggle('line-ready', input.lineOnPad && playing && sim.lineAim() >= 0);
+  slashArc.update(playing ? dt : 0);
   document.body.classList.toggle('blade', hasBlade);
   if (mode === 'title') orbitCamera(now / 1000);
   else placeCamera(dt);
@@ -1238,6 +1373,8 @@ function frame(now: number): void {
   orbMeshes.sync(sim.enemyShots.filter((s) => s.look === 'orb'));
   bubbleMeshes.sync(sim.enemyShots.filter((s) => s.look === 'bubble'));
   shardMeshes.sync(sim.enemyShots.filter((s) => s.look === 'shard'));
+  mistMeshes.sync(sim.enemyShots.filter((s) => s.look === 'mist'));
+  fogMesh.sync(sim.boss, sim.time, playing ? dt : 0, camera.position);
   faceMesh.sync(sim.boss, sim.time);
   coreMeshes.sync(sim.cores, sim.time);
   rayMesh.sync(sim.boss, sim.time, sim.line, sim.eye());
@@ -1254,6 +1391,13 @@ function frame(now: number): void {
   edgeMesh.sync(sim.boss, sim.time, sim.culled);
   convoyMeshes.sync(sim.convoy, sim.time);
   bladeView.update(playing ? dt : 0, hasBlade && !settings.thirdPerson && inStage && sim.dying === 0, sim.blade);
+  if (chapter === 'mission5') {
+    const b = sim.boss;
+    if (b && b.hp <= 12 && b.mode !== 'dying' && b.mode !== 'dead' && !said.has('half')) {
+      said.add('half');
+      dialogue.radio(MISSION5.half);
+    }
+  }
   if (chapter === 'mission4') {
     const b = sim.boss;
     if (b && b.hp <= 10 && b.mode !== 'dying' && b.mode !== 'dead' && !said.has('half')) {
@@ -1311,7 +1455,7 @@ function frame(now: number): void {
   hud.setUse(useKey(), input.useAvailable && sim.useTarget ? USE_LABELS[sim.useTarget] ?? 'USE' : null);
   goalMesh?.update(sim.time);
   followSun(camera.position);
-  underwater(inWater(camera.position.x, camera.position.y, camera.position.z, sim.level.water));
+  underwater(inWater(camera.position.x, camera.position.y, camera.position.z, sim.level.water), dt);
 
   // World first, then the arm on a cleared depth buffer so it never sinks into walls.
   renderer.clear();

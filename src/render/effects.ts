@@ -66,6 +66,10 @@ export const bubbleBombs = (scene: THREE.Scene) =>
 export const orbPellets = (scene: THREE.Scene) =>
   new PelletMeshes(scene, 16, 0.22, '#ffffff', ['rgba(255,255,255,1)', 'rgba(255,240,90,0.75)', 'rgba(120,200,255,0)'], 1.4);
 
+/** FOG's spit: balls of mist with a sickly glow, so you can see them coming out of the grey. */
+export const mistPellets = (scene: THREE.Scene) =>
+  new PelletMeshes(scene, 12, 0.32, '#f0fff4', ['rgba(255,255,255,0.95)', 'rgba(120,255,190,0.7)', 'rgba(40,120,90,0)'], 1.6);
+
 /** FACE's panels, thrown as shards: cyan hexagons of light. */
 export const shardPellets = (scene: THREE.Scene) =>
   new PelletMeshes(scene, 12, 0.26, '#e0fbff', ['rgba(255,255,255,1)', 'rgba(90,224,255,0.75)', 'rgba(40,140,255,0)'], 1.5);

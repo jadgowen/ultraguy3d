@@ -60,6 +60,9 @@ export interface Theme {
   skyTop: string;
   skyHorizon: string;
   fog: string;
+  /** Where the fog starts and where you can't see past it (metres; default 45 and 140). */
+  fogNear?: number;
+  fogFar?: number;
   floor: string;
   wall: string;
   platform: string;

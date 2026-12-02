@@ -1,4 +1,5 @@
 // Player settings (the OPTIONS menu), kept in localStorage. Pure apart from load/store.
+import { type Bindings, cleanKeys, defaultKeys } from './keys';
 
 export interface Settings {
   /** 0..10 */
@@ -20,6 +21,8 @@ export interface Settings {
   thirdPerson: boolean;
   /** Third person: camera over the left shoulder instead of the right (X switches in play). */
   leftShoulder: boolean;
+  /** The keyboard's bindings (OPTIONS > CONTROLS). */
+  keys: Bindings;
 }
 
 export const DEFAULTS: Settings = {
@@ -33,6 +36,7 @@ export const DEFAULTS: Settings = {
   aimAssist: true,
   thirdPerson: false,
   leftShoulder: false,
+  keys: defaultKeys(),
 };
 
 /** The on/off settings (shown as toggles). */
@@ -70,6 +74,7 @@ export function clean(raw: unknown): Settings {
     aimAssist: bool('aimAssist'),
     thirdPerson: bool('thirdPerson'),
     leftShoulder: bool('leftShoulder'),
+    keys: cleanKeys(r.keys),
   };
 }
 
@@ -92,7 +97,7 @@ export function loadSettings(): Settings {
   try {
     return clean(JSON.parse(localStorage.getItem(KEY) ?? '{}'));
   } catch {
-    return { ...DEFAULTS };
+    return clean({});
   }
 }
 
