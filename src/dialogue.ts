@@ -27,9 +27,14 @@ export class Dialogue {
     return this.crawlDone !== null;
   }
 
-  /** Radio lines: shown one after another while you keep playing. */
-  radio(lines: Line[]): void {
+  /** Radio lines: shown one after another while you keep playing. `now`: they cut in (what's waiting is dropped). */
+  radio(lines: Line[], now = false): void {
     if (this.blocking) return;
+    if (now) {
+      this.queue = [...lines];
+      this.next();
+      return;
+    }
     this.queue.push(...lines);
     if (!this.line) this.next();
   }

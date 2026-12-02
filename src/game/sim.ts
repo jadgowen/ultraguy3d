@@ -12,6 +12,9 @@ import { type Boss, VOLT, bossCentre, bossDef, bossRadius, bossTouches, boltHits
 import { fogHidden } from './fog';
 import { NORMAL, normalTurned, spikeHits } from './normal';
 import { type Grip, gripStep } from './boots';
+import { COLLAPSE, type CollapseState, clipBox, createCollapse, pastFront, resetCollapse, stepCollapse } from './collapse';
+import { type ClipDashState, createClipDash, ghosted, phasing, stepClipDash, tryClipDash } from './clipdash';
+import { TILE, onIsland } from './clip';
 import { type RoomState, SEAL, TURN, type Turn, applyTurn, createRoom, insideRoom, quarterPoint, resetRoom, rotatePoint, startTurn, turnEase } from './turn';
 import { type Box, type Vec3, bodyBox, boxesOverlap, moveAndCollide, rayVsBox, v3 } from './collision';
 import { type Door, createDoor, doorSolid, stepDoor } from './doors';
@@ -40,6 +43,10 @@ export const DECK = 'deck';
 export const HOLD_WAVES = { every: 3.2, first: 1.5, maxAlive: 5 };
 /** Groups starting with this are cover on RAY's roof: its shots break them, and a retry brings them back. */
 export const COVER = 'cover';
+/** Groups starting with this are CLIP's walls (Mission 7): hidden until the trigger of the same name. */
+export const CLIP_WALL = 'clipwall';
+/** Far from anything: what enemy shots aim at while they go through you (the Clip Dash). */
+const NOWHERE: Box = { min: { x: 0, y: -1e6, z: 0 }, max: { x: 0, y: -1e6, z: 0 } };
 /** FACE's collectors (Mission 3): one this often, this many at a time, the first a little after you start. */
 export const COLLECTORS = { every: 9, first: 7, maxAlive: 2 };
 /** The Aegis Shell: armour over your health. Takes hits first; refills after `wait` without one. */
@@ -195,7 +202,17 @@ export type SimEvent =
   /** A seeker mine blew up. */
   | { type: 'mineBoom'; at: Vec3 }
   /** The Gravity Boots took hold (climbing a wall, or hanging from a ceiling). */
-  | { type: 'grip'; how: 'climb' | 'hang' };
+  | { type: 'grip'; how: 'climb' | 'hang' }
+  /** The Clip Dash: off (in mid-air). */
+  | { type: 'clipDash'; at: Vec3 }
+  /** Mission 7: the world's edge started collapsing; it caught you. CLIP put a wall up. */
+  | { type: 'collapseStart' }
+  | { type: 'caught' }
+  | { type: 'clipWall'; group: string; at: Vec3 }
+  /** CLIP: an island tile started shaking; it flickered out, came back; it streaked at you. */
+  | { type: 'tileShake'; group: string; at: Vec3 }
+  | { type: 'clipFlicker'; at: Vec3; out: boolean }
+  | { type: 'clipStreak'; at: Vec3 };
 
 export class Sim {
   player: PlayerState;
@@ -279,6 +296,12 @@ export class Sim {
   private carry: { room: RoomState; chest: Vec3 | null; boss: Vec3 | null; byYou: boolean } | null = null;
   /** What the Gravity Boots are doing (null: nothing). */
   grip: Grip = null;
+  /** The world's edge, on a level where it collapses (Mission 7). */
+  collapse: CollapseState | null = null;
+  /** The Clip Dash. */
+  readonly clipDash: ClipDashState = createClipDash();
+  /** Glitch barriers standing now (the Clip Dash goes through them). */
+  private glitchNow: Box[] = [];
 
   constructor(
     readonly level: Level,
@@ -301,6 +324,7 @@ export class Sim {
       const own = level.blocks.filter((b) => b.room === spec.id).map((b) => ({ ...b, min: { ...b.min }, max: { ...b.max } }));
       this.rooms.push(createRoom(spec, own, level.switches ?? []));
     }
+    this.collapse = level.collapse ? createCollapse(level.collapse) : null;
     this.resetActors();
   }
 
@@ -455,6 +479,10 @@ export class Sim {
       const b = doorSolid(d);
       if (b) this.solidsNow.push(b);
     }
+    // The world's edge: nothing south of it
+    const c = this.collapse;
+    if (c?.on) this.solidsNow = this.solidsNow.map((b) => clipBox(c, b)).filter((b): b is Box => !!b);
+    this.glitchNow = this.solidsNow.filter((b) => (b as Block).glitch);
   }
 
   get enemiesLeft(): number {
@@ -499,6 +527,16 @@ export class Sim {
       if (!g.startsWith(COVER)) continue;
       this.culled.delete(g);
       this.emit({ type: 'restored', group: g });
+    }
+    // ...and CLIP's island its tiles
+    for (const g of [...this.culled]) {
+      if (!g.startsWith(TILE)) continue;
+      this.culled.delete(g);
+      this.emit({ type: 'restored', group: g });
+    }
+    // CLIP's walls aren't there until it puts them there
+    for (const g of new Set(this.level.blocks.map((b) => b.group).filter((g): g is string => !!g && g.startsWith(CLIP_WALL)))) {
+      if (!this.fired.has(g)) this.cullGroup(g, 'hidden');
     }
     // Barricades still standing are whole again
     for (const b of this.level.blocks) if (b.breakable && b.group && !this.culled.has(b.group)) this.barricades.set(b.group, b.breakable);
@@ -606,6 +644,10 @@ export class Sim {
     p.yaw = cp.yaw;
     p.pitch = 0;
     p.stun = 0;
+    if (this.collapse?.on) {
+      resetCollapse(this.collapse, cp.spawn.z);
+      this.updateSolids();
+    }
   }
 
   /** Takes damage unless blinking. `from` is where the hit came from, for knockback. */
@@ -739,6 +781,32 @@ export class Sim {
     }
   }
 
+  /** The world's edge comes on. Returns true if it caught you (and you've died of it). */
+  private updateCollapse(dt: number): boolean {
+    const c = this.collapse;
+    if (!c) return false;
+    if (!c.on && this.fired.has(c.spec.trigger)) {
+      c.on = true;
+      this.emit({ type: 'collapseStart' });
+    }
+    if (!c.on) return false;
+    const before = c.z;
+    stepCollapse(c, dt, this.player.pos.z);
+    if (c.z !== before) {
+      this.updateSolids();
+      // Whatever's past it is gone
+      for (const e of this.enemies) if (e.alive && pastFront(c, e.pos.z)) e.alive = false;
+      this.pickups = this.pickups.filter((k) => !pastFront(c, k.pos.z));
+      this.enemyShots = this.enemyShots.filter((s) => !pastFront(c, s.pos.z));
+    }
+    if (!pastFront(c, this.player.pos.z) || this.dying > 0) return false;
+    this.emit({ type: 'caught' });
+    this.hurt(COLLAPSE.damage, null, true);
+    this.line = null;
+    this.placeAtCheckpoint();
+    return this.dying > 0;
+  }
+
   /** Triggers he's walked into, notes he's touched, and what the use button would use. */
   private updateStory(input: SimInput): void {
     const p = this.player.pos;
@@ -747,6 +815,18 @@ export class Sim {
       if (this.fired.has(t.id) || !t.areas.some(inBox)) continue;
       this.fired.add(t.id);
       this.emit({ type: 'trigger', id: t.id });
+      if (t.id.startsWith(CLIP_WALL) && this.culled.has(t.id)) {
+        // CLIP comes through, and leaves a wall behind
+        const boxes = this.level.blocks.filter((b) => b.group === t.id);
+        const at = { x: 0, y: 0, z: 0 };
+        for (const b of boxes) {
+          at.x += (b.min.x + b.max.x) / 2 / boxes.length;
+          at.y += b.min.y / boxes.length;
+          at.z += (b.min.z + b.max.z) / 2 / boxes.length;
+        }
+        this.restoreGroup(t.id);
+        this.emit({ type: 'clipWall', group: t.id, at });
+      }
     }
     const chest = this.chest();
     for (const n of this.level.notes ?? []) {
@@ -786,6 +866,7 @@ export class Sim {
     this.hp = MAX_HP;
     this.healing = 0;
     this.invuln = 0;
+    this.collapse = this.level.collapse ? createCollapse(this.level.collapse) : null;
     this.resetActors();
     this.placeAtCheckpoint();
     this.emit({ type: 'respawned' });
@@ -1278,7 +1359,11 @@ export class Sim {
     if (input.linePressed) this.fireLine();
     const carried = !!this.carry?.chest;
     const still = { jumped: false, airJumped: false, landed: false, landSpeed: 0, slid: false, splash: null };
-    const ev = carried ? still : this.line ? this.pullLine(input, dt) : stepPlayer(p, input, dt, solids, undefined, this.level.water);
+    // The Clip Dash: slide in mid-air. Glitch barriers aren't there for you while it lasts.
+    if (!carried && !this.line && this.tools.has('clipDash') && tryClipDash(this.clipDash, p, input)) this.emit({ type: 'clipDash', at: { ...p.pos } });
+    const mine = phasing(this.clipDash) && this.glitchNow.length ? solids.filter((b) => !(b as Block).glitch) : solids;
+    const ev = carried ? still : this.line ? this.pullLine(input, dt) : stepPlayer(p, input, dt, mine, undefined, this.level.water);
+    stepClipDash(this.clipDash, p, dt, this.glitchNow);
     // The Gravity Boots: up grip walls, and hanging from grip ceilings
     const grip = !carried && !this.line && this.tools.has('gravityBoots') ? gripStep(p, input, dt, solids as readonly Block[]) : null;
     if (grip && grip !== this.grip) this.emit({ type: 'grip', how: grip });
@@ -1304,6 +1389,7 @@ export class Sim {
     this.player.maxAirJumps = this.tools.has('springBoots') ? 1 : 0;
     this.updateCulling(dt);
     this.updateStory(input);
+    if (this.updateCollapse(dt)) return;
 
     // Doors
     let doorsMoved = false;
@@ -1365,7 +1451,7 @@ export class Sim {
     if (b) {
       const nr = b.normal?.room;
       const inArena = !!nr && Math.abs(p.pos.x - nr.centre.x) < nr.half - 1.5 && Math.abs(p.pos.z - nr.centre.z) < nr.half - 1.5 && Math.abs(p.pos.y + 1 - nr.centre.y) < nr.half;
-      if (b.mode === 'dormant' && (this.doors.some((d) => d.state === 'locked') || (b.edge && this.convoy?.arrived) || ((b.ray || b.fog) && this.onRoof(b)) || inArena)) {
+      if (b.mode === 'dormant' && (this.doors.some((d) => d.state === 'locked') || (b.edge && this.convoy?.arrived) || ((b.ray || b.fog) && this.onRoof(b)) || inArena || (b.clip && onIsland(b, p.pos)))) {
         startIntro(b);
         this.emit({ type: 'bossIntro', name: bossDef(b).name });
         if (b.normal) this.restoreGroup(SEAL); // the door shuts behind you
@@ -1373,7 +1459,7 @@ export class Sim {
       const wasDying = b.mode === 'dying';
       // NORMAL holds still while its room turns (it's going round with it)
       const held = !!this.carry?.boss;
-      const out = held ? { shots: [], bolts: [], marked: false, vertex: null, edge: null, face: null, ray: null, fog: null, normal: null } : stepBoss(b, dt, { feet: p.pos, chest: this.chest(), rng: this.rng, deckUnder: b.edge ? this.deckUnder() : null, sight: (x, y) => this.sight(x, y) });
+      const out = held ? { shots: [], bolts: [], marked: false, vertex: null, edge: null, face: null, ray: null, fog: null, normal: null, clip: null } : stepBoss(b, dt, { feet: p.pos, chest: this.chest(), rng: this.rng, deckUnder: b.edge ? this.deckUnder() : null, sight: (x, y) => this.sight(x, y) });
       for (const s of out.shots) {
         this.enemyShots.push(s);
         this.emit({ type: 'enemyFire', at: { ...s.pos } });
@@ -1443,6 +1529,17 @@ export class Sim {
             this.turnRoom(r, { axis: s.axis, dir: s.dir }, false);
           }
         }
+      }
+      const co = out.clip;
+      if (co && b.clip) {
+        for (const g of co.shake) {
+          const t = b.clip.tiles.find((k) => k.group === g);
+          this.emit({ type: 'tileShake', group: g, at: t ? { ...t.centre } : { ...b.pos } });
+        }
+        for (const g of co.crumble) this.cullGroup(g);
+        if (co.phased) this.emit({ type: 'clipFlicker', at: bossCentre(b), out: true });
+        if (co.surfaced) this.emit({ type: 'clipFlicker', at: bossCentre(b), out: false });
+        if (co.dashed) this.emit({ type: 'clipStreak', at: bossCentre(b) });
       }
       for (const s of b.normal?.spikes ?? []) {
         if (spikeHits(s, p.pos)) {
@@ -1521,7 +1618,7 @@ export class Sim {
     // Enemy shots
     for (let i = this.enemyShots.length - 1; i >= 0; i--) {
       const s = this.enemyShots[i];
-      const r = stepEnemyShot(s, dt, solids, bodyBox(p.pos, bodyOf(p)));
+      const r = stepEnemyShot(s, dt, s.phase ? [] : solids, ghosted(this.clipDash) ? NOWHERE : bodyBox(p.pos, bodyOf(p)));
       if (!r && this.convoy && !this.convoy.arrived && this.shotHitsConvoy(s)) {
         this.enemyShots.splice(i, 1);
         this.emit({ type: 'convoyHit', at: { ...s.pos } });
