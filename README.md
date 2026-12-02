@@ -17,9 +17,11 @@ npm run blender:export  # export it to the game's hero model, then check it
 ```
 
 ## Controls
-The title screen has START (on to the stage select) and OPTIONS (music and effects volume, mouse or touch look speed, field of view,
+The title screen has START (a new game: the opening crawl, then the Prologue), CONTINUE (back to where the story's up to),
+PROTOTYPE STAGES (the stage select with the first rounds' Volt and Tide stages) and OPTIONS (music and effects volume, mouse or touch look speed, field of view,
 third person view, left shoulder, invert look, aim assist on phones, erase save). Esc (or the II button on phones) pauses: RESUME, OPTIONS,
-RESTART STAGE, STAGE SELECT.
+RESTART STAGE (or CHAPTER), STAGE SELECT (or TITLE SCREEN in the story). E (Y on a pad, WPN on a phone) talks to
+someone or uses something in reach; in a conversation any press moves it on.
 
 Keyboard and mouse: WASD move, mouse look (click to lock the pointer; drag to look where it won't lock), Space jump (hold for
 higher), click or J fire (hold to charge the Ultra Gun, let go to fire), Shift or C slide, Q / E or the mouse
@@ -114,3 +116,5 @@ Mistakes (uneven rows, unknown characters, no spawn) throw with the row and colu
 7. **The stage select and Tide**: a 3x3 stage select (stages you've cleared show CLEAR; the other six bosses wait as COMING SOON), SUNKEN REEF with Mega Man-style water (a flooded hall you jump higher in) and its own colours and music, TIDE in his pool, boss weaknesses from the 2D game (weakness hits freeze the action for a beat), and the BUBBLE BOMB.
 8. **Third person**: an over-the-shoulder view (OPTIONS, or V in play; X swaps shoulders) with Ultraguy's body animated in code. The camera pulls in short of walls and ceilings and hides him when it's very close; shots leave his cannon and hit what's under the crosshair.
 9. **The model pipeline**: the art contract for character models, a placeholder Ultraguy built by script as a rigged glTF with nine clips, a test that checks any model file against the contract, and the game loading and animating it (crossfades, layered shoot and hurt, aim in code), with the simple model as a fallback.
+10. **The story begins** (docs/story.md): the sequel's opening. A crawl on black, then the PROLOGUE: Downtown, with radio lines from Rivet and Black Jared, control hints, the first of CULL's machines, Black Jared's food truck, the first of the Creator's notes, and CULL's rules: past the cull line the street behind you is deleted the moment you look away (leaving only an outline), and a bridge that's only there while you look at it. Then RIVET'S WORKSHOP, the home base: talk to Rivet and Pip, the mission table, the trophy wall and the notes board. No double jump in the story until the Spring Boots (Mission 1). Progress saves; the prototype stages stay on the title.
+

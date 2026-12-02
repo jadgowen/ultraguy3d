@@ -1,0 +1,430 @@
+// The story's things, drawn from primitives until they get Blender models: Rivet, Pip, Black Jared's
+// food truck, the QUIK MART, the Creator's notes, the workshop's lamps, table, trophy wall and notes
+// board. Plus CULL's effects on the world: ground that's only there while you look at it, and whole
+// streets that get deleted, leaving only a faint outline of where they were.
+import * as THREE from 'three';
+import type { Block, Level, Placed } from '../game/level';
+import type { Box, Vec3 } from '../game/collision';
+import type { WatchState } from '../game/culling';
+
+const mat = (color: string, extra: THREE.MeshStandardMaterialParameters = {}) =>
+  new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...extra });
+const glow = (color: string) => new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.2 });
+
+function add(parent: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
+  const mesh = new THREE.Mesh(geo, m);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+/** Text on a canvas, for signs. */
+function signTexture(w: number, h: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  draw(c.getContext('2d')!, w, h);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+function signText(g: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, color: string): void {
+  g.font = `bold ${size}px "Press Start 2P", monospace`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = color;
+  g.fillText(text, x, y);
+}
+
+// --- Characters ---
+
+/** Rivet: a stout teal robot mechanic, red cap, cream apron with a bolt on it, round amber lenses, an antenna with a nut. */
+function rivet(): { root: THREE.Group; head: THREE.Group } {
+  const root = new THREE.Group();
+  const teal = mat('#3aa0a0', { metalness: 0.3 });
+  const dark = mat('#226a64', { metalness: 0.3 });
+  for (const x of [-0.2, 0.2]) {
+    add(root, new THREE.CylinderGeometry(0.12, 0.14, 0.4, 10), dark, x, 0.2, 0);
+    add(root, new THREE.BoxGeometry(0.24, 0.1, 0.34), dark, x, 0.05, -0.05);
+  }
+  add(root, new THREE.CylinderGeometry(0.42, 0.48, 0.8, 18), teal, 0, 0.8, 0);
+  // The apron, and its bolt badge
+  add(root, new THREE.BoxGeometry(0.62, 0.72, 0.04), mat('#f0e6c8', { roughness: 0.9 }), 0, 0.78, -0.46);
+  const bolt = add(root, new THREE.CylinderGeometry(0.08, 0.08, 0.03, 6), mat('#ffd23f', { metalness: 0.6, roughness: 0.3 }), 0, 0.95, -0.49);
+  bolt.rotation.x = Math.PI / 2;
+  // Arms
+  for (const s of [-1, 1]) {
+    const arm = add(root, new THREE.CylinderGeometry(0.09, 0.1, 0.6, 10), teal, s * 0.55, 0.85, 0);
+    arm.rotation.z = s * 0.25;
+    add(root, new THREE.SphereGeometry(0.13, 12, 8), dark, s * 0.63, 0.53, 0);
+  }
+  const head = new THREE.Group();
+  head.position.y = 1.45;
+  root.add(head);
+  add(head, new THREE.BoxGeometry(0.62, 0.46, 0.52), teal, 0, 0, 0);
+  for (const x of [-0.15, 0.15]) {
+    const rim = add(head, new THREE.TorusGeometry(0.1, 0.025, 8, 18), dark, x, 0.02, -0.27);
+    rim.castShadow = false;
+    const lens = add(head, new THREE.CircleGeometry(0.09, 18), glow('#ffb030'), x, 0.02, -0.265);
+    lens.rotation.y = Math.PI;
+  }
+  add(head, new THREE.BoxGeometry(0.3, 0.05, 0.02), dark, 0, -0.14, -0.265); // mouth grille
+  // The cap
+  const cap = add(head, new THREE.SphereGeometry(0.34, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat('#d83a3a'), 0, 0.2, 0);
+  cap.scale.set(1, 0.6, 0.9);
+  add(head, new THREE.BoxGeometry(0.5, 0.03, 0.26), mat('#b82a2a'), 0, 0.22, -0.36);
+  // The antenna and its nut
+  add(head, new THREE.CylinderGeometry(0.015, 0.015, 0.36, 6), dark, 0.1, 0.55, 0.05);
+  add(head, new THREE.CylinderGeometry(0.06, 0.06, 0.05, 6), mat('#9aa3ad', { metalness: 0.8, roughness: 0.3 }), 0.1, 0.74, 0.05);
+  return { root, head };
+}
+
+/** Pip: a round teal drone, fins either side, a little thruster. */
+function pip(): { root: THREE.Group; body: THREE.Group; fins: THREE.Mesh[]; spark: THREE.Mesh } {
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  root.add(body);
+  add(body, new THREE.SphereGeometry(0.26, 20, 14), mat('#4ab8a8', { metalness: 0.2, roughness: 0.4 }));
+  const face = add(body, new THREE.CircleGeometry(0.16, 20), glow('#9af0e0'), 0, 0.02, -0.255);
+  face.rotation.y = Math.PI;
+  for (const x of [-0.06, 0.06]) {
+    const eye = add(body, new THREE.CircleGeometry(0.03, 10), new THREE.MeshBasicMaterial({ color: '#14302c' }), x, 0.04, -0.258);
+    eye.rotation.y = Math.PI;
+  }
+  const fins: THREE.Mesh[] = [];
+  for (const s of [-1, 1]) {
+    const pivot = new THREE.Group();
+    pivot.position.set(s * 0.24, 0.04, 0);
+    body.add(pivot);
+    const fin = add(pivot, new THREE.BoxGeometry(0.22, 0.03, 0.16), mat('#226a64'), s * 0.11, 0, 0);
+    fins.push(fin);
+  }
+  const spark = add(body, new THREE.ConeGeometry(0.06, 0.18, 8), new THREE.MeshBasicMaterial({ color: '#9fe8ff', transparent: true, opacity: 0.8 }), 0, -0.32, 0);
+  spark.rotation.x = Math.PI;
+  spark.castShadow = false;
+  return { root, body, fins, spark };
+}
+
+// --- Props ---
+
+/** Black Jared's food truck: black, a yellow stripe, a serving hatch and a sign on both sides. Faces -Z. */
+function truck(): THREE.Group {
+  const root = new THREE.Group();
+  const black = mat('#1e1e24', { metalness: 0.5, roughness: 0.35 });
+  add(root, new THREE.BoxGeometry(2.0, 2.1, 3.2), black, 0, 1.55, 0.5); // the kitchen
+  add(root, new THREE.BoxGeometry(2.0, 1.5, 1.3), black, 0, 1.25, -1.7); // the cab
+  const glass = mat('#8fc8e8', { metalness: 0.6, roughness: 0.1 });
+  add(root, new THREE.BoxGeometry(1.8, 0.6, 0.05), glass, 0, 1.6, -2.36);
+  add(root, new THREE.BoxGeometry(2.04, 0.18, 4.6), mat('#ffd23f'), 0, 0.85, -0.15); // the stripe
+  const tex = signTexture(256, 96, (g, w, h) => {
+    g.fillStyle = '#111';
+    g.fillRect(0, 0, w, h);
+    signText(g, "BLACK JARED'S", w / 2, h * 0.36, 20, '#ffd23f');
+    signText(g, 'HOT DOGS', w / 2, h * 0.74, 16, '#ff5a3c');
+  });
+  for (const s of [-1, 1]) {
+    const sign = add(root, new THREE.PlaneGeometry(2.6, 0.9), new THREE.MeshStandardMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.5 }), s * 1.02, 2.2, 0.5);
+    sign.rotation.y = s * Math.PI / 2;
+    // The serving hatch, and its awning
+    add(root, new THREE.BoxGeometry(0.03, 0.7, 1.6), mat('#ffe9b0', { emissive: '#ffb84a', emissiveIntensity: 0.5 }), s * 1.0, 1.35, 0.6);
+    const awning = add(root, new THREE.BoxGeometry(0.6, 0.04, 1.8), mat('#ff5a3c'), s * 1.25, 1.78, 0.6);
+    awning.rotation.z = s * -0.3;
+  }
+  const tyre = mat('#111', { roughness: 0.9 });
+  for (const x of [-0.9, 0.9]) {
+    for (const z of [-1.6, 1.4]) {
+      const w = add(root, new THREE.CylinderGeometry(0.42, 0.42, 0.3, 16), tyre, x, 0.42, z);
+      w.rotation.z = Math.PI / 2;
+    }
+  }
+  // A hot dog on the roof
+  const bun = add(root, new THREE.CapsuleGeometry(0.28, 1.2, 6, 12), mat('#e0a050'), 0, 2.9, 0.5);
+  bun.rotation.x = Math.PI / 2;
+  const dog = add(root, new THREE.CapsuleGeometry(0.16, 1.6, 6, 12), mat('#c0402a'), 0, 3.08, 0.5);
+  dog.rotation.x = Math.PI / 2;
+  return root;
+}
+
+/** The QUIK MART's front: a lit sign, a striped awning, glass doors. Faces -Z, against the wall behind it. */
+function quikmart(): THREE.Group {
+  const root = new THREE.Group();
+  const tex = signTexture(256, 64, (g, w, h) => {
+    g.fillStyle = '#1a3a8a';
+    g.fillRect(0, 0, w, h);
+    signText(g, 'QUIK MART', w / 2, h / 2, 26, '#ffffff');
+  });
+  add(root, new THREE.BoxGeometry(5, 1.1, 0.2), new THREE.MeshStandardMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.6 }), 0, 4.2, 0.9);
+  const stripes = signTexture(64, 8, (g, w, h) => {
+    for (let i = 0; i < 8; i++) {
+      g.fillStyle = i % 2 ? '#ffffff' : '#d83a3a';
+      g.fillRect((i * w) / 8, 0, w / 8, h);
+    }
+  });
+  const awning = add(root, new THREE.BoxGeometry(5.6, 0.08, 1.4), new THREE.MeshStandardMaterial({ map: stripes }), 0, 3.3, 0.4);
+  awning.rotation.x = -0.25;
+  add(root, new THREE.BoxGeometry(4.4, 2.6, 0.1), mat('#9fd8ff', { metalness: 0.5, roughness: 0.1, emissive: '#305070', emissiveIntensity: 0.5 }), 0, 1.3, 0.95);
+  add(root, new THREE.BoxGeometry(0.1, 2.6, 0.14), mat('#ddd'), 0, 1.3, 0.92);
+  return root;
+}
+
+/** One of the Creator's notes: a page that floats and turns, glowing. */
+function notePage(): THREE.Group {
+  const root = new THREE.Group();
+  const tex = signTexture(64, 80, (g, w, h) => {
+    g.fillStyle = '#fffbe8';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#7a8aa8';
+    for (let y = 14; y < h - 6; y += 8) g.fillRect(8, y, w - 16 - ((y * 7) % 13), 2);
+    signText(g, 'C', w - 12, h - 10, 10, '#d83a3a');
+  });
+  add(root, new THREE.PlaneGeometry(0.4, 0.5), new THREE.MeshStandardMaterial({ map: tex, side: THREE.DoubleSide, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.4 }));
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.4, 0.46, 32),
+    new THREE.MeshBasicMaterial({ color: '#ffd23f', transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }),
+  );
+  ring.rotation.x = -Math.PI / 2;
+  ring.position.y = -0.7;
+  root.add(ring, new THREE.PointLight('#ffe9a0', 2, 4));
+  return root;
+}
+
+/** A hanging workshop lamp (at the ceiling over where it's placed). */
+function lamp(): THREE.Group {
+  const root = new THREE.Group();
+  add(root, new THREE.CylinderGeometry(0.01, 0.01, 0.9, 4), mat('#222'), 0, 5.05, 0);
+  const shade = add(root, new THREE.ConeGeometry(0.35, 0.3, 16, 1, true), mat('#2f5f5a', { side: THREE.DoubleSide }), 0, 4.5, 0);
+  shade.castShadow = false;
+  add(root, new THREE.SphereGeometry(0.1, 10, 8), glow('#ffd8a0'), 0, 4.38, 0);
+  const light = new THREE.PointLight('#ffc888', 14, 12, 1.6);
+  light.position.y = 4.25;
+  root.add(light);
+  return root;
+}
+
+/** The mission table's hologram: a little city turning over the bench. */
+function missionTable(): { root: THREE.Group; holo: THREE.Group } {
+  const root = new THREE.Group();
+  add(root, new THREE.CylinderGeometry(0.6, 0.6, 0.04, 32), glow('#2a6a80'), 0, 0.03, 0);
+  const holo = new THREE.Group();
+  holo.position.y = 0.1;
+  const lines = new THREE.LineBasicMaterial({ color: '#7fe8ff', transparent: true, opacity: 0.8 });
+  for (let i = 0; i < 9; i++) {
+    const h = 0.12 + ((i * 37) % 7) * 0.06;
+    const box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(0.14, h, 0.14)), lines);
+    box.position.set(((i % 3) - 1) * 0.22, h / 2, (Math.floor(i / 3) - 1) * 0.22);
+    holo.add(box);
+  }
+  root.add(holo, new THREE.PointLight('#7fe8ff', 3, 4));
+  return { root, holo };
+}
+
+/** A board on the wall behind (+Z is away from the wall): the trophy wall or the notes board. */
+function wallBoard(kind: 'wall' | 'notes'): THREE.Group {
+  const root = new THREE.Group();
+  if (kind === 'wall') {
+    add(root, new THREE.BoxGeometry(1.9, 1.3, 0.08), mat('#5a3a28', { roughness: 0.8 }), 0, 2.1, 0);
+    const slot = mat('#2a1a12');
+    for (let i = 0; i < 8; i++) {
+      const s = add(root, new THREE.CylinderGeometry(0.14, 0.14, 0.04, 16), slot, -0.66 + (i % 4) * 0.44, 2.35 - Math.floor(i / 4) * 0.5, 0.05);
+      s.rotation.x = Math.PI / 2;
+    }
+  } else {
+    add(root, new THREE.BoxGeometry(1.6, 1.1, 0.06), mat('#b88a58', { roughness: 1 }), 0, 2.1, 0);
+    add(root, new THREE.BoxGeometry(1.7, 1.2, 0.04), mat('#5a3a28'), 0, 2.1, -0.02);
+  }
+  return root;
+}
+
+// --- The lot ---
+
+export interface StoryView {
+  /** Seconds since the stage began. */
+  time: number;
+  dt: number;
+  /** Where the player is (characters turn to look at him). */
+  player: Vec3;
+  /** The sim's watched ground. */
+  watch: ReadonlyMap<Block, WatchState>;
+  notesTaken: ReadonlySet<string>;
+}
+
+/** The story's meshes on a stage, kept in step with the sim. Everything goes under `root` (disposed with the stage). */
+export class StoryMeshes {
+  private readonly heads: { head: THREE.Object3D; at: Vec3 }[] = [];
+  private readonly pips: (ReturnType<typeof pip> & { at: Vec3 })[] = [];
+  private readonly notes = new Map<string, THREE.Group>();
+  private readonly holos: THREE.Group[] = [];
+  private readonly watched = new Map<Block, { solid: THREE.Mesh; ghost: THREE.LineSegments; mat: THREE.MeshStandardMaterial }>();
+  private readonly grouped = new Map<string, THREE.Mesh[]>();
+  private readonly props: { obj: THREE.Object3D; pos: Vec3 }[] = [];
+  private truckObj: THREE.Group | null = null;
+  private truckPath: { from: Vec3; to: Vec3[]; t: number } | null = null;
+  private readonly outlineMat = new THREE.LineBasicMaterial({ color: '#7fe8ff', transparent: true, opacity: 0, depthWrite: false });
+  private outlines: THREE.LineSegments[] = [];
+  /** Seconds since the last cull, for the outline's fade in. */
+  private sinceCull = 0;
+
+  constructor(private readonly root: THREE.Object3D, level: Level) {
+    // The world's blocks, tagged by buildWorld
+    root.traverse((o) => {
+      const block = o.userData.block as Block | undefined;
+      if (!block || !(o instanceof THREE.Mesh)) return;
+      if (block.watched) {
+        const m = (o.material as THREE.MeshStandardMaterial).clone();
+        m.transparent = true;
+        o.material = m;
+        const ghost = new THREE.LineSegments(
+          new THREE.EdgesGeometry(o.geometry),
+          new THREE.LineBasicMaterial({ color: '#7fe8ff', transparent: true, opacity: 0.45 }),
+        );
+        ghost.position.copy(o.position);
+        ghost.visible = false;
+        root.add(ghost);
+        this.watched.set(block, { solid: o, ghost, mat: m });
+      }
+      if (block.group) {
+        const list = this.grouped.get(block.group) ?? [];
+        list.push(o);
+        this.grouped.set(block.group, list);
+      }
+    });
+
+    const place = (obj: THREE.Object3D, p: Placed) => {
+      obj.position.set(p.pos.x, p.pos.y, p.pos.z);
+      obj.rotation.y = p.yaw;
+      root.add(obj);
+      return obj;
+    };
+    for (const n of level.npcs ?? []) {
+      if (n.id === 'rivet') {
+        const r = rivet();
+        place(r.root, n);
+        this.heads.push({ head: r.head, at: { x: n.pos.x, y: n.pos.y + 1.45, z: n.pos.z } });
+      } else if (n.id === 'pip') {
+        const p = pip();
+        place(p.root, n);
+        this.pips.push({ ...p, at: n.pos });
+      }
+    }
+    for (const p of level.props ?? []) {
+      if (p.id === 'truck') this.truckObj = place(truck(), p) as THREE.Group;
+      else if (p.id === 'quikmart') this.props.push({ obj: place(quikmart(), p), pos: p.pos });
+      else if (p.id === 'lamp') place(lamp(), p);
+    }
+    for (const n of level.notes ?? []) this.notes.set(n.id, place(notePage(), n) as THREE.Group);
+    for (const it of level.interacts ?? []) {
+      if (it.id === 'table') {
+        const t = missionTable();
+        place(t.root, it);
+        this.holos.push(t.holo);
+      } else if (it.id === 'wall' || it.id === 'notes') {
+        // Against the wall north of it
+        const b = place(wallBoard(it.id), { ...it, yaw: 0 });
+        b.position.z -= 0.9;
+      }
+    }
+  }
+
+  /** Black Jared drives off: up the street to `to` (a path of points), facing where he's going. */
+  truckEscape(to: Vec3[]): void {
+    if (!this.truckObj || this.truckPath) return;
+    this.truckPath = { from: this.truckObj.position.clone(), to, t: 0 };
+  }
+
+  /** How far the truck has to go still (0 when parked, or when there's no truck). */
+  get truckDriving(): boolean {
+    return this.truckPath !== null && this.truckPath.t < 1;
+  }
+
+  /** A cull group is deleted: its meshes go; a faint outline of where it was stays. */
+  culled(group: string, boxes: readonly Box[]): void {
+    for (const m of this.grouped.get(group) ?? []) m.visible = false;
+    const over = (q: Vec3) => boxes.some((b) => q.x > b.min.x && q.x < b.max.x && q.z > b.min.z && q.z < b.max.z);
+    for (const p of this.props) if (over(p.pos)) p.obj.visible = false;
+    if (this.truckObj && !this.truckPath && over(this.truckObj.position)) this.truckObj.visible = false;
+    for (const b of boxes) {
+      const size = new THREE.Vector3(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z);
+      const line = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(size.x, size.y, size.z)), this.outlineMat);
+      line.position.set((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2);
+      this.root.add(line);
+      this.outlines.push(line);
+    }
+    this.sinceCull = 0;
+  }
+
+  update(v: StoryView): void {
+    const t = v.time;
+    // Characters look at you when you're near
+    for (const h of this.heads) {
+      const dx = v.player.x - h.at.x, dz = v.player.z - h.at.z;
+      const near = Math.hypot(dx, dz) < 6;
+      const parentYaw = h.head.parent!.rotation.y;
+      let want = near ? Math.atan2(-dx, -dz) - parentYaw : Math.sin(t * 0.4) * 0.3;
+      want = Math.atan2(Math.sin(want), Math.cos(want));
+      want = Math.max(-1.1, Math.min(1.1, want));
+      h.head.rotation.y += (want - h.head.rotation.y) * Math.min(1, v.dt * 4);
+      h.head.position.y = 1.45 + Math.sin(t * 1.8) * 0.015;
+    }
+    for (const p of this.pips) {
+      p.body.position.y = 1.2 + Math.sin(t * 2.4) * 0.12;
+      const dx = v.player.x - p.at.x, dz = v.player.z - p.at.z;
+      const want = Math.atan2(-dx, -dz) - p.root.rotation.y;
+      p.body.rotation.y += (Math.atan2(Math.sin(want - p.body.rotation.y), Math.cos(want - p.body.rotation.y))) * Math.min(1, v.dt * 3);
+      p.body.rotation.z = Math.sin(t * 1.3) * 0.12;
+      p.fins.forEach((f, i) => (f.parent!.rotation.z = (i ? -1 : 1) * Math.sin(t * 18) * 0.5));
+      p.spark.scale.y = 0.7 + Math.random() * 0.6;
+    }
+    for (const [id, n] of this.notes) {
+      n.visible = !v.notesTaken.has(id);
+      n.rotation.y = t * 1.6;
+      n.children[0].position.y = Math.sin(t * 2.2) * 0.08;
+    }
+    for (const h of this.holos) h.rotation.y = t * 0.5;
+
+    // Watched ground: solid while seen, a flicker as it goes, then only a wireframe
+    for (const [b, w] of this.watched) {
+      const s = v.watch.get(b);
+      if (!s) continue;
+      w.solid.visible = s.solid;
+      w.ghost.visible = !s.solid;
+      const fading = s.solid && !s.seen;
+      w.mat.opacity = fading ? 0.4 + 0.4 * Math.abs(Math.sin(t * 40)) : 1;
+      w.mat.emissive.set(fading ? '#3fa8c8' : '#000000');
+    }
+
+    // Where the street was: an outline that glows up, then settles faint
+    if (this.outlines.length) {
+      this.sinceCull += v.dt;
+      this.outlineMat.opacity = this.sinceCull < 0.6 ? this.sinceCull / 0.6 : Math.max(0.12, 0.6 - (this.sinceCull - 0.6) * 0.2);
+    }
+
+    // The truck drives its path, about 6 m/s
+    const tp = this.truckPath;
+    if (tp && this.truckObj && tp.t < 1) {
+      const pts = [tp.from, ...tp.to];
+      let total = 0;
+      for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
+      // Ease in and out
+      tp.t = Math.min(1, tp.t + (v.dt * 6) / Math.max(total, 0.01));
+      const e = tp.t < 0.5 ? 2 * tp.t * tp.t : 1 - 2 * (1 - tp.t) * (1 - tp.t);
+      let d = e * total;
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1], b = pts[i];
+        const len = Math.hypot(b.x - a.x, b.z - a.z);
+        if (d <= len || i === pts.length - 1) {
+          const k = len ? Math.min(1, d / len) : 1;
+          this.truckObj.position.set(a.x + (b.x - a.x) * k, a.y, a.z + (b.z - a.z) * k);
+          const want = Math.atan2(-(b.x - a.x), -(b.z - a.z));
+          const r = this.truckObj.rotation;
+          r.y += Math.atan2(Math.sin(want - r.y), Math.cos(want - r.y)) * Math.min(1, v.dt * 5);
+          break;
+        }
+        d -= len;
+      }
+    }
+  }
+}

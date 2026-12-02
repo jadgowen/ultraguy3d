@@ -5,13 +5,17 @@
 import type { Box, Vec3 } from './collision';
 import type { BossKind, BossSpawn } from './boss';
 import type { EnemyKind, EnemySpawn } from './enemies';
-import type { Block, BlockKind, Checkpoint, DoorSpec, Level, PickupSpawn, Theme } from './level';
+import type { Block, BlockKind, Checkpoint, DoorSpec, Level, PickupSpawn, Placed, Theme, Trigger } from './level';
 
 /** One box in a cell's column, from `bottom` to `top` metres. 'water' isn't solid: you swim in it. */
 export interface BlockSpec {
   kind: BlockKind | 'water';
   bottom: number;
   top: number;
+  /** Culled ground: there only while looked at. */
+  watched?: boolean;
+  /** A group the story can delete on cue. */
+  group?: string;
 }
 
 /** A terrain cell: the boxes in its column. The first one is what you stand on. None is a pit. */
@@ -25,7 +29,14 @@ export type ThingSpec =
   | { on: string; checkpoint: true }
   | { on: string; door: true }
   | { on: string; goal: true }
-  | { on: string; boss: BossKind };
+  | { on: string; boss: BossKind }
+  /** A story trigger: cells with the same id make one trigger. */
+  | { on: string; trigger: string }
+  /** Something to use (Rivet, the mission table...). yaw: which way it faces, 0 = up the map. */
+  | { on: string; interact: string; yaw?: number }
+  | { on: string; note: string }
+  | { on: string; npc: string; yaw?: number }
+  | { on: string; prop: string; yaw?: number };
 
 export interface GridLevelSource {
   name: string;
@@ -114,7 +125,8 @@ export function buildGridLevel(src: GridLevelSource): Level {
   terrainAt.forEach((row, r) =>
     row.forEach((ch, c) => {
       for (const spec of src.terrain[ch]) {
-        const key = `${spec.kind}|${spec.bottom}|${spec.top}`;
+        // Watched ground comes in one piece per row, so it goes a piece at a time
+        const key = `${spec.kind}|${spec.bottom}|${spec.top}|${spec.watched ? `w${r}` : ''}|${spec.group ?? ''}`;
         let entry = byKey.get(key);
         if (!entry) {
           entry = { spec, mask: rows.map(() => Array<boolean>(width).fill(false)) };
@@ -131,7 +143,12 @@ export function buildGridLevel(src: GridLevelSource): Level {
       const min = { x: q.c0 * cell, y: spec.bottom, z: q.r0 * cell };
       const max = { x: q.c1 * cell, y: spec.top, z: q.r1 * cell };
       if (spec.kind === 'water') water.push({ min, max });
-      else blocks.push({ kind: spec.kind, min, max });
+      else {
+        const block: Block = { kind: spec.kind, min, max };
+        if (spec.watched) block.watched = true;
+        if (spec.group) block.group = spec.group;
+        blocks.push(block);
+      }
     }
   }
 
@@ -141,6 +158,11 @@ export function buildGridLevel(src: GridLevelSource): Level {
   const checkpoints: Checkpoint[] = [];
   let goal: Vec3 | null = null;
   let bossAt: { r: number; c: number; kind: BossKind } | null = null;
+  const triggers = new Map<string, Box[]>();
+  const interacts: Placed[] = [];
+  const notes: Placed[] = [];
+  const npcs: Placed[] = [];
+  const props: Placed[] = [];
   const doorMask = rows.map(() => Array<boolean>(width).fill(false));
 
   for (const { r, c, spec } of things) {
@@ -168,6 +190,17 @@ export function buildGridLevel(src: GridLevelSource): Level {
     } else if ('boss' in spec) {
       if (bossAt) throw new Error(`${src.name}: more than one boss`);
       bossAt = { r, c, kind: spec.boss };
+    } else if ('trigger' in spec) {
+      const area: Box = { min: { x: c * cell, y: top - 1, z: r * cell }, max: { x: (c + 1) * cell, y: top + 4, z: (r + 1) * cell } };
+      triggers.set(spec.trigger, [...(triggers.get(spec.trigger) ?? []), area]);
+    } else if ('interact' in spec) {
+      interacts.push({ id: spec.interact, pos: centre(r, c, top), yaw: spec.yaw ?? 0 });
+    } else if ('note' in spec) {
+      notes.push({ id: spec.note, pos: centre(r, c, top + 0.9), yaw: 0 });
+    } else if ('npc' in spec) {
+      npcs.push({ id: spec.npc, pos: centre(r, c, top), yaw: spec.yaw ?? 0 });
+    } else if ('prop' in spec) {
+      props.push({ id: spec.prop, pos: centre(r, c, top), yaw: spec.yaw ?? 0 });
     }
   }
   if (!spawn) throw new Error(`${src.name}: no spawn`);
@@ -211,5 +244,6 @@ export function buildGridLevel(src: GridLevelSource): Level {
     boss = { kind: bossAt.kind, pos: centre(bossAt.r, bossAt.c, wet ? wet.top : topAt(bossAt.r, bossAt.c)), arena };
   }
 
-  return { name: src.name, theme: src.theme, blocks, spawn, spawnYaw: src.spawnYaw, killY: src.killY, checkpoints, enemies, pickups, doors, water, goal, boss };
+  return { name: src.name, theme: src.theme, blocks, spawn, spawnYaw: src.spawnYaw, killY: src.killY, checkpoints, enemies, pickups, doors, water, goal, boss,
+    triggers: [...triggers].map(([id, areas]): Trigger => ({ id, areas })), interacts, notes, npcs, props };
 }

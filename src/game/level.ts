@@ -8,6 +8,24 @@ export type BlockKind = 'floor' | 'wall' | 'platform' | 'block';
 
 export interface Block extends Box {
   kind: BlockKind;
+  /** Culled ground: there only while UltraGuy is looking at it (CULL's doing). */
+  watched?: boolean;
+  /** A named group the story can delete on cue (a street culled out of the world). */
+  group?: string;
+}
+
+/** A story trigger: walking into any of its areas fires it, once. */
+export interface Trigger {
+  id: string;
+  areas: Box[];
+}
+
+/** Something placed by id: a thing to talk to or use, a developer note, a character, a prop. */
+export interface Placed<K extends string = string> {
+  id: K;
+  pos: Vec3;
+  /** Facing (0 faces -Z, up the map). */
+  yaw: number;
 }
 
 export interface Checkpoint {
@@ -70,6 +88,16 @@ export interface Level {
   goal: Vec3 | null;
   /** Wakes when the door to its room locks behind you. Beat it to clear the stage. */
   boss: BossSpawn | null;
+  /** Story triggers (see src/story/). */
+  triggers?: Trigger[];
+  /** Things to use: walk up, look at them, press the use button. */
+  interacts?: Placed[];
+  /** The Creator's developer notes, to collect. */
+  notes?: Placed[];
+  /** Characters standing around (Rivet, Pip...). */
+  npcs?: Placed[];
+  /** Scenery the story moves (Black Jared's food truck...). */
+  props?: Placed[];
 }
 
 const b = (kind: BlockKind, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Block => ({

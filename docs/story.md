@@ -1,0 +1,221 @@
+# ULTRAGUY 2: the story (design draft v1)
+
+A working draft to react to before anything is built, like the first game's `docs/final-boss.md`.
+Everything here is a proposal. Strike through it, rename things, or tell me what doesn't land.
+
+**Decided so far**
+- A **sequel**, not a 3D remake: a new story, new bosses, new levels. The prototype we've built (the engine,
+  movement, the Ultra Gun, water, third person, the Blender pipeline) is the base it's built on.
+- **Linear**, like Doom: missions in a set order, and a **home base** between them, so the story controls what
+  happens and when.
+- **Every mission is won differently**: not "reach the door, beat the boss" each time.
+- **Bosses give tools, not weaknesses.** No rock-paper-scissors loop. Each boss you beat adds something
+  UltraGuy can *do* (as Doom hands you new guns and gadgets), and later levels are built around what you have.
+- Three of those tools are yours: **a spring boss gives the double jump, a force-field boss gives rechargeable
+  armour, a sword robot's sword becomes UltraGuy's melee.**
+- **The premise:** the world unfolded into 3D the morning after the Creator fell, and **CULL**, born in the
+  unfinished backs of things, deletes whatever isn't seen. The theme: what's unseen still matters.
+
+---
+
+## 1. The idea: the world got deeper
+
+The first game ended with UltraGuy beating THE CREATOR, the one who made him, and the whole world lighting up
+with every stage he'd crossed. It was a game about where games come from.
+
+The sequel is about what happened next in games: **the jump to 3D**. In the story, it really happens.
+
+> The morning after the Creator fell, the world **unfolded**.
+> Streets got sides. The sky got distance. Everything that had only ever had a front suddenly had a back.
+
+Rivet calls it **the Unfolding**, and he loves it: more room for more workshop. Pip is terrified of stairs.
+UltraGuy just has to learn to look around.
+
+But something came with the depth. Think about how a 3D world is drawn: the game only draws what the camera can
+see. Whatever's behind you, behind a wall, or facing away is thrown out each frame to save work. Game makers call
+that **culling**, and the hidden back sides of things are **backfaces**.
+
+The Creator built the fronts of everything with care and never finished the backs. In those unfinished places,
+behind everything, something woke up that believes what it can't see doesn't deserve to exist:
+
+> **CULL.**
+> IF IT IS NOT SEEN, IT IS NOT NEEDED.
+
+CULL is deleting the world, one unwatched piece at a time. Streets vanish when nobody's looking. People who walk
+out of sight don't come back. And CULL has built lieutenants from the world's own parts (the points, edges and
+faces everything is made of) to do it faster.
+
+**The theme:** what's unseen still matters. The backs of things, the people behind the scenes, the work nobody
+notices. It's a sequel to a game that was a love letter to the people who make games, so its villain is the idea
+that the parts nobody sees don't count.
+
+**Why this honours 3D:** the story's rules *are* 3D rules (depth, line of sight, what the camera sees, the backs
+of things, shadows), so the levels can play with them in ways a 2D game couldn't:
+- **Culled ground:** a bridge exists only while you look at it; look away and it's gone. Cross it facing it.
+- **Things that move when you don't watch them:** culled enemies close in only while they're off screen.
+- **The backface:** late levels take you behind the world, into the unfinished inside-out side of it.
+- **Third person as a tool:** some places are easier to read from behind UltraGuy, looking past him.
+
+### Title ideas
+- **ULTRAGUY 2: UNFOLDED** (my pick: it's the story's event)
+- ULTRAGUY 2: DEPTH
+- ULTRAGUY: BACKFACE
+
+---
+
+## 2. Who's in it
+
+| Character | Who | Role |
+|---|---|---|
+| **UltraGuy** | The hero, orange armour and arm cannon | You |
+| **Pip** | Rivet's little drone, now with somewhere to go | Your companion in every mission: lights dark places, points out things to shoot or reach, and later scouts ahead. Kidnapped by CULL in Act 3 |
+| **Rivet** | Mechanic, shopkeeper, mentor | Runs the home base, builds your tools from what bosses leave behind, does most of the talking |
+| **Black Jared** | The first game's convenience-store boss | Comic relief. In the new world he's running a hot dog **food truck**, and keeps turning up in the wrong place at the wrong time |
+| **The Creator** | Gone, but not silent | Leaves **developer notes** hidden in the levels (the collectibles): his plans for the 3D world, what he never finished, and why |
+| **CULL** | The villain | Lives in the space behind everything. Speaks in flat, clipped, all-caps lines. Seen only at the very end |
+| **The lieutenants** | CULL's bosses | Each named for what 3D worlds are built from (below) |
+
+---
+
+## 3. The bosses, and the tools they give
+
+CULL builds its lieutenants out of the world's building blocks, so they're named for them. Every 3D world is made
+of **vertices** (points), **edges** (the lines between them) and **faces** (the surfaces between those), drawn
+with **rays**, **fog**, **normals** (which way a surface faces) and **clipping**. The first three are your three.
+
+| # | Boss | What it is | The fight | You get |
+|---|---|---|---|---|
+| 1 | **VERTEX** | A single point given a body: a springy, ball-shaped bounder | Ricochets around a tall arena; you fight it on the way up, platform to platform | **SPRING BOOTS**: the double jump (later upgrades: a higher second jump, a wall bounce) |
+| 2 | **EDGE** | A sword robot: a duellist whose blade is a sharpened edge of the world | A duel: block, dodge, wait for openings; he cuts the floor apart as he goes | **EDGE BLADE**: melee. A combo, a charged lunge, and a parry that sends shots back |
+| 3 | **FACE** | A force-field fortress: a robot inside a shell of glowing hexagonal panels | Break panels to make gaps, shoot through them before they regrow | **AEGIS SHELL**: rechargeable armour. A bar over your health that soaks hits and refills after a few seconds without being hit |
+| 4 | **RAY** | A sniper in a tower: everything it sees, it hits | Line of sight: approach through cover, then fight it across a tower top | **RAY LINE**: a grapple. Pull yourself to anchor points; yank shields and small enemies to you |
+| 5 | **FOG** | A creature that hides in its own mist | Find it by the sound and by what it disturbs; then it surfaces | **SCAN VISOR**: see through fog and darkness, spot culled ground and hidden paths |
+| 6 | **NORMAL** | Master of "which way is up": its fortress turns | A rotating arena; walls become floors mid-fight | **GRAVITY BOOTS**: walk on marked walls and ceilings |
+| 7 | **CLIP** | A glitch at the edge of the world: it passes through walls | It phases through cover; you learn to as well | **CLIP DASH**: an air dash that passes through thin barriers and enemy shots |
+| 8 | **CULL** | The villain | Exists only where you aren't looking (below) | The ending |
+
+You start with the **Ultra Gun** (the charge shot) and the **slide**. Everything else is earned.
+
+The prototype's double jump moves behind VERTEX, and the Spark Ring and Bubble Bomb (from the first game's
+bosses) step aside. Their code could come back as later tool upgrades, if any fit.
+
+---
+
+## 4. Home base: Rivet's workshop, then the Hauler
+
+Between missions you walk around a real place, not a menu:
+
+- **Rivet's bench**: turn what bosses leave behind into tools, and buy upgrades with **bolts** (dropped by
+  enemies, as in the first game).
+- **The mission table**: a map of the unfolded world, showing where you're going next.
+- **The trophy wall**: a piece of every boss you've beaten.
+- **The range**: try every tool on targets, any time.
+- **Pip's corner**: Pip's upgrades and paint, and Pip's opinions.
+- **The notes board**: the Creator's developer notes you've found, pinned up in order.
+- **Conversations**: Rivet, Pip and whoever turns up between missions move the story along.
+
+**The workshop doesn't survive Act 1.** CULL culls it while you're away. Rivet escapes in **the Hauler**, his
+huge walking repair rig, and from Act 2 the home base is the Hauler, travelling with you across the world. Each
+act it's parked somewhere new, so the view out of the doors changes.
+
+---
+
+## 5. The missions
+
+Each mission has its own way to win. Rough length: 10 to 20 minutes each.
+
+### Prologue: THE UNFOLDING
+**Downtown**, the first game's opening street, the morning it got deeper.
+- Teaches moving, looking, shooting, charging and sliding in a place you already know, now with sides and depth.
+- **The first culling:** a street behind UltraGuy blinks out of existence when he turns away. Black Jared's food
+  truck makes it out by about a metre.
+- Ends at Rivet's workshop: the home base, and the story so far.
+
+### Act 1: THE FRONT OF THE WORLD
+
+**1. SPRING LOADED** (Downtown rooftops). **A chase.** VERTEX is bouncing across the rooftops, culling as it goes.
+Keep it in sight, across roofs that only exist while you look at them, and corner it in a water tower.
+*Boss: VERTEX. You get: SPRING BOOTS.*
+
+**2. CUTTING EDGE** (the industrial district). **Escort and defend.** Rivet's convoy has to cross the district
+before it's culled. Clear the road ahead, then hold the bridge while it crosses.
+*Boss: EDGE, a duel on the bridge. You get: EDGE BLADE.*
+
+**Act 1 ends:** you come home to find the workshop gone, cleanly cut out of the world. Rivet's voice on the radio:
+he made it out, in the Hauler.
+
+### Act 2: SURFACES
+
+**3. SURFACE TENSION** (a sunken reef: the water we've built). **Salvage.** Dive for the shield cores FACE is
+built from, before it gets them first.
+*Boss: FACE, inside a dome of hexagonal force-field panels. You get: AEGIS SHELL.*
+
+**4. LINE OF SIGHT** (RAY's tower, a canyon city). **Get there unseen.** Its gaze is a visible beam. Move cover to
+cover and climb the tower's outside, staying out of the line.
+*Boss: RAY at the top. You get: RAY LINE.*
+
+### Act 3: WHAT YOU CAN'T SEE
+
+**5. DRAW DISTANCE** (FOG's marsh). **Search and rescue.** CULL's fog has swallowed Pip. Find it by its distress
+beeps in a marsh where you can barely see, and fight what's in the fog without Pip's light.
+*Boss: FOG. You get: SCAN VISOR, and Pip back.*
+
+**6. WHICH WAY IS UP** (NORMAL's turning fortress). **A puzzle fortress.** Rooms rotate a quarter turn when you
+hit switches; walls become floors. Get to the centre.
+*Boss: NORMAL, in a room that keeps turning. You get: GRAVITY BOOTS.*
+
+**7. NEAR PLANE** (the edge of the world). **An escape.** The world's edge is collapsing toward you, and CLIP
+keeps phasing through walls to cut you off. Run, climb, grapple; don't stop.
+*Boss: CLIP, on a crumbling island at the edge. You get: CLIP DASH.*
+
+### Act 4: THE BACKFACE
+
+**8. BEHIND EVERYTHING.** Through a crack at the world's edge, into **the backface**: the unfinished inside-out
+back of the world, where the Creator never finished. Unlit, untextured, upside-down copies of every place you've
+been. Every tool together, and the lieutenants' last stands, rebuilt and remixed.
+
+**9. CULL.** At the centre of the backface, inside the camera's own view.
+- CULL **exists only where you aren't looking**. Look straight at it and it's gone; it attacks from the edges of
+  the screen and from behind.
+- You fight it with what you've learned: third person to see past yourself, Pip watching your back, the Scan
+  Visor, and reflections in the backface's polished floors.
+- **The last phase:** you stop looking for it and let it come.
+
+**The ending.** Beaten, CULL doesn't explode. It's *seen*, fully, for the first time, and finds it still exists.
+The backs of things don't need to be deleted; they need finishing. The last developer note is the Creator's: he
+always meant to come back and finish the back sides. Rivet, Pip and UltraGuy go to do it. Credits roll over the
+backface being finished, room by room, into real places.
+
+---
+
+## 6. What carries over from the prototype
+
+| Prototype piece | In the sequel |
+|---|---|
+| Engine, movement, slide, charge shot, third person, the art pipeline, menus, pad, phones | Kept: the base |
+| Text-map levels, doors, checkpoints | Kept, extended for new objectives (escort, chase, rotating rooms) |
+| Water and its physics | Kept: Mission 3 |
+| Double jump | Becomes the **Spring Boots** from VERTEX |
+| Stage select, weakness loop, Volt, Tide, Spark Ring, Bubble Bomb | Retired (their code can be reused for new bosses and tools) |
+| Hoppers and drones | Reworked as CULL's machines |
+
+---
+
+## 7. Open questions for you
+
+1. ~~**The premise**~~: decided (above).
+2. **The title.**
+3. **The lieutenants' names** (the 3D-term theme), and their **order**: which tools should come first is mostly
+   a level design question.
+4. **Black Jared:** comic relief only, or does he have a bigger part (does he get culled)?
+5. **Does UltraGuy talk?** The first game kept him quiet. Here, Rivet and Pip can carry the conversations.
+6. **Length:** 9 missions plus the Prologue is roughly 3 to 4 hours. Shorter, longer?
+
+## 8. A suggested first build
+
+Rather than everything at once, a **vertical slice**: the Prologue, the home base and Mission 1, start to finish:
+1. Downtown in 3D, with the first culling (ground that vanishes when you look away).
+2. Rivet's workshop as a place you walk around, with the first conversation.
+3. SPRING LOADED: the rooftop chase and VERTEX, ending with the Spring Boots (moving the double jump behind them).
+
+That proves the story, the culling idea, the hub and one boss-to-tool loop before building the rest.
