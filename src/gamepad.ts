@@ -56,6 +56,8 @@ export interface PadFrame {
   jumpHeld: boolean;
   fireHeld: boolean;
   wheelHeld: boolean;
+  /** RB held (the Edge Blade, once you have it). */
+  rbHeld: boolean;
   /** Presses this frame (each once). */
   pressed: Set<keyof typeof BTN | 'fire' | 'slide' | 'menuUp' | 'menuDown' | 'menuLeft' | 'menuRight'>;
 }
@@ -85,7 +87,7 @@ export class PadReader {
 
   /** One frame of a pad. `turn` is radians per second at full tilt (the look speed setting). */
   read(pad: PadLike | null, dt: number, turn = PAD_TURN): PadFrame {
-    const frame: PadFrame = { moveX: 0, moveZ: 0, lookX: 0, lookY: 0, stickX: 0, stickY: 0, jumpHeld: false, fireHeld: false, wheelHeld: false, pressed: new Set() };
+    const frame: PadFrame = { moveX: 0, moveZ: 0, lookX: 0, lookY: 0, stickX: 0, stickY: 0, jumpHeld: false, fireHeld: false, wheelHeld: false, rbHeld: false, pressed: new Set() };
     this.connected = !!pad;
     if (!pad) {
       this.prev.clear();
@@ -107,6 +109,7 @@ export class PadReader {
     frame.jumpHeld = b(BTN.A);
     frame.fireHeld = b(BTN.RT) || b(BTN.X);
     frame.wheelHeld = b(BTN.LT);
+    frame.rbHeld = b(BTN.RB);
 
     // Presses: down now, not last frame
     const now = new Set<string>();

@@ -12,6 +12,14 @@ export interface Block extends Box {
   watched?: boolean;
   /** A named group the story can delete on cue (a street culled out of the world). */
   group?: string;
+  /** Breakable (a barricade): shots knock this much off it, and at 0 its group is gone. */
+  breakable?: number;
+}
+
+/** A point on the convoy's road. `hold`: from here it crawls, and the bridge has to be held. */
+export interface PathPoint {
+  pos: Vec3;
+  hold: boolean;
 }
 
 /** A story trigger: walking into any of its areas fires it, once. */
@@ -98,6 +106,10 @@ export interface Level {
   npcs?: Placed[];
   /** Scenery the story moves (Black Jared's food truck...). */
   props?: Placed[];
+  /** The convoy's road, in order (escort missions). */
+  path?: PathPoint[];
+  /** Where enemy waves come from while the convoy crosses (drones fly in from here). */
+  spawners?: Vec3[];
 }
 
 const b = (kind: BlockKind, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Block => ({

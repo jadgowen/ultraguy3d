@@ -14,10 +14,11 @@ import type { Box, Vec3 } from './collision';
 import { ENEMY_SHOT, type EnemyShot } from './enemies';
 import { TIDE, type TideState, createTide, stepTide, tideCentre, tideTangible, tideTouches } from './tide';
 import type { ToolId } from './tools';
+import { EDGE, type EdgeOut, type EdgeState, createEdge, edgeCentre, edgeGuards, edgeTangible, edgeTouches, stepEdge } from './edge';
 import { VERTEX, type VertexOut, type VertexState, createVertex, stepVertex, vertexCentre, vertexTangible, vertexTouches } from './vertex';
 import type { WeaponId } from './weapons';
 
-export type BossKind = 'volt' | 'tide' | 'vertex';
+export type BossKind = 'volt' | 'tide' | 'vertex' | 'edge';
 
 export interface BossSpawn {
   kind: BossKind;
@@ -46,6 +47,7 @@ export const BOSS_DEFS: Record<BossKind, BossDef> = {
   tide: { name: 'TIDE', reward: 'bubble', weakness: 'spark', hp: 28, contactDamage: 5 },
   // The story's bosses have no weakness: they give tools, not weapons
   vertex: { name: 'VERTEX', reward: null, tool: 'springBoots', weakness: null, hp: 28, contactDamage: VERTEX.contactDamage },
+  edge: { name: 'EDGE', reward: null, tool: 'edgeBlade', weakness: null, hp: 28, contactDamage: EDGE.contactDamage },
 };
 
 export const WEAKNESS_DAMAGE = 4;
@@ -77,7 +79,7 @@ export const VOLT = {
   dyingTime: 2.6,
 };
 
-export type BossMode = 'dormant' | 'intro' | 'idle' | 'warpOut' | 'warpIn' | 'orbs' | 'strike' | 'surface' | 'lunge' | 'bounce' | 'slam' | 'crack' | 'dying' | 'dead';
+export type BossMode = 'dormant' | 'intro' | 'idle' | 'warpOut' | 'warpIn' | 'orbs' | 'strike' | 'surface' | 'lunge' | 'bounce' | 'slam' | 'crack' | 'slash' | 'wave' | 'cut' | 'dash' | 'dying' | 'dead';
 
 export interface Strike {
   pos: Vec3; // on the floor
@@ -113,12 +115,16 @@ export interface Boss {
   tide: TideState | null;
   /** Vertex's bouncing (null for the others). */
   vertex: VertexState | null;
+  /** Edge's duel (null for the others). */
+  edge: EdgeState | null;
 }
 
 export interface BossContext {
   feet: Vec3;
   chest: Vec3;
   rng: () => number;
+  /** Edge: the bridge section the player stands on (it can cut it), if any. */
+  deckUnder?: string | null;
 }
 
 export const bossDef = (b: Boss): BossDef => BOSS_DEFS[b.kind];
@@ -131,6 +137,8 @@ export interface BossOut {
   marked: boolean;
   /** Vertex: what happened this step. */
   vertex: VertexOut | null;
+  /** Edge: what happened this step. */
+  edge: EdgeOut | null;
 }
 
 export function createBoss(spawn: BossSpawn): Boss {
@@ -154,6 +162,7 @@ export function createBoss(spawn: BossSpawn): Boss {
     fansFired: 0,
     tide: spawn.kind === 'tide' ? createTide(spawn) : null,
     vertex: spawn.kind === 'vertex' ? createVertex(spawn) : null,
+    edge: spawn.kind === 'edge' ? createEdge(spawn) : null,
   };
   if (b.vertex) b.pos.y = b.vertex.floorY; // on the tower floor, not the water under it
   return b;
@@ -161,15 +170,16 @@ export function createBoss(spawn: BossSpawn): Boss {
 
 /** Where shots aim and hit: Volt's middle, Tide's head. */
 export const bossCentre = (b: Boss): Vec3 =>
-  b.tide ? tideCentre(b) : b.vertex ? vertexCentre(b) : { x: b.pos.x, y: b.pos.y + VOLT.centreY, z: b.pos.z };
+  b.tide ? tideCentre(b) : b.vertex ? vertexCentre(b) : b.edge ? edgeCentre(b) : { x: b.pos.x, y: b.pos.y + VOLT.centreY, z: b.pos.z };
 
 /** Size of the part you shoot: Volt's middle, Tide's head. */
-export const bossRadius = (b: Boss): number => (b.tide ? TIDE.headRadius : b.vertex ? VERTEX.radius : VOLT.radius);
+export const bossRadius = (b: Boss): number => (b.tide ? TIDE.headRadius : b.vertex ? VERTEX.radius : b.edge ? EDGE.radius : VOLT.radius);
 
 /** Can be touched and shot (not warping or under water, not in the intro, not dead). */
 export function tangible(b: Boss): boolean {
   if (b.tide) return tideTangible(b);
   if (b.vertex) return vertexTangible(b);
+  if (b.edge) return edgeTangible(b);
   return b.mode === 'idle' || b.mode === 'orbs' || b.mode === 'strike';
 }
 
@@ -191,8 +201,9 @@ export function startIntro(b: Boss): void {
  * A hit from the player's `weapon`. The Ultra Gun does `amount` (more when charged); its weakness
  * does WEAKNESS_DAMAGE; any other boss weapon does 1. Shots glance off while he's flashing.
  */
-export function damageBoss(b: Boss, amount: number, weapon: WeaponId): 'hit' | 'weak' | 'deflected' | 'killed' | 'ignored' {
+export function damageBoss(b: Boss, amount: number, weapon: WeaponId, at?: Vec3): 'hit' | 'weak' | 'deflected' | 'guarded' | 'killed' | 'ignored' {
   if (!tangible(b)) return 'ignored';
+  if (b.edge && at && edgeGuards(b, at)) return 'guarded';
   if (b.invuln > 0 || amount <= 0) return 'deflected';
   const weak = weapon === bossDef(b).weakness;
   const dmg = weak ? WEAKNESS_DAMAGE : weapon === 'buster' ? amount : 1;
@@ -210,6 +221,7 @@ export function damageBoss(b: Boss, amount: number, weapon: WeaponId): 'hit' | '
 export function bossTouches(b: Boss, playerBox: Box): boolean {
   if (b.tide) return tideTouches(b, playerBox);
   if (b.vertex) return vertexTouches(b, playerBox);
+  if (b.edge) return edgeTouches(b, playerBox);
   if (!tangible(b)) return false;
   const cx = Math.max(playerBox.min.x, Math.min(b.pos.x, playerBox.max.x));
   const cz = Math.max(playerBox.min.z, Math.min(b.pos.z, playerBox.max.z));
@@ -257,7 +269,7 @@ function fan(b: Boss, chest: Vec3): EnemyShot[] {
 }
 
 export function stepBoss(b: Boss, dt: number, ctx: BossContext): BossOut {
-  const out: BossOut = { shots: [], bolts: [], marked: false, vertex: null };
+  const out: BossOut = { shots: [], bolts: [], marked: false, vertex: null, edge: null };
   b.t += dt;
   b.invuln = Math.max(0, b.invuln - dt);
   b.flash = Math.max(0, b.flash - dt);
@@ -267,6 +279,10 @@ export function stepBoss(b: Boss, dt: number, ctx: BossContext): BossOut {
   }
   if (b.vertex) {
     out.vertex = stepVertex(b, dt, ctx);
+    return out;
+  }
+  if (b.edge) {
+    out.edge = stepEdge(b, dt, ctx);
     return out;
   }
 

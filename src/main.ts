@@ -21,7 +21,11 @@ import { loadModel } from './render/models';
 import { ArmCannon, VIEW_LAYER } from './render/viewmodel';
 import { StoryMeshes } from './render/story';
 import { DoorMeshes, GoalMesh, buildWorld, disposeTree } from './render/world';
-import { CRAWL, HINTS, HUB, type Line, MISSION1, NOTES, PROLOGUE } from './story/script';
+import { CRAWL, HINTS, HUB, type Line, MISSION1, MISSION2, NOTES, PROLOGUE } from './story/script';
+import { ROAD_CULLS } from './levels/mission2';
+import { CONVOY, holding } from './game/convoy';
+import { ConvoyMeshes } from './render/convoy';
+import { BladeView, EdgeMesh } from './render/edge';
 import { VertexMesh } from './render/vertex';
 import { TOOLS } from './game/tools';
 import type { Vec3 } from './game/collision';
@@ -66,6 +70,7 @@ resize();
 const input = new Input(renderer.domElement);
 const hud = new Hud();
 const arm = new ArmCannon(camera); // first person
+const bladeView = new BladeView(camera); // the Edge Blade, in first person
 const hero = new HeroModel(scene); // third person
 // Shots, bubbles and sparks are shared by every stage.
 const shotMeshes = playerPellets(scene);
@@ -92,6 +97,10 @@ let cullOnceParked = false;
 /** Just came through the workshop door (Rivet and Pip say hello). */
 let arriving: Chapter | null = null;
 let vertexMesh!: VertexMesh;
+let convoyMeshes!: ConvoyMeshes;
+let edgeMesh!: EdgeMesh;
+/** Mission 2: lines already said (the hold, EDGE at half health). */
+const said = new Set<string>();
 /** Mission 1: VERTEX leading you over the roofs (before the fight). Where it is, where it's hopping to. */
 let lead: { pos: Vec3; from: Vec3; to: Vec3 | null; t: number; squash: number } | null = null;
 let sim!: Sim;
@@ -190,6 +199,9 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   tideMesh = new TideMesh(root);
   storyMeshes = new StoryMeshes(root, info.level);
   vertexMesh = new VertexMesh(root);
+  convoyMeshes = new ConvoyMeshes(root);
+  edgeMesh = new EdgeMesh(root, info.level);
+  said.clear();
   lead = null;
   arm.setColors(WEAPONS.buster.main, WEAPONS.buster.light);
   hero.setColors(WEAPONS.buster.main, WEAPONS.buster.light);
@@ -249,9 +261,14 @@ function beginChapter(): void {
   } else if (chapter === 'mission1') {
     dialogue.radio(MISSION1.start);
     hud.note('MISSION 1', 'keep VERTEX in sight', 4, '#c8f040');
+  } else if (chapter === 'mission2') {
+    dialogue.radio(MISSION2.start);
+    hud.note('MISSION 2', 'clear the road for the convoy', 4, '#ff5a6a');
+    sim.startConvoy();
   } else if (chapter === 'hub') {
     if (arriving === 'prologue') dialogue.radio(HUB.arrive);
     if (arriving === 'mission1') dialogue.radio(HUB.back);
+    if (arriving === 'mission2') dialogue.radio(HUB.back2);
     arriving = null;
     if (!save.met.includes('rivet')) hud.note("RIVET'S WORKSHOP", `walk up to Rivet and press ${useKey()} to talk`, 5, '#9fd8ff');
   }
@@ -294,7 +311,7 @@ function interact(id: string): void {
   const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
   let lines: Line[];
   if (id === 'rivet') {
-    const again = save.done.includes('mission1') ? HUB.rivetAfter : HUB.rivetAgain;
+    const again = save.done.includes('mission2') ? HUB.rivetAfter2 : save.done.includes('mission1') ? HUB.rivetAfter : HUB.rivetAgain;
     lines = save.met.includes('rivet') ? pick(again) : HUB.rivetFirst;
     if (!save.met.includes('rivet')) {
       save.met.push('rivet');
@@ -311,11 +328,21 @@ function interact(id: string): void {
       });
       return;
     }
-    lines = HUB.tableDone;
+    if (!save.done.includes('mission2')) {
+      sound.play('select', { volume: 0.4 });
+      dialogue.talk(HUB.table2, () => {
+        loadChapter('mission2');
+        play();
+      });
+      return;
+    }
+    lines = HUB.tableDone2;
   } else if (id === 'wall') {
-    lines = save.done.includes('mission1')
-      ? [{ who: 'WALL', text: "THE TROPHY WALL. One of VERTEX's springs hangs in the first space. Seven to go." }]
-      : HUB.wall;
+    lines = save.done.includes('mission2')
+      ? [{ who: 'WALL', text: "THE TROPHY WALL. VERTEX's spring, and a chip off EDGE's blade. Six spaces to go." }]
+      : save.done.includes('mission1')
+        ? [{ who: 'WALL', text: "THE TROPHY WALL. One of VERTEX's springs hangs in the first space. Seven to go." }]
+        : HUB.wall;
   }
   else if (id === 'notes') {
     lines = save.notes.length
@@ -329,6 +356,11 @@ function interact(id: string): void {
 /** The Prologue's story beats, as he walks into them. */
 function storyTrigger(id: string): void {
   if (chapter === 'mission1') return missionTrigger(id);
+  if (chapter === 'mission2') {
+    const lines = MISSION2[id];
+    if (lines) dialogue.radio(lines);
+    return;
+  }
   if (chapter !== 'prologue') return;
   const hint = HINTS[id];
   if (hint) hud.note(...hint, 5, '#9fd8ff');
@@ -523,7 +555,7 @@ function present(): void {
       case 'respawned':
         enemyMeshes.build(sim.enemies);
         hud.say('READY', 1.2);
-        if (!sim.culled.size) sound.music(stage.music);
+        if (chapter !== 'prologue' || !sim.culled.size) sound.music(stage.music); // the Prologue's music went with the street
         sound.play('ready', { volume: 0.6 });
         break;
       case 'pickup': {
@@ -552,6 +584,7 @@ function present(): void {
         hud.say(ev.name, 2.2);
         sound.music('boss');
         if (chapter === 'mission1') dialogue.radio(MISSION1.intro);
+        if (chapter === 'mission2') dialogue.radio(MISSION2.intro);
         break;
       case 'bossHit':
         if (ev.weak) {
@@ -616,8 +649,8 @@ function present(): void {
         sound.play('bubble', { volume: 0.7, rate: 0.8, at: ev.at, listener: ear });
         break;
       case 'stageDone':
-        if (chapter === 'mission1') {
-          arriving = 'mission1';
+        if (chapter === 'mission1' || chapter === 'mission2') {
+          arriving = chapter;
           loadChapter('hub');
           play();
         } else toSelect();
@@ -630,9 +663,88 @@ function present(): void {
         storeSave(save);
         hud.say(`YOU GOT ${t.name}`, VICTORY_TIME);
         hud.note(t.blurb.toUpperCase(), t.how, VICTORY_TIME, t.colour);
-        dialogue.radio(MISSION1.won);
+        dialogue.radio(chapter === 'mission2' ? MISSION2.won : MISSION1.won);
+        if (ev.id === 'edgeBlade') hud.note(t.blurb.toUpperCase(), 'R or right mouse to swing · hold to lunge · swing into shots to send them back', VICTORY_TIME, t.colour);
         break;
       }
+      case 'broken': {
+        storyMeshes.gone(ev.group);
+        const b = ev.boxes[0];
+        const mid = b ? { x: (b.min.x + b.max.x) / 2, y: (b.min.y + b.max.y) / 2, z: (b.min.z + b.max.z) / 2 } : ev.at;
+        for (const box of ev.boxes) {
+          particles.burst({ x: (box.min.x + box.max.x) / 2, y: box.max.y * 0.6, z: (box.min.z + box.max.z) / 2 }, ['#f2b233', '#1a1a1a', '#ffffff', '#9aa3ad'], 30, 8, 0.14, 1, 0);
+        }
+        shake = Math.max(shake, 0.3);
+        sound.play('explode', { volume: 0.8, at: mid, listener: ear });
+        sound.play('crumble', { volume: 0.7, at: mid, listener: ear });
+        break;
+      }
+      case 'chipped':
+        particles.burst(ev.at, ['#f2b233', '#1a1a1a', '#ffffff'], 6, 4, 0.06, 0.3, 6);
+        sound.play('punchBlock', { volume: 0.35, at: ev.at, listener: ear });
+        break;
+      case 'convoyHit':
+        particles.burst(ev.at, ['#ffffff', '#ff5a3c', '#ffd23f'], 8, 4, 0.06, 0.3, 4);
+        sound.play('hit', { volume: 0.5, rate: 0.7, at: ev.at, listener: ear });
+        if (sim.convoy && sim.convoy.hp <= CONVOY.hp / 3 && !said.has('lowConvoy')) {
+          said.add('lowConvoy');
+          dialogue.radio([{ who: 'RIVET', text: "We're taking a beating back here! Get those drones off us!" }]);
+        }
+        break;
+      case 'convoyLost':
+        hud.say('CONVOY LOST', DEATH_TIME);
+        dialogue.radio(MISSION2.lost);
+        said.delete('lowConvoy');
+        break;
+      case 'convoyArrived':
+        dialogue.radio(MISSION2.across);
+        break;
+      case 'spawned':
+        enemyMeshes.build(sim.enemies);
+        particles.burst(ev.at, ['#ff3b9a', '#ffffff'], 10, 3, 0.06, 0.3, 0);
+        break;
+      case 'edgeSlash':
+        sound.play('whoosh', { volume: 0.8, rate: 0.8, at: ev.at, listener: ear });
+        edgeMesh.slash();
+        break;
+      case 'edgeWave':
+        particles.burst(ev.at, ['#ff5a6a', '#ffffff'], 12, 5, 0.06, 0.3, 0);
+        sound.play('whoosh', { volume: 0.9, rate: 0.6, at: ev.at, listener: ear });
+        break;
+      case 'edgeCut': {
+        storyMeshes.gone(ev.group);
+        const b = ev.boxes[0];
+        if (b) {
+          const at = { x: (b.min.x + b.max.x) / 2, y: b.max.y, z: (b.min.z + b.max.z) / 2 };
+          particles.burst(at, ['#ff5a6a', '#ffffff', '#4a4e58'], 30, 6, 0.1, 0.8, 8);
+          sound.play('crumble', { volume: 0.9, at, listener: ear });
+        }
+        shake = Math.max(shake, 0.35);
+        rumble(input.padDevice, 250, 0.7, 0.6);
+        break;
+      }
+      case 'guarded':
+        particles.burst(ev.at, ['#ffffff', '#ff5a6a'], 6, 7, 0.05, 0.18, 0);
+        sound.play('punchBlock', { volume: 0.6, at: ev.at, listener: ear });
+        edgeMesh.parry();
+        break;
+      case 'swing':
+        bladeView.swing(ev.combo);
+        sound.play('whoosh', { volume: 0.5, rate: 1.3 + ev.combo * 0.15 });
+        break;
+      case 'lunge':
+        bladeView.swing(2);
+        sound.play('whoosh', { volume: 0.8, rate: 0.9 });
+        break;
+      case 'bladeHit':
+        particles.burst(ev.at, ['#ffffff', '#ff5a6a', '#ffd0d0'], 10, 6, 0.06, 0.25, 2);
+        sound.play('punch', { volume: 0.7 });
+        break;
+      case 'parried':
+        particles.burst(ev.at, ['#ffffff', '#ff5a6a', '#fff27a'], 10, 6, 0.05, 0.25, 0);
+        sound.play('deflect', { volume: 0.7, rate: 1.4 });
+        hud.note('PARRY!', '', 0.6, '#ff5a6a');
+        break;
       case 'restored': storyMeshes.restore(ev.group); break;
       case 'vertexLand': {
         const p = sim.player.pos;
@@ -734,6 +846,7 @@ let pendingJump = false;
 let pendingFire = false;
 let pendingSlide = false;
 let pendingUse = false;
+let pendingMelee = false;
 
 // The weapon wheel: hold Tab, move the mouse toward a weapon, let go. Time slows while it's open.
 const WHEEL_SLOW = 0.25;
@@ -848,15 +961,16 @@ function frame(now: number): void {
     pendingFire ||= f.firePressed && !wheelOpen;
     pendingSlide ||= f.slidePressed;
     pendingUse ||= f.usePressed;
+    pendingMelee ||= f.meleePressed;
     // A weakness hit freezes the action for a moment.
     if (hitStop > 0) hitStop -= dt;
     else acc += wheelOpen ? dt * WHEEL_SLOW : dt;
     while (acc >= STEP) {
       sim.step(
-        { moveX: f.moveX, moveZ: f.moveZ, jumpHeld: f.jumpHeld, jumpPressed: pendingJump, firePressed: pendingFire, fireHeld: f.fireHeld && !wheelOpen, slidePressed: pendingSlide, usePressed: pendingUse },
+        { moveX: f.moveX, moveZ: f.moveZ, jumpHeld: f.jumpHeld, jumpPressed: pendingJump, firePressed: pendingFire, fireHeld: f.fireHeld && !wheelOpen, slidePressed: pendingSlide, usePressed: pendingUse, meleePressed: pendingMelee, meleeHeld: f.meleeHeld },
         STEP,
       );
-      pendingJump = pendingFire = pendingSlide = pendingUse = false;
+      pendingJump = pendingFire = pendingSlide = pendingUse = pendingMelee = false;
       acc -= STEP;
     }
     if (debug.input) debug.input = { ...debug.input, jumpPressed: false, firePressed: false, usePressed: false };
@@ -888,6 +1002,15 @@ function frame(now: number): void {
   const b = sim.boss;
   hud.setBoss(!b || b.mode === 'dormant' || b.mode === 'dead' ? null : b.mode === 'intro' ? Math.round(b.introFill * b.hp) : b.hp);
   hud.setEnemies(sim.enemiesLeft, chapter ? 0 : sim.enemies.length); // the story doesn't count
+  const convoy = sim.convoy;
+  if (convoy && !convoy.arrived) {
+    const n = Math.ceil((convoy.hp / CONVOY.hp) * 12);
+    hud.setScore(`CONVOY ${'■'.repeat(n)}${'□'.repeat(12 - n)}${convoy.started && !convoy.moving ? ' · STOPPED' : ''}`);
+  }
+  // The Edge Blade: on pads, RB swings it; on phones, a CUT button
+  const hasBlade = sim.tools.has('edgeBlade');
+  input.bladeOnPad = hasBlade;
+  document.body.classList.toggle('blade', hasBlade);
   if (mode === 'title') orbitCamera(now / 1000);
   else placeCamera(dt);
   // The charge: the hum rises, and the arm flashes faster the fuller it gets.
@@ -930,6 +1053,24 @@ function frame(now: number): void {
   pickupMeshes.sync(sim.pickups, sim.time);
   doorMeshes.sync(sim.doors);
   vertexMesh.sync(sim.boss, sim.time);
+  edgeMesh.sync(sim.boss, sim.time, sim.culled);
+  convoyMeshes.sync(sim.convoy, sim.time);
+  bladeView.update(playing ? dt : 0, hasBlade && !settings.thirdPerson && inStage && sim.dying === 0, sim.blade);
+  if (chapter === 'mission2' && convoy) {
+    // Each stretch of road goes once both trucks are past it; the bridge's waves get a line
+    for (const r of ROAD_CULLS) {
+      if (convoy.d - CONVOY.gap > convoy.at[r.after] && !sim.culled.has(r.group)) sim.cullWhenUnseen(r.group);
+    }
+    if (holding(convoy) && !said.has('hold')) {
+      said.add('hold');
+      dialogue.radio(MISSION2.hold);
+    }
+    const b = sim.boss;
+    if (b && b.hp <= 14 && b.mode !== 'dying' && b.mode !== 'dead' && !said.has('half')) {
+      said.add('half');
+      dialogue.radio(MISSION2.half);
+    }
+  }
   updateLead(playing ? dt : 0, sim.time);
   storyMeshes.update({ time: sim.time, dt: playing ? dt : 0, player: sim.player.pos, watch: sim.watch, notesTaken: sim.notesTaken });
   if (cullOnceParked && !storyMeshes.truckDriving) {

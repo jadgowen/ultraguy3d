@@ -55,6 +55,8 @@ export interface Enemy {
   aware: boolean;
   grounded: boolean;
   phase: number;
+  /** Came in a wave mid-fight, not placed on the map. */
+  spawned?: boolean;
 }
 
 export interface EnemyShot {

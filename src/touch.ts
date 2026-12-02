@@ -3,7 +3,7 @@
 // it to aim), JUMP, SLIDE, WPN and pause buttons. TouchState is plain logic (unit tested);
 // mountTouch() wires up the DOM.
 
-export type TouchButton = 'fire' | 'jump' | 'slide' | 'weapon' | 'pause';
+export type TouchButton = 'fire' | 'jump' | 'slide' | 'weapon' | 'pause' | 'blade';
 
 /** The stick for a thumb at (dx, dy) from where it landed: each axis -1..1, length capped at 1, small dead zone. */
 export function stickAxes(dx: number, dy: number, r: number): { x: number; y: number } {
@@ -71,6 +71,7 @@ export function mountTouch(root: HTMLElement, state: TouchState): void {
     <button class="tb jump" data-b="jump">JUMP</button>
     <button class="tb slide" data-b="slide">SLIDE</button>
     <button class="tb weapon" data-b="weapon">WPN</button>
+    <button class="tb blade" data-b="blade">CUT</button>
     <button class="tb pause" data-b="pause">II</button>`;
   const stick = root.querySelector<HTMLDivElement>('.stick')!;
   const knob = root.querySelector<HTMLDivElement>('.knob')!;

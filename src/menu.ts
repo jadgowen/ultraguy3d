@@ -201,6 +201,7 @@ export class Menus {
         <b>CLICK / J</b><span>fire; hold to charge, let go to blast</span>
         <b>SHIFT / C</b><span>slide (under low gaps, past shots)</span>
         <b>E</b><span>talk, use (when something's in reach)</span>
+        <b>R / RIGHT CLICK</b><span>the Edge Blade (once you have it): swing, hold to lunge</span>
         <b>Q / E</b><span>switch weapon (or 1-9, mouse wheel)</span>
         <b>TAB</b><span>hold for the weapon wheel</span>
         <b>V / X</b><span>first / third person view; swap shoulder</span>
@@ -213,6 +214,7 @@ export class Menus {
         <b>RT or X</b><span>fire; hold to charge</span>
         <b>B</b><span>slide</span>
         <b>Y</b><span>talk, use</span>
+        <b>RB</b><span>the Edge Blade, once you have it (hold to lunge)</span>
         <b>LB / RB</b><span>previous / next weapon (hold LT for the wheel)</span>
         <b>BACK / R3</b><span>first / third person; swap shoulder</span>
         <b>START</b><span>pause</span>
@@ -222,6 +224,7 @@ export class Menus {
         <b>RIGHT THUMB</b><span>drag to look</span>
         <b>FIRE</b><span>hold to charge; drag on it to aim</span>
         <b>JUMP / SLIDE / WPN</b><span>jump (again in the air), slide, switch weapon (or talk, near someone)</span>
+        <b>CUT</b><span>the Edge Blade, once you have it</span>
       </div>
       <div class="rotate">Turn your phone sideways for a bigger view</div>`;
     const start = this.button('START', () => this.on.start(), 'big');

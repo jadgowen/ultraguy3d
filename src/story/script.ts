@@ -2,7 +2,7 @@
 // and change (docs/story.md has the story they tell). Who says what, when: the triggers are named in
 // the level maps (src/levels/prologue.ts, workshop.ts).
 
-export type Speaker = 'RIVET' | 'PIP' | 'JARED' | 'CULL' | 'VERTEX' | 'NOTE' | 'TABLE' | 'WALL' | '';
+export type Speaker = 'RIVET' | 'PIP' | 'JARED' | 'CULL' | 'VERTEX' | 'EDGE' | 'NOTE' | 'TABLE' | 'WALL' | '';
 
 export interface Line {
   who: Speaker;
@@ -14,6 +14,7 @@ const P = (text: string): Line => ({ who: 'PIP', text });
 const J = (text: string): Line => ({ who: 'JARED', text });
 const C = (text: string): Line => ({ who: 'CULL', text });
 const V = (text: string): Line => ({ who: 'VERTEX', text });
+const E = (text: string): Line => ({ who: 'EDGE', text });
 
 /** The opening, typed out on black before the Prologue. */
 export const CRAWL = [
@@ -95,6 +96,24 @@ export const HUB = {
     { who: 'TABLE', text: 'MISSION 1: SPRING LOADED. Complete. VERTEX: beaten. SPRING BOOTS: yours.' },
     { who: 'TABLE', text: "MISSION 2: not built yet. The next of CULL's machines is out there somewhere." },
   ] as Line[],
+  /** The mission table, before Mission 2 (it starts when the lines end). */
+  table2: [
+    { who: 'TABLE', text: 'MISSION 2: CUTTING EDGE. The industrial district. CULL is deleting it street by street.' },
+    R("Jared's food truck is stuck over there, and he's not leaving without it. So we're going to get him."),
+    R("I'll drive the tow truck. You clear the road. Anything gets in the way, shoot it. Let's roll!"),
+  ] as Line[],
+  /** ...and after both. */
+  tableDone2: [
+    { who: 'TABLE', text: 'MISSION 2: CUTTING EDGE. Complete. EDGE: beaten. EDGE BLADE: yours.' },
+    { who: 'TABLE', text: "MISSION 3: not built yet. CULL's next machine is out there somewhere." },
+  ] as Line[],
+  /** Back from Mission 2. */
+  back2: [J("Home sweet workshop! I'm parking the truck right outside. Hot dogs on the house!"), R("And you've got yourself a sword. Mind the furniture."), P('BWEE!')],
+  rivetAfter2: [
+    [R('The Edge Blade! Press R or the right mouse button to swing. Three in a row and the last one really bites.')],
+    [R("Hold the button, then let go: you'll lunge. And swing just as a shot reaches you: it goes right back where it came from.")],
+    [R("EDGE was a show-off. But he knew his business. That blade'll cut through anything CULL can build.")],
+  ],
   /** Back from Mission 1. */
   back: [R("You're back! And you've got... springs. In your boots. Let's see you jump."), P('BWEE!')],
   rivetAfter: [
@@ -128,6 +147,32 @@ export const MISSION1: Record<string, Line[]> = {
   won: [R("You did it! ...Are those its springs? Bring them home!")],
 };
 
+/** MISSION 2: CUTTING EDGE, by trigger (src/levels/mission2.ts). */
+export const MISSION2: Record<string, Line[]> = {
+  start: [
+    R("Okay, I'm right behind you in the tow truck. Jared's behind me."),
+    J("And I'm behind HIM, man. With the hot dogs. Precious cargo!"),
+    R('Stay ahead of us and keep the road clear. We go when you go.'),
+  ],
+  bar1: [R("Barricade! CULL's put a wall across the road. Shoot it down, we can't get past it."), R('And watch out for those drones. They want the trucks.')],
+  road2: [J("The street behind us is GONE, man! Gone gone!"), R("Don't look back. Keep going. We're fine as long as we keep moving.")],
+  road3: [R("There's the river up ahead. One more barricade and we're at the bridge.")],
+  bridge: [
+    R("The bridge! It's old. I'll have to take it slow, or we'll go straight through."),
+    R("Hold the bridge while we cross. Keep those drones off us!"),
+  ],
+  hold: [J("Uh, there are a LOT of them, man. Like, a LOT a lot.")],
+  across: [R("We're across! We're across! UltraGuy, get over here, there's something..."), J('...on the bridge. Oh no.')],
+  intro: [
+    E('EN GARDE.'),
+    E('I AM THE LINE BETWEEN TWO POINTS. EVERYTHING THAT IS, I DIVIDE.'),
+    E('YOUR BRIDGE, FOR INSTANCE.'),
+  ],
+  half: [E('NOT BAD. NOW, SHALL WE BEGIN PROPERLY?')],
+  won: [E('...A CLEAN CUT. WELL FOUGHT.'), R("He dropped his sword! Grab it and let's go home. Jared's making hot dogs.")],
+  lost: [R("We're hit! We're... we're done for. Back up, let's try that again.")],
+};
+
 /** The Creator's developer notes: the collectibles. */
 export const NOTES: Record<string, { title: string; text: string }> = {
   fronts: {
@@ -137,5 +182,9 @@ export const NOTES: Record<string, { title: string; text: string }> = {
   points: {
     title: 'DEV NOTE #2',
     text: 'Everything starts as points. Join three and you have a face. Points on their own don\'t know what they\'re for. -C',
+  },
+  edges: {
+    title: 'DEV NOTE #3',
+    text: 'Edges are where two faces agree to meet. Get them wrong and you can see straight through the world. -C',
   },
 };
