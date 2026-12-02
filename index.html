@@ -141,6 +141,8 @@
       #touch .weapon { right: calc(44px + env(safe-area-inset-right)); bottom: 150px; width: 58px; height: 58px; font-size: 12px; }
       #touch .blade { right: calc(206px + env(safe-area-inset-right)); bottom: 96px; width: 62px; height: 62px; font-size: 12px; border-color: #ff5a6a; color: #ff5a6a; display: none; }
       body.blade #touch .blade { display: block; }
+      #touch .line { right: calc(206px + env(safe-area-inset-right)); bottom: 170px; width: 58px; height: 58px; font-size: 12px; border-color: #ffcf3a; color: #ffcf3a; display: none; }
+      body.line #touch .line { display: block; }
       #touch .pause { right: calc(16px + env(safe-area-inset-right)); top: 56px; width: 44px; height: 44px; border-radius: 8px; }
       body.touch #fps { display: none; }
 
@@ -161,6 +163,8 @@
       #dialogue[data-who="EDGE"] { --who: #ff5a6a; border-color: #ff5a6a; background: #1a080ae6; }
       #dialogue[data-who="FACE"] .text { letter-spacing: 3px; }
       #dialogue[data-who="FACE"] { --who: #5fe0ff; border-color: #5fe0ff; background: #06161ce6; }
+      #dialogue[data-who="RAY"] .text { letter-spacing: 1px; }
+      #dialogue[data-who="RAY"] { --who: #ffcf3a; border-color: #ffcf3a; background: #1c1606e6; }
       #dialogue[data-who="NOTE"], #dialogue[data-who="TABLE"], #dialogue[data-who="WALL"] { --who: #ffd23f; border-color: #c9a060; }
       @keyframes blink { to { visibility: hidden; } }
       body:has(#dialogue.show) #card { bottom: calc(7% + 110px); }

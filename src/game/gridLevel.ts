@@ -44,7 +44,11 @@ export type ThingSpec =
   /** Enemy waves fly in from here, this high. */
   | { on: string; spawner: true; height?: number }
   /** A shield core to salvage (Mission 3). */
-  | { on: string; core: true };
+  | { on: string; core: true }
+  /** A point on RAY's gaze route (numbered in order); `hold`: it stares here a while. */
+  | { on: string; gaze: number; hold?: boolean }
+  /** Something the Ray Line can pull you to, this high over the terrain. */
+  | { on: string; anchor: true; height?: number };
 
 export interface GridLevelSource {
   name: string;
@@ -176,6 +180,8 @@ export function buildGridLevel(src: GridLevelSource): Level {
   const path: { n: number; point: PathPoint }[] = [];
   const spawners: Vec3[] = [];
   const cores: Vec3[] = [];
+  const gaze: { n: number; point: PathPoint }[] = [];
+  const anchors: Vec3[] = [];
   const doorMask = rows.map(() => Array<boolean>(width).fill(false));
 
   for (const { r, c, spec } of things) {
@@ -218,6 +224,10 @@ export function buildGridLevel(src: GridLevelSource): Level {
       path.push({ n: spec.path, point: { pos: centre(r, c, top), hold: !!spec.hold } });
     } else if ('core' in spec) {
       cores.push(centre(r, c, top + 0.9));
+    } else if ('gaze' in spec) {
+      gaze.push({ n: spec.gaze, point: { pos: centre(r, c, top + 1), hold: !!spec.hold } });
+    } else if ('anchor' in spec) {
+      anchors.push(centre(r, c, top + (spec.height ?? 3)));
     } else if ('spawner' in spec) {
       spawners.push(centre(r, c, top + (spec.height ?? DEFAULT_DRONE_HEIGHT)));
     }
@@ -267,5 +277,7 @@ export function buildGridLevel(src: GridLevelSource): Level {
     triggers: [...triggers].map(([id, areas]): Trigger => ({ id, areas })), interacts, notes, npcs, props,
     ...(path.length ? { path: path.sort((a, b) => a.n - b.n).map((p) => p.point) } : {}),
     ...(spawners.length ? { spawners } : {}),
-    ...(cores.length ? { cores } : {}) };
+    ...(cores.length ? { cores } : {}),
+    ...(gaze.length ? { gaze: gaze.sort((a, b) => a.n - b.n).map((p) => p.point) } : {}),
+    ...(anchors.length ? { anchors } : {}) };
 }

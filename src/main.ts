@@ -16,13 +16,14 @@ import { Menus } from './menu';
 import { StrikeMeshes, TideMesh, VoltMesh } from './render/boss';
 import { EnemyMeshes, Particles, PickupMeshes, RingMeshes, bubbleBombs, bubblePellets, enemyPellets, orbPellets, playerPellets, shardPellets } from './render/effects';
 import { CoreMeshes, FaceMesh } from './render/face';
+import { AnchorMeshes, RayMesh } from './render/ray';
 import { HeroModel } from './render/hero';
 import { HERO_FILE } from './render/modelContract';
 import { loadModel } from './render/models';
 import { ArmCannon, VIEW_LAYER } from './render/viewmodel';
 import { StoryMeshes } from './render/story';
 import { DoorMeshes, GoalMesh, buildWorld, disposeTree } from './render/world';
-import { ACT2_CRAWL, CORE_GOT, CRAWL, HAULER, HINTS, HOMECOMING, HUB, type Line, MISSION1, MISSION2, MISSION3, NOTES, PROLOGUE } from './story/script';
+import { ACT2_CRAWL, CORE_GOT, CRAWL, HAULER, HINTS, HOMECOMING, HUB, type Line, MISSION1, MISSION2, MISSION3, MISSION4, NOTES, PROLOGUE } from './story/script';
 import { RAMP_GROUP, WORKSHOP_GROUP } from './levels/homecoming';
 import { ROAD_CULLS } from './levels/mission2';
 import { CONVOY, holding } from './game/convoy';
@@ -124,6 +125,8 @@ let strikeMeshes!: StrikeMeshes;
 let tideMesh!: TideMesh;
 let faceMesh!: FaceMesh;
 let coreMeshes!: CoreMeshes;
+let rayMesh!: RayMesh;
+let anchorMeshes!: AnchorMeshes;
 
 function loadStage(info: StageInfo): void {
   chapter = null;
@@ -222,6 +225,8 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   edgeMesh = new EdgeMesh(root, info.level);
   faceMesh = new FaceMesh(root);
   coreMeshes = new CoreMeshes(root, sim.cores);
+  rayMesh = new RayMesh(root);
+  anchorMeshes = new AnchorMeshes(root, info.level.anchors ?? []);
   said.clear();
   lead = null;
   arm.setColors(WEAPONS.buster.main, WEAPONS.buster.light);
@@ -289,6 +294,9 @@ function beginChapter(): void {
   } else if (chapter === 'mission3') {
     dialogue.radio(MISSION3.start);
     hud.note('MISSION 3', 'salvage the shield cores before FACE does', 4, '#5fe0ff');
+  } else if (chapter === 'mission4') {
+    dialogue.radio(MISSION4.start);
+    hud.note('MISSION 4', "reach RAY's tower without being seen", 4, '#ffcf3a');
   } else if (chapter === 'homecoming') {
     // The workshop's been cut out of the world; the Hauler's ramp isn't down yet
     sim.cullGroup(WORKSHOP_GROUP);
@@ -300,6 +308,7 @@ function beginChapter(): void {
   } else if (chapter === 'hauler') {
     if (arriving === 'homecoming') dialogue.radio(HAULER.arrive);
     if (arriving === 'mission3') dialogue.radio(HAULER.back);
+    if (arriving === 'mission4') dialogue.radio(HAULER.back4);
     arriving = null;
     if (!save.met.includes('hauler')) hud.note('THE HAULER', `the new home base · talk to Rivet with ${useKey()}`, 5, '#2aa8a0');
   } else if (chapter === 'hub') {
@@ -367,17 +376,18 @@ function interact(id: string): void {
   } else if (id === 'pip') lines = pick(chapter === 'hauler' ? HAULER.pip : HUB.pip);
   else if (id === 'jared') lines = pick(HAULER.jared);
   else if (id === 'table' && chapter === 'hauler') {
-    if (save.done.includes('mission3')) lines = HAULER.tableDone;
+    const next = !save.done.includes('mission3') ? 'mission3' : !save.done.includes('mission4') ? 'mission4' : null;
+    if (!next) lines = HAULER.tableDone;
     else {
       sound.play('select', { volume: 0.4 });
-      dialogue.talk(HAULER.table, () => {
-        loadChapter('mission3');
+      dialogue.talk(next === 'mission3' ? HAULER.table : HAULER.table4, () => {
+        loadChapter(next);
         play();
       });
       return;
     }
   }
-  else if (id === 'wall' && chapter === 'hauler') lines = save.done.includes('mission3') ? HAULER.wall3 : HAULER.wall;
+  else if (id === 'wall' && chapter === 'hauler') lines = save.done.includes('mission4') ? HAULER.wall4 : save.done.includes('mission3') ? HAULER.wall3 : HAULER.wall;
   else if (id === 'table') {
     if (!save.done.includes('mission1')) {
       // The mission starts when the briefing ends
@@ -415,8 +425,8 @@ function interact(id: string): void {
 function storyTrigger(id: string): void {
   if (chapter === 'mission1') return missionTrigger(id);
   if (chapter === 'homecoming') return homecomingTrigger(id);
-  if (chapter === 'mission2' || chapter === 'mission3') {
-    const lines = (chapter === 'mission2' ? MISSION2 : MISSION3)[id];
+  if (chapter === 'mission2' || chapter === 'mission3' || chapter === 'mission4') {
+    const lines = (chapter === 'mission2' ? MISSION2 : chapter === 'mission3' ? MISSION3 : MISSION4)[id];
     if (lines) dialogue.radio(lines);
     return;
   }
@@ -682,6 +692,7 @@ function present(): void {
         if (chapter === 'mission1') dialogue.radio(MISSION1.intro);
         if (chapter === 'mission2') dialogue.radio(MISSION2.intro);
         if (chapter === 'mission3') dialogue.radio(MISSION3.intro);
+        if (chapter === 'mission4') dialogue.radio(MISSION4.intro);
         break;
       case 'bossHit':
         if (ev.weak) {
@@ -746,7 +757,7 @@ function present(): void {
         sound.play('bubble', { volume: 0.7, rate: 0.8, at: ev.at, listener: ear });
         break;
       case 'stageDone':
-        if (chapter === 'mission1' || chapter === 'mission2' || chapter === 'mission3') {
+        if (chapter === 'mission1' || chapter === 'mission2' || chapter === 'mission3' || chapter === 'mission4') {
           arriving = chapter;
           loadChapter('hub');
           play();
@@ -760,8 +771,9 @@ function present(): void {
         storeSave(save);
         hud.say(`YOU GOT ${t.name}`, VICTORY_TIME);
         hud.note(t.blurb.toUpperCase(), t.how, VICTORY_TIME, t.colour);
-        dialogue.radio(chapter === 'mission3' ? MISSION3.won : chapter === 'mission2' ? MISSION2.won : MISSION1.won);
+        dialogue.radio(chapter === 'mission4' ? MISSION4.won : chapter === 'mission3' ? MISSION3.won : chapter === 'mission2' ? MISSION2.won : MISSION1.won);
         if (ev.id === 'aegisShell') hud.setShell(sim.shell);
+        if (ev.id === 'rayLine') hud.note(t.blurb.toUpperCase(), 'G, middle mouse or pad LB at a glowing anchor', VICTORY_TIME, t.colour);
         if (ev.id === 'edgeBlade') hud.note(t.blurb.toUpperCase(), 'R or right mouse to swing · hold to lunge · swing into shots to send them back', VICTORY_TIME, t.colour);
         break;
       }
@@ -825,6 +837,39 @@ function present(): void {
         if (ev.broke) hud.note('SHELL DOWN', '', 0.8, '#5fe0ff');
         break;
       case 'shellFull': sound.play('checkpoint', { volume: 0.35, rate: 1.4 }); break;
+      case 'spotted':
+        sound.play('select', { volume: 0.9, rate: 0.6 });
+        hud.say('SPOTTED!', 0.9);
+        rumble(input.padDevice, 120, 0.4, 0.2);
+        if (!said.has('spotted')) {
+          said.add('spotted');
+          dialogue.radio(MISSION4.spotted);
+        }
+        break;
+      case 'unseen':
+        if (!said.has('unseen') && said.has('spotted')) {
+          said.add('unseen');
+          dialogue.radio(MISSION4.unseen);
+        }
+        break;
+      case 'snipe':
+        rayMesh.snipe(ev.from, ev.to);
+        particles.burst(ev.to, ['#ffffff', '#ffcf3a', '#ff8a3a'], 16, 7, 0.08, 0.4, 2);
+        sound.play('zap', { volume: 1, rate: 0.5 });
+        sound.play('chargeShot', { volume: 0.7, rate: 0.7, at: ev.from, listener: ear });
+        shake = Math.max(shake, ev.hit ? 0.4 : 0.15);
+        if (ev.hit && !said.has('hit')) {
+          said.add('hit');
+          dialogue.radio(MISSION4.hit);
+        }
+        break;
+      case 'rayHop': sound.play('jump', { volume: 0.8, rate: 0.6, at: sim.boss?.pos, listener: ear }); break;
+      case 'lineFired':
+        rayMesh.line(ev.from, ev.to);
+        sound.play('whoosh', { volume: 0.8, rate: 1.4 });
+        sound.play('zap', { volume: 0.4, rate: 1.6 });
+        break;
+      case 'lineEnd': rayMesh.line(null, null); break;
       case 'convoyLost':
         hud.say('CONVOY LOST', DEATH_TIME);
         dialogue.radio(MISSION2.lost);
@@ -858,9 +903,13 @@ function present(): void {
         break;
       }
       case 'guarded':
-        particles.burst(ev.at, ['#ffffff', '#ff5a6a'], 6, 7, 0.05, 0.18, 0);
-        sound.play('punchBlock', { volume: 0.6, at: ev.at, listener: ear });
-        edgeMesh.parry();
+        particles.burst(ev.at, ['#ffffff', sim.boss?.ray ? '#ffcf3a' : '#ff5a6a'], 6, 7, 0.05, 0.18, 0);
+        sound.play(sim.boss?.ray ? 'deflect' : 'punchBlock', { volume: 0.6, at: ev.at, listener: ear });
+        if (sim.boss?.edge) edgeMesh.parry();
+        if (sim.boss?.ray && !said.has('lensHint')) {
+          said.add('lensHint');
+          dialogue.radio(MISSION4.hint);
+        }
         break;
       case 'swing':
         bladeView.swing(ev.combo);
@@ -982,6 +1031,7 @@ let pendingFire = false;
 let pendingSlide = false;
 let pendingUse = false;
 let pendingMelee = false;
+let pendingLine = false;
 
 // The weapon wheel: hold Tab, move the mouse toward a weapon, let go. Time slows while it's open.
 const WHEEL_SLOW = 0.25;
@@ -1097,15 +1147,16 @@ function frame(now: number): void {
     pendingSlide ||= f.slidePressed;
     pendingUse ||= f.usePressed;
     pendingMelee ||= f.meleePressed;
+    pendingLine ||= f.linePressed;
     // A weakness hit freezes the action for a moment.
     if (hitStop > 0) hitStop -= dt;
     else acc += wheelOpen ? dt * WHEEL_SLOW : dt;
     while (acc >= STEP) {
       sim.step(
-        { moveX: f.moveX, moveZ: f.moveZ, jumpHeld: f.jumpHeld, jumpPressed: pendingJump, firePressed: pendingFire, fireHeld: f.fireHeld && !wheelOpen, slidePressed: pendingSlide, usePressed: pendingUse, meleePressed: pendingMelee, meleeHeld: f.meleeHeld },
+        { moveX: f.moveX, moveZ: f.moveZ, jumpHeld: f.jumpHeld, jumpPressed: pendingJump, firePressed: pendingFire, fireHeld: f.fireHeld && !wheelOpen, slidePressed: pendingSlide, usePressed: pendingUse, meleePressed: pendingMelee, meleeHeld: f.meleeHeld, linePressed: pendingLine },
         STEP,
       );
-      pendingJump = pendingFire = pendingSlide = pendingUse = pendingMelee = false;
+      pendingJump = pendingFire = pendingSlide = pendingUse = pendingMelee = pendingLine = false;
       acc -= STEP;
     }
     if (debug.input) debug.input = { ...debug.input, jumpPressed: false, firePressed: false, usePressed: false };
@@ -1143,10 +1194,15 @@ function frame(now: number): void {
     const n = Math.ceil((convoy.hp / CONVOY.hp) * 12);
     hud.setScore(`CONVOY ${'■'.repeat(n)}${'□'.repeat(12 - n)}${convoy.started && !convoy.moving ? ' · STOPPED' : ''}`);
   }
+  const ray = sim.boss?.ray;
+  if (ray && sim.boss!.mode === 'dormant') hud.setScore(ray.look === 'lock' ? '◉ SPOTTED' : ray.look === 'cool' ? '◎ IT FIRED' : '○ UNSEEN');
+  else if (ray) hud.setScore('');
   if (sim.cores.length) hud.setScore(`CORES ${sim.coresGot}/${sim.cores.length}${sim.coresLost ? ` · FACE HAS ${sim.coresLost}` : ''}`);
   // The Edge Blade: on pads, RB swings it; on phones, a CUT button
   const hasBlade = sim.tools.has('edgeBlade');
   input.bladeOnPad = hasBlade;
+  input.lineOnPad = sim.tools.has('rayLine');
+  document.body.classList.toggle('line', input.lineOnPad);
   document.body.classList.toggle('blade', hasBlade);
   if (mode === 'title') orbitCamera(now / 1000);
   else placeCamera(dt);
@@ -1184,6 +1240,8 @@ function frame(now: number): void {
   shardMeshes.sync(sim.enemyShots.filter((s) => s.look === 'shard'));
   faceMesh.sync(sim.boss, sim.time);
   coreMeshes.sync(sim.cores, sim.time);
+  rayMesh.sync(sim.boss, sim.time, sim.line, sim.eye());
+  anchorMeshes.sync(sim.time);
   bombMeshes.sync(sim.bubbles);
   tideMesh.sync(sim.boss, sim.time);
   ringMeshes.sync(sim.ring);
@@ -1196,6 +1254,13 @@ function frame(now: number): void {
   edgeMesh.sync(sim.boss, sim.time, sim.culled);
   convoyMeshes.sync(sim.convoy, sim.time);
   bladeView.update(playing ? dt : 0, hasBlade && !settings.thirdPerson && inStage && sim.dying === 0, sim.blade);
+  if (chapter === 'mission4') {
+    const b = sim.boss;
+    if (b && b.hp <= 10 && b.mode !== 'dying' && b.mode !== 'dead' && !said.has('half')) {
+      said.add('half');
+      dialogue.radio(MISSION4.half);
+    }
+  }
   if (chapter === 'mission3') {
     const b = sim.boss;
     if (b && b.hp <= 14 && b.mode !== 'dying' && b.mode !== 'dead' && !said.has('half')) {

@@ -202,6 +202,7 @@ export class Menus {
         <b>SHIFT / C</b><span>slide (under low gaps, past shots)</span>
         <b>E</b><span>talk, use (when something's in reach)</span>
         <b>R / RIGHT CLICK</b><span>the Edge Blade (once you have it): swing, hold to lunge</span>
+        <b>G / MIDDLE CLICK</b><span>the Ray Line (once you have it): pull yourself to an anchor, or a machine to you</span>
         <b>Q / E</b><span>switch weapon (or 1-9, mouse wheel)</span>
         <b>TAB</b><span>hold for the weapon wheel</span>
         <b>V / X</b><span>first / third person view; swap shoulder</span>

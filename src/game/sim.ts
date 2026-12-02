@@ -6,8 +6,10 @@ import { BLADE, type BladeState, createBlade, inCut, parrying, stepBlade } from 
 import { CONVOY, type Convoy, createConvoy, damageConvoy, holding, stepConvoy, vehicleBoxes, vehicleCentres } from './convoy';
 import { EDGE, slashHits, waveCatches } from './edge';
 import { FACE, createFace } from './face';
+import { RAY, type Sight } from './ray';
+import { LINE, type LinePull, lineTarget } from './line';
 import { type Boss, VOLT, bossCentre, bossDef, bossRadius, bossTouches, boltHits, createBoss, damageBoss, startIntro, stepBoss, tangible } from './boss';
-import { type Box, type Vec3, bodyBox, v3 } from './collision';
+import { type Box, type Vec3, bodyBox, moveAndCollide, rayVsBox, v3 } from './collision';
 import { type Door, createDoor, doorSolid, stepDoor } from './doors';
 import { type Enemy, type EnemyShot, COLLECTOR, DRONE, HOPPER, ENEMY_SHOT, createEnemy, damageEnemy, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
 import type { Block, Checkpoint, Level } from './level';
@@ -32,6 +34,8 @@ export const VERTEX_FLOOR = 'towerFloor';
 export const DECK = 'deck';
 /** While the convoy crawls over the bridge, drones come from the spawners: one this often, this many at most. */
 export const HOLD_WAVES = { every: 3.2, first: 1.5, maxAlive: 5 };
+/** Groups starting with this are cover on RAY's roof: its shots break them, and a retry brings them back. */
+export const COVER = 'cover';
 /** FACE's collectors (Mission 3): one this often, this many at a time, the first a little after you start. */
 export const COLLECTORS = { every: 9, first: 7, maxAlive: 2 };
 /** The Aegis Shell: armour over your health. Takes hits first; refills after `wait` without one. */
@@ -70,6 +74,8 @@ export interface SimInput {
   /** The Edge Blade's button: pressed this step, and held. */
   meleePressed?: boolean;
   meleeHeld?: boolean;
+  /** The Ray Line's button (G, middle mouse, pad LB). */
+  linePressed?: boolean;
 }
 
 export type SimEvent =
@@ -139,6 +145,14 @@ export type SimEvent =
   /** The Aegis Shell took (some of) a hit; it's full again. */
   | { type: 'shellHit'; amount: number; broke: boolean }
   | { type: 'shellFull' }
+  /** RAY: its beam found you; lost you; it fired (hit: at you); it hopped to another perch. */
+  | { type: 'spotted'; at: Vec3 }
+  | { type: 'unseen' }
+  | { type: 'snipe'; from: Vec3; to: Vec3; hit: boolean }
+  | { type: 'rayHop' }
+  /** The Ray Line: fired at an anchor (pulling you) or a machine (yanking it); let go. */
+  | { type: 'lineFired'; from: Vec3; to: Vec3; yank: boolean }
+  | { type: 'lineEnd' }
   /** A barricade was shot down (its group is gone). */
   | { type: 'broken'; group: string; at: Vec3; boxes: Box[] }
   /** A group taken away without a trace (the Hauler's ramp, until it's down). */
@@ -226,6 +240,9 @@ export class Sim {
   private waveTimer = 0;
   /** The Edge Blade. */
   readonly blade: BladeState = createBlade();
+  /** The Ray Line, while it's pulling you. */
+  line: LinePull | null = null;
+  private lineCooldown = 0;
   /** Mission 3's shield cores: still lying there, salvaged, or taken by FACE. (Kept through a retry.) */
   readonly cores: { pos: Vec3; state: 'here' | 'got' | 'lost' }[];
   private collectorTimer: number = COLLECTORS.first;
@@ -303,6 +320,12 @@ export class Sim {
       this.culled.delete(g);
       this.emit({ type: 'restored', group: g });
     }
+    // ...and RAY's roof its cover
+    for (const g of [...this.culled]) {
+      if (!g.startsWith(COVER)) continue;
+      this.culled.delete(g);
+      this.emit({ type: 'restored', group: g });
+    }
     // Barricades still standing are whole again
     for (const b of this.level.blocks) if (b.breakable && b.group && !this.culled.has(b.group)) this.barricades.set(b.group, b.breakable);
     // The convoy goes back to where it was at the checkpoint
@@ -319,7 +342,8 @@ export class Sim {
     for (const e of this.enemies) if (over(e.pos)) e.alive = false;
     this.pickups = this.pickups.filter((k) => !over(k.pos));
     this.updateSolids();
-    this.boss = this.level.boss ? createBoss(this.level.boss, this.coresLost) : null;
+    this.boss = this.level.boss ? createBoss(this.level.boss, this.coresLost, this.level.gaze) : null;
+    this.line = null;
     this.collectorTimer = COLLECTORS.first;
     this.ring = null;
     this.bubbles = [];
@@ -762,6 +786,88 @@ export class Sim {
     );
   }
 
+  /** The Ray Line: at the anchor or machine nearest your aim. */
+  private fireLine(): void {
+    if (!this.tools.has('rayLine') || this.line || this.lineCooldown > 0 || this.dying > 0) return;
+    const eye = this.eye();
+    const look = lookDir(this.player.yaw, this.player.pitch);
+    const anchors = this.level.anchors ?? [];
+    const small = this.enemies.filter((e) => e.alive);
+    const points = [...anchors, ...small.map((e) => ({ x: e.pos.x, y: e.pos.y + 0.5, z: e.pos.z }))];
+    const i = lineTarget(eye, look, points, this.solids);
+    if (i < 0) return;
+    this.lineCooldown = LINE.cooldown;
+    if (i < anchors.length) {
+      this.line = { to: { ...anchors[i] }, t: 0 };
+      this.emit({ type: 'lineFired', from: eye, to: { ...anchors[i] }, yank: false });
+      return;
+    }
+    // A machine: yanked to you
+    const e = small[i - anchors.length];
+    const from = { ...e.pos };
+    const p = this.player.pos;
+    const f = { x: look.x, z: look.z };
+    const fl = Math.hypot(f.x, f.z) || 1;
+    e.pos = { x: p.x + (f.x / fl) * LINE.yankTo, y: e.kind === 'hopper' ? p.y : p.y + 1, z: p.z + (f.z / fl) * LINE.yankTo };
+    e.spawn = { ...e.pos }; // a drone hovers about its spawn: it's here now
+    this.emit({ type: 'lineFired', from: eye, to: from, yank: true });
+    this.hitEnemy(e, LINE.yankDamage, e.pos);
+  }
+
+  /** Being pulled along the Ray Line: straight at the anchor, until you're there, stuck, or jump off. */
+  private pullLine(input: SimInput, dt: number): ReturnType<typeof stepPlayer> {
+    const p = this.player;
+    const l = this.line!;
+    l.t += dt;
+    const chest = this.chest();
+    const d = { x: l.to.x - chest.x, y: l.to.y - chest.y, z: l.to.z - chest.z };
+    const len = Math.hypot(d.x, d.y, d.z) || 1;
+    const dir = { x: d.x / len, y: d.y / len, z: d.z / len };
+    const step = Math.min(LINE.speed * dt, len);
+    const before = { ...p.pos };
+    moveAndCollide(p.pos, bodyOf(p), { x: dir.x * step, y: dir.y * step, z: dir.z * step }, this.solids);
+    const moved = Math.hypot(p.pos.x - before.x, p.pos.y - before.y, p.pos.z - before.z);
+    p.grounded = false;
+    p.vel = { x: dir.x * LINE.speed, y: dir.y * LINE.speed, z: dir.z * LINE.speed };
+    if (len - step < LINE.arrive || l.t > LINE.maxTime || input.jumpPressed || moved < step * 0.2) {
+      // Let go: a hop, and the double jump back
+      this.line = null;
+      p.vel = { x: dir.x * LINE.speed * 0.3, y: LINE.hop, z: dir.z * LINE.speed * 0.3 };
+      p.airJumps = p.maxAirJumps;
+      p.jumping = false;
+      this.emit({ type: 'lineEnd' });
+    }
+    return { jumped: false, airJumped: false, landed: false, landSpeed: 0, slid: false, splash: null };
+  }
+
+  /** What's on the line between two points: nothing, or the first solid (and the cover group, if it breaks). */
+  sight(a: Vec3, b: Vec3): Sight {
+    const d = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z };
+    const len = Math.hypot(d.x, d.y, d.z);
+    if (len < 1e-6) return { clear: true };
+    const dir = { x: d.x / len, y: d.y / len, z: d.z / len };
+    let best = Infinity;
+    let hit: Box | null = null;
+    for (const s of this.solids) {
+      const t = rayVsBox(a, dir, s, len);
+      if (t !== null && t < best && t < len - 0.05) {
+        best = t;
+        hit = s;
+      }
+    }
+    if (!hit) return { clear: true };
+    const at = { x: a.x + dir.x * best, y: a.y + dir.y * best, z: a.z + dir.z * best };
+    const g = (hit as Block).group;
+    return g?.startsWith(COVER) ? { clear: false, at, group: g } : { clear: false, at };
+  }
+
+  /** On RAY's roof (where the fight starts)? */
+  private onRoof(b: { spawn: Vec3; arena: Vec3[] }): boolean {
+    const p = this.player.pos;
+    if (p.y < b.spawn.y - 0.5) return false;
+    return b.arena.some((q) => Math.abs(q.x - p.x) < 1.1 && Math.abs(q.z - p.z) < 1.1);
+  }
+
   /** The Aegis Shell refills, a bar at a time, once you've gone a while without a hit. */
   private updateShell(dt: number): void {
     if (!this.tools.has('aegisShell') || this.shell >= SHELL.max) return;
@@ -969,8 +1075,10 @@ export class Sim {
     const p = this.player;
     const solids = this.solids;
 
-    // Player
-    const ev = stepPlayer(p, input, dt, solids, undefined, this.level.water);
+    // Player (or the Ray Line pulling him)
+    this.lineCooldown = Math.max(0, this.lineCooldown - dt);
+    if (input.linePressed) this.fireLine();
+    const ev = this.line ? this.pullLine(input, dt) : stepPlayer(p, input, dt, solids, undefined, this.level.water);
     if (ev.splash) this.emit({ type: 'splash', at: { x: p.pos.x, y: this.waterSurfaceAt(p.pos), z: p.pos.z } });
     if (ev.slid) this.emit({ type: 'slide' });
     if (ev.jumped) this.emit({ type: 'jump' });
@@ -1052,12 +1160,12 @@ export class Sim {
     // Boss
     const b = this.boss;
     if (b) {
-      if (b.mode === 'dormant' && (this.doors.some((d) => d.state === 'locked') || (b.edge && this.convoy?.arrived))) {
+      if (b.mode === 'dormant' && (this.doors.some((d) => d.state === 'locked') || (b.edge && this.convoy?.arrived) || (b.ray && this.onRoof(b)))) {
         startIntro(b);
         this.emit({ type: 'bossIntro', name: bossDef(b).name });
       }
       const wasDying = b.mode === 'dying';
-      const out = stepBoss(b, dt, { feet: p.pos, chest: this.chest(), rng: this.rng, deckUnder: b.edge ? this.deckUnder() : null });
+      const out = stepBoss(b, dt, { feet: p.pos, chest: this.chest(), rng: this.rng, deckUnder: b.edge ? this.deckUnder() : null, sight: (x, y) => this.sight(x, y) });
       for (const s of out.shots) {
         this.enemyShots.push(s);
         this.emit({ type: 'enemyFire', at: { ...s.pos } });
@@ -1095,6 +1203,17 @@ export class Sim {
         }
       }
       if (out.face?.pulse) this.emit({ type: 'facePulse', at: out.face.pulse });
+      const ro = out.ray;
+      if (ro) {
+        if (ro.spotted) this.emit({ type: 'spotted', at: { ...p.pos } });
+        if (ro.lost) this.emit({ type: 'unseen' });
+        if (ro.hopped) this.emit({ type: 'rayHop' });
+        if (ro.snipe) {
+          this.emit({ type: 'snipe', from: ro.snipe.from, to: ro.snipe.to, hit: ro.snipe.hit });
+          if (ro.snipe.hit) this.hurt(RAY.snipeDamage, ro.snipe.from);
+          if (ro.snipe.group) this.cullGroup(ro.snipe.group, 'broken', ro.snipe.to);
+        }
+      }
       for (const w of b.face?.waves ?? []) {
         if (waveHits(w, p.pos)) {
           w.hit = true;

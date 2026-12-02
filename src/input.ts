@@ -40,6 +40,8 @@ export interface FrameInput {
   /** The Edge Blade: R, the right mouse button, pad RB (once you have it) or the touch CUT button. */
   meleePressed: boolean;
   meleeHeld: boolean;
+  /** The Ray Line: G, the middle mouse button, pad LB (once you have it) or the touch LINE button. */
+  linePressed: boolean;
 }
 
 const JUMP = ['Space'];
@@ -62,6 +64,7 @@ export class Input {
   private fireLatch = false;
   private useLatch = false;
   private meleeLatch = false;
+  private lineLatch = false;
   private mouseDown = false;
   private rightDown = false;
   private lookX = 0;
@@ -84,6 +87,8 @@ export class Input {
   useAvailable = false;
   /** He has the Edge Blade: pad RB swings it instead of stepping through weapons. */
   bladeOnPad = false;
+  /** He has the Ray Line: pad LB fires it instead of stepping back through weapons. */
+  lineOnPad = false;
   onLockChange: (locked: boolean) => void = () => {};
   /** Esc pressed while playing without pointer lock (with it, the browser handles Esc). */
   onPause: () => void = () => {};
@@ -100,6 +105,7 @@ export class Input {
       if (e.code === 'KeyV') this.viewLatch = true;
       if (e.code === 'KeyX') this.shoulderLatch = true;
       if (e.code === MELEE) this.meleeLatch = true;
+      if (e.code === 'KeyG') this.lineLatch = true;
       if (e.code === 'Space' || e.code.startsWith('Arrow') || e.code === WHEEL_KEY) e.preventDefault();
       if (e.code === 'KeyQ') this.weaponStep--;
       if (e.code === 'KeyE') {
@@ -114,6 +120,10 @@ export class Input {
     addEventListener('blur', () => { this.keys.clear(); this.mouseDown = this.rightDown = false; });
 
     addEventListener('mousedown', (e) => {
+      if (e.button === 1 && this.active) {
+        e.preventDefault();
+        this.lineLatch = true;
+      }
       if (e.button === 2 && this.active) {
         this.rightDown = true;
         this.meleeLatch = true;
@@ -182,7 +192,7 @@ export class Input {
       firePressed: this.fireLatch || tp('fire') || pp('fire'),
       lookX: this.lookX,
       lookY: this.lookY,
-      weaponStep: this.weaponStep + (tp('weapon') && !this.useAvailable ? 1 : 0) + (pp('RB') && !this.bladeOnPad ? 1 : 0) - (pp('LB') ? 1 : 0),
+      weaponStep: this.weaponStep + (tp('weapon') && !this.useAvailable ? 1 : 0) + (pp('RB') && !this.bladeOnPad ? 1 : 0) - (pp('LB') && !this.lineOnPad ? 1 : 0),
       weaponKey: this.weaponKey,
       wheelHeld: this.keys.has(WHEEL_KEY) || pf.wheelHeld,
       slidePressed: this.slideLatch || tp('slide') || pp('slide'),
@@ -196,10 +206,11 @@ export class Input {
       padLookY: pf.lookY,
       wheelStick: pf.wheelHeld ? { x: pf.stickX, y: pf.stickY } : null,
       usePressed: this.useLatch || pp('Y') || (tp('weapon') && this.useAvailable),
+      linePressed: this.lineLatch || tp('line') || (pp('LB') && this.lineOnPad),
       meleePressed: this.meleeLatch || tp('blade') || (pp('RB') && this.bladeOnPad),
       meleeHeld: this.rightDown || this.keys.has(MELEE) || this.touch.isHeld('blade') || (pf.rbHeld && this.bladeOnPad),
     };
-    this.jumpLatch = this.fireLatch = this.useLatch = this.meleeLatch = this.slideLatch = this.muteLatch = this.viewLatch = this.shoulderLatch = false;
+    this.jumpLatch = this.fireLatch = this.useLatch = this.meleeLatch = this.lineLatch = this.slideLatch = this.muteLatch = this.viewLatch = this.shoulderLatch = false;
     this.lookX = this.lookY = 0;
     this.weaponStep = 0;
     this.weaponKey = null;
