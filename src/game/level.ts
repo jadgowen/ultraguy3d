@@ -76,6 +76,8 @@ export interface Theme {
   platform: string;
   block: string;
   water: string;
+  /** The backface (Mission 8): flat grey, no textures, every edge drawn. */
+  untextured?: boolean;
 }
 
 export const DEFAULT_THEME: Theme = {

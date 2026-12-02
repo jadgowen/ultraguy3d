@@ -172,9 +172,19 @@ export function buildWorld(root: THREE.Object3D, scene: THREE.Scene, level: Leve
       m.clipShadows = true;
     }
   }
+  // The backface: no textures, flat shading, and every edge drawn
+  if (theme.untextured) {
+    for (const k of Object.keys(mats) as BlockKind[]) {
+      const old = mats[k] as THREE.MeshStandardMaterial;
+      old.map?.dispose();
+      mats[k] = new THREE.MeshStandardMaterial({ color: theme[k], roughness: 1, flatShading: true });
+    }
+  }
+  const edgeMat = new THREE.LineBasicMaterial({ color: '#d8dcff', transparent: true, opacity: 0.4 });
   for (const block of level.blocks) {
     const mesh = blockMesh(block, block.glitch ? glitchMat : block.grip ? grip : mats[block.kind]);
     if (block.glitch) mesh.castShadow = false;
+    if (theme.untextured && !block.glitch) mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), edgeMat));
     mesh.userData.block = block; // CULL's effects find their blocks by this (src/render/story.ts)
     root.add(mesh);
   }

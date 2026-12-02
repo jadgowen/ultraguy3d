@@ -15,6 +15,7 @@ import { type Grip, gripStep } from './boots';
 import { COLLAPSE, type CollapseState, clipBox, createCollapse, pastFront, resetCollapse, stepCollapse } from './collapse';
 import { type ClipDashState, createClipDash, ghosted, phasing, stepClipDash, tryClipDash } from './clipdash';
 import { TILE, onIsland } from './clip';
+import { MESH, type MeshForm, meshSpikeHits } from './meshboss';
 import { type RoomState, SEAL, TURN, type Turn, applyTurn, createRoom, insideRoom, quarterPoint, resetRoom, rotatePoint, startTurn, turnEase } from './turn';
 import { type Box, type Vec3, bodyBox, boxesOverlap, moveAndCollide, rayVsBox, v3 } from './collision';
 import { type Door, createDoor, doorSolid, stepDoor } from './doors';
@@ -212,7 +213,11 @@ export type SimEvent =
   /** CLIP: an island tile started shaking; it flickered out, came back; it streaked at you. */
   | { type: 'tileShake'; group: string; at: Vec3 }
   | { type: 'clipFlicker'; at: Vec3; out: boolean }
-  | { type: 'clipStreak'; at: Vec3 };
+  | { type: 'clipStreak'; at: Vec3 }
+  /** MESH: it changed into another lieutenant; landed from a hop (a shockwave); RAY's beam fired. */
+  | { type: 'meshShift'; at: Vec3; form: MeshForm }
+  | { type: 'meshLand'; at: Vec3 }
+  | { type: 'meshSnipe'; from: Vec3; to: Vec3; hit: boolean };
 
 export class Sim {
   player: PlayerState;
@@ -1459,7 +1464,7 @@ export class Sim {
       const wasDying = b.mode === 'dying';
       // NORMAL holds still while its room turns (it's going round with it)
       const held = !!this.carry?.boss;
-      const out = held ? { shots: [], bolts: [], marked: false, vertex: null, edge: null, face: null, ray: null, fog: null, normal: null, clip: null } : stepBoss(b, dt, { feet: p.pos, chest: this.chest(), rng: this.rng, deckUnder: b.edge ? this.deckUnder() : null, sight: (x, y) => this.sight(x, y) });
+      const out = held ? { shots: [], bolts: [], marked: false, vertex: null, edge: null, face: null, ray: null, fog: null, normal: null, clip: null, mesh: null } : stepBoss(b, dt, { feet: p.pos, chest: this.chest(), rng: this.rng, deckUnder: b.edge ? this.deckUnder() : null, sight: (x, y) => this.sight(x, y) });
       for (const s of out.shots) {
         this.enemyShots.push(s);
         this.emit({ type: 'enemyFire', at: { ...s.pos } });
@@ -1527,6 +1532,31 @@ export class Sim {
           if (r && sws.length) {
             const s = sws[Math.floor(this.rng() * sws.length)].spec;
             this.turnRoom(r, { axis: s.axis, dir: s.dir }, false);
+          }
+        }
+      }
+      const mo = out.mesh;
+      if (mo && b.mesh) {
+        if (mo.shifted) this.emit({ type: 'meshShift', at: bossCentre(b), form: mo.shifted });
+        if (mo.landed) this.emit({ type: 'meshLand', at: mo.landed });
+        if (mo.marked) this.emit({ type: 'spikeMarked', at: { ...b.mesh.spikes[b.mesh.spikes.length - 1].pos } });
+        for (const at of mo.rose) this.emit({ type: 'spikes', at });
+        if (mo.phased) this.emit({ type: 'clipFlicker', at: bossCentre(b), out: true });
+        if (mo.surfaced) this.emit({ type: 'clipFlicker', at: bossCentre(b), out: false });
+        if (mo.snipe) {
+          this.emit({ type: 'meshSnipe', ...mo.snipe });
+          if (mo.snipe.hit) this.hurt(MESH.snipeDamage, mo.snipe.from);
+        }
+        for (const s of b.mesh.spikes) {
+          if (meshSpikeHits(s, p.pos)) {
+            s.hit = true;
+            this.hurt(MESH.spikeDamage, null);
+          }
+        }
+        for (const w of b.mesh.waves) {
+          if (waveHits(w, p.pos)) {
+            w.hit = true;
+            this.hurt(MESH.waveDamage, w.centre);
           }
         }
       }
