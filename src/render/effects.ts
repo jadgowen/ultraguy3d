@@ -74,6 +74,10 @@ export const mistPellets = (scene: THREE.Scene) =>
 export const arrowPellets = (scene: THREE.Scene) =>
   new PelletMeshes(scene, 12, 0.2, '#f0e0ff', ['rgba(255,255,255,1)', 'rgba(176,128,255,0.75)', 'rgba(90,40,200,0)'], 1.3);
 
+/** CLIP's glitch shots: mint and magenta, through walls. */
+export const glitchPellets = (scene: THREE.Scene) =>
+  new PelletMeshes(scene, 12, 0.22, '#e0fff4', ['rgba(255,255,255,1)', 'rgba(64,255,208,0.75)', 'rgba(255,64,192,0)'], 1.4);
+
 /** FACE's panels, thrown as shards: cyan hexagons of light. */
 export const shardPellets = (scene: THREE.Scene) =>
   new PelletMeshes(scene, 12, 0.26, '#e0fbff', ['rgba(255,255,255,1)', 'rgba(90,224,255,0.75)', 'rgba(40,140,255,0)'], 1.5);

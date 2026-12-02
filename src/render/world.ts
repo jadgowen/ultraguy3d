@@ -50,6 +50,21 @@ function tileTexture(base: string, line: string, light: string, style: 'grid' | 
   return tex;
 }
 
+/**
+ * The world's edge (Mission 7): everything south of this plane is cut away. Its constant is where the
+ * collapse has got to (main moves it each frame); it's far off on stages without one.
+ */
+export const COLLAPSE_PLANE = new THREE.Plane(new THREE.Vector3(0, 0, -1), 1e6);
+
+/** CLIP's walls: see-through, mint and magenta, flickering (main calls glitchFlicker each frame). */
+let glitchMat: THREE.MeshStandardMaterial | null = null;
+export function glitchFlicker(time: number): void {
+  if (!glitchMat) return;
+  glitchMat.opacity = 0.5 + Math.sin(time * 23) * 0.08 + (Math.random() < 0.04 ? 0.3 : 0);
+  glitchMat.emissiveIntensity = 0.8 + Math.random() * 0.6;
+  if (glitchMat.map) glitchMat.map.offset.y = Math.floor(time * 10) % 5 === 0 ? Math.random() : glitchMat.map.offset.y;
+}
+
 /** A colour made darker (k < 0) or lighter (k > 0), for tile lines and highlights. */
 function shade(css: string, k: number): string {
   const c = new THREE.Color(css);
@@ -145,8 +160,21 @@ export function buildWorld(root: THREE.Object3D, scene: THREE.Scene, level: Leve
   const mats = materials(theme);
   // What the Gravity Boots hold to: violet stripes
   const grip = new THREE.MeshStandardMaterial({ map: tileTexture('#6a4aa8', '#c8a0ff', '#e0d0ff', 'hazard'), roughness: 0.6, emissive: '#1a0838' });
+  glitchMat = new THREE.MeshStandardMaterial({
+    map: tileTexture('#18a080', '#ff40c0', '#a0fff0', 'grid'),
+    transparent: true, opacity: 0.55, emissive: '#40ffd0', emissiveIntensity: 0.9, depthWrite: false, side: THREE.DoubleSide,
+  });
+  // The edge of the world cuts all of it (but not the sky)
+  COLLAPSE_PLANE.constant = 1e6;
+  if (level.collapse) {
+    for (const m of [...Object.values(mats), grip, glitchMat]) {
+      m.clippingPlanes = [COLLAPSE_PLANE];
+      m.clipShadows = true;
+    }
+  }
   for (const block of level.blocks) {
-    const mesh = blockMesh(block, block.grip ? grip : mats[block.kind]);
+    const mesh = blockMesh(block, block.glitch ? glitchMat : block.grip ? grip : mats[block.kind]);
+    if (block.glitch) mesh.castShadow = false;
     mesh.userData.block = block; // CULL's effects find their blocks by this (src/render/story.ts)
     root.add(mesh);
   }

@@ -2,7 +2,7 @@
 // and change (docs/story.md has the story they tell). Who says what, when: the triggers are named in
 // the level maps (src/levels/prologue.ts, workshop.ts).
 
-export type Speaker = 'RIVET' | 'PIP' | 'JARED' | 'CULL' | 'VERTEX' | 'EDGE' | 'FACE' | 'RAY' | 'FOG' | 'NORMAL' | 'NOTE' | 'TABLE' | 'WALL' | '';
+export type Speaker = 'RIVET' | 'PIP' | 'JARED' | 'CULL' | 'VERTEX' | 'EDGE' | 'FACE' | 'RAY' | 'FOG' | 'NORMAL' | 'CLIP' | 'NOTE' | 'TABLE' | 'WALL' | '';
 
 export interface Line {
   who: Speaker;
@@ -19,6 +19,7 @@ const F = (text: string): Line => ({ who: 'FACE', text });
 const Y = (text: string): Line => ({ who: 'RAY', text });
 const G = (text: string): Line => ({ who: 'FOG', text });
 const N = (text: string): Line => ({ who: 'NORMAL', text });
+const K = (text: string): Line => ({ who: 'CLIP', text });
 
 /** The opening, typed out on black before the Prologue. */
 export const CRAWL = [
@@ -274,6 +275,46 @@ export const MISSION6: Record<string, Line[]> = {
   ],
 };
 
+export const MISSION7: Record<string, Line[]> = {
+  start: [
+    R("This is it: the edge of the world. Past that island there's nothing. Not dark, not empty. NOTHING."),
+    R("And Pip's picking up something in the static out there. Something that flickers."),
+    P('bweep... bweep-bweep... (its light stutters)'),
+  ],
+  edge: [
+    R("Uh. The world behind you is... going. It's being cut away, a slice at a time. It's coming this way!"),
+    R("RUN! Don't stop for anything!"),
+  ],
+  clipwall0: [
+    K('h-hi. sorry. you c-can\'t come through here.'),
+    R("It came through the WALL! And left one behind! There's a gap under it: get low and slide!"),
+  ],
+  climb: [R("Cliff ahead! Striped! Boots on, straight up, don't stop!")],
+  clipwall1: [
+    K('still here? that\'s a b-bug.'),
+    R("Too high to jump! Is that an anchor up there? Back up a bit and swing over it on the Ray Line!"),
+  ],
+  stones: [R("Stepping stones over nothing. Don't look down. Actually, do look down. Just don't fall.")],
+  clipwall2: [
+    K('let me just... c-c-clip that.'),
+    R("Round it! There's a ledge on the right! Up, along, and back down!"),
+  ],
+  island: [R("That island's the last bit of anything. The edge has stopped, but the island's crumbling. Don't be on a bit when it goes.")],
+  caught: [R("The edge caught you! I've got you back at the last checkpoint. Go, go, go!")],
+  intro: [
+    K('you\'re still INSIDE the world? that\'s c-cute.'),
+    K('i\'m not. i\'m a little bit outside everything.'),
+    R("Shots go straight through it while it flickers! Wait till it's solid, then let it have it!"),
+  ],
+  through: [R("Its shots go through the walls! Cover's no good here. Keep moving!")],
+  stalled: [R("It's stuck glitching after that streak! Now! Hit it now!")],
+  half: [K('ok. NOW i\'m annoyed. that\'s also a b-b-bug.')],
+  won: [
+    K('...out of... b-bounds...'),
+    R("It's coming apart! Grab what's left of it: that flicker's how it went through walls. It's yours now."),
+  ],
+};
+
 export const CORE_GOT: Line[][] = [[R('Got one!')], [R("That's another! Keep going.")], [P('BWEE!')], [R('Nice. FACE is going to be so annoyed.')]];
 
 /** The end of Act 1: home, to find the workshop gone (src/levels/homecoming.ts). */
@@ -406,9 +447,23 @@ export const HAULER = {
     { who: 'WALL', text: "THE TROPHY WALL. VERTEX's spring, EDGE's blade chip, FACE's panel, RAY's lens, FOG's mist," },
     { who: 'WALL', text: "and NORMAL's arrow, bolted on sideways. Nobody's sure which way is right. Two spaces to go." },
   ] as Line[],
+  table7: [
+    { who: 'TABLE', text: "MISSION 7: NEAR PLANE. The edge of the world. It's closer than it was yesterday." },
+    R("Pip saw something out there. A flicker, it says, that goes through walls. Don't let it go through you."),
+    P('bwee. (it does not look happy about it)'),
+  ] as Line[],
+  back7: [
+    R("You came back from the EDGE. Literally the edge! Here: the Clip Dash. CLIP's flicker, in your jump."),
+    R("In mid-air, hit slide: you dash, and for a blink you're not quite there. Shots go through you. So do glitchy walls."),
+    R("I put one of CLIP's walls out on the beach. Don't ask how I got it there. Dash through it!"),
+  ] as Line[],
+  wall7: [
+    { who: 'WALL', text: "THE TROPHY WALL. VERTEX's spring, EDGE's chip, FACE's panel, RAY's lens, FOG's mist, NORMAL's arrow," },
+    { who: 'WALL', text: "and a flicker of CLIP, in a jar. It's never quite where you look. One space to go." },
+  ] as Line[],
   tableDone: [
-    { who: 'TABLE', text: 'MISSION 6: WHICH WAY IS UP. Done. The fortress is just rooms now, the right way up.' },
-    { who: 'TABLE', text: 'MISSION 7: NEAR PLANE. Not built yet. Check back soon.' },
+    { who: 'TABLE', text: "MISSION 7: NEAR PLANE. Done. The world's edge has stopped moving. For now." },
+    { who: 'TABLE', text: 'MISSION 8: BEHIND EVERYTHING. Not built yet. Check back soon.' },
   ] as Line[],
   wall: [
     { who: 'WALL', text: "THE TROPHY WALL, bolted to the Hauler's side. VERTEX's spring, and a chip off EDGE's blade." },
@@ -441,6 +496,10 @@ export const NOTES: Record<string, { title: string; text: string }> = {
   normals: {
     title: 'DEV NOTE #8',
     text: "Every surface has a normal: an arrow straight out of it that says which way it faces. Flip one and the light goes wrong. Flip them all and up is down. Don't flip them all. -C",
+  },
+  nearplane: {
+    title: 'DEV NOTE #9',
+    text: "Near plane: anything closer to the camera than this gets cut away. Nobody stands that close to anything. If they do, they see the inside, and the inside isn't finished. -C",
   },
   distance: {
     title: 'DEV NOTE #7',

@@ -34,6 +34,8 @@ export const HAULER_SOURCE: GridLevelSource = {
     o: [{ kind: 'platform', bottom: -3, top: 0 }], // the beach
     g: [{ kind: 'wall', bottom: -3, top: 6, grip: true }], // Rivet's practice wall for the Gravity Boots
     G: [{ kind: 'platform', bottom: -3, top: 0 }, { kind: 'wall', bottom: 3.1, top: 3.6, grip: true }], // ...and a ceiling to hang from
+    // One of CLIP's walls, for the Clip Dash (hidden until Mission 7's done: no trigger of its name fires)
+    x: [{ kind: 'platform', bottom: -3, top: 0 }, { kind: 'wall', bottom: 0, top: 3.4, glitch: true, group: 'clipwallBeach' }],
     w: [{ kind: 'platform', bottom: -3, top: -1.4 }, { kind: 'water', bottom: -1.4, top: -0.3 }], // the shallows
   },
   things: {
@@ -62,7 +64,7 @@ export const HAULER_SOURCE: GridLevelSource = {
     'ooo##.....##ooo', // the open back
     'ooooooooooooooo',
     'oooootoooojoooo', // Black Jared's truck
-    'ooooooooooooooo',
+    'oxxxooooooooooo', // CLIP's wall, to dash through
     'oAooooGGGoooAgg', // a striped wall and ceiling, for the Gravity Boots
     'wwwwwwwwwwwwwww', // the sea
     'wwwwwwwwwwwwwww',

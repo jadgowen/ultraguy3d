@@ -1,0 +1,298 @@
+// Mission 7: NEAR PLANE. The world's edge collapsing behind you, CLIP's walls (and the ways past them),
+// CLIP on its crumbling island, and the Clip Dash you get for beating it.
+import { describe, expect, it } from 'vitest';
+import { damageBoss } from '../src/game/boss';
+import { CLIP, clipCentre, clipTangible } from '../src/game/clip';
+import { CLIP_DASH, createClipDash, stepClipDash, tryClipDash } from '../src/game/clipdash';
+import { COLLAPSE, clipBox, createCollapse, resetCollapse, stepCollapse } from '../src/game/collapse';
+import { type Box, type Vec3, v3 } from '../src/game/collision';
+import { stepEnemyShot } from '../src/game/enemies';
+import type { Block } from '../src/game/level';
+import { clearLine } from '../src/game/line';
+import { type PlayerInput, SLIDE_BODY, createPlayer, stepPlayer } from '../src/game/player';
+import { CLIP_WALL, type SimInput, Sim } from '../src/game/sim';
+import { ALL_TOOLS, TOOLS } from '../src/game/tools';
+import { EDGE_END, MISSION7, SWING_ANCHOR, TILES, WALLS } from '../src/levels/mission7';
+import { CHAPTERS } from '../src/levels/index';
+import { HAULER, MISSION7 as LINES, NOTES } from '../src/story/script';
+
+const DT = 1 / 120;
+const idle: SimInput = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, firePressed: false, fireHeld: false, slidePressed: false };
+
+function mission(tools: readonly string[] = ALL_TOOLS.filter((t) => t !== 'clipDash')) {
+  const sim = new Sim(MISSION7, () => 0.5, [], { tools: tools as never });
+  for (const e of sim.enemies) e.alive = false;
+  return sim;
+}
+
+function run(sim: Sim, seconds: number, input: Partial<SimInput> = {}) {
+  const events = [];
+  for (let i = 0; i < Math.round(seconds / DT); i++) {
+    sim.step({ ...idle, ...input }, DT);
+    events.push(...sim.drain());
+  }
+  return events;
+}
+
+const solidAt = (boxes: readonly Box[], p: Vec3) => boxes.some((b) => p.x > b.min.x && p.x < b.max.x && p.y > b.min.y && p.y < b.max.y && p.z > b.min.z && p.z < b.max.z);
+
+describe('the collapse', () => {
+  const spec = { start: 16, end: -100, trigger: 'edge' };
+
+  it("doesn't move until it's set off; then comes on, faster when you're far ahead, and stops at the end", () => {
+    const c = createCollapse(spec);
+    stepCollapse(c, 1, 0);
+    expect(c.z).toBe(16);
+    c.on = true;
+    stepCollapse(c, 1, 10);
+    expect(c.z).toBeCloseTo(16 - COLLAPSE.speed);
+    const before = c.z;
+    stepCollapse(c, 1, before - COLLAPSE.catchUp - 5);
+    expect(before - c.z).toBeCloseTo(COLLAPSE.speed * COLLAPSE.fast);
+    for (let i = 0; i < 100; i++) stepCollapse(c, 1, -200);
+    expect(c.z).toBe(-100);
+  });
+
+  it('cuts boxes at the front: gone past it, cut short across it, untouched before it', () => {
+    const c = { ...createCollapse(spec), z: 0, on: true };
+    expect(clipBox(c, { min: v3(0, 0, 1), max: v3(1, 1, 3) })).toBeNull();
+    expect(clipBox(c, { min: v3(0, 0, -2), max: v3(1, 1, 2) })!.max.z).toBe(0);
+    const whole = { min: v3(0, 0, -4), max: v3(1, 1, -1) };
+    expect(clipBox(c, whole)).toBe(whole);
+  });
+
+  it('back at a checkpoint, it drops back behind you and waits (never further back than it started)', () => {
+    const c = { ...createCollapse(spec), z: -40, on: true };
+    resetCollapse(c, -50);
+    expect(c.z).toBe(-50 + COLLAPSE.lead);
+    expect(c.wait).toBe(COLLAPSE.grace);
+    resetCollapse(c, 10);
+    expect(c.z).toBe(16);
+  });
+
+  it('in the mission: walking off the start sets it off, and the world behind it is cut away', () => {
+    const sim = mission();
+    expect(sim.collapse!.on).toBe(false);
+    sim.player.pos = v3(0, 0, 1);
+    const ev = run(sim, 0.1);
+    expect(ev.some((e) => e.type === 'collapseStart')).toBe(true);
+    expect(ev.find((e) => e.type === 'trigger' && e.id === 'edge')).toBeDefined();
+    run(sim, 3); // standing still: it's most of the way across the start pad
+    expect(sim.collapse!.z).toBeLessThan(5);
+    expect(sim.collapse!.z).toBeGreaterThan(1);
+    expect(solidAt(sim.solids, v3(0, -0.5, 8))).toBe(false);
+    expect(solidAt(sim.solids, v3(0, -0.5, sim.collapse!.z - 1))).toBe(true);
+  });
+
+  it('caught by it: hurt, and back at the last checkpoint with it behind you again', () => {
+    const sim = mission();
+    sim.player.pos = v3(0, 0, -46);
+    run(sim, 0.1); // the first checkpoint
+    sim.collapse!.on = true;
+    sim.collapse!.z = -45.9;
+    const hp = sim.hp + sim.shell;
+    const ev = run(sim, 0.2);
+    expect(ev.some((e) => e.type === 'caught')).toBe(true);
+    expect(sim.hp + sim.shell).toBe(hp - COLLAPSE.damage);
+    expect(sim.player.pos.z).toBeCloseTo(-46);
+    expect(sim.collapse!.z).toBeCloseTo(-46 + COLLAPSE.lead);
+    expect(solidAt(sim.solids, v3(0, -0.5, -40))).toBe(true); // the causeway's back
+  });
+
+  it("stops short of the island: the landing and the island are never cut", () => {
+    for (const b of MISSION7.blocks) if (b.group?.startsWith('tile')) expect(b.max.z).toBeLessThanOrEqual(EDGE_END);
+    expect(MISSION7.collapse!.end).toBe(EDGE_END);
+  });
+});
+
+describe("CLIP's walls", () => {
+  it("aren't there until CLIP puts them there, ahead of you", () => {
+    const sim = mission();
+    const mid = (b: Box) => v3((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2);
+    expect(solidAt(sim.solids, mid(WALLS.slide))).toBe(false);
+    sim.player.pos = v3(0, 0, -35);
+    const ev = run(sim, 0.1);
+    expect(ev.find((e) => e.type === 'clipWall')).toMatchObject({ group: `${CLIP_WALL}0` });
+    expect(solidAt(sim.solids, mid(WALLS.slide))).toBe(true);
+  });
+
+  it('the first: too low to walk under, high enough to slide under', () => {
+    expect(WALLS.slide.min.y).toBeLessThan(1.7);
+    expect(WALLS.slide.min.y).toBeGreaterThan(SLIDE_BODY.hi.y);
+    const p = createPlayer(v3(0, 0, -38));
+    const floor: Box = { min: v3(-3, -1, -56), max: v3(3, 0, -33) };
+    const wall = { ...WALLS.slide, kind: 'wall' as const };
+    const fwd: PlayerInput = { moveX: 0, moveZ: 1, jumpHeld: false, jumpPressed: false };
+    for (let i = 0; i < 120; i++) stepPlayer(p, fwd, DT, [floor, wall]);
+    expect(p.pos.z).toBeGreaterThan(-42); // walked into it
+    for (let i = 0; i < 120; i++) stepPlayer(p, { ...fwd, slidePressed: i === 0 }, DT, [floor, wall]);
+    expect(p.pos.z).toBeLessThan(-42); // slid under
+  });
+
+  it('the second: too high to double jump, but the Ray Line clears it from a few steps back', () => {
+    expect(WALLS.swing.max.y - WALLS.swing.min.y).toBeGreaterThan(3.1);
+    const wall = [WALLS.swing];
+    expect(clearLine(v3(0, 7.55, -64), SWING_ANCHOR, wall)).toBe(true);
+    expect(SWING_ANCHOR.z).toBeLessThan(WALLS.swing.min.z - 2); // you let go past it
+  });
+
+  it('the third: a ledge goes round it', () => {
+    const ledge = MISSION7.blocks.find((b) => b.min.x > WALLS.round.max.x && b.min.z < WALLS.round.min.z && b.max.z > WALLS.round.max.z);
+    expect(ledge).toBeDefined();
+  });
+});
+
+describe('the Clip Dash', () => {
+  const floor: Box = { min: v3(-20, -1, -20), max: v3(20, 0, 20) };
+  const glitch: Block = { kind: 'wall', glitch: true, min: v3(-3, 0, -3.2), max: v3(3, 4, -3) };
+  const air = (): ReturnType<typeof createPlayer> => {
+    const p = createPlayer(v3(0, 1.5, 0));
+    p.vel.y = 3;
+    return p;
+  };
+
+  it('only in mid-air, and once a jump', () => {
+    const c = createClipDash();
+    const ground = createPlayer(v3(0, 0, 0));
+    ground.grounded = true;
+    expect(tryClipDash(c, ground, { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, slidePressed: true })).toBe(false);
+    const p = air();
+    expect(tryClipDash(c, p, { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, slidePressed: true })).toBe(true);
+    expect(Math.hypot(p.vel.x, p.vel.z)).toBeCloseTo(CLIP_DASH.speed);
+    p.dash = 0;
+    expect(tryClipDash(c, p, { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, slidePressed: true })).toBe(false);
+    p.grounded = true;
+    stepClipDash(c, p, DT, []);
+    expect(c.used).toBe(false);
+  });
+
+  it('in the sim: through a glitch wall, never stopping inside it', () => {
+    const level = { ...MISSION7, blocks: [{ kind: 'floor' as const, ...floor }, glitch], enemies: [], boss: null, triggers: [], collapse: undefined, checkpoints: [], pickups: [], anchors: [], notes: [], spawn: v3(0, 0, 0) };
+    const sim = new Sim(level, () => 0.5, [], { tools: ['clipDash', 'springBoots'] });
+    const blocked = new Sim(level, () => 0.5, [], { tools: ['springBoots'] });
+    for (const s of [sim, blocked]) {
+      run(s, 0.3);
+      run(s, 0.05, { jumpPressed: true, jumpHeld: true });
+      run(s, 1 / 120, { slidePressed: true, jumpHeld: true });
+      run(s, 1);
+    }
+    expect(sim.player.pos.z).toBeLessThan(-3.6);
+    expect(blocked.player.pos.z).toBeGreaterThan(-3);
+  });
+
+  it('shots go through you while it lasts', () => {
+    const level = { ...MISSION7, blocks: [{ kind: 'floor' as const, ...floor }], enemies: [], boss: null, triggers: [], collapse: undefined, checkpoints: [], pickups: [], anchors: [], notes: [], spawn: v3(0, 0, 0) };
+    const sim = new Sim(level, () => 0.5, [], { tools: ['clipDash'] });
+    run(sim, 0.3);
+    run(sim, 0.05, { jumpPressed: true, jumpHeld: true });
+    sim.player.yaw = Math.PI / 2; // dash off sideways, across the shot
+    run(sim, 1 / 120, { slidePressed: true, jumpHeld: true });
+    const c = sim.chest();
+    sim.enemyShots.push({ pos: v3(c.x, c.y, c.z - 0.5), vel: v3(0, 0, 10), life: 2 });
+    const hp = sim.hp;
+    run(sim, 0.05);
+    expect(sim.hp).toBe(hp);
+  });
+
+  it("is CLIP's to give", () => {
+    expect(TOOLS.clipDash.name).toBe('CLIP DASH');
+    expect(ALL_TOOLS).toContain('clipDash');
+  });
+});
+
+describe('CLIP', () => {
+  /** On the island, past its intro. */
+  function fight() {
+    const sim = mission();
+    sim.player.pos = v3(TILES[14].x, TILES[14].y, TILES[14].z);
+    let ev = run(sim, 0.1);
+    expect(ev.find((e) => e.type === 'bossIntro')).toMatchObject({ name: 'CLIP' });
+    ev = run(sim, CLIP.introTime);
+    return sim;
+  }
+
+  it('flickered out, shots go straight through it; solid, they hit', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    b.mode = 'phase';
+    expect(clipTangible(b)).toBe(false);
+    expect(damageBoss(b, 4, 'buster', clipCentre(b))).toBe('ignored');
+    b.mode = 'idle';
+    expect(damageBoss(b, 2, 'buster', clipCentre(b))).toBe('hit');
+  });
+
+  it('its glitch shots go through walls', () => {
+    const wall: Box = { min: v3(-2, 0, -1), max: v3(2, 3, -0.5) };
+    const target: Box = { min: v3(-0.35, 0, -4), max: v3(0.35, 1.7, -3.3) };
+    const solid = { pos: v3(0, 1, 2), vel: v3(0, 0, -12), life: 2 };
+    const glitch = { ...solid, pos: v3(0, 1, 2), phase: true };
+    let r: string | null = null;
+    for (let i = 0; i < 120 && !r; i++) r = stepEnemyShot(solid, DT, [wall], target);
+    expect(r).toBe('wall');
+    r = null;
+    for (let i = 0; i < 120 && !r; i++) r = stepEnemyShot(glitch, DT, glitch.phase ? [] : [wall], target);
+    expect(r).toBe('player');
+  });
+
+  it('a streak at you, then it stalls: open', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    b.mode = 'dash';
+    b.t = 0;
+    const ev = run(sim, CLIP.dashWind[0] + CLIP.dashTime + 0.1);
+    expect(ev.some((e) => e.type === 'clipStreak')).toBe(true);
+    expect(b.mode).toBe('dazed');
+    expect(clipTangible(b)).toBe(true);
+  });
+
+  it('the island crumbles from the outside in, a tile at a time, never under you, never below its core', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    const ev = run(sim, 200);
+    const fell = ev.filter((e) => e.type === 'culled' && e.group.startsWith('tile'));
+    expect(fell.length).toBe(TILES.length - CLIP.keep);
+    expect(ev.filter((e) => e.type === 'tileShake').length).toBe(fell.length);
+    const left = b.clip!.tiles.filter((t) => t.state === 'here');
+    expect(left.length).toBe(CLIP.keep);
+    // The core's what's left: the middle tiles
+    const mid = v3(0, 0, -158);
+    for (const t of left) expect(Math.hypot(t.centre.x - mid.x, t.centre.z - mid.z)).toBeLessThan(6.5);
+  });
+
+  it('a fresh go gives the island back', () => {
+    const sim = fight();
+    run(sim, 30);
+    expect([...sim.culled].some((g) => g.startsWith('tile'))).toBe(true);
+    sim.hurt(100, null, true);
+    const ev = run(sim, 2.5);
+    expect(ev.some((e) => e.type === 'restored' && e.group.startsWith('tile'))).toBe(true);
+    expect([...sim.culled].some((g) => g.startsWith('tile'))).toBe(false);
+  });
+
+  it('beaten, it gives the Clip Dash', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    b.mode = 'idle';
+    b.hp = 1;
+    b.invuln = 0;
+    damageBoss(b, 1, 'buster', clipCentre(b));
+    const ev = run(sim, CLIP.dyingTime + 0.5);
+    expect(ev.find((e) => e.type === 'toolGot')).toMatchObject({ id: 'clipDash' });
+  });
+});
+
+describe('the edge of the world', () => {
+  it('has CLIP, lines for every trigger, a note, and a place in the story', () => {
+    expect(MISSION7.boss?.kind).toBe('clip');
+    for (const t of MISSION7.triggers!) expect(LINES[t.id]).toBeDefined();
+    for (const k of ['start', 'intro', 'half', 'won', 'caught']) expect(LINES[k]).toBeDefined();
+    expect(NOTES[MISSION7.notes![0].id]).toBeDefined();
+    expect(CHAPTERS.mission7.level).toBe(MISSION7);
+    expect(HAULER.table7 && HAULER.back7 && HAULER.wall7).toBeTruthy();
+  });
+
+  it('every checkpoint is on solid ground', () => {
+    const solids = MISSION7.blocks;
+    for (const cp of MISSION7.checkpoints) expect(solidAt(solids, v3(cp.spawn.x, cp.spawn.y - 0.5, cp.spawn.z))).toBe(true);
+  });
+});

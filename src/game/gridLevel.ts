@@ -20,6 +20,8 @@ export interface BlockSpec {
   breakable?: number;
   /** The Gravity Boots grip it (climb it, hang from it). */
   grip?: boolean;
+  /** A glitch barrier: the Clip Dash goes through it. */
+  glitch?: boolean;
 }
 
 /** A terrain cell: the boxes in its column. The first one is what you stand on. None is a pit. */
@@ -141,7 +143,7 @@ export function buildGridLevel(src: GridLevelSource): Level {
       for (const spec of src.terrain[ch]) {
         // Watched ground comes in one piece per row, so it goes a piece at a time
         const group = spec.group?.endsWith('#') ? `${spec.group.slice(0, -1)}${r}` : spec.group;
-        const key = `${spec.kind}|${spec.bottom}|${spec.top}|${spec.watched ? `w${r}` : ''}|${group ?? ''}|${spec.breakable ?? ''}|${spec.grip ? 'g' : ''}`;
+        const key = `${spec.kind}|${spec.bottom}|${spec.top}|${spec.watched ? `w${r}` : ''}|${group ?? ''}|${spec.breakable ?? ''}|${spec.grip ? 'g' : ''}|${spec.glitch ? 'x' : ''}`;
         let entry = byKey.get(key);
         if (!entry) {
           entry = { spec: { ...spec, group }, mask: rows.map(() => Array<boolean>(width).fill(false)) };
@@ -163,6 +165,7 @@ export function buildGridLevel(src: GridLevelSource): Level {
         if (spec.watched) block.watched = true;
         if (spec.group) block.group = spec.group;
         if (spec.grip) block.grip = true;
+        if (spec.glitch) block.glitch = true;
         if (spec.breakable) block.breakable = spec.breakable;
         blocks.push(block);
       }

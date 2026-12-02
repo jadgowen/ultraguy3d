@@ -4,6 +4,7 @@ import type { Box, Vec3 } from './collision';
 import type { BossSpawn } from './boss';
 import type { EnemySpawn } from './enemies';
 import type { RoomSpec, SwitchSpec } from './turn';
+import type { CollapseSpec } from './collapse';
 
 export type BlockKind = 'floor' | 'wall' | 'platform' | 'block';
 
@@ -19,6 +20,8 @@ export interface Block extends Box {
   grip?: boolean;
   /** Part of a turning room (its id): it turns with the room (src/game/turn.ts). */
   room?: string;
+  /** A glitch barrier (CLIP's walls): solid, but the Clip Dash goes through it. */
+  glitch?: boolean;
 }
 
 /** A point on the convoy's road. `hold`: from here it crawls, and the bridge has to be held. */
@@ -127,6 +130,8 @@ export interface Level {
   /** Turning rooms (Mission 6), and the switches on their walls that turn them. */
   rooms?: RoomSpec[];
   switches?: SwitchSpec[];
+  /** The world's edge, collapsing toward you (Mission 7). */
+  collapse?: CollapseSpec;
 }
 
 const b = (kind: BlockKind, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Block => ({

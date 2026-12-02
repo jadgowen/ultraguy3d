@@ -500,6 +500,14 @@ export class StoryMeshes {
     this.sinceCull = 0;
   }
 
+  /** Shakes a group's meshes (an island tile about to fall); 0 puts them back. */
+  jiggle(group: string, amount: number): void {
+    for (const m of this.grouped.get(group) ?? []) {
+      const base = (m.userData.base as THREE.Vector3 | undefined) ?? (m.userData.base = m.position.clone());
+      m.position.set(base.x + (Math.random() - 0.5) * amount, base.y + (Math.random() - 0.5) * amount * 0.5, base.z + (Math.random() - 0.5) * amount);
+    }
+  }
+
   /** A group is gone without a trace (a barricade shot down, a cut in the bridge). */
   gone(group: string): void {
     for (const m of this.grouped.get(group) ?? []) m.visible = false;

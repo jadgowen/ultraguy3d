@@ -1,10 +1,10 @@
 // Tools: what UltraGuy takes from the bosses he beats in the story (docs/story.md), instead of the first
 // game's boss weapons. Each adds a way to move or fight. Pure data.
 
-export type ToolId = 'springBoots' | 'edgeBlade' | 'aegisShell' | 'rayLine' | 'scanVisor' | 'gravityBoots';
+export type ToolId = 'springBoots' | 'edgeBlade' | 'aegisShell' | 'rayLine' | 'scanVisor' | 'gravityBoots' | 'clipDash';
 
 /** Every tool (the prototype stages play with all of them). */
-export const ALL_TOOLS: readonly ToolId[] = ['springBoots', 'edgeBlade', 'aegisShell', 'rayLine', 'scanVisor', 'gravityBoots'];
+export const ALL_TOOLS: readonly ToolId[] = ['springBoots', 'edgeBlade', 'aegisShell', 'rayLine', 'scanVisor', 'gravityBoots', 'clipDash'];
 
 export const TOOLS: Record<ToolId, { name: string; blurb: string; how: string; colour: string }> = {
   springBoots: {
@@ -42,5 +42,11 @@ export const TOOLS: Record<ToolId, { name: string; blurb: string; how: string; c
     blurb: "NORMAL's pull: which way is up is up to you",
     how: 'walk into a wall marked with violet stripes to climb it; jump up to a striped ceiling and hold jump to hang from it',
     colour: '#b080ff',
+  },
+  clipDash: {
+    name: 'CLIP DASH',
+    blurb: "CLIP's flicker, in a jump",
+    how: 'press slide in mid-air: a quick dash where you face. For that blink, shots go through you, and so do glitch walls',
+    colour: '#40ffd0',
   },
 };
