@@ -71,7 +71,8 @@ function shade(css: string, k: number): string {
   return `#${(k < 0 ? c.lerp(new THREE.Color('#000000'), -k) : c.lerp(new THREE.Color('#ffffff'), k)).getHexString()}`;
 }
 
-function materials(t: Theme): Record<BlockKind, THREE.Material> {
+/** The textured materials for a theme's four kinds of block. */
+export function materials(t: Theme): Record<BlockKind, THREE.Material> {
   return {
     floor: new THREE.MeshStandardMaterial({ map: tileTexture(t.floor, shade(t.floor, -0.35), shade(t.floor, 0.25), 'grid'), roughness: 0.9 }),
     wall: new THREE.MeshStandardMaterial({ map: tileTexture(t.wall, shade(t.wall, -0.35), shade(t.wall, 0.25), 'brick'), roughness: 0.85 }),
@@ -116,7 +117,7 @@ function blockMesh(block: Block, material: THREE.Material): THREE.Mesh {
   return mesh;
 }
 
-function skyDome(t: Theme): THREE.Mesh {
+export function skyDome(t: Theme): THREE.Mesh {
   const geo = new THREE.SphereGeometry(400, 32, 16);
   const top = new THREE.Color(t.skyTop), horizon = new THREE.Color(t.skyHorizon), below = new THREE.Color('#10183a');
   const colors: number[] = [];

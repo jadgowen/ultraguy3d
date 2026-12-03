@@ -23,6 +23,7 @@ import { RoomMeshes } from './render/turn';
 import { ClipMesh, EdgeFront } from './render/clip';
 import { MeshBossMesh } from './render/meshboss';
 import { CullMesh, PipBuddy } from './render/cull';
+import { Finishing } from './render/finish';
 import { bossCentre } from './game/boss';
 import { CULL } from './game/cull';
 import { HeroModel } from './render/hero';
@@ -120,6 +121,10 @@ let toldNotYet = false;
 let stomp = 0;
 /** Just came through the workshop door (Rivet and Pip say hello). */
 let arriving: Chapter | null = null;
+/** This mission's been done before (played again from the Hauler's table): no welcome-back lines after. */
+let replaying = false;
+/** The credits: the backface being finished around you (see src/render/finish.ts). */
+let finishing: Finishing | null = null;
 let vertexMesh!: VertexMesh;
 let convoyMeshes!: ConvoyMeshes;
 let edgeMesh!: EdgeMesh;
@@ -169,6 +174,7 @@ function homeBase(): Chapter {
 function loadChapter(id: Chapter): void {
   if (id === 'hub') id = homeBase();
   chapter = id;
+  replaying = id.startsWith('mission') && save.done.includes(id);
   hauler = 'away';
   save.chapter = id;
   storeSave(save);
@@ -283,7 +289,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
 }
 
 // --- Title, stage select, playing, paused ---
-type Mode = 'title' | 'select' | 'playing' | 'paused' | 'crawl';
+type Mode = 'title' | 'select' | 'playing' | 'paused' | 'crawl' | 'missions';
 let mode: Mode = 'title';
 let started = false;
 let playing = false;
@@ -293,8 +299,9 @@ function setMode(m: Mode): void {
   playing = m === 'playing';
   input.active = playing;
   document.body.classList.toggle('on-title', m === 'title' || m === 'select' || m === 'crawl');
-  document.body.classList.toggle('paused', m === 'paused');
+  document.body.classList.toggle('paused', m === 'paused' || m === 'missions');
   if (m === 'select') menus.showSelect(save.beaten, save.weapons.length);
+  else if (m === 'missions') menus.showMissions();
   else menus.show(m === 'title' ? 'title' : m === 'paused' ? 'pause' : null);
   if (m === 'title') menus.setContinue(save.chapter !== null);
   if (!playing) input.touch.reset();
@@ -447,7 +454,14 @@ function interact(id: string): void {
   else if (id === 'jared') lines = pick(HAULER.jared);
   else if (id === 'table' && chapter === 'hauler') {
     const next = !save.done.includes('mission3') ? 'mission3' : !save.done.includes('mission4') ? 'mission4' : !save.done.includes('mission5') ? 'mission5' : !save.done.includes('mission6') ? 'mission6' : !save.done.includes('mission7') ? 'mission7' : !save.done.includes('mission8') ? 'mission8' : !save.done.includes('mission9') ? 'mission9' : null;
-    if (!next) lines = HAULER.tableDone;
+    if (!next) {
+      // Everything's done: every mission, to play again
+      dialogue.talk(HAULER.tableDone, () => {
+        if (document.pointerLockElement) document.exitPointerLock();
+        setMode('missions');
+      });
+      return;
+    }
     else if (next === 'mission8') {
       // Act 4 starts on black
       sound.play('select', { volume: 0.4 });
@@ -642,8 +656,17 @@ function ending(): void {
   setMode('crawl');
   if (document.pointerLockElement) document.exitPointerLock();
   sound.music('ending');
+  // Over the world, not black: the backface being finished, room by room, as the credits roll
+  if (stageRoot) finishing = new Finishing(stageRoot, scene, { x: 0, y: 8, z: 14 }, { ...sim.player.pos }, 30);
+  const crawlEl = document.getElementById('crawl')!;
+  crawlEl.classList.add('over');
   dialogue.crawl(ENDING_CRAWL, () => {
-    arriving = 'mission9';
+    crawlEl.classList.remove('over');
+    camera.fov = fov; // the credits zoomed in
+    camera.updateProjectionMatrix();
+    finishing?.dispose();
+    finishing = null;
+    arriving = replaying ? null : 'mission9';
     loadChapter('hub');
     play();
   }, 'PRESS TO GO HOME');
@@ -660,6 +683,11 @@ const menus = new Menus(document.getElementById('menu')!, settings, {
   start: newGame,
   continueGame,
   prototypes: toSelect,
+  pickMission: (id) => {
+    dialogue.clear();
+    loadChapter(id as Chapter);
+    play();
+  },
   pickStage: (id) => {
     loadStage(STAGES.find((s) => s.id === id) ?? STAGES[0]);
     play();
@@ -721,6 +749,7 @@ document.getElementById('menu')!.addEventListener('pointerdown', () => {
 document.getElementById('crawl')!.addEventListener('pointerdown', () => dialogue.advance());
 addEventListener('keydown', (e) => {
   if (mode === 'crawl' && !e.repeat && e.code !== 'Escape') dialogue.advance();
+  if (mode === 'missions' && e.code === 'Escape') play();
 });
 
 input.onLockChange = (locked) => {
@@ -1068,7 +1097,7 @@ function present(): void {
           break;
         }
         if (chapter === 'mission1' || chapter === 'mission2' || chapter === 'mission3' || chapter === 'mission4' || chapter === 'mission5' || chapter === 'mission6' || chapter === 'mission7' || chapter === 'mission8') {
-          arriving = chapter;
+          arriving = replaying ? null : chapter;
           loadChapter('hub');
           play();
         } else toSelect();
@@ -1582,7 +1611,7 @@ function frame(now: number): void {
       } else if (pp.has('A')) menus.activate();
       if (pp.has('B')) menus.back();
       if (pp.has('START')) {
-        if (mode === 'paused') play();
+        if (mode === 'paused' || mode === 'missions') play();
         else if (mode === 'title') menus.activate();
       }
     }
@@ -1617,6 +1646,11 @@ function frame(now: number): void {
   document.body.classList.toggle('blade', hasBlade);
   if (mode === 'title') orbitCamera(now / 1000);
   else placeCamera(dt);
+  if (finishing) {
+    for (const at of finishing.update(dt)) particles.burst(at, ['#ffffff', '#ffd8a0', '#9fd8ff'], 5, 2.5, 0.07, 0.7, 0);
+    setNear(BOOM.near);
+    finishing.place(camera);
+  }
   // The charge: the hum rises, and the arm flashes faster the fuller it gets.
   sound.charge(playing && sim.dying === 0 && sim.charge > 0 ? sim.charge : null, CHARGE.half, CHARGE.full);
   arm.setCharge(sim.chargeLevel, sim.charge, sim.time);
@@ -1624,10 +1658,10 @@ function frame(now: number): void {
   arm.setBlade(hasBlade, sim.blade);
   arm.update(playing ? dt : 0, Math.hypot(p.vel.x, p.vel.z), p.grounded);
   // Blink while invulnerable after a hit, like the 2D game.
-  const inStage = mode === 'playing' || mode === 'paused';
+  const inStage = mode === 'playing' || mode === 'paused' || mode === 'missions';
   const blinkOn = sim.invuln === 0 || Math.floor(sim.time * 15) % 2 === 0;
   arm.root.visible = inStage && !settings.thirdPerson && sim.dying === 0 && blinkOn;
-  hero.update(playing ? dt : 0, {
+  hero.update(playing || finishing ? dt : 0, {
     pos: p.pos,
     yaw: p.yaw,
     pitch: p.pitch,
@@ -1648,7 +1682,7 @@ function frame(now: number): void {
       dash: sim.clipDash.t,
       blade: hasBlade ? sim.blade : null,
     },
-  }, inStage && settings.thirdPerson && boomDistance > BOOM.hideAt);
+  }, (inStage && settings.thirdPerson && boomDistance > BOOM.hideAt) || !!finishing); // the credits end on him
   // The sim aims along the camera's line in third person
   sim.thirdPerson = settings.thirdPerson;
   sim.viewOrigin = settings.thirdPerson ? { x: camera.position.x, y: camera.position.y, z: camera.position.z } : null;

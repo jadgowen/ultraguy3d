@@ -8,7 +8,7 @@ import { CULL, cullCentre, cullShown, cullTangible } from '../src/game/cull';
 import { type SimInput, Sim } from '../src/game/sim';
 import { ALL_TOOLS } from '../src/game/tools';
 import { ARENA, MISSION9 } from '../src/levels/mission9';
-import { CHAPTERS } from '../src/levels/index';
+import { CHAPTERS, MISSIONS } from '../src/levels/index';
 import { ENDING_CRAWL, HAULER, MISSION9 as LINES, NOTES } from '../src/story/script';
 
 const DT = 1 / 120;
@@ -187,5 +187,10 @@ describe('the end', () => {
     expect(ENDING_CRAWL.length).toBeGreaterThan(4);
     expect(CHAPTERS.mission9.level).toBe(MISSION9);
     expect(HAULER.table9 && HAULER.back9 && HAULER.wall9).toBeTruthy();
+  });
+
+  it('afterwards, all nine missions can be played again, in order', () => {
+    expect(MISSIONS.map((m) => m.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `mission${n}`));
+    for (const m of MISSIONS) expect(CHAPTERS[m.id].level.boss).toBeTruthy();
   });
 });

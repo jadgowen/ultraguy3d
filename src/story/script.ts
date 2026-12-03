@@ -595,7 +595,7 @@ export const HAULER = {
   ] as Line[],
   tableDone: [
     { who: 'TABLE', text: 'MISSION 9: CULL. Done. Nothing is deleted any more.' },
-    { who: 'TABLE', text: 'NEXT: finish the backs of things. (Every mission is still there to play again.)' },
+    { who: 'TABLE', text: 'NEXT: finish the backs of things. Every mission is still out there, to play again: pick one.' },
   ] as Line[],
   wall: [
     { who: 'WALL', text: "THE TROPHY WALL, bolted to the Hauler's side. VERTEX's spring, and a chip off EDGE's blade." },
