@@ -1,12 +1,29 @@
 // MISSION 3: SURFACE TENSION (docs/story.md). A salvage dive, off the Hauler's beach. Read it bottom to
-// top: down the beach into the shallows, over the drop into the deep reef (coral pillars, a high ledge,
-// a sunken wreck), across a trench on stepping-stones, to FACE's dome. Five shield cores lie about the
-// reef ('core' things); FACE's collectors swim in from the deep (the spawners) and take any you haven't
-// got to. Each one they take adds two panels to FACE's shell. Lines: MISSION3 in src/story/script.ts.
+// top, in from the beach:
+//  - Down into the shallows, and over the drop into the deep.
+//  - The old sea wall, the defences the cores came from: through its breach, past its gun posts (still
+//    firing), and up its tower for the core on top.
+//  - The current: it runs west across the reef, hard, into a sinkhole with no bottom. Rocks to shelter
+//    behind (there's no current in their lee), and a core on one of them, out in the middle.
+//  - The deep reef: coral pillars, a high ledge, a sunken wreck.
+//  - The tunnel through the reef ridge: a ceiling over you, dark, and a core at the end of a side passage.
+//  - Across the trench on stepping-stones, to FACE's dome.
+// Seven shield cores lie about the reef ('core' things); FACE's collectors swim in from the deep (the
+// spawners) and take any you haven't got to. Each one they take adds two panels to FACE's shell.
+// Lines: MISSION3 in src/story/script.ts.
+import type { Box, Vec3 } from '../game/collision';
 import { type BlockSpec, type GridLevelSource, buildGridLevel } from '../game/gridLevel';
+import type { Level } from '../game/level';
 
 /** The sea's surface, all the way out. */
-const SURFACE = -0.3;
+export const SURFACE = -0.3;
+/** The current: which way it runs, and how hard (m/s). You wade at about 6. */
+export const CURRENT: Vec3 = { x: -4, y: 0, z: 0 };
+/** How far behind a rock (downstream, in cells) its lee goes. */
+const LEE = 2;
+/** The sea wall's top, out of the water; the tower's, under it. */
+export const SEA_WALL_TOP = 1.5;
+export const TOWER_TOP = -1.5;
 const sea = (floor: number, bottom = floor - 2): BlockSpec[] => [
   { kind: 'floor', bottom, top: floor },
   { kind: 'water', bottom: floor, top: SURFACE },
@@ -41,6 +58,12 @@ export const MISSION3_SOURCE: GridLevelSource = {
     '=': [{ kind: 'platform', bottom: -6.6, top: -6 }, { kind: 'water', bottom: -6, top: SURFACE }], // stepping-stones
     d: [...sea(-6), { kind: 'wall', bottom: -2, top: 6 }], // the dome's doorway
     f: sea(-8), // the dome's floor
+    W: [{ kind: 'wall', bottom: -8, top: SEA_WALL_TOP }], // the old sea wall
+    B: [...sea(-6), { kind: 'block', bottom: -6, top: -4.8 }], // rubble in its breach
+    T: [{ kind: 'block', bottom: -8, top: TOWER_TOP }, { kind: 'water', bottom: TOWER_TOP, top: SURFACE }], // its tower
+    q: sea(-6), // the current runs over these
+    x: [{ kind: 'wall', bottom: -8, top: -2.5 }, { kind: 'water', bottom: -2.5, top: SURFACE }], // rocks in the current
+    m: [...sea(-6), { kind: 'wall', bottom: -3, top: 6 }], // the tunnel: its roof
   },
   things: {
     S: { on: '.', spawn: true },
@@ -53,6 +76,12 @@ export const MISSION3_SOURCE: GridLevelSource = {
     e: { on: 'P', core: true },
     g: { on: 'r', core: true }, // in the wreck
     c: { on: '=', core: true }, // out over the trench
+    j: { on: 'T', core: true }, // on top of the sea wall's tower
+    i: { on: 'x', core: true }, // on a rock out in the current
+    z: { on: 'm', core: true }, // at the end of the tunnel's side passage
+    E: { on: 'r', checkpoint: true },
+    Z: { on: 'W', enemy: 'sentry' }, // the old defences' gun posts
+    J: { on: 'm', enemy: 'hopper' },
     // FACE's collectors swim in from here
     o: { on: 'r', spawner: true, height: 2 },
     H: { on: 'r', enemy: 'hopper' },
@@ -65,12 +94,15 @@ export const MISSION3_SOURCE: GridLevelSource = {
     // Story triggers
     v: { on: 's', trigger: 'reef' },
     u: { on: 'r', trigger: 'deep' },
+    U: { on: 'r', trigger: 'seawall' },
+    V: { on: 'r', trigger: 'current' },
+    X: { on: 'r', trigger: 'tunnel' },
     w: { on: 'r', trigger: 'wreck' },
     t: { on: 'r', trigger: 'trench' },
     y: { on: 'r', trigger: 'dome' },
   },
   rows: [
-    '###############', // FACE's dome
+    '###############',
     '####fffffff####',
     '##fffffffffff##',
     '##fffffffffff##',
@@ -80,34 +112,97 @@ export const MISSION3_SOURCE: GridLevelSource = {
     '##fffffffffff##',
     '##fffffffffff##',
     '####fffffff####',
-    '######DDD######', // its door
+    '######DDD######',
     '#orrrryyyrrrro#',
     '#rrrrrrNrrrKrr#',
     '#rrrrrrrrrrrrr#',
-    '#~~~~~~~~~~~~~#', // the trench
+    '#~~~~~~~~~~~~~#',
     '#~~~~===~~~~~~#',
     '#~~~~~~~~~~~~~#',
     '#~~~~===~~~=c~#',
     '#~~~~~~~~~~~~~#',
     '#rrrtttttttrrr#',
-    '#rrrrrrMrrrGrr#',
-    '#rrrrrrrrhhhhh#', // the wreck
-    '#rprrrrrrhrrgh#',
-    '#rpPerrrrhrrrh#', // the high ledge
-    '#rppprHrrhhrhh#',
-    '#rrbpprrrwwwrr#', // coral pillars
     '#rrrrrrrrrrrrr#',
+    '######mm#######',
+    '######mm#######',
+    '##zmmmmmmmm####',
+    '##mm#####mm####',
+    '#########mm####',
+    '#########mJ####',
+    '#########mm####',
+    '#rrrrrrrrrrrrr#',
+    '#XXXXXXXXXXXXX#',
+    '#rrrrrrMrrrGrr#',
+    '#rrrrrrrrhhhhh#',
+    '#rprrrrrrhrrgh#',
+    '#rpPerrrrhrrrh#',
+    '#rppprHrrhhrhh#',
+    '#rrbpprrrwwwrr#',
+    '#rrrrrrrrrrrro#',
     '#nrrrrCrrrrHkr#',
-    '#uuuuuuuuuuuuu#', // the drop into the deep
-    '#sssssssssssss#', // the shallows
-    '#ssssssssassss#',
+    '#rrrrrrrrrrrrr#',
+    '#rrrrrrrrrrrrr#',
+    '#~~qqqqqqqqqqq#',
+    '#~~qqxxqqqxxqq#',
+    '#~~qqqqqqqqqqq#',
+    '#~~qqqqxiqqqqo#',
+    '#~~qqqqqqqqqqq#',
+    '#~~qxxqqqqqxxq#',
+    '#~~qqqqqqqqqqq#',
+    '#VVVVVVVVVVVVV#',
+    '#rrrkrrErrrrrr#',
+    '#rrrrrrrrrrrGr#',
+    '#WWWWWBBBWWWWW#',
+    '#WWZWWrrrWWWZW#',
+    '#rrTjrrrrrrrrr#',
+    '#rrTTrrrrrHrrr#',
+    '#rrrrrrrrrrrrr#',
+    '#UUUUUUUUUUUUU#',
+    '#rrrrrrrrrrrrr#',
+    '#uuuuuuuuuuuuu#',
+    '#sssssssssssss#',
+    '#sssssssssssss#',
     '#sssssssssssss#',
     '#vvvvvvvvvvvvv#',
-    '#.............#', // the beach
+    '#.............#',
     '#......S......#',
     '#.............#',
     '###############',
   ],
 };
 
-export const MISSION3 = buildGridLevel(MISSION3_SOURCE);
+/** Where the current runs: over every 'q' cell, but for the lee of a rock (the cells just downstream of one). */
+function currents(src: GridLevelSource): { box: Box; push: Vec3 }[] {
+  const out: { box: Box; push: Vec3 }[] = [];
+  const rock = (ch: string | undefined) => ch === 'x' || src.things[ch ?? '']?.on === 'x';
+  const dir = Math.sign(CURRENT.x); // which way along the row it runs
+  src.rows.forEach((row, r) => {
+    let from = -1;
+    for (let c = 0; c <= row.length; c++) {
+      const lee = Array.from({ length: LEE }, (_, k) => row[c - dir * (k + 1)]).some(rock);
+      const on = c < row.length && row[c] === 'q' && !lee;
+      if (on && from < 0) from = c;
+      if (!on && from >= 0) {
+        out.push({ box: { min: { x: from * src.cell, y: -6, z: r * src.cell }, max: { x: c * src.cell, y: SURFACE, z: (r + 1) * src.cell } }, push: { ...CURRENT } });
+        from = -1;
+      }
+    }
+  });
+  return out;
+}
+
+export const MISSION3: Level = {
+  ...buildGridLevel(MISSION3_SOURCE),
+  currents: currents(MISSION3_SOURCE),
+  // Kelp and bubbles on the reef, the current streaming, and the open sea out to the horizon round it
+  scenery: {
+    seed: 3,
+    wallsFrom: 99,
+    skyline: false,
+    mesas: false,
+    birds: 6,
+    dust: '#d8fff8',
+    kelp: '#3a8a4a',
+    sea: { y: SURFACE, colour: '#2a98b8' },
+  },
+};

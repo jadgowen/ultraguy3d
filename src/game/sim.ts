@@ -57,7 +57,7 @@ export const CLIP_WALL = 'clipwall';
 /** Far from anything: what enemy shots aim at while they go through you (the Clip Dash). */
 const NOWHERE: Box = { min: { x: 0, y: -1e6, z: 0 }, max: { x: 0, y: -1e6, z: 0 } };
 /** FACE's collectors (Mission 3): one this often, this many at a time, the first a little after you start. */
-export const COLLECTORS = { every: 9, first: 7, maxAlive: 2 };
+export const COLLECTORS = { every: 9, first: 7, maxAlive: 2, within: 50 };
 /** The Aegis Shell: armour over your health. Takes hits first; refills after `wait` without one. */
 export const SHELL = { max: 8, wait: 3, refill: 4 };
 export const PIT_DAMAGE = 7;
@@ -1360,9 +1360,13 @@ export class Sim {
     if (this.collectorTimer > 0) return;
     this.collectorTimer = COLLECTORS.every;
     if (this.enemies.filter((e) => e.alive && e.kind === 'collector').length >= COLLECTORS.maxAlive) return;
-    // From the spawner furthest from you: they come from the deep
+    // From one of the spawners furthest from you, of those not too far off: they come from the deep, but
+    // from this part of the reef (on a long reef, not from the far end of it)
     const p = this.player.pos;
-    const sp = [...this.level.spawners].sort((a, b) => Math.hypot(b.x - p.x, b.z - p.z) - Math.hypot(a.x - p.x, a.z - p.z))[Math.floor(this.rng() * 2) % this.level.spawners.length];
+    const away = (a: Vec3) => Math.hypot(a.x - p.x, a.z - p.z);
+    const near = this.level.spawners.filter((a) => away(a) < COLLECTORS.within);
+    const from = (near.length ? near : this.level.spawners).sort((a, b) => away(b) - away(a));
+    const sp = from[Math.floor(this.rng() * 2) % from.length];
     const e = createEnemy({ kind: 'collector', pos: { ...sp } });
     e.spawned = true;
     this.enemies.push(e);
@@ -1524,6 +1528,11 @@ export class Sim {
     const mine = phasing(this.clipDash) && this.glitchNow.length ? solids.filter((b) => !(b as Block).glitch) : solids;
     const ev = carried ? still : this.line ? this.pullLine(input, dt) : stepPlayer(p, input, dt, mine, this.tuning, this.level.water);
     stepClipDash(this.clipDash, p, dt, this.glitchNow);
+    // A current (Mission 3) carries you along while you're in it, in the water
+    if (!carried && !this.line && p.inWater && this.level.currents) {
+      const c = this.level.currents.find(({ box: b }) => p.pos.x > b.min.x && p.pos.x < b.max.x && p.pos.z > b.min.z && p.pos.z < b.max.z && p.pos.y + 0.9 > b.min.y && p.pos.y < b.max.y);
+      if (c) moveAndCollide(p.pos, bodyOf(p), { x: c.push.x * dt, y: c.push.y * dt, z: c.push.z * dt }, mine);
+    }
     // The Gravity Boots: up grip walls, and hanging from grip ceilings
     const grip = !carried && !this.line && this.tools.has('gravityBoots') ? gripStep(p, input, dt, solids as readonly Block[]) : null;
     if (grip && grip !== this.grip) this.emit({ type: 'grip', how: grip });

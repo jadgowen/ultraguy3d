@@ -121,6 +121,10 @@ export interface SceneryPlan {
   reeds?: { top: number; colour: string };
   /** The blocks this high are dead trees: bare branches out of their tops. */
   snags?: number;
+  /** The open sea, out to the horizon all round the stage (not over it), at this height. */
+  sea?: { y: number; colour: string };
+  /** Kelp swaying up off the floor where the water's deep (this colour), and bubbles rising. */
+  kelp?: string;
 }
 
 export interface Level {
@@ -170,6 +174,8 @@ export interface Level {
   range?: RangeSpot[];
   /** Houses on the walls, a skyline past them, birds... */
   scenery?: SceneryPlan;
+  /** Currents in the water (Mission 3): in one of these boxes, in the water, you're carried along. */
+  currents?: { box: Box; push: Vec3 }[];
 }
 
 const b = (kind: BlockKind, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Block => ({

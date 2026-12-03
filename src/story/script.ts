@@ -180,16 +180,23 @@ export const MISSION2: Record<string, Line[]> = {
 export const MISSION3: Record<string, Line[]> = {
   start: [
     R("Okay, I'm on the radio from the Hauler. The reef's right off the beach. Walk in, you'll sink. You're heavy."),
-    R("There are five shield cores down there, from the old sea defences. Grab every one you can find."),
+    R("There are seven shield cores down there, from the old sea defences. Grab every one you can find."),
     R("FACE is sending things to collect them. Every core it gets makes its shell thicker. Don't let it."),
   ],
   reef: [J('He can breathe under there, right? Rivet? He can breathe?'), R("He's a robot, Jared."), J('That is NOT a yes, man.')],
   deep: [R("That's the deep reef. Watch for the collectors: little blue fish things with a claw. They go straight for the cores.")],
+  seawall: [
+    R("That's the old sea wall. The cores came from these defences. There's one up on that tower, I'd bet."),
+    R("And careful: those gun posts on top still work. Nobody told them the war's over."),
+    J("Nobody tells me anything either, man. I relate to the guns."),
+  ],
+  current: [R("Feel that? There's a current, and it runs hard, straight into a sinkhole. Get behind the rocks: it can't push you there.")],
+  tunnel: [R("The only way on is through the ridge. There's a tunnel. It's dark in there, so watch your step. And your head.")],
   wreck: [R("There's an old wreck there. I'd bet a core rolled inside. Find the way in.")],
   trench: [R("A trench! Don't fall in. I can't see the bottom, and I don't think there is one.")],
   dome: [R("That's it. FACE's dome. Whatever's in there, it's been waiting for you.")],
   lost: [R("A collector got one! That's going to show up on FACE's shell.")],
-  all: [R("That's all five! FACE has nothing. Go and knock on its door.")],
+  all: [R("That's all seven! FACE has nothing. Go and knock on its door.")],
   intro: [
     F('HALT. YOU ARE OUTSIDE.'),
     F('I AM THE SURFACE. EVERYTHING HAS ONE. NOTHING GETS PAST IT.'),
