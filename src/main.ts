@@ -37,6 +37,7 @@ import { type Scenery, buildScenery } from './render/scenery';
 import { COLLAPSE_PLANE, DoorMeshes, GoalMesh, buildWorld, disposeTree, glitchFlicker } from './render/world';
 import { ACT2_CRAWL, ACT3_CRAWL, ACT4_CRAWL, CORE_GOT, CRAWL, HAULER, HINTS, HOMECOMING, HUB, type Line, MISSION1, MISSION2, MISSION3, MISSION4, MISSION5, MISSION6, MISSION7, MISSION8, MISSION9, ENDING_CRAWL, NOTES, PROLOGUE } from './story/script';
 import { RAMP_GROUP, WORKSHOP_GROUP } from './levels/homecoming';
+import { CHASE } from './levels/mission1';
 import { ROAD_CULLS } from './levels/mission2';
 import { CONVOY, holding, pointAt } from './game/convoy';
 import { ConvoyMeshes } from './render/convoy';
@@ -606,14 +607,7 @@ function storyTrigger(id: string): void {
 
 /** Mission 1's beats: each new roof sends VERTEX on, and deletes the roof before last when unseen. */
 function missionTrigger(id: string): void {
-  const next: Record<string, [string | null, string | null]> = {
-    hop1: ['vertex1', null],
-    roof2: ['vertex2', 'roof1'],
-    roof3: ['vertex3', 'roof2'],
-    roof4: ['vertex4', 'roof3'],
-    tower: [null, 'roof4'],
-  };
-  const step = next[id];
+  const step = CHASE[id];
   if (!step) return;
   leadTo(step[0]);
   if (step[1]) sim.cullWhenUnseen(step[1]);
@@ -1429,6 +1423,7 @@ function present(): void {
         break;
       case 'restored':
         storyMeshes.restore(ev.group);
+        scenery?.restored(ev.group);
         storyMeshes.jiggle(ev.group, 0);
         shaking.delete(ev.group);
         break;
@@ -1468,6 +1463,7 @@ function present(): void {
       }
       case 'culled':
         storyMeshes.culled(ev.group, ev.boxes);
+        scenery?.culled(ev.group);
         if (shaking.delete(ev.group)) {
           // An island tile falls away into nothing
           const b = ev.boxes[0];

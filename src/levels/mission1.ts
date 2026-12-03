@@ -1,14 +1,24 @@
 // MISSION 1: SPRING LOADED (docs/story.md). Downtown's rooftops, a chase. Read it bottom to top: you
-// start on roof 1; VERTEX waits on the roof ahead and bounces on as you come (the marks 5-9). Each time
-// you reach a new roof the one behind you is deleted when you're not looking (so a checkpoint sits at
-// the start of each). Gaps you can jump, and wide ones with planks that are only there while you look at
-// them. Then the water tower: VERTEX drops in from the top and the fight starts. Halfway through it
-// slams through the tower floor, and you fight on from the ledge and the crates, over the water tank.
-// Lines: MISSION1 in src/story/script.ts.
+// start on roof 1; VERTEX waits on the roof ahead and bounces on as you come (its marks, vertex0-6).
+// Each time you reach a new roof, the one before last is deleted when you're not looking (so a
+// checkpoint sits at the start of each). The way:
+//  - Roof 1, a jump, roof 2 (air conditioners for cover).
+//  - The girders: a building going up, just its steel. Beams a step wide, a turn, a gap to jump along a
+//    beam, a hopper and a drone on them. Then planks you have to watch, onto roof 3.
+//  - Roof 3: a billboard across it (slide under).
+//  - The tall roof: a wall up to its upper deck, and steps up it at one end; then a leap off the top,
+//    across a gap and down onto roof 4.
+//  - Roof 4, more planks, and the water tower: VERTEX drops in from the top and the fight starts. Halfway
+//    through it slams through the tower floor, and you fight on from the ledge and the crates.
+// Lines: MISSION1 in src/story/script.ts. The chase's beats: CHASE, below (main.ts runs them).
 import { type BlockSpec, type GridLevelSource, buildGridLevel } from '../game/gridLevel';
+import type { Level } from '../game/level';
 import { VERTEX_FLOOR } from '../game/sim';
 
 const TOWER = 16;
+/** The tall roof's upper deck, and each step up to it. */
+export const TALL_TOP = 4.8;
+const STEP = 1.2;
 const roof = (group?: string): BlockSpec[] => [{ kind: 'floor', bottom: -20, top: 0, group }];
 /** An air-conditioning unit: cover, and a step up. */
 const ac = (group: string): BlockSpec[] => [...roof(group), { kind: 'block', bottom: 0, top: 1.2, group }];
@@ -41,6 +51,12 @@ export const MISSION1_SOURCE: GridLevelSource = {
     o: ac('roof3'),
     u: ac('roof4'),
     v: [...roof('roof3'), { kind: 'platform', bottom: 1, top: 3, group: 'roof3' }], // a billboard: slide under
+    '=': [{ kind: 'platform', bottom: -0.5, top: 0, group: 'girders' }], // the girders: steel, a step wide
+    L: roof('tall'),
+    '(': [{ kind: 'floor', bottom: -20, top: STEP, group: 'tall' }], // steps up to the upper deck
+    ')': [{ kind: 'floor', bottom: -20, top: STEP * 2, group: 'tall' }],
+    '{': [{ kind: 'floor', bottom: -20, top: STEP * 3, group: 'tall' }],
+    '}': [{ kind: 'floor', bottom: -20, top: TALL_TOP, group: 'tall' }], // the upper deck
     W: [{ kind: 'platform', bottom: -0.5, top: 0, watched: true }], // planks you have to watch
     // The water tower
     '#': [{ kind: 'wall', bottom: -20, top: TOWER }],
@@ -72,21 +88,33 @@ export const MISSION1_SOURCE: GridLevelSource = {
     n: { on: '4', note: 'points' },
     D: { on: 'd', door: true },
     V: { on: 'F', boss: 'vertex' },
+    // The girders, and the tall roof
+    i: { on: '=', enemy: 'drone' },
+    h: { on: '=', enemy: 'hopper' },
+    E: { on: '=', checkpoint: true },
+    X: { on: 'L', enemy: 'hopper' },
+    O: { on: '}', enemy: 'drone' },
+    j: { on: 'L', pickup: 'small' },
+    Q: { on: 'L', checkpoint: true },
     // Where VERTEX waits, roof by roof
     '5': { on: '1', prop: 'vertex0' },
     '6': { on: '2', prop: 'vertex1' },
-    '7': { on: '3', prop: 'vertex2' },
-    '8': { on: '4', prop: 'vertex3' },
-    '9': { on: '.', prop: 'vertex4' },
+    '!': { on: '=', prop: 'vertex2' },
+    '7': { on: '3', prop: 'vertex3' },
+    '@': { on: '}', prop: 'vertex4' },
+    '8': { on: '4', prop: 'vertex5' },
+    '9': { on: '.', prop: 'vertex6' },
     // Story triggers: reaching each roof
     a: { on: '1', trigger: 'hop1' },
     b: { on: '2', trigger: 'roof2' },
+    r: { on: '=', trigger: 'girders' },
     c: { on: '3', trigger: 'roof3' },
+    s: { on: 'L', trigger: 'tall' },
     f: { on: '4', trigger: 'roof4' },
     g: { on: '.', trigger: 'tower' },
   },
   rows: [
-    '   ##########  ', // the water tower
+    '   ##########  ',
     '   #[RRRRRR[#  ',
     '   #RFFFFFFR#  ',
     '   #RFFFFFFR#  ',
@@ -95,41 +123,68 @@ export const MISSION1_SOURCE: GridLevelSource = {
     '   #RFFFFFFR#  ',
     '   #]FFFFFF]#  ',
     '   #]RRRRRR]#  ',
-    '   ####DD####  ', // its door
+    '   ####DD####  ',
     '  ...........  ',
     '  ...C...K...  ',
     '  ....9......  ',
     '  ...........  ',
     '  ggggggggggg  ',
-    '      WWW      ', // planks
     '      WWW      ',
-    '  444484444u4  ', // roof 4
+    '      WWW      ',
+    '  444484444u4  ',
     '  4u44444n444  ',
     '  444Z444Y444  ',
     '  4444444444u  ',
     '  44Y44444444  ',
     '  44444T44444  ',
     '  fffffffffff  ',
-    '               ', // a jump
-    '  33337333333  ', // roof 3
+    '               ',
+    '               ',
+    '  }}}}}}}}}}}  ',
+    '  }}}}}@}}}}}  ',
+    '  }}}O}}}}}}}  ',
+    '  LLLLLLL{{{L  ',
+    '  LLLXLLL)))L  ',
+    '  LLLLLLL(((L  ',
+    '  LLLkLLLLLLL  ',
+    '  LLLLLQLLLLL  ',
+    '  sssssssssss  ',
+    '               ',
+    '  33337333333  ',
     '  3o3333333o3  ',
-    '  vvvvvvvvvvv  ', // the billboard
+    '  vvvvvvvvvvv  ',
     '  333J33I3333  ',
     '  3333k333333  ',
     '  33333M33333  ',
     '  ccccccccccc  ',
-    '      WWW      ', // planks over a wide gap
     '      WWW      ',
     '      WWW      ',
-    '  22226222222  ', // roof 2
+    '      WWW      ',
+    '      ===      ',
+    '      =i=      ',
+    '      =        ',
+    '      =        ',
+    '      ==h===   ',
+    '               ',
+    '           =   ',
+    '           =   ',
+    '       == ===  ',
+    '       =       ',
+    '       !       ',
+    '       =       ',
+    '     =====     ',
+    '     ==E==     ',
+    '     rrrrr     ',
+    '               ',
+    '  22226222222  ',
     '  2m222222m22  ',
     '  222G22H2222  ',
     '  22H22222G22  ',
     '  2222m222222  ',
     '  22222N22222  ',
     '  bbbbbbbbbbb  ',
-    '               ', // a jump
-    '  11115111111  ', // roof 1
+    '               ',
+    '  11115111111  ',
     '  11111111111  ',
     '  aaaaaaaaaaa  ',
     '  111x1111111  ',
@@ -139,4 +194,23 @@ export const MISSION1_SOURCE: GridLevelSource = {
   ],
 };
 
-export const MISSION1 = buildGridLevel(MISSION1_SOURCE);
+/**
+ * The chase, by story trigger: where VERTEX bounces on to (a mark; null: up and into its tower), and the
+ * roof that's deleted once you're not looking (the one before last).
+ */
+export const CHASE: Record<string, [string | null, string | null]> = {
+  hop1: ['vertex1', null],
+  roof2: ['vertex2', 'roof1'],
+  girders: ['vertex3', 'roof2'],
+  roof3: ['vertex4', 'girders'],
+  tall: ['vertex5', 'roof3'],
+  roof4: ['vertex6', 'tall'],
+  tower: [null, 'roof4'],
+};
+
+export const MISSION1: Level = {
+  ...buildGridLevel(MISSION1_SOURCE),
+  // Downtown: windows down the roofs' sides (going with them when they're deleted), the city all round,
+  // the street far below, pigeons
+  scenery: { seed: 1, roofsFrom: 10, girders: 'girders', trim: '#d8d0c0', mesas: false, birds: 10, street: { y: -20, colour: '#4a4e58' } },
+};
