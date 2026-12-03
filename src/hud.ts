@@ -101,6 +101,8 @@ export class Hud {
   private readonly banner = document.getElementById('banner')!;
   private readonly card = document.getElementById('card')!;
   private readonly hurt = document.getElementById('hurt')!;
+  private readonly ready = document.getElementById('ready')!;
+  private readonly beamFlash = document.getElementById('beamflash')!;
   private readonly wheel = document.getElementById('wheel')!;
   private readonly use = document.getElementById('use')!;
   private readonly gauge = document.getElementById('gauge')!;
@@ -298,6 +300,18 @@ export class Hud {
     const text = label ? `<b>${key}</b>${label}` : '';
     if (this.use.innerHTML !== text) this.use.innerHTML = text;
     this.use.classList.toggle('show', !!label);
+  }
+
+  /** READY, blinking in the middle (beaming in at a mission's start). */
+  setReady(on: boolean): void {
+    this.ready.classList.toggle('show', on);
+  }
+
+  /** The flash as he beams in. */
+  flashBeam(): void {
+    this.beamFlash.classList.remove('go');
+    void this.beamFlash.offsetWidth;
+    this.beamFlash.classList.add('go');
   }
 
   flashHurt(): void {

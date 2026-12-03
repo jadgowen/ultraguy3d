@@ -100,6 +100,14 @@
       #game::after { content: ''; position: fixed; inset: 0; pointer-events: none; background: #1fa0c8; opacity: 0; transition: opacity 0.15s; }
       body.underwater #game::after { opacity: 0.22; }
 
+      /* Beaming in: READY blinks in the middle, then a flash as he forms */
+      #ready { left: 50%; top: 40%; transform: translateX(-50%); font-size: 30px; letter-spacing: 8px; color: #bfe8ff;
+        text-shadow: 0 0 12px #5fb4ff, 2px 2px 0 #000; display: none; }
+      #ready.show { display: block; animation: blink 0.5s steps(2) infinite; }
+      body.on-title #ready, body.paused #ready { display: none; }
+      #beamflash { inset: 0; background: radial-gradient(circle at center, #e8f8ff 0%, #7fd0ffaa 40%, transparent 75%); opacity: 0; }
+      #beamflash.go { animation: beamflash 0.45s ease-out; }
+      @keyframes beamflash { from { opacity: 0.85; } to { opacity: 0; } }
       #hurt { inset: 0; box-shadow: inset 0 0 120px 40px #ff2020; opacity: 0; }
       #hurt.go { animation: hurt 0.45s ease-out; }
       @keyframes hurt { from { opacity: 0.9; } to { opacity: 0; } }
@@ -247,6 +255,8 @@
   </head>
   <body>
     <div id="game"></div>
+    <div id="ready" class="hud">READY</div>
+    <div id="beamflash" class="hud"></div>
     <div id="hurt" class="hud"></div>
     <div id="crosshair" class="hud"></div>
     <div id="gauge" class="hud"></div>

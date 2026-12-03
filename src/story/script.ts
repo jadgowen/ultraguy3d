@@ -51,17 +51,11 @@ export const PROLOGUE: Record<string, Line[]> = {
     R("Those machines aren't ours. Something's pouring them out from... behind things."),
     R("Don't ask me what that means. I'm a mechanic."),
   ],
-  truck: [
-    J('YO! ULTRAGUY! Hot dogs! THREE-DIMENSIONAL hot dogs!'),
-    J('You can see the OTHER SIDE OF THE BUN, man.'),
-  ],
-  truckGo: [J("Uh. UltraGuy? The street's doing something WEIRD back here. I'm moving the truck!")],
   cull: [
     R('...UltraGuy. Did you see that? The street behind you.'),
     R('Turn around.'),
   ],
   culled: [
-    J('WHOA WHOA WHOA. NOPE. NOPE!'),
     R("It's gone. Not broken. Gone. Like it was never drawn at all."),
     C('IF IT IS NOT SEEN, IT IS NOT NEEDED.'),
     R('...Okay. Workshop. Now. Please.'),

@@ -33,6 +33,8 @@ import { HERO_FILE } from './render/modelContract';
 import { loadModel } from './render/models';
 import { ArmCannon, VIEW_LAYER } from './render/viewmodel';
 import { BlastMeshes, ChargeSwirl, Ricochets } from './render/blasts';
+import { BeamIn } from './render/beam';
+import { BEAM_TOTAL, beamHolds, beamsIn, heroFormed } from './game/beamin';
 import { StoryMeshes } from './render/story';
 import { type Scenery, buildScenery } from './render/scenery';
 import { COLLAPSE_PLANE, DoorMeshes, GoalMesh, buildWorld, disposeTree, glitchFlicker } from './render/world';
@@ -100,6 +102,9 @@ const slashTilt = () => (settings.thirdPerson ? 0 : sim.player.pitch + 0.22);
 const shotMeshes = new BlastMeshes(scene);
 /** Shots that hit a boss where they can't hurt it, glancing off. */
 const ricochets = new Ricochets(scene);
+/** Beaming in at a mission's start: seconds into it, or null. */
+const beam = new BeamIn(scene);
+let beamT: number | null = null;
 /** The charge's swirl in third person, at his cannon's mouth. */
 const heroSwirl = new ChargeSwirl(0.6, 0.08, 1.0);
 scene.add(heroSwirl.root);
@@ -299,6 +304,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   rangeMeshes = info.level.range ? new RangeMeshes(root, info.level) : null;
   shaking.clear();
   wasUnder = false;
+  document.body.classList.remove('underwater'); // (the last chapter may have ended under water)
   const air = airFog();
   scene.fog = new THREE.Fog((info.level.theme ?? DEFAULT_THEME).fog, air.near, air.far);
   said.clear();
@@ -306,6 +312,8 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   arm.setColors(WEAPONS.buster.main, WEAPONS.buster.light);
   hero.setColors(WEAPONS.buster.main, WEAPONS.buster.light);
   started = false;
+  beamT = null;
+  hud.setReady(false);
 }
 
 // --- Title, stage select, playing, paused ---
@@ -345,6 +353,11 @@ function play(): void {
     sound.music(stage.music);
     sound.play('ready');
     beginChapter();
+    // A mission (or a stage): READY, and he beams in, before anything moves
+    if (beamsIn(chapter)) {
+      beamT = 0;
+      hud.setReady(true);
+    }
   }
   setMode('playing');
 }
@@ -595,8 +608,7 @@ function storyTrigger(id: string): void {
   const hint = HINTS[id];
   if (hint) hud.note(...hint, 5, '#9fd8ff');
   if (id === 'cull') {
-    // Black Jared gets his truck out of the street, then it's deleted the moment you're not looking
-    dialogue.radio(PROLOGUE.truckGo);
+    // The street goes the moment you're not looking (a truck on it, if there is one, gets out first)
     const truck = sim.level.props?.find((p) => p.id === 'truck');
     if (truck) {
       const { x, y, z } = truck.pos;
@@ -743,7 +755,10 @@ const menus = new Menus(document.getElementById('menu')!, settings, {
   resume: play,
   restart: () => {
     if (chapter) loadChapter(chapter);
-    else sim.restartStage();
+    else {
+      sim.restartStage();
+      started = false; // (so it beams in again)
+    }
     play();
   },
   quitToSelect: () => {
@@ -1697,8 +1712,23 @@ function frame(now: number): void {
     pendingUse ||= f.usePressed;
     pendingMelee ||= f.meleePressed;
     pendingLine ||= f.linePressed;
-    // A weakness hit freezes the action for a moment.
-    if (hitStop > 0) hitStop -= dt;
+    // Beaming in: look round all you like, but nothing moves until he's here
+    if (beamT !== null) {
+      const before = beamT;
+      beamT += dt;
+      if (!heroFormed(before) && heroFormed(beamT)) {
+        hud.setReady(false);
+        hud.flashBeam();
+        sound.play('zap', { volume: 0.5, rate: 1.7 });
+        arm.land(12);
+      }
+      if (beamT >= BEAM_TOTAL) beamT = null;
+    }
+    // Held while he beams in; a weakness hit freezes the action for a moment.
+    if (beamT !== null && beamHolds(beamT)) {
+      acc = 0;
+      pendingJump = pendingFire = pendingSlide = pendingUse = pendingMelee = pendingLine = false;
+    } else if (hitStop > 0) hitStop -= dt;
     else acc += wheelOpen ? dt * WHEEL_SLOW : dt;
     while (acc >= STEP) {
       sim.step(
@@ -1782,7 +1812,9 @@ function frame(now: number): void {
   // Blink while invulnerable after a hit, like the 2D game.
   const inStage = mode === 'playing' || mode === 'paused' || mode === 'missions' || mode === 'bench';
   const blinkOn = sim.invuln === 0 || Math.floor(sim.time * 15) % 2 === 0;
-  arm.root.visible = inStage && !settings.thirdPerson && sim.dying === 0 && blinkOn;
+  const formed = beamT === null || heroFormed(beamT);
+  arm.root.visible = inStage && !settings.thirdPerson && sim.dying === 0 && blinkOn && formed;
+  beam.update(inStage ? beamT : null, sim.player.pos, performance.now() / 1000);
   hero.update(playing || finishing ? dt : 0, {
     pos: p.pos,
     yaw: p.yaw,
@@ -1804,7 +1836,7 @@ function frame(now: number): void {
       dash: sim.clipDash.t,
       blade: hasBlade ? sim.blade : null,
     },
-  }, (inStage && settings.thirdPerson && boomDistance > BOOM.hideAt) || !!finishing); // the credits end on him
+  }, (inStage && settings.thirdPerson && boomDistance > BOOM.hideAt && formed) || !!finishing); // the credits end on him
   // The sim aims along the camera's line in third person
   sim.thirdPerson = settings.thirdPerson;
   sim.viewOrigin = settings.thirdPerson ? { x: camera.position.x, y: camera.position.y, z: camera.position.z } : null;

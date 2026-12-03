@@ -293,6 +293,61 @@ function quikmart(): THREE.Group {
   return root;
 }
 
+/**
+ * Rivet's garage, as you come up the street to it: placed in the middle of its bay (its opening 1 m in
+ * front, +Z, under a 4 m lintel; the back wall 3 m behind). The roll-up door half up, RIVET'S over it,
+ * the lights on inside: a workbench, a pegboard of tools, a hanging lamp; hazard stripes on the sill.
+ */
+function garage(): THREE.Group {
+  const root = new THREE.Group();
+  const sign = signTexture(256, 64, (g, w, h) => {
+    g.fillStyle = '#1c3a3a';
+    g.fillRect(0, 0, w, h);
+    g.strokeStyle = '#3aa0a0';
+    g.lineWidth = 4;
+    g.strokeRect(3, 3, w - 6, h - 6);
+    signText(g, "RIVET'S", w / 2, h * 0.42, 28, '#ff6a5a');
+    signText(g, 'REPAIRS · TOWING', w / 2, h * 0.8, 11, '#bff4ff');
+  });
+  add(root, new THREE.BoxGeometry(5, 1.25, 0.16), new THREE.MeshStandardMaterial({ map: sign, emissive: '#ffffff', emissiveMap: sign, emissiveIntensity: 0.55 }), 0, 5.1, 1.1);
+  // The roll-up door, most of the way up, and its rails down the jambs
+  const slats = signTexture(16, 64, (g, w, h) => {
+    for (let i = 0; i < 8; i++) {
+      g.fillStyle = i % 2 ? '#8a8f98' : '#a8adb5';
+      g.fillRect(0, (i * h) / 8, w, h / 8);
+    }
+  });
+  add(root, new THREE.BoxGeometry(5.9, 0.9, 0.08), new THREE.MeshStandardMaterial({ map: slats, metalness: 0.5, roughness: 0.5 }), 0, 3.55, 0.9);
+  for (const x of [-2.95, 2.95]) add(root, new THREE.BoxGeometry(0.1, 4, 0.14), mat('#5a5e66', { metalness: 0.6 }), x, 2, 0.9);
+  // Hazard stripes along the sill
+  const hazard = signTexture(64, 8, (g, _w, h) => {
+    for (let i = 0; i < 16; i++) {
+      g.fillStyle = i % 2 ? '#1a1a1a' : '#f2b233';
+      g.beginPath();
+      g.moveTo(i * 4 - 4, h);
+      g.lineTo(i * 4, 0);
+      g.lineTo(i * 4 + 4, 0);
+      g.lineTo(i * 4, h);
+      g.fill();
+    }
+  });
+  add(root, new THREE.BoxGeometry(5.8, 0.03, 0.35), new THREE.MeshStandardMaterial({ map: hazard }), 0, 0.02, 0.8);
+  // Inside: a workbench, a pegboard of tools over it, and a hanging lamp
+  add(root, new THREE.BoxGeometry(3, 0.12, 0.9), mat('#7a5a3a'), -0.9, 0.95, -2.45);
+  for (const x of [-2.25, 0.45]) add(root, new THREE.BoxGeometry(0.1, 0.9, 0.8), mat('#4a4e56'), x, 0.45, -2.45);
+  add(root, new THREE.BoxGeometry(3.4, 1.5, 0.06), mat('#c8a878', { emissive: '#3a2810', emissiveIntensity: 0.6 }), -0.9, 2.1, -2.95);
+  for (let i = 0; i < 5; i++) add(root, new THREE.BoxGeometry(0.08, 0.5 + (i % 2) * 0.25, 0.05), mat(['#ff6a5a', '#3aa0a0', '#d8d8e0'][i % 3], { metalness: 0.4 }), -2.2 + i * 0.6, 2.1, -2.9);
+  add(root, new THREE.BoxGeometry(1.1, 0.8, 0.8), mat('#c83a3a'), 1.9, 0.4, -2.5); // a tool chest
+  add(root, new THREE.CylinderGeometry(0.01, 0.01, 0.6, 4), mat('#222'), 0, 3.7, -1.2);
+  const shade = add(root, new THREE.ConeGeometry(0.3, 0.25, 16, 1, true), mat('#2f5f5a', { side: THREE.DoubleSide }), 0, 3.3, -1.2);
+  shade.castShadow = false;
+  add(root, new THREE.SphereGeometry(0.09, 10, 8), glow('#ffd8a0'), 0, 3.2, -1.2);
+  const light = new THREE.PointLight('#ffc888', 16, 9, 1.6);
+  light.position.set(0, 3.05, -1.2);
+  root.add(light);
+  return root;
+}
+
 /** One of the Creator's notes: a page that floats and turns, glowing. */
 function notePage(): THREE.Group {
   const root = new THREE.Group();
@@ -438,6 +493,7 @@ export class StoryMeshes {
       if (p.id === 'truck') this.truckObj = place(truck(), p) as THREE.Group;
       else if (p.id === 'quikmart') this.props.push({ obj: place(quikmart(), p), pos: p.pos });
       else if (p.id === 'lamp') place(lamp(), p);
+      else if (p.id === 'garage') place(garage(), p);
       else if (p.id === 'hauler') {
         this.hauler = new HaulerRig();
         place(this.hauler.root, p);
