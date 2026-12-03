@@ -2,8 +2,11 @@
 import { CHAPTERS, COMING, MISSIONS, STAGES } from './levels';
 import { ACTIONS, type Action, MAX_KEYS, PAD_ACTIONS, type PadAction, type PadKind, bind, bindPad, defaultKeys, defaultPad, keyName, padName, padReserved, reserved, unbind } from './keys';
 import { RANGES, type Settings, type ToggleKey } from './settings';
+import type { ToolId } from './game/tools';
+import { TOOLS } from './game/tools';
+import { UPGRADES, UPGRADE_ORDER, type UpgradeId, canBuy } from './game/upgrades';
 
-export type Screen = 'title' | 'select' | 'pause' | 'options' | 'controls' | 'missions';
+export type Screen = 'title' | 'select' | 'pause' | 'options' | 'controls' | 'missions' | 'bench';
 
 export interface MenuHandlers {
   /** Title START: a new game (the story from the beginning). */
@@ -16,6 +19,8 @@ export interface MenuHandlers {
   pickStage(id: string): void;
   /** A mission picked at the Hauler's table, to play again (after the ending). */
   pickMission(id: string): void;
+  /** Bought an upgrade at Rivet's bench. */
+  buy(id: UpgradeId): void;
   resume(): void;
   restart(): void;
   /** Pause menu: back to the stage select (prototype stages) or the title (the story). */
@@ -57,6 +62,7 @@ export class Menus {
     this.screens.set('options', this.options());
     this.screens.set('controls', this.controlsScreen());
     this.screens.set('missions', this.panel('select'));
+    this.screens.set('bench', this.panel('bench'));
     for (const el of this.screens.values()) root.append(el);
   }
 
@@ -111,7 +117,7 @@ export class Menus {
       const el = this.screens.get('options')!;
       [...el.querySelectorAll('button')].find((b) => b.textContent === 'BACK')?.click();
     } else if (this.current === 'select') this.on.quit();
-    else if (this.current === 'pause' || this.current === 'missions') this.on.resume();
+    else if (this.current === 'pause' || this.current === 'missions' || this.current === 'bench') this.on.resume();
   }
 
   /** While models load, START waits (and says so). */
@@ -218,6 +224,35 @@ export class Menus {
     });
     el.querySelector('.buttons')!.append(this.button('BACK', () => this.on.resume()));
     this.show('missions');
+  }
+
+  /**
+   * Rivet's bench: every upgrade, what it does and costs, and a button to buy it (greyed out if it's
+   * fitted, needs a tool you haven't got, or you're short). `focus`: keep the pad's place after a buy.
+   */
+  showBench(bolts: number, owned: readonly UpgradeId[], tools: readonly ToolId[], focus?: UpgradeId): void {
+    const el = this.screens.get('bench')!;
+    el.innerHTML = `<h2>RIVET'S BENCH</h2><div class="sub">⬡ ${bolts} BOLTS</div><div class="shop"></div><div class="buttons"></div>`;
+    const shop = el.querySelector('.shop')!;
+    let keep: HTMLButtonElement | null = null;
+    for (const id of UPGRADE_ORDER) {
+      const u = UPGRADES[id];
+      const state = canBuy(id, bolts, owned, tools);
+      const row = document.createElement('div');
+      row.className = `item ${state}`;
+      row.style.setProperty('--c', u.colour);
+      const note = state === 'needs' ? `needs the ${TOOLS[u.needs!].name}` : u.blurb;
+      row.innerHTML = `<div><b>${u.name}</b><span>${note}</span></div>`;
+      const label = state === 'owned' ? 'FITTED' : state === 'needs' ? '—' : `⬡ ${u.price}`;
+      const b = this.button(label, () => this.on.buy(id), 'buy');
+      b.disabled = state !== 'ok';
+      if (id === focus) keep = b;
+      row.append(b);
+      shop.append(row);
+    }
+    el.querySelector('.buttons')!.append(this.button('BACK', () => this.on.resume(), 'big'));
+    if (this.current !== 'bench') this.show('bench');
+    (keep && !keep.disabled ? keep : el.querySelector<HTMLButtonElement>('button:not([disabled])'))?.focus({ preventScroll: true });
   }
 
   private title(stageName: string): HTMLElement {

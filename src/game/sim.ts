@@ -23,7 +23,8 @@ import { type Door, createDoor, doorSolid, stepDoor } from './doors';
 import { type Enemy, type EnemyShot, COLLECTOR, DRONE, ENEMY_SHOT, MINE, contactDamage, createEnemy, damageEnemy, rammed, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
 import type { Block, Checkpoint, Level } from './level';
 import { type Pickup, healAmount, placedPickup, rollDrop, stepPickup, touchesPlayer } from './pickups';
-import { type PlayerState, bodyOf, createPlayer, eyeHeight, lookDir, stepPlayer } from './player';
+import { BOLTS, UPGRADE, type UpgradeId, boltValue, plated, rollBolt } from './upgrades';
+import { type PlayerState, TUNING, type Tuning, bodyOf, createPlayer, eyeHeight, lookDir, stepPlayer } from './player';
 import { type WatchState, createWatch, seesBox, stepWatch } from './culling';
 import { BUBBLE, type BubbleBomb, createBubble, splashed, stepBubble } from './bubble';
 import { type SparkRing, RING, createRing, ringMayHit, ringTouches, stepRing, throwRing } from './ring';
@@ -106,6 +107,8 @@ export type SimEvent =
   | { type: 'died'; at: Vec3 }
   | { type: 'respawned' }
   | { type: 'pickup'; at: Vec3; big: boolean; kind: Pickup['kind'] }
+  /** Bolts picked up (or a boss's pile): for Rivet's bench. */
+  | { type: 'boltsGot'; n: number; at: Vec3 }
   | { type: 'checkpoint' }
   | { type: 'cleared' }
   | { type: 'doorOpening'; index: number }
@@ -233,6 +236,12 @@ export class Sim {
   shots: Shot[] = [];
   enemyShots: EnemyShot[] = [];
   pickups: Pickup[] = [];
+  /** Rivet's upgrades, fitted (src/game/upgrades.ts). */
+  readonly upgrades: Set<UpgradeId>;
+  /** Machines drop bolts (the story; not the prototype stages). */
+  private readonly boltDrops: boolean;
+  /** The player's movement, with the Spring Coils' higher double jump if fitted. */
+  private tuning: Tuning = TUNING;
   doors: Door[] = [];
   boss: Boss | null = null;
   ring: SparkRing | null = null;
@@ -322,9 +331,12 @@ export class Sim {
     /** Boss weapons already won (from the save). */
     weapons: readonly WeaponId[] = [],
     /** Tools he has (default: everything so far, for the prototype stages) and notes already found. */
-    opts: { tools?: readonly ToolId[]; notes?: readonly string[] } = {},
+    opts: { tools?: readonly ToolId[]; notes?: readonly string[]; upgrades?: readonly UpgradeId[]; bolts?: boolean } = {},
   ) {
     this.tools = new Set(opts.tools ?? ALL_TOOLS);
+    this.upgrades = new Set(opts.upgrades ?? []);
+    this.boltDrops = opts.bolts ?? false;
+    this.retune();
     this.notesTaken = new Set(opts.notes ?? []);
     this.cores = (level.cores ?? []).map((pos) => ({ pos: { ...pos }, state: 'here' as const }));
     this.shell = this.tools.has('aegisShell') ? SHELL.max : 0;
@@ -629,6 +641,10 @@ export class Sim {
     this.blowMine(e);
     const drop = rollDrop(e.pos, this.rng, this.arsenal.owned.length > 1);
     if (drop) this.pickups.push(drop);
+    if (this.boltDrops) {
+      const bolt = rollBolt(e.pos, this.rng);
+      if (bolt) this.pickups.push(bolt);
+    }
     return r;
   }
 
@@ -646,6 +662,7 @@ export class Sim {
     if (r === 'killed') {
       this.enemyShots = [];
       this.emit({ type: 'bossDefeated', at: bossCentre(b), name: bossDef(b).name, boss: b.kind });
+      if (this.boltDrops) this.emit({ type: 'boltsGot', n: BOLTS.boss, at: bossCentre(b) });
     }
   }
 
@@ -667,9 +684,10 @@ export class Sim {
   hurt(amount: number, from: Vec3 | null, ignoreInvuln = false): void {
     if (this.dying > 0) return;
     if (this.invuln > 0 && !ignoreInvuln) return;
+    if (this.upgrades.has('plating')) amount = plated(amount, MAX_HP);
     // The Aegis Shell takes what it can first
     if (this.tools.has('aegisShell')) {
-      this.shellWait = SHELL.wait;
+      this.shellWait = this.upgrades.has('aegisCells') ? UPGRADE.shellWait : SHELL.wait;
       if (this.shell > 0) {
         const took = Math.min(this.shell, amount);
         this.shell -= took;
@@ -967,7 +985,7 @@ export class Sim {
     if (!this.charging) return;
     if (input.fireHeld) {
       const before = chargeLevel(this.charge);
-      this.charge += dt;
+      this.charge += dt * (this.upgrades.has('chargeCoil') ? UPGRADE.chargeRate : 1);
       const now = chargeLevel(this.charge);
       if (now > before) this.emit({ type: 'charged', level: now });
       return;
@@ -1065,12 +1083,27 @@ export class Sim {
 
   /** The Ray Line: at the anchor or machine nearest your aim. */
   /** What the Ray Line would grab if fired now: an anchor (by index), then a small machine after them; -1 for nothing. */
+  /** Rivet fits an upgrade (at his bench: it works at once). */
+  fit(id: UpgradeId): void {
+    this.upgrades.add(id);
+    this.retune();
+  }
+
+  private retune(): void {
+    this.tuning = this.upgrades.has('springCoils') && this.tools.has('springBoots') ? { ...TUNING, airJumpSpeed: UPGRADE.airJumpSpeed } : TUNING;
+  }
+
+  /** How far the Ray Line reaches (further with the Long Line). */
+  get lineRange(): number {
+    return this.upgrades.has('longLine') ? UPGRADE.lineRange : LINE.range;
+  }
+
   lineAim(): number {
     if (!this.tools.has('rayLine')) return -1;
     const anchors = this.level.anchors ?? [];
     const small = this.enemies.filter((e) => e.alive);
     const points = [...anchors, ...small.map((e) => ({ x: e.pos.x, y: e.pos.y + 0.5, z: e.pos.z }))];
-    return lineTarget(this.eye(), lookDir(this.player.yaw, this.player.pitch), points, this.solids);
+    return lineTarget(this.eye(), lookDir(this.player.yaw, this.player.pitch), points, this.solids, this.lineRange);
   }
 
   private fireLine(): void {
@@ -1083,7 +1116,8 @@ export class Sim {
     this.lineCooldown = LINE.cooldown;
     if (i < 0) {
       // Nothing to grab: it flicks out as far as it goes (or to the wall) and snaps back
-      const far = { x: eye.x + look.x * LINE.range, y: eye.y + look.y * LINE.range, z: eye.z + look.z * LINE.range };
+      const r = this.lineRange;
+      const far = { x: eye.x + look.x * r, y: eye.y + look.y * r, z: eye.z + look.z * r };
       const s = this.sight(eye, far);
       this.emit({ type: 'lineFired', from: eye, to: s.clear ? far : s.at, yank: false, miss: true });
       return;
@@ -1167,7 +1201,7 @@ export class Sim {
     if (this.shellWait > 0) return;
     this.shellTick -= dt;
     if (this.shellTick > 0) return;
-    this.shellTick = 1 / SHELL.refill;
+    this.shellTick = 1 / (this.upgrades.has('aegisCells') ? UPGRADE.shellRefill : SHELL.refill);
     this.shell++;
     if (this.shell === SHELL.max) this.emit({ type: 'shellFull' });
   }
@@ -1375,7 +1409,7 @@ export class Sim {
     // The Clip Dash: slide in mid-air. Glitch barriers aren't there for you while it lasts.
     if (!carried && !this.line && this.tools.has('clipDash') && tryClipDash(this.clipDash, p, input)) this.emit({ type: 'clipDash', at: { ...p.pos } });
     const mine = phasing(this.clipDash) && this.glitchNow.length ? solids.filter((b) => !(b as Block).glitch) : solids;
-    const ev = carried ? still : this.line ? this.pullLine(input, dt) : stepPlayer(p, input, dt, mine, undefined, this.level.water);
+    const ev = carried ? still : this.line ? this.pullLine(input, dt) : stepPlayer(p, input, dt, mine, this.tuning, this.level.water);
     stepClipDash(this.clipDash, p, dt, this.glitchNow);
     // The Gravity Boots: up grip walls, and hanging from grip ceilings
     const grip = !carried && !this.line && this.tools.has('gravityBoots') ? gripStep(p, input, dt, solids as readonly Block[]) : null;
@@ -1694,8 +1728,24 @@ export class Sim {
         this.pickups.splice(i, 1);
         continue;
       }
+      if (this.upgrades.has('pipMagnet') && this.dying === 0) {
+        // Pip pulls it in: straight at your chest, through anything
+        const c = this.chest();
+        const dx = c.x - k.pos.x, dy = c.y - k.pos.y, dz = c.z - k.pos.z;
+        const d = Math.hypot(dx, dy, dz);
+        if (d < UPGRADE.magnetRange && d > 0.01) {
+          const step = Math.min(d, UPGRADE.magnetSpeed * dt) / d;
+          k.pos.x += dx * step; k.pos.y += dy * step; k.pos.z += dz * step;
+          k.grounded = true; // no falling while it's pulled
+          k.vel.y = 0;
+        }
+      }
       if (this.dying === 0 && touchesPlayer(k, box)) {
         this.pickups.splice(i, 1);
+        if (k.kind === 'bolt') {
+          this.emit({ type: 'boltsGot', n: boltValue(k), at: { ...k.pos } });
+          continue;
+        }
         this.emit({ type: 'pickup', at: k.pos, big: k.big, kind: k.kind });
         if (k.kind === 'health') this.healing += healAmount(k);
         else {

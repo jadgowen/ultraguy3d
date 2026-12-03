@@ -44,13 +44,13 @@ export function clearLine(a: Vec3, b: Vec3, solids: readonly Box[]): boolean {
  * The best target along your aim: the one nearest your crosshair, in range, with a clear line. `points`
  * are where each candidate is; returns its index, or -1.
  */
-export function lineTarget(eye: Vec3, look: Vec3, points: readonly Vec3[], solids: readonly Box[]): number {
+export function lineTarget(eye: Vec3, look: Vec3, points: readonly Vec3[], solids: readonly Box[], range: number = LINE.range): number {
   let best = -1;
   let bestAngle = LINE.cone;
   points.forEach((p, i) => {
     const d = { x: p.x - eye.x, y: p.y - eye.y, z: p.z - eye.z };
     const l = Math.hypot(d.x, d.y, d.z);
-    if (l > LINE.range || l < 0.5) return;
+    if (l > range || l < 0.5) return;
     const cos = (d.x * look.x + d.y * look.y + d.z * look.z) / l;
     const a = Math.acos(Math.max(-1, Math.min(1, cos)));
     if (a < bestAngle && clearLine(eye, p, solids)) {

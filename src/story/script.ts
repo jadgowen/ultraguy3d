@@ -593,6 +593,12 @@ export const HAULER = {
     { who: 'WALL', text: 'THE TROPHY WALL. Every space is full. In the middle: a photo Pip took of CULL,' },
     { who: 'WALL', text: "the first picture of it anyone ever took. It's looking straight at the camera." },
   ] as Line[],
+  /** Rivet's bench, the first time: bolts into upgrades. */
+  bench: [
+    { who: 'RIVET', text: 'My bench! Got it out of the workshop before CULL got it. Most of it.' },
+    { who: 'RIVET', text: "CULL's machines are held together with good bolts. Bring me what they drop, bosses especially, and I'll make your kit better." },
+    { who: 'RIVET', text: "One of each, mind. I'm a mechanic, not a miracle." },
+  ] as Line[],
   tableDone: [
     { who: 'TABLE', text: 'MISSION 9: CULL. Done. Nothing is deleted any more.' },
     { who: 'TABLE', text: 'NEXT: finish the backs of things. Every mission is still out there, to play again: pick one.' },
