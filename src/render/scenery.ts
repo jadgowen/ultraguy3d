@@ -560,6 +560,29 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
     if (streaks.length) streakGeo = pts(streaks.length, '#f0ffff', 0.2, 0.8);
   }
 
+  // Cubes hanging far out, turning slowly: more rooms, out in the distance
+  const cubes: { at: THREE.Vector3; size: number; axis: THREE.Vector3; speed: number; phase: number }[] = [];
+  let cubeMesh: THREE.InstancedMesh | null = null;
+  if (plan.cubes) {
+    const mat = new THREE.MeshStandardMaterial({ color: theme.wall, roughness: 0.85, flatShading: true });
+    if (level.collapse) mat.clippingPlanes = [COLLAPSE_PLANE];
+    cubeMesh = new THREE.InstancedMesh(box, mat, plan.cubes);
+    cubeMesh.frustumCulled = false;
+    root.add(cubeMesh);
+    const mid = new THREE.Vector3((lo.x + hi.x) / 2, 0, (lo.z + hi.z) / 2);
+    const reach = Math.max(hi.x - lo.x, hi.z - lo.z) / 2;
+    for (let i = 0; i < plan.cubes; i++) {
+      const a = rand() * Math.PI * 2, r = reach * 0.6 + 60 + rand() * 180;
+      cubes.push({
+        at: new THREE.Vector3(mid.x + Math.cos(a) * r, -25 + rand() * 80, mid.z + Math.sin(a) * r),
+        size: 8 + rand() * 18,
+        axis: rand() < 0.5 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 0, 1),
+        speed: (0.04 + rand() * 0.08) * (rand() < 0.5 ? -1 : 1),
+        phase: rand() * 6,
+      });
+    }
+  }
+
   // Birds, wheeling high over it all
   const birdGeo = new THREE.BufferGeometry();
   birdGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.25, -0.7, 0.1, -0.15, 0, 0, -0.1, 0, 0, 0.25, 0, 0, -0.1, 0.7, 0.1, -0.15], 3));
@@ -624,6 +647,15 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
         b.m.position.set(b.c.x + Math.cos(a) * b.r, b.c.y + Math.sin(a * 2.3) * 1.5, b.c.z + Math.sin(a) * b.r);
         b.m.rotation.set(0, -a + (b.speed > 0 ? 0 : Math.PI), Math.sign(b.speed) * 0.3);
         b.m.scale.set(1.4, 1 + Math.sin(time * 9 + b.phase) * 1.6, 1.4); // flapping
+      }
+      if (cubeMesh) {
+        cubes.forEach((c, i) => {
+          q.setFromAxisAngle(c.axis, c.phase + time * c.speed);
+          pos.set(c.size, c.size, c.size);
+          sway.compose(c.at, q, pos);
+          cubeMesh!.setMatrixAt(i, sway);
+        });
+        cubeMesh.instanceMatrix.needsUpdate = true;
       }
       if (kelpMesh) {
         kelp.forEach((k, i) => {

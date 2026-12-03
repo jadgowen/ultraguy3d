@@ -311,7 +311,17 @@ export const MISSION6: Record<string, Line[]> = {
   roomB: [R("Two switches this time. One turns it one way, one the other. Think it through: where does the door have to end up?")],
   outB: [R("Rammers ahead, and something on the walkway. Shoot it from a distance.")],
   roomC: [R("Three turns for this one, I reckon. If you get lost, keep going: four of the same turn brings it back round.")],
-  outC: [R("Those floating ones are mines. They come to you. Shoot them before they get close, or they go up in your face.")],
+  islands: [
+    R("The drop ship couldn't get any closer than this. You'll have to hop it: those islands, one to the next."),
+    R("Double jump for the far ones. And there's a gun post on the second. Of course there is."),
+  ],
+  gap: [R("That gap's too wide. But see the light over that little buoy? Ray Line to it, then on to the landing pad.")],
+  outC: [R("More rammers. Same trick: step aside, let them hit something.")],
+  roomD: [
+    R("Three switches in this one. Careful: I think one of them turns it the wrong way."),
+    R("The door's up high on the side wall. Work out where it has to go before you shoot anything."),
+  ],
+  outD: [R("Those floating ones are mines. They come to you. Shoot them before they get close, or they go up in your face.")],
   intro: [
     N('YOU HAVE BEEN STANDING THE WRONG WAY UP.'),
     N('I AM HERE TO CORRECT THAT.'),
@@ -394,6 +404,14 @@ export const MISSION8: Record<string, Line[]> = {
     Y('I... SEE... (it sounds a long way off)'),
     R("The canyon, or the back of it. Climb the stripes, then swing the gap. There's an anchor over it."),
   ],
+  faceEcho: [
+    F('NOTHING... GETS... PAST... (from under the water)'),
+    R("It's the reef, flooded, grey, all of it. There's a wall across the water. You'll have to go down and under it."),
+  ],
+  edgeEcho: [
+    E('cut... cut... (an echo, sharp)'),
+    R("Barricades, like on the road. Shoot them down, or cut them, and mind the big bot between them."),
+  ],
   normalEcho: [
     N('WHICH... WAY...'),
     R("One of NORMAL's rooms! The way out's on the ceiling again. You know what to do: the switch."),
@@ -427,6 +445,14 @@ export const MISSION9: Record<string, Line[]> = {
     P('BWEE. (it settles over your shoulder, facing the other way)'),
   ],
   planks: [R("CULL's planks again. Look at them, all the way across. Don't let your eyes wander.")],
+  depth: [
+    R("Pip says this bit's the depth buffer: where the world keeps track of what's in front of what. It's all layers."),
+    R("And a glitch wall first. Jump, dash, through. Then everything you've got, one after another."),
+  ],
+  layers: [
+    R("Stripes up, a gap with a light over it, stripes overhead. Boots, Ray Line, boots. You've done all of these."),
+    J("He's done all of them, man. He's like a greatest hits."),
+  ],
   frustum: [
     R("Pip says this is the camera's view. What CULL can see. Everything in here is... aimed. At you."),
     C('YOU ARE IN VIEW.'),

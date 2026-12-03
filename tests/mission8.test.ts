@@ -9,6 +9,7 @@ import { type SimInput, Sim } from '../src/game/sim';
 import { ALL_TOOLS } from '../src/game/tools';
 import { quarterBox } from '../src/game/turn';
 import { ARENA, CRACK, GAP_ANCHOR, MISSION8, ROOM, ROOM_SOLUTION, doorway } from '../src/levels/mission8';
+import { DIVE_WALL, ECHO_BARS, HIGH, POOL } from '../src/levels/mission8';
 import { CHAPTERS } from '../src/levels/index';
 import { ACT4_CRAWL, HAULER, MISSION8 as LINES, NOTES } from '../src/story/script';
 
@@ -63,6 +64,52 @@ describe('the way through the backface', () => {
     expect(room.switches[0].spec).toMatchObject(ROOM_SOLUTION[0]);
   });
 
+  it("FACE's echo: the wall across the water only leaves a way under it, and the step out is a jump in the water", () => {
+    // Over the water, the wall's in the way; under it, there's a gap to go through
+    expect(solidAt(MISSION8.blocks, v3(0, HIGH + 1, (DIVE_WALL.min.z + DIVE_WALL.max.z) / 2))).toBe(true);
+    expect(solidAt(MISSION8.blocks, v3(0, POOL.min.y + 1, (DIVE_WALL.min.z + DIVE_WALL.max.z) / 2))).toBe(false);
+    expect(DIVE_WALL.min.y - POOL.min.y).toBeGreaterThan(2); // room to walk under
+    expect(MISSION8.water).toContainEqual(POOL);
+    // In the sim: on the pool's floor, walk north under the wall
+    const sim = mission(ALL_TOOLS);
+    sim.player.pos = v3(0, POOL.min.y, DIVE_WALL.max.z + 3);
+    sim.player.yaw = 0;
+    run(sim, 1.5, { moveZ: 1 });
+    expect(sim.player.pos.z).toBeLessThan(DIVE_WALL.min.z - 1);
+    // ...and out: up onto the step, and from it up onto the walkway
+    sim.player.pos = v3(0, POOL.min.y, POOL.min.z + 7);
+    run(sim, 0.3);
+    run(sim, DT, { jumpPressed: true, jumpHeld: true });
+    run(sim, 0.4, { jumpHeld: true, moveZ: 1 });
+    run(sim, 0.6, { moveZ: 1 });
+    run(sim, 1.2); // (things fall slowly in water)
+    expect(sim.player.pos.y).toBeCloseTo(HIGH - 4, 1);
+    for (const top of [HIGH - 1.5, HIGH]) {
+      run(sim, DT, { jumpPressed: true, jumpHeld: true });
+      run(sim, 0.4, { jumpHeld: true, moveZ: 1 });
+      run(sim, 0.3, { moveZ: 1 });
+      run(sim, 1.2);
+      expect(sim.player.pos.y).toBeCloseTo(top, 1);
+    }
+    expect(sim.player.pos.z).toBeLessThan(POOL.min.z);
+  });
+
+  it("EDGE's echo: barricades across the walkway, and shots bring them down", () => {
+    const sim = mission(ALL_TOOLS);
+    for (const b of ECHO_BARS) expect(solidAt(sim.solids, v3(0, HIGH + 1, (b.min.z + b.max.z) / 2))).toBe(true);
+    sim.player.pos = v3(0, HIGH, ECHO_BARS[0].max.z + 2.5); // (on the walkway: past it, south, is the flooded hall)
+    sim.player.yaw = 0;
+    sim.player.pitch = 0;
+    run(sim, 0.2);
+    const ev: ReturnType<typeof run> = [];
+    for (let i = 0; i < 30 && !sim.culled.has('echoBar1'); i++) {
+      ev.push(...run(sim, DT, { firePressed: true, fireHeld: true }), ...run(sim, 0.3));
+    }
+    expect(ev.some((e) => e.type === 'chipped')).toBe(true);
+    expect(sim.culled.has('echoBar1')).toBe(true);
+    expect(sim.culled.has('echoBar2')).toBe(false);
+  });
+
   it('every checkpoint is on solid ground', () => {
     for (const cp of MISSION8.checkpoints) expect(solidAt(MISSION8.blocks, v3(cp.spawn.x, cp.spawn.y - 0.5, cp.spawn.z))).toBe(true);
   });
@@ -72,7 +119,7 @@ describe('MESH', () => {
   /** Through the workshop's door (it locks), past the intro. */
   function fight() {
     const sim = mission();
-    sim.player.pos = v3(0, 8, -130);
+    sim.player.pos = v3(0, 8, ARENA.z1 + 2);
     let ev = run(sim, 1.4, { moveZ: 1 });
     ev = [...ev, ...run(sim, 1.2)];
     expect(ev.find((e) => e.type === 'bossIntro')).toMatchObject({ name: 'MESH' });

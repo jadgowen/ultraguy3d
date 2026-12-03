@@ -7,15 +7,16 @@ import { type Box, type Vec3, v3 } from '../src/game/collision';
 import { CULL, cullCentre, cullShown, cullTangible } from '../src/game/cull';
 import { type SimInput, Sim } from '../src/game/sim';
 import { ALL_TOOLS } from '../src/game/tools';
-import { ARENA, MISSION9 } from '../src/levels/mission9';
+import { ARENA, DEPTH_WALL, HANG, HIGH, LAYER_ANCHOR, LAYER_WALL, LEDGE, MISSION9 } from '../src/levels/mission9';
+import { LINE, clearLine } from '../src/game/line';
 import { CHAPTERS, MISSIONS } from '../src/levels/index';
 import { ENDING_CRAWL, HAULER, MISSION9 as LINES, NOTES } from '../src/story/script';
 
 const DT = 1 / 120;
 const idle: SimInput = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, firePressed: false, fireHeld: false, slidePressed: false };
 
-function mission() {
-  const sim = new Sim(MISSION9, () => 0.5, [], { tools: ALL_TOOLS as never });
+function mission(tools: readonly string[] = ALL_TOOLS) {
+  const sim = new Sim(MISSION9, () => 0.5, [], { tools: tools as never });
   for (const e of sim.enemies) e.alive = false;
   return sim;
 }
@@ -51,13 +52,60 @@ describe('the way to the middle', () => {
     expect(ARENA.x1 - ARENA.x0).toBeGreaterThanOrEqual(30);
   });
 
+  it('the depth buffer: a glitch wall only the Clip Dash gets through', () => {
+    for (const has of [true, false]) {
+      const sim = mission(has ? undefined : ALL_TOOLS.filter((t) => t !== 'clipDash'));
+      sim.player.pos = v3(0, 0, DEPTH_WALL.max.z + 2.5);
+      sim.player.yaw = 0;
+      run(sim, 0.3);
+      run(sim, 0.08, { jumpPressed: true, jumpHeld: true });
+      run(sim, DT, { slidePressed: true, jumpHeld: true });
+      run(sim, 0.8, { moveZ: 1 });
+      if (has) expect(sim.player.pos.z).toBeLessThan(DEPTH_WALL.min.z);
+      else expect(sim.player.pos.z).toBeGreaterThan(DEPTH_WALL.max.z);
+    }
+  });
+
+  it('the striped wall up to the next layer can be climbed', () => {
+    const sim = mission();
+    sim.player.pos = v3(0, 0, LAYER_WALL.max.z + 2);
+    sim.player.yaw = 0;
+    run(sim, 2.5, { moveZ: 1 });
+    expect(sim.player.pos.y).toBeCloseTo(HIGH, 1);
+    expect(sim.player.pos.z).toBeLessThan(LAYER_WALL.min.z);
+  });
+
+  it("the gap: too wide to jump, but its anchor's in the Ray Line's reach from the layer", () => {
+    const eye = v3(0, HIGH + 1.55, -59);
+    expect(Math.hypot(LAYER_ANCHOR.x - eye.x, LAYER_ANCHOR.y - eye.y, LAYER_ANCHOR.z - eye.z)).toBeLessThan(LINE.range);
+    expect(clearLine(eye, LAYER_ANCHOR, MISSION9.blocks)).toBe(true);
+    // Ground under where it lets go
+    expect(solidAt(MISSION9.blocks, v3(LAYER_ANCHOR.x, HIGH - 0.5, LAYER_ANCHOR.z + 1))).toBe(true);
+  });
+
+  it('the hang: jump up to the striped ceiling, hold on, and go hand over hand to the ledge', () => {
+    const sim = mission();
+    sim.player.pos = v3(0, HIGH, -72);
+    sim.player.yaw = 0;
+    run(sim, 0.2);
+    run(sim, DT, { jumpPressed: true, jumpHeld: true });
+    run(sim, 0.6, { jumpHeld: true });
+    // Hand over hand till over the ledge, then let go
+    for (let i = 0; i < 600 && sim.player.pos.z > (LEDGE.min.z + LEDGE.max.z) / 2; i++) sim.step({ ...idle, jumpHeld: true, moveZ: 1 }, DT);
+    expect(sim.player.pos.y).toBeGreaterThan(HIGH + 1); // (still up there: hanging)
+    run(sim, 1);
+    expect(sim.player.pos.y).toBeCloseTo(LEDGE.max.y, 1);
+    expect(sim.player.pos.z).toBeLessThan(LEDGE.max.z);
+    expect(HANG.max.z).toBeGreaterThan(-73);
+  });
+
   it('the lens wall can be climbed (Gravity Boots) to the door', () => {
     const sim = mission();
-    sim.player.pos = v3(0, 0, -84);
+    sim.player.pos = v3(0, 0, -124);
     sim.player.yaw = 0;
     run(sim, 3, { moveZ: 1 });
     expect(sim.player.pos.y).toBeGreaterThanOrEqual(MISSION9.checkpoints[1].spawn.y - 0.01);
-    expect(sim.player.pos.z).toBeLessThan(-88);
+    expect(sim.player.pos.z).toBeLessThan(-128);
   });
 });
 
@@ -65,7 +113,7 @@ describe('CULL', () => {
   /** Through the door (it locks), past the intro, CULL gone into hiding. */
   function fight() {
     const sim = mission();
-    sim.player.pos = v3(0, 6, -99);
+    sim.player.pos = v3(0, 6, ARENA.z1 + 2);
     sim.player.yaw = 0;
     let ev = run(sim, 0.8, { moveZ: 1 });
     ev = [...ev, ...run(sim, 1.2)];
@@ -116,8 +164,8 @@ describe('CULL', () => {
     b.hp = CULL.hp / 2;
     b.mode = 'lunge';
     b.t = 0;
-    b.pos = v3(0, 6, -104);
-    sim.player.pos = v3(0, 6, -118);
+    b.pos = v3(0, 6, ARENA.z1 - 3);
+    sim.player.pos = v3(0, 6, ARENA.z1 - 17);
     faceAway(sim, b.pos); // looking the other way: let it come
     const ev = [];
     for (let i = 0; i < 240 && (b.mode as string) !== 'strike'; i++) ev.push(...run(sim, DT, {}, () => { sim.invuln = 10; }));
@@ -140,8 +188,8 @@ describe('CULL', () => {
       b.hp = CULL.lastPhase;
       b.mode = 'lunge';
       b.t = 0;
-      b.pos = v3(0, 6, -104);
-      sim.player.pos = v3(0, 6, -118);
+      b.pos = v3(0, 6, ARENA.z1 - 3);
+      sim.player.pos = v3(0, 6, ARENA.z1 - 17);
       if (look) face(sim, cullCentre(b));
       else faceAway(sim, b.pos);
       sim.invuln = 0;

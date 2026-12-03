@@ -2,6 +2,9 @@
 // the sky over nothing, joined by open walkways. Each room's way out starts in the wrong place: on the
 // ceiling, high on a side wall. Shoot the switches on its walls and the room turns a quarter turn (you
 // with it): a wall becomes the floor. Turn it until the way out is a door at your feet, on the far side.
+// Before them, the outer works: the drop ship couldn't get close, so it's islands hanging in the sky, a
+// jump apart, gun posts on them, and a gap too wide to jump with an anchor over it for the Ray Line. Four
+// rooms (the last with a switch that turns it the wrong way), then NORMAL's.
 // The last room is NORMAL's: it turns too, and that's how you beat it. Built in code (not a text map):
 // the rooms are boxes from src/game/turn.ts. Lines: MISSION6 in src/story/script.ts.
 import type { Box, Vec3 } from '../game/collision';
@@ -33,13 +36,28 @@ export function doorway(r: RoomSpec, side: 'north' | 'south'): Box {
 export const ROOM_A: RoomSpec = { id: 'a', centre: { x: 0, y: 5, z: -14 }, half: 5, solvedBy: 'outA' };
 export const ROOM_B: RoomSpec = { id: 'b', centre: { x: 0, y: 5, z: -36 }, half: 5, solvedBy: 'outB' };
 export const ROOM_C: RoomSpec = { id: 'c', centre: { x: 0, y: 5, z: -58 }, half: 5, solvedBy: 'outC' };
-export const ARENA: RoomSpec = { id: 'arena', centre: { x: 0, y: 7, z: -82 }, half: 7 };
+export const ROOM_D: RoomSpec = { id: 'd', centre: { x: 0, y: 5, z: -80 }, half: 5, solvedBy: 'outD' };
+/** NORMAL's room, and how much further on it is than it was before room D (everything round it moved too). */
+const ON = -24;
+export const ARENA: RoomSpec = { id: 'arena', centre: { x: 0, y: 7, z: -82 + ON }, half: 7 };
+
+/** The outer works: islands in the sky before the landing pad, and the Ray Line's anchor over the gap. */
+export const ISLANDS: Box[] = [
+  box(-3, 0, 51, 3, 1, 57),
+  box(2, 1.5, 41, 8, 2.5, 46),
+  box(-6, 1, 30, 0, 2, 36),
+];
+/** The buoy under the anchor, and the anchor. */
+export const BUOY = box(-2, 1, 18, 2, 2, 22);
+export const OUTER_ANCHOR: Vec3 = { x: -1, y: 6.5, z: 21 };
 
 /** The turns that solve each room (the tests check they do). */
 export const SOLUTIONS: Record<string, Turn[]> = {
   a: [{ axis: 'x', dir: -1 }],
   b: [{ axis: 'z', dir: 1 }, { axis: 'x', dir: -1 }],
   c: [{ axis: 'x', dir: 1 }, { axis: 'z', dir: -1 }, { axis: 'x', dir: 1 }],
+  // Its way out starts high on the east wall; a third switch turns it the wrong way
+  d: [{ axis: 'z', dir: 1 }, { axis: 'x', dir: -1 }, { axis: 'z', dir: 1 }],
 };
 
 /** A switch on a wall: `at` is its offset from the room's middle, on the inside of the wall `normal` faces out of. */
@@ -61,6 +79,10 @@ export const SWITCHES: SwitchSpec[] = [
   // C: two, the other ways round, and it takes three turns
   sw(ROOM_C, { x: -3, y: 1.5, z: S(ROOM_C) }, { x: 0, y: 0, z: -1 }, 'z', -1),
   sw(ROOM_C, { x: W(ROOM_C), y: 1, z: 0 }, { x: 1, y: 0, z: 0 }, 'x', 1),
+  // D: one on the north wall, one on the east, and one (on the west) that turns it the wrong way
+  sw(ROOM_D, { x: 3, y: 1.5, z: -ROOM_D.half + 0.05 }, { x: 0, y: 0, z: 1 }, 'z', 1),
+  sw(ROOM_D, { x: E(ROOM_D), y: 1, z: 2 }, { x: -1, y: 0, z: 0 }, 'x', -1),
+  sw(ROOM_D, { x: W(ROOM_D), y: 1, z: -2 }, { x: 1, y: 0, z: 0 }, 'z', -1),
   // NORMAL's room: one each way, on the side walls (they stay side walls: it only turns about X)
   sw(ARENA, { x: W(ARENA), y: 1.5, z: 0 }, { x: 1, y: 0, z: 0 }, 'x', -1),
   sw(ARENA, { x: E(ARENA), y: 1.5, z: 0 }, { x: -1, y: 0, z: 0 }, 'x', 1),
@@ -101,7 +123,13 @@ function walkway(z0: number, z1: number, wide?: [number, number]): Block[] {
 const shellZ = (r: RoomSpec, side: 'north' | 'south') => (side === 'north' ? r.centre.z - r.half - SHELL : r.centre.z + r.half + SHELL);
 
 const blocks: Block[] = [
-  // Where the drop ship left you: a landing pad
+  // Where the drop ship left you, as close as it dared: a broken pad, out past the fortress
+  block('floor', box(-6, -1, 62, 6, 0, 76)),
+  // The outer works: islands hanging in the sky, a jump (and a double jump) apart
+  ...ISLANDS.map((b) => block('floor', b)),
+  block('block', box(4, 2.5, 41.5, 5.5, 3.5, 43)), // a gun post's footing
+  block('platform', BUOY),
+  // The landing pad
   block('floor', box(-8, -1, 0, 8, 0, 14)),
   // Side ledges off the pad, with sentries on them
   block('platform', box(-14, 1, 2, -9, 2, 7)),
@@ -113,7 +141,9 @@ const blocks: Block[] = [
   ...roomBlocks(ROOM_B, holeBefore(doorway(ROOM_B, 'north'), ROOM_B.centre, SOLUTIONS.b)),
   ...walkway(shellZ(ROOM_C, 'south'), shellZ(ROOM_B, 'north'), [-50, -46]),
   ...roomBlocks(ROOM_C, holeBefore(doorway(ROOM_C, 'north'), ROOM_C.centre, SOLUTIONS.c)),
-  ...walkway(shellZ(ARENA, 'south'), shellZ(ROOM_C, 'north')),
+  ...walkway(shellZ(ROOM_D, 'south'), shellZ(ROOM_C, 'north'), [-72, -68]),
+  ...roomBlocks(ROOM_D, holeBefore(doorway(ROOM_D, 'north'), ROOM_D.centre, SOLUTIONS.d)),
+  ...walkway(shellZ(ARENA, 'south'), shellZ(ROOM_D, 'north')),
   ...roomBlocks(ARENA, null),
   // NORMAL's door, shut behind you when the fight starts (hidden till then)
   block('wall', doorway(ARENA, 'south'), { room: ARENA.id, group: SEAL }),
@@ -124,10 +154,18 @@ const area = (z0: number, z1: number): Box => box(-3.5, -1, Math.min(z0, z1), 3.
 const checkpoints: Checkpoint[] = [
   { area: area(shellZ(ROOM_A, 'north'), shellZ(ROOM_B, 'south')), spawn: { x: 0, y: 0, z: -26 }, yaw: 0 },
   { area: area(shellZ(ROOM_B, 'north'), shellZ(ROOM_C, 'south')), spawn: { x: 0, y: 0, z: -48 }, yaw: 0 },
-  { area: area(shellZ(ROOM_C, 'north'), shellZ(ARENA, 'south')), spawn: { x: 0, y: 0, z: -70 }, yaw: 0 },
+  { area: area(shellZ(ROOM_C, 'north'), shellZ(ROOM_D, 'south')), spawn: { x: 0, y: 0, z: -70 }, yaw: 0 },
+  { area: area(shellZ(ROOM_D, 'north'), shellZ(ARENA, 'south')), spawn: { x: 0, y: 0, z: -70 + ON }, yaw: 0 },
+  // The landing pad, past the outer works
+  { area: box(-8, -1, 0, 8, 3, 14), spawn: { x: 0, y: 0, z: 10 }, yaw: 0 },
 ];
 
 const enemies: EnemySpawn[] = [
+  // The outer works
+  { kind: 'sentry', pos: { x: 4.75, y: 4.1, z: 42.25 } },
+  { kind: 'drone', pos: { x: 3, y: 5, z: 50 } },
+  { kind: 'sentry', pos: { x: -4.5, y: 2.6, z: 31.5 } },
+  { kind: 'mine', pos: { x: 1, y: 4, z: 26 } },
   { kind: 'sentry', pos: { x: -11.5, y: 2.6, z: 4.5 } },
   { kind: 'sentry', pos: { x: 11.5, y: 2.6, z: 4.5 } },
   { kind: 'mine', pos: { x: 0, y: 2.5, z: -3 } },
@@ -137,8 +175,11 @@ const enemies: EnemySpawn[] = [
   { kind: 'rammer', pos: { x: -4, y: 0.6, z: -48 } },
   { kind: 'rammer', pos: { x: 4, y: 0.6, z: -47 } },
   { kind: 'sentry', pos: { x: 0, y: 0.6, z: -50.5 } },
-  { kind: 'mine', pos: { x: -2, y: 2.5, z: -67 } },
-  { kind: 'mine', pos: { x: 2, y: 2.5, z: -69 } },
+  // Between C and D: rammers again, on the wide bit
+  { kind: 'rammer', pos: { x: 3, y: 0.6, z: -70 } },
+  { kind: 'drone', pos: { x: -5, y: 4, z: -69 } },
+  { kind: 'mine', pos: { x: -2, y: 2.5, z: -67 + ON } },
+  { kind: 'mine', pos: { x: 2, y: 2.5, z: -69 + ON } },
 ];
 
 const trigger = (id: string, b: Box) => ({ id, areas: [b] });
@@ -159,7 +200,7 @@ export const MISSION6: Level = {
     water: '#2aa8c0',
   },
   blocks,
-  spawn: { x: 0, y: 0, z: 10 },
+  spawn: { x: 0, y: 0, z: 72 },
   spawnYaw: 0,
   killY: -30,
   checkpoints,
@@ -168,13 +209,16 @@ export const MISSION6: Level = {
     { pos: { x: -11.5, y: 2.6, z: 3 }, big: true },
     { pos: { x: 6, y: 0.5, z: -25 }, big: false },
     { pos: { x: -6, y: 0.5, z: -47 }, big: false },
-    { pos: { x: 0, y: 0.5, z: -72 }, big: true },
+    { pos: { x: 5, y: 3, z: 44.5 }, big: false },
+    { pos: { x: 0, y: 0.5, z: -70.5 }, big: false },
+    { pos: { x: 0, y: 0.5, z: -72 + ON }, big: true },
   ],
   doors: [],
   water: [],
   goal: null,
-  boss: { kind: 'normal', pos: { x: 0, y: 0, z: -86 }, arena: [], room: ARENA },
-  rooms: [ROOM_A, ROOM_B, ROOM_C, ARENA],
+  boss: { kind: 'normal', pos: { x: 0, y: 0, z: -86 + ON }, arena: [], room: ARENA },
+  rooms: [ROOM_A, ROOM_B, ROOM_C, ROOM_D, ARENA],
+  anchors: [OUTER_ANCHOR],
   switches: SWITCHES,
   triggers: [
     trigger('fortress', box(-8, -1, 0, 8, 3, 7)),
@@ -183,9 +227,15 @@ export const MISSION6: Level = {
     trigger('roomB', inside(ROOM_B)),
     trigger('outB', area(shellZ(ROOM_B, 'north') - 1, shellZ(ROOM_C, 'south'))),
     trigger('roomC', inside(ROOM_C)),
-    trigger('outC', area(shellZ(ROOM_C, 'north') - 1, shellZ(ARENA, 'south'))),
+    trigger('outC', area(shellZ(ROOM_C, 'north') - 1, shellZ(ROOM_D, 'south'))),
+    trigger('roomD', inside(ROOM_D)),
+    trigger('outD', area(shellZ(ROOM_D, 'north') - 1, shellZ(ARENA, 'south'))),
+    trigger('islands', box(-3, 0, 51, 3, 4, 57)),
+    trigger('gap', box(-6, 1, 30, 0, 5, 36)),
   ],
   notes: [{ id: 'normals', pos: { x: 12, y: 3, z: 3 }, yaw: 0 }],
   props: [],
+  // High over a sea of cloud: NORMAL's other rooms hanging out in the dusk, turning, and drifting rubble
+  scenery: { seed: 6, wallsFrom: 99, skyline: false, mesas: false, birds: 0, debris: 40, cubes: 22, street: { y: -70, colour: '#c88ab0' }, dust: '#ffd8f0' },
 };
 
