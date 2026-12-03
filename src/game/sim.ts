@@ -1385,7 +1385,11 @@ export class Sim {
     if (this.waveTimer > 0) return;
     this.waveTimer = HOLD_WAVES.every;
     if (this.enemies.filter((e) => e.alive && e.spawned).length >= HOLD_WAVES.maxAlive) return;
-    const sp = this.level.spawners[Math.floor(this.rng() * this.level.spawners.length)];
+    // From the spawners near the trucks (the rail yard's roofs, or over the river)
+    const lead = c.vehicles[0].pos;
+    const near = this.level.spawners.filter((q) => Math.hypot(q.x - lead.x, q.z - lead.z) < 45);
+    const from = near.length ? near : this.level.spawners;
+    const sp = from[Math.floor(this.rng() * from.length)];
     const e = createEnemy({ kind: 'drone', pos: { ...sp } }, this.rng() * 6);
     e.spawned = true;
     e.aware = true;

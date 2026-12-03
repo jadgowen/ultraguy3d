@@ -192,10 +192,12 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
     if (Math.abs(a.z - lastZ) < (plan.wireEvery ?? 12)) continue;
     const b = eastward.find((q) => Math.abs(q.z - a.z) < 0.01);
     if (!b) continue;
-    const h = Math.min(a.y1, b.y1) - 6 - rand() * 8;
+    // High up the walls (on low ones, nearer their tops), and well over anyone's head
+    const top = Math.min(a.y1, b.y1), base = Math.max(a.y0, b.y0);
+    const h = top - Math.min(6, (top - base) * 0.25) - rand() * Math.min(8, (top - base) * 0.2);
     const span = b.x - a.x;
     // Nothing in the way (the tower...)
-    let clear = h > Math.max(a.y0, b.y0) + 6;
+    let clear = h > base + 4.5;
     for (let k = 1; k < 10 && clear; k++) if (solidAt(a.x + (span * k) / 10, h - 1.5, a.z)) clear = false;
     if (!clear) continue;
     lastZ = a.z;
@@ -235,10 +237,13 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
   const skyline = new Batch(box, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.95 }), true);
   const skyWin = new Batch(box, pane);
   const town = [theme.block, plan.trim ?? '#ecdcbc', '#d8b890', '#c89a70', '#b8a890'];
+  const DOWN = 60; // they go a long way down (no bottoms showing over nothing)
+  const wet = (z: number, d: number) => !!plan.river && z + d / 2 > plan.river.z0 - 4 && z - d / 2 < plan.river.z1 + 4;
   const tower = (x: number, z: number, w: number, d: number, h: number) => {
-    o.position.set(x, rim - 2 + h / 2, z);
+    if (wet(z, d)) return; // not in the river
+    o.position.set(x, rim - 2 + (h - DOWN) / 2, z);
     o.rotation.set(0, 0, 0);
-    o.scale.set(w, h, d);
+    o.scale.set(w, h + DOWN, d);
     skyline.add(o, pick(town));
     // A few dark window rows on it
     for (let y = rim + 2; y < rim - 2 + h - 1; y += 3.2) {
@@ -283,6 +288,56 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
     mesas.add(o);
   }
   mesas.build(root);
+
+  // Smokestacks among the skyline, smoking
+  const puffs: { s: THREE.Sprite; base: THREE.Vector3; phase: number }[] = [];
+  if (plan.stacks) {
+    const brick = new THREE.MeshStandardMaterial({ color: theme.wall, roughness: 0.95 });
+    const band = new THREE.MeshStandardMaterial({ color: '#d84a3a', roughness: 0.7 });
+    const stackGeo = new THREE.CylinderGeometry(0.8, 1, 1, 12);
+    const stacks = new Batch(stackGeo, brick), bands = new Batch(stackGeo, band);
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d')!;
+    const grad = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+    grad.addColorStop(0, 'rgba(255,255,255,0.8)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, 64, 64);
+    const smoke = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), color: '#d8ccc0', transparent: true, depthWrite: false, opacity: 0.5 });
+    for (let i = 0; i < plan.stacks; i++) {
+      const side = i % 2 ? -1 : 1;
+      const x = side < 0 ? lo.x - 14 - rand() * 50 : hi.x + 14 + rand() * 50;
+      const z = lo.z + rand() * (hi.z - lo.z);
+      const r = 1.6 + rand() * 1.2, tall = rim + 25 + rand() * 25;
+      o.position.set(x, tall / 2 - 10, z);
+      o.rotation.set(0, 0, 0);
+      o.scale.set(r, tall + 20, r);
+      stacks.add(o);
+      o.position.set(x, tall - 4, z);
+      o.scale.set(r * 0.86, 2.2, r * 0.86);
+      bands.add(o);
+      for (let k = 0; k < 6; k++) {
+        const s = new THREE.Sprite(smoke.clone()); // each fades on its own
+        root.add(s);
+        puffs.push({ s, base: new THREE.Vector3(x, tall, z), phase: k / 6 + rand() * 0.1 });
+      }
+    }
+    stacks.build(root, true);
+    bands.build(root);
+  }
+
+  // A river, down where there's nothing
+  if (plan.river) {
+    const w = plan.river;
+    const water = new THREE.Mesh(
+      new THREE.PlaneGeometry(900, w.z1 - w.z0 + 4),
+      new THREE.MeshStandardMaterial({ color: w.colour, roughness: 0.15, metalness: 0.4 }),
+    );
+    water.rotation.x = -Math.PI / 2;
+    water.position.set((lo.x + hi.x) / 2, w.y, (w.z0 + w.z1) / 2);
+    root.add(water);
+  }
 
   // Chunks of the world adrift in the void round the stage, turning slowly, keeping clear of the way through
   const drift: { m: THREE.Matrix4; at: THREE.Vector3; spin: THREE.Vector3; size: THREE.Vector3; phase: number }[] = [];
@@ -334,6 +389,13 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
   const q = new THREE.Quaternion(), e = new THREE.Euler(), pos = new THREE.Vector3();
   return {
     update(time, eye) {
+      for (const p of puffs) {
+        // Up and drifting off, growing and fading, round again
+        const k = (time * 0.08 + p.phase) % 1;
+        p.s.position.set(p.base.x + k * 10, p.base.y + k * 16, p.base.z + k * 4);
+        p.s.scale.setScalar(3 + k * 10);
+        p.s.material.opacity = 0.5 * (1 - k);
+      }
       drift.forEach((d, i) => {
         e.set(d.spin.x * time + d.phase, d.spin.y * time, d.spin.z * time);
         q.setFromEuler(e);

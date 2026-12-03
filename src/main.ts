@@ -38,7 +38,7 @@ import { COLLAPSE_PLANE, DoorMeshes, GoalMesh, buildWorld, disposeTree, glitchFl
 import { ACT2_CRAWL, ACT3_CRAWL, ACT4_CRAWL, CORE_GOT, CRAWL, HAULER, HINTS, HOMECOMING, HUB, type Line, MISSION1, MISSION2, MISSION3, MISSION4, MISSION5, MISSION6, MISSION7, MISSION8, MISSION9, ENDING_CRAWL, NOTES, PROLOGUE } from './story/script';
 import { RAMP_GROUP, WORKSHOP_GROUP } from './levels/homecoming';
 import { ROAD_CULLS } from './levels/mission2';
-import { CONVOY, holding } from './game/convoy';
+import { CONVOY, holding, pointAt } from './game/convoy';
 import { ConvoyMeshes } from './render/convoy';
 import { EdgeMesh, SlashArc } from './render/edge';
 import { VertexMesh } from './render/vertex';
@@ -1903,9 +1903,12 @@ function frame(now: number): void {
     for (const r of ROAD_CULLS) {
       if (convoy.d - CONVOY.gap > convoy.at[r.after] && !sim.culled.has(r.group)) sim.cullWhenUnseen(r.group);
     }
-    if (holding(convoy) && !said.has('hold')) {
-      said.add('hold');
-      dialogue.radio(MISSION2.hold);
+    // Crawling: over the rail yard's rails first, then over the bridge
+    const leg = pointAt(convoy, convoy.d).leg;
+    const crawl = leg < (convoy.path.length - 2) ? 'crawl' : 'hold';
+    if (holding(convoy) && !said.has(crawl)) {
+      said.add(crawl);
+      dialogue.radio(MISSION2[crawl]);
     }
     const b = sim.boss;
     if (b && b.hp <= 14 && b.mode !== 'dying' && b.mode !== 'dead' && !said.has('half')) {

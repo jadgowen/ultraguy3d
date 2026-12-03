@@ -9,7 +9,7 @@ import { EDGE, edgeGuards, waveCatches } from '../src/game/edge';
 import { bodyBox } from '../src/game/collision';
 import { PLAYER_BODY } from '../src/game/player';
 import { DECK, type SimInput, Sim } from '../src/game/sim';
-import { MISSION2 } from '../src/levels/mission2';
+import { MISSION2, MISSION2_SOURCE } from '../src/levels/mission2';
 import { MISSION2 as LINES, NOTES } from '../src/story/script';
 
 const DT = 1 / 120;
@@ -36,16 +36,16 @@ const calm = (sim: Sim) => {
 
 describe('the district', () => {
   it('has a road for the convoy, barricades on it, a bridge to hold and EDGE on it', () => {
-    expect(MISSION2.path!.length).toBe(5);
-    expect(MISSION2.path!.filter((p) => p.hold).length).toBe(1);
+    expect(MISSION2.path!.length).toBe(7);
+    expect(MISSION2.path!.filter((p) => p.hold).length).toBe(2); // the rail yard, the bridge
     const bars = new Set(MISSION2.blocks.filter((b) => b.breakable).map((b) => b.group));
-    expect([...bars].sort()).toEqual(['bar1', 'bar2', 'bar3']);
+    expect([...bars].sort()).toEqual(['bar1', 'bar2', 'bar3', 'bar4', 'bar5']);
     expect(MISSION2.spawners!.length).toBeGreaterThan(3);
     expect(MISSION2.boss?.kind).toBe('edge');
     expect(MISSION2.blocks.filter((b) => b.group?.startsWith(DECK)).length).toBeGreaterThan(8);
     for (const t of MISSION2.triggers!) expect(LINES[t.id]).toBeDefined();
     expect(NOTES[MISSION2.notes![0].id]).toBeDefined();
-    expect(MISSION2.checkpoints.length).toBe(3);
+    expect(MISSION2.checkpoints.length).toBe(5);
   });
 });
 
@@ -72,7 +72,7 @@ describe('the convoy', () => {
     const sim = mission();
     calm(sim);
     sim.startConvoy();
-    const p = at(43, 3);
+    const p = at(MISSION2_SOURCE.rows.findIndex((r) => r.includes('x')) + 2, 3);
     sim.player.pos = v3(p.x, 0.01, p.z);
     sim.player.yaw = 0;
     let ev: ReturnType<typeof run> = [];
@@ -102,12 +102,32 @@ describe('the convoy', () => {
     calm(sim);
     const c = sim.convoy!;
     sim.startConvoy();
-    c.d = c.at[3] + 1;
+    const h = MISSION2.path!.length - 1 - [...MISSION2.path!].reverse().findIndex((p) => p.hold);
+    c.d = c.at[h] + 1;
     const ev = run(sim, 8, {});
     expect(holding(c)).toBe(true);
-    expect(c.d).toBeLessThan(c.at[3] + 1 + CONVOY.holdSpeed * 8 + 0.1);
-    expect(ev.filter((e) => e.type === 'spawned').length).toBeGreaterThan(1);
+    expect(c.d).toBeLessThan(c.at[h] + 1 + CONVOY.holdSpeed * 8 + 0.1);
+    const came = ev.filter((e) => e.type === 'spawned');
+    expect(came.length).toBeGreaterThan(1);
     expect(sim.enemies.some((e) => e.alive && e.spawned)).toBe(true);
+    // ...from over the river, not the rail yard behind
+    for (const e of came) if (e.type === 'spawned') expect(e.at.z).toBeLessThan(c.path[h].pos.z + 10);
+  });
+
+  it('crawls over the rail yard too, with drones off the roofs round it', () => {
+    const sim = mission();
+    calm(sim);
+    const c = sim.convoy!;
+    sim.startConvoy();
+    const h = MISSION2.path!.findIndex((p) => p.hold);
+    expect(h).toBeLessThan(MISSION2.path!.length - 2);
+    c.d = c.at[h] + 1;
+    sim.player.pos = v3(c.vehicles[0].pos.x, 0.01, c.vehicles[0].pos.z + 2);
+    const ev = run(sim, 6, {});
+    expect(holding(c)).toBe(true);
+    const came = ev.filter((e) => e.type === 'spawned');
+    expect(came.length).toBeGreaterThan(0);
+    for (const e of came) if (e.type === 'spawned') expect(Math.hypot(e.at.x - c.vehicles[0].pos.x, e.at.z - c.vehicles[0].pos.z)).toBeLessThan(50);
   });
 
   it('drones go for the trucks; wrecked, the mission goes back to the checkpoint', () => {
@@ -249,7 +269,7 @@ describe('the Edge Blade', () => {
 
   it('hits an enemy in front of you, in the sim', () => {
     const sim = mission(['edgeBlade']);
-    const e = sim.enemies.find((k) => k.kind === 'hopper')!;
+    const e = sim.enemies.filter((k) => k.kind === 'hopper').sort((a, b) => b.pos.z - a.pos.z)[0];
     sim.player.pos = v3(e.pos.x, 0.01, e.pos.z + 1.6);
     sim.player.yaw = 0;
     const hp = e.hp;
@@ -297,13 +317,15 @@ describe('a run through', () => {
     sim.startConvoy();
     const c = sim.convoy!;
     let t = 0;
-    for (; t < 150 && !c.arrived; t += 0.25) {
+    for (; t < 240 && !c.arrived; t += 0.25) {
       // It keeps the enemies down and the barricades in front of the convoy shot away...
       for (const e of sim.enemies) if (e.alive) e.alive = false;
       sim.enemyShots = [];
-      for (const g of ['bar1', 'bar2', 'bar3']) {
+      const v0 = c.vehicles[0].pos;
+      for (const g of ['bar1', 'bar2', 'bar3', 'bar4', 'bar5']) {
         const bar = MISSION2.blocks.find((b) => b.group === g)!;
-        if (c.vehicles[0].pos.z - bar.max.z < 8) sim.cullGroup(g, 'broken');
+        const dx = Math.max(bar.min.x - v0.x, 0, v0.x - bar.max.x), dz = Math.max(bar.min.z - v0.z, 0, v0.z - bar.max.z);
+        if (Math.hypot(dx, dz) < 7) sim.cullGroup(g, 'broken');
       }
       // ...and walks beside the lead truck
       const v = c.vehicles[0].pos;
@@ -314,8 +336,8 @@ describe('a run through', () => {
     expect(c.arrived).toBe(true);
     expect(sim.boss!.mode).not.toBe('dormant');
     // Most of the time is the bridge
-    expect(t).toBeGreaterThan(25);
-    expect(t).toBeLessThan(90);
+    expect(t).toBeGreaterThan(50);
+    expect(t).toBeLessThan(160);
     // The road behind is still there for the sim: main deletes it as the convoy passes
     expect(sim.hp).toBeGreaterThan(0);
   });
