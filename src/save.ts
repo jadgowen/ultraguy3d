@@ -1,6 +1,7 @@
 // What the player has won, kept in the browser between visits.
 import { BOSS_DEFS, type BossKind } from './game/boss';
 import { ALL_TOOLS, type ToolId } from './game/tools';
+import { UPGRADES, type UpgradeId } from './game/upgrades';
 import { WEAPONS, type WeaponId } from './game/weapons';
 import { CHAPTERS, type Chapter } from './levels';
 
@@ -18,6 +19,9 @@ export interface Save {
   notes: string[];
   /** People you've talked to (their first conversation is only once). */
   met: string[];
+  /** Bolts to spend at Rivet's bench, and the upgrades he's fitted. */
+  bolts: number;
+  upgrades: UpgradeId[];
 }
 
 export function loadSave(): Save {
@@ -31,9 +35,11 @@ export function loadSave(): Save {
     const chapter = typeof raw.chapter === 'string' && raw.chapter in CHAPTERS ? raw.chapter : null;
     const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
     const tools = strings(raw.tools).filter((t): t is ToolId => (ALL_TOOLS as string[]).includes(t));
-    return { weapons, beaten, chapter, notes: strings(raw.notes), met: strings(raw.met), tools, done: strings(raw.done) };
+    const bolts = typeof raw.bolts === 'number' && Number.isFinite(raw.bolts) ? Math.max(0, Math.floor(raw.bolts)) : 0;
+    const upgrades = strings(raw.upgrades).filter((u): u is UpgradeId => u in UPGRADES);
+    return { weapons, beaten, chapter, notes: strings(raw.notes), met: strings(raw.met), tools, done: strings(raw.done), bolts, upgrades };
   } catch {
-    return { weapons: [], beaten: [], chapter: null, notes: [], met: [], tools: [], done: [] };
+    return { weapons: [], beaten: [], chapter: null, notes: [], met: [], tools: [], done: [], bolts: 0, upgrades: [] };
   }
 }
 

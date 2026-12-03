@@ -20,8 +20,8 @@ export interface Pickup {
   pos: Vec3; // centre
   vel: Vec3;
   big: boolean;
-  /** Refills health, or the boss weapons' energy. */
-  kind: 'health' | 'weapon';
+  /** Refills health, or the boss weapons' energy; or bolts, for Rivet's bench (src/game/upgrades.ts). */
+  kind: 'health' | 'weapon' | 'bolt';
   /** Placed in the level (stays put, never expires) or dropped. */
   fixed: boolean;
   /** Seconds left before a dropped one vanishes. */

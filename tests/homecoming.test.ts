@@ -66,7 +66,7 @@ describe('the way home', () => {
 describe('the Hauler', () => {
   it('has everyone and everything from the workshop, and Jared parked out the back', () => {
     expect(HAULER.npcs!.map((n) => n.id).sort()).toEqual(['pip', 'rivet']);
-    expect(HAULER.interacts!.map((i) => i.id).sort()).toEqual(['jared', 'notes', 'table', 'wall']);
+    expect(HAULER.interacts!.map((i) => i.id).sort()).toEqual(['bench', 'jared', 'notes', 'table', 'wall']);
     expect(HAULER.props!.some((p) => p.id === 'truck')).toBe(true);
     expect(HAULER.water.length).toBeGreaterThan(0);
     expect(HAULER_LINES.rivetFirst.length).toBeGreaterThan(0);

@@ -43,6 +43,7 @@ export const HAULER_SOURCE: GridLevelSource = {
     r: { on: '.', npc: 'rivet', yaw: Math.PI },
     p: { on: '.', npc: 'pip', yaw: Math.PI },
     m: { on: 'B', interact: 'table' },
+    b: { on: 'B', interact: 'bench' }, // Rivet's bench: bolts into upgrades
     W: { on: '.', interact: 'wall' },
     N: { on: '.', interact: 'notes' },
     l: { on: '.', prop: 'lamp' },
@@ -55,7 +56,7 @@ export const HAULER_SOURCE: GridLevelSource = {
     'ooo#lW...Nl#ooo', // the trophy wall, the notes board
     'ooo#.......#ooo',
     'ooo#.r.....#ooo', // Rivet, at his bench
-    'ooo#.B...m.#ooo', // the mission table
+    'ooo#.b...m.#ooo', // Rivet's bench, the mission table
     'ooo#.......#ooo',
     'ooo#l..p..l#ooo', // Pip
     'ooo#.......#ooo',

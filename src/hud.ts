@@ -36,6 +36,10 @@ class Bar {
 export class Hud {
   private readonly fps = document.getElementById('fps')!;
   private readonly score = document.getElementById('score')!;
+  private readonly boltsEl = document.getElementById('bolts')!;
+  /** Seconds the bolt counter stays up after a change. */
+  private boltsFor = 0;
+  private boltsShown = -1;
   private readonly banner = document.getElementById('banner')!;
   private readonly card = document.getElementById('card')!;
   private readonly hurt = document.getElementById('hurt')!;
@@ -108,6 +112,26 @@ export class Hud {
   setBoss(value: number | null): void {
     this.boss.show(value !== null);
     if (value !== null) this.boss.set(value);
+  }
+
+  /**
+   * Bolts, for Rivet's bench: `n` of them; `always` keeps the count up (aboard the Hauler), otherwise it
+   * shows for a few seconds when it changes. `dt` counts that down. null hides it (not the story).
+   */
+  setBolts(n: number | null, always: boolean, dt: number): void {
+    if (n === null) {
+      this.boltsEl.classList.remove('on');
+      this.boltsShown = -1;
+      return;
+    }
+    if (n !== this.boltsShown) {
+      if (this.boltsShown >= 0 && n > this.boltsShown) this.boltsFor = 3;
+      this.boltsShown = n;
+      this.boltsEl.textContent = `⬡ ${n} BOLTS`;
+    }
+    this.boltsFor = Math.max(0, this.boltsFor - dt);
+    this.boltsEl.classList.toggle('on', always || this.boltsFor > 0);
+    this.boltsEl.classList.toggle('pop', this.boltsFor > 2.6);
   }
 
   /** The counter's corner, for something else (the convoy's health). */

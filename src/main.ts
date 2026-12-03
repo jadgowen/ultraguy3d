@@ -40,6 +40,7 @@ import { ConvoyMeshes } from './render/convoy';
 import { EdgeMesh, SlashArc } from './render/edge';
 import { VertexMesh } from './render/vertex';
 import { TOOLS } from './game/tools';
+import { UPGRADES, canBuy } from './game/upgrades';
 import { PAD_BUTTONS, keysFor, padKindOf, padName } from './keys';
 import type { Vec3 } from './game/collision';
 import { loadSave, storeSave } from './save';
@@ -178,7 +179,7 @@ function loadChapter(id: Chapter): void {
   hauler = 'away';
   save.chapter = id;
   storeSave(save);
-  build(CHAPTERS[id], new Sim(CHAPTERS[id].level, Math.random, [], { tools: save.tools, notes: save.notes }));
+  build(CHAPTERS[id], new Sim(CHAPTERS[id].level, Math.random, [], { tools: save.tools, notes: save.notes, upgrades: save.upgrades, bolts: true }));
   if (id === 'hauler' && pipTaken()) {
     // The fog took Pip: its dock's empty until you bring it home
     sim.away.add('pip');
@@ -289,7 +290,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
 }
 
 // --- Title, stage select, playing, paused ---
-type Mode = 'title' | 'select' | 'playing' | 'paused' | 'crawl' | 'missions';
+type Mode = 'title' | 'select' | 'playing' | 'paused' | 'crawl' | 'missions' | 'bench';
 let mode: Mode = 'title';
 let started = false;
 let playing = false;
@@ -299,9 +300,10 @@ function setMode(m: Mode): void {
   playing = m === 'playing';
   input.active = playing;
   document.body.classList.toggle('on-title', m === 'title' || m === 'select' || m === 'crawl');
-  document.body.classList.toggle('paused', m === 'paused' || m === 'missions');
+  document.body.classList.toggle('paused', m === 'paused' || m === 'missions' || m === 'bench');
   if (m === 'select') menus.showSelect(save.beaten, save.weapons.length);
   else if (m === 'missions') menus.showMissions();
+  else if (m === 'bench') menus.showBench(save.bolts, save.upgrades, save.tools);
   else menus.show(m === 'title' ? 'title' : m === 'paused' ? 'pause' : null);
   if (m === 'title') menus.setContinue(save.chapter !== null);
   if (!playing) input.touch.reset();
@@ -424,6 +426,7 @@ const USE_LABELS: Record<string, string> = {
   rivet: 'TALK TO RIVET',
   pip: 'TALK TO PIP',
   table: 'MISSION TABLE',
+  bench: "RIVET'S BENCH",
   wall: 'TROPHY WALL',
   notes: 'NOTES BOARD',
   jared: 'TALK TO JARED',
@@ -525,6 +528,19 @@ function interact(id: string): void {
     lines = save.done.includes('mission1')
         ? [{ who: 'WALL', text: "THE TROPHY WALL. One of VERTEX's springs hangs in the first space. Seven to go." }]
         : HUB.wall;
+  }
+  else if (id === 'bench') {
+    // Bolts into upgrades: Rivet says how the first time, then it's straight to the bench
+    const open = () => {
+      if (document.pointerLockElement) document.exitPointerLock();
+      setMode('bench');
+    };
+    if (!save.met.includes('bench')) {
+      save.met.push('bench');
+      storeSave(save);
+      dialogue.talk(HAULER.bench, open);
+    } else open();
+    return;
   }
   else if (id === 'notes') {
     lines = save.notes.length
@@ -683,6 +699,15 @@ const menus = new Menus(document.getElementById('menu')!, settings, {
   start: newGame,
   continueGame,
   prototypes: toSelect,
+  buy: (id) => {
+    if (canBuy(id, save.bolts, save.upgrades, save.tools) !== 'ok') return;
+    save.bolts -= UPGRADES[id].price;
+    save.upgrades.push(id);
+    storeSave(save);
+    sim.fit(id); // at once: try it on the beach
+    sound.play('checkpoint', { volume: 0.7 });
+    menus.showBench(save.bolts, save.upgrades, save.tools, id);
+  },
   pickMission: (id) => {
     dialogue.clear();
     loadChapter(id as Chapter);
@@ -722,6 +747,10 @@ const menus = new Menus(document.getElementById('menu')!, settings, {
     save.chapter = null;
     save.notes = [];
     save.met = [];
+    save.tools = [];
+    save.done = [];
+    save.bolts = 0;
+    save.upgrades = [];
     storeSave(save);
     menus.setContinue(false);
     sim.equip('buster');
@@ -749,7 +778,7 @@ document.getElementById('menu')!.addEventListener('pointerdown', () => {
 document.getElementById('crawl')!.addEventListener('pointerdown', () => dialogue.advance());
 addEventListener('keydown', (e) => {
   if (mode === 'crawl' && !e.repeat && e.code !== 'Escape') dialogue.advance();
-  if (mode === 'missions' && e.code === 'Escape') play();
+  if ((mode === 'missions' || mode === 'bench') && e.code === 'Escape') play();
 });
 
 input.onLockChange = (locked) => {
@@ -1090,6 +1119,13 @@ function present(): void {
       case 'bubbleBurst':
         particles.burst(ev.at, WATER, 12, 5, 0.07, 0.35, 0);
         sound.play('bubble', { volume: 0.7, rate: 0.8, at: ev.at, listener: ear });
+        break;
+      case 'boltsGot':
+        // Bolts for Rivet's bench (kept at once: a retry doesn't lose them)
+        save.bolts += ev.n;
+        storeSave(save);
+        sound.play('pickup', { volume: 0.35, rate: 1.6 + Math.random() * 0.2 });
+        particles.burst(ev.at, ['#e8c060', '#fff6c0'], ev.n > 3 ? 24 : 5, 2.5, 0.05, 0.4, 4);
         break;
       case 'stageDone':
         if (chapter === 'mission9') {
@@ -1611,7 +1647,7 @@ function frame(now: number): void {
       } else if (pp.has('A')) menus.activate();
       if (pp.has('B')) menus.back();
       if (pp.has('START')) {
-        if (mode === 'paused' || mode === 'missions') play();
+        if (mode === 'paused' || mode === 'missions' || mode === 'bench') play();
         else if (mode === 'title') menus.activate();
       }
     }
@@ -1626,6 +1662,7 @@ function frame(now: number): void {
   const b = sim.boss;
   hud.setBoss(!b || b.mode === 'dormant' || b.mode === 'dead' ? null : b.mode === 'intro' ? Math.round(b.introFill * b.hp) : b.hp);
   hud.setEnemies(sim.enemiesLeft, chapter ? 0 : sim.enemies.length); // the story doesn't count
+  hud.setBolts(chapter ? save.bolts : null, chapter === 'hauler', dt);
   const convoy = sim.convoy;
   if (convoy && !convoy.arrived) {
     const n = Math.ceil((convoy.hp / CONVOY.hp) * 12);
@@ -1658,7 +1695,7 @@ function frame(now: number): void {
   arm.setBlade(hasBlade, sim.blade);
   arm.update(playing ? dt : 0, Math.hypot(p.vel.x, p.vel.z), p.grounded);
   // Blink while invulnerable after a hit, like the 2D game.
-  const inStage = mode === 'playing' || mode === 'paused' || mode === 'missions';
+  const inStage = mode === 'playing' || mode === 'paused' || mode === 'missions' || mode === 'bench';
   const blinkOn = sim.invuln === 0 || Math.floor(sim.time * 15) % 2 === 0;
   arm.root.visible = inStage && !settings.thirdPerson && sim.dying === 0 && blinkOn;
   hero.update(playing || finishing ? dt : 0, {

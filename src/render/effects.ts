@@ -365,7 +365,30 @@ export class PickupMeshes {
 
   constructor(private readonly scene: THREE.Object3D) {}
 
+  private readonly brass = new THREE.MeshStandardMaterial({ color: '#d8b050', emissive: '#4a3810', roughness: 0.35, metalness: 0.8 });
+
+  /** Bolts: a hex nut on a short threaded shank, brass, one (or a big handful: three) spinning together. */
+  private bolts(p: Pickup): THREE.Group {
+    const g = new THREE.Group();
+    const n = p.big ? 3 : 1;
+    for (let i = 0; i < n; i++) {
+      const b = new THREE.Group();
+      const head = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.08, 6), this.brass);
+      const shank = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.22, 8), this.brass);
+      shank.position.y = -0.14;
+      b.add(head, shank);
+      const a = (i / n) * Math.PI * 2;
+      if (n > 1) b.position.set(Math.cos(a) * 0.14, Math.sin(a * 2) * 0.05, Math.sin(a) * 0.14);
+      b.rotation.set(0.5 + i, 0, 0.4 * i);
+      g.add(b);
+    }
+    g.traverse((o) => { o.castShadow = true; });
+    this.scene.add(g);
+    return g;
+  }
+
   private make(p: Pickup): THREE.Group {
+    if (p.kind === 'bolt') return this.bolts(p);
     const s = p.big ? 1.5 : 1;
     const g = new THREE.Group();
     const caps = new THREE.Mesh(new THREE.CapsuleGeometry(0.13 * s, 0.18 * s, 4, 12), this.shell);
