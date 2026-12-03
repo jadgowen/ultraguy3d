@@ -1,9 +1,9 @@
 // The title screen, the stage select, the pause menu and OPTIONS: DOM screens over the game.
-import { COMING, STAGES } from './levels';
+import { CHAPTERS, COMING, MISSIONS, STAGES } from './levels';
 import { ACTIONS, type Action, MAX_KEYS, PAD_ACTIONS, type PadAction, type PadKind, bind, bindPad, defaultKeys, defaultPad, keyName, padName, padReserved, reserved, unbind } from './keys';
 import { RANGES, type Settings, type ToggleKey } from './settings';
 
-export type Screen = 'title' | 'select' | 'pause' | 'options' | 'controls';
+export type Screen = 'title' | 'select' | 'pause' | 'options' | 'controls' | 'missions';
 
 export interface MenuHandlers {
   /** Title START: a new game (the story from the beginning). */
@@ -14,6 +14,8 @@ export interface MenuHandlers {
   prototypes(): void;
   /** A stage picked on the stage select. */
   pickStage(id: string): void;
+  /** A mission picked at the Hauler's table, to play again (after the ending). */
+  pickMission(id: string): void;
   resume(): void;
   restart(): void;
   /** Pause menu: back to the stage select (prototype stages) or the title (the story). */
@@ -54,6 +56,7 @@ export class Menus {
     this.screens.set('pause', this.pause());
     this.screens.set('options', this.options());
     this.screens.set('controls', this.controlsScreen());
+    this.screens.set('missions', this.panel('select'));
     for (const el of this.screens.values()) root.append(el);
   }
 
@@ -78,7 +81,7 @@ export class Menus {
       focused.dispatchEvent(new Event('input'));
       return;
     }
-    if ((dir === 'left' || dir === 'right') && this.current !== 'select') return;
+    if ((dir === 'left' || dir === 'right') && this.current !== 'select' && this.current !== 'missions') return;
     // Up/left go back a control, down/right forward (on the stage select, from stage to stage)
     const step = dir === 'up' || dir === 'left' ? -1 : 1;
     const next = at < 0 ? 0 : at + step;
@@ -108,7 +111,7 @@ export class Menus {
       const el = this.screens.get('options')!;
       [...el.querySelectorAll('button')].find((b) => b.textContent === 'BACK')?.click();
     } else if (this.current === 'select') this.on.quit();
-    else if (this.current === 'pause') this.on.resume();
+    else if (this.current === 'pause' || this.current === 'missions') this.on.resume();
   }
 
   /** While models load, START waits (and says so). */
@@ -200,6 +203,21 @@ export class Menus {
     grid.append(...tiles);
     el.querySelector('.buttons')!.append(this.button('BACK', () => this.on.quit()));
     this.show('select');
+  }
+
+  /** The Hauler's table, after the ending: every mission, to play again (the same grid as the stage select). */
+  showMissions(): void {
+    const el = this.screens.get('missions')!;
+    el.innerHTML = '<h2>PLAY AGAIN</h2><div class="grid"></div><div class="buttons"></div>';
+    const grid = el.querySelector('.grid')!;
+    MISSIONS.forEach((m, i) => {
+      const b = this.button('', () => this.on.pickMission(m.id), 'tile');
+      b.style.setProperty('--c', m.colour);
+      b.innerHTML = `<div class="face">${i + 1}</div><b>${m.boss}</b><span>${CHAPTERS[m.id].level.name}</span>`;
+      grid.append(b);
+    });
+    el.querySelector('.buttons')!.append(this.button('BACK', () => this.on.resume()));
+    this.show('missions');
   }
 
   private title(stageName: string): HTMLElement {

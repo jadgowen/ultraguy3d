@@ -69,3 +69,16 @@ export const CHAPTERS: Record<Chapter, StoryStage> = {
   mission8: { id: 'mission8', level: MISSION8, music: 'backface' },
   mission9: { id: 'mission9', level: MISSION9, music: 'backface' },
 };
+
+/** The nine missions, for playing again from the Hauler's table once CULL is beaten (a 3x3 grid, in order). */
+export const MISSIONS: { id: Chapter; boss: string; colour: string }[] = [
+  { id: 'mission1', boss: 'VERTEX', colour: '#c8f040' },
+  { id: 'mission2', boss: 'EDGE', colour: '#ff5a6a' },
+  { id: 'mission3', boss: 'FACE', colour: '#5fe0ff' },
+  { id: 'mission4', boss: 'RAY', colour: '#ffcf3a' },
+  { id: 'mission5', boss: 'FOG', colour: '#b8f0d8' },
+  { id: 'mission6', boss: 'NORMAL', colour: '#b080ff' },
+  { id: 'mission7', boss: 'CLIP', colour: '#40ffd0' },
+  { id: 'mission8', boss: 'MESH', colour: '#d8dcff' },
+  { id: 'mission9', boss: 'CULL', colour: '#ffffff' },
+];
