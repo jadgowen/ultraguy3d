@@ -125,9 +125,10 @@ export interface KitPose {
 const CUT = { sweep: 0.26, hold: 0.3, out: 0.15 };
 /** Each cut: the cannon arm's direction at the start and end (his space), and his shoulders' turn. */
 const CUTS: { from: THREE.Vector3; to: THREE.Vector3; twist: [number, number]; lean: number }[] = [
-  { from: v(0.85, 0.55, 0.15), to: v(-0.55, -0.25, -0.8), twist: [-0.45, 0.5], lean: 0 }, // right to left
-  { from: v(-0.6, 0.5, -0.6), to: v(0.9, -0.2, -0.35), twist: [0.45, -0.5], lean: 0 }, // and back
-  { from: v(0.15, 1, 0.35), to: v(0, -0.45, -0.9), twist: [-0.1, 0.15], lean: 0.4 }, // over the top
+  // All three level, across in front of him: cleaves
+  { from: v(0.95, 0.2, 0.1), to: v(-0.7, 0.05, -0.7), twist: [-0.45, 0.5], lean: 0 }, // right to left
+  { from: v(-0.75, 0.2, -0.55), to: v(0.95, 0.05, -0.3), twist: [0.45, -0.5], lean: 0 }, // and back
+  { from: v(1, 0.25, 0.4), to: v(-0.95, 0, -0.35), twist: [-0.6, 0.65], lean: 0.25 }, // and a wide one, all his weight in it
 ];
 const FORGE_TIME = 0.7;
 const GHOSTS = 3;

@@ -136,10 +136,17 @@ Each mission has its own way to win. Rough length: 10 to 20 minutes each.
 **1. SPRING LOADED** (Downtown rooftops). **A chase.** VERTEX is bouncing across the rooftops, culling as it goes.
 Keep it in sight, across roofs that only exist while you look at them, and corner it in a water tower.
 *Boss: VERTEX. You get: SPRING BOOTS.*
+*As built:* roof 1 and roof 2; the girders of a building going up (beams a step wide, a gap to jump along one);
+watched planks onto roof 3 and its billboard (slide under); the tall roof (steps up to its upper deck, then a leap
+off it down onto roof 4); more planks, and the water tower. VERTEX waits a roof ahead the whole way, and each roof
+is deleted behind you once you look away. All round: the rest of downtown, the street far below.
 
 **2. CUTTING EDGE** (the industrial district). **Escort and defend.** Rivet's convoy has to cross the district
 before it's culled. Clear the road ahead, then hold the bridge while it crosses.
 *Boss: EDGE, a duel on the bridge. You get: EDGE BLADE.*
+*As built:* out of the depot, east across the rail yard (the trucks crawl over the rails while drones come in off
+the warehouse roofs), north up the alleys (sentries on the roofs), west along the quay, then the bridge. Five
+barricades on the way. Round it: warehouse fronts, washing lines, smoking factory stacks, a river under the bridge.
 
 **Act 1 ends:** you come home to find the workshop gone, cleanly cut out of the world. Rivet's voice on the radio:
 he made it out, in the Hauler.
@@ -149,30 +156,50 @@ he made it out, in the Hauler.
 **3. SURFACE TENSION** (a sunken reef: the water we've built). **Salvage.** Dive for the shield cores FACE is
 built from, before it gets them first.
 *Boss: FACE, inside a dome of hexagonal force-field panels. You get: AEGIS SHELL.*
+*As built:* seven cores. From the beach into the shallows and over the drop; the old sea wall (through its breach,
+past gun posts that still fire, a core on its tower); a current running into a bottomless sinkhole (shelter behind
+the rocks, a core on one out in the middle); the coral pillars, the high ledge and the wreck; a dark tunnel through
+the reef ridge (a core down a side passage); the trench, and FACE's dome. Kelp, bubbles, the open sea all round.
 
 **4. LINE OF SIGHT** (RAY's tower, a canyon city). **Get there unseen.** Its gaze is a visible beam. Move cover to
 cover and climb the tower's outside, staying out of the line.
 *Boss: RAY at the top. You get: RAY LINE.*
+*As built:* RAY can't see the whole city from its tower, so it has spotters: lens masts sweeping their streets
+(seen by one, RAY fires down its beam, and the alarm wakes the machines nearby). The market, the rail yard, the
+bridge (RAY shoots it out from under you: down into the gorge and up its far side), the old town, the plaza under
+RAY's own gaze, and the climb up the tower's back.
 
 ### Act 3: WHAT YOU CAN'T SEE
 
 **5. DRAW DISTANCE** (FOG's marsh). **Search and rescue.** CULL's fog has swallowed Pip. Find it by its distress
 beeps in a marsh where you can barely see, and fight what's in the fog without Pip's light.
 *Boss: FOG. You get: SCAN VISOR, and Pip back.*
+*As built:* the dead trees in the shallows; a drowned village on stilts (a gunner up on a roof); a maze of reeds
+taller than you; the lantern water (deep and wide: posts, a jetty with a Ray Line anchor over it, or swim it past
+the mines); the old boardwalk over the deep water; FOG's pond.
 
 **6. WHICH WAY IS UP** (NORMAL's turning fortress). **A puzzle fortress.** Rooms rotate a quarter turn when you
 hit switches; walls become floors. Get to the centre.
 *Boss: NORMAL, in a room that keeps turning. You get: GRAVITY BOOTS.*
+*As built:* the drop ship can't get close, so first the outer works: islands in the sky a double jump apart, gun
+posts, a Ray Line gap. Then four rooms, each turned a different way, the last with a switch that turns it the wrong
+way. Then NORMAL's. Below, a sea of cloud; out in the dusk, more of its rooms, turning.
 
 **7. NEAR PLANE** (the edge of the world). **An escape.** The world's edge is collapsing toward you, and CLIP
 keeps phasing through walls to cut you off. Run, climb, grapple; don't stop.
 *Boss: CLIP, on a crumbling island at the edge. You get: CLIP DASH.*
+*As built:* it starts in the last town before the edge: out of the square as the edge sets off up the street
+behind you, up a fallen house's front, over the rooftops, Ray Line over a ravine; then the causeway, the cliff,
+the swing, a hanging crossing under a striped ceiling, CLIP's walls, and its island.
 
 ### Act 4: THE BACKFACE
 
 **8. BEHIND EVERYTHING.** Through a crack at the world's edge, into **the backface**: the unfinished inside-out
 back of the world, where the Creator never finished. Unlit, untextured, upside-down copies of every place you've
 been. Every tool together, and the lieutenants' last stands, rebuilt and remixed.
+*As built:* a dash through the crack, then the echoes, one after another: VERTEX's (watched planks), RAY's (a
+striped cliff, a Ray Line gap), FACE's (a flooded hall with a wall across it: go under), EDGE's (barricades to cut
+down), NORMAL's (a room to turn), CLIP's (a glitch wall). MESH waits in the backface of Rivet's workshop.
 
 **9. CULL.** At the centre of the backface, inside the camera's own view.
 - CULL **exists only where you aren't looking**. Look straight at it and it's gone; it attacks from the edges of
@@ -180,6 +207,9 @@ been. Every tool together, and the lieutenants' last stands, rebuilt and remixed
 - You fight it with what you've learned: third person to see past yourself, Pip watching your back, the Scan
   Visor, and reflections in the backface's polished floors.
 - **The last phase:** you stop looking for it and let it come.
+- *As built:* the near plane's planks; the depth buffer (every tool once more: dash through a glitch wall, climb to
+  the next layer, Ray Line a gap, hang from a striped ceiling over a drop); the frustum, widening, full of machines;
+  the lens wall up to CULL's door.
 
 **The ending.** Beaten, CULL doesn't explode. It's *seen*, fully, for the first time, and finds it still exists.
 The backs of things don't need to be deleted; they need finishing. The last developer note is the Creator's: he

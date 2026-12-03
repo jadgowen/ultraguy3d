@@ -15,9 +15,14 @@ export const LINE = {
   maxTime: 1.8,
   /** The hop as it lets go. */
   hop: 7,
-  /** A yanked machine lands this far in front of you, and takes this much. */
-  yankTo: 2.2,
+  /**
+   * A yanked machine lands this far in front of you (out past a mine's blast, and a hop's reach),
+   * or short of a wall; it takes this much, and is dazed this long (no moving, firing or hurting).
+   */
+  yankTo: 4.5,
+  yankMin: 1.6,
   yankDamage: 1,
+  yankDaze: 0.25,
   /** Seconds before you can fire it again. */
   cooldown: 0.35,
 };

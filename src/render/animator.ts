@@ -170,6 +170,11 @@ export class HeroRig {
     this.mats.get(MATERIALS.light)?.color.set(light);
   }
 
+  /** Where the cannon's mouth is, in the world (null if the model has no muzzle bone). */
+  muzzleWorld(target: THREE.Vector3): THREE.Vector3 | null {
+    return this.flash.parent ? this.flash.getWorldPosition(target) : null;
+  }
+
   /** A shot: the arm comes up (and stays up a moment), the cannon kicks, harder when charged. */
   fire(chargeLevel = 0): void {
     this.overlay.get('shoot')?.reset().setEffectiveWeight(1 + chargeLevel * CHARGED_KICK).play();

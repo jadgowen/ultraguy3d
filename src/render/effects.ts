@@ -359,6 +359,13 @@ export class EnemyMeshes {
         f.mat.color.copy(e.flash > 0 ? WHITE : f.color);
         f.mat.emissive.set(e.flash > 0 ? '#ffffff' : '#000000');
       }
+      // Dazed (just yanked in on the Ray Line): it shudders and flickers yellow
+      if (e.dazed && e.dazed > 0) {
+        m.root.position.x += Math.sin(time * 90 + i) * 0.07;
+        m.root.position.y += Math.sin(time * 70 + i * 2) * 0.04;
+        m.root.position.z += Math.cos(time * 80 + i) * 0.07;
+        if (e.flash <= 0 && Math.floor(time * 30) % 2) for (const f of m.flashMats) f.mat.emissive.set('#c8a020');
+      }
       if (e.kind === 'drone') {
         // Watch the player; models face -Z, so look away from the eye and flip.
         m.root.lookAt(2 * e.pos.x - eye.x, 2 * e.pos.y - eye.y, 2 * e.pos.z - eye.z);

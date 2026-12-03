@@ -2,8 +2,9 @@
 // With the Edge Blade it's bigger (a housing round the barrel, an emitter at its mouth) and swings a
 // plasma blade out of the muzzle: three cuts, a wind-up, a lunge.
 import * as THREE from 'three';
-import type { BladeState } from '../game/blade';
+import { BLADE, type BladeState } from '../game/blade';
 import { TOOLS } from '../game/tools';
+import { ChargeSwirl } from './blasts';
 import { PlasmaBlade } from './plasma';
 
 export const VIEW_LAYER = 1;
@@ -16,9 +17,16 @@ export class ArmCannon {
   private readonly gun = new THREE.Group();
   private readonly muzzle = new THREE.Object3D();
   private readonly flash: THREE.Mesh;
-  private readonly chargeOrb: THREE.Mesh;
+  private readonly flashMat: THREE.MeshBasicMaterial;
+  /** Motes of light drawn in to the muzzle while charging. */
+  private readonly swirl = new ChargeSwirl(0.34, 0.02, 0.42, 64, true);
+  /** A charged shot's ring of light, thrown off the muzzle as it goes. */
+  private readonly burst: THREE.Mesh;
   private kick = 0;
   private flashTime = 0;
+  private flashLength = 0.06;
+  private flashSize = 1;
+  private burstTime = 0;
   private bobPhase = 0;
   private bobAmount = 0;
   private landDip = 0;
@@ -33,6 +41,9 @@ export class ArmCannon {
   private blade: BladeState | null = null;
   private swingT = 99;
   private combo = 0;
+  /** The vents: dim while the blade rests between strings, a flare when it's ready. */
+  private readonly ventMat: THREE.MeshStandardMaterial;
+  private readyFlash = 0;
 
   constructor(camera: THREE.Camera) {
     const blue = (this.blue = new THREE.MeshStandardMaterial({ color: '#f28c28', roughness: 0.45, metalness: 0.25 }));
@@ -57,25 +68,26 @@ export class ArmCannon {
     this.muzzle.position.set(0, 0, -0.34);
     this.gun.add(this.muzzle);
 
-    this.flash = new THREE.Mesh(
-      new THREE.SphereGeometry(0.09, 12, 8),
-      new THREE.MeshBasicMaterial({ color: '#fff6a0', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
-    );
+    this.flashMat = new THREE.MeshBasicMaterial({ color: '#fff6a0', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+    this.flash = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 8), this.flashMat);
     this.flash.position.copy(this.muzzle.position);
     this.flash.visible = false;
     this.gun.add(this.flash);
 
-    this.chargeOrb = new THREE.Mesh(
-      new THREE.SphereGeometry(0.07, 12, 8),
-      new THREE.MeshBasicMaterial({ color: '#bff6ff', transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }),
+    this.swirl.root.position.copy(this.muzzle.position);
+    this.swirl.root.position.z -= 0.06; // just off the mouth (its glow shows over the barrel)
+    this.gun.add(this.swirl.root);
+    this.burst = new THREE.Mesh(
+      new THREE.TorusGeometry(0.1, 0.012, 6, 32),
+      new THREE.MeshBasicMaterial({ color: '#7fc8ff', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
     );
-    this.chargeOrb.position.copy(this.muzzle.position);
-    this.chargeOrb.visible = false;
-    this.gun.add(this.chargeOrb);
+    this.burst.position.copy(this.muzzle.position);
+    this.burst.visible = false;
+    this.gun.add(this.burst);
 
     // The Edge Blade: a gunmetal housing with glowing vents round the barrel, a collar with prongs at the mouth
     const gunmetal = new THREE.MeshStandardMaterial({ color: '#4a4652', roughness: 0.3, metalness: 0.8 });
-    const red = new THREE.MeshStandardMaterial({ color: TOOLS.edgeBlade.colour, emissive: TOOLS.edgeBlade.colour, emissiveIntensity: 0.6, roughness: 0.4 });
+    const red = (this.ventMat = new THREE.MeshStandardMaterial({ color: TOOLS.edgeBlade.colour, emissive: TOOLS.edgeBlade.colour, emissiveIntensity: 0.6, roughness: 0.4 }));
     const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.108, 0.115, 0.2, 16), gunmetal);
     housing.rotation.x = Math.PI / 2;
     housing.position.z = -0.14;
@@ -118,26 +130,34 @@ export class ArmCannon {
     this.light.color.set(light);
   }
 
-  /** Charging: the barrel glows, then flashes, faster at full charge (like the 2D game). */
-  setCharge(level: number, held: number, time: number): void {
+  /** Charging: the barrel glows, then flashes, faster at full charge (like the 2D game); light swirls in. */
+  setCharge(level: number, held: number, time: number, dt = 0): void {
+    this.swirl.update(dt, held, level, time);
     const glow = this.barrelMat.emissive;
     if (held < 0.15) glow.set('#000000');
     else if (level === 0) glow.set('#000000').lerp(CHARGE_GLOW, Math.min(1, held / 0.5) * 0.5);
     else if (level === 1) glow.set(Math.floor(time * 10) % 2 ? '#5fb4ff' : '#1a4a8a');
     else glow.set(['#ffffff', '#7fffd4', '#ffd23f'][Math.floor(time * 20) % 3]);
-    this.chargeOrb.visible = level > 0;
-    this.chargeOrb.scale.setScalar(level === 2 ? 1.15 + Math.sin(time * 40) * 0.15 : 0.7);
   }
 
-  fire(): void {
+  /** A shot: the cannon kicks and flashes; a charged one flashes blue, bigger, and throws a ring off. */
+  fire(level = 0): void {
     this.kick = 1;
-    this.flashTime = 0.06;
+    this.flashLength = this.flashTime = level ? 0.1 : 0.06;
+    this.flashSize = level === 2 ? 2.4 : level === 1 ? 1.6 : 1;
+    this.flashMat.color.set(level ? '#9fdcff' : '#fff6a0');
+    if (level) this.burstTime = level === 2 ? 0.3 : 0.2;
   }
 
   /** Whether he has the Edge Blade (the bigger cannon), and what it's doing. */
   setBlade(has: boolean, state: BladeState | null): void {
     this.edge.visible = has;
     this.blade = has ? state : null;
+  }
+
+  /** Rested and ready to cut again: the vents flare. */
+  bladeReady(): void {
+    this.readyFlash = 0.25;
   }
 
   /** A cut: the plasma ignites and the cannon sweeps it across. */
@@ -177,18 +197,14 @@ export class ArmCannon {
       else if (this.swingT < sweep + hold + back) cut = 1 - (this.swingT - sweep - hold) / back;
     }
     const e = 1 - (1 - Math.min(1, this.swingT / sweep)) ** 3;
-    let rx = 0, ry = 0, rz = 0, px = 0, pz = 0;
-    if (this.combo === 2) {
-      rx = 1.3 - e * 1.9;
-      ry = 0.35;
-      px = -0.1;
-    } else {
-      const dir = this.combo === 0 ? 1 : -1;
-      ry = dir * (-0.5 + e * 1.6) + (dir < 0 ? 0.6 : 0);
-      rz = 0.7 * dir;
-      rx = 0.15;
-      px = -0.08 * e;
-    }
+    // Every cut a level cleave across the view: right to left, back, then a wider one with weight in it
+    const dir = this.combo === 1 ? -1 : 1;
+    const big = this.combo === 2 ? 1.35 : 1;
+    const ry = dir * (-0.5 * big + e * 1.6 * big) + (dir < 0 ? 0.6 : 0);
+    const rz = 0.3 * dir;
+    const rx = 0.08;
+    const px = -0.08 * e * big;
+    const pz = 0;
     const held = b && b.lunge <= 0 ? Math.max(0, Math.min(1, (b.held - 0.12) / 0.4)) : 0;
     const lunge = b && b.lunge > 0 ? 1 : 0;
     this.gun.rotation.x += rx * cut + 0.45 * held + 0.05 * lunge;
@@ -198,9 +214,20 @@ export class ArmCannon {
     this.root.position.z += pz * cut + 0.06 * held - 0.1 * lunge;
     const on = !!b && (cut > 0.3 || held > 0 || lunge > 0);
     const heat = b ? Math.max(this.swingT < sweep ? 1 : 0, lunge, held) : 0;
+    this.readyFlash = Math.max(0, this.readyFlash - dt);
+    const rest = b && b.cool > 0 ? 1 - b.cool / (BLADE.cooldown + BLADE.lungeTime) : 1;
+    this.ventMat.emissiveIntensity = this.readyFlash > 0 ? 2.2 : b && b.cool > 0 ? 0.05 + 0.35 * rest : 0.6;
     this.plasma.update(dt, on, heat, performance.now() / 1000);
 
     this.flash.visible = this.flashTime > 0;
-    this.flash.scale.setScalar(1 + (0.06 - this.flashTime) * 12);
+    this.flash.scale.setScalar(this.flashSize * (1 + (this.flashLength - this.flashTime) * 12));
+    this.burstTime = Math.max(0, this.burstTime - dt);
+    this.burst.visible = this.burstTime > 0;
+    if (this.burstTime > 0) {
+      const t = 1 - this.burstTime / 0.3;
+      this.burst.scale.setScalar(1 + t * 4);
+      this.burst.position.z = this.muzzle.position.z - t * 0.25;
+      (this.burst.material as THREE.MeshBasicMaterial).opacity = this.burstTime / 0.3;
+    }
   }
 }

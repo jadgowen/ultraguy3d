@@ -1,6 +1,7 @@
 // The Edge Blade (docs/story.md): EDGE's sword, once you've beaten him. A melee weapon on its own button.
 //  - swing: press to cut in front of you. Press again inside the combo window for the next cut; the
-//    third does double damage.
+//    third does double damage. Then it rests (BLADE.cooldown) before the next string of cuts, so it
+//    can't just be spammed into a boss.
 //  - parry: a swing that meets an enemy shot just in front of you sends it back the way it came, as
 //    your own shot.
 //  - lunge: hold the button, and once it's charged let go: you dash forward, cutting through what you
@@ -26,6 +27,8 @@ export const BLADE = {
   lungeDamage: 6,
   /** Damage to barricades, per cut. */
   breakDamage: 2,
+  /** Seconds from a string's last cut (its third, the last before the window ran out, or a lunge) to the next. */
+  cooldown: 2,
 };
 
 export interface BladeState {
@@ -39,10 +42,14 @@ export interface BladeState {
   lunge: number;
   /** What this lunge has already hit (one hit each). */
   lungeHit: Set<unknown>;
+  /** Seconds before it can cut again (after a string of cuts). */
+  cool: number;
+  /** A string of cuts is going (the combo window's open). */
+  open: boolean;
 }
 
 export function createBlade(): BladeState {
-  return { since: 99, combo: 2, held: 0, lunge: 0, lungeHit: new Set() };
+  return { since: 99, combo: 2, held: 0, lunge: 0, lungeHit: new Set(), cool: 0, open: false };
 }
 
 export interface BladeOut {
@@ -50,26 +57,42 @@ export interface BladeOut {
   swing: number | null;
   /** A lunge started this step. */
   lunge: boolean;
+  /** It's rested, and ready to cut again. */
+  ready: boolean;
 }
 
 /** One step of the button: swings on press, a lunge on release after a full charge. */
 export function stepBlade(s: BladeState, dt: number, pressed: boolean, held: boolean): BladeOut {
-  const out: BladeOut = { swing: null, lunge: false };
+  const out: BladeOut = { swing: null, lunge: false, ready: false };
   s.since += dt;
   s.lunge = Math.max(0, s.lunge - dt);
   if (s.lunge === 0) s.lungeHit.clear();
-  if (pressed && s.since >= BLADE.swingTime) {
-    s.combo = s.since <= BLADE.swingTime + BLADE.comboWindow ? (s.combo + 1) % 3 : 0;
+  if (s.cool > 0) {
+    s.cool = Math.max(0, s.cool - dt);
+    out.ready = s.cool === 0;
+  }
+  // The window ran out before a third cut: the string's over, rest (counted from its last cut)
+  if (s.open && s.since > BLADE.swingTime + BLADE.comboWindow) {
+    s.open = false;
+    s.cool = Math.max(0, BLADE.cooldown - s.since);
+    out.ready = s.cool === 0;
+  }
+  if (pressed && s.cool === 0 && s.since >= BLADE.swingTime) {
+    s.combo = s.open ? (s.combo + 1) % 3 : 0;
     s.since = 0;
     out.swing = s.combo;
+    s.open = s.combo < 2;
+    if (s.combo === 2) s.cool = BLADE.cooldown; // the third: that's the string
   }
-  if (held) s.held += dt;
+  if (held && s.cool === 0) s.held += dt;
   else {
-    if (s.held >= BLADE.chargeTime) {
+    if (s.held >= BLADE.chargeTime && s.cool === 0) {
       s.lunge = BLADE.lungeTime;
       s.lungeHit.clear();
       s.combo = 2;
       s.since = 0;
+      s.open = false;
+      s.cool = BLADE.cooldown + BLADE.lungeTime;
       out.lunge = true;
     }
     s.held = 0;

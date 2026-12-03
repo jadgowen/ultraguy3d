@@ -253,41 +253,89 @@ export class EdgeMesh {
 }
 
 /**
- * The Edge Blade seen from behind him (third person): a red arc of light sweeping across in front of him
- * with each cut (the last of three, and the lunge, wider and brighter).
+ * The Edge Blade's cut, in either view: a level arc of light in front of him that the blade sweeps
+ * out across (brightest just behind its edge, white-hot at the tip), and that hangs in the air along
+ * the path a moment after, fading. The third cut, and the lunge, wider and brighter.
  */
 export class SlashArc {
+  /** Seconds the blade takes to cross, and the afterglow after. */
+  static readonly SWEEP = 0.16;
+  static readonly LINGER = 0.45;
   private readonly mesh: THREE.Mesh;
-  private readonly mat = new THREE.MeshBasicMaterial({ color: '#ff5a6a', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  private readonly mat: THREE.ShaderMaterial;
   private t = 9;
-  private big = false;
-  private dir = 1;
 
   constructor(scene: THREE.Object3D) {
-    // A flat crescent: a ring, a little over half of it
-    this.mesh = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.5, 24, 1, 0, Math.PI * 1.1), this.mat);
+    // A flat fan out in front (-Z), level: u runs across it left to right, v from the inside out
+    const steps = 40, spread = 2.5, r0 = 1.4, r1 = 2.7; // where the blade runs: a crescent, not a fan
+    const pos: number[] = [], uv: number[] = [], index: number[] = [];
+    for (let i = 0; i <= steps; i++) {
+      const u = i / steps;
+      const a = (u - 0.5) * spread;
+      for (const [r, v] of [[r0, 0], [r1, 1]] as const) {
+        pos.push(Math.sin(a) * r, 0, -Math.cos(a) * r);
+        uv.push(u, v);
+      }
+      if (i < steps) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(index);
+    this.mat = new THREE.ShaderMaterial({
+      uniforms: { uHead: { value: 0 }, uFade: { value: 0 }, uDir: { value: 1 }, uPower: { value: 1 }, uColor: { value: new THREE.Color('#ff5a6a') } },
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `
+        uniform float uHead, uFade, uDir, uPower;
+        uniform vec3 uColor;
+        varying vec2 vUv;
+        void main() {
+          float u = uDir > 0.0 ? 1.0 - vUv.x : vUv.x;   // where along the sweep (0: where it started)
+          float behind = uHead - u;
+          if (behind < 0.0) discard;                      // the blade hasn't got there yet
+          float wake = exp(-behind * 5.0);                // bright just behind the edge
+          float band = smoothstep(0.0, 0.6, vUv.y) * (1.0 - smoothstep(0.9, 1.0, vUv.y)); // soft inside, crisp out
+          float hot = smoothstep(0.72, 0.9, vUv.y) * (1.0 - smoothstep(0.9, 1.0, vUv.y)) * wake;
+          float ends = smoothstep(0.0, 0.06, u) * smoothstep(0.0, 0.04, uHead - u + 0.04);
+          float a = (0.4 + 1.0 * wake) * band * ends * (1.0 - uFade) * uPower;
+          vec3 c = mix(uColor, vec3(1.0, 0.95, 0.95), clamp(hot * 1.4, 0.0, 1.0));
+          gl_FragColor = vec4(c * a, a);
+        }`,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    this.mesh = new THREE.Mesh(geo, this.mat);
     this.mesh.visible = false;
+    this.mesh.frustumCulled = false;
     this.mesh.rotation.order = 'YXZ';
     scene.add(this.mesh);
   }
 
-  swing(at: { x: number; y: number; z: number }, yaw: number, combo: number): void {
+  /**
+   * A cut from `at` (where it's swung from), facing `yaw`; combo 1 goes left to right, 2 is the big one.
+   * `tilt` lifts its far edge (in first person, so you see it face on, not edge on).
+   */
+  swing(at: { x: number; y: number; z: number }, yaw: number, combo: number, tilt = 0, size = 1): void {
     this.t = 0;
-    this.big = combo >= 2;
-    this.dir = combo === 1 ? -1 : 1;
-    // Upright, just in front of him, facing back toward the camera behind him
-    this.mesh.position.set(at.x - Math.sin(yaw) * 0.9, at.y, at.z - Math.cos(yaw) * 0.9);
-    this.mesh.rotation.set(-0.3, yaw, 0);
-    this.mesh.scale.setScalar(this.big ? 1.35 : 1);
+    const big = combo >= 2;
+    this.mat.uniforms.uDir.value = combo === 1 ? -1 : 1;
+    this.mat.uniforms.uPower.value = big ? 1.25 : 0.9;
+    this.mesh.position.set(at.x, at.y, at.z);
+    // Level, with a little roll the way the cut goes
+    this.mesh.rotation.set(tilt, yaw, big ? 0 : combo === 1 ? -0.12 : 0.12);
+    const k = size * (big ? 1.2 : 1);
+    this.mesh.scale.set(k, k, k);
   }
 
   update(dt: number): void {
     this.t += dt;
-    const k = this.t / 0.22;
-    this.mesh.visible = k < 1;
+    const done = SlashArc.SWEEP + SlashArc.LINGER;
+    this.mesh.visible = this.t < done;
     if (!this.mesh.visible) return;
-    this.mat.opacity = (this.big ? 0.95 : 0.75) * (1 - k);
-    // Sweeping across: down to the right, down to the left, then over the top
-    this.mesh.rotation.z = (this.dir > 0 ? -0.4 : Math.PI + 0.4) + this.dir * (k * 1.4 - 0.7) - (this.big ? 0.3 : 0);
+    const head = Math.min(1, this.t / SlashArc.SWEEP);
+    this.mat.uniforms.uHead.value = 1 - (1 - head) ** 2; // fast out, easing at the end
+    this.mat.uniforms.uFade.value = this.t < SlashArc.SWEEP ? 0 : (this.t - SlashArc.SWEEP) / SlashArc.LINGER;
   }
 }

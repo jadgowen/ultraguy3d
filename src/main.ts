@@ -14,7 +14,7 @@ import { type FrameInput, Input } from './input';
 import { CHAPTERS, type Chapter, STAGES, type StageInfo } from './levels';
 import { Menus } from './menu';
 import { StrikeMeshes, TideMesh, VoltMesh } from './render/boss';
-import { EnemyMeshes, Particles, PickupMeshes, RingMeshes, bubbleBombs, bubblePellets, enemyPellets, arrowPellets, glitchPellets, mistPellets, voidPellets, orbPellets, playerPellets, shardPellets } from './render/effects';
+import { EnemyMeshes, Particles, PickupMeshes, RingMeshes, bubbleBombs, bubblePellets, enemyPellets, arrowPellets, glitchPellets, mistPellets, voidPellets, orbPellets, shardPellets } from './render/effects';
 import { CoreMeshes, FaceMesh } from './render/face';
 import { AnchorMeshes, RayMesh } from './render/ray';
 import { FogMesh } from './render/fog';
@@ -26,12 +26,13 @@ import { CullMesh, PipBuddy } from './render/cull';
 import { Finishing } from './render/finish';
 import { RangeMeshes } from './render/range';
 import { RANGE, bestOf, targetsLeft } from './game/range';
-import { bossCentre } from './game/boss';
+import { BOSS_DEFS, bossCentre } from './game/boss';
 import { CULL } from './game/cull';
 import { HeroModel } from './render/hero';
 import { HERO_FILE } from './render/modelContract';
 import { loadModel } from './render/models';
 import { ArmCannon, VIEW_LAYER } from './render/viewmodel';
+import { BlastMeshes, ChargeSwirl, Ricochets } from './render/blasts';
 import { StoryMeshes } from './render/story';
 import { type Scenery, buildScenery } from './render/scenery';
 import { COLLAPSE_PLANE, DoorMeshes, GoalMesh, buildWorld, disposeTree, glitchFlicker } from './render/world';
@@ -90,9 +91,19 @@ const input = new Input(renderer.domElement, () => settings.keys, () => settings
 const hud = new Hud();
 const arm = new ArmCannon(camera); // first person
 const hero = new HeroModel(scene); // third person
-const slashArc = new SlashArc(scene); // the Edge Blade, in third person
+const slashArc = new SlashArc(scene); // the Edge Blade's cut, in either view
+/** Where a cut sweeps from: his chest in third person; in first, a little under your eye, so you see it go across. */
+const slashFrom = () => (settings.thirdPerson ? sim.chest() : { x: camera.position.x, y: camera.position.y - 0.3, z: camera.position.z });
+/** ...and in first person turned up to face you, with where you look. */
+const slashTilt = () => (settings.thirdPerson ? 0 : sim.player.pitch + 0.22);
 // Shots, bubbles and sparks are shared by every stage.
-const shotMeshes = playerPellets(scene);
+const shotMeshes = new BlastMeshes(scene);
+/** Shots that hit a boss where they can't hurt it, glancing off. */
+const ricochets = new Ricochets(scene);
+/** The charge's swirl in third person, at his cannon's mouth. */
+const heroSwirl = new ChargeSwirl(0.6, 0.08, 1.0);
+scene.add(heroSwirl.root);
+const heroMuzzle = new THREE.Vector3();
 const enemyShotMeshes = enemyPellets(scene);
 const orbMeshes = orbPellets(scene);
 const bubbleMeshes = bubblePellets(scene);
@@ -812,12 +823,13 @@ let hitStop = 0;
 function present(): void {
   const events = sim.drain();
   const gotWeapon = events.some((e) => e.type === 'weaponGot' || e.type === 'toolGot');
-  const charged = events.some((e) => e.type === 'chargeShot');
+  const chargeShot = events.find((e) => e.type === 'chargeShot') as { level: number } | undefined;
+  const charged = !!chargeShot;
   const ear = camera.position;
   for (const ev of events) {
     switch (ev.type) {
       case 'fire':
-        arm.fire();
+        arm.fire(chargeShot?.level ?? 0);
         if (!charged) hero.fire();
         if (!charged && sim.arsenal.equipped === 'buster') sound.play('shoot', { volume: 0.5 });
         if (sim.arsenal.equipped === 'bubble') sound.play('bubble', { volume: 0.6 });
@@ -938,6 +950,7 @@ function present(): void {
         }
         break;
       case 'deflected':
+        if (ev.dir && sim.boss) ricochets.spawn(ev.at, ev.dir, bossCentre(sim.boss), ev.power);
         particles.burst(ev.at, ['#ffffff', '#c9cfd8'], 4, 7, 0.04, 0.15, 0);
         sound.play('deflect', { volume: 0.5 });
         break;
@@ -1393,6 +1406,7 @@ function present(): void {
         break;
       }
       case 'guarded':
+        if (ev.dir && sim.boss) ricochets.spawn(ev.at, ev.dir, bossCentre(sim.boss), ev.power);
         particles.burst(ev.at, ['#ffffff', sim.boss?.ray ? '#ffcf3a' : '#ff5a6a'], 6, 7, 0.05, 0.18, 0);
         sound.play(sim.boss?.ray ? 'deflect' : 'punchBlock', { volume: 0.6, at: ev.at, listener: ear });
         if (sim.boss?.edge) edgeMesh.parry();
@@ -1403,14 +1417,16 @@ function present(): void {
         break;
       case 'swing':
         arm.swing(ev.combo);
-        if (settings.thirdPerson) {
-          slashArc.swing(sim.chest(), sim.player.yaw, ev.combo);
-        }
+        slashArc.swing(slashFrom(), sim.player.yaw, ev.combo, slashTilt(), settings.thirdPerson ? 1 : 0.7);
         sound.play('whoosh', { volume: 0.5, rate: 1.3 + ev.combo * 0.15 });
         break;
       case 'lunge':
-        if (settings.thirdPerson) slashArc.swing(sim.chest(), sim.player.yaw, 2);
+        slashArc.swing(slashFrom(), sim.player.yaw, 2, slashTilt(), settings.thirdPerson ? 1 : 0.7);
         sound.play('whoosh', { volume: 0.8, rate: 0.9 });
+        break;
+      case 'bladeReady':
+        arm.bladeReady();
+        sound.play('select', { volume: 0.25, rate: 0.8 });
         break;
       case 'bladeHit':
         particles.burst(ev.at, ['#ffffff', '#ff5a6a', '#ffd0d0'], 10, 6, 0.06, 0.25, 2);
@@ -1725,7 +1741,8 @@ function frame(now: number): void {
   hud.setShell(sim.tools.has('aegisShell') ? sim.shell : null);
   hud.setWeapon(sim.arsenal);
   const b = sim.boss;
-  hud.setBoss(!b || b.mode === 'dormant' || b.mode === 'dead' ? null : b.mode === 'intro' ? Math.round(b.introFill * b.hp) : b.hp);
+  const bossMax = b ? BOSS_DEFS[b.kind].hp : 1;
+  hud.setBoss(!b || b.mode === 'dormant' || b.mode === 'dead' ? null : { name: BOSS_DEFS[b.kind].name, hp: b.mode === 'intro' ? b.introFill * b.hp : b.hp, max: bossMax });
   hud.setEnemies(sim.enemiesLeft, chapter ? 0 : sim.enemies.length); // the story doesn't count
   hud.setBolts(chapter ? save.bolts : null, chapter === 'hauler', dt);
   const range = sim.range;
@@ -1758,7 +1775,7 @@ function frame(now: number): void {
   }
   // The charge: the hum rises, and the arm flashes faster the fuller it gets.
   sound.charge(playing && sim.dying === 0 && sim.charge > 0 ? sim.charge : null, CHARGE.half, CHARGE.full);
-  arm.setCharge(sim.chargeLevel, sim.charge, sim.time);
+  arm.setCharge(sim.chargeLevel, sim.charge, sim.time, playing ? dt : 0);
   const p = sim.player;
   arm.setBlade(hasBlade, sim.blade);
   arm.update(playing ? dt : 0, Math.hypot(p.vel.x, p.vel.z), p.grounded);
@@ -1792,7 +1809,15 @@ function frame(now: number): void {
   sim.thirdPerson = settings.thirdPerson;
   sim.viewOrigin = settings.thirdPerson ? { x: camera.position.x, y: camera.position.y, z: camera.position.z } : null;
   particles.update(dt);
-  shotMeshes.sync(sim.shots, (s) => CHARGE.radius[(s as (typeof sim.shots)[number]).level] / CHARGE.radius[0]);
+  shotMeshes.sync(sim.shots, sim.time);
+  ricochets.update(playing ? dt : 0);
+  // The charge in third person: the same swirl, bigger, at his cannon's mouth, turned the way he aims
+  const swirlOn = inStage && settings.thirdPerson && boomDistance > BOOM.hideAt && sim.dying === 0;
+  if (swirlOn) {
+    heroSwirl.root.position.copy(hero.muzzleWorld(heroMuzzle));
+    heroSwirl.root.rotation.set(p.pitch, p.yaw, 0, 'YXZ');
+  }
+  heroSwirl.update(playing ? dt : 0, swirlOn ? sim.charge : 0, sim.chargeLevel, sim.time);
   enemyShotMeshes.sync(sim.enemyShots.filter((s) => !s.look || s.look === 'pellet'));
   orbMeshes.sync(sim.enemyShots.filter((s) => s.look === 'orb'));
   bubbleMeshes.sync(sim.enemyShots.filter((s) => s.look === 'bubble'));

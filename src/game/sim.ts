@@ -131,7 +131,8 @@ export type SimEvent =
   | { type: 'stageDone' }
   | { type: 'bossIntro'; name: string }
   | { type: 'bossHit'; at: Vec3; weak: boolean }
-  | { type: 'deflected'; at: Vec3 }
+  /** A hit that did nothing (armour, a shut lens, between hits): `dir` the shot's way, `power` its damage. */
+  | { type: 'deflected'; at: Vec3; dir?: Vec3; power?: number }
   | { type: 'bossDefeated'; at: Vec3; name: string; boss: Boss['kind'] }
   | { type: 'strikeMarked'; at: Vec3 }
   | { type: 'bolt'; at: Vec3 }
@@ -205,11 +206,13 @@ export type SimEvent =
   | { type: 'edgeSlash'; at: Vec3 }
   | { type: 'edgeWave'; at: Vec3 }
   | { type: 'edgeCut'; group: string; boxes: Box[] }
-  | { type: 'guarded'; at: Vec3 }
+  | { type: 'guarded'; at: Vec3; dir?: Vec3; power?: number }
   /** The Edge Blade: a cut (0-2 of the combo), a lunge, a hit with it, a shot sent back. */
   | { type: 'swing'; combo: number }
   | { type: 'lunge' }
   | { type: 'bladeHit'; at: Vec3 }
+  /** The Edge Blade has rested after a string of cuts, and can cut again. */
+  | { type: 'bladeReady' }
   | { type: 'parried'; at: Vec3 }
   /** Mission 6: a switch was shot; a room started turning, and finished. `byYou`: a switch, not NORMAL. */
   | { type: 'switchHit'; at: Vec3 }
@@ -753,8 +756,8 @@ export class Sim {
     if (r === 'ignored') return;
     if (r === 'panel') this.emit({ type: 'panelHit', at });
     if (r === 'broke') this.emit({ type: 'panelBroke', at });
-    if (r === 'guarded') this.emit({ type: 'guarded', at });
-    if (r === 'deflected') this.emit({ type: 'deflected', at });
+    if (r === 'guarded') this.emit({ type: 'guarded', at, dir, power: damage });
+    if (r === 'deflected') this.emit({ type: 'deflected', at, dir, power: damage });
     if (r === 'flushed') this.emit({ type: 'fogFlushed', at: bossCentre(b) });
     if (r === 'hit' || r === 'weak') this.emit({ type: 'bossHit', at, weak: r === 'weak' });
     if (r === 'killed') {
@@ -1237,10 +1240,19 @@ export class Sim {
     const e = small[i - anchors.length];
     const from = { ...e.pos };
     const p = this.player.pos;
-    const f = { x: look.x, z: look.z };
-    const fl = Math.hypot(f.x, f.z) || 1;
-    e.pos = { x: p.x + (f.x / fl) * LINE.yankTo, y: e.kind === 'hopper' || e.kind === 'rammer' || e.kind === 'sentry' ? p.y + 0.6 : p.y + 1, z: p.z + (f.z / fl) * LINE.yankTo };
+    const fl = Math.hypot(look.x, look.z) || 1;
+    const f = { x: look.x / fl, y: 0, z: look.z / fl };
+    const y = e.kind === 'hopper' || e.kind === 'rammer' || e.kind === 'sentry' ? p.y + 0.6 : p.y + 1;
+    // Out in front of you, but short of a wall if there's one closer
+    let reach = LINE.yankTo;
+    for (const b of this.solids) {
+      const t = rayVsBox({ x: p.x, y, z: p.z }, f, b, reach);
+      if (t !== null) reach = Math.max(LINE.yankMin, t - e.radius - 0.2);
+    }
+    e.pos = { x: p.x + f.x * reach, y, z: p.z + f.z * reach };
     e.spawn = { ...e.pos }; // a drone hovers about its spawn: it's here now
+    e.vel = { x: 0, y: 0, z: 0 };
+    e.dazed = LINE.yankDaze;
     this.emit({ type: 'lineFired', from: eye, to: from, yank: true });
     this.hitEnemy(e, LINE.yankDamage, e.pos);
   }
@@ -1407,6 +1419,7 @@ export class Sim {
     const s = this.blade;
     const p = this.player;
     const out = stepBlade(s, dt, !!input.meleePressed, !!input.meleeHeld);
+    if (out.ready) this.emit({ type: 'bladeReady' });
     const eye = this.eye();
     const targets: { at: Vec3; hit: (dmg: number) => void; key: unknown; radius: number }[] = [];
     for (const e of this.enemies) if (e.alive) targets.push({ at: e.pos, radius: e.radius, key: e, hit: (d) => this.hitEnemy(e, d, { ...e.pos }) });
@@ -1822,6 +1835,11 @@ export class Sim {
           if (so.snipe.hit) this.hurt(SPOTTER.damage, so.snipe.from);
           if (so.snipe.group) this.cullGroup(so.snipe.group, 'broken', so.snipe.to);
         }
+      }
+      // Just yanked in on the Ray Line: dazed a moment, nothing it does counts
+      if (e.dazed && e.dazed > 0) {
+        e.dazed = Math.max(0, e.dazed - dt);
+        continue;
       }
       const shot = stepEnemy(e, dt, target === ctx.target ? ctx : { ...ctx, target });
       if (shot) {
