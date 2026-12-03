@@ -5,7 +5,7 @@ import { type Box, bodyBox, v3 } from '../src/game/collision';
 import { PLAYER_BODY, type PlayerInput, TUNING, createPlayer, stepPlayer } from '../src/game/player';
 import { Sim, type SimInput } from '../src/game/sim';
 import { TIDE, lungeLights, tideSegments } from '../src/game/tide';
-import { COMING, STAGES } from '../src/levels';
+import { STAGES } from '../src/levels';
 import { STAGE2, STAGE2_SOURCE } from '../src/levels/stage2';
 
 const DT = 1 / 120;
@@ -237,8 +237,8 @@ describe('Bubble Bomb', () => {
 });
 
 describe('stage select', () => {
-  it('puts every stage and coming boss in its own square, with the middle left for you', () => {
-    const slots = [...STAGES.map((s) => s.slot), ...COMING.map((c) => c.slot)];
+  it('puts every stage in its own square, with the middle left for you', () => {
+    const slots = STAGES.map((s) => s.slot);
     expect(new Set(slots).size).toBe(slots.length);
     expect(slots).not.toContain(4);
     expect(slots.every((s) => s >= 0 && s <= 8)).toBe(true);

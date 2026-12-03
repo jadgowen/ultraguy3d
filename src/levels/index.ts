@@ -1,5 +1,5 @@
 // The stages, and where each sits on the stage select (a 3x3 grid like the 2D game's, with you in
-// the middle). Bosses not in the 3D game yet have their place, marked COMING SOON.
+// the middle). The 2D game's other bosses stay retired (docs/story.md): their places are empty.
 import type { BossKind } from '../game/boss';
 import type { Level } from '../game/level';
 import { MISSION1 } from './mission1';
@@ -33,16 +33,6 @@ export interface StageInfo {
 export const STAGES: StageInfo[] = [
   { id: 'powerplant', boss: 'volt', bossName: 'VOLT', level: STAGE1, music: 'stage', slot: 0, colour: '#f8e040' },
   { id: 'reef', boss: 'tide', bossName: 'TIDE', level: STAGE2, music: 'reef', slot: 2, colour: '#2aa8c0' },
-];
-
-/** The 2D game's other bosses, waiting for their 3D stages. */
-export const COMING: { bossName: string; slot: number; colour: string }[] = [
-  { bossName: 'ANVIL', slot: 1, colour: '#c0603a' },
-  { bossName: 'MAGMA', slot: 3, colour: '#ff5a3c' },
-  { bossName: 'MANTIS', slot: 5, colour: '#e07ab0' },
-  { bossName: 'FROSTLINE', slot: 6, colour: '#bff0ff' },
-  { bossName: 'GALE', slot: 7, colour: '#d8fff0' },
-  { bossName: 'SCRAP', slot: 8, colour: '#9aa3ad' },
 ];
 
 /** The story, in order (docs/story.md). */
