@@ -118,6 +118,10 @@ interface EnemyMesh {
   pupilMat?: THREE.MeshBasicMaterial;
   legs?: THREE.Group;
   body?: THREE.Group;
+  /** Spotter: its mast (scaled to reach the street), its beam and the spot where it lands. */
+  mast?: THREE.Mesh;
+  beam?: THREE.Mesh;
+  spot?: THREE.Mesh;
 }
 
 function flashable(color: string, extra: THREE.MeshStandardMaterialParameters = {}) {
@@ -224,6 +228,48 @@ function sentryMesh(): EnemyMesh {
   return { root, flashMats: [shell], body, legs, pupil, pupilMat };
 }
 
+/**
+ * Spotter (Mission 4): RAY's relay. A slim lattice mast up from the street, a sandstone-and-brass head
+ * with one lens, like a small RAY, and its beam: pale while it sweeps, red and thickening as it locks on.
+ */
+function spotterMesh(): EnemyMesh {
+  const shell = flashable('#d8c8a8', { metalness: 0.3, roughness: 0.5 });
+  const brass = new THREE.MeshStandardMaterial({ color: '#b08a3a', metalness: 0.9, roughness: 0.3 });
+  const root = new THREE.Group();
+  // The mast: a unit tall, from the lens down (scaled to the street in sync)
+  const mastGeo = new THREE.CylinderGeometry(0.07, 0.12, 1, 6);
+  mastGeo.translate(0, -0.5, 0);
+  const mast = new THREE.Mesh(mastGeo, brass);
+  const body = new THREE.Group();
+  const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.55, 10), shell.mat);
+  drum.rotation.x = Math.PI / 2;
+  const hood = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.35, 10, 1, true), brass);
+  hood.rotation.x = Math.PI / 2;
+  hood.position.z = -0.42;
+  const pupilMat = new THREE.MeshBasicMaterial({ color: '#ffcf3a' });
+  const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 8), pupilMat);
+  pupil.scale.z = 0.4;
+  pupil.position.z = -0.3;
+  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.5, 0.4), brass);
+  fin.position.set(0, 0.35, 0.1);
+  body.add(drum, hood, pupil, fin);
+  const beam = new THREE.Mesh(
+    new THREE.CylinderGeometry(1, 1, 1, 8, 1, true),
+    new THREE.MeshBasicMaterial({ color: '#fff2b0', transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+  );
+  const spot = new THREE.Mesh(
+    new THREE.CircleGeometry(1, 24),
+    new THREE.MeshBasicMaterial({ color: '#fff2b0', transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }),
+  );
+  spot.rotation.x = -Math.PI / 2;
+  beam.castShadow = spot.castShadow = false;
+  root.add(mast, body, beam, spot);
+  return { root, flashMats: [shell], body, pupil, pupilMat, mast, beam, spot };
+}
+
+const UP = new THREE.Vector3(0, 1, 0);
+const tmpV = new THREE.Vector3();
+
 /** Rammer: a heavy orange bull bot, low and wide, with a steel ram on its head and stubby legs. */
 function rammerMesh(): EnemyMesh {
   const shell = flashable('#e07020', { roughness: 0.5, metalness: 0.2 });
@@ -282,7 +328,7 @@ function mineMesh(): EnemyMesh {
 }
 
 const MESHES: Record<Enemy['kind'], () => EnemyMesh> = {
-  drone: droneMesh, hopper: hopperMesh, collector: collectorMesh, sentry: sentryMesh, rammer: rammerMesh, mine: mineMesh,
+  drone: droneMesh, hopper: hopperMesh, collector: collectorMesh, sentry: sentryMesh, rammer: rammerMesh, mine: mineMesh, spotter: spotterMesh,
 };
 
 export class EnemyMeshes {
@@ -296,7 +342,7 @@ export class EnemyMeshes {
     this.meshes.length = 0;
     for (const e of enemies) {
       const m = MESHES[e.kind]();
-      m.root.traverse((o) => { o.castShadow = true; });
+      m.root.traverse((o) => { o.castShadow = o !== m.beam && o !== m.spot; });
       this.scene.add(m.root);
       this.meshes.push(m);
     }
@@ -332,6 +378,34 @@ export class EnemyMeshes {
         m.body!.rotation.z = st === 'stunned' ? Math.sin(time * 12) * 0.15 : 0;
         m.pupilMat!.color.set(st === 'stunned' ? '#303030' : st === 'wind' ? '#ffffff' : '#ff3b3b');
         m.legs!.position.y = st === 'charge' || (st === 'idle' && Math.hypot(e.vel.x, e.vel.z) > 0.1) ? Math.abs(Math.sin(time * 18)) * 0.08 : 0;
+      } else if (e.kind === 'spotter' && e.spot) {
+        const s = e.spot;
+        m.mast!.scale.y = Math.max(0.1, e.pos.y - s.ground);
+        // The head looks where the beam goes (models face -Z)
+        const dx = s.gaze.x - e.pos.x, dy = s.gaze.y - e.pos.y, dz = s.gaze.z - e.pos.z;
+        m.body!.rotation.set(Math.atan2(dy, Math.hypot(dx, dz)), Math.atan2(-dx, -dz), 0, 'YXZ');
+        const lock = s.look === 'lock';
+        const k = lock ? Math.min(1, s.lookT / 1.4) : 0;
+        m.pupilMat!.color.set(lock ? (Math.floor(time * (8 + k * 20)) % 2 ? '#ff4a2a' : '#ffffff') : s.look === 'cool' ? '#5a4010' : '#ffcf3a');
+        const beam = m.beam!, spot = m.spot!;
+        beam.visible = s.look !== 'cool';
+        spot.visible = s.look === 'sweep';
+        if (beam.visible) {
+          // In the head's frame (the root isn't turned): from the lens to where it lands, short of you if locked
+          tmpV.set(dx, dy, dz);
+          const len = tmpV.length();
+          const end = lock ? Math.max(0.1, len - 1.4) : len;
+          tmpV.normalize();
+          beam.position.copy(tmpV).multiplyScalar(end / 2);
+          beam.quaternion.setFromUnitVectors(UP, tmpV);
+          const r = lock ? 0.04 + k * 0.07 : 0.07;
+          beam.scale.set(r, end, r);
+          const mat = beam.material as THREE.MeshBasicMaterial;
+          mat.color.set(lock ? '#ff4a2a' : '#fff2b0');
+          mat.opacity = lock ? 0.35 + k * 0.4 + (Math.floor(time * (8 + k * 20)) % 2) * 0.15 : 0.22;
+        }
+        spot.position.set(dx, dy + 0.04, dz);
+        spot.scale.setScalar(2);
       } else if (e.kind === 'mine') {
         m.body!.rotation.y = time * 1.5 + i;
         m.body!.rotation.x = time * 0.7;

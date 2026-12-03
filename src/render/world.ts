@@ -140,7 +140,9 @@ export function skyDome(t: Theme): THREE.Mesh {
  */
 export function buildWorld(root: THREE.Object3D, scene: THREE.Scene, level: Level): (focus: THREE.Vector3) => void {
   const theme = level.theme ?? DEFAULT_THEME;
-  root.add(skyDome(theme));
+  // The sky goes where you go (a long stage would run out past its edge)
+  const sky = skyDome(theme);
+  root.add(sky);
   scene.fog = new THREE.Fog(theme.fog, theme.fogNear ?? 45, theme.fogFar ?? 140);
 
   const hemi = new THREE.HemisphereLight('#cfe8ff', '#3a3550', 1.1);
@@ -205,6 +207,7 @@ export function buildWorld(root: THREE.Object3D, scene: THREE.Scene, level: Leve
   // Snap to whole metres so the shadows don't shimmer as you move.
   return (focus) => {
     const fx = Math.round(focus.x), fz = Math.round(focus.z);
+    sky.position.set(focus.x, 0, focus.z);
     sun.target.position.set(fx, 0, fz);
     sun.position.set(fx + SUN_OFFSET.x, SUN_OFFSET.y, fz + SUN_OFFSET.z);
   };

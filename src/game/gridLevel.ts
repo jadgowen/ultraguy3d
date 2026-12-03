@@ -29,7 +29,12 @@ export type CellSpec = BlockSpec[];
 
 /** Something placed on top of another cell (`on`, a terrain character). */
 export type ThingSpec =
-  | { on: string; enemy: EnemyKind; height?: number }
+  /**
+   * An enemy. `alarm`: asleep until a spotter nearby sees you. A spotter's `height` is its lens over the
+   * street (`aim`: how high, in the world, its beam lands, if not on the street under it); `look` where the middle of its sweep points (0: up the map, turning anticlockwise seen from
+   * above, so PI/2 is west), `arc` how wide it sweeps, `reach` how far out its beam lands.
+   */
+  | { on: string; enemy: EnemyKind; height?: number; alarm?: boolean; look?: number; arc?: number; reach?: number; aim?: number }
   | { on: string; pickup: 'small' | 'big' }
   | { on: string; spawn: true }
   | { on: string; checkpoint: true }
@@ -70,6 +75,7 @@ export interface GridLevelSource {
 }
 
 const DEFAULT_DRONE_HEIGHT = 3;
+const DEFAULT_SPOTTER_HEIGHT = 7;
 const CHECKPOINT_REACH = 2; // cells around a checkpoint that count as reaching it
 
 /** Height you stand at on this terrain (0 over a pit, for things that float). */
@@ -193,8 +199,19 @@ export function buildGridLevel(src: GridLevelSource): Level {
   for (const { r, c, spec } of things) {
     const top = topAt(r, c);
     if ('enemy' in spec) {
-      const y = spec.enemy === 'drone' || spec.enemy === 'mine' ? top + (spec.height ?? DEFAULT_DRONE_HEIGHT) : top + 0.55;
-      enemies.push({ kind: spec.enemy, pos: centre(r, c, y) });
+      const y =
+        spec.enemy === 'spotter' ? top + (spec.height ?? DEFAULT_SPOTTER_HEIGHT)
+        : spec.enemy === 'drone' || spec.enemy === 'mine' ? top + (spec.height ?? DEFAULT_DRONE_HEIGHT)
+        : top + 0.55;
+      const e: EnemySpawn = { kind: spec.enemy, pos: centre(r, c, y) };
+      if (spec.alarm) e.alarm = true;
+      if (spec.enemy === 'spotter') {
+        e.ground = spec.aim ?? top;
+        if (spec.look !== undefined) e.look = spec.look;
+        if (spec.arc !== undefined) e.arc = spec.arc;
+        if (spec.reach !== undefined) e.reach = spec.reach;
+      }
+      enemies.push(e);
     } else if ('pickup' in spec) {
       const big = spec.pickup === 'big';
       pickups.push({ pos: centre(r, c, top + (big ? 0.35 : 0.25)), big });
