@@ -8,11 +8,11 @@ import { COLLAPSE, clipBox, createCollapse, resetCollapse, stepCollapse } from '
 import { type Box, type Vec3, v3 } from '../src/game/collision';
 import { stepEnemyShot } from '../src/game/enemies';
 import type { Block } from '../src/game/level';
-import { clearLine } from '../src/game/line';
+import { LINE, clearLine } from '../src/game/line';
 import { type PlayerInput, SLIDE_BODY, createPlayer, stepPlayer } from '../src/game/player';
 import { CLIP_WALL, type SimInput, Sim } from '../src/game/sim';
 import { ALL_TOOLS, TOOLS } from '../src/game/tools';
-import { EDGE_END, MISSION7, SWING_ANCHOR, TILES, WALLS } from '../src/levels/mission7';
+import { CEILING, EDGE_END, EDGE_START, MISSION7, PILLAR, RAVINE_ANCHOR, SWING_ANCHOR, TILES, WALLS } from '../src/levels/mission7';
 import { CHAPTERS } from '../src/levels/index';
 import { HAULER, MISSION7 as LINES, NOTES } from '../src/story/script';
 
@@ -70,17 +70,17 @@ describe('the collapse', () => {
     expect(c.z).toBe(16);
   });
 
-  it('in the mission: walking off the start sets it off, and the world behind it is cut away', () => {
+  it('in the mission: walking out of the town square sets it off, and the world behind it is cut away', () => {
     const sim = mission();
     expect(sim.collapse!.on).toBe(false);
-    sim.player.pos = v3(0, 0, 1);
+    sim.player.pos = v3(0, 0, 163);
     const ev = run(sim, 0.1);
     expect(ev.some((e) => e.type === 'collapseStart')).toBe(true);
     expect(ev.find((e) => e.type === 'trigger' && e.id === 'edge')).toBeDefined();
-    run(sim, 3); // standing still: it's most of the way across the start pad
-    expect(sim.collapse!.z).toBeLessThan(5);
-    expect(sim.collapse!.z).toBeGreaterThan(1);
-    expect(solidAt(sim.solids, v3(0, -0.5, 8))).toBe(false);
+    run(sim, 3); // standing still: it's coming through the square
+    expect(sim.collapse!.z).toBeLessThan(EDGE_START - 10);
+    expect(sim.collapse!.z).toBeGreaterThan(168);
+    expect(solidAt(sim.solids, v3(0, -0.5, 198))).toBe(false); // the houses at the back of the square
     expect(solidAt(sim.solids, v3(0, -0.5, sim.collapse!.z - 1))).toBe(true);
   });
 
@@ -255,7 +255,7 @@ describe('CLIP', () => {
     const left = b.clip!.tiles.filter((t) => t.state === 'here');
     expect(left.length).toBe(CLIP.keep);
     // The core's what's left: the middle tiles
-    const mid = v3(0, 0, -158);
+    const mid = v3(0, 0, -208);
     for (const t of left) expect(Math.hypot(t.centre.x - mid.x, t.centre.z - mid.z)).toBeLessThan(6.5);
   });
 
@@ -294,5 +294,62 @@ describe('the edge of the world', () => {
   it('every checkpoint is on solid ground', () => {
     const solids = MISSION7.blocks;
     for (const cp of MISSION7.checkpoints) expect(solidAt(solids, v3(cp.spawn.x, cp.spawn.y - 0.5, cp.spawn.z))).toBe(true);
+  });
+});
+
+describe('the way through', () => {
+  const top = (b: Box) => b.max.y;
+  it('over the rooftops: no gap more than 3 m, no roof more than a jump up', () => {
+    // The houses standing up out of nothing, south to north
+    const roofs = MISSION7.blocks.filter((b) => b.kind === 'block' && b.min.y < -20 && b.min.z !== PILLAR.min.z).sort((a, b) => b.max.z - a.max.z);
+    expect(roofs.length).toBe(4);
+    const fallen = MISSION7.blocks.find((b) => b.kind === 'block' && b.min.z === 104 && b.max.z === 110)!;
+    let last = fallen;
+    for (const r of roofs) {
+      expect(last.min.z - r.max.z).toBeLessThanOrEqual(3);
+      expect(top(r) - top(last)).toBeLessThan(1.5);
+      last = r;
+    }
+  });
+
+  it("the ravine's too wide to jump, but the anchor over the pillar is in the Ray Line's reach from the last roof", () => {
+    const roof = MISSION7.blocks.filter((b) => b.kind === 'block' && b.min.y < -20 && b.min.z !== PILLAR.min.z).sort((a, b) => a.min.z - b.min.z)[0];
+    expect(roof.min.z - PILLAR.max.z).toBeGreaterThan(12);
+    const eye = v3(0, top(roof) + 1.55, roof.min.z + 1);
+    expect(Math.hypot(RAVINE_ANCHOR.x - eye.x, RAVINE_ANCHOR.y - eye.y, RAVINE_ANCHOR.z - eye.z)).toBeLessThan(LINE.range);
+    expect(clearLine(eye, RAVINE_ANCHOR, MISSION7.blocks)).toBe(true);
+    expect(RAVINE_ANCHOR.z).toBeGreaterThan(PILLAR.min.z);
+    expect(RAVINE_ANCHOR.z).toBeLessThan(PILLAR.max.z);
+  });
+
+  it('fired at it from the last roof, the Ray Line puts you down on the pillar', () => {
+    const sim = mission();
+    const eye = v3(0, 5.5 + 1.55, 63);
+    sim.player.pos = v3(0, 5.5, 63);
+    sim.player.yaw = 0;
+    sim.player.pitch = Math.atan2(RAVINE_ANCHOR.y - eye.y, eye.z - RAVINE_ANCHOR.z);
+    run(sim, 0.1);
+    expect(run(sim, DT, { linePressed: true } as Partial<SimInput>).some((e) => e.type === 'lineFired' && !('miss' in e && e.miss))).toBe(true);
+    run(sim, 3);
+    expect(sim.player.pos.y).toBeCloseTo(PILLAR.max.y, 1);
+    expect(sim.player.pos.z).toBeGreaterThan(PILLAR.min.z);
+    expect(sim.player.pos.z).toBeLessThan(PILLAR.max.z);
+  });
+
+  it('the hanging crossing: too wide to jump, and hand over hand under the ceiling gets you over', () => {
+    const before = MISSION7.blocks.find((b) => b.max.z === -102)!, after = MISSION7.blocks.find((b) => b.max.z === -126)!;
+    expect(before.min.z - after.max.z).toBeGreaterThan(10);
+    expect(CEILING.max.z).toBeGreaterThan(before.min.z);
+    expect(CEILING.min.z).toBeLessThan(after.max.z);
+    const sim = mission();
+    sim.player.pos = v3(0, before.max.y, before.min.z + 1);
+    sim.player.yaw = 0;
+    run(sim, 0.1);
+    run(sim, 0.05, { jumpPressed: true, jumpHeld: true });
+    run(sim, 0.6, { jumpHeld: true });
+    run(sim, 5, { jumpHeld: true, moveZ: 1 });
+    run(sim, 0.5, { moveZ: 1 });
+    expect(sim.player.pos.z).toBeLessThan(after.max.z - 1);
+    expect(sim.player.pos.y).toBeCloseTo(after.max.y, 1);
   });
 });

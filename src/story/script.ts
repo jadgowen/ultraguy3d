@@ -291,7 +291,7 @@ export const MISSION6: Record<string, Line[]> = {
 
 export const MISSION7: Record<string, Line[]> = {
   start: [
-    R("This is it: the edge of the world. Past that island there's nothing. Not dark, not empty. NOTHING."),
+    R("This is it: the last town before the edge of the world. Past the end of it, and one island, there's nothing. Not dark, not empty. NOTHING."),
     R("And Pip's picking up something in the static out there. Something that flickers."),
     P('bweep... bweep-bweep... (its light stutters)'),
   ],
@@ -303,6 +303,11 @@ export const MISSION7: Record<string, Line[]> = {
     K('h-hi. sorry. you c-can\'t come through here.'),
     R("It came through the WALL! And left one behind! There's a gap under it: get low and slide!"),
   ],
+  roofs: [
+    R("The street's blocked! That house came down right across it. Its front's striped: up it, boots on!"),
+    R("Then over the roofs. And don't look down. There IS no down anymore."),
+  ],
+  ravine: [R("End of the town. Way too far to jump! See the anchor over that pillar? Ray Line! Then down to the bridge!")],
   climb: [R("Cliff ahead! Striped! Boots on, straight up, don't stop!")],
   clipwall1: [
     K('still here? that\'s a b-bug.'),
@@ -313,6 +318,7 @@ export const MISSION7: Record<string, Line[]> = {
     K('let me just... c-c-clip that.'),
     R("Round it! There's a ledge on the right! Up, along, and back down!"),
   ],
+  hang: [R("That gap's too wide to jump! But look up: striped ceiling. Jump, grab on, hold jump, and go hand over hand. FAST!")],
   island: [R("That island's the last bit of anything. The edge has stopped, but the island's crumbling. Don't be on a bit when it goes.")],
   caught: [R("The edge caught you! I've got you back at the last checkpoint. Go, go, go!")],
   intro: [

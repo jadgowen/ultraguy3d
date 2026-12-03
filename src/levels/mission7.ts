@@ -1,8 +1,10 @@
 // MISSION 7: NEAR PLANE (docs/story.md). The edge of the world, and it's coming apart: a front sweeps north
-// along the level, cutting the world away behind you (src/game/collapse.ts). Run. Three times CLIP comes
+// along the level, cutting the world away behind you (src/game/collapse.ts). It starts in the last town
+// before the edge: out of the square, up the street (it slices the houses behind you), up the striped front
+// of a house fallen across it, over the rooftops, and over a ravine on the Ray Line. Then run. Three times CLIP comes
 // through ahead of you and leaves a glitch wall across the way: slide under the first, swing over the
 // second on the Ray Line, go round the third along the ledges. A striped cliff to climb on the Gravity
-// Boots between. At the end, the last bit of anything: a landing, and CLIP's island, which crumbles a
+// Boots between, then a gap too wide to jump with a striped ceiling over it to hang from. At the end, the last bit of anything: a landing, and CLIP's island, which crumbles a
 // tile at a time while you fight it. Built in code (not a text map). Lines: MISSION7 in src/story/script.ts.
 import type { Box, Vec3 } from '../game/collision';
 import type { EnemySpawn } from '../game/enemies';
@@ -21,9 +23,11 @@ const deck = (x0: number, x1: number, z0: number, z1: number, top: number, kind:
 /** The upper level (after the cliff) is this high. */
 export const HIGH = 6;
 /** Where the collapse stops: the south edge of the landing before the island. */
-export const EDGE_END = -140;
+export const EDGE_END = -190;
+/** Where it starts: south of the town square. */
+export const EDGE_START = 200;
 /** The island: 6 by 6 tiles, its south edge here. */
-const ISLAND = { cols: 6, rows: 6, x0: -9, z0: -149 };
+const ISLAND = { cols: 6, rows: 6, x0: -9, z0: -199 };
 
 /** CLIP's walls: glitch barriers, hidden until their trigger. */
 export const WALLS = {
@@ -32,10 +36,16 @@ export const WALLS = {
   /** Across the upper deck, too high to jump: swing over it on the Ray Line. */
   swing: box(-4, HIGH, -70, 4, HIGH + 4, -69.6),
   /** Across the bridge: go round it along the ledge beside it. */
-  round: box(-4, HIGH, -128, 4, HIGH + 5, -127.6),
+  round: box(-4, HIGH, -178, 4, HIGH + 5, -177.6),
 };
 /** The Ray Line's anchor over the second wall. */
 export const SWING_ANCHOR: Vec3 = { x: 0, y: HIGH + 8.5, z: -75 };
+/** ...and the one over the pillar in the ravine, past the rooftops. */
+export const RAVINE_ANCHOR: Vec3 = { x: 0, y: 10.5, z: 43 };
+/** The pillar under it. */
+export const PILLAR = box(-3, -25, 39, 3, 6, 47);
+/** The striped ceiling over the gap you can't jump (hang from it and go hand over hand). */
+export const CEILING = box(-3, HIGH + 3.1, -130, 3, HIGH + 3.6, -111);
 
 /** The island's tiles' middles (on top), in order: tile0, tile1... */
 export const TILES: Vec3[] = [];
@@ -54,10 +64,46 @@ for (let r = 0; r < ISLAND.rows; r++) {
   }
 }
 
+/** A house: from `bottom` (the street, or deep down) to its roof. */
+const house = (x0: number, x1: number, z0: number, z1: number, top: number, bottom = -1) => block('block', box(x0, bottom, z0, x1, top, z1));
+/** The town's houses down each side of the street, south to north: [from z, to z, roof]. */
+const WEST: [number, number, number][] = [[168, 158, 7], [158, 146, 9.5], [146, 138, 6], [138, 126, 8.5], [126, 116, 7], [116, 110, 10]];
+const EAST: [number, number, number][] = [[168, 160, 8], [160, 150, 6.5], [150, 140, 10], [140, 130, 7], [130, 118, 9], [118, 110, 7.5]];
+
 const blocks: Block[] = [
-  // The start: a pad at the edge of everything
+  // 0. The last town before the edge. Its square (where you come in) and the rock it stands on
+  block('wall', box(-16, -9, 104, 16, -1, 200)),
+  deck(-12, 12, 168, 196, 0, 'floor'),
+  house(-16, 16, 196, 200, 9),
+  house(-16, -12, 168, 182, 8),
+  house(-16, -12, 182, 196, 10),
+  house(12, 16, 168, 180, 7),
+  house(12, 16, 180, 196, 9),
+  block('block', box(-2, 0, 178, 2, 1, 182)), // the fountain
+  // Its street, north out of the square: houses down both sides, and things in the way
+  deck(-5, 5, 110, 168, 0, 'floor'),
+  ...WEST.map(([a, b, top]) => house(-12, -5, b, a, top)),
+  ...EAST.map(([a, b, top]) => house(5, 12, b, a, top)),
+  block('block', box(-4, 0, 150, -1, 1.2, 153)), // a cart
+  block('block', box(1, 0, 140, 4, 2.2, 143)), // crates
+  block('block', box(-4, 0, 136, -2, 1.1, 138)),
+  block('block', box(-5, 0, 126, 5, 1.2, 126.6)), // a low wall across: jump it
+  // The street's end: a house fallen across it. Up its striped front, onto the roofs
+  house(-12, 12, 104, 110, 6.5),
+  block('wall', box(-3, 0, 110, 3, 6.5, 110.4), { grip: true }),
+  // The rooftops: houses standing up out of nothing (the ground's already gone), gaps between
+  house(-5, 4, 92, 101.5, 6, -25),
+  house(-2, 6, 82, 89, 7.2, -25),
+  house(-6, 2, 72, 79, 6.4, -25),
+  house(-4, 4, 62, 69, 5.5, -25),
+  block('block', box(2, 6, 94, 3.2, 7.6, 95.2)), // chimneys
+  block('block', box(-1, 7.2, 86, 0.2, 8.8, 87.2)),
+  block('block', box(-5, 6.4, 77, -3.8, 7.8, 78.2)),
+  // The ravine: too far to jump. A pillar with an anchor over it (Ray Line), then down to a bridge
+  block('block', PILLAR),
+  deck(-3, 3, 14, 33, 0),
+  // 1. The run: the pad at the end of the bridge, then a causeway with gaps
   deck(-7, 7, 0, 14, 0, 'floor'),
-  // 1. The run: a causeway with gaps
   deck(-3, 3, -14, 0, 0),
   deck(-3, 3, -28, -17, 0),
   deck(-3, 3, -56, -33.5, 0), // after the long jump (double jump it)
@@ -70,16 +116,21 @@ const blocks: Block[] = [
   deck(-2, 2, -88, -84.5, HIGH),
   deck(1, 5, -94, -90.5, HIGH + 0.6),
   deck(-3, 1, -100, -96.5, HIGH),
-  // A pad (the second checkpoint), then the wide bit with a rammer on it
-  deck(-5, 5, -108, -102, HIGH, 'floor'),
-  deck(-7, 7, -122, -108, HIGH),
+  // The hanging crossing: a gap too wide to jump, and a striped ceiling over it to hang from
+  deck(-4, 4, -114, -102, HIGH, 'floor'),
+  block('wall', CEILING, { grip: true }),
+  deck(-4, 4, -140, -126, HIGH),
+  deck(-2, 2, -148, -143, HIGH + 1.2),
+  // A pad (a checkpoint), then the wide bit with a rammer on it
+  deck(-5, 5, -158, -152, HIGH, 'floor'),
+  deck(-7, 7, -172, -158, HIGH),
   // Gun posts off the sides
-  deck(-12, -9, -118, -112, HIGH + 2),
-  deck(9, 12, -118, -112, HIGH + 2),
+  deck(-12, -9, -168, -162, HIGH + 2),
+  deck(9, 12, -168, -162, HIGH + 2),
   // 3. The bridge, CLIP's third wall across it, and a ledge to go round by
-  deck(-3, 3, -140, -122, HIGH),
+  deck(-3, 3, -190, -172, HIGH),
   block('wall', WALLS.round, { glitch: true, group: `${CLIP_WALL}2` }),
-  deck(4.5, 8, -132, -124, HIGH + 1),
+  deck(4.5, 8, -182, -174, HIGH + 1),
   // The landing (the collapse stops at its south edge), then the island
   deck(-4, 4, ISLAND.z0, EDGE_END, HIGH, 'floor'),
   ...tiles,
@@ -88,21 +139,36 @@ const blocks: Block[] = [
 const area = (x0: number, x1: number, z0: number, z1: number, top: number): Box => box(x0, top - 1, z0, x1, top + 3, z1);
 
 const checkpoints: Checkpoint[] = [
+  { area: area(-6, 6, 104, 110, 6.5), spawn: { x: 0, y: 6.5, z: 107 }, yaw: 0 },
+  { area: area(-7, 7, 0, 14, 0), spawn: { x: 0, y: 0, z: 8 }, yaw: 0 },
   { area: area(-3, 3, -48, -44, 0), spawn: { x: 0, y: 0, z: -46 }, yaw: 0 },
-  { area: area(-5, 5, -108, -102, HIGH), spawn: { x: 0, y: HIGH, z: -105 }, yaw: 0 },
-  { area: area(-4, 4, ISLAND.z0, EDGE_END, HIGH), spawn: { x: 0, y: HIGH, z: -143 }, yaw: 0 },
+  { area: area(-4, 4, -114, -102, HIGH), spawn: { x: 0, y: HIGH, z: -106 }, yaw: 0 },
+  { area: area(-5, 5, -158, -152, HIGH), spawn: { x: 0, y: HIGH, z: -155 }, yaw: 0 },
+  { area: area(-4, 4, ISLAND.z0, EDGE_END, HIGH), spawn: { x: 0, y: HIGH, z: -193 }, yaw: 0 },
 ];
 
 const enemies: EnemySpawn[] = [
+  // The town
+  { kind: 'hopper', pos: { x: 2, y: 0.6, z: 146 } },
+  { kind: 'drone', pos: { x: -2, y: 3.5, z: 134 } },
+  { kind: 'hopper', pos: { x: -2, y: 0.6, z: 120 } },
+  { kind: 'drone', pos: { x: 1, y: 9.5, z: 84 } },
+  { kind: 'hopper', pos: { x: -2, y: 6.4 + 0.6, z: 75 } },
+  { kind: 'drone', pos: { x: 4, y: 9, z: 52 } },
+  { kind: 'mine', pos: { x: 1, y: 2.5, z: 24 } },
+  // The causeway and on
   { kind: 'drone', pos: { x: 0, y: 3.5, z: -22 } },
   { kind: 'mine', pos: { x: 2, y: 2.5, z: -31 } },
   { kind: 'drone', pos: { x: 2, y: HIGH + 3.5, z: -78 } },
   { kind: 'mine', pos: { x: 3, y: HIGH + 2.5, z: -91 } },
   { kind: 'mine', pos: { x: -2, y: HIGH + 2.5, z: -97 } },
-  { kind: 'rammer', pos: { x: 0, y: HIGH + 0.6, z: -116 } },
-  { kind: 'sentry', pos: { x: -10.5, y: HIGH + 2.6, z: -115 } },
-  { kind: 'sentry', pos: { x: 10.5, y: HIGH + 2.6, z: -115 } },
-  { kind: 'drone', pos: { x: -2, y: HIGH + 4, z: -134 } },
+  // Shooting at you while you hang
+  { kind: 'drone', pos: { x: 4, y: HIGH + 5, z: -122 } },
+  { kind: 'mine', pos: { x: -2, y: HIGH + 2.5, z: -134 } },
+  { kind: 'rammer', pos: { x: 0, y: HIGH + 0.6, z: -166 } },
+  { kind: 'sentry', pos: { x: -10.5, y: HIGH + 2.6, z: -165 } },
+  { kind: 'sentry', pos: { x: 10.5, y: HIGH + 2.6, z: -165 } },
+  { kind: 'drone', pos: { x: -2, y: HIGH + 4, z: -184 } },
 ];
 
 const trigger = (id: string, ...areas: Box[]): Trigger => ({ id, areas });
@@ -122,32 +188,41 @@ export const MISSION7: Level = {
     water: '#2aa8c0',
   },
   blocks,
-  spawn: { x: 0, y: 0, z: 10 },
+  spawn: { x: 0, y: 0, z: 190 },
   spawnYaw: 0,
   killY: -20,
   checkpoints,
   enemies,
   pickups: [
+    { pos: { x: 2.5, y: 2.7, z: 141.5 }, big: false }, // on the crates
+    { pos: { x: 2, y: 7.7, z: 85 }, big: false },
+    { pos: { x: 0, y: 0.5, z: 8 }, big: false },
     { pos: { x: 0, y: 0.5, z: -45 }, big: false },
-    { pos: { x: 0, y: HIGH + 0.5, z: -104 }, big: false },
-    { pos: { x: -10.5, y: HIGH + 2.6, z: -113 }, big: true },
-    { pos: { x: 2, y: HIGH + 0.5, z: -142 }, big: true },
+    { pos: { x: 0, y: HIGH + 0.5, z: -106 }, big: false },
+    { pos: { x: 0, y: HIGH + 0.5, z: -154 }, big: false },
+    { pos: { x: -10.5, y: HIGH + 2.6, z: -163 }, big: true },
+    { pos: { x: 2, y: HIGH + 0.5, z: -192 }, big: true },
   ],
   doors: [],
   water: [],
   goal: null,
-  boss: { kind: 'clip', pos: { x: 0, y: HIGH, z: -160 }, arena: TILES },
-  collapse: { start: 16, end: EDGE_END, trigger: 'edge' },
-  anchors: [SWING_ANCHOR],
+  boss: { kind: 'clip', pos: { x: 0, y: HIGH, z: -210 }, arena: TILES },
+  collapse: { start: EDGE_START, end: EDGE_END, trigger: 'edge' },
+  anchors: [RAVINE_ANCHOR, SWING_ANCHOR],
   triggers: [
-    trigger('edge', area(-7, 7, -2, 4, 0)),
+    trigger('edge', area(-5, 5, 160, 168, 0)),
+    trigger('roofs', area(-5, 5, 110, 118, 0)),
+    trigger('ravine', area(-4, 4, 62, 69, 5.5)),
     trigger(`${CLIP_WALL}0`, area(-3, 3, -37, -33.5, 0)),
     trigger('climb', area(-3, 3, -55, -50, 0)),
     trigger(`${CLIP_WALL}1`, area(-3, 3, -64, -60, HIGH)),
     trigger('stones', area(-3, 3, -82, -78, HIGH)),
-    trigger(`${CLIP_WALL}2`, area(-7, 7, -121, -117, HIGH)),
-    trigger('island', area(-4, 4, -147, EDGE_END, HIGH)),
+    trigger('hang', area(-4, 4, -110, -102, HIGH)),
+    trigger(`${CLIP_WALL}2`, area(-7, 7, -171, -167, HIGH)),
+    trigger('island', area(-4, 4, -197, EDGE_END, HIGH)),
   ],
-  notes: [{ id: 'nearplane', pos: { x: 10.5, y: HIGH + 3, z: -113 }, yaw: 0 }],
+  notes: [{ id: 'nearplane', pos: { x: 10.5, y: HIGH + 3, z: -163 }, yaw: 0 }],
+  // The town's houses get windows; dust in the air goes violet out here
+  scenery: { seed: 7, housesFrom: 4.5, wallsFrom: 99, skyline: false, mesas: false, birds: 0, debris: 70, trim: '#c8c0d8', dust: '#c8a0ff' },
   props: [],
 };

@@ -104,6 +104,11 @@ export interface SceneryPlan {
   /** About how far apart the wires across are (m). */
   wireEvery?: number;
   birds?: number;
+  /** More of the city past the stage's edges, and mesas far out (both on unless false). */
+  skyline?: boolean;
+  mesas?: boolean;
+  /** Chunks of the world drifting about in the void round the stage (how many). */
+  debris?: number;
   /** The colour of the dust in the air. */
   dust?: string;
 }
