@@ -70,13 +70,13 @@ describe('watched ground', () => {
 });
 
 describe('the Prologue', () => {
-  it('has its story beats, a note, the truck and the store', () => {
+  it('has its story beats, a note, the store and Rivet\'s garage (no Black Jared yet)', () => {
     const ids = PROLOGUE.triggers!.map((t) => t.id).sort();
-    expect(ids).toEqual(['arrive', 'bridge', 'cull', 'jump', 'shoot', 'slide', 'truck', 'workshop']);
+    expect(ids).toEqual(['arrive', 'bridge', 'cull', 'jump', 'shoot', 'slide', 'workshop']);
     for (const id of ids) expect(LINES[id] || HINTS[id] || id === 'arrive').toBeTruthy();
     expect(PROLOGUE.notes!.map((n) => n.id)).toEqual(['fronts']);
     expect(NOTES.fronts).toBeDefined();
-    expect(PROLOGUE.props!.map((p) => p.id).sort()).toEqual(['quikmart', 'truck']);
+    expect(PROLOGUE.props!.map((p) => p.id).sort()).toEqual(['garage', 'quikmart']);
     expect(PROLOGUE.blocks.some((b) => b.watched)).toBe(true);
     expect(PROLOGUE.blocks.filter((b) => b.group === 'street').length).toBeGreaterThan(5);
   });
@@ -144,6 +144,16 @@ describe('the Prologue', () => {
     const sim = story();
     place(sim, 4, 5, 0);
     expect(run(sim, 2, { moveZ: 1 }).some((e) => e.type === 'trigger' && e.id === 'arrive')).toBe(true);
+  });
+
+  it("Rivet's: a bay in the end of the street, open under its lintel, with building either side", () => {
+    const g = PROLOGUE.props!.find((p) => p.id === 'garage')!;
+    const solid = (x: number, y: number, z: number) =>
+      PROLOGUE.blocks.some((b) => x > b.min.x && x < b.max.x && y > b.min.y && y < b.max.y && z > b.min.z && z < b.max.z);
+    expect(solid(g.pos.x, 1.5, g.pos.z)).toBe(false); // the doorway
+    expect(solid(g.pos.x, 6, g.pos.z)).toBe(true); // the lintel over it
+    expect(solid(g.pos.x - 4, 1.5, g.pos.z)).toBe(true); // building either side
+    expect(solid(g.pos.x + 4, 1.5, g.pos.z)).toBe(true);
   });
 });
 

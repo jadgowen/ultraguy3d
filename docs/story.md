@@ -127,9 +127,10 @@ Each mission has its own way to win. Rough length: 10 to 20 minutes each.
 ### Prologue: THE UNFOLDING
 **Downtown**, the first game's opening street, the morning it got deeper.
 - Teaches moving, looking, shooting, charging and sliding in a place you already know, now with sides and depth.
-- **The first culling:** a street behind UltraGuy blinks out of existence when he turns away. Black Jared's food
-  truck makes it out by about a metre.
-- Ends at Rivet's workshop: the home base, and the story so far.
+- **The first culling:** a street behind UltraGuy blinks out of existence when he turns away.
+- Ends at Rivet's workshop: the home base, and the story so far. You walk in through its garage door, rolled up, with
+  RIVET'S over it and the lights on inside.
+- Black Jared isn't here: you meet him in Mission 2, when his truck needs pulling out.
 
 ### Act 1: THE FRONT OF THE WORLD
 
