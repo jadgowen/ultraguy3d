@@ -1,6 +1,7 @@
 // DOM overlay: crosshair, the gauges round it (life on the left, the Aegis Shell on the right), the
 // boss's bar along the bottom, counters, banners, the weapon card and the weapon wheel.
 import { MAX_HP, SHELL } from './game/sim';
+import type { AbilityId, AbilityView } from './game/abilities';
 import { type Arsenal, MAX_ENERGY, WEAPONS, WHEEL, type WeaponId, energyOf } from './game/weapons';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -87,6 +88,21 @@ class Arc {
   }
 }
 
+/** Each action's slot: its icon (24 x 24, stroked) and name. */
+const ABILITY: Record<AbilityId, { name: string; icon: string }> = {
+  blaster: { name: 'ULTRA BLASTER', icon: '<rect x="3" y="9" width="11" height="7" rx="2"/><path d="M14 10.5h4v4h-4"/><circle cx="20.5" cy="12.5" r="1.6"/>' },
+  blade: { name: 'EDGE BLADE', icon: '<path d="M5 19 19 5"/><path d="M4 16l4 4"/><path d="M15 5h4v4"/>' },
+  line: { name: 'RAY LINE', icon: '<path d="M4 20 14 10"/><path d="M14 10c0-4 6-4 6 0s-4 4-4 2"/>' },
+  dash: { name: 'CLIP DASH', icon: '<path d="M5 6l6 6-6 6"/><path d="M12 6l6 6-6 6"/>' },
+};
+
+interface AbilitySlot {
+  el: HTMLDivElement;
+  wait: HTMLDivElement;
+  key: HTMLDivElement;
+  ready: boolean;
+}
+
 /** Life: from low on the left of the reticle up round it. The shell: the same on the right. */
 const LIFE_ARC = { from: 232, to: 128 };
 const SHELL_ARC = { from: -40, to: 40 };
@@ -127,6 +143,9 @@ export class Hud {
   private lastLife = -1;
   private lastShell: number | null = -1;
   private readonly slots = new Map<WeaponId, HTMLDivElement>();
+  /** The action slots, bottom right. */
+  private readonly abilitiesEl = document.getElementById('abilities')!;
+  private readonly abilities = new Map<AbilityId, AbilitySlot>();
   private frames = 0;
   private fpsTime = 0;
   private bannerTimer = 0;
@@ -239,6 +258,45 @@ export class Hud {
     this.gauge.style.setProperty('--weapon', WEAPONS[id].light);
     this.weaponText.textContent = on ? WEAPONS[id].name.toUpperCase() : '';
     if (on) this.weapon.set(energyOf(a));
+  }
+
+  /**
+   * The action slots (Overwatch-style): each one's icon and key; a dark sweep that clears as it comes
+   * back, with the seconds left; a pop when it's ready; a meter under it while something charges.
+   */
+  setAbilities(views: readonly AbilityView[], keys: Partial<Record<AbilityId, string>>): void {
+    const shown = new Set(views.map((v) => v.id));
+    for (const [id, slot] of this.abilities) slot.el.style.display = shown.has(id) ? '' : 'none';
+    for (const v of views) {
+      let slot = this.abilities.get(v.id);
+      if (!slot) {
+        const el = document.createElement('div');
+        el.className = `ab ${v.id}`;
+        el.innerHTML = `<div class="face"><svg viewBox="0 0 24 24">${ABILITY[v.id].icon}</svg><div class="wait"></div></div><div class="meter"><div></div></div><div class="key"></div>`;
+        el.title = ABILITY[v.id].name;
+        this.abilitiesEl.append(el);
+        slot = { el, wait: el.querySelector('.wait')!, key: el.querySelector('.key')!, ready: true };
+        this.abilities.set(v.id, slot);
+      }
+      slot.el.style.display = '';
+      const fill = Math.max(0, Math.min(1, v.fill));
+      slot.el.style.setProperty('--fill', fill.toFixed(3));
+      slot.el.style.setProperty('--charge', v.charge.toFixed(3));
+      slot.el.classList.toggle('cooling', !v.ready);
+      slot.el.classList.toggle('charging', v.charge > 0);
+      slot.el.dataset.level = String(v.level);
+      const wait = v.wait !== null && v.wait > 0 ? v.wait.toFixed(1) : '';
+      if (slot.wait.textContent !== wait) slot.wait.textContent = wait;
+      const key = keys[v.id] ?? '';
+      if (slot.key.textContent !== key) slot.key.textContent = key;
+      if (v.ready && !slot.ready) {
+        // Back: a pop
+        slot.el.classList.remove('pop');
+        void slot.el.offsetWidth;
+        slot.el.classList.add('pop');
+      }
+      slot.ready = v.ready;
+    }
   }
 
   /** null hides the boss's bar. */

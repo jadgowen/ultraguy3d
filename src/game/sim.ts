@@ -213,6 +213,8 @@ export type SimEvent =
   | { type: 'bladeHit'; at: Vec3 }
   /** The Edge Blade has rested after a string of cuts, and can cut again. */
   | { type: 'bladeReady' }
+  /** A tap while the Edge Blade rests: a parry flick (it cuts nothing). */
+  | { type: 'bladeFlick' }
   | { type: 'parried'; at: Vec3 }
   /** Mission 6: a switch was shot; a room started turning, and finished. `byYou`: a switch, not NORMAL. */
   | { type: 'switchHit'; at: Vec3 }
@@ -691,6 +693,11 @@ export class Sim {
     this.shots = [];
     this.enemyShots = [];
     this.cleared = false;
+  }
+
+  /** Seconds before the Ray Line can fire again. */
+  get lineWait(): number {
+    return this.lineCooldown;
   }
 
   get coresGot(): number {
@@ -1420,6 +1427,7 @@ export class Sim {
     const p = this.player;
     const out = stepBlade(s, dt, !!input.meleePressed, !!input.meleeHeld);
     if (out.ready) this.emit({ type: 'bladeReady' });
+    if (out.flick) this.emit({ type: 'bladeFlick' });
     const eye = this.eye();
     const targets: { at: Vec3; hit: (dmg: number) => void; key: unknown; radius: number }[] = [];
     for (const e of this.enemies) if (e.alive) targets.push({ at: e.pos, radius: e.radius, key: e, hit: (d) => this.hitEnemy(e, d, { ...e.pos }) });

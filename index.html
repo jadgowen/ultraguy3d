@@ -100,6 +100,45 @@
       #game::after { content: ''; position: fixed; inset: 0; pointer-events: none; background: #1fa0c8; opacity: 0; transition: opacity 0.15s; }
       body.underwater #game::after { opacity: 0.22; }
 
+      /* His actions, bottom right (Overwatch-style): a slot each, a dark sweep that clears as it comes back */
+      #abilities { right: 28px; bottom: 26px; display: flex; gap: 12px; align-items: flex-end; text-shadow: none; transition: bottom 0.3s; }
+      body.boss-on #abilities { bottom: 84px; }
+      /* Where the radio's box would reach the corner, they step up over it */
+      @media (max-width: 1250px) {
+        body:has(#dialogue.show) #abilities { bottom: calc(7% + 112px); }
+        body.boss-on:has(#dialogue.show) #abilities { bottom: calc(7% + 160px); }
+      }
+      body.on-title #abilities { display: none; }
+      body.touch #abilities { right: auto; left: calc(16px + env(safe-area-inset-left)); bottom: auto; top: 14px; gap: 8px; transform: scale(0.8); transform-origin: top left; }
+      .ab { --fill: 1; --charge: 0; --tint: #bfe8ff; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+      .ab.blade { --tint: #ff7a86; }
+      .ab.line { --tint: #ffd86a; }
+      .ab.dash { --tint: #60ffd8; }
+      .ab .face { position: relative; width: 54px; height: 54px; transform: skewX(-10deg); overflow: hidden;
+        background: rgba(10, 16, 30, 0.45); border: 1px solid rgba(255, 255, 255, 0.4); border-radius: 4px;
+        box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.3), inset 0 0 12px rgba(255, 255, 255, 0.06); backdrop-filter: blur(2px); transition: border-color 0.2s, box-shadow 0.2s; }
+      .ab .face::after { content: ''; position: absolute; inset: -20%; pointer-events: none;
+        background: conic-gradient(rgba(0, 0, 0, 0.62) calc((1 - var(--fill)) * 360deg), transparent 0); }
+      .ab svg { position: absolute; inset: 12px; transform: skewX(10deg); fill: none; stroke: var(--tint); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+        filter: drop-shadow(0 0 3px var(--tint)); }
+      .ab .wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; transform: skewX(10deg); z-index: 1;
+        font-size: 17px; font-weight: bold; color: #fff; text-shadow: 0 1px 3px #000; }
+      .ab.cooling .face { border-color: rgba(255, 255, 255, 0.18); }
+      .ab.cooling svg { opacity: 0.45; filter: none; }
+      .ab.pop .face { animation: abPop 0.35s ease-out; }
+      @keyframes abPop { from { box-shadow: 0 0 0 2px var(--tint), 0 0 18px var(--tint); border-color: #fff; } }
+      .ab .meter { width: 50px; height: 5px; background: rgba(255, 255, 255, 0.12); transform: skewX(-10deg); visibility: hidden; }
+      .ab.charging .meter { visibility: visible; }
+      .ab .meter > div { height: 100%; width: calc(var(--charge) * 100%); background: var(--tint); box-shadow: 0 0 6px var(--tint); }
+      .ab.blaster[data-level="0"] .meter > div { background: #8fd0ff; }
+      .ab.blaster[data-level="1"] .meter > div { background: #3a9cff; }
+      .ab.blaster[data-level="2"] .meter > div { animation: fullCharge 0.15s steps(2) infinite; }
+      .ab.blaster[data-level="1"] .face, .ab.blaster[data-level="2"] .face { border-color: #7fd0ff; box-shadow: 0 0 10px rgba(95, 180, 255, 0.6); }
+      @keyframes fullCharge { from { background: #ffffff; } to { background: #7fffd4; } }
+      .ab .key { font-size: 10px; letter-spacing: 1px; padding: 1px 5px; border: 1px solid rgba(255, 255, 255, 0.35); border-radius: 3px;
+        background: rgba(0, 0, 0, 0.35); color: rgba(255, 255, 255, 0.85); min-width: 12px; text-align: center; }
+      .ab .key:empty { display: none; }
+
       /* Beaming in: READY blinks in the middle, then a flash as he forms */
       #ready { left: 50%; top: 40%; transform: translateX(-50%); font-size: 30px; letter-spacing: 8px; color: #bfe8ff;
         text-shadow: 0 0 12px #5fb4ff, 2px 2px 0 #000; display: none; }
@@ -255,6 +294,7 @@
   </head>
   <body>
     <div id="game"></div>
+    <div id="abilities" class="hud"></div>
     <div id="ready" class="hud">READY</div>
     <div id="beamflash" class="hud"></div>
     <div id="hurt" class="hud"></div>
