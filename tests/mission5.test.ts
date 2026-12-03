@@ -5,7 +5,8 @@ import { damageBoss, tangible } from '../src/game/boss';
 import { v3 } from '../src/game/collision';
 import { FOG, fogCentre, fogHidden } from '../src/game/fog';
 import { type SimInput, Sim } from '../src/game/sim';
-import { MISSION5 } from '../src/levels/mission5';
+import { HUT_TOP, MARSH_SURFACE, MISSION5, MISSION5_SOURCE, POST_TOP } from '../src/levels/mission5';
+import { LINE, clearLine } from '../src/game/line';
 import { MISSION5 as LINES, NOTES } from '../src/story/script';
 import { TOOLS } from '../src/game/tools';
 
@@ -44,7 +45,7 @@ describe('the marsh', () => {
     expect(MISSION5.theme!.fogFar).toBeLessThan(40);
     for (const t of MISSION5.triggers!) expect(LINES[t.id]).toBeDefined();
     expect(NOTES[MISSION5.notes![0].id]).toBeDefined();
-    expect(MISSION5.checkpoints.length).toBe(2);
+    expect(MISSION5.checkpoints.length).toBe(4);
     expect(TOOLS.scanVisor.name).toBe('SCAN VISOR');
   });
 
@@ -54,6 +55,89 @@ describe('the marsh', () => {
     const beeps = ev.filter((e) => e.type === 'pipBeep');
     expect(beeps.length).toBe(2);
     expect(beeps[0]).toMatchObject({ urgent: false, at: fogCentre(sim.boss!) });
+  });
+});
+
+describe('the way through', () => {
+  const rows = MISSION5_SOURCE.rows;
+  const cell = MISSION5_SOURCE.cell;
+  /** The terrain under a cell (a thing stands on its own terrain). */
+  const ground = (r: number, c: number) => {
+    const ch = rows[r][c];
+    const t = MISSION5_SOURCE.things[ch];
+    return t ? t.on : ch;
+  };
+  const find = (ch: string) => {
+    for (let r = 0; r < rows.length; r++) {
+      const c = rows[r].indexOf(ch);
+      if (c >= 0) return { r, c };
+    }
+    throw new Error(ch);
+  };
+  /** Can you wade or walk from one to the other, without swimming? */
+  const wade = (a: { r: number; c: number }, b: { r: number; c: number }) => {
+    const ok = (r: number, c: number) => ['.', ',', '='].includes(ground(r, c));
+    const seen = new Set([`${a.r},${a.c}`]);
+    const todo = [a];
+    while (todo.length) {
+      const { r, c } = todo.shift()!;
+      if (r === b.r && c === b.c) return true;
+      for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const k = `${r + dr},${c + dc}`;
+        if (rows[r + dr]?.[c + dc] && ok(r + dr, c + dc) && !seen.has(k)) {
+          seen.add(k);
+          todo.push({ r: r + dr, c: c + dc });
+        }
+      }
+    }
+    return false;
+  };
+
+  it('every row is as wide as the rest', () => {
+    for (const r of rows) expect(r.length).toBe(rows[0].length);
+  });
+
+  it('from the Hauler through the village and the reed maze to the lantern water, on foot', () => {
+    expect(wade(find('S'), find('N'))).toBe(true); // the village's boardwalk
+    expect(wade(find('N'), find('e'))).toBe(true); // into the reeds
+    expect(wade(find('e'), find('c'))).toBe(true); // through them
+    expect(wade(find('c'), find('O'))).toBe(true); // the shore of the lantern water
+    // ...but the lantern water itself is too wide to wade
+    expect(wade(find('O'), find('l'))).toBe(false);
+  });
+
+  it("there's a gunner on a hut's roof", () => {
+    const k = find('K');
+    const x = (k.c + 0.5) * cell, z = (k.r + 0.5) * cell;
+    expect(MISSION5.enemies.some((e) => e.kind === 'sentry' && Math.abs(e.pos.x - x) < 0.1 && Math.abs(e.pos.z - z) < 0.1 && e.pos.y > HUT_TOP)).toBe(true);
+  });
+
+  it("the Ray Line's anchors all hang over the water, not in it", () => {
+    expect(MISSION5.anchors!.length).toBeGreaterThanOrEqual(3);
+    for (const a of MISSION5.anchors!) expect(a.y).toBeGreaterThan(MARSH_SURFACE + 2);
+  });
+
+  it('the lantern water: off the first post, the Ray Line puts you down on the jetty head, and a jump takes you on', () => {
+    const sim = mission(['springBoots', 'rayLine']);
+    const a = find('a');
+    const anchor = MISSION5.anchors!.find((p) => Math.abs(p.x - (a.c + 0.5) * cell) < 0.1 && Math.abs(p.z - (a.r + 0.5) * cell) < 0.1)!;
+    expect(anchor).toBeDefined();
+    // The first post, out from the shore
+    const o = find('O');
+    const post = { x: (o.c + 0.5) * cell, z: (o.r - 1 + 0.5) * cell };
+    expect(ground(o.r - 1, o.c)).toBe('p');
+    sim.player.pos = v3(post.x, POST_TOP, post.z);
+    const eye = v3(post.x, POST_TOP + 1.55, post.z);
+    expect(Math.hypot(anchor.x - eye.x, anchor.y - eye.y, anchor.z - eye.z)).toBeLessThan(LINE.range);
+    expect(clearLine(eye, anchor, MISSION5.blocks)).toBe(true);
+    sim.player.yaw = Math.atan2(-(anchor.x - eye.x), -(anchor.z - eye.z));
+    sim.player.pitch = Math.atan2(anchor.y - eye.y, Math.hypot(anchor.x - eye.x, anchor.z - eye.z));
+    run(sim, 0.1);
+    expect(run(sim, DT, { linePressed: true } as Partial<SimInput>).some((e) => e.type === 'lineFired' && !('miss' in e && e.miss))).toBe(true);
+    run(sim, 3);
+    expect(sim.player.pos.y).toBeCloseTo(POST_TOP, 1);
+    // On the jetty head (2 x 2 cells)
+    expect(Math.abs(sim.player.pos.z - anchor.z)).toBeLessThan(3);
   });
 });
 
