@@ -92,4 +92,19 @@ const RANGE_COURSE: RangeSpot[] = [
   { pos: { x: 29, y: 1.2, z: 23 } },
 ];
 
-export const HAULER = { ...buildGridLevel(HAULER_SOURCE), range: RANGE_COURSE };
+/** The hold's inside (the walls' inner faces and the ceiling), round its middle: src/render/haulerInside.ts dresses it. */
+export const HAULER_HOLD = {
+  halfX: 7,
+  halfZ: 9,
+  ceiling: CEILING,
+  bench: { x: -4, z: -2, top: 1 },
+  ramp: { halfX: 5, depth: 2 }, // the open back
+};
+
+const built = buildGridLevel(HAULER_SOURCE);
+export const HAULER = {
+  ...built,
+  range: RANGE_COURSE,
+  // The hold's dressing: hull, portholes, the cab, the ramp (only to look at; nothing solid)
+  props: [...(built.props ?? []), { id: 'hold', pos: { x: 15, y: 0, z: 11 }, yaw: 0 }],
+};

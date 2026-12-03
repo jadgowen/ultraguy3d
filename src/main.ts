@@ -40,6 +40,7 @@ import { type AbilityId, abilityViews } from './game/abilities';
 import { StoryMeshes } from './render/story';
 import { type Scenery, buildScenery } from './render/scenery';
 import { COLLAPSE_PLANE, DoorMeshes, GoalMesh, buildWorld, disposeTree, glitchFlicker } from './render/world';
+import { chipWall } from './render/walls';
 import { ACT2_CRAWL, ACT3_CRAWL, ACT4_CRAWL, CORE_GOT, CRAWL, FIT, HAULER, HINTS, HOMECOMING, HUB, type Line, MISSION1, MISSION2, MISSION3, MISSION4, MISSION5, MISSION6, MISSION7, MISSION8, MISSION9, ENDING_CRAWL, NOTES, PROLOGUE } from './story/script';
 import { RAMP_GROUP, WORKSHOP_GROUP } from './levels/homecoming';
 import { CHASE } from './levels/mission1';
@@ -1361,6 +1362,7 @@ function present(): void {
         break;
       }
       case 'chipped':
+        chipWall(ev.at);
         particles.burst(ev.at, ['#f2b233', '#1a1a1a', '#ffffff'], 6, 4, 0.06, 0.3, 6);
         sound.play('punchBlock', { volume: 0.35, at: ev.at, listener: ear });
         break;

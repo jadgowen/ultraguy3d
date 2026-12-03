@@ -213,3 +213,30 @@ Mistakes (uneven rows, unknown characters, no spawn) throw with the row and colu
       - the same title again refreshes it.
     - **Sword dash on the model:** Ultraguy now spins right round through a sword dash, the plasma blade lit and held straight out to his side so it sweeps all round him (the parry it makes works from every side), his other arm out for balance. He ends facing where he was (src/render/kit.ts).
     - **FOG's reeds:** trimmer and less cluttered. The stalks are thinner. The ones up the sides of the reed beds stand upright, where they used to lean out and cross the paths. The tops are a short fringe, half as many, and the tufts in the shallows are fewer, just breaking the surface.
+
+50. **The Hauler's hold, dressed as a flying repair rig** (src/render/haulerInside.ts, placed by src/levels/hauler.ts `HAULER_HOLD`).
+    - **Walls and ceiling:** riveted teal hull plating over steel panels, hull ribs up the walls and across the ceiling, and portholes down both sides looking out on the coast. Overhead are LED strips and three pipe runs on brackets.
+    - **The cab, up front:** a wide windscreen over the sea, with the rig's name stencilled above it. Under it is a console with screens, a turning radar, blinking buttons, throttles and a grab rail.
+    - **Rivet's corner:** his bench, pegboard and tool chest, brought over from the workshop (now shared pieces in src/render/shop.ts).
+    - **The rest of the hold:**
+      - by the mission table, a bank of monitors on arms;
+      - a parts rack and crew lockers;
+      - crates under a strapped cargo net;
+      - gas bottles, a fire extinguisher, a breaker panel;
+      - tread-plate decking.
+    - **The ramp:** a striped header, hydraulic rams, hazard stripes at the lip and amber beacons turning.
+    - Nothing in it is solid, and it's kept clear of where you walk.
+
+51. **The three special walls, each with its own look** (src/render/walls.ts).
+    - **Grip walls** (the Gravity Boots hold to them):
+      - violet climbing panels, knurled, with the boots' stripes across them and their seams glowing;
+      - studded with coloured climbing holds on every side and underneath (to hang from);
+      - a lit strip up each corner.
+    - **Breakable walls** (barricades):
+      - cracked concrete slabs, the cracks glowing orange;
+      - bound with bolted, hazard-striped steel bands, so they look nothing like the walls around them;
+      - every hit makes the cracks flare, and they stay brighter and pulse faster the closer it is to coming down.
+    - **Clip walls** (the Clip Dash goes through them):
+      - no solid face any more: a honeycomb of mint hexagons over a faint volume, its edges outlined;
+      - bands of light ripple up through it, and cells flick to magenta now and then;
+      - only the sides facing you are drawn, so the far side doesn't muddle it.

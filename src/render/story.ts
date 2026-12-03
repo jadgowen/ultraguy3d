@@ -8,6 +8,8 @@ import type { Box, Vec3 } from '../game/collision';
 import type { WatchState } from '../game/culling';
 import { WORKSHOP_ROOM as SHOP_ROOM } from '../levels/workshop';
 import { shop } from './shop';
+import { HAULER_HOLD } from '../levels/hauler';
+import { haulerHold } from './haulerInside';
 
 const mat = (color: string, extra: THREE.MeshStandardMaterialParameters = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...extra });
@@ -728,6 +730,11 @@ export class StoryMeshes {
         const s = shop(SHOP_ROOM);
         place(s.root, p);
         this.shops.push(s.update);
+      }
+      else if (p.id === 'hold') {
+        const h = haulerHold(HAULER_HOLD);
+        place(h.root, p);
+        this.shops.push(h.update);
       }
       else if (p.id === 'hauler') {
         this.hauler = new HaulerRig();
