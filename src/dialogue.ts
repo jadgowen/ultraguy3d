@@ -1,14 +1,23 @@
 // Who's talking: radio lines that pop up while you play, conversations that pause the action until
-// you press on, and the opening crawl typed out on black.
-import type { Line } from './story/script';
+// you press on, each with a headshot of whoever's saying it; the Creator's notes, read on a page that
+// pauses the action until you put it down; and the opening crawl typed out on black.
+import type { Line, Speaker } from './story/script';
 
 const TYPE_SPEED = 45; // characters a second
 const READ_TIME = (text: string) => 1.6 + text.length * 0.045; // seconds a radio line stays up
+/** A note can't be put down for this long after it opens (a shot or a jump just as you grab it doesn't close it unread). */
+const READ_HOLD = 0.6;
 
 export class Dialogue {
   private readonly box = document.getElementById('dialogue')!;
   private readonly who = this.box.querySelector<HTMLElement>('.who')!;
   private readonly text = this.box.querySelector<HTMLElement>('.text')!;
+  private readonly face = this.box.querySelector<HTMLImageElement>('.face')!;
+  private readonly reader = document.getElementById('reader')!;
+  /** The note being read (the action waits), and how long it's been open. */
+  private reading: { onDone: (() => void) | null; open: number } | null = null;
+  /** Whoever's talking, as a headshot (src/render/portraits.ts), or null. */
+  faces: ((who: Speaker) => string | null) | null = null;
   private readonly crawlEl = document.getElementById('crawl')!;
   private queue: Line[] = [];
   private line: Line | null = null;
@@ -18,9 +27,19 @@ export class Dialogue {
   private onDone: (() => void) | null = null;
   private crawlDone: (() => void) | null = null;
 
-  /** A conversation is open (the game waits; any press moves it on). */
+  /** A conversation is open, or a note (the game waits; any press moves it on). */
   get talking(): boolean {
-    return this.blocking && this.line !== null;
+    return this.reading !== null || (this.blocking && this.line !== null);
+  }
+
+  /** A note to read: a page over the action, which waits; a press (after a moment) puts it down. */
+  read(title: string, text: string, foot: string, onDone?: () => void): void {
+    this.reader.innerHTML = '<div class="page"><b></b><p></p><i></i></div><div class="go">PRESS TO CONTINUE</div>';
+    this.reader.querySelector('b')!.textContent = title;
+    this.reader.querySelector('p')!.textContent = text;
+    this.reader.querySelector('i')!.textContent = foot;
+    this.reader.classList.add('show');
+    this.reading = { onDone: onDone ?? null, open: 0 };
   }
 
   get crawling(): boolean {
@@ -50,6 +69,14 @@ export class Dialogue {
   /** A press: finish typing the line, or go on to the next one. */
   advance(): void {
     if (this.crawlDone) return this.endCrawl();
+    if (this.reading) {
+      if (this.reading.open < READ_HOLD) return;
+      const done = this.reading.onDone;
+      this.reading = null;
+      this.reader.classList.remove('show', 'ready');
+      done?.();
+      return;
+    }
     if (!this.line) return;
     if (this.shown < this.line.text.length) this.shown = this.line.text.length;
     else this.next();
@@ -62,6 +89,8 @@ export class Dialogue {
     this.blocking = false;
     this.onDone = null;
     this.box.classList.remove('show', 'talk');
+    this.reading = null;
+    this.reader.classList.remove('show', 'ready');
   }
 
   private next(): void {
@@ -78,6 +107,9 @@ export class Dialogue {
     this.timer = READ_TIME(this.line.text);
     this.box.dataset.who = this.line.who;
     this.who.textContent = this.line.who;
+    const face = this.faces?.(this.line.who) ?? null;
+    if (face) this.face.src = face;
+    this.box.classList.toggle('has-face', !!face);
     this.box.classList.add('show');
     this.box.classList.toggle('talk', this.blocking);
   }
@@ -116,6 +148,12 @@ export class Dialogue {
 
   /** Call every frame with real time. */
   tick(dt: number): void {
+    if (this.reading) {
+      // (radio lines wait while you read)
+      this.reading.open += dt;
+      this.reader.classList.toggle('ready', this.reading.open >= READ_HOLD);
+      return;
+    }
     if (!this.line) return;
     if (this.shown < this.line.text.length) {
       this.shown = Math.min(this.line.text.length, this.shown + TYPE_SPEED * dt);
