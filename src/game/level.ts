@@ -107,6 +107,10 @@ export interface SceneryPlan {
   /** More of the city past the stage's edges, and mesas far out (both on unless false). */
   skyline?: boolean;
   mesas?: boolean;
+  /** Factory smokestacks among the skyline (how many), smoking. */
+  stacks?: number;
+  /** A river across the stage, this far down, under where there's nothing (Mission 2's, under the bridge). */
+  river?: { y: number; colour: string; z0: number; z1: number };
   /** Chunks of the world drifting about in the void round the stage (how many). */
   debris?: number;
   /** The colour of the dust in the air. */

@@ -149,8 +149,17 @@ export const MISSION2: Record<string, Line[]> = {
     R('Stay ahead of us and keep the road clear. We go when you go.'),
   ],
   bar1: [R("Barricade! CULL's put a wall across the road. Shoot it down, we can't get past it."), R('And watch out for those drones. They want the trucks.')],
+  yard: [
+    R("The rail yard. It's all rails and points: I'll have to take the trucks over them slow, or we'll lose a wheel."),
+    R("And it's wide open. Anything on those roofs can see us. Stay close!"),
+  ],
+  crawl: [J("Drones, man! Coming off the roofs! Get 'em off my truck!")],
   road2: [J("The street behind us is GONE, man! Gone gone!"), R("Don't look back. Keep going. We're fine as long as we keep moving.")],
-  road3: [R("There's the river up ahead. One more barricade and we're at the bridge.")],
+  alley: [
+    R("Into the alleys. Tight in here. Watch the rooftops: CULL's put guns up there."),
+    J("Shoot UP, man. Nobody ever looks up."),
+  ],
+  road3: [R("There's the river up ahead! Along the quay, one more barricade, and we're at the bridge.")],
   bridge: [
     R("The bridge! It's old. I'll have to take it slow, or we'll go straight through."),
     R("Hold the bridge while we cross. Keep those drones off us!"),
