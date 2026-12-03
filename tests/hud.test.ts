@@ -1,7 +1,7 @@
 // The HUD's gauges: what was just lost hangs on a moment then drains (as in Dark Souls), and the
 // arcs' slices are where they should be.
 import { describe, expect, it } from 'vitest';
-import { Ghost, ringSlice } from '../src/hud';
+import { CARD_READ, type Card, CardQueue, Ghost, ringSlice } from '../src/hud';
 
 const DT = 1 / 60;
 
@@ -42,5 +42,50 @@ describe('the arcs', () => {
     // ...and goes round to straight up (screen y smaller)
     expect(nums[7]).toBeCloseTo(150, 1);
     expect(nums[8]).toBeCloseTo(50, 1);
+  });
+});
+
+describe('the cards low on the screen', () => {
+  const card = (title: string, seconds: number): Card => ({ title, sub: '', seconds, color: '#fff' });
+  const run = (q: CardQueue, seconds: number) => {
+    const shown: string[] = [];
+    for (let t = 0; t < seconds; t += DT) {
+      const s = q.tick(DT);
+      if (s && s !== 'hide') shown.push(s.title);
+    }
+    return shown;
+  };
+
+  it("don't write over each other: one to read waits its turn, and the first stays up long enough to read", () => {
+    const q = new CardQueue();
+    expect(q.add(card('DEV NOTE', 6))?.title).toBe('DEV NOTE');
+    expect(q.add(card('SPRING BOOTS', 6))).toBeNull(); // waits
+    expect(run(q, CARD_READ - 0.1)).toEqual([]);
+    expect(run(q, 0.2)).toEqual(['SPRING BOOTS']);
+    expect(q.waiting.length).toBe(0);
+  });
+
+  it('a flash cuts in at once, then what it interrupted comes back', () => {
+    const q = new CardQueue();
+    q.add(card('MISSION 2', 4));
+    run(q, 1);
+    expect(q.add(card('PARRY!', 0.6))?.title).toBe('PARRY!');
+    expect(run(q, 0.7)).toEqual(['MISSION 2']);
+    // A flash after a flash just replaces it
+    q.add(card('SOUND OFF', 1));
+    run(q, 0.1);
+    q.add(card('SOUND ON', 1));
+    run(q, 0.1);
+    expect(q.now?.title).toBe('SOUND ON');
+  });
+
+  it('the same title again refreshes it, and none pile up past four', () => {
+    const q = new CardQueue();
+    q.add(card('A', 5));
+    expect(q.add(card('A', 5))?.title).toBe('A');
+    for (const t of ['B', 'C', 'D', 'E', 'F', 'C']) q.add(card(t, 5));
+    expect(q.waiting.map((c) => c.title)).toEqual(['C', 'D', 'E', 'F']);
+    run(q, 20);
+    expect(q.now).toBeNull();
   });
 });

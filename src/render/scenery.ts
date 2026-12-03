@@ -440,28 +440,29 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
     }
   }
 
-  // Reed beds: stalks all over them (so they read as reeds and not boxes), and tufts in the shallows
+  // Reed beds: stalks all over them (so they read as reeds and not boxes), and tufts in the shallows. Kept
+  // trim: a fringe over the tops, not a second forest, and low tufts in the water (they were clutter)
   if (plan.reeds) {
-    const stalks = new Batch(new THREE.CylinderGeometry(0.02, 0.09, 1, 4).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9 }), true);
+    const stalks = new Batch(new THREE.CylinderGeometry(0.015, 0.06, 1, 4).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9 }), true);
     const base = new THREE.Color(plan.reeds.colour);
     const shade = () => base.clone().offsetHSL((rand() - 0.5) * 0.04, 0, (rand() - 0.5) * 0.16);
-    const stalk = (x: number, y: number, z: number, h: number) => {
+    const stalk = (x: number, y: number, z: number, h: number, tilt = 0.35) => {
       o.position.set(x, y, z);
-      o.rotation.set((rand() - 0.5) * 0.35, rand() * 6, (rand() - 0.5) * 0.35);
+      o.rotation.set((rand() - 0.5) * tilt, rand() * 6, (rand() - 0.5) * tilt);
       o.scale.set(1, h, 1);
       stalks.add(o, shade());
     };
     for (const b of blocks.filter((k) => k.kind === 'block' && Math.abs(k.max.y - plan.reeds!.top) < 0.01)) {
       const w = b.max.x - b.min.x, d = b.max.z - b.min.z;
       // Out of the top...
-      for (let i = 0; i < (w * d) / 0.3; i++) stalk(b.min.x + rand() * w, b.max.y - 1.2, b.min.z + rand() * d, 1.4 + rand() * 1.4);
+      for (let i = 0; i < (w * d) / 0.6; i++) stalk(b.min.x + rand() * w, b.max.y - 0.8, b.min.z + rand() * d, 1 + rand() * 0.6);
       // ...and up its sides, from the water
       const g = groundAt((b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2, b.min.y + 3) ?? b.min.y;
       for (const [x0, z0, x1, z1, nx, nz] of [[b.min.x, b.min.z, b.max.x, b.min.z, 0, -1], [b.min.x, b.max.z, b.max.x, b.max.z, 0, 1], [b.min.x, b.min.z, b.min.x, b.max.z, -1, 0], [b.max.x, b.min.z, b.max.x, b.max.z, 1, 0]]) {
         const len = Math.hypot(x1 - x0, z1 - z0);
-        for (let i = 0; i < len * 8; i++) {
+        for (let i = 0; i < len * 5; i++) {
           const t = rand();
-          stalk(x0 + (x1 - x0) * t + nx * (0.05 + rand() * 0.15), g, z0 + (z1 - z0) * t + nz * (0.05 + rand() * 0.15), b.max.y - g + rand() * 1.2);
+          stalk(x0 + (x1 - x0) * t + nx * (0.03 + rand() * 0.08), g, z0 + (z1 - z0) * t + nz * (0.03 + rand() * 0.08), b.max.y - g + rand() * 0.4, 0.06); // (upright: tall ones leaning out crossed the paths)
         }
       }
     }
@@ -470,9 +471,10 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
       const floor = groundAt((w.min.x + w.max.x) / 2, (w.min.z + w.max.z) / 2, w.min.y + 0.01);
       if (floor === null || w.max.y - floor > 1.5) continue;
       const sx = w.max.x - w.min.x, sz = w.max.z - w.min.z;
-      for (let i = 0; i < (sx * sz) / 14; i++) {
+      for (let i = 0; i < (sx * sz) / 40; i++) {
         const x = w.min.x + rand() * sx, z = w.min.z + rand() * sz;
-        for (let k = 0; k < 5; k++) stalk(x + (rand() - 0.5) * 0.5, floor, z + (rand() - 0.5) * 0.5, 1.3 + rand() * 0.5); // under the camera
+        const top = w.max.y - floor; // (just breaking the surface)
+        for (let k = 0; k < 3; k++) stalk(x + (rand() - 0.5) * 0.4, floor, z + (rand() - 0.5) * 0.4, top + 0.25 + rand() * 0.35);
       }
     }
     stalks.build(root);

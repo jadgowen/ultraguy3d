@@ -45,7 +45,7 @@ function signText(g: CanvasRenderingContext2D, text: string, x: number, y: numbe
 // --- Characters ---
 
 /** Rivet: a stout teal robot mechanic, red cap, cream apron with a bolt on it, round amber lenses, an antenna with a nut. */
-function rivet(): { root: THREE.Group; head: THREE.Group } {
+export function rivet(): { root: THREE.Group; head: THREE.Group } {
   const root = new THREE.Group();
   const teal = mat('#3aa0a0', { metalness: 0.3 });
   const dark = mat('#226a64', { metalness: 0.3 });
@@ -86,7 +86,7 @@ function rivet(): { root: THREE.Group; head: THREE.Group } {
 }
 
 /** Pip: a round teal drone, fins either side, a little thruster. */
-function pip(): { root: THREE.Group; body: THREE.Group; fins: THREE.Mesh[]; spark: THREE.Mesh } {
+export function pip(): { root: THREE.Group; body: THREE.Group; fins: THREE.Mesh[]; spark: THREE.Mesh } {
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);

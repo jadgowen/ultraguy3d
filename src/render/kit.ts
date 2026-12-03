@@ -17,6 +17,7 @@
 // tuck and afterimages; the shell flashing when it takes a hit; a new piece forging onto him.
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { BLADE } from '../game/blade';
 import { type ToolId, TOOLS } from '../game/tools';
 import { PlasmaBlade } from './plasma';
 
@@ -107,7 +108,8 @@ export interface KitState {
   lineTo: V3 | null;
   /** Seconds of Clip Dash left. */
   dash: number;
-  blade: { since: number; combo: number; held: number; lunge: number } | null;
+  /** The Edge Blade: since its last cut, which cut, held for, lunge left, sword dash left. */
+  blade: { since: number; combo: number; held: number; lunge: number; sweep?: number } | null;
 }
 
 export const NO_KIT: KitState = { tools: new Set(), shell: 0, grip: null, lineTo: null, dash: 0, blade: null };
@@ -302,7 +304,7 @@ export class HeroKit {
   private flickT = 9;
   private spin = 0;
   // Each move's weight, eased in and out
-  private w = { cut: 0, lunge: 0, wind: 0, line: 0, climb: 0, hang: 0, dash: 0 };
+  private w = { cut: 0, lunge: 0, wind: 0, line: 0, climb: 0, hang: 0, dash: 0, sweep: 0 };
 
   constructor(
     private readonly root: THREE.Object3D,
@@ -632,8 +634,9 @@ export class HeroKit {
 
     // Edge Blade: the plasma ignites for a cut, a wind-up or a lunge, hottest mid-cut and fully charged
     const b = s.blade;
-    const cutting = !!b && (b.since < CUT.sweep + CUT.hold || b.lunge > 0 || b.held > 0.12);
-    const heat = b ? Math.max(b.since < CUT.sweep ? 1 : 0, b.lunge > 0 ? 1 : 0, Math.min(1, b.held / 0.6)) : 0;
+    const sweeping = !!b && (b.sweep ?? 0) > 0;
+    const cutting = !!b && (b.since < CUT.sweep + CUT.hold || b.lunge > 0 || b.held > 0.12 || sweeping);
+    const heat = b ? Math.max(b.since < CUT.sweep ? 1 : 0, b.lunge > 0 || sweeping ? 1 : 0, Math.min(1, b.held / 0.6)) : 0;
     this.plasma.update(dt, cutting && s.tools.has('edgeBlade'), heat, t);
 
     // Ray Line: the reel spins while it pulls
@@ -674,6 +677,7 @@ export class HeroKit {
     w.climb = r(s.grip === 'climb', 10, 5, w.climb);
     w.hang = r(s.grip === 'hang', 10, 5, w.hang);
     w.dash = r(s.dash > 0, 30, 6, w.dash);
+    w.sweep = r(sweeping, 30, 8, w.sweep);
     if (p.down) for (const k of Object.keys(w) as (keyof typeof w)[]) w[k] = 0;
 
     this.afterimages?.update(t, visible && s.dash > 0);
@@ -684,10 +688,16 @@ export class HeroKit {
     const w = this.w;
     if (!Object.values(w).some((x) => x > 0.001)) return;
     const { root, bones } = this;
+    const b = this.state.blade;
+    // The sword dash: he spins right round through it, once (the clips have set his facing: this turns him on from there)
+    if (w.sweep > 0) {
+      const k = b && (b.sweep ?? 0) > 0 ? 1 - (b.sweep ?? 0) / BLADE.sweepTime : 1;
+      root.rotation.y += ease(k) * Math.PI * 2;
+      root.updateMatrixWorld(true);
+    }
     const yawQ = root.getWorldQuaternion(new THREE.Quaternion());
     const dir = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).normalize().applyQuaternion(yawQ);
     const up = new THREE.Vector3(0, 1, 0), side = new THREE.Vector3(1, 0, 0);
-    const b = this.state.blade;
     const t = this.time;
     const free = 1 - p.aimWeight; // the cannon arm is left to the aim while he fires
 
@@ -700,7 +710,7 @@ export class HeroKit {
       lean += cut.lean * k * w.cut;
     }
     twist += -0.5 * w.wind + 0.35 * w.lunge;
-    lean += 0.45 * w.lunge + 0.65 * w.dash + 0.08 * w.climb;
+    lean += 0.45 * w.lunge + 0.65 * w.dash + 0.08 * w.climb + 0.2 * w.sweep;
     turnAbout(bones.spine, root, up, twist);
     turnAbout(bones.hips, root, side, -lean);
     root.updateMatrixWorld(true);
@@ -746,6 +756,11 @@ export class HeroKit {
     }
     pointLimb(bones.upperArmR, this.tipR, dir(0.6, 0.35, 0.75), w.wind);
     pointLimb(bones.upperArmR, this.tipR, dir(0.05, 0.05, -1), w.lunge);
+    // The sword dash: the blade arm straight out to the side as he spins (so it sweeps right round him), the other out for balance
+    if (w.sweep > 0) {
+      pointLimb(bones.upperArmR, this.tipR, dir(1, 0.02, -0.15), w.sweep);
+      pointLimb(bones.upperArmL, this.tipL, dir(-0.9, 0.3, 0.25), w.sweep * (1 - w.line));
+    }
     // The lunge's stride: the blade side forward
     if (w.lunge > 0) {
       pointLimb(bones.thighR, this.kneeR, dir(0, -0.6, -0.8), w.lunge);

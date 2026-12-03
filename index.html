@@ -251,11 +251,30 @@
       body.touch #fps { display: none; }
 
       /* The story: radio lines and conversations at the bottom, the use prompt, the opening crawl */
-      #dialogue { left: 50%; bottom: 7%; transform: translateX(-50%); width: min(720px, 88vw); padding: 12px 16px 14px;
+      #dialogue { left: 50%; bottom: 7%; transform: translateX(-50%); width: min(720px, 92vw); box-sizing: border-box; padding: 12px 16px 14px;
         background: #0a1430e6; border: 2px solid #5fb4ff; border-radius: 6px; opacity: 0; transition: opacity 0.15s; }
       #dialogue.show { opacity: 1; }
       #dialogue .who { font-size: 12px; letter-spacing: 2px; color: var(--who, #5fb4ff); margin-bottom: 6px; }
       #dialogue .text { font-size: 15px; line-height: 1.6; min-height: 1.6em; }
+      /* Whoever's talking: their headshot, framed in their colour (src/render/portraits.ts) */
+      #dialogue .face { display: none; position: absolute; left: 12px; top: 50%; transform: translateY(-50%); width: 72px; height: 72px;
+        border: 2px solid var(--who, #5fb4ff); border-radius: 6px; background: radial-gradient(circle at 50% 35%, #2a3550, #070b18 75%); }
+      #dialogue.has-face { padding-left: 100px; min-height: 96px; }
+      #dialogue.has-face .face { display: block; }
+      @media (max-width: 600px) { #dialogue .face { width: 54px; height: 54px; left: 10px; } #dialogue.has-face { padding-left: 76px; min-height: 76px; } }
+      /* A Creator's note, being read: a page in the middle, the action paused behind it */
+      #reader { inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: #050810b8;
+        opacity: 0; transition: opacity 0.2s; pointer-events: none; }
+      #reader.show { opacity: 1; }
+      #reader .page { width: min(520px, 84vw); padding: 26px 30px 22px; background: #fffbe8; color: #26304a; border-radius: 3px; text-shadow: none;
+        box-shadow: 0 10px 40px #000a, inset 0 0 0 1px #d8cfa8; transform: rotate(-1deg);
+        background-image: repeating-linear-gradient(#fffbe8 0 27px, #c8d4ec 27px 28px); }
+      #reader .page b { display: block; font-size: 14px; letter-spacing: 2px; color: #d83a3a; margin-bottom: 14px; }
+      #reader .page p { font-size: 15px; line-height: 28px; margin: 0; }
+      #reader .page i { display: block; margin-top: 16px; font-size: 10px; font-style: normal; letter-spacing: 1px; color: #7a8aa8; }
+      #reader .go { font-size: 12px; letter-spacing: 2px; color: #ffd23f; opacity: 0; }
+      #reader.ready .go { opacity: 1; animation: blink 0.8s steps(2) infinite; }
+      body.on-title #reader, body.paused #reader { display: none; }
       #dialogue.talk::after { content: '\25BC'; position: absolute; right: 12px; bottom: 6px; font-size: 10px; color: #ffd23f; animation: blink 0.8s steps(2) infinite; }
       #dialogue[data-who="RIVET"] { --who: #ff6a5a; border-color: #3aa0a0; }
       #dialogue[data-who="PIP"] { --who: #9af0e0; border-color: #4ab8a8; }
@@ -310,7 +329,8 @@
     <div id="bolts" class="hud"></div>
     <div id="banner" class="hud"></div>
     <div id="use" class="hud"></div>
-    <div id="dialogue" class="hud"><div class="who"></div><div class="text"></div></div>
+    <div id="dialogue" class="hud"><img class="face" alt="" /><div class="who"></div><div class="text"></div></div>
+    <div id="reader" class="hud"></div>
     <div id="crawl"></div>
     <div id="touch"></div>
     <div id="menu"></div>

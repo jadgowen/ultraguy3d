@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { type MusicName, Sound } from './audio';
 import { Dialogue } from './dialogue';
+import { Portraits } from './render/portraits';
 import { BOOM, placeBoom } from './game/camera';
 import { applyLook, eyeHeight, inWater } from './game/player';
 import { CHARGE } from './game/shots';
@@ -154,6 +155,10 @@ const ringMeshes = new RingMeshes(scene);
 const particles = new Particles(scene);
 const sound = new Sound();
 const dialogue = new Dialogue();
+// Headshots on the dialogue cards: everyone's made ahead of time, on the title screen
+const portraits = new Portraits(renderer);
+dialogue.faces = (who) => portraits.get(who);
+portraits.warm();
 sound.setVolumes(settings.music, settings.sfx);
 mountTouch(document.getElementById('touch')!, input.touch);
 const showTouch = (on: boolean) => document.body.classList.toggle('touch', on);
@@ -1613,8 +1618,9 @@ function present(): void {
         storeSave(save);
         particles.burst(sim.player.pos, ['#ffd23f', '#ffffff'], 16, 3, 0.05, 0.6, -2);
         sound.play('pickup', { volume: 0.7 });
-        hud.note(n?.title ?? 'DEV NOTE', 'the Creator left this · read it again on the workshop notes board', 4);
-        if (n) dialogue.radio([{ who: 'NOTE', text: n.text }]);
+        // Read it: the action waits until you put it down
+        if (n) dialogue.read(n.title, n.text, 'THE CREATOR LEFT THIS · READ IT AGAIN ON THE NOTES BOARD');
+        else hud.note('DEV NOTE', 'the Creator left this · read it again on the notes board', 4);
         break;
       }
       case 'culled':

@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { describe, expect, it } from 'vitest';
+import { BLADE } from '../src/game/blade';
 import { ALL_TOOLS, type ToolId } from '../src/game/tools';
 import { HeroRig, type RigPose } from '../src/render/animator';
 import { SimpleHero } from '../src/render/hero';
@@ -102,6 +103,27 @@ describe('the kit on the game model', () => {
     expect(k.limbs.plasma.lit).toBe(false);
     // Without the tool, no plasma
     play(r, 0.1, { kit: kit({ tools: new Set(), blade: { since: 0.05, combo: 0, held: 0, lunge: 0 } }) }, 3);
+    expect(k.limbs.plasma.lit).toBe(false);
+  });
+
+  it('the sword dash: he spins right round, the blade out to his side and lit, and ends facing where he was', async () => {
+    const r = await rig();
+    const k = r.kit!;
+    play(r, 0.3, { sliding: true, grounded: true, kit: kit({ blade: { since: 99, combo: 2, held: 0, lunge: 0, sweep: 0 } }) });
+    const angles: number[] = [];
+    const steps = Math.round(BLADE.sweepTime * 60);
+    for (let i = 0; i < steps; i++) {
+      play(r, 1 / 60, { sliding: true, grounded: true, kit: kit({ blade: { since: 99, combo: 2, held: 0, lunge: 0, sweep: BLADE.sweepTime - i / 60 } }) }, 1 + i / 60);
+      const tip = world(k.limbs.tipR);
+      angles.push(Math.atan2(tip.x, tip.z));
+    }
+    expect(k.limbs.plasma.lit).toBe(true);
+    expect(k.weights.sweep).toBeGreaterThan(0.9);
+    // The blade hand goes right round him: all four quarters
+    const quarters = new Set(angles.map((a) => Math.floor(((a + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 2))));
+    expect(quarters.size).toBe(4);
+    play(r, 0.5, { kit: kit({ blade: { since: 99, combo: 2, held: 0, lunge: 0, sweep: 0 } }) }, 2);
+    expect(k.weights.sweep).toBeLessThan(0.05);
     expect(k.limbs.plasma.lit).toBe(false);
   });
 

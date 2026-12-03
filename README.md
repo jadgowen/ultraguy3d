@@ -203,3 +203,13 @@ Mistakes (uneven rows, unknown characters, no spawn) throw with the row and colu
 
       It works while the blade rests, and holding the button on through it charges no lunge. A swing still parries a shot it meets in front of you, as before. Rivet's fitting lines and the how-to say so (src/game/blade.ts `trySweep`).
     - **Fix: standing for Rivet:** during the fitting, Ultraguy was stuck in his falling pose. He's put beside Rivet as the action pauses, before the game has stepped even once, so nothing ever said he was on the floor. He stands now.
+
+49. **Who's talking, notes to read, cards in turn, the sword dash's spin, trimmer reeds**.
+    - **Headshots:** every dialogue card now shows a headshot of whoever's speaking, framed in their colour on the left. Each speaker's own model is rendered once off screen, ahead of time on the title screen, from a three-quarter view, lit warm with a rim of their colour. That covers Rivet, Pip, Black Jared's truck, every one of CULL's lieutenants and CULL itself; the mission table, trophy wall and notes get drawn icons (src/render/portraits.ts).
+    - **Creator notes:** picking one up now opens it as a page in the middle of the screen, and the action waits while you read. After a moment, any press puts it down. It no longer goes on the card and the radio at once, where it was getting written over.
+    - **Cards in turn:** the cards low on the screen no longer write over each other (src/hud.ts `CardQueue`):
+      - one to read waits behind the one showing, which then stays up at least 2.5 s;
+      - a flash (PARRY!, a weapon's name) cuts straight in, and what it interrupted comes back after it;
+      - the same title again refreshes it.
+    - **Sword dash on the model:** Ultraguy now spins right round through a sword dash, the plasma blade lit and held straight out to his side so it sweeps all round him (the parry it makes works from every side), his other arm out for balance. He ends facing where he was (src/render/kit.ts).
+    - **FOG's reeds:** trimmer and less cluttered. The stalks are thinner. The ones up the sides of the reed beds stand upright, where they used to lean out and cross the paths. The tops are a short fringe, half as many, and the tufts in the shallows are fewer, just breaking the surface.

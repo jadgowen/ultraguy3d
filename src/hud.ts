@@ -149,7 +149,7 @@ export class Hud {
   private frames = 0;
   private fpsTime = 0;
   private bannerTimer = 0;
-  private cardTimer = 0;
+  private readonly cards = new CardQueue();
 
   constructor() {
     const svg = document.createElementNS(SVG, 'svg');
@@ -384,14 +384,22 @@ export class Hud {
     this.bannerTimer = seconds;
   }
 
-  /** The smaller card low on the screen: weapon names, tips. */
+  /**
+   * The smaller card low on the screen: weapon names, tips, what you got. They don't write over each
+   * other: one to read (longer than a flash) waits its turn behind the one showing; a flash (PARRY!, a
+   * weapon's name) shows at once, and what it interrupted comes back after it for the rest of its time.
+   */
   note(title: string, sub = '', seconds = 1.4, color = '#ffd23f'): void {
+    const show = this.cards.add({ title, sub, seconds, color });
+    if (show) this.showCard(show);
+  }
+
+  private showCard(c: Card): void {
     this.card.innerHTML = '<b></b><span></span>';
-    this.card.querySelector('b')!.textContent = title;
-    this.card.querySelector('span')!.textContent = sub;
-    this.card.style.setProperty('--accent', color);
+    this.card.querySelector('b')!.textContent = c.title;
+    this.card.querySelector('span')!.textContent = c.sub;
+    this.card.style.setProperty('--accent', c.color);
     this.card.classList.add('show');
-    this.cardTimer = seconds;
   }
 
   /** Call once per rendered frame with real elapsed time. */
@@ -417,9 +425,72 @@ export class Hud {
       this.bannerTimer -= dt;
       if (this.bannerTimer <= 0) this.banner.classList.remove('show');
     }
-    if (this.cardTimer > 0) {
-      this.cardTimer -= dt;
-      if (this.cardTimer <= 0) this.card.classList.remove('show');
-    }
+    const step = this.cards.tick(dt);
+    if (step === 'hide') this.card.classList.remove('show');
+    else if (step) this.showCard(step);
   }
 }
+
+export interface Card {
+  title: string;
+  sub: string;
+  seconds: number;
+  color: string;
+}
+
+/** A card this short is a flash (PARRY!, a weapon's name): it can cut in. */
+const isFlash = (c: Card) => c.seconds <= 1.5;
+/** A card to read stays up at least this long when others are waiting. */
+export const CARD_READ = 2.5;
+
+/**
+ * The cards, in turn, so they don't write over each other. One to read (longer than a flash) waits
+ * behind the one showing, which then stays up just long enough to read; a flash shows at once, and what
+ * it interrupted comes back after it for the rest of its time. The same title again refreshes it.
+ */
+export class CardQueue {
+  now: Card | null = null;
+  private left = 0;
+  private up = 0;
+  readonly waiting: Card[] = [];
+
+  /** A card: returns it if it shows now. */
+  add(card: Card): Card | null {
+    const now = this.now;
+    if (now && now.title === card.title) return this.show(card);
+    const queued = this.waiting.findIndex((c) => c.title === card.title);
+    if (queued >= 0) {
+      this.waiting[queued] = card;
+      return null;
+    }
+    if (!now || isFlash(now)) return this.show(card);
+    if (isFlash(card)) {
+      this.waiting.unshift({ ...now, seconds: Math.max(1.6, this.left) });
+      return this.show(card);
+    }
+    this.waiting.push(card);
+    if (this.waiting.length > 4) this.waiting.splice(0, this.waiting.length - 4);
+    return null;
+  }
+
+  /** Time passes: the next card to show, 'hide' when the last one's done, or null. */
+  tick(dt: number): Card | 'hide' | null {
+    if (!this.now) return null;
+    this.left -= dt;
+    this.up += dt;
+    if (this.waiting.length && !isFlash(this.now)) this.left = Math.min(this.left, CARD_READ - this.up);
+    if (this.left > 0) return null;
+    const next = this.waiting.shift();
+    if (next) return this.show(next);
+    this.now = null;
+    return 'hide';
+  }
+
+  private show(c: Card): Card {
+    this.now = c;
+    this.left = c.seconds;
+    this.up = 0;
+    return c;
+  }
+}
+
