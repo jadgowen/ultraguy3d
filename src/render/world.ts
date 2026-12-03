@@ -67,6 +67,79 @@ export function glitchFlicker(time: number): void {
   if (glitchMat.map) glitchMat.map.offset.y = Math.floor(time * 10) % 5 === 0 ? Math.random() : glitchMat.map.offset.y;
 }
 
+/** The water: its material (main makes it fainter with your eyes under it, where the fog does the work). */
+const WATER_OPACITY = 0.4;
+let waterMat: THREE.MeshStandardMaterial | null = null;
+export function waterSeenFrom(under: boolean): void {
+  if (waterMat) waterMat.opacity = under ? 0.16 : WATER_OPACITY;
+}
+
+type Rect = [number, number, number, number]; // a0, a1, b0, b1
+
+/** What's left of a rectangle with another cut out of it (up to four pieces). */
+function cut(r: Rect, c: Rect): Rect[] {
+  const [a0, a1, b0, b1] = r;
+  if (c[0] >= a1 || c[1] <= a0 || c[2] >= b1 || c[3] <= b0) return [r];
+  const out: Rect[] = [];
+  const ca0 = Math.max(a0, c[0]), ca1 = Math.min(a1, c[1]);
+  if (c[0] > a0) out.push([a0, c[0], b0, b1]);
+  if (c[1] < a1) out.push([c[1], a1, b0, b1]);
+  if (c[2] > b0) out.push([ca0, ca1, b0, c[2]]);
+  if (c[3] < b1) out.push([ca0, ca1, c[3], b1]);
+  return out.filter((q) => q[1] - q[0] > 1e-4 && q[3] - q[2] > 1e-4);
+}
+
+/**
+ * The outside of all the water: every face of every volume, less the parts with more water or solid rock
+ * just past them. Rock that can go (a cull group, a barricade) and CLIP's see-through walls don't count.
+ */
+export function waterSkin(water: readonly { min: Vec3Like; max: Vec3Like }[], blocks: readonly Block[]): THREE.BufferGeometry {
+  const solid = blocks.filter((b) => !b.group && !b.glitch && !b.breakable);
+  const all = [...water, ...solid];
+  const pos: number[] = [], nrm: number[] = [], uv: number[] = [];
+  const AX = ['x', 'y', 'z'] as const;
+  for (const w of water) {
+    for (let axis = 0; axis < 3; axis++) {
+      const k = AX[axis], a = AX[(axis + 1) % 3], b = AX[(axis + 2) % 3];
+      for (const sgn of [-1, 1]) {
+        const p = sgn > 0 ? w.max[k] : w.min[k];
+        let rects: Rect[] = [[w.min[a], w.max[a], w.min[b], w.max[b]]];
+        for (const o of all) {
+          if (o === w) continue;
+          // Is it just past this face?
+          const past = sgn > 0 ? o.min[k] <= p + 1e-4 && o.max[k] >= p + 0.01 : o.max[k] >= p - 1e-4 && o.min[k] <= p - 0.01;
+          if (!past) continue;
+          const c: Rect = [o.min[a], o.max[a], o.min[b], o.max[b]];
+          rects = rects.flatMap((r) => cut(r, c));
+          if (!rects.length) break;
+        }
+        for (const [a0, a1, b0, b1] of rects) {
+          const corner = (av: number, bv: number) => {
+            const v = { x: 0, y: 0, z: 0 };
+            v[k] = p;
+            v[a] = av;
+            v[b] = bv;
+            pos.push(v.x, v.y, v.z);
+            nrm.push(axis === 0 ? sgn : 0, axis === 1 ? sgn : 0, axis === 2 ? sgn : 0);
+            uv.push(av, bv);
+          };
+          // Two triangles, wound to face outward
+          const quad: [number, number][] = sgn > 0 ? [[a0, b0], [a1, b0], [a1, b1], [a0, b0], [a1, b1], [a0, b1]] : [[a0, b0], [a1, b1], [a1, b0], [a0, b0], [a0, b1], [a1, b1]];
+          for (const [av, bv] of quad) corner(av, bv);
+        }
+      }
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+type Vec3Like = { x: number; y: number; z: number };
+
 /** A colour made darker (k < 0) or lighter (k > 0), for tile lines and highlights. */
 function shade(css: string, k: number): string {
   const c = new THREE.Color(css);
@@ -199,16 +272,17 @@ export function buildWorld(root: THREE.Object3D, scene: THREE.Scene, level: Leve
     root.add(mesh);
   }
 
-  // Water: see-through volumes (drawn after the solid world).
-  const waterMat = new THREE.MeshStandardMaterial({
-    color: theme.water, transparent: true, opacity: 0.4, depthWrite: false, side: THREE.DoubleSide, roughness: 0.15, metalness: 0.1,
+  // Water: one see-through skin over all of it, only where it meets the open (drawn after the solid world).
+  // (Each volume used to be its own box: under water you looked through every face where two met, and
+  // where one sat on the sea floor or against rock its face flickered against the rock's.)
+  waterMat = new THREE.MeshStandardMaterial({
+    color: theme.water, transparent: true, opacity: WATER_OPACITY, depthWrite: false, side: THREE.DoubleSide, roughness: 0.15, metalness: 0.1,
   });
-  for (const w of level.water) {
-    const size = new THREE.Vector3(w.max.x - w.min.x, w.max.y - w.min.y, w.max.z - w.min.z);
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(size.x, size.y, size.z), waterMat);
-    mesh.position.set((w.min.x + w.max.x) / 2, (w.min.y + w.max.y) / 2, (w.min.z + w.max.z) / 2);
-    mesh.renderOrder = 1;
-    root.add(mesh);
+  if (level.collapse) waterMat.clippingPlanes = [COLLAPSE_PLANE];
+  if (level.water.length) {
+    const skin = new THREE.Mesh(waterSkin(level.water, level.blocks), waterMat);
+    skin.renderOrder = 1;
+    root.add(skin);
   }
 
   // Snap to whole metres so the shadows don't shimmer as you move.

@@ -25,6 +25,11 @@ export class FaceMesh {
     side: THREE.DoubleSide,
     depthWrite: false,
   });
+  /** The panels between you and its core, when you're close: faint, so they don't wall off your view. */
+  private readonly nearMat = new THREE.MeshStandardMaterial({
+    color: CYAN, emissive: CYAN, emissiveIntensity: 0.6, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false,
+  });
+  private readonly nearRimMat = new THREE.LineBasicMaterial({ color: '#bff4ff', transparent: true, opacity: 0.35 });
   private readonly primedMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false });
   private readonly rimMat = new THREE.LineBasicMaterial({ color: '#bff4ff', transparent: true, opacity: 0.9 });
   private readonly light = new THREE.PointLight(CYAN, 6, 14);
@@ -90,7 +95,8 @@ export class FaceMesh {
     }
   }
 
-  sync(b: Boss | null, time: number): void {
+  /** `eye`: where the camera is (the near side of the shell fades as it comes close). */
+  sync(b: Boss | null, time: number, eye?: THREE.Vector3): void {
     const f = b?.face;
     for (const r of this.rings) r.visible = false;
     if (!b || !f || b.mode === 'dead') {
@@ -111,6 +117,12 @@ export class FaceMesh {
     this.panelMat.emissiveIntensity = (b.mode === 'pulse' ? 1.4 : 0.6) + Math.max(0, 1 - this.flashT * 6) * 1.2;
     this.light.intensity = b.mode === 'dormant' ? 3 : 6;
     const q = new THREE.Quaternion();
+    // How close the camera is: from 3 m off the shell (nothing) to inside it (all of it faint)
+    const toEye = eye ? new THREE.Vector3(eye.x - f.home.x, eye.y - f.home.y, eye.z - f.home.z) : null;
+    const eyeDist = toEye?.length() ?? 99;
+    const close = Math.min(1, Math.max(0, (FACE.shell + 3 - eyeDist) / 3));
+    toEye?.normalize();
+    this.nearMat.emissiveIntensity = this.panelMat.emissiveIntensity;
     f.panels.forEach((p, i) => {
       const { mesh, rim } = this.panels[i];
       const regrowing = p.regrow > 0 && p.regrow < 99;
@@ -128,7 +140,10 @@ export class FaceMesh {
         o.quaternion.copy(q);
         o.scale.setScalar(Math.max(0.2, grow));
       }
-      mesh.material = p.primed && Math.floor(time * 16) % 2 === 0 ? this.primedMat : this.panelMat;
+      // Facing the camera (or all round it, from inside), and the camera close: faint
+      const near = toEye !== null && close > 0 && (eyeDist < FACE.shell + 0.3 || d.dot(toEye) > 0.55 - close * 0.4);
+      mesh.material = p.primed && Math.floor(time * 16) % 2 === 0 ? this.primedMat : near ? this.nearMat : this.panelMat;
+      rim.material = near ? this.nearRimMat : this.rimMat;
     });
     f.waves.slice(0, RINGS).forEach((w, i) => {
       const m = this.rings[i];

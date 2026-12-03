@@ -240,3 +240,8 @@ Mistakes (uneven rows, unknown characters, no spawn) throw with the row and colu
       - no solid face any more: a honeycomb of mint hexagons over a faint volume, its edges outlined;
       - bands of light ripple up through it, and cells flick to magenta now and then;
       - only the sides facing you are drawn, so the far side doesn't muddle it.
+
+52. **Cleaner under water.**
+    - **One skin for the water:** every stretch of water used to be its own see-through box. Under water you looked through every face where two of them met, a stack of faint walls. Where one sat on the sea floor or against rock, its face flickered against the rock's. Now all of it is one skin, drawn only where water meets open air or empty space. On Mission 3 that's 96 pieces where there were 61 boxes (366 faces) (src/render/world.ts `waterSkin`, tests/water.test.ts).
+    - **Fainter from below:** with your eyes under water, the water's surfaces fade (the fog does the work), and the fog is a deeper blue: things fade into depth, not a bright cyan wash.
+    - **FACE's shell:** when the camera comes close, the panels between it and FACE's core fade to faint outlines, so they no longer wall off your view. From inside the shell, they all do (src/render/face.ts).

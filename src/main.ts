@@ -39,7 +39,7 @@ import { BEAM_TOTAL, beamHolds, beamOutAt, beamsIn, beamsOut, heroFormed, heroSt
 import { type AbilityId, abilityViews } from './game/abilities';
 import { StoryMeshes } from './render/story';
 import { type Scenery, buildScenery } from './render/scenery';
-import { COLLAPSE_PLANE, DoorMeshes, GoalMesh, buildWorld, disposeTree, glitchFlicker } from './render/world';
+import { COLLAPSE_PLANE, DoorMeshes, GoalMesh, buildWorld, disposeTree, glitchFlicker, waterSeenFrom } from './render/world';
 import { chipWall } from './render/walls';
 import { ACT2_CRAWL, ACT3_CRAWL, ACT4_CRAWL, CORE_GOT, CRAWL, FIT, HAULER, HINTS, HOMECOMING, HUB, type Line, MISSION1, MISSION2, MISSION3, MISSION4, MISSION5, MISSION6, MISSION7, MISSION8, MISSION9, ENDING_CRAWL, NOTES, PROLOGUE } from './story/script';
 import { RAMP_GROUP, WORKSHOP_GROUP } from './levels/homecoming';
@@ -1793,8 +1793,10 @@ function underwater(under: boolean, dt: number): void {
   if (under !== wasUnder) {
     wasUnder = under;
     document.body.classList.toggle('underwater', under);
+    waterSeenFrom(under);
     const air = airFog();
-    scene.fog = under ? new THREE.Fog(theme.water, 1, 38) : new THREE.Fog(theme.fog, air.near, air.far);
+    // (A deeper shade of the water's colour: things fade into blue depth, not a bright cyan wash)
+    scene.fog = under ? new THREE.Fog(new THREE.Color(theme.water).lerp(new THREE.Color('#062a40'), 0.45), 2, 42) : new THREE.Fog(theme.fog, air.near, air.far);
   }
   // In the air, the fog eases to where it should be (the Scan Visor lifts it)
   const fog = scene.fog;
@@ -2035,7 +2037,7 @@ function frame(now: number): void {
   normalMesh.sync(sim.boss, sim.time);
   roomMeshes.sync(sim.rooms, (r) => sim.turnable(r), (r) => sim.turnProgress(r), sim.time);
   fogMesh.sync(sim.boss, sim.time, playing ? dt : 0, camera.position);
-  faceMesh.sync(sim.boss, sim.time);
+  faceMesh.sync(sim.boss, sim.time, camera.position);
   coreMeshes.sync(sim.cores, sim.time);
   rayMesh.sync(sim.boss, sim.time, sim.line, sim.eye(), settings.thirdPerson ? hero.reelPoint() : null);
   anchorMeshes.sync(sim.time);
