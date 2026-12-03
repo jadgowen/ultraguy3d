@@ -6,7 +6,7 @@ import { v3, type Vec3 } from '../src/game/collision';
 import { createEnemy } from '../src/game/enemies';
 import { FACE, panelAt, panelWorld } from '../src/game/face';
 import { COLLECTORS, SHELL, type SimInput, Sim } from '../src/game/sim';
-import { MISSION3 } from '../src/levels/mission3';
+import { CURRENT, MISSION3, MISSION3_SOURCE, TOWER_TOP } from '../src/levels/mission3';
 import { MISSION3 as LINES, NOTES } from '../src/story/script';
 
 const DT = 1 / 120;
@@ -38,15 +38,113 @@ function face(lost = 0) {
 const ctxAt = (feet: Vec3) => ({ feet, chest: { ...feet, y: feet.y + 1.1 }, rng: () => 0.5 });
 
 describe('the reef', () => {
-  it('has five cores, two collector spawners, FACE behind a door, and a line for every trigger', () => {
-    expect(MISSION3.cores!.length).toBe(5);
-    expect(MISSION3.spawners!.length).toBe(2);
+  it('has seven cores, four collector spawners, FACE behind a door, and a line for every trigger', () => {
+    expect(MISSION3.cores!.length).toBe(7);
+    expect(MISSION3.spawners!.length).toBe(4);
     expect(MISSION3.boss?.kind).toBe('face');
     expect(MISSION3.doors.length).toBeGreaterThan(0);
     expect(MISSION3.water.length).toBeGreaterThan(10);
     for (const t of MISSION3.triggers!) expect(LINES[t.id]).toBeDefined();
     expect(NOTES[MISSION3.notes![0].id]).toBeDefined();
-    expect(MISSION3.checkpoints.length).toBe(3);
+    expect(MISSION3.checkpoints.length).toBe(4);
+  });
+});
+
+describe('the way through', () => {
+  const rows = MISSION3_SOURCE.rows;
+  const cell = MISSION3_SOURCE.cell;
+  const ground = (r: number, c: number) => {
+    const t = MISSION3_SOURCE.things[rows[r][c]];
+    return t ? t.on : rows[r][c];
+  };
+  const find = (ch: string) => {
+    for (let r = 0; r < rows.length; r++) {
+      const c = rows[r].indexOf(ch);
+      if (c >= 0) return { r, c };
+    }
+    throw new Error(ch);
+  };
+  const at = (p: { r: number; c: number }, y: number) => v3((p.c + 0.5) * cell, y, (p.r + 0.5) * cell);
+  /** On the reef floor, from one cell to another, without going over anything. */
+  const walk = (a: { r: number; c: number }, b: { r: number; c: number }, ok: string[]) => {
+    const seen = new Set([`${a.r},${a.c}`]);
+    const todo = [a];
+    while (todo.length) {
+      const { r, c } = todo.shift()!;
+      if (r === b.r && c === b.c) return true;
+      for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const k = `${r + dr},${c + dc}`;
+        if (rows[r + dr]?.[c + dc] && ok.includes(ground(r + dr, c + dc)) && !seen.has(k)) {
+          seen.add(k);
+          todo.push({ r: r + dr, c: c + dc });
+        }
+      }
+    }
+    return false;
+  };
+
+  it('every row is as wide as the rest', () => {
+    for (const r of rows) expect(r.length).toBe(rows[0].length);
+  });
+
+  it('the sea wall: the only way past is its breach', () => {
+    const u = find('U'), e = find('E');
+    expect(walk(u, e, ['r', 'B'])).toBe(true);
+    expect(walk(u, e, ['r'])).toBe(false); // (not without climbing the rubble)
+  });
+
+  it("the tower: from the reef floor, a jump and a double jump in the water put you on top, by its core", () => {
+    const sim = mission(['springBoots']);
+    const j = find('j');
+    // Stand just east of the tower, facing it
+    sim.player.pos = at({ r: j.r, c: j.c + 1 }, -6);
+    sim.player.yaw = Math.PI / 2; // west
+    run(sim, 0.3);
+    run(sim, DT, { jumpPressed: true, jumpHeld: true }); // (a press is one step: held, it'd spend the double jump too)
+    run(sim, 0.5, { jumpHeld: true });
+    run(sim, DT, { jumpPressed: true, jumpHeld: true });
+    run(sim, 0.55, { jumpHeld: true, moveZ: 1 }); // (not too far: it's only 4 m across)
+    run(sim, 0.6);
+    expect(sim.player.pos.y).toBeCloseTo(TOWER_TOP, 1);
+    expect(sim.coresGot).toBeGreaterThanOrEqual(1);
+  });
+
+  it('the current carries you west, toward the sinkhole; behind a rock, it does not', () => {
+    expect(MISSION3.currents!.length).toBeGreaterThan(5);
+    const sim = mission();
+    const q = find('q');
+    // In the open, a few cells east of the sinkhole
+    sim.player.pos = at({ r: q.r, c: q.c + 6 }, -6);
+    const x0 = sim.player.pos.x;
+    run(sim, 1);
+    expect(sim.player.pos.x).toBeLessThan(x0 + CURRENT.x * 0.8);
+    // In the lee of a rock: just downstream (west) of one
+    const rock = find('x');
+    sim.player.pos = at({ r: rock.r, c: rock.c - 1 }, -6);
+    const x1 = sim.player.pos.x;
+    run(sim, 1);
+    expect(Math.abs(sim.player.pos.x - x1)).toBeLessThan(0.2);
+    // And it runs into a sinkhole with no bottom
+    expect(ground(q.r, q.c - 1)).toBe('~');
+  });
+
+  it('the tunnel: through the ridge with a roof over you, and a side passage to the core', () => {
+    const x = find('X'), t = find('t');
+    expect(walk(x, t, ['r', 'm'])).toBe(true);
+    expect(walk(find('J'), find('z'), ['m'])).toBe(true);
+    // Its roof: something solid over the tunnel's floor
+    const z = at(find('z'), -6);
+    expect(MISSION3.blocks.some((b) => z.x > b.min.x && z.x < b.max.x && z.z > b.min.z && z.z < b.max.z && b.min.y > -6 && b.min.y < -2)).toBe(true);
+  });
+
+  it('collectors come from this part of the reef, not the far end', () => {
+    const sim = mission();
+    const w = find('U');
+    sim.player.pos = at(w, -6);
+    const ev = run(sim, COLLECTORS.first + 0.1);
+    const sp = ev.find((e) => e.type === 'spawned') as { at: Vec3 };
+    expect(sp).toBeDefined();
+    expect(Math.hypot(sp.at.x - sim.player.pos.x, sp.at.z - sim.player.pos.z)).toBeLessThan(COLLECTORS.within);
   });
 });
 
@@ -56,7 +154,7 @@ describe('the shield cores', () => {
     const c = sim.cores[0];
     sim.player.pos = v3(c.pos.x, c.pos.y - 0.9, c.pos.z);
     const ev = run(sim, 0.1);
-    expect(ev.find((e) => e.type === 'coreGot')).toMatchObject({ got: 1, total: 5 });
+    expect(ev.find((e) => e.type === 'coreGot')).toMatchObject({ got: 1, total: 7 });
     expect(sim.coresGot).toBe(1);
     sim.hurt(99, null, true);
     run(sim, 3);
@@ -73,7 +171,7 @@ describe('the shield cores', () => {
   it('a collector that reaches a core takes it, and FACE grows two more panels', () => {
     const sim = mission();
     const before = sim.boss!.face!.panels.length;
-    const c = sim.cores[2];
+    const c = sim.cores.find((k) => Math.abs(k.pos.y - -0.1) < 0.01)!; // the high ledge's (out in the open)
     sim.enemies.push(createEnemy({ kind: 'collector', pos: v3(c.pos.x + 3, c.pos.y, c.pos.z) }));
     const ev = run(sim, 2);
     expect(ev.some((e) => e.type === 'coreLost')).toBe(true);

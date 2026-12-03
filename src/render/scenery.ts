@@ -8,6 +8,7 @@
 //  - Birds wheeling high over it, and dust drifting in the light round you.
 // Level.scenery says which (src/game/level.ts). Drawn with instancing: a handful of draw calls in all.
 import * as THREE from 'three';
+import { Box3 } from 'three';
 import type { Block, Level, SceneryPlan, Theme } from '../game/level';
 import { COLLAPSE_PLANE } from './world';
 
@@ -339,6 +340,18 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
     root.add(water);
   }
 
+  // The open sea, all round the stage out to the horizon (a hole where the stage is: it has its own water)
+  if (plan.sea) {
+    const R = 1500;
+    const shape = new THREE.Shape([new THREE.Vector2(-R, -R), new THREE.Vector2(R, -R), new THREE.Vector2(R, R), new THREE.Vector2(-R, R)]);
+    // (The shape's y is the world's -z: it's laid flat by turning it about x)
+    shape.holes.push(new THREE.Path([new THREE.Vector2(lo.x, -lo.z), new THREE.Vector2(lo.x, -hi.z), new THREE.Vector2(hi.x, -hi.z), new THREE.Vector2(hi.x, -lo.z)]));
+    const sea = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshStandardMaterial({ color: plan.sea.colour, roughness: 0.2, metalness: 0.3 }));
+    sea.rotation.x = -Math.PI / 2;
+    sea.position.y = plan.sea.y;
+    root.add(sea);
+  }
+
   // Chunks of the world adrift in the void round the stage, turning slowly, keeping clear of the way through
   const drift: { m: THREE.Matrix4; at: THREE.Vector3; spin: THREE.Vector3; size: THREE.Vector3; phase: number }[] = [];
   const debrisMats = [theme.floor, theme.wall, theme.block].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, flatShading: true }));
@@ -426,6 +439,63 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
     bark.build(root, true);
   }
 
+  // Kelp, swaying up off the floor where the water's deep; bubbles rising; the currents, streaming
+  const kelp: { m: THREE.Matrix4; phase: number }[] = [];
+  let kelpMesh: THREE.InstancedMesh | null = null;
+  const bubbles: { x: number; z: number; y0: number; y1: number; phase: number }[] = [];
+  const streaks: { box: Box3; push: THREE.Vector3; seed: THREE.Vector3 }[] = [];
+  let bubbleGeo: THREE.BufferGeometry | null = null, streakGeo: THREE.BufferGeometry | null = null;
+  if (plan.kelp) {
+    const deepWater = level.water.filter((w) => {
+      const floor = groundAt((w.min.x + w.max.x) / 2, (w.min.z + w.max.z) / 2, w.min.y + 0.01);
+      return floor !== null && w.max.y - floor > 3;
+    });
+    const fronds = new Batch(new THREE.PlaneGeometry(0.35, 1, 1, 4).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.8, side: THREE.DoubleSide }), true);
+    const base = new THREE.Color(plan.kelp);
+    for (const w of deepWater) {
+      const sx = w.max.x - w.min.x, sz = w.max.z - w.min.z;
+      const floor = groundAt((w.min.x + w.max.x) / 2, (w.min.z + w.max.z) / 2, w.min.y + 0.01)!;
+      for (let i = 0; i < (sx * sz) / 14; i++) {
+        const x = w.min.x + rand() * sx, z = w.min.z + rand() * sz;
+        const h = Math.min(w.max.y - floor - 0.6, 1.5 + rand() * 3.5);
+        o.position.set(x, floor, z);
+        o.rotation.set(0, rand() * 3, 0);
+        o.scale.set(1, h, 1);
+        o.updateMatrix();
+        kelp.push({ m: o.matrix.clone(), phase: rand() * 6 });
+        fronds.add(o, base.clone().offsetHSL((rand() - 0.5) * 0.06, 0, (rand() - 0.5) * 0.2));
+      }
+      for (let i = 0; i < (sx * sz) / 60; i++) bubbles.push({ x: w.min.x + rand() * sx, z: w.min.z + rand() * sz, y0: floor, y1: w.max.y, phase: rand() });
+    }
+    kelpMesh = fronds.build(root);
+    // Round, soft dots (not squares)
+    const dot = document.createElement('canvas');
+    dot.width = dot.height = 32;
+    const dc = dot.getContext('2d')!;
+    const grad = dc.createRadialGradient(16, 16, 1, 16, 16, 15);
+    grad.addColorStop(0, 'rgba(255,255,255,1)');
+    grad.addColorStop(0.6, 'rgba(255,255,255,0.6)');
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    dc.fillStyle = grad;
+    dc.fillRect(0, 0, 32, 32);
+    const dotMap = new THREE.CanvasTexture(dot);
+    const pts = (n: number, colour: string, size: number, opacity: number) => {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+      const m = new THREE.Points(g, new THREE.PointsMaterial({ color: colour, size, map: dotMap, transparent: true, opacity, depthWrite: false }));
+      m.frustumCulled = false;
+      root.add(m);
+      return g;
+    };
+    if (bubbles.length) bubbleGeo = pts(bubbles.length, '#e8ffff', 0.12, 0.7);
+    for (const c of level.currents ?? []) {
+      const b = c.box;
+      const n = Math.ceil(((b.max.x - b.min.x) * (b.max.z - b.min.z)) / 1.2);
+      for (let i = 0; i < n; i++) streaks.push({ box: new Box3(new THREE.Vector3(b.min.x, b.min.y, b.min.z), new THREE.Vector3(b.max.x, b.max.y, b.max.z)), push: new THREE.Vector3(c.push.x, c.push.y, c.push.z), seed: new THREE.Vector3(rand(), rand(), rand()) });
+    }
+    if (streaks.length) streakGeo = pts(streaks.length, '#f0ffff', 0.2, 0.8);
+  }
+
   // Birds, wheeling high over it all
   const birdGeo = new THREE.BufferGeometry();
   birdGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.25, -0.7, 0.1, -0.15, 0, 0, -0.1, 0, 0, 0.25, 0, 0, -0.1, 0.7, 0.1, -0.15], 3));
@@ -482,6 +552,32 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
         b.m.position.set(b.c.x + Math.cos(a) * b.r, b.c.y + Math.sin(a * 2.3) * 1.5, b.c.z + Math.sin(a) * b.r);
         b.m.rotation.set(0, -a + (b.speed > 0 ? 0 : Math.PI), Math.sign(b.speed) * 0.3);
         b.m.scale.set(1.4, 1 + Math.sin(time * 9 + b.phase) * 1.6, 1.4); // flapping
+      }
+      if (kelpMesh) {
+        kelp.forEach((k, i) => {
+          turn.makeRotationZ(Math.sin(time * 0.9 + k.phase) * 0.18);
+          sway.multiplyMatrices(k.m, turn);
+          kelpMesh!.setMatrixAt(i, sway);
+        });
+        kelpMesh.instanceMatrix.needsUpdate = true;
+      }
+      if (bubbleGeo) {
+        const a = bubbleGeo.attributes.position as THREE.BufferAttribute;
+        bubbles.forEach((b, i) => {
+          const k = (time * 0.12 + b.phase) % 1;
+          a.setXYZ(i, b.x + Math.sin(time * 2 + i) * 0.15, b.y0 + k * (b.y1 - b.y0), b.z);
+        });
+        a.needsUpdate = true;
+      }
+      if (streakGeo) {
+        const a = streakGeo.attributes.position as THREE.BufferAttribute;
+        streaks.forEach((s, i) => {
+          const b = s.box, w = b.max.x - b.min.x, d = b.max.z - b.min.z;
+          // Carried along with the current, round again at its end
+          const fx = (((s.seed.x * w + s.push.x * time) % w) + w) % w, fz = (((s.seed.z * d + s.push.z * time) % d) + d) % d;
+          a.setXYZ(i, b.min.x + fx, b.min.y + 0.3 + s.seed.y * (b.max.y - b.min.y - 0.6), b.min.z + fz);
+        });
+        a.needsUpdate = true;
       }
       // Each mote drifts in a box round you, wrapping round its edges
       for (let i = 0; i < DUST; i++) {
