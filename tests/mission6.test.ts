@@ -7,14 +7,15 @@ import { MINE, RAMMER, SENTRY, createEnemy, damageEnemy, stepEnemy } from '../sr
 import { NORMAL, normalCentre } from '../src/game/normal';
 import { type SimInput, Sim } from '../src/game/sim';
 import { TOOLS } from '../src/game/tools';
-import { TURN, applyTurn, quarterBox, shellBoxes } from '../src/game/turn';
+import { TURN, applyTurn, holeBefore, quarterBox, shellBoxes } from '../src/game/turn';
 import { BOOTS, gripStep } from '../src/game/boots';
 import { createPlayer } from '../src/game/player';
 import type { Block } from '../src/game/level';
 import { MISSION2 } from '../src/levels/mission2';
 import { MISSION4 } from '../src/levels/mission4';
 import { MISSION5 } from '../src/levels/mission5';
-import { ARENA, MISSION6, ROOM_A, SOLUTIONS, doorway } from '../src/levels/mission6';
+import { ARENA, BUOY, ISLANDS, MISSION6, OUTER_ANCHOR, ROOM_A, ROOM_D, SOLUTIONS, doorway } from '../src/levels/mission6';
+import { LINE, clearLine } from '../src/game/line';
 import { MISSION6 as LINES, NOTES } from '../src/story/script';
 
 const DT = 1 / 120;
@@ -66,7 +67,7 @@ describe('turning rooms', () => {
     expect(solidAt(shell, v3(0, 5, 0))).toBe(false); // the inside
   });
 
-  for (const id of ['a', 'b', 'c']) {
+  for (const id of ['a', 'b', 'c', 'd']) {
     it(`room ${id.toUpperCase()}: its way out starts in the wrong place, and its turns bring it to the far door`, () => {
       const sim = mission();
       const r = sim.rooms.find((k) => k.spec.id === id)!;
@@ -81,7 +82,7 @@ describe('turning rooms', () => {
   }
 
   it("each room's switches are enough to solve it", () => {
-    for (const id of ['a', 'b', 'c']) {
+    for (const id of ['a', 'b', 'c', 'd']) {
       const sim = mission();
       const r = sim.rooms.find((k) => k.spec.id === id)!;
       for (const t of SOLUTIONS[id]) expect(r.switches.some((s) => s.spec.axis === t.axis && s.spec.dir === t.dir)).toBe(true);
@@ -122,6 +123,50 @@ describe('turning rooms', () => {
     const sim = mission();
     sim.fired.add('outA');
     expect(sim.turnRoom(sim.rooms[0], { axis: 'x', dir: 1 }, true)).toBe(false);
+  });
+});
+
+describe('the outer works', () => {
+  it('island to island: no gap past a double jump, none higher than one', () => {
+    const pad = MISSION6.blocks.find((b) => b.min.z === 62)!;
+    let last: Box = pad;
+    for (const i of ISLANDS) {
+      expect(last.min.z - i.max.z).toBeLessThanOrEqual(5);
+      expect(i.max.y - last.max.y).toBeLessThan(2.5);
+      last = i;
+    }
+  });
+
+  it("the gap after them is too wide to jump, but the anchor over the buoy is in the Ray Line's reach", () => {
+    const last = ISLANDS[ISLANDS.length - 1];
+    expect(last.min.z - BUOY.max.z).toBeGreaterThan(7);
+    const eye = v3(-3, last.max.y + 1.55, last.min.z + 1);
+    expect(Math.hypot(OUTER_ANCHOR.x - eye.x, OUTER_ANCHOR.y - eye.y, OUTER_ANCHOR.z - eye.z)).toBeLessThan(LINE.range);
+    expect(clearLine(eye, OUTER_ANCHOR, MISSION6.blocks)).toBe(true);
+    expect(OUTER_ANCHOR.z).toBeGreaterThan(BUOY.min.z);
+    expect(OUTER_ANCHOR.z).toBeLessThan(BUOY.max.z);
+  });
+
+  it('fired at it from the last island, the Ray Line puts you down on the buoy', () => {
+    const sim = mission(['springBoots', 'rayLine']);
+    const last = ISLANDS[ISLANDS.length - 1];
+    sim.player.pos = v3(-1, last.max.y, last.min.z + 1);
+    run(sim, 0.2);
+    aimAt(sim, OUTER_ANCHOR);
+    expect(run(sim, DT, { linePressed: true } as Partial<SimInput>).some((e) => e.type === 'lineFired' && !('miss' in e && e.miss))).toBe(true);
+    run(sim, 3);
+    expect(sim.player.pos.y).toBeCloseTo(BUOY.max.y, 1);
+  });
+
+  it("room D's decoy switch turns it a way the solution doesn't", () => {
+    const sim = mission();
+    const r = sim.rooms.find((k) => k.spec.id === 'd')!;
+    expect(r.switches.length).toBe(3);
+    expect(r.switches.some((s) => !SOLUTIONS.d.some((t) => t.axis === s.spec.axis && t.dir === s.spec.dir))).toBe(true);
+    // Its way out starts high on the east wall: not in the floor (you'd fall out), not the way in
+    const start = mid(holeBefore(doorway(ROOM_D, 'north'), ROOM_D.centre, SOLUTIONS.d));
+    expect(start.x).toBeGreaterThan(ROOM_D.centre.x + ROOM_D.half);
+    expect(start.y).toBeGreaterThan(ROOM_D.centre.y);
   });
 });
 
@@ -273,7 +318,7 @@ describe("CULL's new machines", () => {
 
   it('in the sim, a mine going off near you hurts', () => {
     const sim = mission();
-    const m = sim.enemies.find((e) => e.kind === 'mine')!;
+    const m = sim.enemies.find((e) => e.kind === 'mine' && e.pos.z < 10)!; // (one over the walkways: the outer works' is over the void)
     m.alive = true;
     sim.player.pos = { x: m.pos.x, y: 0, z: m.pos.z + 1.5 };
     const ev = run(sim, MINE.fuse + 0.5);
@@ -285,7 +330,7 @@ describe("CULL's new machines", () => {
 describe('the fortress', () => {
   it('has NORMAL, its rooms and switches, and lines for every trigger', () => {
     expect(MISSION6.boss?.kind).toBe('normal');
-    expect(MISSION6.rooms!.length).toBe(4);
+    expect(MISSION6.rooms!.length).toBe(5);
     for (const t of MISSION6.triggers!) expect(LINES[t.id]).toBeDefined();
     expect(NOTES[MISSION6.notes![0].id]).toBeDefined();
   });

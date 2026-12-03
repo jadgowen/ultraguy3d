@@ -125,6 +125,8 @@ export interface SceneryPlan {
   snags?: number;
   /** This group's platforms are a building's steel going up: columns under them down to the street. */
   girders?: string;
+  /** Big cubes hanging far out round the stage (how many), turning slowly: more rooms like these. */
+  cubes?: number;
   /** The street, far below everything, this high. */
   street?: { y: number; colour: string };
   /** The open sea, out to the horizon all round the stage (not over it), at this height. */
