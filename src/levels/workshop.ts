@@ -15,10 +15,10 @@ export const WORKSHOP_SOURCE: GridLevelSource = {
     skyTop: '#1a2440',
     skyHorizon: '#3a2a30',
     fog: '#2a2028',
-    floor: '#8a6a48', // worn wooden boards
+    floor: '#767a80', // sealed concrete
     wall: '#4a7a78', // teal, Rivet's colour
     platform: '#f2b233',
-    block: '#6a5040', // workbenches
+    block: '#58606a', // steel workbenches
     water: '#2aa8c0',
   },
   cell: 2,
@@ -54,4 +54,12 @@ export const WORKSHOP_SOURCE: GridLevelSource = {
   ],
 };
 
-export const WORKSHOP = buildGridLevel(WORKSHOP_SOURCE);
+/** The room's inside (the walls' inner faces and the ceiling), round its middle: src/render/shop.ts dresses it. */
+export const WORKSHOP_ROOM = { halfX: 7, halfZ: 8, ceiling: CEILING, bench: { x: -4, z: -1, top: 1 } };
+
+const built = buildGridLevel(WORKSHOP_SOURCE);
+export const WORKSHOP = {
+  ...built,
+  // The shop's dressing: walls, windows, ceiling, racks, the maintenance bay (only to look at; nothing solid)
+  props: [...(built.props ?? []), { id: 'shop', pos: { x: 9, y: 0, z: 10 }, yaw: 0 }],
+};

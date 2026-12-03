@@ -3,12 +3,13 @@
 import { describe, expect, it } from 'vitest';
 import { v3 } from '../src/game/collision';
 import { createBoss, damageBoss, stepBoss } from '../src/game/boss';
-import { BLADE, createBlade, inCut, stepBlade } from '../src/game/blade';
+import { BLADE, createBlade, inCut, stepBlade, trySweep } from '../src/game/blade';
 import { CONVOY, createConvoy, holding, pointAt, roadLength, stepConvoy } from '../src/game/convoy';
 import { EDGE, edgeGuards, waveCatches } from '../src/game/edge';
 import { bodyBox } from '../src/game/collision';
 import { PLAYER_BODY } from '../src/game/player';
 import { DECK, type SimInput, Sim } from '../src/game/sim';
+import { WARP_IN } from '../src/game/enemies';
 import { MISSION2, MISSION2_SOURCE } from '../src/levels/mission2';
 import { MISSION2 as LINES, NOTES } from '../src/story/script';
 
@@ -345,41 +346,88 @@ describe('the Edge Blade', () => {
     expect(sim.shots[0].vel.z).toBeLessThan(0);
   });
 
-  it('while it rests, a tap still parries (a flick: shots go back, nothing is cut, the rest goes on)', () => {
+  it('a tap while it rests does nothing now: no flick, no parry', () => {
     const sim = mission(['edgeBlade']);
     calm(sim);
     run(sim, 0.2);
-    // A string of three cuts: now it rests
     for (let i = 0; i < 3; i++) {
       sim.step({ ...idle, meleePressed: true, meleeHeld: true }, DT);
       run(sim, 0.3);
     }
     expect(sim.blade.cool).toBeGreaterThan(1);
-    const cool = sim.blade.cool;
     const c = sim.chest();
     sim.enemyShots.push({ pos: { x: c.x, y: c.y, z: c.z - 1.5 }, vel: { x: 0, y: 0, z: 12 }, life: 3 });
     sim.step({ ...idle, meleePressed: true, meleeHeld: true }, DT);
-    const ev = sim.drain();
-    expect(ev.some((k) => k.type === 'bladeFlick')).toBe(true);
-    expect(ev.some((k) => k.type === 'swing')).toBe(false);
-    expect(ev.some((k) => k.type === 'parried')).toBe(true);
-    expect(sim.enemyShots.length).toBe(0);
-    expect(sim.blade.cool).toBeGreaterThan(cool - 0.05); // the rest goes on
+    expect(sim.drain().some((k) => k.type === 'parried')).toBe(false);
   });
 
-  it("a flick can't be mashed into a wall, and holding while it rests does nothing", () => {
+  it('sword dash: press it mid-slide, even while it rests, and shots from any side go back', () => {
+    const sim = mission(['edgeBlade']);
+    calm(sim);
+    run(sim, 0.3);
+    for (let i = 0; i < 3; i++) {
+      sim.step({ ...idle, meleePressed: true, meleeHeld: true }, DT);
+      run(sim, 0.3);
+    }
+    const cool = sim.blade.cool;
+    expect(cool).toBeGreaterThan(1);
+    sim.step({ ...idle, slidePressed: true }, DT);
+    expect(sim.player.slide).toBeGreaterThan(0);
+    const c = sim.chest();
+    // One coming from behind, one from the side
+    sim.enemyShots.push({ pos: { x: c.x, y: c.y, z: c.z + 2 }, vel: { x: 0, y: 0, z: -12 }, life: 3 });
+    sim.enemyShots.push({ pos: { x: c.x + 2, y: c.y, z: c.z }, vel: { x: -12, y: 0, z: 0 }, life: 3 });
+    sim.step({ ...idle, meleePressed: true, meleeHeld: true }, DT);
+    const ev = [...sim.drain(), ...run(sim, 0.1, { meleeHeld: true })];
+    expect(ev.some((k) => k.type === 'swordDash')).toBe(true);
+    expect(ev.some((k) => k.type === 'swing')).toBe(false);
+    expect(ev.filter((k) => k.type === 'parried').length).toBe(2);
+    expect(sim.enemyShots.length).toBe(0);
+    expect(sim.blade.cool).toBeGreaterThan(cool - 0.3); // the rest goes on
+  });
+
+  it('a sword dash cuts what you slide through, once, and holding it on charges no lunge', () => {
+    const sim = mission(['edgeBlade']);
+    const e = sim.enemies.filter((k) => k.kind === 'hopper').sort((a, b) => b.pos.z - a.pos.z)[0];
+    for (const k of sim.enemies) if (k !== e) k.alive = false;
+    e.warp = 5; // (it holds still)
+    sim.player.pos = v3(e.pos.x, 0.01, e.pos.z + 1.2);
+    sim.player.yaw = 0;
+    run(sim, 0.2); // standing
+    const hp = e.hp;
+    sim.step({ ...idle, slidePressed: true, meleePressed: true, meleeHeld: true }, DT);
+    let ev = sim.drain();
+    expect(ev.some((k) => k.type === 'swordDash')).toBe(true);
+    expect(e.hp).toBe(hp - BLADE.sweepDamage);
+    // Held on through the slide and after: it cuts it once, and charges no lunge
+    ev = run(sim, 1, { meleeHeld: true });
+    expect(e.hp).toBe(hp - BLADE.sweepDamage);
+    expect(sim.blade.held).toBe(0);
+    expect(run(sim, 0.2).some((k) => k.type === 'lunge')).toBe(false);
+  });
+
+  it('out of a slide, a press is a swing as ever', () => {
     const s = createBlade();
-    for (let i = 0; i < 61; i++) stepBlade(s, DT, i % 30 === 0, false); // three cuts: resting
-    for (let t = 0; t < BLADE.parryTime + 0.01; t += DT) stepBlade(s, DT, false, false);
-    expect(stepBlade(s, DT, true, true).flick).toBe(true);
-    let again = 0;
-    for (let t = 0; t < BLADE.flickReset - 0.05; t += DT) if (stepBlade(s, DT, true, true).flick) again++;
-    expect(again).toBe(0); // mashing: nothing until its reset's up
-    for (let t = 0; t < 0.1; t += DT) stepBlade(s, DT, false, false);
-    expect(stepBlade(s, DT, true, true).flick).toBe(true);
-    // Held through the rest: no lunge charges
-    for (let t = 0; t < 1; t += DT) stepBlade(s, DT, false, true);
-    expect(s.held).toBe(0);
+    expect(trySweep(s, false, true)).toBe(false);
+    expect(stepBlade(s, DT, true, true).swing).toBe(0);
+    expect(trySweep(s, true, true)).toBe(true);
+    expect(trySweep(s, true, true)).toBe(false); // one per dash
+    trySweep(s, false, false);
+    expect(trySweep(s, true, true)).toBe(true); // the next one
+  });
+
+  it('a spawned enemy warps in: it does nothing till it has formed', () => {
+    const sim = mission();
+    const e = sim.enemies.find((k) => k.kind === 'hopper')!;
+    sim.player.pos = v3(e.pos.x, 0.01, e.pos.z + 3);
+    run(sim, 0.3);
+    e.warp = WARP_IN;
+    const at = { ...e.pos };
+    run(sim, WARP_IN - 0.05);
+    expect(e.pos).toEqual(at);
+    expect(e.warp).toBeGreaterThan(0);
+    run(sim, 0.1);
+    expect(e.warp).toBe(0);
   });
 
   it('no blade, no swing', () => {

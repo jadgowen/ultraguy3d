@@ -1,7 +1,7 @@
 // Shot pellets, drone meshes, and particle bursts.
 import * as THREE from 'three';
 import type { Vec3 } from '../game/collision';
-import { ENEMY_SHOT, type Enemy } from '../game/enemies';
+import { ENEMY_SHOT, type Enemy, WARP_IN } from '../game/enemies';
 import { PICKUP, type Pickup } from '../game/pickups';
 import { RING, type SparkRing, sparkPositions } from '../game/ring';
 import { SHOT } from '../game/shots';
@@ -331,20 +331,83 @@ const MESHES: Record<Enemy['kind'], () => EnemyMesh> = {
   drone: droneMesh, hopper: hopperMesh, collector: collectorMesh, sentry: sentryMesh, rammer: rammerMesh, mine: mineMesh, spotter: spotterMesh,
 };
 
+const WARP_COLOUR = new THREE.Color('#ff3b9a');
+const warpColumnGeo = (() => {
+  const g = new THREE.CylinderGeometry(0.85, 0.85, 3.6, 28, 1, true);
+  g.translate(0, 1.8, 0); // (from its foot up)
+  return g;
+})();
+const warpRingGeo = new THREE.RingGeometry(0.6, 0.8, 40);
+
+/**
+ * A spawned enemy warping in (src/game/enemies.ts WARP_IN): a column of CULL's magenta light with bands
+ * running down it and a ring under it, brightening; then the enemy forms inside it, a thin flickering
+ * sliver that fills out to full size, glowing magenta, as the column fades.
+ */
+class WarpFx {
+  readonly root = new THREE.Group();
+  private readonly mat: THREE.ShaderMaterial;
+  private readonly ring: THREE.Mesh;
+  private readonly ringMat = new THREE.MeshBasicMaterial({ color: '#ff7ac0', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+
+  constructor() {
+    this.mat = new THREE.ShaderMaterial({
+      uniforms: { uTime: { value: 0 }, uPower: { value: 0 }, uColor: { value: WARP_COLOUR } },
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `
+        uniform float uTime, uPower;
+        uniform vec3 uColor;
+        varying vec2 vUv;
+        void main() {
+          float bands = pow(0.5 + 0.5 * sin((vUv.y * 4.0 + uTime * 4.0) * 6.2832), 3.0);
+          float threads = 0.85 + 0.15 * sin(vUv.x * 6.2832 * 12.0 - uTime * 3.0);
+          float ends = smoothstep(0.0, 0.08, vUv.y) * (1.0 - smoothstep(0.45, 1.0, vUv.y));
+          float a = (0.3 + 0.55 * bands) * threads * ends * uPower;
+          gl_FragColor = vec4(mix(uColor, vec3(1.0), bands * 0.5) * a, a);
+        }`,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const column = new THREE.Mesh(warpColumnGeo, this.mat);
+    column.frustumCulled = false;
+    this.ring = new THREE.Mesh(warpRingGeo, this.ringMat);
+    this.ring.rotation.x = -Math.PI / 2;
+    this.ring.position.y = 0.03;
+    this.root.add(column, this.ring);
+  }
+
+  /** `k` 0..1 through the warp; `foot`, how far below `at` its foot is (what flies has it under it). */
+  update(k: number, at: Vec3, foot: number, time: number): void {
+    this.root.position.set(at.x, at.y - foot, at.z);
+    this.mat.uniforms.uTime.value = time;
+    this.mat.uniforms.uPower.value = k < 0.4 ? k / 0.4 : Math.max(0, (1 - k) / 0.6);
+    this.ringMat.opacity = Math.min(1, k * 3) * (1 - k);
+    this.ring.scale.setScalar(0.6 + k * 0.8);
+  }
+}
+
 export class EnemyMeshes {
   private readonly meshes: EnemyMesh[] = [];
+  private readonly warps: (WarpFx | null)[] = [];
 
   constructor(private readonly scene: THREE.Object3D) {}
 
   /** Rebuilds the meshes for a fresh set of enemies (level start, respawn). */
   build(enemies: readonly Enemy[]): void {
     for (const m of this.meshes) this.scene.remove(m.root);
+    for (const w of this.warps) if (w) this.scene.remove(w.root);
     this.meshes.length = 0;
+    this.warps.length = 0;
     for (const e of enemies) {
       const m = MESHES[e.kind]();
       m.root.traverse((o) => { o.castShadow = o !== m.beam && o !== m.spot; });
       this.scene.add(m.root);
       this.meshes.push(m);
+      const w = e.spawned && (e.warp ?? 0) > 0 ? new WarpFx() : null;
+      if (w) this.scene.add(w.root);
+      this.warps.push(w);
     }
   }
 
@@ -352,12 +415,25 @@ export class EnemyMeshes {
     enemies.forEach((e, i) => {
       const m = this.meshes[i];
       if (!m) return;
+      const warp = e.warp ?? 0;
+      const fx = this.warps[i];
+      if (fx) fx.root.visible = e.alive && warp > 0;
       m.root.visible = e.alive;
       if (!e.alive) return;
       m.root.position.set(e.pos.x, e.pos.y, e.pos.z);
       for (const f of m.flashMats) {
         f.mat.color.copy(e.flash > 0 ? WHITE : f.color);
         f.mat.emissive.set(e.flash > 0 ? '#ffffff' : '#000000');
+      }
+      // Warping in: nothing at first but the column; then a sliver of it that fills out, flickering
+      m.root.scale.setScalar(1);
+      if (warp > 0) {
+        const k = 1 - warp / WARP_IN;
+        fx?.update(k, e.pos, e.kind === 'drone' || e.kind === 'collector' || e.kind === 'mine' ? 1.2 : 0, time);
+        const f = Math.max(0, (k - 0.35) / 0.65);
+        m.root.visible = f > 0 && !(f < 0.75 && Math.floor(time * 34 + i) % 3 === 0);
+        m.root.scale.set(0.15 + 0.85 * f * f, 0.25 + 0.75 * f, 0.15 + 0.85 * f * f);
+        for (const fm of m.flashMats) fm.mat.emissive.copy(WARP_COLOUR).multiplyScalar(1 - f);
       }
       // Dazed (just yanked in on the Ray Line): it shudders and flickers yellow
       if (e.dazed && e.dazed > 0) {
