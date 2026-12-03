@@ -84,7 +84,7 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
   // The tall walls, and their faces that look onto the stage, a column (2 m) at a time
   const tall = blocks.filter((b) => b.kind === 'wall' && b.max.y >= (plan.wallsFrom ?? 18));
   // ...and the houses in the street (the tower too), if this stage has them
-  const houses = plan.housesFrom === undefined ? [] : blocks.filter((b) => b.kind === 'block' && !b.group && b.max.y >= plan.housesFrom!);
+  const houses = plan.housesFrom === undefined ? [] : blocks.filter((b) => b.kind === 'block' && !b.group && b.max.y >= plan.housesFrom! && b.max.y <= (plan.housesTo ?? Infinity));
   const faces: Face[] = [];
   const STEP = 2;
   for (const w of [...tall, ...houses]) {
@@ -359,6 +359,71 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
       const s = 0.6 + rand() * (Math.abs(x) > 40 ? 6 : 2.5);
       drift.push({ m: new THREE.Matrix4(), at, spin: new THREE.Vector3(rand(), rand(), rand()).multiplyScalar(0.3), size: new THREE.Vector3(s, s * (0.5 + rand()), s * (0.6 + rand() * 0.8)), phase: rand() * 7 });
     }
+  }
+
+  // Reed beds: stalks all over them (so they read as reeds and not boxes), and tufts in the shallows
+  if (plan.reeds) {
+    const stalks = new Batch(new THREE.CylinderGeometry(0.02, 0.09, 1, 4).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9 }), true);
+    const base = new THREE.Color(plan.reeds.colour);
+    const shade = () => base.clone().offsetHSL((rand() - 0.5) * 0.04, 0, (rand() - 0.5) * 0.16);
+    const stalk = (x: number, y: number, z: number, h: number) => {
+      o.position.set(x, y, z);
+      o.rotation.set((rand() - 0.5) * 0.35, rand() * 6, (rand() - 0.5) * 0.35);
+      o.scale.set(1, h, 1);
+      stalks.add(o, shade());
+    };
+    for (const b of blocks.filter((k) => k.kind === 'block' && Math.abs(k.max.y - plan.reeds!.top) < 0.01)) {
+      const w = b.max.x - b.min.x, d = b.max.z - b.min.z;
+      // Out of the top...
+      for (let i = 0; i < (w * d) / 0.3; i++) stalk(b.min.x + rand() * w, b.max.y - 1.2, b.min.z + rand() * d, 1.4 + rand() * 1.4);
+      // ...and up its sides, from the water
+      const g = groundAt((b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2, b.min.y + 3) ?? b.min.y;
+      for (const [x0, z0, x1, z1, nx, nz] of [[b.min.x, b.min.z, b.max.x, b.min.z, 0, -1], [b.min.x, b.max.z, b.max.x, b.max.z, 0, 1], [b.min.x, b.min.z, b.min.x, b.max.z, -1, 0], [b.max.x, b.min.z, b.max.x, b.max.z, 1, 0]]) {
+        const len = Math.hypot(x1 - x0, z1 - z0);
+        for (let i = 0; i < len * 8; i++) {
+          const t = rand();
+          stalk(x0 + (x1 - x0) * t + nx * (0.05 + rand() * 0.15), g, z0 + (z1 - z0) * t + nz * (0.05 + rand() * 0.15), b.max.y - g + rand() * 1.2);
+        }
+      }
+    }
+    // Tufts in the shallow water (where it's shallow: wading depth)
+    for (const w of level.water) {
+      const floor = groundAt((w.min.x + w.max.x) / 2, (w.min.z + w.max.z) / 2, w.min.y + 0.01);
+      if (floor === null || w.max.y - floor > 1.5) continue;
+      const sx = w.max.x - w.min.x, sz = w.max.z - w.min.z;
+      for (let i = 0; i < (sx * sz) / 14; i++) {
+        const x = w.min.x + rand() * sx, z = w.min.z + rand() * sz;
+        for (let k = 0; k < 5; k++) stalk(x + (rand() - 0.5) * 0.5, floor, z + (rand() - 0.5) * 0.5, 1.3 + rand() * 0.5); // under the camera
+      }
+    }
+    stalks.build(root);
+  }
+
+  // Dead trees: bare branches out of their tops, a crooked spike or two
+  if (plan.snags !== undefined) {
+    const bark = new Batch(box, new THREE.MeshStandardMaterial({ color: new THREE.Color(theme.block).multiplyScalar(0.8), roughness: 1, flatShading: true }));
+    for (const b of blocks.filter((k) => k.kind === 'block' && Math.abs(k.max.y - plan.snags!) < 0.01)) {
+      for (let x = b.min.x + 1; x < b.max.x; x += 2) {
+        for (let z = b.min.z + 1; z < b.max.z; z += 2) {
+          // A spike up out of the top
+          o.position.set(x + (rand() - 0.5), b.max.y + 1.2, z + (rand() - 0.5));
+          o.rotation.set((rand() - 0.5) * 0.5, rand() * 3, (rand() - 0.5) * 0.5);
+          o.scale.set(0.35, 2.6 + rand() * 2, 0.35);
+          bark.add(o);
+          // Branches reaching out, up and over
+          for (let k = 0; k < 3; k++) {
+            const a = rand() * Math.PI * 2, len = 1.6 + rand() * 2.4;
+            const y = b.max.y - 0.5 - rand() * 3;
+            o.position.set(x + Math.sin(a) * (0.9 + len * 0.4), y + len * 0.25, z + Math.cos(a) * (0.9 + len * 0.4));
+            o.rotation.set(0, a, 0, 'YXZ');
+            o.rotateX(-0.55 - rand() * 0.4);
+            o.scale.set(0.18, 0.18, len);
+            bark.add(o);
+          }
+        }
+      }
+    }
+    bark.build(root, true);
   }
 
   // Birds, wheeling high over it all

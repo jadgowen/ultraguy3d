@@ -99,6 +99,8 @@ export interface SceneryPlan {
   wallsFrom?: number;
   /** Buildings (blocks) at least this high get facades too (none, if not given). */
   housesFrom?: number;
+  /** ...and no higher than this. */
+  housesTo?: number;
   /** The stone of window sills, bands and doorways. */
   trim?: string;
   /** About how far apart the wires across are (m). */
@@ -115,6 +117,10 @@ export interface SceneryPlan {
   debris?: number;
   /** The colour of the dust in the air. */
   dust?: string;
+  /** Reeds: the blocks this high are reed beds (stalks all over them), and tufts in the shallow water. */
+  reeds?: { top: number; colour: string };
+  /** The blocks this high are dead trees: bare branches out of their tops. */
+  snags?: number;
 }
 
 export interface Level {

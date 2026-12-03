@@ -245,7 +245,19 @@ export const MISSION5: Record<string, Line[]> = {
     J('Follow the beep, man. Like a smoke alarm. A good smoke alarm.'),
   ],
   marsh: [R("Can't see a thing. Go by the beeps: louder is closer. And watch for its light blinking through the fog.")],
-  deep: [R("That's deep water. You can swim it, or find the old boardwalk in this. Or: see those lights glowing out over the water? Ray Line!")],
+  village: [
+    R("Huts. On stilts. Somebody lived out here, before the fog. Before there was nothing past it."),
+    R("Stay on the boardwalks if you can. And look up: CULL likes a rooftop."),
+  ],
+  reeds: [
+    R("Reeds, taller than you. It's a maze in there, and you can't see over it."),
+    J("Left hand on the wall, man. Works for mazes. Works for most things, honestly."),
+  ],
+  lanterns: [
+    R("Open water. Wide, and deep. There are old posts sticking up out of it, if you can find them in this."),
+    R("And that light out over the middle? That's something to hang a Ray Line on."),
+  ],
+  deep: [R("More deep water. There's an old boardwalk out across it somewhere, and more of those lights. Ray Line!")],
   close: [R("The beeps are loud now. It's close. Really close.")],
   pond: [R("The fog's thickest over that pond. Pip's in there. And something else is too.")],
   intro: [
