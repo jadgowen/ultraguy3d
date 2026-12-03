@@ -439,3 +439,30 @@ describe('getting round EDGE', () => {
     expect(open).toBe(true);
   });
 });
+
+describe('falling off once the road behind the trucks is gone', () => {
+  it("brings you back where there's still ground, not over the gap again and again", () => {
+    const sim = mission();
+    calm(sim);
+    sim.startConvoy();
+    run(sim, 0.5);
+    // The trucks have gone on; the depot (where you started, and your checkpoint) is deleted behind them
+    sim.cullGroup('road1');
+    expect(sim.culled.has('road1')).toBe(true);
+    // Off the edge
+    sim.player.pos = { ...sim.player.pos, y: MISSION2.killY - 1 };
+    const ev = run(sim, 3);
+    expect(ev.filter((e) => e.type === 'pit').length).toBe(1);
+    expect(sim.player.grounded).toBe(true);
+    expect(sim.player.pos.y).toBeGreaterThan(-1);
+  });
+
+  it('a checkpoint still standing is used as it is', () => {
+    const sim = mission();
+    calm(sim);
+    const start = { ...sim.player.pos };
+    sim.player.pos = { ...start, y: MISSION2.killY - 1 };
+    run(sim, 1);
+    expect(Math.hypot(sim.player.pos.x - start.x, sim.player.pos.z - start.z)).toBeLessThan(0.5);
+  });
+});

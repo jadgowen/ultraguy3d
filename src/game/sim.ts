@@ -3,7 +3,7 @@
 import { ALL_TOOLS, type ToolId } from './tools';
 import { VERTEX, waveHits } from './vertex';
 import { BLADE, type BladeState, createBlade, inCut, parrying, stepBlade } from './blade';
-import { CONVOY, type Convoy, createConvoy, damageConvoy, holding, stepConvoy, vehicleBoxes, vehicleCentres } from './convoy';
+import { CONVOY, type Convoy, createConvoy, damageConvoy, holding, pointAt, stepConvoy, vehicleBoxes, vehicleCentres } from './convoy';
 import { EDGE, slashHits, waveCatches } from './edge';
 import { FACE, createFace } from './face';
 import { RAY, type Sight, rayEye } from './ray';
@@ -775,7 +775,34 @@ export class Sim {
     }
   }
 
+  /** Whether there's ground (that hasn't been deleted) under a point, to stand on. */
+  private groundUnder(q: Vec3): boolean {
+    return this.solidsNow.some((b) => q.x > b.min.x && q.x < b.max.x && q.z > b.min.z && q.z < b.max.z && b.max.y <= q.y + 0.6 && b.max.y > this.level.killY);
+  }
+
+  /**
+   * The checkpoint's ground may have gone since you reached it (Mission 2's road, deleted behind the
+   * trucks): coming back there would only drop you into the abyss again, and again. So you come back at
+   * the nearest checkpoint that's still standing (the one nearest the trucks, if there are trucks).
+   */
+  private standingCheckpoint(): void {
+    if (this.groundUnder(this.checkpoint.spawn)) return;
+    const near = this.convoy ? pointAt(this.convoy, this.convoy.d).pos : this.checkpoint.spawn;
+    let best: Level['checkpoints'][number] | null = null;
+    let bestD = Infinity;
+    for (const cp of this.level.checkpoints) {
+      if (!this.groundUnder(cp.spawn)) continue;
+      const d = Math.hypot(cp.spawn.x - near.x, cp.spawn.z - near.z);
+      if (d < bestD) {
+        best = cp;
+        bestD = d;
+      }
+    }
+    if (best) this.checkpoint = best;
+  }
+
   private placeAtCheckpoint(): void {
+    if (!this.collapse?.on) this.standingCheckpoint(); // (the collapse puts its own floor back, below)
     const cp = this.checkpoint;
     const p = this.player;
     p.pos = { ...cp.spawn };

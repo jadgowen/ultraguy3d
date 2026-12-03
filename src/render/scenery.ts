@@ -115,7 +115,9 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
         // Above whatever's built against it
         let y0 = g;
         while (y0 < w.max.y - room && solidAt(ox, y0 + 0.3, oz)) y0 += 0.5;
-        if (y0 > w.max.y - room) continue;
+        // (A side up against another block all the way up, like two roofs side by side, isn't a facade: its
+        // trim would end up inside the other one, its top flush with the roof, the two flickering through)
+        if (y0 > w.max.y - room || solidAt(ox, y0 + 0.3, oz)) continue;
         faces.push({ x, z, nx, nz, y0, y1: w.max.y, tall: isTall, ...(isRoof ? { bare: true } : {}), ...(w.group ? { group: w.group } : {}) });
       }
     }
@@ -185,8 +187,8 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
         coloured.add(o, '#6a4a3a');
       }
     }
-    // A cornice along the top
-    onFace(f, 0, f.y1 - 0.15, 0.12, STEP + 0.02, 0.3, 0.3);
+    // A cornice along the top (just outside the wall, so its top doesn't fight the roof's)
+    onFace(f, 0, f.y1 - 0.16, 0.16, STEP + 0.02, 0.3, 0.3);
     trims.add(o);
     // A banner down the wall, now and then
     if (rand() < 0.06 && f.y1 - f.y0 > 12) {
