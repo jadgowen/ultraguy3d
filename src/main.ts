@@ -35,6 +35,7 @@ import { ArmCannon, VIEW_LAYER } from './render/viewmodel';
 import { BlastMeshes, ChargeSwirl, Ricochets } from './render/blasts';
 import { BeamIn } from './render/beam';
 import { BEAM_TOTAL, beamHolds, beamsIn, heroFormed } from './game/beamin';
+import { type AbilityId, abilityViews } from './game/abilities';
 import { StoryMeshes } from './render/story';
 import { type Scenery, buildScenery } from './render/scenery';
 import { COLLAPSE_PLANE, DoorMeshes, GoalMesh, buildWorld, disposeTree, glitchFlicker } from './render/world';
@@ -94,6 +95,21 @@ const hud = new Hud();
 const arm = new ArmCannon(camera); // first person
 const hero = new HeroModel(scene); // third person
 const slashArc = new SlashArc(scene); // the Edge Blade's cut, in either view
+/** The keys (or pad buttons) for each action slot, as you'd press them now. */
+function abilityKeys(): Partial<Record<AbilityId, string>> {
+  if (input.padActive) {
+    const kind = padKindOf(input.padDevice?.id);
+    const pad = (a: 'fire' | 'blade' | 'line' | 'slide') => (settings.pad[a][0] ? padName(settings.pad[a][0], kind) : '');
+    return { blaster: pad('fire'), blade: pad('blade'), line: pad('line'), dash: pad('slide') };
+  }
+  if (input.touch.used || touchDevice) return {}; // (the buttons are on the screen)
+  const first = (k: string) => k.split(' / ')[0];
+  return { blaster: 'LMB', blade: first(keysFor(settings.keys, 'blade')), line: first(keysFor(settings.keys, 'line')), dash: first(keysFor(settings.keys, 'slide')) };
+}
+
+/** In a stage (the action slots show): playing, or paused over it. */
+const inStageNow = () => mode === 'playing' || mode === 'paused' || mode === 'missions' || mode === 'bench';
+
 /** Where a cut sweeps from: his chest in third person; in first, a little under your eye, so you see it go across. */
 const slashFrom = () => (settings.thirdPerson ? sim.chest() : { x: camera.position.x, y: camera.position.y - 0.3, z: camera.position.z });
 /** ...and in first person turned up to face you, with where you look. */
@@ -1439,6 +1455,12 @@ function present(): void {
         slashArc.swing(slashFrom(), sim.player.yaw, 2, slashTilt(), settings.thirdPerson ? 1 : 0.7);
         sound.play('whoosh', { volume: 0.8, rate: 0.9 });
         break;
+      case 'bladeFlick':
+        // A parry while it rests: a quick flick, a faint arc
+        arm.swing(1);
+        slashArc.swing(slashFrom(), sim.player.yaw, 1, slashTilt(), settings.thirdPerson ? 0.7 : 0.5);
+        sound.play('whoosh', { volume: 0.35, rate: 1.9 });
+        break;
       case 'bladeReady':
         arm.bladeReady();
         sound.play('select', { volume: 0.25, rate: 0.8 });
@@ -1770,6 +1792,10 @@ function frame(now: number): void {
   hud.setHealth(sim.hp);
   hud.setShell(sim.tools.has('aegisShell') ? sim.shell : null);
   hud.setWeapon(sim.arsenal);
+  hud.setAbilities(
+    inStageNow() ? abilityViews({ tools: sim.tools, equipped: sim.arsenal.equipped, charge: sim.charge, chargeLevel: sim.chargeLevel, blade: sim.blade, lineWait: sim.lineWait, lining: !!sim.line, dashUsed: sim.clipDash.used, grounded: sim.player.grounded }) : [],
+    abilityKeys(),
+  );
   const b = sim.boss;
   const bossMax = b ? BOSS_DEFS[b.kind].hp : 1;
   hud.setBoss(!b || b.mode === 'dormant' || b.mode === 'dead' ? null : { name: BOSS_DEFS[b.kind].name, hp: b.mode === 'intro' ? b.introFill * b.hp : b.hp, max: bossMax });

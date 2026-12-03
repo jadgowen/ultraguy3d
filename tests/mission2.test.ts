@@ -345,6 +345,43 @@ describe('the Edge Blade', () => {
     expect(sim.shots[0].vel.z).toBeLessThan(0);
   });
 
+  it('while it rests, a tap still parries (a flick: shots go back, nothing is cut, the rest goes on)', () => {
+    const sim = mission(['edgeBlade']);
+    calm(sim);
+    run(sim, 0.2);
+    // A string of three cuts: now it rests
+    for (let i = 0; i < 3; i++) {
+      sim.step({ ...idle, meleePressed: true, meleeHeld: true }, DT);
+      run(sim, 0.3);
+    }
+    expect(sim.blade.cool).toBeGreaterThan(1);
+    const cool = sim.blade.cool;
+    const c = sim.chest();
+    sim.enemyShots.push({ pos: { x: c.x, y: c.y, z: c.z - 1.5 }, vel: { x: 0, y: 0, z: 12 }, life: 3 });
+    sim.step({ ...idle, meleePressed: true, meleeHeld: true }, DT);
+    const ev = sim.drain();
+    expect(ev.some((k) => k.type === 'bladeFlick')).toBe(true);
+    expect(ev.some((k) => k.type === 'swing')).toBe(false);
+    expect(ev.some((k) => k.type === 'parried')).toBe(true);
+    expect(sim.enemyShots.length).toBe(0);
+    expect(sim.blade.cool).toBeGreaterThan(cool - 0.05); // the rest goes on
+  });
+
+  it("a flick can't be mashed into a wall, and holding while it rests does nothing", () => {
+    const s = createBlade();
+    for (let i = 0; i < 61; i++) stepBlade(s, DT, i % 30 === 0, false); // three cuts: resting
+    for (let t = 0; t < BLADE.parryTime + 0.01; t += DT) stepBlade(s, DT, false, false);
+    expect(stepBlade(s, DT, true, true).flick).toBe(true);
+    let again = 0;
+    for (let t = 0; t < BLADE.flickReset - 0.05; t += DT) if (stepBlade(s, DT, true, true).flick) again++;
+    expect(again).toBe(0); // mashing: nothing until its reset's up
+    for (let t = 0; t < 0.1; t += DT) stepBlade(s, DT, false, false);
+    expect(stepBlade(s, DT, true, true).flick).toBe(true);
+    // Held through the rest: no lunge charges
+    for (let t = 0; t < 1; t += DT) stepBlade(s, DT, false, true);
+    expect(s.held).toBe(0);
+  });
+
   it('no blade, no swing', () => {
     const sim = mission([]);
     sim.step({ ...idle, meleePressed: true, meleeHeld: true }, DT);

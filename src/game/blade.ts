@@ -3,7 +3,9 @@
 //    third does double damage. Then it rests (BLADE.cooldown) before the next string of cuts, so it
 //    can't just be spammed into a boss.
 //  - parry: a swing that meets an enemy shot just in front of you sends it back the way it came, as
-//    your own shot.
+//    your own shot. While the blade rests, a tap is still a parry: a flick of the blade that sends shots
+//    back but cuts nothing, and doesn't touch the rest (its own short reset stops it being mashed into
+//    a wall). Holding, while it rests, does nothing: only a tap parries.
 //  - lunge: hold the button, and once it's charged let go: you dash forward, cutting through what you
 //    pass.
 // Pure logic: the sim asks what a swing hits.
@@ -29,6 +31,8 @@ export const BLADE = {
   breakDamage: 2,
   /** Seconds from a string's last cut (its third, the last before the window ran out, or a lunge) to the next. */
   cooldown: 2,
+  /** A parry flick (a tap while it rests) can't come again for this long. */
+  flickReset: 0.35,
 };
 
 export interface BladeState {
@@ -46,10 +50,12 @@ export interface BladeState {
   cool: number;
   /** A string of cuts is going (the combo window's open). */
   open: boolean;
+  /** Seconds since the last parry flick (big when none). */
+  flick: number;
 }
 
 export function createBlade(): BladeState {
-  return { since: 99, combo: 2, held: 0, lunge: 0, lungeHit: new Set(), cool: 0, open: false };
+  return { since: 99, combo: 2, held: 0, lunge: 0, lungeHit: new Set(), cool: 0, open: false, flick: 99 };
 }
 
 export interface BladeOut {
@@ -59,12 +65,15 @@ export interface BladeOut {
   lunge: boolean;
   /** It's rested, and ready to cut again. */
   ready: boolean;
+  /** A tap while it rests: a parry flick (no cut). */
+  flick: boolean;
 }
 
 /** One step of the button: swings on press, a lunge on release after a full charge. */
 export function stepBlade(s: BladeState, dt: number, pressed: boolean, held: boolean): BladeOut {
-  const out: BladeOut = { swing: null, lunge: false, ready: false };
+  const out: BladeOut = { swing: null, lunge: false, ready: false, flick: false };
   s.since += dt;
+  s.flick += dt;
   s.lunge = Math.max(0, s.lunge - dt);
   if (s.lunge === 0) s.lungeHit.clear();
   if (s.cool > 0) {
@@ -76,6 +85,11 @@ export function stepBlade(s: BladeState, dt: number, pressed: boolean, held: boo
     s.open = false;
     s.cool = Math.max(0, BLADE.cooldown - s.since);
     out.ready = s.cool === 0;
+  }
+  // Resting: a tap is a parry flick
+  if (pressed && s.cool > 0 && s.flick >= BLADE.flickReset && s.since >= BLADE.parryTime) {
+    s.flick = 0;
+    out.flick = true;
   }
   if (pressed && s.cool === 0 && s.since >= BLADE.swingTime) {
     s.combo = s.open ? (s.combo + 1) % 3 : 0;
@@ -102,7 +116,8 @@ export function stepBlade(s: BladeState, dt: number, pressed: boolean, held: boo
 
 export const bladeCharged = (s: BladeState) => s.held >= BLADE.chargeTime;
 /** Parrying: early in a swing. */
-export const parrying = (s: BladeState) => s.since < BLADE.parryTime;
+/** Parrying: early in a swing, or a flick. */
+export const parrying = (s: BladeState) => s.since < BLADE.parryTime || s.flick < BLADE.parryTime;
 
 /** Is `target` (a point) in the cut from `eye`, looking along flat (yaw) `fx, fz`? */
 export function inCut(eye: Vec3, yaw: number, target: Vec3, reach = BLADE.reach, extra = 0): boolean {
