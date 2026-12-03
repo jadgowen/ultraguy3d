@@ -75,6 +75,8 @@ export interface GridLevelSource {
 }
 
 const DEFAULT_DRONE_HEIGHT = 3;
+/** Bombers fly higher: over the rooftops, where you have to look up for them. */
+const DEFAULT_BOMBER_HEIGHT = 6;
 const DEFAULT_SPOTTER_HEIGHT = 7;
 const CHECKPOINT_REACH = 2; // cells around a checkpoint that count as reaching it
 
@@ -202,6 +204,9 @@ export function buildGridLevel(src: GridLevelSource): Level {
       const y =
         spec.enemy === 'spotter' ? top + (spec.height ?? DEFAULT_SPOTTER_HEIGHT)
         : spec.enemy === 'drone' || spec.enemy === 'mine' ? top + (spec.height ?? DEFAULT_DRONE_HEIGHT)
+        : spec.enemy === 'bomber' ? top + (spec.height ?? DEFAULT_BOMBER_HEIGHT)
+        : spec.enemy === 'warden' ? top + 0.8
+        : spec.enemy === 'splitter' ? top + 0.65
         : top + 0.55;
       const e: EnemySpawn = { kind: spec.enemy, pos: centre(r, c, y) };
       if (spec.alarm) e.alarm = true;

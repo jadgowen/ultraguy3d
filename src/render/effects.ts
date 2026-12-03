@@ -5,6 +5,7 @@ import { ENEMY_SHOT, type Enemy, WARP_IN } from '../game/enemies';
 import { PICKUP, type Pickup } from '../game/pickups';
 import { RING, type SparkRing, sparkPositions } from '../game/ring';
 import { SHOT } from '../game/shots';
+import { type EnemyModel, MODELS, flashable } from './enemyModels';
 
 function glowTexture(inner: string, mid: string, outer: string): THREE.Texture {
   const c = document.createElement('canvas');
@@ -111,6 +112,8 @@ export class RingMeshes {
 
 interface EnemyMesh {
   root: THREE.Group;
+  /** The detailed models (src/render/enemyModels.ts) move their own parts. */
+  animate?: EnemyModel['animate'];
   /** Materials that flash white when hit. */
   flashMats: { mat: THREE.MeshStandardMaterial; color: THREE.Color }[];
   ring?: THREE.Mesh;
@@ -124,55 +127,6 @@ interface EnemyMesh {
   spot?: THREE.Mesh;
 }
 
-function flashable(color: string, extra: THREE.MeshStandardMaterialParameters = {}) {
-  const mat = new THREE.MeshStandardMaterial({ color, ...extra });
-  return { mat, color: new THREE.Color(color) };
-}
-
-/** Hovering drone: red shell, a big eye that watches you and glows before it fires, a spinning ring. */
-function droneMesh(): EnemyMesh {
-  const shell = flashable('#e0503a', { flatShading: true, roughness: 0.55 });
-  const root = new THREE.Group();
-  const body = new THREE.Mesh(new THREE.IcosahedronGeometry(0.5, 1), shell.mat);
-  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.22, 16, 12), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.3 }));
-  eye.position.z = -0.36;
-  const pupilMat = new THREE.MeshBasicMaterial({ color: '#101020' });
-  const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.1, 12, 8), pupilMat);
-  pupil.position.z = -0.53;
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.05, 6, 24), new THREE.MeshStandardMaterial({ color: '#ffd23f', emissive: '#6a4b00', roughness: 0.4 }));
-  ring.rotation.x = Math.PI / 2;
-  root.add(body, eye, pupil, ring);
-  return { root, flashMats: [shell], ring, pupil, pupilMat };
-}
-
-/** Hopper: a squat green box-bot with a visor slit and two spring legs. */
-function hopperMesh(): EnemyMesh {
-  const shell = flashable('#4caf50', { roughness: 0.5, metalness: 0.1 });
-  const trim = flashable('#2e7d32', { roughness: 0.6 });
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.6, 0.8), shell.mat);
-  const top = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.12, 0.6), trim.mat);
-  top.position.y = 0.36;
-  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.14, 0.05), new THREE.MeshBasicMaterial({ color: '#111' }));
-  visor.position.set(0, 0.08, -0.41);
-  const slit = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.04, 0.02), new THREE.MeshBasicMaterial({ color: '#ff3b3b' }));
-  slit.position.set(0, 0.08, -0.44);
-  body.add(torso, top, visor, slit);
-  body.position.y = 0.1;
-  const legs = new THREE.Group();
-  const legMat = new THREE.MeshStandardMaterial({ color: '#9aa3ad', metalness: 0.5, roughness: 0.4 });
-  for (const x of [-0.25, 0.25]) {
-    const spring = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.3, 8), legMat);
-    spring.position.set(x, -0.15, 0);
-    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, 0.32), trim.mat);
-    foot.position.set(x, -0.3, -0.04);
-    legs.add(spring, foot);
-  }
-  legs.position.y = -0.15;
-  root.add(body, legs);
-  return { root, flashMats: [shell, trim], legs, body };
-}
 
 /** Collector: a sleek cyan fish-like drone with a grabbing claw and a glowing hex on its back. */
 function collectorMesh(): EnemyMesh {
@@ -199,33 +153,6 @@ function collectorMesh(): EnemyMesh {
   }
   root.add(body, legs);
   return { root, flashMats: [shell], legs, body };
-}
-
-/** Sentry: a squat steel gun post on a tripod, a turret on top with a lens that glows before a burst. */
-function sentryMesh(): EnemyMesh {
-  const shell = flashable('#6a7480', { metalness: 0.6, roughness: 0.35 });
-  const root = new THREE.Group();
-  const legs = new THREE.Group();
-  const legMat = new THREE.MeshStandardMaterial({ color: '#3a3f48', metalness: 0.6, roughness: 0.5 });
-  for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * Math.PI * 2;
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.6, 0.1), legMat);
-    leg.position.set(Math.cos(a) * 0.35, -0.35, Math.sin(a) * 0.35);
-    leg.rotation.set(Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4);
-    legs.add(leg);
-  }
-  const body = new THREE.Group(); // the turret, which turns to you
-  const dome = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, 0.5, 8), shell.mat);
-  const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.6), legMat);
-  barrel.position.set(0, 0.05, -0.5);
-  const pupilMat = new THREE.MeshBasicMaterial({ color: '#203040' });
-  const pupil = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.04, 12), pupilMat);
-  pupil.rotation.x = Math.PI / 2;
-  pupil.position.set(0, 0.05, -0.81);
-  body.add(dome, barrel, pupil);
-  body.position.y = 0.1;
-  root.add(legs, body);
-  return { root, flashMats: [shell], body, legs, pupil, pupilMat };
 }
 
 /**
@@ -270,36 +197,6 @@ function spotterMesh(): EnemyMesh {
 const UP = new THREE.Vector3(0, 1, 0);
 const tmpV = new THREE.Vector3();
 
-/** Rammer: a heavy orange bull bot, low and wide, with a steel ram on its head and stubby legs. */
-function rammerMesh(): EnemyMesh {
-  const shell = flashable('#e07020', { roughness: 0.5, metalness: 0.2 });
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  const hull = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.7, 1.1), shell.mat);
-  const ram = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.5, 0.25), new THREE.MeshStandardMaterial({ color: '#b8c0c8', metalness: 0.9, roughness: 0.2 }));
-  ram.position.set(0, -0.05, -0.65);
-  const hornMat = new THREE.MeshStandardMaterial({ color: '#f0f0f0', roughness: 0.3 });
-  for (const x of [-0.42, 0.42]) {
-    const horn = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.4, 6), hornMat);
-    horn.position.set(x, 0.3, -0.6);
-    horn.rotation.x = -Math.PI / 3;
-    body.add(horn);
-  }
-  const pupilMat = new THREE.MeshBasicMaterial({ color: '#ff3b3b' });
-  const pupil = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.08, 0.04), pupilMat);
-  pupil.position.set(0, 0.2, -0.56);
-  body.add(hull, ram, pupil);
-  const legs = new THREE.Group();
-  const legMat = new THREE.MeshStandardMaterial({ color: '#3a3f48', metalness: 0.5, roughness: 0.5 });
-  for (const [x, z] of [[-0.35, -0.35], [0.35, -0.35], [-0.35, 0.35], [0.35, 0.35]]) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.3, 0.2), legMat);
-    leg.position.set(x, -0.45, z);
-    legs.add(leg);
-  }
-  root.add(body, legs);
-  return { root, flashMats: [shell], body, legs, pupil, pupilMat };
-}
-
 /** Seeker mine: a black ball covered in spikes, with a light that blinks faster as the fuse runs. */
 function mineMesh(): EnemyMesh {
   const shell = flashable('#2a2a30', { metalness: 0.7, roughness: 0.3 });
@@ -327,9 +224,10 @@ function mineMesh(): EnemyMesh {
   return { root, flashMats: [shell], body, pupil, pupilMat };
 }
 
-const MESHES: Record<Enemy['kind'], () => EnemyMesh> = {
-  drone: droneMesh, hopper: hopperMesh, collector: collectorMesh, sentry: sentryMesh, rammer: rammerMesh, mine: mineMesh, spotter: spotterMesh,
-};
+const MESHES: Record<Enemy['kind'], (e: Enemy) => EnemyMesh> = {
+  ...MODELS,
+  collector: collectorMesh, mine: mineMesh, spotter: spotterMesh,
+} as Record<Enemy['kind'], (e: Enemy) => EnemyMesh>;
 
 const WARP_COLOUR = new THREE.Color('#ff3b9a');
 const warpColumnGeo = (() => {
@@ -401,7 +299,7 @@ export class EnemyMeshes {
     this.meshes.length = 0;
     this.warps.length = 0;
     for (const e of enemies) {
-      const m = MESHES[e.kind]();
+      const m = MESHES[e.kind](e);
       m.root.traverse((o) => { o.castShadow = o !== m.beam && o !== m.spot; });
       this.scene.add(m.root);
       this.meshes.push(m);
@@ -429,7 +327,7 @@ export class EnemyMeshes {
       m.root.scale.setScalar(1);
       if (warp > 0) {
         const k = 1 - warp / WARP_IN;
-        fx?.update(k, e.pos, e.kind === 'drone' || e.kind === 'collector' || e.kind === 'mine' ? 1.2 : 0, time);
+        fx?.update(k, e.pos, e.kind === 'drone' || e.kind === 'collector' || e.kind === 'mine' || e.kind === 'bomber' ? 1.2 : e.kind === 'warden' ? 0.75 : 0, time);
         const f = Math.max(0, (k - 0.35) / 0.65);
         m.root.visible = f > 0 && !(f < 0.75 && Math.floor(time * 34 + i) % 3 === 0);
         m.root.scale.set(0.15 + 0.85 * f * f, 0.25 + 0.75 * f, 0.15 + 0.85 * f * f);
@@ -442,25 +340,8 @@ export class EnemyMeshes {
         m.root.position.z += Math.cos(time * 80 + i) * 0.07;
         if (e.flash <= 0 && Math.floor(time * 30) % 2) for (const f of m.flashMats) f.mat.emissive.set('#c8a020');
       }
-      if (e.kind === 'drone') {
-        // Watch the player; models face -Z, so look away from the eye and flip.
-        m.root.lookAt(2 * e.pos.x - eye.x, 2 * e.pos.y - eye.y, 2 * e.pos.z - eye.z);
-        m.ring!.rotation.z = time * 2 + i;
-        const glow = e.telegraph > 0;
-        m.pupilMat!.color.set(glow ? (Math.floor(time * 20) % 2 ? '#ff2060' : '#ffffff') : '#101020');
-        m.pupil!.scale.setScalar(glow ? 1.5 : 1);
-      } else if (e.kind === 'sentry') {
-        m.body!.rotation.y = e.yaw;
-        const glow = e.telegraph > 0 || (e.burst ?? 0) > 0;
-        m.pupilMat!.color.set(glow ? (Math.floor(time * 20) % 2 ? '#ff2060' : '#ffffff') : '#203040');
-      } else if (e.kind === 'rammer') {
-        m.root.rotation.y = e.yaw;
-        const st = e.state ?? 'idle';
-        // Wind-up: rocks back, scraping; charging: head down; stunned: wobbling, eye out
-        m.body!.rotation.x = st === 'wind' ? 0.2 + Math.sin(time * 30) * 0.05 : st === 'charge' ? -0.25 : 0;
-        m.body!.rotation.z = st === 'stunned' ? Math.sin(time * 12) * 0.15 : 0;
-        m.pupilMat!.color.set(st === 'stunned' ? '#303030' : st === 'wind' ? '#ffffff' : '#ff3b3b');
-        m.legs!.position.y = st === 'charge' || (st === 'idle' && Math.hypot(e.vel.x, e.vel.z) > 0.1) ? Math.abs(Math.sin(time * 18)) * 0.08 : 0;
+      if (m.animate) {
+        m.animate(e, time, i, eye);
       } else if (e.kind === 'spotter' && e.spot) {
         const s = e.spot;
         m.mast!.scale.y = Math.max(0.1, e.pos.y - s.ground);
@@ -499,12 +380,6 @@ export class EnemyMeshes {
         m.root.rotation.y = e.yaw;
         m.body!.rotation.z = Math.sin(time * 6 + i) * 0.2; // swimming
         m.legs!.scale.y = 1 + Math.sin(time * 9 + i) * 0.25;
-      } else {
-        m.root.rotation.y = e.yaw;
-        // Squash on the ground, stretch in the air.
-        const s = e.grounded ? 1 : 1 + Math.min(0.25, Math.abs(e.vel.y) * 0.03);
-        m.body!.scale.set(1 / Math.sqrt(s), s, 1 / Math.sqrt(s));
-        m.legs!.scale.y = e.grounded ? 1 : 1.6;
       }
     });
   }

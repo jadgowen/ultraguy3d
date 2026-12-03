@@ -145,8 +145,10 @@ const checkpoints: Checkpoint[] = [
 const enemies: EnemySpawn[] = [
   { kind: 'drone', pos: { x: 2, y: 3.5, z: -14 } },
   { kind: 'hopper', pos: { x: 2, y: 0.6, z: -38 } },
+  { kind: 'burrower', pos: { x: -2, y: 0.55, z: -30 } },
   { kind: 'sentry', pos: { x: 0, y: HIGH + 0.6, z: -76.5 } },
   { kind: 'drone', pos: { x: -3, y: HIGH + 4, z: -60 } },
+  { kind: 'bomber', pos: { x: 2, y: HIGH + 6, z: -68 } },
   // FACE's echo: things in the water
   { kind: 'drone', pos: { x: 2, y: HIGH + 3, z: -86 } },
   { kind: 'collector', pos: { x: -2, y: HIGH - 4, z: -97 } },
@@ -154,6 +156,7 @@ const enemies: EnemySpawn[] = [
   // EDGE's echo: a rammer between the barricades, a gun post past them
   { kind: 'rammer', pos: { x: 0, y: HIGH + 0.6, z: -111 } },
   { kind: 'sentry', pos: { x: 2.5, y: HIGH + 0.6, z: -117 } },
+  { kind: 'warden', pos: { x: -2.5, y: HIGH + 0.8, z: -110 } },
   { kind: 'rammer', pos: { x: 0, y: HIGH + 0.6, z: -116 + ON } },
   { kind: 'mine', pos: { x: -4, y: HIGH + 2.5, z: -119 + ON } },
   { kind: 'mine', pos: { x: 4, y: HIGH + 2.5, z: -119 + ON } },

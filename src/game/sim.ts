@@ -21,7 +21,7 @@ import { CULL, strikeReaches } from './cull';
 import { type RoomState, SEAL, TURN, type Turn, applyTurn, createRoom, insideRoom, quarterPoint, resetRoom, rotatePoint, startTurn, turnEase } from './turn';
 import { type Box, type Vec3, bodyBox, boxesOverlap, moveAndCollide, rayVsBox, v3 } from './collision';
 import { type Door, createDoor, doorSolid, stepDoor } from './doors';
-import { type Enemy, type EnemyShot, COLLECTOR, DRONE, ENEMY_SHOT, MINE, contactDamage, WARP_IN, createEnemy, damageEnemy, rammed, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
+import { type Enemy, type EnemyShot, COLLECTOR, DRONE, ENEMY_SHOT, MINE, contactDamage, splitPieces, WARP_IN, createEnemy, damageEnemy, rammed, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
 import type { Block, Checkpoint, Level } from './level';
 import { type Pickup, healAmount, placedPickup, rollDrop, stepPickup, touchesPlayer } from './pickups';
 import { RANGE, type RangeState, createRange, hitRange, startRange, stepRange, targetsLeft } from './range';
@@ -202,6 +202,10 @@ export type SimEvent =
   | { type: 'spanAim'; at: Vec3 }
   /** New enemies joined (the bridge's waves): the meshes need building again. */
   | { type: 'spawned'; at: Vec3 }
+  /** A splitter broke in two (the pieces are new enemies: the meshes need building again). */
+  | { type: 'split'; at: Vec3 }
+  /** A bomber's bomb burst. */
+  | { type: 'bombBoom'; at: Vec3 }
   /** EDGE: a slash, a flung wave, the bridge cut. A shot glanced off his guard. */
   | { type: 'edgeSlash'; at: Vec3 }
   | { type: 'edgeWave'; at: Vec3 }
@@ -255,6 +259,8 @@ export class Sim {
   enemies: Enemy[] = [];
   shots: Shot[] = [];
   enemyShots: EnemyShot[] = [];
+  /** A broken splitter's pieces, joining at the next step (so hit indices this step stay right). */
+  private pieces: Enemy[] = [];
   pickups: Pickup[] = [];
   /** The range's targets and clock, if this place has one (src/game/range.ts). */
   readonly range: RangeState | null;
@@ -495,7 +501,7 @@ export class Sim {
   /** What a player hit at this index in hittables() is. */
   private hitTarget(index: number, damage: number, weapon: WeaponId, at: Vec3, dir?: Vec3): 'killed' | 'other' {
     const n = this.enemies.length;
-    if (index < n) return this.hitEnemy(this.enemies[index], damage, at) === 'killed' ? 'killed' : 'other';
+    if (index < n) return this.hitEnemy(this.enemies[index], damage, at, dir) === 'killed' ? 'killed' : 'other';
     if (index === n) {
       if (this.boss) this.hitBoss(damage, weapon, at, dir);
       return 'other';
@@ -638,6 +644,7 @@ export class Sim {
 
   private resetActors(): void {
     this.enemies = this.level.enemies.map((s, i) => createEnemy(s, i * 1.7));
+    this.pieces = [];
     this.pickups = this.level.pickups.map((p) => placedPickup(p.pos, p.big));
     this.doors = this.level.doors.map(createDoor);
     // A fresh go at VERTEX gets its tower floor back
@@ -713,7 +720,8 @@ export class Sim {
    * leaves out FOG hidden in its mist (finding it is the point).
    */
   private hittables(aiming = false): Hittable[] {
-    const list: Hittable[] = [...this.enemies];
+    // A burrower under the floor isn't there to hit (its place in the list is kept)
+    const list: Hittable[] = this.enemies.map((e) => (e.under ? { pos: e.pos, radius: 0, alive: false } : e));
     const b = this.boss;
     // The boss's place is kept even without one: the switches come after it
     if (b) list.push({ pos: bossCentre(b), radius: bossRadius(b), alive: tangible(b) && !(aiming && b.fog && fogHidden(b)) });
@@ -740,13 +748,21 @@ export class Sim {
   }
 
   /** Damage from the player's weapons to an enemy. */
-  private hitEnemy(e: Enemy, damage: number, at: Vec3): 'hit' | 'killed' | 'ignored' {
-    const r = damageEnemy(e, damage);
+  private hitEnemy(e: Enemy, damage: number, at: Vec3, dir?: Vec3): 'hit' | 'killed' | 'ignored' {
+    // Which way the hit came (a warden's shield takes it from in front): the shot's way, else from you
+    const c = this.chest();
+    const way = dir ?? { x: e.pos.x - c.x, y: 0, z: e.pos.z - c.z };
+    const r = damageEnemy(e, damage, way);
+    if (r === 'guarded') {
+      this.emit({ type: 'guarded', at });
+      return 'ignored';
+    }
     if (r === 'ignored') return r;
     this.emit({ type: 'enemyHit', at });
     if (r !== 'killed') return r;
     this.emit({ type: 'enemyKilled', at: { ...e.pos }, kind: e.kind });
     this.blowMine(e);
+    this.pieces.push(...splitPieces(e));
     const drop = rollDrop(e.pos, this.rng, this.arsenal.owned.length > 1);
     if (drop) this.pickups.push(drop);
     if (this.boltDrops) {
@@ -1196,7 +1212,7 @@ export class Sim {
       return;
     }
     for (const e of this.enemies) {
-      if (e.alive && ringTouches(r, e.pos, e.radius) && ringMayHit(r, e)) this.hitEnemy(e, RING.damage, { ...e.pos });
+      if (e.alive && !e.under && ringTouches(r, e.pos, e.radius) && ringMayHit(r, e)) this.hitEnemy(e, RING.damage, { ...e.pos });
     }
     const b = this.boss;
     if (b && tangible(b) && ringTouches(r, bossCentre(b), bossRadius(b)) && ringMayHit(r, b)) this.hitBoss(RING.damage, 'spark', bossCentre(b));
@@ -1252,7 +1268,7 @@ export class Sim {
   lineAim(): number {
     if (!this.tools.has('rayLine')) return -1;
     const anchors = this.level.anchors ?? [];
-    const small = this.enemies.filter((e) => e.alive);
+    const small = this.enemies.filter((e) => e.alive && !e.under);
     const points = [...anchors, ...small.map((e) => ({ x: e.pos.x, y: e.pos.y + 0.5, z: e.pos.z }))];
     return lineTarget(this.eye(), lookDir(this.player.yaw, this.player.pitch), points, this.solids, this.lineRange);
   }
@@ -1262,7 +1278,7 @@ export class Sim {
     const eye = this.eye();
     const look = lookDir(this.player.yaw, this.player.pitch);
     const anchors = this.level.anchors ?? [];
-    const small = this.enemies.filter((e) => e.alive);
+    const small = this.enemies.filter((e) => e.alive && !e.under);
     const i = this.lineAim();
     this.lineCooldown = LINE.cooldown;
     if (i < 0) {
@@ -1284,7 +1300,8 @@ export class Sim {
     const p = this.player.pos;
     const fl = Math.hypot(look.x, look.z) || 1;
     const f = { x: look.x / fl, y: 0, z: look.z / fl };
-    const y = e.kind === 'hopper' || e.kind === 'rammer' || e.kind === 'sentry' ? p.y + 0.6 : p.y + 1;
+    const ground: Enemy['kind'][] = ['hopper', 'rammer', 'sentry', 'warden', 'splitter', 'burrower'];
+    const y = ground.includes(e.kind) ? p.y + (e.kind === 'warden' ? 0.8 : 0.6) : p.y + 1;
     // Out in front of you, but short of a wall if there's one closer
     let reach = LINE.yankTo;
     for (const b of this.solids) {
@@ -1473,7 +1490,7 @@ export class Sim {
     if (out.ready) this.emit({ type: 'bladeReady' });
     const eye = this.eye();
     const targets: { at: Vec3; hit: (dmg: number) => void; key: unknown; radius: number }[] = [];
-    for (const e of this.enemies) if (e.alive) targets.push({ at: e.pos, radius: e.radius, key: e, hit: (d) => this.hitEnemy(e, d, { ...e.pos }) });
+    for (const e of this.enemies) if (e.alive && !e.under) targets.push({ at: e.pos, radius: e.radius, key: e, hit: (d) => this.hitEnemy(e, d, { ...e.pos }) });
     const b = this.boss;
     if (b && tangible(b)) {
       const c = bossCentre(b);
@@ -1567,6 +1584,11 @@ export class Sim {
 
   step(input: SimInput, dt: number): void {
     this.time += dt;
+    if (this.pieces.length) {
+      this.enemies.push(...this.pieces);
+      this.emit({ type: 'split', at: { ...this.pieces[0].pos } });
+      this.pieces = [];
+    }
 
     if (this.dying > 0) {
       this.dying -= dt;
@@ -1915,6 +1937,11 @@ export class Sim {
         this.enemyShots.push(shot);
         this.emit({ type: 'enemyFire', at: { ...shot.pos } });
       }
+      if (e.volley) {
+        this.enemyShots.push(...e.volley);
+        this.emit({ type: 'enemyFire', at: { ...e.pos } });
+        e.volley = undefined;
+      }
       if (e.kind === 'mine' && touches(e, pbox)) {
         // Bumped into: it goes off now
         e.alive = false;
@@ -1944,6 +1971,13 @@ export class Sim {
       }
       if (!r) continue;
       this.enemyShots.splice(i, 1);
+      if (s.blast && r !== 'expired') {
+        // A bomb: it bursts where it lands (on you, or near enough)
+        this.emit({ type: 'bombBoom', at: { ...s.pos } });
+        const c = this.chest();
+        if (r === 'player' || Math.hypot(c.x - s.pos.x, c.y - s.pos.y, c.z - s.pos.z) < s.blast) this.hurt(s.damage ?? DRONE.shotDamage, s.pos);
+        continue;
+      }
       if (r === 'player') this.hurt(s.damage ?? DRONE.shotDamage, s.pos);
       if (r === 'wall') this.emit({ type: 'enemyShotWall', at: s.pos });
     }

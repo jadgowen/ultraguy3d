@@ -4,7 +4,7 @@
 import { SPOTTER, type SpotterState, createSpotter } from './spotter';
 import { type Body, type Box, type Vec3, boxesOverlap, bodyBox, moveAndCollide, normalize, rayVsBox, v3 } from './collision';
 
-export type EnemyKind = 'drone' | 'hopper' | 'collector' | 'sentry' | 'rammer' | 'mine' | 'spotter';
+export type EnemyKind = 'drone' | 'hopper' | 'collector' | 'sentry' | 'rammer' | 'mine' | 'spotter' | 'warden' | 'bomber' | 'splitter' | 'burrower';
 
 export interface EnemySpawn {
   kind: EnemyKind;
@@ -17,6 +17,8 @@ export interface EnemySpawn {
   arc?: number;
   reach?: number;
   ground?: number;
+  /** A splitter's piece (what a big one breaks into). */
+  small?: boolean;
 }
 
 export const DRONE = {
@@ -105,6 +107,101 @@ export const MINE = {
   bob: 0.15,
 };
 
+/**
+ * A warden: a heavy walker behind a riot shield. Hits from in front glance off; it turns slowly, so get
+ * round it. Close in, it winds up and bashes forward with the shield, and is open (shield down) after.
+ */
+export const WARDEN = {
+  hp: 8,
+  radius: 0.65,
+  range: 18,
+  walk: 1.7,
+  /** How fast it turns to you (radians a second): slow enough to get round. */
+  turn: 1.7,
+  /** The shield covers this either side of straight ahead (radians). */
+  guardArc: 1.15,
+  bashRange: 2.6,
+  windUp: 0.55,
+  lunge: 9,
+  lungeTime: 0.28,
+  /** Shield down after a bash: hit it anywhere. */
+  open: 1.4,
+  rest: 0.6,
+  gravity: 25,
+  contactDamage: 3,
+  bashDamage: 6,
+  body: { lo: v3(-0.5, -0.75, -0.5), hi: v3(0.5, 0.75, 0.5) } as Body,
+};
+
+/** A bomber: flies high, comes over you, its bay glows, and a bomb drops (it bursts where it lands). Keep moving. */
+export const BOMBER = {
+  hp: 4,
+  radius: 0.7,
+  range: 28,
+  speed: 4.2,
+  /** Won't stray further than this from where it started. */
+  leash: 16,
+  /** Drops when it's this close to over you. */
+  over: 2.2,
+  firstDrop: 1.0,
+  telegraph: 0.5,
+  cooldown: 2.1,
+  bombGravity: 20,
+  blast: 2.4,
+  damage: 5,
+  bob: 0.2,
+  body: { lo: v3(-0.5, -0.35, -0.5), hi: v3(0.5, 0.35, 0.5) } as Body,
+};
+
+/** A splitter: a big rolling blob bot. Break it and it splits in two small fast ones. */
+export const SPLITTER = {
+  hp: 6,
+  radius: 0.7,
+  range: 16,
+  speed: 2.4,
+  hopSpeed: 6,
+  hopEvery: [1.6, 2.4] as const,
+  gravity: 25,
+  contactDamage: 4,
+  body: { lo: v3(-0.6, -0.6, -0.6), hi: v3(0.6, 0.6, 0.6) } as Body,
+  pieces: 2,
+  small: {
+    hp: 2,
+    radius: 0.4,
+    speed: 4.6,
+    hopSpeed: 7,
+    hopEvery: [0.7, 1.2] as const,
+    contactDamage: 2,
+    body: { lo: v3(-0.35, -0.35, -0.35), hi: v3(0.35, 0.35, 0.35) } as Body,
+  },
+};
+
+/**
+ * A burrower: digs under the floor at you (only the dirt moving shows where), then the ground shakes and it
+ * bursts up, spitting a ring of shots, and stays up a moment before it digs back down. Only hurt while it's up.
+ */
+export const BURROWER = {
+  hp: 5,
+  radius: 0.6,
+  range: 18,
+  dig: 5,
+  /** Comes up when it's this close (sideways), or after digging this long. */
+  surfaceAt: 1.1,
+  digTime: 4.5,
+  rise: 0.7,
+  up: 2.4,
+  sink: 0.45,
+  rest: 1.2,
+  volley: 6,
+  shotSpeed: 9,
+  shotDamage: 2,
+  contactDamage: 3,
+  /** Being right where it comes up. */
+  popDamage: 6,
+  pop: 0.25,
+  body: { lo: v3(-0.5, -0.5, -0.5), hi: v3(0.5, 0.6, 0.5) } as Body,
+};
+
 export const ENEMY_SHOT = { radius: 0.18, life: 3 };
 
 export interface Enemy {
@@ -131,7 +228,16 @@ export interface Enemy {
   /** Seconds left warping in (just spawned): it's forming, and does nothing yet. */
   warp?: number;
   /** Rammer: what it's doing. */
-  state?: 'idle' | 'wind' | 'charge' | 'stunned';
+  /** Rammer and warden: what it's doing. Burrower: under, rising, up, sinking. */
+  state?: 'idle' | 'wind' | 'charge' | 'stunned' | 'bash' | 'open' | 'under' | 'rise' | 'up' | 'sink';
+  /** Splitter: a piece of a broken one. */
+  small?: boolean;
+  /** Burrower: under the floor (it can't be hurt, or hurt you). */
+  under?: boolean;
+  /** Burrower: seconds it's dug this time. */
+  dug?: number;
+  /** Shots fired at once (a burrower's ring): the sim takes them. */
+  volley?: EnemyShot[];
   /** Sentry: shots left in this burst. */
   burst?: number;
   /** Mine: it blew up this step (the sim hurts what's near, once). */
@@ -149,7 +255,11 @@ export interface EnemyShot {
   vel: Vec3;
   life: number;
   /** How it's drawn: a drone's pink pellet (default), Volt's electric orb, Tide's bubble. */
-  look?: 'pellet' | 'orb' | 'bubble' | 'shard' | 'mist' | 'arrow' | 'glitch' | 'void';
+  look?: 'pellet' | 'orb' | 'bubble' | 'shard' | 'mist' | 'arrow' | 'glitch' | 'void' | 'bomb';
+  /** Falls (a bomber's bomb). */
+  gravity?: number;
+  /** Bursts where it lands, hurting you within this. */
+  blast?: number;
   /** Damage on hit (default: a drone shot's). */
   damage?: number;
   /** CLIP's: it goes straight through walls (cover is no good against it). */
@@ -166,7 +276,10 @@ export interface EnemyContext {
   rng: () => number;
 }
 
-const STATS: Record<EnemyKind, { hp: number; radius: number }> = { drone: DRONE, hopper: HOPPER, collector: COLLECTOR, sentry: SENTRY, rammer: RAMMER, mine: MINE, spotter: SPOTTER };
+const STATS: Record<EnemyKind, { hp: number; radius: number }> = {
+  drone: DRONE, hopper: HOPPER, collector: COLLECTOR, sentry: SENTRY, rammer: RAMMER, mine: MINE, spotter: SPOTTER,
+  warden: WARDEN, bomber: BOMBER, splitter: SPLITTER, burrower: BURROWER,
+};
 
 /** Damage from touching it. */
 export function contactDamage(e: Enemy): number {
@@ -175,6 +288,9 @@ export function contactDamage(e: Enemy): number {
   if (e.kind === 'collector') return COLLECTOR.contactDamage;
   if (e.kind === 'sentry') return SENTRY.contactDamage;
   if (e.kind === 'spotter') return SPOTTER.contactDamage;
+  if (e.kind === 'warden') return e.state === 'bash' ? WARDEN.bashDamage : WARDEN.contactDamage;
+  if (e.kind === 'splitter') return e.small ? SPLITTER.small.contactDamage : SPLITTER.contactDamage;
+  if (e.kind === 'burrower') return e.state === 'up' && e.timer > BURROWER.up - BURROWER.pop ? BURROWER.popDamage : BURROWER.contactDamage;
   return DRONE.shotDamage;
 }
 
@@ -188,17 +304,30 @@ export function createEnemy(spawn: EnemySpawn, phase = 0): Enemy {
     spawn: { ...spawn.pos },
     pos: { ...spawn.pos },
     vel: v3(),
-    radius: STATS[kind].radius,
-    hp: STATS[kind].hp,
+    radius: spawn.small ? SPLITTER.small.radius : STATS[kind].radius,
+    hp: spawn.small ? SPLITTER.small.hp : STATS[kind].hp,
     alive: true,
     flash: 0,
     yaw: 0,
-    timer: kind === 'drone' ? DRONE.firstShot : kind === 'sentry' ? SENTRY.firstShot : kind === 'rammer' ? RAMMER.rest : HOPPER.hopEvery[0],
+    timer:
+      kind === 'drone' ? DRONE.firstShot
+      : kind === 'sentry' ? SENTRY.firstShot
+      : kind === 'rammer' ? RAMMER.rest
+      : kind === 'warden' ? WARDEN.rest
+      : kind === 'bomber' ? BOMBER.firstDrop
+      : kind === 'burrower' ? BURROWER.rest
+      : HOPPER.hopEvery[0],
     telegraph: 0,
     aware: false,
     grounded: false,
     phase,
   };
+  if (spawn.small) e.small = true;
+  if (kind === 'burrower') {
+    e.state = 'under';
+    e.under = true;
+    e.dug = 0;
+  }
   if (kind === 'spotter') e.spot = createSpotter(spawn.pos, spawn.look ?? 0, spawn.arc, spawn.reach, spawn.ground ?? spawn.pos.y - 6);
   if (spawn.alarm) {
     e.alive = false;
@@ -207,8 +336,25 @@ export function createEnemy(spawn: EnemySpawn, phase = 0): Enemy {
   return e;
 }
 
-export function damageEnemy(e: Enemy, amount: number): 'hit' | 'killed' | 'ignored' {
-  if (!e.alive) return 'ignored';
+/**
+ * Does a warden's shield take a hit travelling this way (`dir`: from whoever hit it, toward it)?
+ * Only from in front, and not while the shield's down after a bash.
+ */
+export function guards(e: Enemy, dir: Vec3): boolean {
+  if (e.kind !== 'warden' || !e.alive || e.state === 'open') return false;
+  const l = Math.hypot(dir.x, dir.z);
+  if (l < 1e-6) return false;
+  const fx = -Math.sin(e.yaw), fz = -Math.cos(e.yaw);
+  return -(dir.x * fx + dir.z * fz) / l > Math.cos(WARDEN.guardArc);
+}
+
+/** `dir`: which way the hit travelled (a warden's shield takes it from in front). */
+export function damageEnemy(e: Enemy, amount: number, dir?: Vec3): 'hit' | 'killed' | 'ignored' | 'guarded' {
+  if (!e.alive || e.under) return 'ignored';
+  if (dir && guards(e, dir)) {
+    e.aware = true;
+    return 'guarded';
+  }
   // A stunned rammer's open: double
   e.hp -= e.kind === 'rammer' && e.state === 'stunned' ? amount * 2 : amount;
   e.flash = 0.12;
@@ -331,6 +477,19 @@ export function stepEnemy(e: Enemy, dt: number, ctx: EnemyContext): EnemyShot | 
     return null;
   }
   if (e.kind === 'spotter') return null; // the sim steps its eye (it needs the sim's sight)
+  if (e.kind === 'warden') {
+    stepWarden(e, dt, ctx);
+    return null;
+  }
+  if (e.kind === 'bomber') return stepBomber(e, dt, ctx);
+  if (e.kind === 'splitter') {
+    stepSplitter(e, dt, ctx);
+    return null;
+  }
+  if (e.kind === 'burrower') {
+    stepBurrower(e, dt, ctx);
+    return null;
+  }
   stepHopper(e, dt, ctx);
   return null;
 }
@@ -479,9 +638,15 @@ function stepCollector(e: Enemy, dt: number, ctx: EnemyContext): void {
   e.grounded = hit.hitX || hit.hitZ; // (used as "blocked" here)
 }
 
-/** A hopper that just hit you bounces back off, so it can't pin you against a wall. */
+/** A hopper (or splitter) that just hit you bounces back off, so it can't pin you against a wall. */
 export function recoil(e: Enemy, from: Vec3): void {
-  if (e.kind !== 'hopper') return;
+  if (e.kind === 'warden' && e.state === 'bash') {
+    // The bash lands: it stops there, shield down
+    e.state = 'open';
+    e.timer = WARDEN.open;
+    return;
+  }
+  if (e.kind !== 'hopper' && e.kind !== 'splitter') return;
   const dx = e.pos.x - from.x, dz = e.pos.z - from.z;
   const d = Math.hypot(dx, dz) || 1;
   e.vel.x = (dx / d) * 4;
@@ -496,6 +661,9 @@ export function touches(e: Enemy, playerBox: Box): boolean {
   if (!e.alive) return false;
   if (e.kind === 'hopper') return boxesOverlap(bodyBox(e.pos, HOPPER.body), playerBox);
   if (e.kind === 'rammer') return boxesOverlap(bodyBox(e.pos, RAMMER.body), playerBox);
+  if (e.kind === 'warden') return boxesOverlap(bodyBox(e.pos, WARDEN.body), playerBox);
+  if (e.kind === 'splitter') return boxesOverlap(bodyBox(e.pos, e.small ? SPLITTER.small.body : SPLITTER.body), playerBox);
+  if (e.kind === 'burrower') return !e.under && boxesOverlap(bodyBox(e.pos, BURROWER.body), playerBox);
   const cx = Math.max(playerBox.min.x, Math.min(e.pos.x, playerBox.max.x));
   const cy = Math.max(playerBox.min.y, Math.min(e.pos.y, playerBox.max.y));
   const cz = Math.max(playerBox.min.z, Math.min(e.pos.z, playerBox.max.z));
@@ -504,6 +672,7 @@ export function touches(e: Enemy, playerBox: Box): boolean {
 
 /** Moves an enemy shot. Returns what stopped it, or null while it flies. */
 export function stepEnemyShot(s: EnemyShot, dt: number, solids: readonly Box[], playerBox: Box): 'wall' | 'player' | 'expired' | null {
+  if (s.gravity) s.vel.y -= s.gravity * dt;
   const d = { x: s.vel.x * dt, y: s.vel.y * dt, z: s.vel.z * dt };
   const r = ENEMY_SHOT.radius;
   const padded: Box = {
@@ -526,4 +695,232 @@ export function stepEnemyShot(s: EnemyShot, dt: number, solids: readonly Box[], 
   s.pos.z += d.z;
   s.life -= dt;
   return s.life <= 0 ? 'expired' : null;
+}
+
+/** Turns a yaw toward another by at most `step` (the short way round). */
+function turnToward(from: number, to: number, step: number): number {
+  let d = to - from;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return from + Math.max(-step, Math.min(step, d));
+}
+
+/** Moves a walker under gravity; returns what it hit. */
+function walk(e: Enemy, dt: number, ctx: EnemyContext, body: Body, gravity: number) {
+  e.vel.y -= gravity * dt;
+  const hit = moveAndCollide(e.pos, body, { x: e.vel.x * dt, y: e.vel.y * dt, z: e.vel.z * dt }, ctx.solids);
+  if (hit.hitX) e.vel.x = 0;
+  if (hit.hitZ) e.vel.z = 0;
+  e.grounded = hit.hitY && e.vel.y < 0;
+  if (hit.hitY) e.vel.y = 0;
+  if (e.pos.y < ctx.killY) e.alive = false;
+  return hit;
+}
+
+/** Warden step: plods at you turning slowly, shield first; close in, a bash; then it's open a while. */
+function stepWarden(e: Enemy, dt: number, ctx: EnemyContext): void {
+  const st = e.state ?? 'idle';
+  const sees = senses(e, ctx, WARDEN.range);
+  if (sees) e.aware = true;
+  const dx = ctx.target.x - e.pos.x, dz = ctx.target.z - e.pos.z;
+  const d = Math.hypot(dx, dz) || 1;
+  const want = Math.atan2(-dx, -dz);
+  const fx = -Math.sin(e.yaw), fz = -Math.cos(e.yaw);
+  const feet = e.pos.y + WARDEN.body.lo.y;
+  const ledge = (ux: number, uz: number) => !groundAt(e.pos.x + ux * 0.9, feet - 0.3, e.pos.z + uz * 0.9, ctx.solids);
+  let vx = 0, vz = 0;
+  e.timer -= dt;
+  if (st === 'idle') {
+    if (e.aware) {
+      e.yaw = turnToward(e.yaw, want, WARDEN.turn * dt);
+      // Walks the way it faces (so it comes at you shield first)
+      if (d > 1.2 && !ledge(fx, fz)) {
+        vx = fx * WARDEN.walk;
+        vz = fz * WARDEN.walk;
+      }
+      const ahead = (dx * fx + dz * fz) / d;
+      if (d < WARDEN.bashRange && ahead > 0.8 && e.timer <= 0 && e.grounded) {
+        e.state = 'wind';
+        e.timer = WARDEN.windUp;
+      }
+    }
+  } else if (st === 'wind') {
+    e.yaw = turnToward(e.yaw, want, WARDEN.turn * 0.5 * dt);
+    if (e.timer <= 0) {
+      e.state = 'bash';
+      e.timer = WARDEN.lungeTime;
+    }
+  } else if (st === 'bash') {
+    if (e.timer <= 0 || ledge(fx, fz)) {
+      e.state = 'open';
+      e.timer = WARDEN.open;
+    } else {
+      vx = fx * WARDEN.lunge;
+      vz = fz * WARDEN.lunge;
+    }
+  } else if (st === 'open' && e.timer <= 0) {
+    e.state = 'idle';
+    e.timer = WARDEN.rest;
+  }
+  e.vel.x = vx;
+  e.vel.z = vz;
+  const hit = walk(e, dt, ctx, WARDEN.body, WARDEN.gravity);
+  if ((hit.hitX || hit.hitZ) && e.state === 'bash') {
+    e.state = 'open';
+    e.timer = WARDEN.open;
+  }
+}
+
+/** Bomber step: flies to over you (staying near home), the bay glows, a bomb drops. */
+function stepBomber(e: Enemy, dt: number, ctx: EnemyContext): EnemyShot | null {
+  if (senses(e, ctx, BOMBER.range)) e.aware = true;
+  if (!e.aware) {
+    e.pos.y = e.spawn.y + Math.sin(ctx.time * 1.4 + e.phase) * BOMBER.bob;
+    return null;
+  }
+  // Heads for over you, but no further than its leash from home
+  let gx = ctx.target.x, gz = ctx.target.z;
+  const hx = gx - e.spawn.x, hz = gz - e.spawn.z;
+  const hl = Math.hypot(hx, hz);
+  if (hl > BOMBER.leash) {
+    gx = e.spawn.x + (hx / hl) * BOMBER.leash;
+    gz = e.spawn.z + (hz / hl) * BOMBER.leash;
+  }
+  const dx = gx - e.pos.x, dz = gz - e.pos.z;
+  const d = Math.hypot(dx, dz);
+  const s = Math.min(BOMBER.speed, d / Math.max(dt, 1e-6));
+  const vx = d > 0.05 ? (dx / d) * s : 0, vz = d > 0.05 ? (dz / d) * s : 0;
+  // Leans and faces the way it flies; over you, it turns to you
+  if (d > 0.5) e.yaw = turnToward(e.yaw, Math.atan2(-dx, -dz), 3 * dt);
+  const y = e.spawn.y + Math.sin(ctx.time * 1.4 + e.phase) * BOMBER.bob;
+  e.vel = { x: vx, y: 0, z: vz };
+  moveAndCollide(e.pos, BOMBER.body, { x: vx * dt, y: y - e.pos.y, z: vz * dt }, ctx.solids);
+  const off = Math.hypot(ctx.target.x - e.pos.x, ctx.target.z - e.pos.z);
+  if (e.telegraph > 0) {
+    e.telegraph -= dt;
+    if (e.telegraph > 0) return null;
+    e.telegraph = 0;
+    e.timer = BOMBER.cooldown;
+    return {
+      pos: { x: e.pos.x, y: e.pos.y - 0.55, z: e.pos.z },
+      vel: { x: vx * 0.5, y: 0, z: vz * 0.5 },
+      life: ENEMY_SHOT.life,
+      look: 'bomb',
+      damage: BOMBER.damage,
+      gravity: BOMBER.bombGravity,
+      blast: BOMBER.blast,
+    };
+  }
+  e.timer -= dt;
+  if (e.timer <= 0 && off < BOMBER.over && ctx.target.y < e.pos.y - 1) e.telegraph = BOMBER.telegraph;
+  return null;
+}
+
+/** Splitter step: rolls at you and bounds now and then (its pieces faster, and bouncier). */
+function stepSplitter(e: Enemy, dt: number, ctx: EnemyContext): void {
+  const k = e.small ? SPLITTER.small : SPLITTER;
+  if (senses(e, ctx, SPLITTER.range)) e.aware = true;
+  if (e.grounded) {
+    let vx = 0, vz = 0;
+    if (e.aware) {
+      face(e, ctx.target);
+      const dx = ctx.target.x - e.pos.x, dz = ctx.target.z - e.pos.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 0.6) {
+        vx = (dx / d) * k.speed;
+        vz = (dz / d) * k.speed;
+        const feet = e.pos.y + k.body.lo.y;
+        if (!groundAt(e.pos.x + (dx / d) * 0.8, feet - 0.3, e.pos.z + (dz / d) * 0.8, ctx.solids)) vx = vz = 0;
+      }
+      e.timer -= dt;
+      if (e.timer <= 0) {
+        e.vel.y = k.hopSpeed;
+        const [a, b] = k.hopEvery;
+        e.timer = a + (b - a) * ctx.rng();
+      }
+    }
+    e.vel.x = vx;
+    e.vel.z = vz;
+  }
+  walk(e, dt, ctx, k.body, SPLITTER.gravity);
+}
+
+/** What a big splitter breaks into: two small ones, flung apart. */
+export function splitPieces(e: Enemy): Enemy[] {
+  if (e.kind !== 'splitter' || e.small) return [];
+  const out: Enemy[] = [];
+  for (let i = 0; i < SPLITTER.pieces; i++) {
+    const a = e.yaw + Math.PI / 2 + i * Math.PI;
+    const ux = -Math.sin(a), uz = -Math.cos(a);
+    const p = createEnemy({ kind: 'splitter', pos: { x: e.pos.x + ux * 0.4, y: e.pos.y - 0.2, z: e.pos.z + uz * 0.4 }, small: true }, e.phase + i);
+    p.vel = { x: ux * 3.5, y: 5, z: uz * 3.5 };
+    p.aware = true;
+    p.yaw = e.yaw;
+    p.timer = 0.8 + i * 0.3;
+    out.push(p);
+  }
+  return out;
+}
+
+/** Burrower step: digs at you under the floor, comes up (a ring of shots), stays up a moment, sinks. */
+function stepBurrower(e: Enemy, dt: number, ctx: EnemyContext): void {
+  const st = e.state ?? 'under';
+  const dx = ctx.target.x - e.pos.x, dz = ctx.target.z - e.pos.z;
+  const d = Math.hypot(dx, dz) || 1;
+  // It hears you: no need to see you, just be near and on its floor
+  if (d < BURROWER.range && Math.abs(ctx.target.y - e.pos.y) < 4) e.aware = true;
+  e.timer -= dt;
+  e.vel = v3();
+  if (st === 'under') {
+    e.under = true;
+    if (!e.aware || e.timer > 0) return;
+    e.dug = (e.dug ?? 0) + dt;
+    if (d < BURROWER.surfaceAt || e.dug > BURROWER.digTime) {
+      e.state = 'rise';
+      e.timer = BURROWER.rise;
+      return;
+    }
+    const ux = dx / d, uz = dz / d;
+    const feet = e.pos.y + BURROWER.body.lo.y;
+    const step = Math.min(BURROWER.dig * dt, d);
+    if (groundAt(e.pos.x + ux * 0.6, feet - 0.3, e.pos.z + uz * 0.6, ctx.solids)) {
+      e.vel = { x: ux * BURROWER.dig, y: 0, z: uz * BURROWER.dig };
+      e.pos.x += ux * step;
+      e.pos.z += uz * step;
+    } else e.dug += dt; // the floor ends: it gives up sooner
+    face(e, ctx.target);
+  } else if (st === 'rise') {
+    if (e.timer <= 0) {
+      e.state = 'up';
+      e.under = false;
+      e.timer = BURROWER.up;
+      face(e, ctx.target);
+      // Bursts out spitting a ring of shots, low
+      const shots: EnemyShot[] = [];
+      for (let i = 0; i < BURROWER.volley; i++) {
+        const a = e.yaw + (i / BURROWER.volley) * Math.PI * 2;
+        const ux = -Math.sin(a), uz = -Math.cos(a);
+        const sp = BURROWER.shotSpeed;
+        shots.push({
+          pos: { x: e.pos.x + ux * 0.7, y: e.pos.y + 0.3, z: e.pos.z + uz * 0.7 },
+          vel: { x: ux * sp, y: 0, z: uz * sp },
+          life: ENEMY_SHOT.life,
+          look: 'shard',
+          damage: BURROWER.shotDamage,
+        });
+      }
+      e.volley = shots;
+    }
+  } else if (st === 'up') {
+    face(e, ctx.target);
+    if (e.timer <= 0) {
+      e.state = 'sink';
+      e.timer = BURROWER.sink;
+    }
+  } else if (st === 'sink' && e.timer <= 0) {
+    e.state = 'under';
+    e.under = true;
+    e.timer = BURROWER.rest;
+    e.dug = 0;
+  }
 }

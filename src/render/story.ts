@@ -10,6 +10,8 @@ import { WORKSHOP_ROOM as SHOP_ROOM } from '../levels/workshop';
 import { shop } from './shop';
 import { HAULER_HOLD } from '../levels/hauler';
 import { haulerHold } from './haulerInside';
+import { type PipRig, type RivetRig, animatePip, animateRivet, pip, rivet } from './characters';
+import type { Speaker } from '../story/script';
 
 const mat = (color: string, extra: THREE.MeshStandardMaterialParameters = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...extra });
@@ -47,71 +49,8 @@ function signText(g: CanvasRenderingContext2D, text: string, x: number, y: numbe
 // --- Characters ---
 
 /** Rivet: a stout teal robot mechanic, red cap, cream apron with a bolt on it, round amber lenses, an antenna with a nut. */
-export function rivet(): { root: THREE.Group; head: THREE.Group } {
-  const root = new THREE.Group();
-  const teal = mat('#3aa0a0', { metalness: 0.3 });
-  const dark = mat('#226a64', { metalness: 0.3 });
-  for (const x of [-0.2, 0.2]) {
-    add(root, new THREE.CylinderGeometry(0.12, 0.14, 0.4, 10), dark, x, 0.2, 0);
-    add(root, new THREE.BoxGeometry(0.24, 0.1, 0.34), dark, x, 0.05, -0.05);
-  }
-  add(root, new THREE.CylinderGeometry(0.42, 0.48, 0.8, 18), teal, 0, 0.8, 0);
-  // The apron, and its bolt badge
-  add(root, new THREE.BoxGeometry(0.62, 0.72, 0.04), mat('#f0e6c8', { roughness: 0.9 }), 0, 0.78, -0.46);
-  const bolt = add(root, new THREE.CylinderGeometry(0.08, 0.08, 0.03, 6), mat('#ffd23f', { metalness: 0.6, roughness: 0.3 }), 0, 0.95, -0.49);
-  bolt.rotation.x = Math.PI / 2;
-  // Arms
-  for (const s of [-1, 1]) {
-    const arm = add(root, new THREE.CylinderGeometry(0.09, 0.1, 0.6, 10), teal, s * 0.55, 0.85, 0);
-    arm.rotation.z = s * 0.25;
-    add(root, new THREE.SphereGeometry(0.13, 12, 8), dark, s * 0.63, 0.53, 0);
-  }
-  const head = new THREE.Group();
-  head.position.y = 1.45;
-  root.add(head);
-  add(head, new THREE.BoxGeometry(0.62, 0.46, 0.52), teal, 0, 0, 0);
-  for (const x of [-0.15, 0.15]) {
-    const rim = add(head, new THREE.TorusGeometry(0.1, 0.025, 8, 18), dark, x, 0.02, -0.27);
-    rim.castShadow = false;
-    const lens = add(head, new THREE.CircleGeometry(0.09, 18), glow('#ffb030'), x, 0.02, -0.265);
-    lens.rotation.y = Math.PI;
-  }
-  add(head, new THREE.BoxGeometry(0.3, 0.05, 0.02), dark, 0, -0.14, -0.265); // mouth grille
-  // The cap
-  const cap = add(head, new THREE.SphereGeometry(0.34, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), mat('#d83a3a'), 0, 0.2, 0);
-  cap.scale.set(1, 0.6, 0.9);
-  add(head, new THREE.BoxGeometry(0.5, 0.03, 0.26), mat('#b82a2a'), 0, 0.22, -0.36);
-  // The antenna and its nut
-  add(head, new THREE.CylinderGeometry(0.015, 0.015, 0.36, 6), dark, 0.1, 0.55, 0.05);
-  add(head, new THREE.CylinderGeometry(0.06, 0.06, 0.05, 6), mat('#9aa3ad', { metalness: 0.8, roughness: 0.3 }), 0.1, 0.74, 0.05);
-  return { root, head };
-}
-
-/** Pip: a round teal drone, fins either side, a little thruster. */
-export function pip(): { root: THREE.Group; body: THREE.Group; fins: THREE.Mesh[]; spark: THREE.Mesh } {
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  root.add(body);
-  add(body, new THREE.SphereGeometry(0.26, 20, 14), mat('#4ab8a8', { metalness: 0.2, roughness: 0.4 }));
-  const face = add(body, new THREE.CircleGeometry(0.16, 20), glow('#9af0e0'), 0, 0.02, -0.255);
-  face.rotation.y = Math.PI;
-  for (const x of [-0.06, 0.06]) {
-    const eye = add(body, new THREE.CircleGeometry(0.03, 10), new THREE.MeshBasicMaterial({ color: '#14302c' }), x, 0.04, -0.258);
-    eye.rotation.y = Math.PI;
-  }
-  const fins: THREE.Mesh[] = [];
-  for (const s of [-1, 1]) {
-    const pivot = new THREE.Group();
-    pivot.position.set(s * 0.24, 0.04, 0);
-    body.add(pivot);
-    const fin = add(pivot, new THREE.BoxGeometry(0.22, 0.03, 0.16), mat('#226a64'), s * 0.11, 0, 0);
-    fins.push(fin);
-  }
-  const spark = add(body, new THREE.ConeGeometry(0.06, 0.18, 8), new THREE.MeshBasicMaterial({ color: '#9fe8ff', transparent: true, opacity: 0.8 }), 0, -0.32, 0);
-  spark.rotation.x = Math.PI;
-  spark.castShadow = false;
-  return { root, body, fins, spark };
-}
+// (Rivet and Pip: src/render/characters.ts)
+export { pip, rivet } from './characters';
 
 // --- Props ---
 
@@ -657,13 +596,17 @@ export interface StoryView {
   notesTaken: ReadonlySet<string>;
   /** Rivet turns right round to face him (he's fitting something), not just his head. */
   faceHim?: boolean;
+  /** Who's talking (their mouth moves), if anyone. */
+  speaking?: Speaker | null;
 }
 
 /** The story's meshes on a stage, kept in step with the sim. Everything goes under `root` (disposed with the stage). */
 export class StoryMeshes {
   /** Who looks at you: their head, where it is, and (Rivet) their body and which way it faces at rest. */
-  private readonly heads: { head: THREE.Object3D; at: Vec3; body?: THREE.Object3D; rest?: number }[] = [];
-  private readonly pips: (ReturnType<typeof pip> & { at: Vec3 })[] = [];
+  private readonly heads: { head: THREE.Object3D; at: Vec3; body?: THREE.Object3D; rest?: number; rig?: RivetRig }[] = [];
+  private readonly pips: (PipRig & { at: Vec3 })[] = [];
+  /** Seconds, running even while a conversation holds the action (the characters keep moving as they talk). */
+  private clock = 0;
   private readonly notes = new Map<string, THREE.Group>();
   private readonly holos: ((t: number) => void)[] = [];
   private readonly shops: ((t: number, dt: number) => void)[] = [];
@@ -714,7 +657,7 @@ export class StoryMeshes {
       if (n.id === 'rivet') {
         const r = rivet();
         place(r.root, n);
-        this.heads.push({ head: r.head, at: { x: n.pos.x, y: n.pos.y + 1.45, z: n.pos.z }, body: r.root, rest: n.yaw });
+        this.heads.push({ head: r.head, at: { x: n.pos.x, y: n.pos.y + 1.45, z: n.pos.z }, body: r.root, rest: n.yaw, rig: r });
       } else if (n.id === 'pip') {
         const p = pip();
         place(p.root, n);
@@ -829,6 +772,7 @@ export class StoryMeshes {
 
   update(v: StoryView): void {
     const t = v.time;
+    this.clock += v.dt;
     // Characters look at you when you're near
     for (const h of this.heads) {
       const dx = v.player.x - h.at.x, dz = v.player.z - h.at.z;
@@ -844,7 +788,8 @@ export class StoryMeshes {
       want = Math.atan2(Math.sin(want), Math.cos(want));
       want = Math.max(-1.1, Math.min(1.1, want));
       h.head.rotation.y += (want - h.head.rotation.y) * Math.min(1, v.dt * 4);
-      h.head.position.y = 1.45 + Math.sin(t * 1.8) * 0.015;
+      h.head.position.y = 1.45 + Math.sin(this.clock * 1.8) * 0.015;
+      if (h.rig) animateRivet(h.rig, this.clock, v.dt, { talking: v.speaking === 'RIVET', fitting: !!v.faceHim });
     }
     for (const p of this.pips) {
       p.body.position.y = 1.2 + Math.sin(t * 2.4) * 0.12;
@@ -854,6 +799,7 @@ export class StoryMeshes {
       p.body.rotation.z = Math.sin(t * 1.3) * 0.12;
       p.fins.forEach((f, i) => (f.parent!.rotation.z = (i ? -1 : 1) * Math.sin(t * 18) * 0.5));
       p.spark.scale.y = 0.7 + Math.random() * 0.6;
+      animatePip(p, this.clock, v.dt, { talking: v.speaking === 'PIP' });
     }
     for (const [id, n] of this.notes) {
       n.visible = !v.notesTaken.has(id);
