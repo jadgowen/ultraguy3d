@@ -9,6 +9,7 @@
 // Level.scenery says which (src/game/level.ts). Drawn with instancing: a handful of draw calls in all.
 import * as THREE from 'three';
 import type { Block, Level, SceneryPlan, Theme } from '../game/level';
+import { COLLAPSE_PLANE } from './world';
 
 /** A small seeded random (so a stage looks the same every time). */
 function seeded(seed: number): () => number {
@@ -97,8 +98,9 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
       for (let s = lo + STEP / 2; s < hi; s += STEP) {
         const x = along === 'z' ? fx : s, z = along === 'z' ? s : fz;
         const ox = x + nx * 0.5, oz = z + nz * 0.5;
-        const g = groundAt(ox, oz, w.max.y - 2);
-        if (g === null || g > w.max.y - room) continue;
+        // (Standing up out of nothing: windows a good way down it)
+        const g = groundAt(ox, oz, w.max.y - 2) ?? Math.max(w.min.y, w.max.y - 14);
+        if (g > w.max.y - room) continue;
         // Above whatever's built against it
         let y0 = g;
         while (y0 < w.max.y - room && solidAt(ox, y0 + 0.3, oz)) y0 += 0.5;
@@ -173,6 +175,8 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
       coloured.add(o, pick(CLOTH));
     }
   });
+  // The world's edge cuts these too (Mission 7)
+  if (level.collapse) for (const m of [stone, pane, doorMat, tint, cloth]) { m.clippingPlanes = [COLLAPSE_PLANE]; m.clipShadows = true; }
   windows.build(root);
   trims.build(root);
   doors.build(root);
@@ -217,7 +221,7 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
   if (wire.length) {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3));
-    root.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#2a2020' })));
+    root.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#2a2020', clippingPlanes: level.collapse ? [COLLAPSE_PLANE] : null })));
   }
   const flagMesh = flags.build(root);
 
@@ -247,7 +251,7 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
     }
   };
   const BAND = 40; // how deep the city goes back from the rim
-  for (let z = lo.z - BAND; z < hi.z + BAND; z += 7 + rand() * 6) {
+  if (plan.skyline !== false) for (let z = lo.z - BAND; z < hi.z + BAND; z += 7 + rand() * 6) {
     for (const side of [-1, 1]) {
       for (let k = 0; k < 3; k++) {
         if (rand() < 0.25) continue;
@@ -257,7 +261,7 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
       }
     }
   }
-  for (let x = lo.x - BAND; x < hi.x + BAND; x += 8 + rand() * 6) {
+  if (plan.skyline !== false) for (let x = lo.x - BAND; x < hi.x + BAND; x += 8 + rand() * 6) {
     for (const end of [lo.z - 6 - rand() * 20, hi.z + 6 + rand() * 20]) {
       if (rand() < 0.3) continue;
       tower(x, end, 6 + rand() * 8, 6 + rand() * 8, 6 + rand() * 30);
@@ -269,7 +273,7 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
   const mesaMat = new THREE.MeshStandardMaterial({ color: theme.wall, roughness: 1, flatShading: true });
   const mesas = new Batch(new THREE.CylinderGeometry(0.75, 1, 1, 7), mesaMat);
   const mid = new THREE.Vector3((lo.x + hi.x) / 2, 0, (lo.z + hi.z) / 2);
-  for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < (plan.mesas === false ? 0 : 14); i++) {
     const a = (i / 14) * Math.PI * 2 + rand() * 0.3;
     const r = 200 + rand() * 90;
     const rad = 25 + rand() * 45, h = 50 + rand() * 70;
@@ -279,6 +283,28 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
     mesas.add(o);
   }
   mesas.build(root);
+
+  // Chunks of the world adrift in the void round the stage, turning slowly, keeping clear of the way through
+  const drift: { m: THREE.Matrix4; at: THREE.Vector3; spin: THREE.Vector3; size: THREE.Vector3; phase: number }[] = [];
+  const debrisMats = [theme.floor, theme.wall, theme.block].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, flatShading: true }));
+  const debrisMeshes: THREE.InstancedMesh[] = [];
+  if (plan.debris) {
+    const per = Math.ceil(plan.debris / debrisMats.length);
+    for (const mat of debrisMats) {
+      const m = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), mat, per);
+      m.frustumCulled = false;
+      debrisMeshes.push(m);
+      root.add(m);
+    }
+    for (let i = 0; i < per * debrisMats.length; i++) {
+      // Off to the sides of the stage, above and below its level
+      const side = rand() < 0.5 ? -1 : 1;
+      const x = side * (24 + rand() * 60);
+      const at = new THREE.Vector3(x, -25 + rand() * 50, lo.z + rand() * (hi.z - lo.z));
+      const s = 0.6 + rand() * (Math.abs(x) > 40 ? 6 : 2.5);
+      drift.push({ m: new THREE.Matrix4(), at, spin: new THREE.Vector3(rand(), rand(), rand()).multiplyScalar(0.3), size: new THREE.Vector3(s, s * (0.5 + rand()), s * (0.6 + rand() * 0.8)), phase: rand() * 7 });
+    }
+  }
 
   // Birds, wheeling high over it all
   const birdGeo = new THREE.BufferGeometry();
@@ -305,8 +331,17 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
   root.add(dust);
 
   const sway = new THREE.Matrix4(), turn = new THREE.Matrix4();
+  const q = new THREE.Quaternion(), e = new THREE.Euler(), pos = new THREE.Vector3();
   return {
     update(time, eye) {
+      drift.forEach((d, i) => {
+        e.set(d.spin.x * time + d.phase, d.spin.y * time, d.spin.z * time);
+        q.setFromEuler(e);
+        pos.set(d.at.x, d.at.y + Math.sin(time * 0.3 + d.phase) * 1.2, d.at.z);
+        d.m.compose(pos, q, d.size);
+        debrisMeshes[i % debrisMeshes.length].setMatrixAt(Math.floor(i / debrisMeshes.length), d.m);
+      });
+      for (const m of debrisMeshes) m.instanceMatrix.needsUpdate = true;
       if (flagMesh) {
         flagBase.forEach((f, i) => {
           turn.makeRotationX(Math.sin(time * 2.2 + f.phase) * 0.35 + 0.15);
