@@ -1,5 +1,5 @@
 // The title screen, the stage select, the pause menu and OPTIONS: DOM screens over the game.
-import { CHAPTERS, COMING, MISSIONS, STAGES } from './levels';
+import { CHAPTERS, MISSIONS, STAGES } from './levels';
 import { ACTIONS, type Action, MAX_KEYS, PAD_ACTIONS, type PadAction, type PadKind, bind, bindPad, defaultKeys, defaultPad, keyName, padName, padReserved, reserved, unbind } from './keys';
 import { RANGES, type Settings, type ToggleKey } from './settings';
 import type { ToolId } from './game/tools';
@@ -33,6 +33,9 @@ export interface MenuHandlers {
   capture(on: boolean): void;
 }
 
+/** How long the bench and PLAY AGAIN ignore presses after they open (ms). */
+const GUARD_MS = 400;
+
 const LABELS: Record<keyof typeof RANGES, string> = {
   music: 'MUSIC',
   sfx: 'EFFECTS',
@@ -45,6 +48,9 @@ const LABELS: Record<keyof typeof RANGES, string> = {
 export class Menus {
   private readonly screens = new Map<Screen, HTMLElement>();
   private current: Screen | null = null;
+  /** When the current screen opened: the bench and PLAY AGAIN ignore presses for a moment after (a press
+   * still coming from getting through Rivet's lines, or from the use button, mustn't buy or start anything). */
+  private openedAt = 0;
   /** Where OPTIONS' BACK goes. */
   private before: Screen = 'title';
   /** Brings OPTIONS' controls up to date (settings can change in play, e.g. V for the view). */
@@ -128,8 +134,17 @@ export class Menus {
     }
   }
 
+  /** NEW GAME back to one press away from asking. */
+  private disarm(): void {
+    const start = this.screens.get('title')?.querySelector<HTMLButtonElement>('[data-start]');
+    if (!start?.dataset.armed) return;
+    delete start.dataset.armed;
+    if (!start.disabled) start.textContent = start.dataset.label!;
+  }
+
   /** The title's CONTINUE shows once there's a story to continue (START becomes NEW GAME). */
   setContinue(on: boolean): void {
+    this.disarm();
     const el = this.screens.get('title')!;
     el.querySelector<HTMLElement>('[data-continue]')!.hidden = !on;
     const start = el.querySelector<HTMLButtonElement>('[data-start]')!;
@@ -155,6 +170,8 @@ export class Menus {
     if (this.listening) this.stopListening();
     if (screen === 'controls') this.redrawKeys();
     if (screen === 'options') for (const sync of this.syncs) sync();
+    if (screen !== 'title') this.disarm();
+    if (screen !== this.current) this.openedAt = performance.now();
     this.current = screen;
     for (const [name, el] of this.screens) el.classList.toggle('open', name === screen);
     this.root.classList.toggle('open', screen !== null);
@@ -174,6 +191,7 @@ export class Menus {
     if (cls) b.className = cls;
     b.addEventListener('click', (e) => {
       e.stopPropagation();
+      if ((this.current === 'bench' || this.current === 'missions') && performance.now() - this.openedAt < GUARD_MS) return;
       onClick();
     });
     return b;
@@ -181,7 +199,7 @@ export class Menus {
 
   /**
    * The stage select: a 3x3 grid like the 2D game's, you in the middle. Stages you've cleared get a
-   * check; bosses not in the 3D game yet say COMING SOON.
+   * check. The 2D game's other bosses stay retired (docs/story.md): their places are left empty.
    */
   showSelect(beaten: readonly string[], weapons: number): void {
     const el = this.screens.get('select')!;
@@ -195,13 +213,7 @@ export class Menus {
       b.innerHTML = `<div class="face">${st.bossName[0]}</div><b>${st.bossName}</b><span>${st.level.name}</span>${done ? '<i>CLEAR</i>' : ''}`;
       tiles[st.slot] = b;
     }
-    for (const c of COMING) {
-      const t = document.createElement('div');
-      t.className = 'tile locked';
-      t.style.setProperty('--c', c.colour);
-      t.innerHTML = `<div class="face">?</div><b>${c.bossName}</b><span>COMING SOON</span>`;
-      tiles[c.slot] = t;
-    }
+    for (const t of tiles) if (!t.className) t.className = 'tile empty';
     const me = document.createElement('div');
     me.className = 'tile me';
     me.innerHTML = `<div class="face">U</div><b>ULTRAGUY</b><span>${weapons} BOSS WEAPON${weapons === 1 ? '' : 'S'}</span>`;
@@ -232,7 +244,7 @@ export class Menus {
    */
   showBench(bolts: number, owned: readonly UpgradeId[], tools: readonly ToolId[], focus?: UpgradeId): void {
     const el = this.screens.get('bench')!;
-    el.innerHTML = `<h2>RIVET'S BENCH</h2><div class="sub">⬡ ${bolts} BOLTS</div><div class="shop"></div><div class="buttons"></div>`;
+    el.innerHTML = `<h2>RIVET'S BENCH</h2><div class="sub"><i class="nut"></i>${bolts} BOLTS</div><div class="shop"></div><div class="buttons"></div>`;
     const shop = el.querySelector('.shop')!;
     let keep: HTMLButtonElement | null = null;
     for (const id of UPGRADE_ORDER) {
@@ -243,16 +255,19 @@ export class Menus {
       row.style.setProperty('--c', u.colour);
       const note = state === 'needs' ? `needs the ${TOOLS[u.needs!].name}` : u.blurb;
       row.innerHTML = `<div><b>${u.name}</b><span>${note}</span></div>`;
-      const label = state === 'owned' ? 'FITTED' : state === 'needs' ? '—' : `⬡ ${u.price}`;
-      const b = this.button(label, () => this.on.buy(id), 'buy');
+      const b = this.button('', () => this.on.buy(id), 'buy');
+      b.innerHTML = state === 'owned' ? 'FITTED' : state === 'needs' ? '—' : `<i class="nut"></i>${u.price}`;
       b.disabled = state !== 'ok';
       if (id === focus) keep = b;
       row.append(b);
       shop.append(row);
     }
     el.querySelector('.buttons')!.append(this.button('BACK', () => this.on.resume(), 'big'));
-    if (this.current !== 'bench') this.show('bench');
-    (keep && !keep.disabled ? keep : el.querySelector<HTMLButtonElement>('button:not([disabled])'))?.focus({ preventScroll: true });
+    const opening = this.current !== 'bench';
+    if (opening) this.show('bench');
+    // Opening, it's BACK that's ready to press, not a purchase; after a buy, keep your place
+    const back = [...el.querySelectorAll<HTMLButtonElement>('button')].find((x) => x.textContent === 'BACK');
+    (!opening && keep && !keep.disabled ? keep : back)?.focus({ preventScroll: true });
   }
 
   private title(stageName: string): HTMLElement {
@@ -262,7 +277,16 @@ export class Menus {
       <div class="sub">${stageName}</div>
       <div class="buttons"></div>
       <div class="rotate">Turn your phone sideways for a bigger view</div>`;
-    const start = this.button('START', () => this.on.start(), 'big');
+    // With a story to continue, NEW GAME starts it all over (tools, bolts, everything): it takes two presses
+    const start = this.button('START', () => {
+      if (start.dataset.label === 'NEW GAME' && !start.dataset.armed) {
+        start.dataset.armed = '1';
+        start.textContent = 'PRESS AGAIN TO START OVER';
+        return;
+      }
+      this.disarm();
+      this.on.start();
+    }, 'big');
     start.dataset.start = '1';
     start.dataset.label = 'START';
     const cont = this.button('CONTINUE', () => this.on.continueGame(), 'big');

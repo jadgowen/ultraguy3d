@@ -404,9 +404,15 @@ function beginChapter(): void {
 
 /** The opening crawl, then the Prologue. */
 function newGame(): void {
+  // From the very start: everything won in the story goes (the prototype stages' weapons, the range's best
+  // time and the settings stay)
   save.chapter = null;
   save.notes = [];
   save.met = [];
+  save.tools = [];
+  save.done = [];
+  save.bolts = 0;
+  save.upgrades = [];
   storeSave(save);
   sound.music(null);
   setMode('crawl');

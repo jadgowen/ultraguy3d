@@ -56,6 +56,10 @@
 
       #fps { right: 16px; top: 12px; font-size: 12px; opacity: 0.8; }
       #score { right: 16px; top: 32px; color: #ffd23f; }
+      /* A bolt's nut, drawn (fonts don't all have a hexagon): in the text's own colour, with a hole */
+      .nut { display: inline-block; width: 0.95em; height: 0.85em; vertical-align: -0.08em; margin-right: 0.3em;
+        background: radial-gradient(circle, transparent 0 26%, currentColor 30%);
+        clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); }
       #bolts { right: 16px; top: 54px; color: #e8c060; opacity: 0; transition: opacity 0.4s; }
       #bolts.on { opacity: 1; }
       #bolts.pop { color: #fff6c0; }
@@ -127,6 +131,7 @@
       #menu .grid { display: grid; grid-template-columns: repeat(3, minmax(110px, 170px)); gap: 10px; }
       #menu .tile { --c: #5fb4ff; position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px;
         padding: 10px 6px; border: 2px solid var(--c); background: #0a1430cc; font-size: 12px; min-height: 96px; justify-content: center; }
+      #menu .tile.empty { border-style: dashed; opacity: 0.25; }
       #menu button.tile { font-size: 12px; letter-spacing: 1px; color: #fff; border-color: var(--c); }
       #menu button.tile:hover, #menu button.tile:focus-visible { background: #1a2a60; box-shadow: 0 0 16px var(--c); }
       #menu .tile .face { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 22px;

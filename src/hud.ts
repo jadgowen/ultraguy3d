@@ -127,7 +127,7 @@ export class Hud {
     if (n !== this.boltsShown) {
       if (this.boltsShown >= 0 && n > this.boltsShown) this.boltsFor = 3;
       this.boltsShown = n;
-      this.boltsEl.textContent = `⬡ ${n} BOLTS`;
+      this.boltsEl.innerHTML = `<i class="nut"></i>${n} BOLTS`;
     }
     this.boltsFor = Math.max(0, this.boltsFor - dt);
     this.boltsEl.classList.toggle('on', always || this.boltsFor > 0);

@@ -31,9 +31,8 @@ if [ -z "$(git status --porcelain)" ]; then
   exit 1
 fi
 
-# The build that's live now, so we can tell when the new one replaces it
+# The game file the site serves (its name changes with the code)
 live_js() { curl -fsS "$SITE" 2>/dev/null | grep -o 'assets/index-[^"]*\.js' | head -1 || true; }
-before="$(live_js)"
 
 echo "== Commit"
 git add -A
@@ -50,10 +49,12 @@ git push origin main
 echo "== Deploy"
 npm run deploy
 
-echo "== Waiting for the live site (was: ${before:-nothing})"
+# The build just deployed (if the code didn't change, it's the same file as before, and live at once)
+built="assets/$(basename "$(ls dist/assets/index-*.js | head -1)")"
+echo "== Waiting for the live site to serve $built"
 for _ in $(seq 1 40); do
   now="$(live_js)"
-  if [ -n "$now" ] && [ "$now" != "$before" ]; then
+  if [ "$now" = "$built" ]; then
     echo "Live: $SITE ($now)"
     exit 0
   fi
