@@ -101,6 +101,8 @@ export interface SceneryPlan {
   housesFrom?: number;
   /** ...and no higher than this. */
   housesTo?: number;
+  /** Floors at least this deep are buildings' roofs: windows down their sides (with them, when a roof's deleted). */
+  roofsFrom?: number;
   /** The stone of window sills, bands and doorways. */
   trim?: string;
   /** About how far apart the wires across are (m). */
@@ -121,6 +123,10 @@ export interface SceneryPlan {
   reeds?: { top: number; colour: string };
   /** The blocks this high are dead trees: bare branches out of their tops. */
   snags?: number;
+  /** This group's platforms are a building's steel going up: columns under them down to the street. */
+  girders?: string;
+  /** The street, far below everything, this high. */
+  street?: { y: number; colour: string };
   /** The open sea, out to the horizon all round the stage (not over it), at this height. */
   sea?: { y: number; colour: string };
   /** Kelp swaying up off the floor where the water's deep (this colour), and bubbles rising. */

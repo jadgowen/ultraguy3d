@@ -130,7 +130,15 @@ export const MISSION1: Record<string, Line[]> = {
     R("The roof you were just on... gone. Same as the street. It's deleting everything you leave behind."),
     R('Planks over the next gap. Same trick as the bridge: eyes on them the whole way.'),
   ],
+  girders: [
+    R("A building going up. Well, the steel of one. Those beams are a step wide, so watch your feet."),
+    J("Don't look down, man. ...I looked down. It's SO far down."),
+  ],
   roof3: [R("There's a billboard across this roof. Slide under it!")],
+  tall: [
+    R("That one's taller. There are steps up the side, at the end there. Air conditioners, but steps."),
+    R("And VERTEX is on the next roof over... from up there. Get a run at it and JUMP."),
+  ],
   roof4: [R("It's slowing down. I think we've got it cornered.")],
   tower: [R("It went into the old water tower! The door's open..."), R('...which is never a good sign. Careful.')],
   intro: [

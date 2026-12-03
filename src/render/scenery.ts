@@ -61,11 +61,18 @@ interface Face {
   y1: number;
   /** On the canyon's walls (not a house in the street): wires go across between these. */
   tall: boolean;
+  /** A roof's side, standing up out of nothing: no doors (nothing to walk in from). */
+  bare?: boolean;
+  /** The group of the block it's on: it goes when that's deleted. */
+  group?: string;
 }
 
 /** What scenery returns: called every frame. */
 export interface Scenery {
   update(time: number, eye: THREE.Vector3): void;
+  /** A group was deleted, or came back: its windows go with it. */
+  culled(group: string): void;
+  restored(group: string): void;
 }
 
 export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPlan): Scenery {
@@ -86,9 +93,12 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
   const tall = blocks.filter((b) => b.kind === 'wall' && b.max.y >= (plan.wallsFrom ?? 18));
   // ...and the houses in the street (the tower too), if this stage has them
   const houses = plan.housesFrom === undefined ? [] : blocks.filter((b) => b.kind === 'block' && !b.group && b.max.y >= plan.housesFrom! && b.max.y <= (plan.housesTo ?? Infinity));
+  // ...and the buildings whose roofs the stage is (Mission 1)
+  const roofs = plan.roofsFrom === undefined ? [] : blocks.filter((b) => b.kind === 'floor' && b.max.y - b.min.y >= plan.roofsFrom!);
   const faces: Face[] = [];
   const STEP = 2;
-  for (const w of [...tall, ...houses]) {
+  for (const w of [...tall, ...houses, ...roofs]) {
+    const isRoof = roofs.includes(w);
     const isTall = tall.includes(w);
     const room = isTall ? 6 : 2.5; // how much wall it needs to be worth a facade
     const sides: [number, number, number, number, 'x' | 'z'][] = [
@@ -106,7 +116,7 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
         let y0 = g;
         while (y0 < w.max.y - room && solidAt(ox, y0 + 0.3, oz)) y0 += 0.5;
         if (y0 > w.max.y - room) continue;
-        faces.push({ x, z, nx, nz, y0, y1: w.max.y, tall: isTall });
+        faces.push({ x, z, nx, nz, y0, y1: w.max.y, tall: isTall, ...(isRoof ? { bare: true } : {}), ...(w.group ? { group: w.group } : {}) });
       }
     }
   }
@@ -117,7 +127,14 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
   const doorMat = new THREE.MeshStandardMaterial({ color: '#3a2418', roughness: 0.8 });
   const tint = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.85 });
   const cloth = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, side: THREE.DoubleSide });
-  const windows = new Batch(box, pane), trims = new Batch(box, stone), doors = new Batch(box, doorMat), coloured = new Batch(box, tint, true);
+  // A set of batches for each group (a deleted roof takes its windows with it); '' is everything else
+  const sets = new Map<string, { windows: Batch; trims: Batch; doors: Batch; coloured: Batch }>();
+  const setFor = (g = '') => {
+    let k = sets.get(g);
+    if (!k) sets.set(g, (k = { windows: new Batch(box, pane), trims: new Batch(box, stone), doors: new Batch(box, doorMat), coloured: new Batch(box, tint, true) }));
+    return k;
+  };
+  let windows: Batch, trims: Batch, doors: Batch, coloured: Batch;
   const o = new THREE.Object3D();
   /** Places `o` on a face: `across` along the wall, `up` from y, `out` from the wall, sized w x h x d. */
   const onFace = (f: Face, across: number, y: number, out: number, w: number, h: number, d: number, tilt = 0) => {
@@ -129,9 +146,10 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
 
   const FLOOR = 3.2;
   faces.forEach((f, i) => {
+    ({ windows, trims, doors, coloured } = setFor(f.group));
     const shutter = pick(CLOTH);
     // Street level: a door, every few columns, with an awning over some of them
-    if (i % 3 === 0 && rand() < 0.7) {
+    if (!f.bare && i % 3 === 0 && rand() < 0.7) {
       onFace(f, 0, f.y0 + 1.1, 0.04, 1.1, 2.2, 0.1);
       doors.add(o);
       onFace(f, 0, f.y0 + 2.3, 0.08, 1.4, 0.2, 0.2);
@@ -178,10 +196,15 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
   });
   // The world's edge cuts these too (Mission 7)
   if (level.collapse) for (const m of [stone, pane, doorMat, tint, cloth]) { m.clippingPlanes = [COLLAPSE_PLANE]; m.clipShadows = true; }
-  windows.build(root);
-  trims.build(root);
-  doors.build(root);
-  coloured.build(root);
+  const groupNodes = new Map<string, THREE.Object3D>();
+  for (const [g, k] of sets) {
+    const node = g ? new THREE.Group() : root;
+    if (g) {
+      root.add(node);
+      groupNodes.set(g, node);
+    }
+    for (const b of [k.windows, k.trims, k.doors, k.coloured]) b.build(node);
+  }
 
   // Wires across, wall to wall, high up, with washing and flags on them
   const westward = faces.filter((f) => f.tall && f.nx === 1), eastward = faces.filter((f) => f.tall && f.nx === -1);
@@ -326,6 +349,47 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
     }
     stacks.build(root, true);
     bands.build(root);
+  }
+
+  // Steel columns under a building's girders, down to the street (going with them when they go)
+  if (plan.girders) {
+    const node = new THREE.Group();
+    root.add(node);
+    groupNodes.set(plan.girders, node);
+    const steel = new Batch(box, new THREE.MeshStandardMaterial({ color: '#c8502a', roughness: 0.6, metalness: 0.4 }));
+    const down = plan.street?.y ?? -40;
+    const seen = new Set<string>();
+    for (const b of blocks.filter((k) => k.group === plan.girders)) {
+      // A column every other cell along it (at the cell's corners), and a cross brace on some
+      for (let x = b.min.x; x <= b.max.x + 0.01; x += 4) {
+        for (let z = b.min.z; z <= b.max.z + 0.01; z += 4) {
+          const k = `${Math.round(x)},${Math.round(z)}`;
+          if (seen.has(k)) continue;
+          seen.add(k);
+          const h = b.min.y - down;
+          o.position.set(x, down + h / 2, z);
+          o.rotation.set(0, 0, 0);
+          o.scale.set(0.35, h, 0.35);
+          steel.add(o);
+        }
+      }
+      // Floors of the building-to-be: a beam along it every few metres down
+      const long = b.max.x - b.min.x > b.max.z - b.min.z;
+      for (let y = b.min.y - 4; y > down + 2; y -= 4) {
+        o.position.set((b.min.x + b.max.x) / 2, y, (b.min.z + b.max.z) / 2);
+        o.scale.set(long ? b.max.x - b.min.x : 0.3, 0.35, long ? 0.3 : b.max.z - b.min.z);
+        steel.add(o);
+      }
+    }
+    steel.build(node, true);
+  }
+
+  // The street, far below
+  if (plan.street) {
+    const street = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), new THREE.MeshStandardMaterial({ color: plan.street.colour, roughness: 1 }));
+    street.rotation.x = -Math.PI / 2;
+    street.position.set((lo.x + hi.x) / 2, plan.street.y, (lo.z + hi.z) / 2);
+    root.add(street);
   }
 
   // A river, down where there's nothing
@@ -523,6 +587,14 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
   const sway = new THREE.Matrix4(), turn = new THREE.Matrix4();
   const q = new THREE.Quaternion(), e = new THREE.Euler(), pos = new THREE.Vector3();
   return {
+    culled(group) {
+      const n = groupNodes.get(group);
+      if (n) n.visible = false;
+    },
+    restored(group) {
+      const n = groupNodes.get(group);
+      if (n) n.visible = true;
+    },
     update(time, eye) {
       for (const p of puffs) {
         // Up and drifting off, growing and fading, round again
