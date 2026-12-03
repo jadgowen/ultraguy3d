@@ -114,13 +114,17 @@ const checkpoints: Checkpoint[] = [
 const enemies: EnemySpawn[] = [
   // The depth buffer
   { kind: 'hopper', pos: { x: 3, y: 0.6, z: -46 } },
+  { kind: 'warden', pos: { x: -3, y: 0.8, z: -40 } },
   { kind: 'sentry', pos: { x: -3, y: HIGH + 0.6, z: -58 } },
   { kind: 'drone', pos: { x: 3, y: HIGH + 4, z: -64 } },
   { kind: 'drone', pos: { x: -3, y: HIGH + 1, z: -77 } },
+  { kind: 'splitter', pos: { x: 3, y: HIGH + 0.65, z: -70 } },
   // The frustum
   { kind: 'drone', pos: { x: -3, y: 3.5, z: -52 + ON } },
   { kind: 'sentry', pos: { x: 0, y: 0.6, z: -64 + ON } },
   { kind: 'hopper', pos: { x: 5, y: 0.6, z: -56 + ON } },
+  { kind: 'burrower', pos: { x: 1, y: 0.55, z: -64 + ON } },
+  { kind: 'bomber', pos: { x: 0, y: 7, z: -68 + ON } },
   { kind: 'mine', pos: { x: -5, y: 2.5, z: -74 + ON } },
   { kind: 'mine', pos: { x: 5, y: 2.5, z: -76 + ON } },
   { kind: 'rammer', pos: { x: 0, y: 0.6, z: -80 + ON } },

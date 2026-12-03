@@ -16,6 +16,7 @@ import { CHAPTERS, type Chapter, STAGES, type StageInfo } from './levels';
 import { Menus } from './menu';
 import { StrikeMeshes, TideMesh, VoltMesh } from './render/boss';
 import { EnemyMeshes, Particles, PickupMeshes, RingMeshes, bubbleBombs, bubblePellets, enemyPellets, arrowPellets, glitchPellets, mistPellets, voidPellets, orbPellets, shardPellets } from './render/effects';
+import { BombMeshes } from './render/enemyModels';
 import { CoreMeshes, FaceMesh } from './render/face';
 import { AnchorMeshes, RayMesh } from './render/ray';
 import { FogMesh } from './render/fog';
@@ -151,6 +152,23 @@ const mistMeshes = mistPellets(scene);
 const arrowMeshes = arrowPellets(scene);
 const glitchMeshes = glitchPellets(scene);
 const voidMeshes = voidPellets(scene);
+const droppedBombs = new BombMeshes(scene, 12);
+/** The top of whatever's under a point (for where a bomb will land), or null. */
+function floorUnder(x: number, y: number, z: number): number | null {
+  let top: number | null = null;
+  for (const b of sim.solids) if (x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z && b.max.y <= y + 0.01 && (top === null || b.max.y > top)) top = b.max.y;
+  return top;
+}
+/** What each machine breaks into when it's destroyed. */
+const DEBRIS: Partial<Record<string, string[]>> = {
+  drone: ['#e0503a', '#ffd23f', '#ffffff', '#1a2440'],
+  sentry: ['#6a7480', '#f0c020', '#ffffff', '#2a2e36'],
+  rammer: ['#e07020', '#f0c020', '#b8c0c8', '#2a2e36'],
+  warden: ['#2c3a5a', '#40e8ff', '#ff3040', '#ffffff'],
+  bomber: ['#5a6640', '#f0c020', '#ff5030', '#ffffff'],
+  splitter: ['#7a3ad0', '#ff60e0', '#ffffff', '#2a2e36'],
+  burrower: ['#b06a2a', '#5c4a38', '#d8dce2', '#ffd040'],
+};
 const bombMeshes = bubbleBombs(scene);
 const ringMeshes = new RingMeshes(scene);
 const particles = new Particles(scene);
@@ -995,7 +1013,7 @@ function present(): void {
         sound.play('hit', { volume: 0.5, at: ev.at, listener: ear });
         break;
       case 'enemyKilled':
-        particles.burst(ev.at, ev.kind === 'drone' ? ['#e0503a', '#ffd23f', '#ffffff', '#1a2440'] : ['#4caf50', '#2e7d32', '#9aa3ad', '#ffffff'], 24, 9, 0.12, 0.7);
+        particles.burst(ev.at, DEBRIS[ev.kind] ?? ['#4caf50', '#2e7d32', '#9aa3ad', '#ffffff'], 24, 9, 0.12, 0.7);
         sound.play('enemyDie', { volume: 0.8, at: ev.at, listener: ear });
         break;
       case 'enemyFire':
@@ -1518,6 +1536,19 @@ function present(): void {
       case 'convoyArrived':
         dialogue.radio(MISSION2.across);
         break;
+      case 'split':
+        // A splitter broke in two: its pieces need meshes
+        enemyMeshes.build(sim.enemies);
+        particles.burst(ev.at, ['#ff60e0', '#7a3ad0', '#ffffff'], 18, 6, 0.08, 0.4);
+        sound.play('crumble', { volume: 0.5, rate: 1.6, at: ev.at, listener: ear });
+        break;
+      case 'bombBoom': {
+        particles.burst(ev.at, ['#ffffff', '#ffd23f', '#ff5a3c', '#3a3a30'], 26, 7, 0.12, 0.55, 4);
+        sound.play('explode', { volume: 0.7, rate: 1.15, at: ev.at, listener: ear });
+        const c = sim.chest();
+        if (Math.hypot(c.x - ev.at.x, c.y - ev.at.y, c.z - ev.at.z) < 7) shake = Math.max(shake, 0.25);
+        break;
+      }
       case 'spawned':
         // It warps in (src/render/effects.ts WarpFx draws the column, and it forming inside)
         enemyMeshes.build(sim.enemies);
@@ -2021,6 +2052,7 @@ function frame(now: number): void {
   arrowMeshes.sync(sim.enemyShots.filter((s) => s.look === 'arrow'));
   glitchMeshes.sync(sim.enemyShots.filter((s) => s.look === 'glitch'));
   voidMeshes.sync(sim.enemyShots.filter((s) => s.look === 'void'));
+  droppedBombs.sync(sim.enemyShots.filter((s) => s.look === 'bomb'), sim.time, floorUnder);
   clipMesh.sync(sim.boss, sim.time, camera.position);
   meshBossMesh.sync(sim.boss, sim.time);
   cullMesh.sync(sim.boss, sim.time);
@@ -2133,7 +2165,7 @@ function frame(now: number): void {
     }
   }
   updateLead(playing ? dt : 0, sim.time);
-  storyMeshes.update({ time: sim.time, dt: playing ? dt : 0, player: sim.player.pos, watch: sim.watch, notesTaken: sim.notesTaken, faceHim: !!fit });
+  storyMeshes.update({ time: sim.time, dt: playing ? dt : 0, player: sim.player.pos, watch: sim.watch, notesTaken: sim.notesTaken, faceHim: !!fit, speaking: dialogue.speaking });
   if (chapter === 'homecoming' && hauler === 'coming' && storyMeshes.haulerMoving) {
     // Its engines: a low roar, and the air shaking as it comes down
     engine -= dt;

@@ -42,6 +42,11 @@ export class Dialogue {
     this.reading = { onDone: onDone ?? null, open: 0 };
   }
 
+  /** Whoever's line is being typed out now (their mouth moves), or null. */
+  get speaking(): Speaker | null {
+    return this.line && this.shown < this.line.text.length ? this.line.who : null;
+  }
+
   get crawling(): boolean {
     return this.crawlDone !== null;
   }

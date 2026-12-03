@@ -174,10 +174,13 @@ const enemies: EnemySpawn[] = [
   { kind: 'drone', pos: { x: 6, y: 4, z: -22 } },
   { kind: 'rammer', pos: { x: -4, y: 0.6, z: -48 } },
   { kind: 'rammer', pos: { x: 4, y: 0.6, z: -47 } },
+  // A warden holds the middle of B: get round its shield
+  { kind: 'warden', pos: { x: 0, y: 0.8, z: -44 } },
   { kind: 'sentry', pos: { x: 0, y: 0.6, z: -50.5 } },
   // Between C and D: rammers again, on the wide bit
   { kind: 'rammer', pos: { x: 3, y: 0.6, z: -70 } },
   { kind: 'drone', pos: { x: -5, y: 4, z: -69 } },
+  { kind: 'burrower', pos: { x: -1, y: 0.55, z: -67 } },
   { kind: 'mine', pos: { x: -2, y: 2.5, z: -67 + ON } },
   { kind: 'mine', pos: { x: 2, y: 2.5, z: -69 + ON } },
 ];

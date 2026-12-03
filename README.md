@@ -245,3 +245,37 @@ Mistakes (uneven rows, unknown characters, no spawn) throw with the row and colu
     - **One skin for the water:** every stretch of water used to be its own see-through box. Under water you looked through every face where two of them met, a stack of faint walls. Where one sat on the sea floor or against rock, its face flickered against the rock's. Now all of it is one skin, drawn only where water meets open air or empty space. On Mission 3 that's 96 pieces where there were 61 boxes (366 faces) (src/render/world.ts `waterSkin`, tests/water.test.ts).
     - **Fainter from below:** with your eyes under water, the water's surfaces fade (the fog does the work), and the fog is a deeper blue: things fade into depth, not a bright cyan wash.
     - **FACE's shell:** when the camera comes close, the panels between it and FACE's core fade to faint outlines, so they no longer wall off your view. From inside the shell, they all do (src/render/face.ts).
+
+53. **Rivet and Pip, rebuilt in detail, and alive** (src/render/characters.ts).
+    - **Rivet:**
+      - a barrel body with riveted seams;
+      - a grease-stained apron with a pencil in its pocket, his bolt badge;
+      - a leather tool belt with pouches and a wrench hanging off it;
+      - a power pack on his back, its charge glowing;
+      - jointed arms with three-fingered hands, and a concertina neck;
+      - a head with lens eyes in barrels, brows, a speaker-grille jaw and dials for ears;
+      - his red cap with an R badge and welding goggles pushed up on it, and an antenna with a blinking tip.
+    - **Pip:**
+      - a lighter dome over a teal belly, a seam round its middle and a hatch with vents on top;
+      - a dark glass face with two glowing eyes and a little mouth;
+      - two wobbling antennae, swept fins with nav lights, and a thruster with a lit ring.
+    - **Alive:**
+      - Rivet tinkers at his bench (one hand tapping away, now and then a pause) and breathes;
+      - when he talks, his jaw works, his brows lift and his free hand makes a point;
+      - he holds his hands out to you while he fits something;
+      - both blink every few seconds;
+      - Pip's eyes squint happily and its mouth moves as it chatters, its antennae wobble and its nav lights blink.
+
+      They keep moving through a conversation, while the action waits (`Dialogue.speaking` says whose line is being typed out). Their headshots on the dialogue cards are drawn from the new models.
+54. **CULL's machines, rebuilt, and four new ones** (src/render/enemyModels.ts, src/game/enemies.ts).
+    - **The four common machines, in detail:**
+      - the drone: a steel waist band, a big eye in a dark socket whose iris glows before it fires, thruster pods glowing underneath, a blinking antenna, the gold ring spinning round it;
+      - the hopper: rounded, a visor band whose red eye scans until it's seen you, a hatch and vents on top, legs of piston, coil spring and toed foot;
+      - the sentry: a jointed tripod, a hazard collar, an armoured turret with a four-barrel cluster that spins up as the lens glows, kicks and flashes as it fires;
+      - the rammer: armour plates, a striped ram with bolts, curved horns, exhaust stacks that glow as it winds up, four jointed legs that trot (and gallop in the charge).
+    - **Four new machines:**
+      - **Warden** (Missions 4, 6, 8, 9): a heavy walker behind a riot shield. Hits from in front glance off (`guards`); it turns slowly, so get round it. Close in it winds up and bashes with the shield, then hangs open a moment, shield aside and the red core in its chest showing: hit it anywhere then.
+      - **Bomber** (Missions 4, 5, 8, 9): flies high, comes over you (never far from home), its bay opens and a bomb drops. The bomb falls and bursts where it lands; a red ring on the ground shows where. Keep moving.
+      - **Splitter** (Missions 2, 7, 9): a big rolling ball of two halves round a glowing seam that burns brighter as it's hurt. Break it and it splits into two small, fast pieces (they join the fight the step after, and the mission waits for them).
+      - **Burrower** (Missions 6, 7, 8, 9): digs at you under the floor (only its mound of broken ground shows), the ground shakes, and it bursts up spitting a ring of six shots; being right on top of it hurts. It can only be hurt while it's up, then it digs back down.
+    - Each breaks into its own colours. Tests: tests/newEnemies.test.ts (behaviour, and that every placed one stands clear on its floor).

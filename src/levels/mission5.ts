@@ -68,6 +68,8 @@ export const MISSION5_SOURCE: GridLevelSource = {
     H: { on: ',', enemy: 'hopper' },
     G: { on: ',', enemy: 'drone', height: 3 },
     D: { on: '~', enemy: 'drone', height: 3 },
+    // Bombers up in the fog: you see the red ring where a bomb will land before you see them
+    B: { on: ',', enemy: 'bomber' },
     // The Ray Line's way over the deep water: 4 m over the surface (the deep water's floor is 7 m down)
     A: { on: '~', anchor: true, height: 7 + 4 },
     k: { on: ',', pickup: 'small' },
@@ -141,7 +143,7 @@ export const MISSION5_SOURCE: GridLevelSource = {
     '#,hK,,=,,,hh,,,,#',
     '#,hhx===,,hh,,G,#',
     '#,,,,,,=,,,,,,,,#',
-    '#,,hh,,=,,,,hh,,#',
+    '#,,hh,,=,B,,hh,,#',
     '#,,hh===N=====hh#',
     '#Twwwwwwwwwwwwww#',
     '#TT,,,,,T.,,,TTT#',
@@ -150,7 +152,7 @@ export const MISSION5_SOURCE: GridLevelSource = {
     '#TT,,TTTT,,,T,kT#',
     '#T,,,,,TT,,T,R,T#',
     '#T,TTT,,,,TT,T,T#',
-    '#T,,,T,H,,,,,T,T#',
+    '#T,,,T,H,,B,,T,T#',
     '#vvvvvvvvvvvvvvv#',
     '#...............#',
     '#.......S.......#',
