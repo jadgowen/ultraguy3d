@@ -23,14 +23,43 @@
       body.line-ready #crosshair::before, body.line-ready #crosshair::after { background: #ffcf3a; box-shadow: 0 0 6px #ffcf3a; }
       body.line-ready #crosshair { outline: 2px solid #ffcf3a; outline-offset: 4px; border-radius: 50%; }
 
-      /* Segmented bars, filled from the bottom: life, weapon energy, boss */
-      #bars { left: 24px; top: 24px; display: flex; gap: 6px; align-items: flex-start; }
-      .bar { --fill: #ffd23f; display: flex; flex-direction: column; gap: 2px; padding: 3px; background: #000; border: 2px solid #fff; }
-      .bar .pip { width: 16px; height: 4px; background: #333; }
-      .bar .pip.on { background: linear-gradient(90deg, #fff, var(--fill) 60%, #fff); }
-      .bar.boss { --fill: #ff5a3c; }
-      #bars .stack { display: flex; flex-direction: column; gap: 3px; }
-      .bar.shell { --fill: #5fe0ff; border-color: #bff4ff; }
+      /* The gauge round the reticle: life curving up its left (a boss weapon's energy just inside it),
+         the Aegis Shell up its right. Thin, see-through, an instrument's scale; it fades back when full. */
+      #gauge { left: 50%; top: 50%; width: clamp(280px, 50vh, 440px); aspect-ratio: 1; transform: translate(-50%, -50%); --weapon: #fff;
+        opacity: 0.92; transition: opacity 0.6s; text-shadow: none; }
+      #gauge.resting { opacity: 0.4; }
+      #gauge svg { width: 100%; height: 100%; overflow: visible; }
+      #gauge .seg { fill: rgba(255, 255, 255, 0.1); transition: fill 0.15s; }
+      #gauge .scale path { fill: rgba(255, 255, 255, 0.28); }
+      #gauge .life .seg.on { fill: rgba(255, 226, 122, 0.85); filter: drop-shadow(0 0 3px rgba(255, 200, 60, 0.6)); }
+      #gauge .life .seg.lost, #gauge .shell .seg.lost { fill: rgba(255, 96, 72, 0.75); }
+      #gauge .weapon .seg.on { fill: var(--weapon); opacity: 0.8; }
+      #gauge .shell .seg.on { fill: rgba(95, 224, 255, 0.8); filter: drop-shadow(0 0 4px rgba(95, 200, 255, 0.7)); }
+      #gauge text { font: 9px ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: 2px; fill: rgba(255, 255, 255, 0.6); }
+      #gauge text.read { font-size: 13px; font-weight: bold; letter-spacing: 1px; fill: rgba(255, 236, 170, 0.95); }
+      #gauge text.read.shell, #gauge text.tag.shell { fill: rgba(160, 236, 255, 0.9); }
+      #gauge text.tag.weapon { fill: var(--weapon); font-size: 8px; }
+      #gauge.no-shell text.shell { display: none; }
+      #gauge.low .life .seg.on { fill: rgba(255, 90, 60, 0.9); filter: drop-shadow(0 0 4px rgba(255, 60, 40, 0.8)); animation: lowPulse 0.7s ease-in-out infinite; }
+      #gauge.low text.read.life { fill: #ff7a5a; }
+      @keyframes lowPulse { 50% { opacity: 0.45; } }
+
+      /* The boss: its name over a long thin bar low in the middle, what it just lost hanging on a moment */
+      #boss { left: 50%; bottom: 30px; transform: translateX(-50%); width: min(640px, 70vw); opacity: 0; transition: opacity 0.4s; text-shadow: 0 1px 3px #000; }
+      #boss.show { opacity: 1; }
+      #boss .name { font-size: 13px; letter-spacing: 5px; margin: 0 0 6px 2px; color: #f4ecdc; }
+      #boss .track { position: relative; height: 7px; background: rgba(8, 10, 18, 0.45); border: 1px solid rgba(255, 255, 255, 0.3);
+        box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35); backdrop-filter: blur(2px); }
+      #boss .track::after { content: ''; position: absolute; inset: 0; pointer-events: none;
+        background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1px), rgba(255, 255, 255, 0.22) calc(10% - 1px) 10%); }
+      #boss .fill, #boss .lost { position: absolute; left: 0; top: 0; bottom: 0; }
+      #boss .lost { background: rgba(255, 214, 120, 0.75); }
+      #boss .fill { background: linear-gradient(180deg, #ff8a64, #c8321e 60%, #8a1c12); transition: width 0.1s; }
+      body.boss-on #dialogue { bottom: calc(7% + 48px); }
+      body.boss-on #card { bottom: calc(14% + 40px); }
+      body.boss-on:has(#dialogue.show) #card { bottom: calc(7% + 158px); }
+      body.touch #boss { bottom: auto; top: 14px; width: min(420px, 56vw); }
+      body.touch.boss-on #dialogue { bottom: 7%; }
 
       /* Weapon name card */
       #card { left: 50%; bottom: 14%; transform: translateX(-50%); text-align: center; opacity: 0; transition: opacity 0.2s; }
@@ -76,7 +105,7 @@
       @keyframes hurt { from { opacity: 0.9; } to { opacity: 0; } }
 
       /* On the title screen the game HUD hides; the camera orbits behind the menu. */
-      body.on-title #bars, body.on-title #crosshair, body.on-title #score, body.on-title #bolts, body.on-title #card { display: none; }
+      body.on-title #gauge, body.on-title #boss, body.on-title #crosshair, body.on-title #score, body.on-title #bolts, body.on-title #card { display: none; }
       body.on-title #touch, body.paused #touch { display: none !important; }
 
       body.paused #banner, body.paused #card { display: none; }
@@ -201,6 +230,7 @@
       #use b { display: inline-block; min-width: 22px; padding: 3px 6px; margin-right: 10px; border: 2px solid #fff; border-radius: 4px; text-align: center; color: #ffd23f; }
       body.on-title #dialogue, body.on-title #use, body.paused #dialogue, body.paused #use, body.talking #use { display: none; }
       body.talking #crosshair { opacity: 0; }
+      body.talking #gauge { opacity: 0.25; }
       #crawl { position: fixed; inset: 0; background: #000; display: none; flex-direction: column; align-items: center; justify-content: center;
         gap: 22px; text-align: center; font-size: clamp(14px, 2.6vw, 22px); letter-spacing: 3px; cursor: pointer; z-index: 20; }
       #crawl.show { display: flex; }
@@ -219,7 +249,8 @@
     <div id="game"></div>
     <div id="hurt" class="hud"></div>
     <div id="crosshair" class="hud"></div>
-    <div id="bars" class="hud"></div>
+    <div id="gauge" class="hud"></div>
+    <div id="boss" class="hud"></div>
     <div id="card" class="hud"></div>
     <div id="wheel" class="hud"></div>
     <div id="fps" class="hud"></div>

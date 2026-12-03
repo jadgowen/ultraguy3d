@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { damageBoss } from '../src/game/boss';
 import { v3 } from '../src/game/collision';
-import { DRONE, createEnemy, damageEnemy } from '../src/game/enemies';
+import { DRONE, MINE, createEnemy, damageEnemy } from '../src/game/enemies';
 import { LINE } from '../src/game/line';
 import { RAY, rayEye } from '../src/game/ray';
 import { COVER, SPAN, SPAN_AIM, type SimInput, Sim } from '../src/game/sim';
@@ -207,6 +207,40 @@ describe('the Ray Line', () => {
     expect(ev.find((e) => e.type === 'lineFired')).toMatchObject({ yank: true });
     expect(drone.alive).toBe(true);
     expect(Math.hypot(drone.pos.x - p.x, drone.pos.z - p.z)).toBeLessThan(LINE.yankTo + DRONE.strafe + 0.1);
+  });
+
+  it("a yanked machine lands out of reach, dazed a moment: it can't hurt you, then it's itself again", () => {
+    const sim = new Sim(HAULER, () => 0.5, [], { tools: ['rayLine'] });
+    const p = sim.player.pos;
+    const hopper = createEnemy({ kind: 'hopper', pos: v3(p.x, p.y + 0.6, p.z - 12) });
+    sim.enemies.push(hopper);
+    sim.player.yaw = 0;
+    sim.player.pitch = 0;
+    run(sim, DT, { linePressed: true });
+    const d = Math.hypot(hopper.pos.x - p.x, hopper.pos.z - p.z);
+    expect(d).toBeGreaterThan(MINE.blast); // (out past a mine's blast too)
+    expect(d).toBeLessThanOrEqual(LINE.yankTo + 0.01);
+    expect(hopper.dazed).toBeGreaterThan(0);
+    // Dazed: put it right on top of you, and it still doesn't hurt
+    const hp = sim.hp;
+    hopper.pos = v3(p.x, p.y + 0.6, p.z);
+    run(sim, LINE.yankDaze * 0.8);
+    expect(sim.hp).toBe(hp);
+    run(sim, LINE.yankDaze);
+    expect(hopper.dazed).toBe(0);
+  });
+
+  it('a yanked machine stops short of a wall between you', () => {
+    const sim = new Sim(HAULER, () => 0.5, [], { tools: ['rayLine'] });
+    const p = sim.player.pos;
+    const drone = createEnemy({ kind: 'drone', pos: v3(p.x, p.y + 1.6, p.z - 12) });
+    sim.enemies.push(drone);
+    const wall = { kind: 'wall' as const, min: v3(p.x - 3, p.y - 1, p.z - 3.2), max: v3(p.x + 3, p.y + 1.2, p.z - 3) }; // low: the line sees over it, a drone (held at chest height) does not
+    (sim.solids as typeof wall[]).push(wall);
+    sim.player.yaw = 0;
+    sim.player.pitch = 0;
+    run(sim, DT, { linePressed: true });
+    expect(drone.pos.z).toBeGreaterThan(wall.max.z);
   });
 });
 

@@ -1,37 +1,95 @@
-// DOM overlay: crosshair, segmented bars (life, weapon energy, boss), counters, banners,
-// the weapon card and the weapon wheel, and the click-to-play card.
+// DOM overlay: crosshair, the gauges round it (life on the left, the Aegis Shell on the right), the
+// boss's bar along the bottom, counters, banners, the weapon card and the weapon wheel.
 import { MAX_HP, SHELL } from './game/sim';
 import { type Arsenal, MAX_ENERGY, WEAPONS, WHEEL, type WeaponId, energyOf } from './game/weapons';
 
-/** A Mega Man-style bar of segments, filled from the bottom. */
-class Bar {
-  private readonly pips: HTMLDivElement[] = [];
-  readonly el: HTMLDivElement;
+const SVG = 'http://www.w3.org/2000/svg';
+const RAD = Math.PI / 180;
 
-  constructor(parent: HTMLElement, className: string, size: number) {
-    this.el = document.createElement('div');
-    this.el.className = `bar ${className}`;
-    for (let i = 0; i < size; i++) {
-      const p = document.createElement('div');
-      p.className = 'pip';
-      this.el.prepend(p);
-      this.pips.push(p);
+/**
+ * A slice of a ring as an SVG path: radii `r0` (inner) to `r1` (outer), from angle `a0` to `a1` in
+ * degrees (0 to the right, 90 straight up, as on paper: the screen's y is flipped here).
+ */
+export function ringSlice(cx: number, cy: number, r0: number, r1: number, a0: number, a1: number): string {
+  const at = (r: number, a: number) => `${(cx + Math.cos(a * RAD) * r).toFixed(2)} ${(cy - Math.sin(a * RAD) * r).toFixed(2)}`;
+  const large = Math.abs(a1 - a0) > 180 ? 1 : 0;
+  const sweepOut = a1 > a0 ? 0 : 1; // counterclockwise on paper is anticlockwise on screen too (y flipped)
+  return `M ${at(r1, a0)} A ${r1} ${r1} 0 ${large} ${sweepOut} ${at(r1, a1)} L ${at(r0, a1)} A ${r0} ${r0} 0 ${large} ${1 - sweepOut} ${at(r0, a0)} Z`;
+}
+
+/**
+ * What was just lost, shown a moment before it drains away (as in Dark Souls): it holds for `hold`
+ * seconds after a hit, then falls at `rate` (a fraction of the whole per second) to the value.
+ */
+export class Ghost {
+  ghost: number;
+  private wait = 0;
+
+  constructor(value = 0, private readonly hold = 0.6, private readonly rate = 0.6) {
+    this.ghost = value;
+    this.wait = hold;
+  }
+
+  /** `value` and `max` in the same units; returns where the ghost is. */
+  update(value: number, max: number, dt: number): number {
+    if (value >= this.ghost) {
+      this.ghost = value;
+      this.wait = this.hold;
+    } else if (this.wait > 0) {
+      this.wait -= dt;
+    } else {
+      this.ghost = Math.max(value, this.ghost - this.rate * max * dt);
     }
-    parent.append(this.el);
+    return this.ghost;
+  }
+
+  /** A fresh hit starts the hold over (so a flurry stacks up before it drains). */
+  hit(): void {
+    this.wait = this.hold;
+  }
+}
+
+/** A segmented arc of the gauge, filled from its `from` end. */
+class Arc {
+  private readonly segs: SVGPathElement[] = [];
+  private readonly ghost: Ghost;
+  private value = 0;
+  readonly el: SVGGElement;
+
+  constructor(svg: SVGSVGElement, className: string, readonly size: number, r0: number, r1: number, from: number, to: number, gap = 0.9) {
+    this.el = document.createElementNS(SVG, 'g');
+    this.el.setAttribute('class', `arc ${className}`);
+    const step = (to - from) / size;
+    const g = Math.sign(step) * gap / 2;
+    for (let i = 0; i < size; i++) {
+      const track = document.createElementNS(SVG, 'path');
+      track.setAttribute('d', ringSlice(150, 150, r0, r1, from + step * i + g, from + step * (i + 1) - g));
+      track.setAttribute('class', 'seg');
+      this.el.append(track);
+      this.segs.push(track);
+    }
+    svg.append(this.el);
+    this.ghost = new Ghost(size);
   }
 
   set(value: number): void {
-    this.pips.forEach((p, i) => p.classList.toggle('on', i < value));
+    if (value < this.value) this.ghost.hit();
+    this.value = value;
+  }
+
+  tick(dt: number): void {
+    const ghost = Math.ceil(this.ghost.update(this.value, this.size, dt) - 1e-6);
+    this.segs.forEach((p, i) => p.setAttribute('class', i < this.value ? 'seg on' : i < ghost ? 'seg lost' : 'seg'));
   }
 
   show(on: boolean): void {
     this.el.style.display = on ? '' : 'none';
   }
-
-  color(fill: string): void {
-    this.el.style.setProperty('--fill', fill);
-  }
 }
+
+/** Life: from low on the left of the reticle up round it. The shell: the same on the right. */
+const LIFE_ARC = { from: 232, to: 128 };
+const SHELL_ARC = { from: -40, to: 40 };
 
 export class Hud {
   private readonly fps = document.getElementById('fps')!;
@@ -45,11 +103,27 @@ export class Hud {
   private readonly hurt = document.getElementById('hurt')!;
   private readonly wheel = document.getElementById('wheel')!;
   private readonly use = document.getElementById('use')!;
-  private readonly health: Bar;
-  /** The Aegis Shell: sits on top of the life bar. */
-  private readonly shell: Bar;
-  private readonly weapon: Bar;
-  private readonly boss: Bar;
+  private readonly gauge = document.getElementById('gauge')!;
+  private readonly health: Arc;
+  /** Boss weapons' energy: a thin arc inside the life gauge. */
+  private readonly weapon: Arc;
+  /** The Aegis Shell: on the right of the reticle. */
+  private readonly shell: Arc;
+  private readonly lifeText: SVGTextElement;
+  private readonly shellText: SVGTextElement;
+  private readonly weaponText: SVGTextElement;
+  /** The boss: its name over a long thin bar along the bottom. */
+  private readonly bossEl = document.getElementById('boss')!;
+  private readonly bossName: HTMLDivElement;
+  private readonly bossFill: HTMLDivElement;
+  private readonly bossLost: HTMLDivElement;
+  private readonly bossGhost = new Ghost(0, 0.7, 0.35);
+  private bossHp = 0;
+  private bossMax = 1;
+  /** Seconds since anything on the gauge changed (it dims when there's nothing to watch). */
+  private quiet = 0;
+  private lastLife = -1;
+  private lastShell: number | null = -1;
   private readonly slots = new Map<WeaponId, HTMLDivElement>();
   private frames = 0;
   private fpsTime = 0;
@@ -57,17 +131,58 @@ export class Hud {
   private cardTimer = 0;
 
   constructor() {
-    const bars = document.getElementById('bars')!;
-    const stack = document.createElement('div');
-    stack.className = 'stack';
-    bars.append(stack);
-    this.shell = new Bar(stack, 'shell', SHELL.max);
-    this.health = new Bar(stack, 'life', MAX_HP);
+    const svg = document.createElementNS(SVG, 'svg');
+    svg.setAttribute('viewBox', '0 0 300 300');
+    // Hairlines along each gauge, inside and out, and ticks every four: an instrument's scale
+    const scale = (from: number, to: number, r0: number, r1: number, every: number) => {
+      const g = document.createElementNS(SVG, 'g');
+      g.setAttribute('class', 'scale');
+      for (const r of [r0, r1]) {
+        const line = document.createElementNS(SVG, 'path');
+        line.setAttribute('d', ringSlice(150, 150, r, r + 0.8, from, to));
+        g.append(line);
+      }
+      const n = Math.round(Math.abs(to - from) / every);
+      for (let i = 0; i <= n; i++) {
+        const a = from + ((to - from) * i) / n;
+        const tick = document.createElementNS(SVG, 'path');
+        const long = i === 0 || i === n;
+        tick.setAttribute('d', ringSlice(150, 150, r1 + 2, r1 + (long ? 9 : 5), a - 0.35, a + 0.35));
+        g.append(tick);
+      }
+      svg.append(g);
+    };
+    const lifeStep = (LIFE_ARC.to - LIFE_ARC.from) / MAX_HP;
+    scale(LIFE_ARC.from, LIFE_ARC.to, 83, 107, Math.abs(lifeStep) * 4);
+    scale(SHELL_ARC.from, SHELL_ARC.to, 95, 107, Math.abs(SHELL_ARC.to - SHELL_ARC.from) / SHELL.max);
+    this.health = new Arc(svg, 'life', MAX_HP, 96, 106, LIFE_ARC.from, LIFE_ARC.to);
+    this.weapon = new Arc(svg, 'weapon', MAX_ENERGY, 86, 91, LIFE_ARC.from, LIFE_ARC.to, 0.7);
+    this.shell = new Arc(svg, 'shell', SHELL.max, 96, 106, SHELL_ARC.from, SHELL_ARC.to, 1.6);
+    /** Text by the end of an arc (at angle `a`), `dy` below it. */
+    const label = (cls: string, a: number, r: number, dy: number, anchor: string, text = '') => {
+      const t = document.createElementNS(SVG, 'text');
+      t.setAttribute('class', cls);
+      t.setAttribute('x', (150 + Math.cos(a * RAD) * r).toFixed(1));
+      t.setAttribute('y', (150 - Math.sin(a * RAD) * r + dy).toFixed(1));
+      t.setAttribute('text-anchor', anchor);
+      t.textContent = text;
+      svg.append(t);
+      return t;
+    };
+    this.lifeText = label('read life', LIFE_ARC.from, 102, 16, 'middle');
+    label('tag life', LIFE_ARC.from, 102, 26, 'middle', 'LIFE');
+    this.weaponText = label('tag weapon', LIFE_ARC.to, 100, -12, 'middle');
+    this.shellText = label('read shell', SHELL_ARC.from, 102, 16, 'middle');
+    label('tag shell', SHELL_ARC.from, 102, 26, 'middle', 'AEGIS');
+    this.gauge.append(svg);
     this.shell.show(false);
-    this.weapon = new Bar(bars, 'weapon', MAX_ENERGY);
-    this.boss = new Bar(bars, 'boss', MAX_HP);
+    this.gauge.classList.add('no-shell');
     this.weapon.show(false);
-    this.boss.show(false);
+
+    this.bossEl.innerHTML = '<div class="name"></div><div class="track"><div class="lost"></div><div class="fill"></div></div>';
+    this.bossName = this.bossEl.querySelector('.name')!;
+    this.bossFill = this.bossEl.querySelector('.fill')!;
+    this.bossLost = this.bossEl.querySelector('.lost')!;
     this.buildWheel();
   }
 
@@ -92,26 +207,47 @@ export class Hud {
   }
 
   setHealth(hp: number): void {
-    this.health.set(hp);
+    const v = Math.max(0, Math.min(MAX_HP, hp));
+    if (v !== this.lastLife) {
+      this.lastLife = v;
+      this.quiet = 0;
+      this.health.set(v);
+      this.lifeText.textContent = String(Math.ceil(v)).padStart(2, '0');
+      this.gauge.classList.toggle('low', v <= MAX_HP / 4);
+    }
   }
 
   /** null: no Aegis Shell (yet). */
   setShell(value: number | null): void {
+    if (value === this.lastShell) return;
+    this.lastShell = value;
+    this.quiet = 0;
     this.shell.show(value !== null);
-    if (value !== null) this.shell.set(value);
+    this.gauge.classList.toggle('no-shell', value === null);
+    if (value !== null) {
+      this.shell.set(value);
+      this.shellText.textContent = `${Math.round((value / SHELL.max) * 100)}%`;
+    }
   }
 
   setWeapon(a: Arsenal): void {
     const id = a.equipped;
-    this.weapon.show(id !== 'buster');
-    this.weapon.color(WEAPONS[id].light);
-    this.weapon.set(energyOf(a));
+    const on = id !== 'buster';
+    this.weapon.show(on);
+    this.gauge.style.setProperty('--weapon', WEAPONS[id].light);
+    this.weaponText.textContent = on ? WEAPONS[id].name.toUpperCase() : '';
+    if (on) this.weapon.set(energyOf(a));
   }
 
-  /** null hides the boss bar. */
-  setBoss(value: number | null): void {
-    this.boss.show(value !== null);
-    if (value !== null) this.boss.set(value);
+  /** null hides the boss's bar. */
+  setBoss(boss: { name: string; hp: number; max: number } | null): void {
+    this.bossEl.classList.toggle('show', boss !== null);
+    document.body.classList.toggle('boss-on', boss !== null);
+    if (!boss) return;
+    if (this.bossName.textContent !== boss.name) this.bossName.textContent = boss.name;
+    if (boss.hp < this.bossHp) this.bossGhost.hit();
+    this.bossHp = Math.max(0, boss.hp);
+    this.bossMax = Math.max(1, boss.max);
   }
 
   /**
@@ -188,6 +324,16 @@ export class Hud {
 
   /** Call once per rendered frame with real elapsed time. */
   tick(dt: number): void {
+    this.health.tick(dt);
+    this.weapon.tick(dt);
+    this.shell.tick(dt);
+    // Full and untouched for a while, the gauge fades back; any change brings it up again
+    this.quiet += dt;
+    const resting = this.quiet > 3 && this.lastLife >= MAX_HP && (this.lastShell === null || this.lastShell >= SHELL.max);
+    this.gauge.classList.toggle('resting', resting);
+    const lost = this.bossGhost.update(this.bossHp, this.bossMax, dt);
+    this.bossFill.style.width = `${(this.bossHp / this.bossMax) * 100}%`;
+    this.bossLost.style.width = `${(lost / this.bossMax) * 100}%`;
     this.frames++;
     this.fpsTime += dt;
     if (this.fpsTime >= 0.5) {

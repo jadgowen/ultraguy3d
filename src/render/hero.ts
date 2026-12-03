@@ -158,6 +158,11 @@ export class SimpleHero {
     this.light.color.set(light);
   }
 
+  /** Where the cannon's mouth is, in the world. */
+  muzzleWorld(target: THREE.Vector3): THREE.Vector3 {
+    return this.flash.getWorldPosition(target);
+  }
+
   fire(): void {
     this.kick = 1;
     this.flashTime = 0.06;
@@ -249,6 +254,11 @@ export class HeroModel {
     this.colors = [main, light];
     this.simple.setColors(main, light);
     this.rig?.setColors(main, light);
+  }
+
+  /** Where the cannon's mouth is, in the world (for the charge's swirl). */
+  muzzleWorld(target: THREE.Vector3): THREE.Vector3 {
+    return this.rig?.muzzleWorld(target) ?? this.simple.muzzleWorld(target);
   }
 
   /** A shot (`chargeLevel` 1 or 2 for charged shots, which kick harder). */

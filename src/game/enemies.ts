@@ -138,6 +138,8 @@ export interface Enemy {
   spot?: SpotterState;
   /** Asleep (not there yet) until the alarm wakes it. */
   waiting?: boolean;
+  /** Seconds left dazed (just yanked in on the Ray Line): it doesn't move, fire, or hurt you. */
+  dazed?: number;
 }
 
 export interface EnemyShot {

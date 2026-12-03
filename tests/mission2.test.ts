@@ -256,8 +256,49 @@ describe('the Edge Blade', () => {
       const out = stepBlade(s, DT, i % 30 === 0, false);
       if (out.swing !== null) cuts.push(out.swing);
     }
-    expect(cuts).toEqual([0, 1, 2, 0]);
+    expect(cuts).toEqual([0, 1, 2]); // (the fourth press came while it rested)
     expect(BLADE.damage[2]).toBeGreaterThan(BLADE.damage[0]);
+  });
+
+  it('after a string of cuts it rests two seconds, then starts a fresh string', () => {
+    const s = createBlade();
+    let ready = 0;
+    const press = (n: number) => {
+      const cuts: number[] = [];
+      for (let i = 0; i < n; i++) {
+        const out = stepBlade(s, DT, i % 30 === 0, false);
+        if (out.swing !== null) cuts.push(out.swing);
+        if (out.ready) ready++;
+      }
+      return cuts;
+    };
+    expect(press(61)).toEqual([0, 1, 2]);
+    // Mashing through the rest does nothing
+    expect(press(Math.round((BLADE.cooldown - 0.1) / DT) - 1)).toEqual([]);
+    expect(ready).toBe(0);
+    press(Math.round(0.2 / DT));
+    expect(ready).toBe(1);
+    expect(press(1)).toEqual([0]);
+  });
+
+  it('a single cut, left at that: the rest counts from it', () => {
+    const s = createBlade();
+    expect(stepBlade(s, DT, true, false).swing).toBe(0);
+    let t = DT, again = -1;
+    for (; t < 0.8; t += DT) stepBlade(s, DT, false, false); // the window runs out
+    for (; t < 4; t += DT) {
+      if (stepBlade(s, DT, true, false).swing !== null) { again = t; break; }
+    }
+    expect(again).toBeGreaterThanOrEqual(BLADE.cooldown - 0.05);
+    expect(again).toBeLessThan(BLADE.cooldown + 0.1);
+  });
+
+  it('a lunge ends a string too', () => {
+    const s = createBlade();
+    for (let t = 0; t < BLADE.chargeTime + 0.05; t += DT) stepBlade(s, DT, false, true);
+    expect(stepBlade(s, DT, false, false).lunge).toBe(true);
+    expect(stepBlade(s, DT, true, true).swing).toBeNull();
+    expect(s.cool).toBeGreaterThan(BLADE.cooldown - 0.1);
   });
 
   it('cuts what is in front, in reach', () => {
