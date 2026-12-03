@@ -3,6 +3,7 @@
 // wall and the notes board, saved from the workshop. Out of the open back: the sand, the sea, and Black
 // Jared's food truck parked beside it. Lines: HAULER in src/story/script.ts.
 import { type GridLevelSource, buildGridLevel } from '../game/gridLevel';
+import type { RangeSpot } from '../game/range';
 
 const CEILING = 4.6;
 const deck = [
@@ -50,6 +51,7 @@ export const HAULER_SOURCE: GridLevelSource = {
     t: { on: 'o', prop: 'truck' },
     j: { on: 'o', interact: 'jared' },
     A: { on: 'o', anchor: true, height: 5 }, // anchors to practise the Ray Line on
+    R: { on: 'o', interact: 'range' }, // the range's board
   },
   rows: [
     'ooo#########ooo', // the cab, up front
@@ -63,7 +65,7 @@ export const HAULER_SOURCE: GridLevelSource = {
     'ooo#...S...#ooo',
     'ooo#.......#ooo',
     'ooo##.....##ooo', // the open back
-    'ooooooooooooooo',
+    'oooooooRooooooo', // the range's board, at the foot of the ramp
     'oooootoooojoooo', // Black Jared's truck
     'oxxxooooooooooo', // CLIP's wall, to dash through
     'oAooooGGGoooAgg', // a striped wall and ceiling, for the Gravity Boots
@@ -73,4 +75,21 @@ export const HAULER_SOURCE: GridLevelSource = {
   ],
 };
 
-export const HAULER = buildGridLevel(HAULER_SOURCE);
+/**
+ * The range: ten targets around the beach's practice pieces. Plain ones break to a shot; armoured ones
+ * (blade) only to the Edge Blade, so one's on top of the striped wall: climb it.
+ */
+const RANGE_COURSE: RangeSpot[] = [
+  { pos: { x: 18, y: 1.3, z: 25 } }, // by the board (not behind it)
+  { pos: { x: 9, y: 1.2, z: 23 }, blade: true },
+  { pos: { x: 5, y: 1.3, z: 29.3 } }, // behind CLIP's wall: dash through it
+  { pos: { x: 3, y: 6.4, z: 29 } }, // over the first anchor
+  { pos: { x: 15, y: 2.4, z: 29.3 } }, // under the striped ceiling
+  { pos: { x: 28, y: 7, z: 29 }, blade: true }, // on top of the striped wall: climb it
+  { pos: { x: 25, y: 6.4, z: 29 } }, // over the second anchor
+  { pos: { x: 21, y: -0.4, z: 33 } }, // out in the shallows
+  { pos: { x: 1, y: 1.2, z: 23 }, blade: true },
+  { pos: { x: 29, y: 1.2, z: 23 } },
+];
+
+export const HAULER = { ...buildGridLevel(HAULER_SOURCE), range: RANGE_COURSE };
