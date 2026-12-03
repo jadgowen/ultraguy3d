@@ -23,6 +23,7 @@ import { type Door, createDoor, doorSolid, stepDoor } from './doors';
 import { type Enemy, type EnemyShot, COLLECTOR, DRONE, ENEMY_SHOT, MINE, contactDamage, createEnemy, damageEnemy, rammed, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
 import type { Block, Checkpoint, Level } from './level';
 import { type Pickup, healAmount, placedPickup, rollDrop, stepPickup, touchesPlayer } from './pickups';
+import { RANGE, type RangeState, createRange, hitRange, startRange, stepRange, targetsLeft } from './range';
 import { BOLTS, UPGRADE, type UpgradeId, boltValue, plated, rollBolt } from './upgrades';
 import { type PlayerState, TUNING, type Tuning, bodyOf, createPlayer, eyeHeight, lookDir, stepPlayer } from './player';
 import { type WatchState, createWatch, seesBox, stepWatch } from './culling';
@@ -107,6 +108,11 @@ export type SimEvent =
   | { type: 'died'; at: Vec3 }
   | { type: 'respawned' }
   | { type: 'pickup'; at: Vec3; big: boolean; kind: Pickup['kind'] }
+  /** The range: started from its board, a target broken (or glanced off armour), all done, out of time. */
+  | { type: 'rangeStart'; n: number }
+  | { type: 'rangeHit'; at: Vec3; left: number }
+  | { type: 'rangeDone'; time: number }
+  | { type: 'rangeOut' }
   /** Bolts picked up (or a boss's pile): for Rivet's bench. */
   | { type: 'boltsGot'; n: number; at: Vec3 }
   | { type: 'checkpoint' }
@@ -236,6 +242,8 @@ export class Sim {
   shots: Shot[] = [];
   enemyShots: EnemyShot[] = [];
   pickups: Pickup[] = [];
+  /** The range's targets and clock, if this place has one (src/game/range.ts). */
+  readonly range: RangeState | null;
   /** Rivet's upgrades, fitted (src/game/upgrades.ts). */
   readonly upgrades: Set<UpgradeId>;
   /** Machines drop bolts (the story; not the prototype stages). */
@@ -337,6 +345,7 @@ export class Sim {
     this.upgrades = new Set(opts.upgrades ?? []);
     this.boltDrops = opts.bolts ?? false;
     this.retune();
+    this.range = level.range ? createRange(level.range) : null;
     this.notesTaken = new Set(opts.notes ?? []);
     this.cores = (level.cores ?? []).map((pos) => ({ pos: { ...pos }, state: 'here' as const }));
     this.shell = this.tools.has('aegisShell') ? SHELL.max : 0;
@@ -477,8 +486,28 @@ export class Sim {
       if (this.boss) this.hitBoss(damage, weapon, at, dir);
       return 'other';
     }
-    this.hitSwitch(index - n - 1, at);
+    const sw = index - n - 1;
+    const switches = this.switchList().length;
+    if (sw < switches) this.hitSwitch(sw, at);
+    else this.hitRangeTarget(sw - switches, false, at);
     return 'other';
+  }
+
+  /** The board: the range's targets come up and the clock starts. */
+  startRange(): void {
+    if (!this.range) return;
+    startRange(this.range);
+    this.emit({ type: 'rangeStart', n: this.range.targets.length });
+  }
+
+  private hitRangeTarget(i: number, blade: boolean, at: Vec3): void {
+    const r = this.range;
+    if (!r) return;
+    const t = r.targets[i];
+    const res = hitRange(r, i, blade);
+    if (res === 'glanced') this.emit({ type: 'guarded', at });
+    if (res === 'broke' || res === 'cleared') this.emit({ type: 'rangeHit', at: { ...t.pos }, left: targetsLeft(r) });
+    if (res === 'cleared') this.emit({ type: 'rangeDone', time: r.t });
   }
 
   /** A seeker mine went off: it hurts you if you're close. */
@@ -613,6 +642,8 @@ export class Sim {
     if (b) list.push({ pos: bossCentre(b), radius: bossRadius(b), alive: tangible(b) && !(aiming && b.fog && fogHidden(b)) });
     else list.push({ pos: v3(0, -1e4, 0), radius: 0, alive: false });
     for (const { room, sw } of this.switchList()) list.push({ pos: sw.pos, radius: TURN.switchRadius, alive: this.turnable(room) });
+    // The range's targets come last
+    for (const t of this.range?.targets ?? []) list.push({ pos: t.pos, radius: RANGE.radius, alive: t.up });
     return list;
   }
 
@@ -1304,6 +1335,9 @@ export class Sim {
       const at = { x: c.x + (dx / l) * bossRadius(b), y: c.y, z: c.z + (dz / l) * bossRadius(b) };
       targets.push({ at: c, radius: bossRadius(b), key: b, hit: (d) => this.hitBoss(d, 'buster', at) });
     }
+    (this.range?.targets ?? []).forEach((t, i) => {
+      if (t.up) targets.push({ at: t.pos, radius: RANGE.radius, key: t, hit: () => this.hitRangeTarget(i, true, t.pos) });
+    });
     if (out.swing !== null) {
       this.emit({ type: 'swing', combo: out.swing });
       const dmg = BLADE.damage[out.swing];
@@ -1490,6 +1524,7 @@ export class Sim {
     this.updateBlade(input, dt);
     this.updateConvoy(dt);
     this.updateShell(dt);
+    if (this.range && stepRange(this.range, dt)) this.emit({ type: 'rangeOut' });
     this.updateCores(dt);
     this.updateRooms(dt);
 

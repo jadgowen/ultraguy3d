@@ -24,6 +24,8 @@ import { ClipMesh, EdgeFront } from './render/clip';
 import { MeshBossMesh } from './render/meshboss';
 import { CullMesh, PipBuddy } from './render/cull';
 import { Finishing } from './render/finish';
+import { RangeMeshes } from './render/range';
+import { RANGE, bestOf, targetsLeft } from './game/range';
 import { bossCentre } from './game/boss';
 import { CULL } from './game/cull';
 import { HeroModel } from './render/hero';
@@ -155,6 +157,7 @@ let edgeFront!: EdgeFront;
 let meshBossMesh!: MeshBossMesh;
 let cullMesh!: CullMesh;
 let pipBuddy!: PipBuddy;
+let rangeMeshes: RangeMeshes | null = null;
 /** Island tiles shaking before they fall (CLIP's fight), and until when. */
 const shaking = new Map<string, number>();
 /** Your eyes were under water last frame. */
@@ -278,6 +281,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   meshBossMesh = new MeshBossMesh(root);
   cullMesh = new CullMesh(root);
   pipBuddy = new PipBuddy(root);
+  rangeMeshes = info.level.range ? new RangeMeshes(root, info.level) : null;
   shaking.clear();
   wasUnder = false;
   const air = airFog();
@@ -427,6 +431,7 @@ const USE_LABELS: Record<string, string> = {
   pip: 'TALK TO PIP',
   table: 'MISSION TABLE',
   bench: "RIVET'S BENCH",
+  range: 'START THE RANGE',
   wall: 'TROPHY WALL',
   notes: 'NOTES BOARD',
   jared: 'TALK TO JARED',
@@ -528,6 +533,10 @@ function interact(id: string): void {
     lines = save.done.includes('mission1')
         ? [{ who: 'WALL', text: "THE TROPHY WALL. One of VERTEX's springs hangs in the first space. Seven to go." }]
         : HUB.wall;
+  }
+  else if (id === 'range') {
+    sim.startRange();
+    return;
   }
   else if (id === 'bench') {
     // Bolts into upgrades: Rivet says how the first time, then it's straight to the bench
@@ -1120,6 +1129,39 @@ function present(): void {
         particles.burst(ev.at, WATER, 12, 5, 0.07, 0.35, 0);
         sound.play('bubble', { volume: 0.7, rate: 0.8, at: ev.at, listener: ear });
         break;
+      case 'rangeStart':
+        sound.play('ready', { volume: 0.7 });
+        hud.say('GO!', 1);
+        if (!save.met.includes('range')) {
+          save.met.push('range');
+          storeSave(save);
+          hud.note('THE RANGE', `break all ${ev.n} targets, quick as you can · the steel-rimmed ones only to the Edge Blade`, 6, '#e83a3a');
+        }
+        break;
+      case 'rangeHit':
+        particles.burst(ev.at, ['#e83a3a', '#f4f0e8', '#ffd23f'], 14, 5, 0.07, 0.4, 8);
+        sound.play('enemyDie', { volume: 0.5, rate: 1.3, at: ev.at, listener: ear });
+        break;
+      case 'rangeDone': {
+        const { best, record } = bestOf(save.rangeBest, ev.time);
+        save.rangeBest = best;
+        let extra = record ? 'A NEW BEST' : `BEST ${best.toFixed(2)}s`;
+        if (!save.met.includes('rangeClear')) {
+          // The first clear: Rivet's bolts
+          save.met.push('rangeClear');
+          save.bolts += RANGE.firstClear;
+          extra += ` · +${RANGE.firstClear} BOLTS`;
+        }
+        storeSave(save);
+        hud.say(`${ev.time.toFixed(2)}s`, 3);
+        hud.note('RANGE CLEAR', extra, 4, '#ffd23f');
+        sound.play('checkpoint', { volume: 0.8 });
+        break;
+      }
+      case 'rangeOut':
+        hud.say('TIME', 2);
+        sound.play('die', { volume: 0.4 });
+        break;
       case 'boltsGot':
         // Bolts for Rivet's bench (kept at once: a retry doesn't lose them)
         save.bolts += ev.n;
@@ -1663,6 +1705,9 @@ function frame(now: number): void {
   hud.setBoss(!b || b.mode === 'dormant' || b.mode === 'dead' ? null : b.mode === 'intro' ? Math.round(b.introFill * b.hp) : b.hp);
   hud.setEnemies(sim.enemiesLeft, chapter ? 0 : sim.enemies.length); // the story doesn't count
   hud.setBolts(chapter ? save.bolts : null, chapter === 'hauler', dt);
+  const range = sim.range;
+  if (range?.running) hud.setScore(`RANGE ${range.targets.length - targetsLeft(range)}/${range.targets.length} · ${range.t.toFixed(1)}s`);
+  rangeMeshes?.sync(range, save.rangeBest, camera.position, dt);
   const convoy = sim.convoy;
   if (convoy && !convoy.arrived) {
     const n = Math.ceil((convoy.hp / CONVOY.hp) * 12);

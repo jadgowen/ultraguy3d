@@ -22,6 +22,8 @@ export interface Save {
   /** Bolts to spend at Rivet's bench, and the upgrades he's fitted. */
   bolts: number;
   upgrades: UpgradeId[];
+  /** The range's best time (seconds), if it's been cleared. */
+  rangeBest: number | null;
 }
 
 export function loadSave(): Save {
@@ -37,9 +39,10 @@ export function loadSave(): Save {
     const tools = strings(raw.tools).filter((t): t is ToolId => (ALL_TOOLS as string[]).includes(t));
     const bolts = typeof raw.bolts === 'number' && Number.isFinite(raw.bolts) ? Math.max(0, Math.floor(raw.bolts)) : 0;
     const upgrades = strings(raw.upgrades).filter((u): u is UpgradeId => u in UPGRADES);
-    return { weapons, beaten, chapter, notes: strings(raw.notes), met: strings(raw.met), tools, done: strings(raw.done), bolts, upgrades };
+    const rangeBest = typeof raw.rangeBest === 'number' && Number.isFinite(raw.rangeBest) && raw.rangeBest > 0 ? raw.rangeBest : null;
+    return { weapons, beaten, chapter, notes: strings(raw.notes), met: strings(raw.met), tools, done: strings(raw.done), bolts, upgrades, rangeBest };
   } catch {
-    return { weapons: [], beaten: [], chapter: null, notes: [], met: [], tools: [], done: [], bolts: 0, upgrades: [] };
+    return { weapons: [], beaten: [], chapter: null, notes: [], met: [], tools: [], done: [], bolts: 0, upgrades: [], rangeBest: null };
   }
 }
 

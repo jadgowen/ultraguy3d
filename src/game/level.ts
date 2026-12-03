@@ -5,6 +5,7 @@ import type { BossSpawn } from './boss';
 import type { EnemySpawn } from './enemies';
 import type { RoomSpec, SwitchSpec } from './turn';
 import type { CollapseSpec } from './collapse';
+import type { RangeSpot } from './range';
 
 export type BlockKind = 'floor' | 'wall' | 'platform' | 'block';
 
@@ -134,6 +135,8 @@ export interface Level {
   switches?: SwitchSpec[];
   /** The world's edge, collapsing toward you (Mission 7). */
   collapse?: CollapseSpec;
+  /** The range's targets (the Hauler's beach): a board (an interact called 'range') starts them. */
+  range?: RangeSpot[];
 }
 
 const b = (kind: BlockKind, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Block => ({
