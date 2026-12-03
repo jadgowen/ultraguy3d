@@ -16,9 +16,9 @@ export interface ShopRoom {
   bench: { x: number; z: number; top: number };
 }
 
-type M = THREE.Material;
+export type M = THREE.Material;
 
-function box(parent: THREE.Object3D, w: number, h: number, d: number, m: M, x = 0, y = 0, z = 0): THREE.Mesh {
+export function box(parent: THREE.Object3D, w: number, h: number, d: number, m: M, x = 0, y = 0, z = 0): THREE.Mesh {
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
   mesh.position.set(x, y, z);
   mesh.receiveShadow = true;
@@ -26,7 +26,7 @@ function box(parent: THREE.Object3D, w: number, h: number, d: number, m: M, x = 
   return mesh;
 }
 
-function cyl(parent: THREE.Object3D, r0: number, r1: number, h: number, m: M, x = 0, y = 0, z = 0, seg = 16): THREE.Mesh {
+export function cyl(parent: THREE.Object3D, r0: number, r1: number, h: number, m: M, x = 0, y = 0, z = 0, seg = 16): THREE.Mesh {
   const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r0, r1, h, seg), m);
   mesh.position.set(x, y, z);
   mesh.receiveShadow = true;
@@ -34,7 +34,7 @@ function cyl(parent: THREE.Object3D, r0: number, r1: number, h: number, m: M, x 
   return mesh;
 }
 
-function plane(parent: THREE.Object3D, w: number, h: number, m: M, x = 0, y = 0, z = 0): THREE.Mesh {
+export function plane(parent: THREE.Object3D, w: number, h: number, m: M, x = 0, y = 0, z = 0): THREE.Mesh {
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
   mesh.position.set(x, y, z);
   mesh.receiveShadow = true;
@@ -43,14 +43,14 @@ function plane(parent: THREE.Object3D, w: number, h: number, m: M, x = 0, y = 0,
 }
 
 /** Scales (and shifts) a geometry's UVs: a repeating texture tiles `ru` by `rv` times across it. */
-function uvs(geo: THREE.BufferGeometry, ru: number, rv: number, ou = 0, ov = 0): THREE.BufferGeometry {
+export function uvs(geo: THREE.BufferGeometry, ru: number, rv: number, ou = 0, ov = 0): THREE.BufferGeometry {
   const uv = geo.getAttribute('uv') as THREE.BufferAttribute;
   for (let i = 0; i < uv.count; i++) uv.setXY(i, ou + uv.getX(i) * ru, ov + uv.getY(i) * rv);
   uv.needsUpdate = true;
   return geo;
 }
 
-function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void, repeat = false): THREE.CanvasTexture {
+export function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D, w: number, h: number) => void, repeat = false): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
@@ -62,13 +62,13 @@ function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D, w: 
   return tex;
 }
 
-function rng(seed: number): () => number {
+export function rng(seed: number): () => number {
   let s = seed;
   return () => (s = (s * 16807) % 2147483647) / 2147483647;
 }
 
-const std = (color: string, extra: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...extra });
-const lit = (color: string, k = 1.4) => new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: k });
+export const std = (color: string, extra: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...extra });
+export const lit = (color: string, k = 1.4) => new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: k });
 
 // --- Textures ---
 
@@ -92,7 +92,7 @@ function claddingTexture(): THREE.CanvasTexture {
 }
 
 /** The lower walls: dark steel panels a metre wide, screwed at the corners, scuffed. */
-function wainscotTexture(): THREE.CanvasTexture {
+export function wainscotTexture(): THREE.CanvasTexture {
   return canvasTex(128, 128, (g, w, h) => {
     g.fillStyle = '#2b3339';
     g.fillRect(0, 0, w, h);
@@ -172,7 +172,7 @@ function neonTexture(): THREE.CanvasTexture {
 }
 
 /** The Ultraguy blueprint on the north wall. */
-function blueprintTexture(): THREE.CanvasTexture {
+export function blueprintTexture(): THREE.CanvasTexture {
   return canvasTex(512, 320, (g, w, h) => {
     g.fillStyle = '#1b4d88';
     g.fillRect(0, 0, w, h);
@@ -233,7 +233,7 @@ function blueprintTexture(): THREE.CanvasTexture {
   });
 }
 
-function pegboardTexture(): THREE.CanvasTexture {
+export function pegboardTexture(): THREE.CanvasTexture {
   return canvasTex(512, 256, (g, w, h) => {
     g.fillStyle = '#c6a26a';
     g.fillRect(0, 0, w, h);
@@ -253,7 +253,7 @@ function pegboardTexture(): THREE.CanvasTexture {
   });
 }
 
-function screenTexture(kind: 'diag' | 'graph' | 'code'): THREE.CanvasTexture {
+export function screenTexture(kind: 'diag' | 'graph' | 'code'): THREE.CanvasTexture {
   return canvasTex(256, 160, (g, w, h) => {
     g.fillStyle = '#06121e';
     g.fillRect(0, 0, w, h);
@@ -305,7 +305,7 @@ function screenTexture(kind: 'diag' | 'graph' | 'code'): THREE.CanvasTexture {
   }, kind === 'code');
 }
 
-function hazardTexture(): THREE.CanvasTexture {
+export function hazardTexture(): THREE.CanvasTexture {
   return canvasTex(64, 16, (g, w, h) => {
     g.fillStyle = '#1a1a1a';
     g.fillRect(0, 0, w, h);
@@ -321,7 +321,7 @@ function hazardTexture(): THREE.CanvasTexture {
   }, true);
 }
 
-function crateTexture(label: string): THREE.CanvasTexture {
+export function crateTexture(label: string): THREE.CanvasTexture {
   return canvasTex(128, 128, (g, w, h) => {
     g.fillStyle = '#9a7448';
     g.fillRect(0, 0, w, h);
@@ -342,7 +342,7 @@ function crateTexture(label: string): THREE.CanvasTexture {
 // --- Pieces ---
 
 /** A wall's frame: local x runs along it, y up, z out from it into the room. */
-function wallFrame(root: THREE.Object3D, x: number, z: number, yaw: number): THREE.Group {
+export function wallFrame(root: THREE.Object3D, x: number, z: number, yaw: number): THREE.Group {
   const g = new THREE.Group();
   g.position.set(x, 0, z);
   g.rotation.y = yaw;
@@ -351,7 +351,7 @@ function wallFrame(root: THREE.Object3D, x: number, z: number, yaw: number): THR
 }
 
 /** An I-beam column standing against a wall, up to the ceiling. */
-function column(wall: THREE.Object3D, u: number, height: number, m: M): void {
+export function column(wall: THREE.Object3D, u: number, height: number, m: M): void {
   box(wall, 0.32, height, 0.04, m, u, height / 2, 0.04);
   box(wall, 0.07, height, 0.24, m, u, height / 2, 0.16);
   box(wall, 0.32, height, 0.04, m, u, height / 2, 0.28);
@@ -362,7 +362,7 @@ function column(wall: THREE.Object3D, u: number, height: number, m: M): void {
  * A factory window: a steel frame of small panes over the skyline (a slice of it, from `slice`), glass in
  * front, a sill under it.
  */
-function factoryWindow(wall: THREE.Object3D, u: number, y0: number, w: number, h: number, cols: number, rows: number, sky: THREE.Texture, slice: number, frame: M, glass: M): void {
+export function factoryWindow(wall: THREE.Object3D, u: number, y0: number, w: number, h: number, cols: number, rows: number, sky: THREE.Texture, slice: number, frame: M, glass: M): void {
   const rv = Math.min(1, h / 2.5); // a short one shows the dusk over the towers
   const view = new THREE.Mesh(uvs(new THREE.PlaneGeometry(w, h), w / 12, rv, slice, rv < 1 ? 0.45 : 0), new THREE.MeshBasicMaterial({ map: sky }));
   view.position.set(u, y0 + h / 2, 0.04);
@@ -378,7 +378,7 @@ function factoryWindow(wall: THREE.Object3D, u: number, y0: number, w: number, h
 }
 
 /** One wall's cladding: steel panels to the bumper rail, painted ribs above; `gaps` are left bare (a door). */
-function cladWall(wall: THREE.Object3D, width: number, ceiling: number, clad: THREE.Texture, wains: THREE.Texture, rail: M, gaps: [number, number][] = []): void {
+export function cladWall(wall: THREE.Object3D, width: number, ceiling: number, clad: THREE.Texture, wains: THREE.Texture, rail: M, gaps: [number, number][] = []): void {
   const WAIN = 1.1;
   const spans: [number, number][] = [];
   let at = -width / 2;
@@ -503,7 +503,7 @@ function halfBuiltRobot(): { root: THREE.Group; core: THREE.MeshStandardMaterial
 }
 
 /** A steel shelving rack with parts on it: bins, servos, spare heads, wheels. */
-function partsRack(width: number): THREE.Group {
+export function partsRack(width: number): THREE.Group {
   const root = new THREE.Group();
   const upright = std('#e07020', { metalness: 0.4 });
   const beam = std('#2a5aa8', { metalness: 0.4 });
@@ -557,6 +557,117 @@ function partsRack(width: number): THREE.Group {
     }
   }
   return root;
+}
+
+/** A pegboard of tools on a wall, centred at `u0w` along it, a tool chest's height up. */
+export function pegboard(wall: THREE.Object3D, u0w: number, steel: M): void {
+  box(wall, 2.9, 1.5, 0.04, std('#3a2a1a'), u0w, 1.95, 0.05);
+  plane(wall, 2.8, 1.4, new THREE.MeshStandardMaterial({ map: pegboardTexture(), roughness: 0.95 }), u0w, 1.95, 0.075);
+  {
+    const chrome = std('#c8ccd2', { metalness: 0.85, roughness: 0.25 });
+    const grip = std('#d83a3a', { roughness: 0.6 });
+    const u0 = u0w - 1.4, v0 = 1.95 + 0.7; // the board's top left, in the texture's pixels → metres
+    const at = (px: number, py: number) => [u0 + (px / 512) * 2.8, v0 - (py / 256) * 1.4] as const;
+    let [u, v] = at(53, 115);
+    box(wall, 0.07, 0.72, 0.03, chrome, u, v, 0.11); // a wrench
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.02, 8, 16), chrome);
+    ring.position.set(u, v + 0.38, 0.11);
+    wall.add(ring);
+    [u, v] = at(103, 100);
+    box(wall, 0.05, 0.36, 0.04, grip, u, v - 0.1, 0.11); // a screwdriver
+    cyl(wall, 0.012, 0.012, 0.28, chrome, u, v + 0.22, 0.11, 6);
+    [u, v] = at(360, 80);
+    box(wall, 0.55, 0.05, 0.05, std('#7a5a3a'), u, v, 0.11); // a hammer
+    box(wall, 0.07, 0.2, 0.08, steel, u + 0.28, v, 0.11);
+    [u, v] = at(230, 120);
+    const coil = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.04, 8, 24), std('#d87a2a', { metalness: 0.6, roughness: 0.4 }));
+    coil.position.set(u, v, 0.12);
+    wall.add(coil);
+    [u, v] = at(451, 125);
+    box(wall, 0.12, 0.8, 0.04, std('#2a6ad8'), u, v, 0.11); // a level
+  }
+}
+
+/** Rivet's red roll-around tool chest (its drawers face +x). */
+export function toolChest(steel: M, steelLight: M): THREE.Group {
+  const chest = new THREE.Group();
+  const red = std('#c8302a', { metalness: 0.35, roughness: 0.35 });
+  box(chest, 0.6, 0.95, 1.2, red, 0, 0.55, 0);
+  box(chest, 0.62, 0.03, 1.22, steel, 0, 1.04, 0);
+  for (let i = 0; i < 5; i++) {
+    box(chest, 0.02, 0.012, 1.1, std('#7a1a16'), 0.305, 0.2 + i * 0.17, 0);
+    box(chest, 0.04, 0.03, 0.5, steelLight, 0.32, 0.28 + i * 0.17, 0);
+  }
+  for (const z of [-0.5, 0.5]) for (const x of [-0.2, 0.2]) cyl(chest, 0.05, 0.05, 0.04, std('#1c1c1c'), x, 0.05, z, 10).rotation.x = Math.PI / 2;
+  return chest;
+}
+
+/**
+ * Rivet's bench top (its middle, at the top of the bench): a wooden top, a vise, a robot head he's fixing, a
+ * soldering station, a magnifier lamp, a tablet, loose bolts (all kept low and off the middle, where he leans).
+ */
+export function benchDressing(steel: M, steelLight: M, print: THREE.Texture): THREE.Group {
+  const b = new THREE.Group();
+  box(b, 1.98, 0.05, 1.98, std('#9a7650', { roughness: 0.8 }), 0, 0.025, 0);
+  const T = 0.05;
+  // The vise, on the back left corner
+  const vise = std('#2a5aa8', { metalness: 0.5, roughness: 0.4 });
+  box(b, 0.24, 0.1, 0.18, vise, -0.72, T + 0.05, -0.78);
+  box(b, 0.22, 0.12, 0.06, vise, -0.72, T + 0.16, -0.86);
+  box(b, 0.22, 0.12, 0.06, vise, -0.72, T + 0.16, -0.7);
+  cyl(b, 0.012, 0.012, 0.3, steelLight, -0.72, T + 0.16, -0.58, 6).rotation.x = Math.PI / 2;
+  // The head, open
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 18, 14, 0, Math.PI * 1.6), std('#d6dce2', { metalness: 0.3, roughness: 0.35, side: THREE.DoubleSide }));
+  head.position.set(0.45, T + 0.19, 0.35);
+  head.rotation.y = 2.2;
+  b.add(head);
+  box(b, 0.2, 0.06, 0.02, lit('#5fe8ff', 0.4), 0.45 + 0.02, T + 0.21, 0.35 + 0.16).rotation.y = 0.3;
+  cyl(b, 0.09, 0.11, 0.04, steel, 0.45, T + 0.02, 0.35, 16); // its stand
+  for (const [dx, col] of [[-0.04, '#ff5a4a'], [0.03, '#ffd23f']] as const) {
+    const w = cyl(b, 0.008, 0.008, 0.3, std(col), 0.45 + dx + 0.12, T + 0.08, 0.35 - 0.12, 6);
+    w.rotation.z = 1.2;
+  }
+  // The soldering station, its iron in the stand
+  box(b, 0.22, 0.1, 0.16, std('#1e2228'), 0.75, T + 0.05, -0.7);
+  box(b, 0.06, 0.03, 0.01, lit('#ff6a3a', 1.2), 0.75, T + 0.06, -0.615);
+  const iron = cyl(b, 0.015, 0.02, 0.24, std('#3a3a3a'), 0.62, T + 0.14, -0.72, 8);
+  iron.rotation.z = 0.6;
+  const coil = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.006, 6, 14), steelLight);
+  coil.position.set(0.6, T + 0.1, -0.72);
+  coil.rotation.y = Math.PI / 2;
+  b.add(coil);
+  // The magnifier lamp, arched over the head
+  cyl(b, 0.08, 0.09, 0.03, steel, 0.85, T + 0.015, 0.75, 16);
+  const rod = (from: THREE.Vector3, to: THREE.Vector3) => {
+    const d = to.clone().sub(from);
+    const r = cyl(b, 0.014, 0.014, d.length(), steelLight, 0, 0, 0, 6);
+    r.position.copy(from).addScaledVector(d, 0.5);
+    r.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+  };
+  const elbowAt = new THREE.Vector3(0.82, T + 0.5, 0.66);
+  rod(new THREE.Vector3(0.85, T + 0.03, 0.75), elbowAt);
+  rod(elbowAt, new THREE.Vector3(0.58, T + 0.42, 0.46));
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.018, 8, 20), std('#e8e8e8'));
+  ring.position.set(0.5, T + 0.4, 0.42);
+  ring.rotation.x = Math.PI / 2 - 0.4;
+  b.add(ring);
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.08, 20), lit('#fff4d8', 0.6));
+  lens.position.copy(ring.position);
+  lens.rotation.x = -Math.PI / 2 + 0.4;
+  b.add(lens);
+  // A tablet with the blueprint on it, a tray of screws, bolts about
+  const tab = box(b, 0.3, 0.015, 0.22, std('#111418'), -0.3, T + 0.008, 0.6);
+  tab.rotation.y = 0.3;
+  const tabScreen = plane(b, 0.27, 0.19, new THREE.MeshBasicMaterial({ map: print }), -0.3, T + 0.017, 0.6);
+  tabScreen.rotation.set(-Math.PI / 2, 0, 0.3);
+  box(b, 0.26, 0.03, 0.16, steelLight, -0.75, T + 0.015, 0.2);
+  const bolt = std('#c8ccd2', { metalness: 0.8, roughness: 0.3 });
+  const br = rng(23);
+  for (let i = 0; i < 10; i++) {
+    const nut = cyl(b, 0.018, 0.018, 0.014, bolt, -0.9 + br() * 0.4, T + 0.007, -0.1 + br() * 0.6, 6);
+    nut.rotation.y = br() * 3;
+  }
+  return b;
 }
 
 // --- The shop ---
@@ -690,110 +801,15 @@ export function shop(room: ShopRoom): { root: THREE.Group; update: (t: number, d
   }
 
   // West wall, by Rivet's bench: a pegboard of tools, his red tool chest under it
-  const PEG_U = 2.2;
-  box(west, 2.9, 1.5, 0.04, std('#3a2a1a'), PEG_U, 1.95, 0.05);
-  plane(west, 2.8, 1.4, new THREE.MeshStandardMaterial({ map: pegboardTexture(), roughness: 0.95 }), PEG_U, 1.95, 0.075);
-  {
-    const chrome = std('#c8ccd2', { metalness: 0.85, roughness: 0.25 });
-    const grip = std('#d83a3a', { roughness: 0.6 });
-    const u0 = PEG_U - 1.4, v0 = 1.95 + 0.7; // the board's top left, in the texture's pixels → metres
-    const at = (px: number, py: number) => [u0 + (px / 512) * 2.8, v0 - (py / 256) * 1.4] as const;
-    let [u, v] = at(53, 115);
-    box(west, 0.07, 0.72, 0.03, chrome, u, v, 0.11); // a wrench
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.02, 8, 16), chrome);
-    ring.position.set(u, v + 0.38, 0.11);
-    west.add(ring);
-    [u, v] = at(103, 100);
-    box(west, 0.05, 0.36, 0.04, grip, u, v - 0.1, 0.11); // a screwdriver
-    cyl(west, 0.012, 0.012, 0.28, chrome, u, v + 0.22, 0.11, 6);
-    [u, v] = at(360, 80);
-    box(west, 0.55, 0.05, 0.05, std('#7a5a3a'), u, v, 0.11); // a hammer
-    box(west, 0.07, 0.2, 0.08, steel, u + 0.28, v, 0.11);
-    [u, v] = at(230, 120);
-    const coil = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.04, 8, 24), std('#d87a2a', { metalness: 0.6, roughness: 0.4 }));
-    coil.position.set(u, v, 0.12);
-    west.add(coil);
-    [u, v] = at(451, 125);
-    box(west, 0.12, 0.8, 0.04, std('#2a6ad8'), u, v, 0.11); // a level
-  }
-  const chest = new THREE.Group();
+  pegboard(west, 2.2, steel);
+  const chest = toolChest(steel, steelLight);
   chest.position.set(-X + 0.36, 0, -2.2);
   root.add(chest);
-  const red = std('#c8302a', { metalness: 0.35, roughness: 0.35 });
-  box(chest, 0.6, 0.95, 1.2, red, 0, 0.55, 0);
-  box(chest, 0.62, 0.03, 1.22, steel, 0, 1.04, 0);
-  for (let i = 0; i < 5; i++) {
-    box(chest, 0.02, 0.012, 1.1, std('#7a1a16'), 0.305, 0.2 + i * 0.17, 0);
-    box(chest, 0.04, 0.03, 0.5, steelLight, 0.32, 0.28 + i * 0.17, 0);
-  }
-  for (const z of [-0.5, 0.5]) for (const x of [-0.2, 0.2]) cyl(chest, 0.05, 0.05, 0.04, std('#1c1c1c'), x, 0.05, z, 10).rotation.x = Math.PI / 2;
 
-  // Rivet's bench: a wooden top, a vise, a robot head he's fixing, a soldering station, a magnifier lamp,
-  // a tablet, loose bolts (all kept low and off the middle, where he leans)
-  {
-    const b = new THREE.Group();
-    b.position.set(room.bench.x, room.bench.top, room.bench.z);
-    root.add(b);
-    box(b, 1.98, 0.05, 1.98, std('#9a7650', { roughness: 0.8 }), 0, 0.025, 0);
-    const T = 0.05;
-    // The vise, on the back left corner
-    const vise = std('#2a5aa8', { metalness: 0.5, roughness: 0.4 });
-    box(b, 0.24, 0.1, 0.18, vise, -0.72, T + 0.05, -0.78);
-    box(b, 0.22, 0.12, 0.06, vise, -0.72, T + 0.16, -0.86);
-    box(b, 0.22, 0.12, 0.06, vise, -0.72, T + 0.16, -0.7);
-    cyl(b, 0.012, 0.012, 0.3, steelLight, -0.72, T + 0.16, -0.58, 6).rotation.x = Math.PI / 2;
-    // The head, open
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 18, 14, 0, Math.PI * 1.6), std('#d6dce2', { metalness: 0.3, roughness: 0.35, side: THREE.DoubleSide }));
-    head.position.set(0.45, T + 0.19, 0.35);
-    head.rotation.y = 2.2;
-    b.add(head);
-    box(b, 0.2, 0.06, 0.02, lit('#5fe8ff', 0.4), 0.45 + 0.02, T + 0.21, 0.35 + 0.16).rotation.y = 0.3;
-    cyl(b, 0.09, 0.11, 0.04, steel, 0.45, T + 0.02, 0.35, 16); // its stand
-    for (const [dx, col] of [[-0.04, '#ff5a4a'], [0.03, '#ffd23f']] as const) {
-      const w = cyl(b, 0.008, 0.008, 0.3, std(col), 0.45 + dx + 0.12, T + 0.08, 0.35 - 0.12, 6);
-      w.rotation.z = 1.2;
-    }
-    // The soldering station, its iron in the stand
-    box(b, 0.22, 0.1, 0.16, std('#1e2228'), 0.75, T + 0.05, -0.7);
-    box(b, 0.06, 0.03, 0.01, lit('#ff6a3a', 1.2), 0.75, T + 0.06, -0.615);
-    const iron = cyl(b, 0.015, 0.02, 0.24, std('#3a3a3a'), 0.62, T + 0.14, -0.72, 8);
-    iron.rotation.z = 0.6;
-    const coil = new THREE.Mesh(new THREE.TorusGeometry(0.035, 0.006, 6, 14), steelLight);
-    coil.position.set(0.6, T + 0.1, -0.72);
-    coil.rotation.y = Math.PI / 2;
-    b.add(coil);
-    // The magnifier lamp, arched over the head
-    cyl(b, 0.08, 0.09, 0.03, steel, 0.85, T + 0.015, 0.75, 16);
-    const rod = (from: THREE.Vector3, to: THREE.Vector3) => {
-      const d = to.clone().sub(from);
-      const r = cyl(b, 0.014, 0.014, d.length(), steelLight, 0, 0, 0, 6);
-      r.position.copy(from).addScaledVector(d, 0.5);
-      r.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
-    };
-    const elbowAt = new THREE.Vector3(0.82, T + 0.5, 0.66);
-    rod(new THREE.Vector3(0.85, T + 0.03, 0.75), elbowAt);
-    rod(elbowAt, new THREE.Vector3(0.58, T + 0.42, 0.46));
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.018, 8, 20), std('#e8e8e8'));
-    ring.position.set(0.5, T + 0.4, 0.42);
-    ring.rotation.x = Math.PI / 2 - 0.4;
-    b.add(ring);
-    const lens = new THREE.Mesh(new THREE.CircleGeometry(0.08, 20), lit('#fff4d8', 0.6));
-    lens.position.copy(ring.position);
-    lens.rotation.x = -Math.PI / 2 + 0.4;
-    b.add(lens);
-    // A tablet with the blueprint on it, a tray of screws, bolts about
-    const tab = box(b, 0.3, 0.015, 0.22, std('#111418'), -0.3, T + 0.008, 0.6);
-    tab.rotation.y = 0.3;
-    const tabScreen = plane(b, 0.27, 0.19, new THREE.MeshBasicMaterial({ map: print }), -0.3, T + 0.017, 0.6);
-    tabScreen.rotation.set(-Math.PI / 2, 0, 0.3);
-    box(b, 0.26, 0.03, 0.16, steelLight, -0.75, T + 0.015, 0.2);
-    const bolt = std('#c8ccd2', { metalness: 0.8, roughness: 0.3 });
-    const br = rng(23);
-    for (let i = 0; i < 10; i++) {
-      const nut = cyl(b, 0.018, 0.018, 0.014, bolt, -0.9 + br() * 0.4, T + 0.007, -0.1 + br() * 0.6, 6);
-      nut.rotation.y = br() * 3;
-    }
-  }
+  // Rivet's bench
+  const bench = benchDressing(steel, steelLight, print);
+  bench.position.set(room.bench.x, room.bench.top, room.bench.z);
+  root.add(bench);
 
   // West wall, further down: the parts racks
   const rackW = 3.2;

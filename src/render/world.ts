@@ -2,6 +2,7 @@
 // Everything goes under one root object, so a stage can be taken down for the next (disposeTree).
 import * as THREE from 'three';
 import { type Block, type BlockKind, DEFAULT_THEME, type DoorSpec, type Level, type Theme } from '../game/level';
+import { animateWalls, barricadeDetail, barricadeMaterial, gripDetail, gripMaterial, hexWall, resetWalls } from './walls';
 
 /** Chunky 16px tiles, one per metre, nearest-filtered for a retro look. */
 function tileTexture(base: string, line: string, light: string, style: 'grid' | 'brick' | 'hazard' | 'panel'): THREE.Texture {
@@ -56,11 +57,12 @@ function tileTexture(base: string, line: string, light: string, style: 'grid' | 
  */
 export const COLLAPSE_PLANE = new THREE.Plane(new THREE.Vector3(0, 0, -1), 1e6);
 
-/** CLIP's walls: see-through, mint and magenta, flickering (main calls glitchFlicker each frame). */
+/** CLIP's walls: a faint mint volume under their honeycomb (src/render/walls.ts), flickering (main calls glitchFlicker each frame). */
 let glitchMat: THREE.MeshStandardMaterial | null = null;
 export function glitchFlicker(time: number): void {
+  animateWalls(time);
   if (!glitchMat) return;
-  glitchMat.opacity = 0.5 + Math.sin(time * 23) * 0.08 + (Math.random() < 0.04 ? 0.3 : 0);
+  glitchMat.opacity = 0.1 + Math.sin(time * 23) * 0.03 + (Math.random() < 0.04 ? 0.12 : 0);
   glitchMat.emissiveIntensity = 0.8 + Math.random() * 0.6;
   if (glitchMat.map) glitchMat.map.offset.y = Math.floor(time * 10) % 5 === 0 ? Math.random() : glitchMat.map.offset.y;
 }
@@ -161,11 +163,11 @@ export function buildWorld(root: THREE.Object3D, scene: THREE.Scene, level: Leve
   root.add(sun, sun.target);
 
   const mats = materials(theme);
-  // What the Gravity Boots hold to: violet stripes
-  const grip = new THREE.MeshStandardMaterial({ map: tileTexture('#6a4aa8', '#c8a0ff', '#e0d0ff', 'hazard'), roughness: 0.6, emissive: '#1a0838' });
+  resetWalls();
+  // What the Gravity Boots hold to: violet climbing panels (their holds are added per block, below)
+  const grip = gripMaterial();
   glitchMat = new THREE.MeshStandardMaterial({
-    map: tileTexture('#18a080', '#ff40c0', '#a0fff0', 'grid'),
-    transparent: true, opacity: 0.55, emissive: '#40ffd0', emissiveIntensity: 0.9, depthWrite: false, side: THREE.DoubleSide,
+    color: '#18a080', transparent: true, opacity: 0.1, emissive: '#40ffd0', emissiveIntensity: 0.9, depthWrite: false, side: THREE.DoubleSide,
   });
   // The edge of the world cuts all of it (but not the sky)
   COLLAPSE_PLANE.constant = 1e6;
@@ -184,9 +186,14 @@ export function buildWorld(root: THREE.Object3D, scene: THREE.Scene, level: Leve
     }
   }
   const edgeMat = new THREE.LineBasicMaterial({ color: '#d8dcff', transparent: true, opacity: 0.4 });
+  const clip = level.collapse ? [COLLAPSE_PLANE] : null;
   for (const block of level.blocks) {
-    const mesh = blockMesh(block, block.glitch ? glitchMat : block.grip ? grip : mats[block.kind]);
-    if (block.glitch) mesh.castShadow = false;
+    const mesh = blockMesh(block, block.glitch ? glitchMat : block.grip ? grip : block.breakable ? barricadeMaterial(block, clip) : mats[block.kind]);
+    if (block.glitch) {
+      mesh.castShadow = false;
+      mesh.add(hexWall(block, clip));
+    } else if (block.grip) mesh.add(gripDetail(block, clip));
+    else if (block.breakable) mesh.add(barricadeDetail(block, clip));
     if (theme.untextured && !block.glitch) mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), edgeMat));
     mesh.userData.block = block; // CULL's effects find their blocks by this (src/render/story.ts)
     root.add(mesh);
