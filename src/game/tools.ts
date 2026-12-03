@@ -16,7 +16,7 @@ export const TOOLS: Record<ToolId, { name: string; blurb: string; how: string; c
   edgeBlade: {
     name: 'EDGE BLADE',
     blurb: "EDGE's sword: a sharpened edge of the world",
-    how: 'swing it (right mouse / R / pad RB): three cuts in a row; hold, then let go to lunge; swing as a shot arrives to send it back',
+    how: 'swing it (right mouse / R / pad RB): three cuts in a row; hold, then let go to lunge; swing as a shot arrives to send it back; swing mid-slide or mid-dash for a sword dash, which sends back shots from every side',
     colour: '#ff5a6a',
   },
   aegisShell: {

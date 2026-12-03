@@ -2,7 +2,7 @@
 // draws what it holds, and plays the events it reports.
 import { ALL_TOOLS, type ToolId } from './tools';
 import { VERTEX, waveHits } from './vertex';
-import { BLADE, type BladeState, createBlade, inCut, parrying, stepBlade } from './blade';
+import { BLADE, type BladeState, createBlade, inCut, parrying, stepBlade, trySweep } from './blade';
 import { CONVOY, type Convoy, createConvoy, damageConvoy, holding, pointAt, stepConvoy, vehicleBoxes, vehicleCentres } from './convoy';
 import { EDGE, slashHits, waveCatches } from './edge';
 import { FACE, createFace } from './face';
@@ -21,7 +21,7 @@ import { CULL, strikeReaches } from './cull';
 import { type RoomState, SEAL, TURN, type Turn, applyTurn, createRoom, insideRoom, quarterPoint, resetRoom, rotatePoint, startTurn, turnEase } from './turn';
 import { type Box, type Vec3, bodyBox, boxesOverlap, moveAndCollide, rayVsBox, v3 } from './collision';
 import { type Door, createDoor, doorSolid, stepDoor } from './doors';
-import { type Enemy, type EnemyShot, COLLECTOR, DRONE, ENEMY_SHOT, MINE, contactDamage, createEnemy, damageEnemy, rammed, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
+import { type Enemy, type EnemyShot, COLLECTOR, DRONE, ENEMY_SHOT, MINE, contactDamage, WARP_IN, createEnemy, damageEnemy, rammed, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
 import type { Block, Checkpoint, Level } from './level';
 import { type Pickup, healAmount, placedPickup, rollDrop, stepPickup, touchesPlayer } from './pickups';
 import { RANGE, type RangeState, createRange, hitRange, startRange, stepRange, targetsLeft } from './range';
@@ -213,8 +213,8 @@ export type SimEvent =
   | { type: 'bladeHit'; at: Vec3 }
   /** The Edge Blade has rested after a string of cuts, and can cut again. */
   | { type: 'bladeReady' }
-  /** A tap while the Edge Blade rests: a parry flick (it cuts nothing). */
-  | { type: 'bladeFlick' }
+  /** A sword dash: the blade pressed mid-slide or mid-dash (it parries all round, and cuts what you pass). */
+  | { type: 'swordDash' }
   | { type: 'parried'; at: Vec3 }
   /** Mission 6: a switch was shot; a room started turning, and finished. `byYou`: a switch, not NORMAL. */
   | { type: 'switchHit'; at: Vec3 }
@@ -1423,6 +1423,7 @@ export class Sim {
     const sp = from[Math.floor(this.rng() * 2) % from.length];
     const e = createEnemy({ kind: 'collector', pos: { ...sp } });
     e.spawned = true;
+    e.warp = WARP_IN;
     this.enemies.push(e);
     this.emit({ type: 'spawned', at: { ...sp } });
   }
@@ -1451,6 +1452,7 @@ export class Sim {
     const e = createEnemy({ kind: 'drone', pos: { ...sp } }, this.rng() * 6);
     e.spawned = true;
     e.aware = true;
+    e.warp = WARP_IN;
     this.enemies.push(e);
     this.emit({ type: 'spawned', at: { ...sp } });
   }
@@ -1460,9 +1462,15 @@ export class Sim {
     if (!this.tools.has('edgeBlade')) return;
     const s = this.blade;
     const p = this.player;
-    const out = stepBlade(s, dt, !!input.meleePressed, !!input.meleeHeld);
+    // Pressed mid-slide or mid-dash: a sword dash (the slide carries on a little longer for it)
+    const dashing = p.slide > 0 || (p.dash > 0 && this.clipDash.t > 0);
+    const swept = trySweep(s, dashing, !!input.meleePressed);
+    if (swept) {
+      if (p.slide > 0) p.slide = Math.max(p.slide, BLADE.sweepTime * 0.6);
+      this.emit({ type: 'swordDash' });
+    }
+    const out = stepBlade(s, dt, !!input.meleePressed && !swept, !!input.meleeHeld);
     if (out.ready) this.emit({ type: 'bladeReady' });
-    if (out.flick) this.emit({ type: 'bladeFlick' });
     const eye = this.eye();
     const targets: { at: Vec3; hit: (dmg: number) => void; key: unknown; radius: number }[] = [];
     for (const e of this.enemies) if (e.alive) targets.push({ at: e.pos, radius: e.radius, key: e, hit: (d) => this.hitEnemy(e, d, { ...e.pos }) });
@@ -1506,15 +1514,28 @@ export class Sim {
         t.hit(BLADE.lungeDamage);
       }
     }
-    // Parry: shots just in front of you, early in a swing, go back where they came from
+    // A sword dash cuts what you dash through, once each
+    if (s.sweep > 0) {
+      const c = this.chest();
+      for (const t of targets) {
+        if (s.sweepHit.has(t.key) || Math.hypot(t.at.x - c.x, t.at.y - c.y, t.at.z - c.z) > 1.5 + t.radius) continue;
+        s.sweepHit.add(t.key);
+        this.emit({ type: 'bladeHit', at: { ...t.at } });
+        t.hit(BLADE.sweepDamage);
+      }
+    }
+    // Parry: shots just in front of you, early in a swing, go back where they came from; in a sword
+    // dash, shots from any side, a little further off
     if (parrying(s)) {
       const c = this.chest();
       const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw);
+      const all = s.sweep > 0;
       for (let i = this.enemyShots.length - 1; i >= 0; i--) {
         const sh = this.enemyShots[i];
         const dx = sh.pos.x - c.x, dy = sh.pos.y - c.y, dz = sh.pos.z - c.z;
         const d = Math.hypot(dx, dy, dz);
-        if (d > BLADE.parryReach || (d > 0.5 && (dx * fx + dz * fz) / Math.hypot(dx, dz) < Math.cos(BLADE.cone))) continue;
+        if (d > (all ? BLADE.sweepReach : BLADE.parryReach)) continue;
+        if (!all && d > 0.5 && (dx * fx + dz * fz) / Math.hypot(dx, dz) < Math.cos(BLADE.cone)) continue;
         this.enemyShots.splice(i, 1);
         this.shots.push(createShot(sh.pos, { x: -sh.vel.x, y: -sh.vel.y, z: -sh.vel.z }, 1));
         this.emit({ type: 'parried', at: { ...sh.pos } });
@@ -1878,6 +1899,11 @@ export class Sim {
           if (so.snipe.hit) this.hurt(SPOTTER.damage, so.snipe.from);
           if (so.snipe.group) this.cullGroup(so.snipe.group, 'broken', so.snipe.to);
         }
+      }
+      // Still warping in: it's forming, and does nothing yet
+      if (e.warp && e.warp > 0) {
+        e.warp = Math.max(0, e.warp - dt);
+        continue;
       }
       // Just yanked in on the Ray Line: dazed a moment, nothing it does counts
       if (e.dazed && e.dazed > 0) {

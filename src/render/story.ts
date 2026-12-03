@@ -6,6 +6,8 @@ import * as THREE from 'three';
 import type { Block, Level, Placed } from '../game/level';
 import type { Box, Vec3 } from '../game/collision';
 import type { WatchState } from '../game/culling';
+import { WORKSHOP_ROOM as SHOP_ROOM } from '../levels/workshop';
+import { shop } from './shop';
 
 const mat = (color: string, extra: THREE.MeshStandardMaterialParameters = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...extra });
@@ -662,6 +664,7 @@ export class StoryMeshes {
   private readonly pips: (ReturnType<typeof pip> & { at: Vec3 })[] = [];
   private readonly notes = new Map<string, THREE.Group>();
   private readonly holos: ((t: number) => void)[] = [];
+  private readonly shops: ((t: number, dt: number) => void)[] = [];
   private readonly watched = new Map<Block, { solid: THREE.Mesh; ghost: THREE.LineSegments; mat: THREE.MeshStandardMaterial }>();
   private readonly grouped = new Map<string, THREE.Mesh[]>();
   private readonly props: { obj: THREE.Object3D; pos: Vec3 }[] = [];
@@ -721,6 +724,11 @@ export class StoryMeshes {
       else if (p.id === 'quikmart') this.props.push({ obj: place(quikmart(), p), pos: p.pos });
       else if (p.id === 'lamp') place(lamp(), p);
       else if (p.id === 'garage') place(garage(), p);
+      else if (p.id === 'shop') {
+        const s = shop(SHOP_ROOM);
+        place(s.root, p);
+        this.shops.push(s.update);
+      }
       else if (p.id === 'hauler') {
         this.hauler = new HaulerRig();
         place(this.hauler.root, p);
@@ -846,6 +854,7 @@ export class StoryMeshes {
       n.children[0].position.y = Math.sin(t * 2.2) * 0.08;
     }
     for (const h of this.holos) h(t);
+    for (const s of this.shops) s(t, v.dt);
     this.hauler?.update(v.dt, t);
 
     // Watched ground: solid while seen, a flicker as it goes, then only a wireframe

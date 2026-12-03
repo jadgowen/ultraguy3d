@@ -473,6 +473,7 @@ function welcome(lines: Line[]): void {
   p.vel = { x: 0, y: 0, z: 0 };
   p.yaw = Math.atan2(2.6, 1.2);
   p.pitch = 0;
+  p.grounded = true; // (stood on the floor: the action waits through the fitting, so nothing else would say so)
 }
 
 /** Rivet's fitting starts, once he's home, here and nothing else is going on. */
@@ -537,7 +538,7 @@ function stepFit(dt: number): void {
 function toolHow(id: ToolId): string {
   if (id === 'rayLine') return `${keysFor(settings.keys, 'line')}, middle mouse or pad LB at a glowing anchor`;
   if (id === 'clipDash') return `in mid-air, press slide (${keysFor(settings.keys, 'slide')}, pad ${padName(settings.pad.slide[0] ?? 'B', padKindOf(input.padDevice?.id))}): a dash that shots and glitch walls go through`;
-  if (id === 'edgeBlade') return `${keysFor(settings.keys, 'blade')}, right mouse or pad RB: tap to swing · hold to lunge · tap into shots to send them back`;
+  if (id === 'edgeBlade') return `${keysFor(settings.keys, 'blade')}, right mouse or pad RB: tap to swing · hold to lunge · swing mid-slide: a sword dash that sends shots back`;
   return TOOLS[id].how;
 }
 
@@ -1511,8 +1512,10 @@ function present(): void {
         dialogue.radio(MISSION2.across);
         break;
       case 'spawned':
+        // It warps in (src/render/effects.ts WarpFx draws the column, and it forming inside)
         enemyMeshes.build(sim.enemies);
         particles.burst(ev.at, ['#ff3b9a', '#ffffff'], 10, 3, 0.06, 0.3, 0);
+        sound.play('glitch', { volume: 0.45, rate: 1.4, at: ev.at, listener: ear });
         break;
       case 'edgeSlash':
         sound.play('whoosh', { volume: 0.8, rate: 0.8, at: ev.at, listener: ear });
@@ -1553,11 +1556,13 @@ function present(): void {
         slashArc.swing(slashFrom(), sim.player.yaw, 2, slashTilt(), settings.thirdPerson ? 1 : 0.7);
         sound.play('whoosh', { volume: 0.8, rate: 0.9 });
         break;
-      case 'bladeFlick':
-        // A parry while it rests: a quick flick, a faint arc
-        arm.swing(1);
-        slashArc.swing(slashFrom(), sim.player.yaw, 1, slashTilt(), settings.thirdPerson ? 0.7 : 0.5);
-        sound.play('whoosh', { volume: 0.35, rate: 1.9 });
+      case 'swordDash':
+        // Cutting through a slide or dash: the big cut, wide and flat, and a sharper whoosh
+        arm.swing(2);
+        slashArc.swing(slashFrom(), sim.player.yaw, 2, slashTilt(), settings.thirdPerson ? 1.25 : 0.9);
+        sound.play('whoosh', { volume: 0.85, rate: 1.15 });
+        sound.play('zap', { volume: 0.3, rate: 1.6 });
+        rumble(input.padDevice, 120, 0.4, 0.5);
         break;
       case 'bladeReady':
         arm.bladeReady();
@@ -1967,9 +1972,9 @@ function frame(now: number): void {
     pos: p.pos,
     yaw: p.yaw,
     pitch: p.pitch,
-    speed: Math.hypot(p.vel.x, p.vel.z),
-    grounded: p.grounded,
-    vy: p.vel.y,
+    speed: fit ? 0 : Math.hypot(p.vel.x, p.vel.z),
+    grounded: p.grounded || !!fit, // (standing for Rivet, whatever the paused sim last said)
+    vy: fit ? 0 : p.vel.y,
     sliding: p.slide > 0,
     chargeLevel: sim.chargeLevel,
     charge: sim.charge,

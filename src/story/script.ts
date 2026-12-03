@@ -731,7 +731,7 @@ export const FIT: Record<ToolId, { before: Line[]; after: Line[] }> = {
       R("Before the tour: that sword EDGE dropped. Arm out, please. Cannon arm."),
       R("It's going in your Ultra Blaster: a housing round the barrel, the blade comes out of the mouth. Hold... still... there!"),
     ],
-    after: [R("The Edge Blade! Tap to swing, three in a row and the last one really bites. Hold, then let go: you lunge. And a tap just as a shot reaches you sends it back.")],
+    after: [R("The Edge Blade! Tap to swing, three in a row and the last one really bites. Hold, then let go: you lunge. Swing as a shot reaches you and it goes back where it came from. Better yet, slide and swing in the middle of it: a sword dash. Cuts what you go through and turns back every shot round you, even while the blade's resting.")],
   },
   aegisShell: {
     before: [

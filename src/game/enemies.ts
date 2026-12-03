@@ -128,6 +128,8 @@ export interface Enemy {
   phase: number;
   /** Came in a wave mid-fight, not placed on the map. */
   spawned?: boolean;
+  /** Seconds left warping in (just spawned): it's forming, and does nothing yet. */
+  warp?: number;
   /** Rammer: what it's doing. */
   state?: 'idle' | 'wind' | 'charge' | 'stunned';
   /** Sentry: shots left in this burst. */
@@ -175,6 +177,9 @@ export function contactDamage(e: Enemy): number {
   if (e.kind === 'spotter') return SPOTTER.contactDamage;
   return DRONE.shotDamage;
 }
+
+/** How long a spawned enemy takes to warp in (src/render/effects.ts draws it). */
+export const WARP_IN = 0.9;
 
 export function createEnemy(spawn: EnemySpawn, phase = 0): Enemy {
   const kind = spawn.kind;
