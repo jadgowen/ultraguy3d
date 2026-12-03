@@ -1,4 +1,4 @@
-// THE HAULER: the home base from Act 2 on (docs/story.md). Rivet's huge walking repair rig, knelt down on
+// THE HAULER: the home base from Act 2 on (docs/story.md). Rivet's huge flying repair rig, set down on
 // a beach by the sea (where Mission 3's sunken reef is). Inside: Rivet, Pip, the mission table, the trophy
 // wall and the notes board, saved from the workshop. Out of the open back: the sand, the sea, and Black
 // Jared's food truck parked beside it. Lines: HAULER in src/story/script.ts.

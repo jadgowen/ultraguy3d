@@ -15,6 +15,8 @@ export interface Save {
   chapter: Chapter | null;
   /** Tools won in the story, and missions done. */
   tools: ToolId[];
+  /** Tools won that Rivet hasn't fitted yet (he does, back home): they don't work, or show, till he has. */
+  fitting: ToolId[];
   done: string[];
   notes: string[];
   /** People you've talked to (their first conversation is only once). */
@@ -37,12 +39,13 @@ export function loadSave(): Save {
     const chapter = typeof raw.chapter === 'string' && raw.chapter in CHAPTERS ? raw.chapter : null;
     const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : []);
     const tools = strings(raw.tools).filter((t): t is ToolId => (ALL_TOOLS as string[]).includes(t));
+    const fitting = strings(raw.fitting).filter((t): t is ToolId => tools.includes(t as ToolId));
     const bolts = typeof raw.bolts === 'number' && Number.isFinite(raw.bolts) ? Math.max(0, Math.floor(raw.bolts)) : 0;
     const upgrades = strings(raw.upgrades).filter((u): u is UpgradeId => u in UPGRADES);
     const rangeBest = typeof raw.rangeBest === 'number' && Number.isFinite(raw.rangeBest) && raw.rangeBest > 0 ? raw.rangeBest : null;
-    return { weapons, beaten, chapter, notes: strings(raw.notes), met: strings(raw.met), tools, done: strings(raw.done), bolts, upgrades, rangeBest };
+    return { weapons, beaten, chapter, notes: strings(raw.notes), met: strings(raw.met), tools, fitting, done: strings(raw.done), bolts, upgrades, rangeBest };
   } catch {
-    return { weapons: [], beaten: [], chapter: null, notes: [], met: [], tools: [], done: [], bolts: 0, upgrades: [], rangeBest: null };
+    return { weapons: [], beaten: [], chapter: null, notes: [], met: [], tools: [], fitting: [], done: [], bolts: 0, upgrades: [], rangeBest: null };
   }
 }
 

@@ -9,6 +9,8 @@ export interface Line {
   text: string;
 }
 
+import type { ToolId } from '../game/tools';
+
 const R = (text: string): Line => ({ who: 'RIVET', text });
 const P = (text: string): Line => ({ who: 'PIP', text });
 const J = (text: string): Line => ({ who: 'JARED', text });
@@ -102,8 +104,6 @@ export const HUB = {
     R("Jared's food truck is stuck over there, and he's not leaving without it. So we're going to get him."),
     R("I'll drive the tow truck. You clear the road. Anything gets in the way, shoot it. Let's roll!"),
   ] as Line[],
-  /** Back from Mission 1. */
-  back: [R("You're back! And you've got... springs. In your boots. Let's see you jump."), P('BWEE!')],
   rivetAfter: [
     [R('Spring Boots! Jump, then jump again in mid-air. Go on, try it in here. Mind the lamps.')],
     [R("VERTEX was just the first. There's more of CULL's lot out there, deleting as they go.")],
@@ -504,7 +504,7 @@ export const HOMECOMING = {
     J('...uh. UltraGuy? Is it me, or is the end of the street kind of... missing?'),
   ] as Line[],
   look: [J('Where is it. Where is the WORKSHOP, man?'), P('...')] as Line[],
-  /** At the edge of the hole: a conversation (the Hauler walks in when it ends). */
+  /** At the edge of the hole: a conversation (the Hauler flies in when it ends). */
   edge: [
     J("It's gone. Like the street. Like it was never drawn."),
     J('Rivet was IN there. And Pip. And my good spatula.'),
@@ -515,7 +515,7 @@ export const HOMECOMING = {
     R("So I got everything that mattered out, and we left in the one thing I'd built that CULL hadn't seen yet."),
     R("Look up. No, further. Over the rooftops."),
   ] as Line[],
-  arrive: [R('Meet the Hauler! Mind the legs.'), P('BWEE!')] as Line[],
+  arrive: [R('Meet the Hauler! Mind the jets.'), P('BWEE!')] as Line[],
   ramp: [R("Ramp's down. Come aboard, both of you. We're not staying anywhere CULL knows about.")] as Line[],
   notYet: [R('Hang on, hang on! Let me get her parked first.')] as Line[],
 };
@@ -523,7 +523,7 @@ export const HOMECOMING = {
 /** Between Act 1 and Act 2, on black. */
 export const ACT2_CRAWL = [
   'THE WORKSHOP WAS GONE.',
-  'BUT RIVET HAD BUILT SOMETHING THAT COULD WALK.',
+  'BUT RIVET HAD BUILT SOMETHING THAT COULD FLY.',
   'AND WHATEVER CULL TOOK,',
   'THEY WOULD CARRY THE REST WITH THEM.',
   'ACT 2: SURFACES',
@@ -542,7 +542,7 @@ export const ACT3_CRAWL = [
 export const HAULER = {
   arrive: [
     R("Welcome to the Hauler! Kitchen's in the back. Well, Jared's truck is. Close enough."),
-    R("She walks wherever we need. And since CULL never saw her coming, she's not on its list."),
+    R("She flies wherever we need. And since CULL never saw her coming, she's not on its list."),
   ] as Line[],
   rivetFirst: [
     R("I saved the important stuff. The mission table. The trophy wall. Your notes. Pip."),
@@ -552,7 +552,7 @@ export const HAULER = {
   ] as Line[],
   rivet: [
     [R("Mind the cables. And the walls. And the floor, sometimes. She's still settling.")],
-    [R("Every act, we park somewhere new. Today: the beach! Don't track sand in.")],
+    [R("Every act, we land somewhere new. Today: the beach! Don't track sand in.")],
     [R('CULL deletes what nobody looks at. So we look after it. All of it. Every bolt.')],
     [R('The Edge Blade! Press R or the right mouse button to swing. Three in a row and the last one really bites.')],
     [R("Hold the blade button, then let go: you'll lunge. Swing just as a shot reaches you and it goes right back where it came from.")],
@@ -569,21 +569,13 @@ export const HAULER = {
     { who: 'TABLE', text: "Something called FACE is pulling the reef's shield cores out of the water. Get them first." },
     R("Five cores. Every one FACE gets is another layer between you and it. Off you go, and don't track sand in when you're back!"),
   ] as Line[],
-  back: [
-    R("You're back! And dripping. On my deck. Give that panel here."),
-    R("There. Bolted to your back: the Aegis Shell. It takes hits for you, then grows back. Just like FACE's did."),
-  ] as Line[],
   wall3: [
     { who: 'WALL', text: "THE TROPHY WALL. VERTEX's spring, a chip off EDGE's blade, and one of FACE's hex panels, still faintly glowing." },
     { who: 'WALL', text: 'Five spaces to go.' },
   ] as Line[],
   table4: [
     { who: 'TABLE', text: 'MISSION 4: LINE OF SIGHT. A canyon city, inland. One tower, and something on top of it, watching.' },
-    R("I'll walk the Hauler as close as I dare. After that it's you, and a lot of things to hide behind."),
-  ] as Line[],
-  back4: [
-    R("You're back! In one piece! I was watching the whole thing through the periscope. Don't tell RAY."),
-    R("There: the Ray Line. Aim at anything that glows and it'll pull you over. I put a couple of anchors on the beach to practise on."),
+    R("I'll fly the Hauler as close as I dare. After that it's you, and a lot of things to hide behind."),
   ] as Line[],
   wall4: [
     { who: 'WALL', text: "THE TROPHY WALL. VERTEX's spring, a chip off EDGE's blade, one of FACE's hex panels, and RAY's cracked lens." },
@@ -599,15 +591,10 @@ export const HAULER = {
     C('THAT LIGHT LOOKS AT TOO MUCH.'),
     R('PIP!'),
     J('The fog, man! It came in the back and it just... TOOK it!'),
-    R("Then we follow the fog. Hold on to something. I'm walking her east, and I'm not stopping till we're there."),
+    R("Then we follow the fog. Hold on to something. I'm flying her east, and I'm not stopping till we're there."),
   ] as Line[],
   /** Pip's gone: what's left where it hovers. */
   pipGone: [{ who: '', text: "Pip's charging dock. Empty, still warm." }] as Line[],
-  back5: [
-    R("Pip's home. Pip's HOME. Nobody so much as LOOKS at the back door for a week."),
-    P('bwee bwee bwee bwee!'),
-    R("And this is for you: the Scan Visor. FOG's mist, turned inside out. Fog, dark, whatever CULL hides behind: you'll see through it now."),
-  ] as Line[],
   pipBack: [[P('BWEE! (it bumps into your shoulder, on purpose)')], [P('bwee... (it is keeping an eye on the back door)')], [P('BWEE BWEE! (it would like to come next time)')]] as Line[][],
   wall5: [
     { who: 'WALL', text: "THE TROPHY WALL. VERTEX's spring, a chip off EDGE's blade, one of FACE's panels, RAY's cracked lens," },
@@ -615,13 +602,8 @@ export const HAULER = {
   ] as Line[],
   table6: [
     { who: 'TABLE', text: "MISSION 6: WHICH WAY IS UP. NORMAL's fortress. Rooms in the sky, and all of them on their sides." },
-    R("I'll take us as close as the Hauler can walk. After that it's straight up. Or down. Or sideways."),
+    R("I'll take us as close as the Hauler can fly. After that it's straight up. Or down. Or sideways."),
     P('bwee!'),
-  ] as Line[],
-  back6: [
-    R("You're back, and the right way up! Mostly. Here: the Gravity Boots. NORMAL's pull, in your soles."),
-    R("Walk into a wall with violet stripes and you'll walk right up it. Hold jump under a striped ceiling and you'll hang there."),
-    R("I've striped a wall and a bit of ceiling out on the beach for you. Try it! Don't put a foot through anything."),
   ] as Line[],
   wall6: [
     { who: 'WALL', text: "THE TROPHY WALL. VERTEX's spring, EDGE's blade chip, FACE's panel, RAY's lens, FOG's mist," },
@@ -631,11 +613,6 @@ export const HAULER = {
     { who: 'TABLE', text: "MISSION 7: NEAR PLANE. The edge of the world. It's closer than it was yesterday." },
     R("Pip saw something out there. A flicker, it says, that goes through walls. Don't let it go through you."),
     P('bwee. (it does not look happy about it)'),
-  ] as Line[],
-  back7: [
-    R("You came back from the EDGE. Literally the edge! Here: the Clip Dash. CLIP's flicker, in your jump."),
-    R("In mid-air, hit slide: you dash, and for a blink you're not quite there. Shots go through you. So do glitchy walls."),
-    R("I put one of CLIP's walls out on the beach. Don't ask how I got it there. Dash through it!"),
   ] as Line[],
   wall7: [
     { who: 'WALL', text: "THE TROPHY WALL. VERTEX's spring, EDGE's chip, FACE's panel, RAY's lens, FOG's mist, NORMAL's arrow," },
@@ -733,5 +710,69 @@ export const NOTES: Record<string, { title: string; text: string }> = {
   backs: {
     title: 'DEV NOTE #4',
     text: "Ran out of time again. Left the backs of the buildings blank. I'll finish them in the next version. Promise. -C",
+  },
+};
+
+/**
+ * Back home with what you took off a boss, Rivet fits it: `before`, then it forges onto you (you see it
+ * go on), then `after`, how it works. Where Rivet is: the workshop, then the Hauler (Mission 2's waits for
+ * the Hauler; the workshop's gone by then).
+ */
+export const FIT: Record<ToolId, { before: Line[]; after: Line[] }> = {
+  springBoots: {
+    before: [
+      R("You're back! And you've got... springs. VERTEX's springs! Hold still."),
+      R("I'm not bolting those onto your old boots. You get a new pair. Bigger. Feet in... and... there!"),
+    ],
+    after: [R('Spring Boots! Jump, then jump again in mid-air. Go on, try it in here. Mind the lamps.'), P('BWEE!')],
+  },
+  edgeBlade: {
+    before: [
+      R("Before the tour: that sword EDGE dropped. Arm out, please. Cannon arm."),
+      R("It's going in your Ultra Blaster: a housing round the barrel, the blade comes out of the mouth. Hold... still... there!"),
+    ],
+    after: [R("The Edge Blade! Tap to swing, three in a row and the last one really bites. Hold, then let go: you lunge. And a tap just as a shot reaches you sends it back.")],
+  },
+  aegisShell: {
+    before: [
+      R("You're back! And dripping. On my deck. Give that panel here."),
+      R("Arms up. FACE's panels, on your shoulders, your chest, your back. Bolt... bolt... bolt. There."),
+    ],
+    after: [R("The Aegis Shell. It takes hits for you, then grows back. Just like FACE's did.")],
+  },
+  rayLine: {
+    before: [
+      R("You're back! In one piece! I was watching the whole thing through the periscope. Don't tell RAY."),
+      R("Left arm out. RAY's beam's going in a reel on your forearm, and out through your knuckles. There!"),
+    ],
+    after: [R("The Ray Line! Aim at anything that glows and it'll pull you over. I put a couple of anchors on the beach to practise on.")],
+  },
+  scanVisor: {
+    before: [
+      R("Pip's home. Pip's HOME. Nobody so much as LOOKS at the back door for a week."),
+      P('bwee bwee bwee bwee!'),
+      R("And this is for you. Head still: FOG's mist, turned inside out, in a lens over your eye. There."),
+    ],
+    after: [R("The Scan Visor. Fog, dark, whatever CULL hides behind: you'll see through it now.")],
+  },
+  gravityBoots: {
+    before: [
+      R("You're back, and the right way up! Mostly. Feet, please: NORMAL's pull is going in your soles."),
+      R("Bands round the ankles, stripes down the sides... there."),
+    ],
+    after: [
+      R("The Gravity Boots! Walk into a wall with violet stripes and you'll walk right up it. Hold jump under a striped ceiling and you'll hang there."),
+      R("I've striped a wall and a bit of ceiling out on the beach for you. Try it! Don't put a foot through anything."),
+    ],
+  },
+  clipDash: {
+    before: [
+      R("You came back from the EDGE. Literally the edge! Now stand very still. CLIP's flicker doesn't like staying put."),
+      R("Trim down your chest, trim round your belt... got it. Got it! There."),
+    ],
+    after: [
+      R("The Clip Dash. In mid-air, hit slide: you dash, and for a blink you're not quite there. Shots go through you. So do glitchy walls."),
+      R("I put one of CLIP's walls out on the beach. Don't ask how I got it there. Dash through it!"),
+    ],
   },
 };

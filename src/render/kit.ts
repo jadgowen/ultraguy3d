@@ -2,7 +2,8 @@
 // uses it. Built in code and fixed to his bones, so it works on the rigged model and the simple one alike.
 //
 // The armour, a piece per tool, in the tool's colour:
-//   SPRING BOOTS   coiled springs at his heels and lime toe caps (the coils bounce when he double jumps)
+//   SPRING BOOTS   a bigger pair over his own: chunky soles with a lit edge, armoured shells with rounded lime
+//                  toe caps, ankle cuffs, shin guards, heel nozzles (they flare when he double jumps)
 //   EDGE BLADE     a bigger Ultra Blaster: a housing round the barrel and an emitter at its mouth, where
 //                  the plasma blade comes out when he cuts
 //   AEGIS SHELL    FACE's hex panels on his shoulders, chest and back: lit as the shell is full
@@ -263,7 +264,12 @@ export class HeroKit {
   private readonly tipR: THREE.Object3D;
   private readonly kneeL: THREE.Object3D;
   private readonly kneeR: THREE.Object3D;
-  private readonly coils: THREE.Object3D[] = [];
+  /** The Spring Boots' soles (they squash as he lands) and heel thrusters (they kick as he jumps). */
+  private readonly soles: THREE.Object3D[] = [];
+  private readonly thrusters: THREE.Object3D[] = [];
+  private readonly bootArmour = new THREE.MeshStandardMaterial({ color: '#dfe5ee', roughness: 0.3, metalness: 0.55 });
+  private readonly bootDark = new THREE.MeshStandardMaterial({ color: '#3a3f4a', roughness: 0.45, metalness: 0.6 });
+  private readonly bootGlow = new THREE.MeshStandardMaterial({ color: TOOLS.springBoots.colour, emissive: TOOLS.springBoots.colour, emissiveIntensity: 1.2, roughness: 0.4 });
   private readonly shellPanels: THREE.MeshStandardMaterial[] = [];
   private readonly plasma = new PlasmaBlade(1.05, 0.045);
   private readonly spool: THREE.Object3D;
@@ -349,25 +355,67 @@ export class HeroKit {
       const shin = side > 0 ? bones.shinL : bones.shinR;
       const out = Math.sign(x); // the boot's outer side
 
-      // SPRING BOOTS: a coil at each heel, a cap on each toe
-      const coil = new THREE.Group();
-      const ringGeo = new THREE.TorusGeometry(0.055, 0.014, 6, 14);
-      for (let i = 0; i < 4; i++) {
-        const r = new THREE.Mesh(ringGeo, i % 2 ? steel : this.mats.get('springBoots')!);
-        r.rotation.x = Math.PI / 2;
-        r.position.set(i % 2 ? 0.01 : -0.01, 0.02 + i * 0.045, 0);
-        coil.add(r);
-      }
-      this.coils.push(coil);
-      piece('springBoots', shin, { x, y: 0.0, z: boot.z + bd / 2 + 0.05 }, coil);
-      piece('springBoots', shin, { x, y: boot.y + bh * 0.15, z: boot.z - bd / 2 + 0.035 }, box(bw * 0.94, bh * 0.4, 0.09, this.mats.get('springBoots')!));
+      // SPRING BOOTS: a new pair, bigger, over his own: a chunky sole with a lit edge, an armoured shell with
+      // a rounded toe, a cuff round the ankle, a shin guard up to the knee, and a nozzle in the heel that
+      // flares as he jumps off the air (VERTEX's spring, built in)
+      const lime = this.mats.get('springBoots')!;
+      const sw = bw * 1.08, sd = bd * 1.2; // the shell's width and length
+      const soleH = Math.max(0.05, bh * 0.3);
+      const shellH = Math.max(m.ankleY, boot.y + bh / 2) + 0.03 - soleH; // up past the top of his own
+      const sole = new THREE.Group();
+      sole.add(
+        box(sw + 0.02, soleH, sd + 0.03, this.bootDark, 0, soleH / 2, 0),
+        box(sw + 0.03, 0.012, sd + 0.04, this.bootGlow, 0, soleH * 0.55, 0), // the lit edge
+      );
+      this.soles.push(sole);
+      piece('springBoots', shin, { x, y: 0, z: boot.z }, sole); // its underside on the ground
+      // The shell: the back part a block, the front rounded over the toes
+      // (a rounded toe: half an oval lying across him, the shell's full height, centred at its foot)
+      const R = sd * 0.42;
+      const half = (h: number, d: number, w: number, from: number, len: number, mat: THREE.Material) => {
+        const c = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, w, 24, 1, false, from, len), mat);
+        c.rotation.z = Math.PI / 2;
+        c.scale.set(h, 1, d);
+        c.position.set(0, -shellH / 2, -sd / 2 + R);
+        return c;
+      };
+      piece('springBoots', shin, { x, y: soleH + shellH / 2, z: boot.z },
+        box(sw, shellH, sd - R, this.bootArmour, 0, 0, R / 2),
+        half(shellH, R, sw, Math.PI / 2, Math.PI, this.bootArmour),
+        half(shellH + 0.012, R + 0.012, sw * 0.72, Math.PI * 0.62, Math.PI * 0.36, lime), // the toe cap
+        box(sw + 0.008, 0.03, sd * 0.6, lime, 0, shellH * 0.05, sd * 0.18), // a stripe down each side
+      );
+      // The cuff round his ankle, and the guard up his shin
+      const top = soleH + shellH;
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(sw * 0.62, sw * 0.66, 0.08, 16), this.bootArmour);
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(sw * 0.67, sw * 0.67, 0.022, 16), lime);
+      band.position.y = 0.012;
+      piece('springBoots', shin, { x, y: top + 0.02, z: boot.z + bd * 0.08 }, cuff, band);
+      const guardH = 0.22;
+      const guard = box(sw * 0.7, guardH, 0.045, this.bootArmour);
+      const stripe = box(0.03, guardH * 0.8, 0.05, lime, 0, -0.01, -0.005);
+      const lip = box(sw * 0.8, 0.03, 0.06, this.bootDark, 0, guardH / 2, 0.005);
+      const shield = new THREE.Group();
+      shield.add(guard, stripe, lip);
+      shield.rotation.x = 0.1;
+      piece('springBoots', shin, { x, y: top + guardH / 2, z: boot.z - bd * 0.2 }, shield);
+      // The heel: a nozzle, its glowing core facing back
+      const heel = new THREE.Group();
+      const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.068, 0.07, 14), this.bootDark);
+      pod.rotation.x = Math.PI / 2;
+      const core = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.02, 14), this.bootGlow);
+      core.rotation.x = Math.PI / 2;
+      core.position.z = 0.03;
+      heel.add(pod, core);
+      piece('springBoots', shin, { x, y: soleH + shellH * 0.45, z: boot.z + sd / 2 + 0.03 }, heel);
+      this.thrusters.push(heel);
 
       // GRAVITY BOOTS: a band round the ankle, stripes down the outside
       const g = this.mats.get('gravityBoots')!;
       piece('gravityBoots', shin, { x, y: m.ankleY, z: boot.z * 0.5 },
-        box(bw + 0.03, 0.045, Math.min(bd * 0.7, bw + 0.03), g),
-        box(0.012, bh * 0.55, 0.035, g, out * (bw / 2 + 0.018), -bh * 0.45, -0.06),
-        box(0.012, bh * 0.55, 0.035, g, out * (bw / 2 + 0.018), -bh * 0.45, 0.06));
+        box(bw * 1.08 + 0.03, 0.045, Math.min(bd * 0.7, bw * 1.08 + 0.03), g),
+        box(0.012, bh * 0.55, 0.035, g, out * (bw * 0.54 + 0.012), -bh * 0.45, -0.06),
+        box(0.012, bh * 0.55, 0.035, g, out * (bw * 0.54 + 0.012), -bh * 0.45, 0.06));
     }
 
     // EDGE BLADE: the Ultra Blaster gets bigger: a housing round the barrel with glowing vents, and an
@@ -542,7 +590,7 @@ export class HeroKit {
       mat.emissiveIntensity = 0.4 + (f !== undefined ? 3 * (1 - f / FORGE_TIME) : 0);
     }
 
-    // Spring Boots: the coils squash and spring back (double jump, hard landings)
+    // Spring Boots: the soles squash on landing, the heel thrusters kick and flare on a double jump
     if (p.grounded && !this.wasGrounded) {
       this.coilT = 0;
       this.coilAmp = 0.5;
@@ -550,9 +598,10 @@ export class HeroKit {
     this.wasGrounded = p.grounded;
     this.coilT += dt;
     const bounce = this.coilAmp * Math.exp(-this.coilT * 9) * Math.cos(this.coilT * 26);
-    for (const c of this.coils) c.scale.y = Math.max(0.35, 1 - 0.55 * bounce);
-    const springs = this.mats.get('springBoots')!;
-    springs.emissiveIntensity += Math.max(0, 2.5 * this.coilAmp * Math.exp(-this.coilT * 7));
+    for (const c of this.soles) c.scale.y = Math.max(0.6, 1 - 0.3 * bounce);
+    const kick = this.coilAmp * Math.exp(-this.coilT * 7);
+    for (const c of this.thrusters) c.scale.setScalar(1 + 0.35 * Math.max(0, kick));
+    this.bootGlow.emissiveIntensity = 1.2 + 0.25 * Math.sin(t * 4) + 4 * Math.max(0, kick);
     this.ringT += dt;
     this.ring.visible = visible && this.ringT < 0.3;
     if (this.ring.visible) {

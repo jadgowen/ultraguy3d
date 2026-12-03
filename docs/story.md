@@ -103,10 +103,12 @@ bosses) step aside. Their code could come back as later tool upgrades, if any fi
 
 ## 4. Home base: Rivet's workshop, then the Hauler
 
-Between missions you walk around a real place, not a menu:
+Between missions you walk around a real place, not a menu. A mission ends with him beaming out; he
+beams in at home, next to Rivet, and Rivet fits what you took off the boss there and then (you watch it go
+on). Until he has, it doesn't work. Mission 2's waits for the Hauler, since the workshop's gone by then.
 
-- **Rivet's bench**: turn what bosses leave behind into tools, and buy upgrades with **bolts** (dropped by
-  enemies, as in the first game).
+- **Rivet's bench**: turn what bosses leave behind into tools, and buy upgrades with **bolts** (won from
+  enemies, as in the first game; they go straight to you, so a machine knocked off the map still pays).
 - **The mission table**: a map of the unfolded world, showing where you're going next.
 - **The trophy wall**: a piece of every boss you've beaten.
 - **The range**: try every tool on targets, any time.
@@ -115,7 +117,7 @@ Between missions you walk around a real place, not a menu:
 - **Conversations**: Rivet, Pip and whoever turns up between missions move the story along.
 
 **The workshop doesn't survive Act 1.** CULL culls it while you're away. Rivet escapes in **the Hauler**, his
-huge walking repair rig, and from Act 2 the home base is the Hauler, travelling with you across the world. Each
+huge flying repair rig (four lift fans, two boosters), and from Act 2 the home base is the Hauler, travelling with you across the world. Each
 act it's parked somewhere new, so the view out of the doors changes.
 
 ---
