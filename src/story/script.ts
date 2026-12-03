@@ -365,6 +365,61 @@ export const MISSION8: Record<string, Line[]> = {
   ],
 };
 
+/** Mission 9: CULL, at the centre of the backface (src/levels/mission9.ts). */
+export const MISSION9: Record<string, Line[]> = {
+  start: [
+    R("This is it. The middle of everything. Pip's coming with you this time: it'll keep an eye on your back."),
+    P('BWEE. (it settles over your shoulder, facing the other way)'),
+  ],
+  planks: [R("CULL's planks again. Look at them, all the way across. Don't let your eyes wander.")],
+  frustum: [
+    R("Pip says this is the camera's view. What CULL can see. Everything in here is... aimed. At you."),
+    C('YOU ARE IN VIEW.'),
+  ],
+  lens: [R('Stripes! Up the wall. The door at the top: that light behind it is where CULL is.')],
+  door: [
+    R("Listen. CULL's only ever where you're NOT looking. Pip'll point its light at it, and beep. Watch the floor too: it shows up in the shine."),
+    R("It can't hide when it's doing something. When it shoots, it has to BE somewhere. Turn, and hit it then."),
+  ],
+  intro: [
+    C('YOU CAME ALL THIS WAY TO LOOK AT ME.'),
+    C('I AM WHAT IS NOT LOOKED AT. I AM THE BACK OF EVERYTHING.'),
+    C('IF IT IS NOT SEEN, IT IS NOT NEEDED.'),
+  ],
+  gone: [R("It's gone! It's behind you somewhere. Listen for Pip. Watch the floor.")],
+  volley: [R("Pip's beeping! It's shooting from back there: turn and hit it while it's solid! Or cut its shots straight back at it!")],
+  half: [
+    C('YOU KEEP TURNING ROUND. STOP TURNING ROUND.'),
+    R("It's coming for you now, from behind! If you look, it's gone and it'll try again. Let it get close, and when Pip screams, turn and hit it!"),
+  ],
+  caught: [R('Got it! It got caught being somewhere! Hit it while it can\'t hide!')],
+  last: [
+    C('WHY ARE YOU STILL HERE.'),
+    R("Stop looking for it. I mean it. Stop looking, and let it come."),
+  ],
+  won: [
+    C('...'),
+    C('YOU ARE LOOKING AT ME.'),
+    C('I AM... STILL HERE.'),
+    R("It's not going anywhere. It's just... there. All of it. Nobody's ever looked at it before, have they?"),
+    P('bwee...'),
+  ],
+};
+
+/** The ending: the Creator's last note, then the credits, typed out on black. */
+export const ENDING_CRAWL = [
+  'CULL DID NOT EXPLODE.',
+  'IT WAS SEEN, ALL OF IT, FOR THE FIRST TIME,',
+  'AND FOUND THAT IT WAS STILL THERE.',
+  'DEV NOTE #12: I always meant to come back and finish the backs of things.',
+  'They were never empty. They were just waiting. -C',
+  'SO RIVET, PIP AND ULTRAGUY WENT TO FINISH THEM.',
+  'ROOM BY ROOM, THE BACKFACE BECAME REAL PLACES.',
+  'ULTRAGUY 3D',
+  'MADE WITH CARE, FRONT AND BACK.',
+  'THANK YOU FOR LOOKING.',
+];
+
 export const CORE_GOT: Line[][] = [[R('Got one!')], [R("That's another! Keep going.")], [P('BWEE!')], [R('Nice. FACE is going to be so annoyed.')]];
 
 /** The end of Act 1: home, to find the workshop gone (src/levels/homecoming.ts). */
@@ -524,9 +579,23 @@ export const HAULER = {
     { who: 'WALL', text: 'THE TROPHY WALL. A spring, a chip, a panel, a lens, the mist, an arrow, a flicker,' },
     { who: 'WALL', text: "and a grey stitch off MESH, holding them all together. One space left: the middle one." },
   ] as Line[],
+  table9: [
+    { who: 'TABLE', text: 'MISSION 9: CULL. The centre of the backface, inside the camera\'s own view.' },
+    R("This is the last one. Whatever happens, come back. The Hauler's not the same without you clanking about."),
+    P('BWEE! (it is coming with you; it has decided)'),
+  ] as Line[],
+  back9: [
+    R("You did it. You actually looked at it. And now it's just... sitting at the back of everything, looking at its hands."),
+    R("We've got work to do. All those blank backs. Let's go finish them. Together."),
+    P('BWEE!'),
+  ] as Line[],
+  wall9: [
+    { who: 'WALL', text: 'THE TROPHY WALL. Every space is full. In the middle: a photo Pip took of CULL,' },
+    { who: 'WALL', text: "the first picture of it anyone ever took. It's looking straight at the camera." },
+  ] as Line[],
   tableDone: [
-    { who: 'TABLE', text: 'MISSION 8: BEHIND EVERYTHING. Done. The lieutenants are gone. Only CULL now.' },
-    { who: 'TABLE', text: 'MISSION 9: CULL. Not built yet. Check back soon.' },
+    { who: 'TABLE', text: 'MISSION 9: CULL. Done. Nothing is deleted any more.' },
+    { who: 'TABLE', text: 'NEXT: finish the backs of things. (Every mission is still there to play again.)' },
   ] as Line[],
   wall: [
     { who: 'WALL', text: "THE TROPHY WALL, bolted to the Hauler's side. VERTEX's spring, and a chip off EDGE's blade." },
@@ -571,6 +640,14 @@ export const NOTES: Record<string, { title: string; text: string }> = {
   distance: {
     title: 'DEV NOTE #7',
     text: "Draw distance: past a certain point, don't draw anything. Hide the edge with fog and nobody notices. Things out there don't stop existing. They just stop being drawn. -C",
+  },
+  frustum: {
+    title: 'DEV NOTE #11',
+    text: "The view frustum: the shape of what the camera sees, a pyramid with its point cut off. Anything outside it isn't drawn. I keep thinking something is living just outside it. Tired. Need sleep. -C",
+  },
+  finish: {
+    title: 'DEV NOTE #12',
+    text: 'I always meant to come back and finish the backs of things. They were never empty. They were just waiting. -C',
   },
   backs: {
     title: 'DEV NOTE #4',
