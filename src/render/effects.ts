@@ -78,6 +78,10 @@ export const arrowPellets = (scene: THREE.Scene) =>
 export const glitchPellets = (scene: THREE.Scene) =>
   new PelletMeshes(scene, 12, 0.22, '#e0fff4', ['rgba(255,255,255,1)', 'rgba(64,255,208,0.75)', 'rgba(255,64,192,0)'], 1.4);
 
+/** CULL's shots: a hole in the world, rimmed white and red. */
+export const voidPellets = (scene: THREE.Scene) =>
+  new PelletMeshes(scene, 12, 0.24, '#120a18', ['rgba(255,255,255,1)', 'rgba(255,60,80,0.7)', 'rgba(40,0,20,0)'], 1.5);
+
 /** FACE's panels, thrown as shards: cyan hexagons of light. */
 export const shardPellets = (scene: THREE.Scene) =>
   new PelletMeshes(scene, 12, 0.26, '#e0fbff', ['rgba(255,255,255,1)', 'rgba(90,224,255,0.75)', 'rgba(40,140,255,0)'], 1.5);

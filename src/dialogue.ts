@@ -86,9 +86,9 @@ export class Dialogue {
    * The opening: lines fading in on black, then PRESS TO BEGIN. A press shows them all at once, the
    * next one runs `onDone` (the press is what lets the game lock the pointer and start sound).
    */
-  crawl(lines: string[], onDone: () => void): void {
+  crawl(lines: string[], onDone: () => void, go = 'PRESS TO BEGIN'): void {
     this.crawlDone = onDone;
-    this.crawlEl.innerHTML = `${lines.map((l) => `<div class="line">${l}</div>`).join('')}<div class="go">PRESS TO BEGIN</div>`;
+    this.crawlEl.innerHTML = `${lines.map((l) => `<div class="line">${l}</div>`).join('')}<div class="go">${go}</div>`;
     this.crawlEl.classList.remove('all');
     this.crawlEl.classList.add('show');
     const rows = [...this.crawlEl.children] as HTMLElement[];

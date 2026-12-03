@@ -14,7 +14,7 @@ import { type FrameInput, Input } from './input';
 import { CHAPTERS, type Chapter, STAGES, type StageInfo } from './levels';
 import { Menus } from './menu';
 import { StrikeMeshes, TideMesh, VoltMesh } from './render/boss';
-import { EnemyMeshes, Particles, PickupMeshes, RingMeshes, bubbleBombs, bubblePellets, enemyPellets, arrowPellets, glitchPellets, mistPellets, orbPellets, playerPellets, shardPellets } from './render/effects';
+import { EnemyMeshes, Particles, PickupMeshes, RingMeshes, bubbleBombs, bubblePellets, enemyPellets, arrowPellets, glitchPellets, mistPellets, voidPellets, orbPellets, playerPellets, shardPellets } from './render/effects';
 import { CoreMeshes, FaceMesh } from './render/face';
 import { AnchorMeshes, RayMesh } from './render/ray';
 import { FogMesh } from './render/fog';
@@ -22,13 +22,16 @@ import { NormalMesh } from './render/normal';
 import { RoomMeshes } from './render/turn';
 import { ClipMesh, EdgeFront } from './render/clip';
 import { MeshBossMesh } from './render/meshboss';
+import { CullMesh, PipBuddy } from './render/cull';
+import { bossCentre } from './game/boss';
+import { CULL } from './game/cull';
 import { HeroModel } from './render/hero';
 import { HERO_FILE } from './render/modelContract';
 import { loadModel } from './render/models';
 import { ArmCannon, VIEW_LAYER } from './render/viewmodel';
 import { StoryMeshes } from './render/story';
 import { COLLAPSE_PLANE, DoorMeshes, GoalMesh, buildWorld, disposeTree, glitchFlicker } from './render/world';
-import { ACT2_CRAWL, ACT3_CRAWL, ACT4_CRAWL, CORE_GOT, CRAWL, HAULER, HINTS, HOMECOMING, HUB, type Line, MISSION1, MISSION2, MISSION3, MISSION4, MISSION5, MISSION6, MISSION7, MISSION8, NOTES, PROLOGUE } from './story/script';
+import { ACT2_CRAWL, ACT3_CRAWL, ACT4_CRAWL, CORE_GOT, CRAWL, HAULER, HINTS, HOMECOMING, HUB, type Line, MISSION1, MISSION2, MISSION3, MISSION4, MISSION5, MISSION6, MISSION7, MISSION8, MISSION9, ENDING_CRAWL, NOTES, PROLOGUE } from './story/script';
 import { RAMP_GROUP, WORKSHOP_GROUP } from './levels/homecoming';
 import { ROAD_CULLS } from './levels/mission2';
 import { CONVOY, holding } from './game/convoy';
@@ -91,6 +94,7 @@ const shardMeshes = shardPellets(scene);
 const mistMeshes = mistPellets(scene);
 const arrowMeshes = arrowPellets(scene);
 const glitchMeshes = glitchPellets(scene);
+const voidMeshes = voidPellets(scene);
 const bombMeshes = bubbleBombs(scene);
 const ringMeshes = new RingMeshes(scene);
 const particles = new Particles(scene);
@@ -143,6 +147,8 @@ let roomMeshes!: RoomMeshes;
 let clipMesh!: ClipMesh;
 let edgeFront!: EdgeFront;
 let meshBossMesh!: MeshBossMesh;
+let cullMesh!: CullMesh;
+let pipBuddy!: PipBuddy;
 /** Island tiles shaking before they fall (CLIP's fight), and until when. */
 const shaking = new Map<string, number>();
 /** Your eyes were under water last frame. */
@@ -263,6 +269,8 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   clipMesh = new ClipMesh(root);
   edgeFront = new EdgeFront(root);
   meshBossMesh = new MeshBossMesh(root);
+  cullMesh = new CullMesh(root);
+  pipBuddy = new PipBuddy(root);
   shaking.clear();
   wasUnder = false;
   const air = airFog();
@@ -349,6 +357,9 @@ function beginChapter(): void {
   } else if (chapter === 'mission8') {
     dialogue.radio(MISSION8.start);
     hud.note('MISSION 8', 'through the crack, and behind everything', 5, '#d8dcff');
+  } else if (chapter === 'mission9') {
+    dialogue.radio(MISSION9.start);
+    hud.note('MISSION 9', 'the middle of everything', 5, '#ffffff');
   } else if (chapter === 'homecoming') {
     // The workshop's been cut out of the world; the Hauler's ramp isn't down yet
     sim.cullGroup(WORKSHOP_GROUP);
@@ -365,6 +376,7 @@ function beginChapter(): void {
     if (arriving === 'mission6') dialogue.radio(HAULER.back6);
     if (arriving === 'mission7') dialogue.radio(HAULER.back7);
     if (arriving === 'mission8') dialogue.radio(HAULER.back8);
+    if (arriving === 'mission9') dialogue.radio(HAULER.back9);
     arriving = null;
     // CLIP's wall on the beach, once you can dash through it
     if (save.done.includes('mission7')) sim.restoreGroup('clipwallBeach');
@@ -434,7 +446,7 @@ function interact(id: string): void {
   } else if (id === 'pip') lines = pick(chapter === 'hauler' ? (save.done.includes('mission5') ? HAULER.pipBack : HAULER.pip) : HUB.pip);
   else if (id === 'jared') lines = pick(HAULER.jared);
   else if (id === 'table' && chapter === 'hauler') {
-    const next = !save.done.includes('mission3') ? 'mission3' : !save.done.includes('mission4') ? 'mission4' : !save.done.includes('mission5') ? 'mission5' : !save.done.includes('mission6') ? 'mission6' : !save.done.includes('mission7') ? 'mission7' : !save.done.includes('mission8') ? 'mission8' : null;
+    const next = !save.done.includes('mission3') ? 'mission3' : !save.done.includes('mission4') ? 'mission4' : !save.done.includes('mission5') ? 'mission5' : !save.done.includes('mission6') ? 'mission6' : !save.done.includes('mission7') ? 'mission7' : !save.done.includes('mission8') ? 'mission8' : !save.done.includes('mission9') ? 'mission9' : null;
     if (!next) lines = HAULER.tableDone;
     else if (next === 'mission8') {
       // Act 4 starts on black
@@ -468,14 +480,14 @@ function interact(id: string): void {
       return;
     } else {
       sound.play('select', { volume: 0.4 });
-      dialogue.talk(next === 'mission3' ? HAULER.table : next === 'mission4' ? HAULER.table4 : next === 'mission6' ? HAULER.table6 : HAULER.table7, () => {
+      dialogue.talk(next === 'mission3' ? HAULER.table : next === 'mission4' ? HAULER.table4 : next === 'mission6' ? HAULER.table6 : next === 'mission9' ? HAULER.table9 : HAULER.table7, () => {
         loadChapter(next);
         play();
       });
       return;
     }
   }
-  else if (id === 'wall' && chapter === 'hauler') lines = save.done.includes('mission8') ? HAULER.wall8 : save.done.includes('mission7') ? HAULER.wall7 : save.done.includes('mission6') ? HAULER.wall6 : save.done.includes('mission5') ? HAULER.wall5 : save.done.includes('mission4') ? HAULER.wall4 : save.done.includes('mission3') ? HAULER.wall3 : HAULER.wall;
+  else if (id === 'wall' && chapter === 'hauler') lines = save.done.includes('mission9') ? HAULER.wall9 : save.done.includes('mission8') ? HAULER.wall8 : save.done.includes('mission7') ? HAULER.wall7 : save.done.includes('mission6') ? HAULER.wall6 : save.done.includes('mission5') ? HAULER.wall5 : save.done.includes('mission4') ? HAULER.wall4 : save.done.includes('mission3') ? HAULER.wall3 : HAULER.wall;
   else if (id === 'table') {
     if (!save.done.includes('mission1')) {
       // The mission starts when the briefing ends
@@ -513,8 +525,8 @@ function interact(id: string): void {
 function storyTrigger(id: string): void {
   if (chapter === 'mission1') return missionTrigger(id);
   if (chapter === 'homecoming') return homecomingTrigger(id);
-  if (chapter === 'mission2' || chapter === 'mission3' || chapter === 'mission4' || chapter === 'mission5' || chapter === 'mission6' || chapter === 'mission7' || chapter === 'mission8') {
-    const lines = (chapter === 'mission2' ? MISSION2 : chapter === 'mission3' ? MISSION3 : chapter === 'mission4' ? MISSION4 : chapter === 'mission5' ? MISSION5 : chapter === 'mission6' ? MISSION6 : chapter === 'mission7' ? MISSION7 : MISSION8)[id];
+  if (chapter === 'mission2' || chapter === 'mission3' || chapter === 'mission4' || chapter === 'mission5' || chapter === 'mission6' || chapter === 'mission7' || chapter === 'mission8' || chapter === 'mission9') {
+    const lines = (chapter === 'mission2' ? MISSION2 : chapter === 'mission3' ? MISSION3 : chapter === 'mission4' ? MISSION4 : chapter === 'mission5' ? MISSION5 : chapter === 'mission6' ? MISSION6 : chapter === 'mission7' ? MISSION7 : chapter === 'mission8' ? MISSION8 : MISSION9)[id];
     // On the run there's no time to wait: what's happening now cuts in
     if (lines) dialogue.radio(lines, chapter === 'mission7' && id !== 'edge');
     return;
@@ -620,6 +632,21 @@ function startAct4(): void {
     loadChapter('mission8');
     play();
   });
+}
+
+/** CULL is seen: the Creator's last note, the credits, then home to the Hauler. */
+function ending(): void {
+  if (!save.notes.includes('finish')) save.notes.push('finish');
+  storeSave(save);
+  dialogue.clear();
+  setMode('crawl');
+  if (document.pointerLockElement) document.exitPointerLock();
+  sound.music('ending');
+  dialogue.crawl(ENDING_CRAWL, () => {
+    arriving = 'mission9';
+    loadChapter('hub');
+    play();
+  }, 'PRESS TO GO HOME');
 }
 
 function toSelect(): void {
@@ -800,6 +827,12 @@ function present(): void {
           storeSave(save);
           dialogue.radio(MISSION8.won);
         }
+        if (chapter === 'mission9') {
+          // The end: nothing to take from CULL. It's seen, and that's all it needed
+          if (!save.done.includes('mission9')) save.done.push('mission9');
+          save.chapter = 'hub';
+          storeSave(save);
+        }
         if (!gotWeapon) hud.say(chapter ? 'MISSION COMPLETE!' : 'STAGE CLEAR!', CLEAR_TIME);
         if (sim.level.goal) particles.burst(sim.level.goal, ['#ffd23f', '#ffffff', '#fff3b0'], 60, 8, 0.12, 2, 2);
         sound.music('victory');
@@ -811,7 +844,7 @@ function present(): void {
         break;
       case 'bossIntro':
         hud.say(ev.name, 2.2);
-        sound.music('boss');
+        sound.music(chapter === 'mission9' ? 'finalboss' : 'boss');
         if (chapter === 'mission1') dialogue.radio(MISSION1.intro);
         if (chapter === 'mission2') dialogue.radio(MISSION2.intro);
         if (chapter === 'mission3') dialogue.radio(MISSION3.intro);
@@ -820,6 +853,7 @@ function present(): void {
         if (chapter === 'mission6') dialogue.radio(MISSION6.intro);
         if (chapter === 'mission7') dialogue.radio(MISSION7.intro);
         if (chapter === 'mission8') dialogue.radio(MISSION8.intro);
+        if (chapter === 'mission9') dialogue.radio(MISSION9.intro);
         break;
       case 'bossHit':
         if (ev.weak) {
@@ -840,6 +874,15 @@ function present(): void {
       case 'bossDefeated':
         if (!save.beaten.includes(ev.boss)) save.beaten.push(ev.boss);
         storeSave(save);
+        if (ev.boss === 'cull') {
+          // CULL doesn't explode. It's seen, all of it, and it's still there
+          hud.say('SEEN', 3);
+          particles.burst(ev.at, ['#ffffff', '#ffd8a0', '#f4f4ff'], 40, 3, 0.1, 2.5, -1);
+          sound.music(null);
+          sound.play('checkpoint', { volume: 0.6, rate: 0.6 });
+          dialogue.radio(MISSION9.won, true);
+          break;
+        }
         hud.say(`${ev.name} DEFEATED`, 2.4);
         // Rings of energy bursting outward, like the 2D game's boss explosions
         for (let i = 0; i < 4; i++) particles.burst(ev.at, ['#ffffff', '#f8e040', '#3a4fa0', '#9fd8ff'], 24, 4 + i * 3, 0.14, 2.2, 0);
@@ -920,6 +963,43 @@ function present(): void {
         sound.play('glitch', { volume: ev.out ? 0.6 : 0.4, rate: ev.out ? 1.2 : 0.9, at: ev.at, listener: ear });
         if (!ev.out) particles.burst(ev.at, ['#40ffd0', '#ff40c0'], 12, 4, 0.06, 0.3, 0);
         break;
+      case 'cullGone':
+        sound.play('glitch', { volume: 0.5, rate: 0.6, at: ev.at, listener: ear });
+        particles.burst(ev.at, ['#ffffff', '#5c5c68'], 8, 2, 0.05, 0.3, 0);
+        if (chapter === 'mission9' && sim.boss?.mode === 'warpOut' && said.has('introDone') && !said.has('gone')) {
+          said.add('gone');
+          dialogue.radio(MISSION9.gone, true);
+        }
+        said.add('introDone');
+        break;
+      case 'cullBack': sound.play('glitch', { volume: 0.25, rate: 0.5, at: ev.at, listener: ear, facing: sim.player.yaw }); break;
+      case 'cullWindup':
+        sound.play(ev.what === 'strike' ? 'zap' : 'select', { volume: 0.6, rate: ev.what === 'strike' ? 0.5 : 0.7, at: ev.at, listener: ear, facing: sim.player.yaw });
+        if (ev.what === 'volley' && !said.has('volley')) {
+          said.add('volley');
+          dialogue.radio(MISSION9.volley, true);
+        }
+        break;
+      case 'cullBeep':
+        // Pip, over your shoulder: which ear tells you which side
+        sound.play('select', { volume: ev.urgent ? 0.8 : 0.5, rate: ev.urgent ? 2.2 : 1.7, at: ev.at, listener: ear, facing: sim.player.yaw, reach: 30 });
+        break;
+      case 'cullCaught':
+        particles.burst(ev.at, ['#ffffff', '#8a8a96', '#ff2a3a'], 30, 6, 0.1, 0.5, 0);
+        sound.play('punchBlock', { volume: 0.9, rate: 0.7 });
+        shake = Math.max(shake, 0.35);
+        hitStop = WEAK_HIT_STOP;
+        hud.note('CAUGHT!', '', 0.8, '#ffffff');
+        if (!said.has('caught')) {
+          said.add('caught');
+          dialogue.radio(MISSION9.caught, true);
+        }
+        break;
+      case 'cullStrike':
+        particles.burst(ev.at, ['#ffffff', '#ff2a3a', '#06060a'], ev.hit ? 24 : 10, 6, 0.08, 0.35, 0);
+        sound.play('punch', { volume: ev.hit ? 0.9 : 0.4, rate: 0.6 });
+        if (ev.hit) shake = Math.max(shake, 0.4);
+        break;
       case 'meshShift':
         particles.burst(ev.at, ['#ffffff', '#d8dcff', ev.form === 'vertex' ? '#c8f040' : ev.form === 'normal' ? '#b080ff' : ev.form === 'ray' ? '#ffcf3a' : '#40ffd0'], 30, 6, 0.1, 0.5, 0);
         sound.play('glitch', { volume: 0.7, rate: 0.7, at: ev.at, listener: ear });
@@ -983,6 +1063,10 @@ function present(): void {
         sound.play('bubble', { volume: 0.7, rate: 0.8, at: ev.at, listener: ear });
         break;
       case 'stageDone':
+        if (chapter === 'mission9') {
+          ending();
+          break;
+        }
         if (chapter === 'mission1' || chapter === 'mission2' || chapter === 'mission3' || chapter === 'mission4' || chapter === 'mission5' || chapter === 'mission6' || chapter === 'mission7' || chapter === 'mission8') {
           arriving = chapter;
           loadChapter('hub');
@@ -1577,8 +1661,16 @@ function frame(now: number): void {
   mistMeshes.sync(sim.enemyShots.filter((s) => s.look === 'mist'));
   arrowMeshes.sync(sim.enemyShots.filter((s) => s.look === 'arrow'));
   glitchMeshes.sync(sim.enemyShots.filter((s) => s.look === 'glitch'));
+  voidMeshes.sync(sim.enemyShots.filter((s) => s.look === 'void'));
   clipMesh.sync(sim.boss, sim.time, camera.position);
   meshBossMesh.sync(sim.boss, sim.time);
+  cullMesh.sync(sim.boss, sim.time);
+  {
+    // Pip, with you for the last mission: pointing at CULL when it's there and you're not looking at it
+    const b = sim.boss;
+    const c = b?.cull && !b.cull.looked && b.fade > 0.3 && b.mode !== 'dormant' && b.mode !== 'intro' && b.mode !== 'warpOut' && b.mode !== 'dying' && b.mode !== 'dead' ? bossCentre(b) : null;
+    pipBuddy.sync(chapter === 'mission9' && inStage && sim.dying === 0, sim.player.pos, sim.player.yaw, c, sim.time, playing ? dt : 0);
+  }
   edgeFront.sync(sim.collapse, sim.time, sim.player.pos);
   COLLAPSE_PLANE.constant = sim.collapse?.on ? sim.collapse.z : 1e6;
   glitchFlicker(sim.time);
@@ -1606,6 +1698,17 @@ function frame(now: number): void {
     if (b && b.hp <= 12 && b.mode !== 'dying' && b.mode !== 'dead' && !said.has('half')) {
       said.add('half');
       dialogue.radio(MISSION6.half);
+    }
+  }
+  if (chapter === 'mission9') {
+    const b = sim.boss;
+    const fighting = b && b.mode !== 'dormant' && b.mode !== 'intro' && b.mode !== 'dying' && b.mode !== 'dead';
+    if (fighting && b.hp <= CULL.hp / 2 && !said.has('half')) {
+      said.add('half');
+      dialogue.radio(MISSION9.half, true);
+    } else if (fighting && b.hp <= CULL.lastPhase && !said.has('last')) {
+      said.add('last');
+      dialogue.radio(MISSION9.last, true);
     }
   }
   if (chapter === 'mission8') {

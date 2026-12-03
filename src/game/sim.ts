@@ -16,6 +16,7 @@ import { COLLAPSE, type CollapseState, clipBox, createCollapse, pastFront, reset
 import { type ClipDashState, createClipDash, ghosted, phasing, stepClipDash, tryClipDash } from './clipdash';
 import { TILE, onIsland } from './clip';
 import { MESH, type MeshForm, meshSpikeHits } from './meshboss';
+import { CULL, strikeReaches } from './cull';
 import { type RoomState, SEAL, TURN, type Turn, applyTurn, createRoom, insideRoom, quarterPoint, resetRoom, rotatePoint, startTurn, turnEase } from './turn';
 import { type Box, type Vec3, bodyBox, boxesOverlap, moveAndCollide, rayVsBox, v3 } from './collision';
 import { type Door, createDoor, doorSolid, stepDoor } from './doors';
@@ -217,7 +218,14 @@ export type SimEvent =
   /** MESH: it changed into another lieutenant; landed from a hop (a shockwave); RAY's beam fired. */
   | { type: 'meshShift'; at: Vec3; form: MeshForm }
   | { type: 'meshLand'; at: Vec3 }
-  | { type: 'meshSnipe'; from: Vec3; to: Vec3; hit: boolean };
+  | { type: 'meshSnipe'; from: Vec3; to: Vec3; hit: boolean }
+  /** CULL: looked at and gone; back (behind you); winding up a volley or a strike; caught mid-strike; Pip's beep; its strike. */
+  | { type: 'cullGone'; at: Vec3 }
+  | { type: 'cullBack'; at: Vec3 }
+  | { type: 'cullWindup'; at: Vec3; what: 'volley' | 'strike' }
+  | { type: 'cullCaught'; at: Vec3 }
+  | { type: 'cullBeep'; at: Vec3; urgent: boolean }
+  | { type: 'cullStrike'; at: Vec3; hit: boolean };
 
 export class Sim {
   player: PlayerState;
@@ -1464,7 +1472,7 @@ export class Sim {
       const wasDying = b.mode === 'dying';
       // NORMAL holds still while its room turns (it's going round with it)
       const held = !!this.carry?.boss;
-      const out = held ? { shots: [], bolts: [], marked: false, vertex: null, edge: null, face: null, ray: null, fog: null, normal: null, clip: null, mesh: null } : stepBoss(b, dt, { feet: p.pos, chest: this.chest(), rng: this.rng, deckUnder: b.edge ? this.deckUnder() : null, sight: (x, y) => this.sight(x, y) });
+      const out = held ? { shots: [], bolts: [], marked: false, vertex: null, edge: null, face: null, ray: null, fog: null, normal: null, clip: null, mesh: null, cull: null } : stepBoss(b, dt, { feet: p.pos, chest: this.chest(), rng: this.rng, deckUnder: b.edge ? this.deckUnder() : null, sight: (x, y) => this.sight(x, y), eye: this.eye(), look: lookDir(p.yaw, p.pitch) });
       for (const s of out.shots) {
         this.enemyShots.push(s);
         this.emit({ type: 'enemyFire', at: { ...s.pos } });
@@ -1558,6 +1566,19 @@ export class Sim {
             w.hit = true;
             this.hurt(MESH.waveDamage, w.centre);
           }
+        }
+      }
+      const uo = out.cull;
+      if (uo && b.cull) {
+        if (uo.gone) this.emit({ type: 'cullGone', at: bossCentre(b) });
+        if (uo.back) this.emit({ type: 'cullBack', at: bossCentre(b) });
+        if (uo.windup) this.emit({ type: 'cullWindup', at: bossCentre(b), what: uo.windup });
+        if (uo.caught) this.emit({ type: 'cullCaught', at: bossCentre(b) });
+        if (uo.beep) this.emit({ type: 'cullBeep', at: uo.beep.at, urgent: uo.beep.urgent });
+        if (uo.struck) {
+          const hit = strikeReaches(uo.struck, p.pos);
+          this.emit({ type: 'cullStrike', at: uo.struck, hit });
+          if (hit) this.hurt(CULL.strikeDamage, uo.struck);
         }
       }
       const co = out.clip;
