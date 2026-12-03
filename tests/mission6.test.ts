@@ -267,7 +267,7 @@ describe("CULL's new machines", () => {
       const sim = new Sim(level, () => 0.5, [], { tools: ['springBoots'] });
       run(sim, 3);
       // Grounded machines stand on the ground (not fallen out of the world)
-      for (const e of sim.enemies) if (e.kind === 'sentry' || e.kind === 'rammer') expect(e.alive).toBe(true);
+      for (const e of sim.enemies) if ((e.kind === 'sentry' || e.kind === 'rammer') && !e.waiting) expect(e.alive).toBe(true);
     }
   });
 

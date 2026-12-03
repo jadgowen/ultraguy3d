@@ -1,14 +1,22 @@
 // Enemies: hovering drones that shoot, and hoppers that chase you on foot. CULL's newer machines (from
 // Mission 6 on): sentries (gun posts that fire bursts), rammers (bull bots that wind up and charge in a
 // straight line, and stun themselves on walls) and seeker mines (drift at you, blow up). Pure logic.
+import { SPOTTER, type SpotterState, createSpotter } from './spotter';
 import { type Body, type Box, type Vec3, boxesOverlap, bodyBox, moveAndCollide, normalize, rayVsBox, v3 } from './collision';
 
-export type EnemyKind = 'drone' | 'hopper' | 'collector' | 'sentry' | 'rammer' | 'mine';
+export type EnemyKind = 'drone' | 'hopper' | 'collector' | 'sentry' | 'rammer' | 'mine' | 'spotter';
 
 export interface EnemySpawn {
   kind: EnemyKind;
-  /** Centre of the enemy. */
+  /** Centre of the enemy (a spotter's: its lens). */
   pos: Vec3;
+  /** Asleep until a spotter nearby sees you (Mission 4's alarm). */
+  alarm?: boolean;
+  /** A spotter's sweep: which way its middle points (0: up the map), how wide, how far out it lands, and how high the street there is. */
+  look?: number;
+  arc?: number;
+  reach?: number;
+  ground?: number;
 }
 
 export const DRONE = {
@@ -126,6 +134,10 @@ export interface Enemy {
   burst?: number;
   /** Mine: it blew up this step (the sim hurts what's near, once). */
   boom?: boolean;
+  /** Spotter: its sweep and its eye. */
+  spot?: SpotterState;
+  /** Asleep (not there yet) until the alarm wakes it. */
+  waiting?: boolean;
 }
 
 export interface EnemyShot {
@@ -150,7 +162,7 @@ export interface EnemyContext {
   rng: () => number;
 }
 
-const STATS: Record<EnemyKind, { hp: number; radius: number }> = { drone: DRONE, hopper: HOPPER, collector: COLLECTOR, sentry: SENTRY, rammer: RAMMER, mine: MINE };
+const STATS: Record<EnemyKind, { hp: number; radius: number }> = { drone: DRONE, hopper: HOPPER, collector: COLLECTOR, sentry: SENTRY, rammer: RAMMER, mine: MINE, spotter: SPOTTER };
 
 /** Damage from touching it. */
 export function contactDamage(e: Enemy): number {
@@ -158,12 +170,13 @@ export function contactDamage(e: Enemy): number {
   if (e.kind === 'hopper') return HOPPER.contactDamage;
   if (e.kind === 'collector') return COLLECTOR.contactDamage;
   if (e.kind === 'sentry') return SENTRY.contactDamage;
+  if (e.kind === 'spotter') return SPOTTER.contactDamage;
   return DRONE.shotDamage;
 }
 
 export function createEnemy(spawn: EnemySpawn, phase = 0): Enemy {
   const kind = spawn.kind;
-  return {
+  const e: Enemy = {
     kind,
     spawn: { ...spawn.pos },
     pos: { ...spawn.pos },
@@ -179,6 +192,12 @@ export function createEnemy(spawn: EnemySpawn, phase = 0): Enemy {
     grounded: false,
     phase,
   };
+  if (kind === 'spotter') e.spot = createSpotter(spawn.pos, spawn.look ?? 0, spawn.arc, spawn.reach, spawn.ground ?? spawn.pos.y - 6);
+  if (spawn.alarm) {
+    e.alive = false;
+    e.waiting = true;
+  }
+  return e;
 }
 
 export function damageEnemy(e: Enemy, amount: number): 'hit' | 'killed' | 'ignored' {
@@ -304,6 +323,7 @@ export function stepEnemy(e: Enemy, dt: number, ctx: EnemyContext): EnemyShot | 
     stepMine(e, dt, ctx);
     return null;
   }
+  if (e.kind === 'spotter') return null; // the sim steps its eye (it needs the sim's sight)
   stepHopper(e, dt, ctx);
   return null;
 }

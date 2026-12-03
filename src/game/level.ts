@@ -92,6 +92,22 @@ export const DEFAULT_THEME: Theme = {
   water: '#2aa8c0',
 };
 
+/** Scenery round a stage (src/render/scenery.ts): nothing solid, all built from its blocks. */
+export interface SceneryPlan {
+  seed?: number;
+  /** Walls at least this high get facades (default 18). */
+  wallsFrom?: number;
+  /** Buildings (blocks) at least this high get facades too (none, if not given). */
+  housesFrom?: number;
+  /** The stone of window sills, bands and doorways. */
+  trim?: string;
+  /** About how far apart the wires across are (m). */
+  wireEvery?: number;
+  birds?: number;
+  /** The colour of the dust in the air. */
+  dust?: string;
+}
+
 export interface Level {
   name: string;
   theme?: Theme;
@@ -137,6 +153,8 @@ export interface Level {
   collapse?: CollapseSpec;
   /** The range's targets (the Hauler's beach): a board (an interact called 'range') starts them. */
   range?: RangeSpot[];
+  /** Houses on the walls, a skyline past them, birds... */
+  scenery?: SceneryPlan;
 }
 
 const b = (kind: BlockKind, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Block => ({

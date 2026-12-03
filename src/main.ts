@@ -6,7 +6,7 @@ import { Dialogue } from './dialogue';
 import { BOOM, placeBoom } from './game/camera';
 import { applyLook, eyeHeight, inWater } from './game/player';
 import { CHARGE } from './game/shots';
-import { CLEAR_TIME, DEATH_TIME, SHELL, Sim, VICTORY_TIME } from './game/sim';
+import { CLEAR_TIME, DEATH_TIME, SHELL, SPAN_AIM, Sim, VICTORY_TIME } from './game/sim';
 import { WEAPONS, WHEEL, type WeaponId } from './game/weapons';
 import { DEFAULT_THEME, type Level } from './game/level';
 import { Hud } from './hud';
@@ -33,6 +33,7 @@ import { HERO_FILE } from './render/modelContract';
 import { loadModel } from './render/models';
 import { ArmCannon, VIEW_LAYER } from './render/viewmodel';
 import { StoryMeshes } from './render/story';
+import { type Scenery, buildScenery } from './render/scenery';
 import { COLLAPSE_PLANE, DoorMeshes, GoalMesh, buildWorld, disposeTree, glitchFlicker } from './render/world';
 import { ACT2_CRAWL, ACT3_CRAWL, ACT4_CRAWL, CORE_GOT, CRAWL, HAULER, HINTS, HOMECOMING, HUB, type Line, MISSION1, MISSION2, MISSION3, MISSION4, MISSION5, MISSION6, MISSION7, MISSION8, MISSION9, ENDING_CRAWL, NOTES, PROLOGUE } from './story/script';
 import { RAMP_GROUP, WORKSHOP_GROUP } from './levels/homecoming';
@@ -140,6 +141,7 @@ let stageRoot: THREE.Group | null = null;
 let followSun!: (focus: THREE.Vector3) => void;
 let doorMeshes!: DoorMeshes;
 let goalMesh: GoalMesh | null = null;
+let scenery: Scenery | null = null;
 let enemyMeshes!: EnemyMeshes;
 let pickupMeshes!: PickupMeshes;
 let voltMesh!: VoltMesh;
@@ -259,6 +261,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   followSun = buildWorld(root, scene, info.level);
   doorMeshes = new DoorMeshes(root, info.level.doors);
   goalMesh = info.level.goal ? new GoalMesh(root, info.level.goal) : null;
+  scenery = info.level.scenery ? buildScenery(root, info.level, info.level.scenery) : null;
   enemyMeshes = new EnemyMeshes(root);
   enemyMeshes.build(sim.enemies);
   pickupMeshes = new PickupMeshes(root);
@@ -573,7 +576,7 @@ function storyTrigger(id: string): void {
   if (chapter === 'mission2' || chapter === 'mission3' || chapter === 'mission4' || chapter === 'mission5' || chapter === 'mission6' || chapter === 'mission7' || chapter === 'mission8' || chapter === 'mission9') {
     const lines = (chapter === 'mission2' ? MISSION2 : chapter === 'mission3' ? MISSION3 : chapter === 'mission4' ? MISSION4 : chapter === 'mission5' ? MISSION5 : chapter === 'mission6' ? MISSION6 : chapter === 'mission7' ? MISSION7 : chapter === 'mission8' ? MISSION8 : MISSION9)[id];
     // On the run there's no time to wait: what's happening now cuts in
-    if (lines) dialogue.radio(lines, chapter === 'mission7' && id !== 'edge');
+    if (lines) dialogue.radio(lines, (chapter === 'mission7' && id !== 'edge') || (chapter === 'mission4' && (id === 'bridge' || id === 'gorge')));
     return;
   }
   if (chapter !== 'prologue') return;
@@ -1276,6 +1279,24 @@ function present(): void {
           dialogue.radio(MISSION4.spotted);
         }
         break;
+      case 'alarm':
+        if (!ev.woke.length) break;
+        sound.play('zap', { volume: 0.8, rate: 0.35 });
+        sound.play('select', { volume: 0.7, rate: 0.45 });
+        hud.say('ALARM!', 1.2);
+        for (const at of ev.woke) particles.burst(at, ['#ff3b3b', '#ffcf3a', '#ffffff'], 14, 5, 0.08, 0.5, 2);
+        if (!said.has('alarm')) {
+          said.add('alarm');
+          dialogue.radio(MISSION4.alarm, true);
+        }
+        break;
+      case 'spanAim':
+        // RAY's beam swings onto the bridge
+        sound.play('chargeShot', { volume: 0.6, rate: 0.4 });
+        hud.say('THE BRIDGE!', SPAN_AIM);
+        rumble(input.padDevice, 300, 0.3, 0.3);
+        shake = Math.max(shake, 0.15);
+        break;
       case 'unseen':
         if (!said.has('unseen') && said.has('spotted')) {
           said.add('unseen');
@@ -1919,6 +1940,7 @@ function frame(now: number): void {
   }
   hud.setUse(useKey(), input.useAvailable && sim.useTarget ? USE_LABELS[sim.useTarget] ?? 'USE' : null);
   goalMesh?.update(sim.time);
+  scenery?.update(sim.time, camera.position);
   followSun(camera.position);
   underwater(inWater(camera.position.x, camera.position.y, camera.position.z, sim.level.water), dt);
 

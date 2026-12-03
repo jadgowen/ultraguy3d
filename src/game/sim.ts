@@ -6,7 +6,8 @@ import { BLADE, type BladeState, createBlade, inCut, parrying, stepBlade } from 
 import { CONVOY, type Convoy, createConvoy, damageConvoy, holding, stepConvoy, vehicleBoxes, vehicleCentres } from './convoy';
 import { EDGE, slashHits, waveCatches } from './edge';
 import { FACE, createFace } from './face';
-import { RAY, type Sight } from './ray';
+import { RAY, type Sight, rayEye } from './ray';
+import { SPOTTER, stepSpotter } from './spotter';
 import { LINE, type LinePull, lineTarget } from './line';
 import { type Boss, VOLT, bossCentre, bossDef, bossRadius, bossTouches, boltHits, createBoss, damageBoss, startIntro, stepBoss, tangible } from './boss';
 import { fogHidden } from './fog';
@@ -47,6 +48,10 @@ export const DECK = 'deck';
 export const HOLD_WAVES = { every: 3.2, first: 1.5, maxAlive: 5 };
 /** Groups starting with this are cover on RAY's roof: its shots break them, and a retry brings them back. */
 export const COVER = 'cover';
+/** Mission 4's bridge: RAY shoots it out from under you (its groups start with this). */
+export const SPAN = 'span';
+/** How long RAY takes to aim at the bridge, once you're on it. */
+export const SPAN_AIM = 1.6;
 /** Groups starting with this are CLIP's walls (Mission 7): hidden until the trigger of the same name. */
 export const CLIP_WALL = 'clipwall';
 /** Far from anything: what enemy shots aim at while they go through you (the Clip Dash). */
@@ -190,6 +195,10 @@ export type SimEvent =
   | { type: 'convoyHit'; at: Vec3 }
   | { type: 'convoyLost' }
   | { type: 'convoyArrived' }
+  /** A spotter (or RAY) saw you: the machines sleeping near it woke (`woke`: where they are). */
+  | { type: 'alarm'; at: Vec3; woke: Vec3[] }
+  /** RAY is aiming at the bridge (Mission 4). */
+  | { type: 'spanAim'; at: Vec3 }
   /** New enemies joined (the bridge's waves): the meshes need building again. */
   | { type: 'spawned'; at: Vec3 }
   /** EDGE: a slash, a flung wave, the bridge cut. A shot glanced off his guard. */
@@ -540,7 +549,65 @@ export class Sim {
   }
 
   get enemiesLeft(): number {
-    return this.enemies.filter((e) => e.alive).length;
+    return this.enemies.filter((e) => e.alive || e.waiting).length;
+  }
+
+  /** Seconds until RAY fires at the bridge (0: it isn't aiming). */
+  spanShot = 0;
+
+  /** Where RAY aims at the bridge: the middle of what it breaks. */
+  spanCentre(): Vec3 | null {
+    const boxes = this.level.blocks.filter((b) => b.group?.startsWith(SPAN));
+    if (!boxes.length) return null;
+    const at = { x: 0, y: 0, z: 0 };
+    for (const b of boxes) {
+      at.x += (b.min.x + b.max.x) / 2 / boxes.length;
+      at.y += b.max.y / boxes.length;
+      at.z += (b.min.z + b.max.z) / 2 / boxes.length;
+    }
+    return at;
+  }
+
+  /** Something saw you near `at`: the machines asleep near it wake up. */
+  raiseAlarm(at: Vec3): void {
+    const woke: Vec3[] = [];
+    for (const e of this.enemies) {
+      if (!e.waiting || Math.hypot(e.spawn.x - at.x, e.spawn.z - at.z) > SPOTTER.alarmRange) continue;
+      e.waiting = false;
+      e.alive = true;
+      e.aware = true;
+      woke.push({ ...e.pos });
+    }
+    this.emit({ type: 'alarm', at: { ...at }, woke });
+  }
+
+  /** RAY, aiming at the bridge, then firing: the far part of it goes. */
+  private stepSpan(dt: number): void {
+    if (this.spanShot <= 0) return;
+    const at = this.spanCentre();
+    if (!at) {
+      this.spanShot = 0;
+      return;
+    }
+    this.spanShot -= dt;
+    const b = this.boss;
+    const r = b?.ray;
+    if (r) {
+      r.look = 'lock';
+      r.lookT = SPAN_AIM - this.spanShot;
+      r.gaze = { ...at };
+    }
+    if (this.spanShot > 0) return;
+    this.spanShot = 0;
+    const from = b ? rayEye(b) : { x: at.x, y: at.y + 40, z: at.z - 80 };
+    this.emit({ type: 'snipe', from, to: at, hit: false });
+    for (const g of new Set(this.level.blocks.map((k) => k.group).filter((g): g is string => !!g && g.startsWith(SPAN)))) this.cullGroup(g, 'broken', at);
+    if (r) {
+      // Back to watching the plaza
+      r.look = 'cool';
+      r.lookT = 0;
+      r.gaze = { ...r.target };
+    }
   }
 
   eye(): Vec3 {
@@ -877,6 +944,14 @@ export class Sim {
       if (this.fired.has(t.id) || !t.areas.some(inBox)) continue;
       this.fired.add(t.id);
       this.emit({ type: 'trigger', id: t.id });
+      // Mission 4: on the bridge, RAY takes aim at it
+      if (t.id === 'bridge' && this.spanShot <= 0) {
+        const at = this.spanCentre();
+        if (at && ![...this.culled].some((g) => g.startsWith(SPAN))) {
+          this.spanShot = SPAN_AIM;
+          this.emit({ type: 'spanAim', at });
+        }
+      }
       if (t.id.startsWith(CLIP_WALL) && this.culled.has(t.id)) {
         // CLIP comes through, and leaves a wall behind
         const boxes = this.level.blocks.filter((b) => b.group === t.id);
@@ -1528,6 +1603,7 @@ export class Sim {
     this.updateCores(dt);
     this.updateRooms(dt);
 
+    this.stepSpan(dt);
     // Boss
     const b = this.boss;
     if (b) {
@@ -1540,7 +1616,7 @@ export class Sim {
       }
       const wasDying = b.mode === 'dying';
       // NORMAL holds still while its room turns (it's going round with it)
-      const held = !!this.carry?.boss;
+      const held = !!this.carry?.boss || (this.spanShot > 0 && !!b.ray);
       const out = held ? { shots: [], bolts: [], marked: false, vertex: null, edge: null, face: null, ray: null, fog: null, normal: null, clip: null, mesh: null, cull: null } : stepBoss(b, dt, { feet: p.pos, chest: this.chest(), rng: this.rng, deckUnder: b.edge ? this.deckUnder() : null, sight: (x, y) => this.sight(x, y), eye: this.eye(), look: lookDir(p.yaw, p.pitch) });
       for (const s of out.shots) {
         this.enemyShots.push(s);
@@ -1581,7 +1657,10 @@ export class Sim {
       if (out.face?.pulse) this.emit({ type: 'facePulse', at: out.face.pulse });
       const ro = out.ray;
       if (ro) {
-        if (ro.spotted) this.emit({ type: 'spotted', at: { ...p.pos } });
+        if (ro.spotted) {
+          this.emit({ type: 'spotted', at: { ...p.pos } });
+          if (b.mode === 'dormant') this.raiseAlarm(p.pos);
+        }
         if (ro.lost) this.emit({ type: 'unseen' });
         if (ro.hopped) this.emit({ type: 'rayHop' });
         if (ro.snipe) {
@@ -1715,6 +1794,20 @@ export class Sim {
       else if (e.kind === 'drone') {
         for (const t of trucks) {
           if (Math.hypot(t.x - e.pos.x, t.z - e.pos.z) < Math.hypot(target.x - e.pos.x, target.z - e.pos.z)) target = t;
+        }
+      }
+      if (e.kind === 'spotter' && e.alive && e.spot && this.dying <= 0 && (!this.boss || this.boss.mode === 'dormant')) {
+        const so = stepSpotter(e.spot, e.pos, dt, { chest: ctx.target, feet: p.pos, sight: (a, c) => this.sight(a, c) });
+        e.yaw = so.yaw;
+        if (so.spotted) {
+          this.emit({ type: 'spotted', at: { ...p.pos } });
+          this.raiseAlarm(e.pos);
+        }
+        if (so.lost) this.emit({ type: 'unseen' });
+        if (so.snipe) {
+          this.emit({ type: 'snipe', from: so.snipe.from, to: so.snipe.to, hit: so.snipe.hit });
+          if (so.snipe.hit) this.hurt(SPOTTER.damage, so.snipe.from);
+          if (so.snipe.group) this.cullGroup(so.snipe.group, 'broken', so.snipe.to);
         }
       }
       const shot = stepEnemy(e, dt, target === ctx.target ? ctx : { ...ctx, target });

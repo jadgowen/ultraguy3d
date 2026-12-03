@@ -194,14 +194,27 @@ export const MISSION3: Record<string, Line[]> = {
 /** Mission 4: LINE OF SIGHT, RAY's tower (src/levels/mission4.ts), by trigger and event. */
 export const MISSION4: Record<string, Line[]> = {
   start: [
-    R("See that tower at the end of the canyon? That's RAY. And that beam coming off the top is it LOOKING."),
+    R("See that tower, way up the canyon, past the whole city? That's RAY. And that beam coming off the top is it LOOKING."),
     R("Anything it looks at, it hits. So don't be anything it looks at. Stay behind something solid."),
     J("Like a wall, man. Be a guy behind a wall."),
   ],
-  canyon: [R("The beam's sweeping the street. Wait for it to pass, then move. Cover to cover.")],
+  relay: [
+    R("Hang on. See that mast with the lens on top? RAY can't see this far from its tower, so it's put up eyes. Relays."),
+    R("If that beam finds you, RAY fires right down it. Go round it, go under it, or shoot it down."),
+  ],
+  alarm: [R("Uh oh. That's an alarm! Everything round here just woke up!"), J("It's a car alarm, man. A car alarm with teeth.")],
+  yard: [R("The old rail yard. The freight cars are good cover. The lanes between them? Not so much.")],
+  bridge: [R("Okay, the bridge over the gorge, nearly there... wait. RAY's beam stopped. It's pointing at the BRIDGE. RUN!")],
+  gorge: [
+    R("UltraGuy! You okay?! It shot the bridge right out from under you."),
+    J("That's a long way down, man. I'm not looking. ...I looked."),
+    R("New plan: up the far side. There's rock you can climb, look. Spring Boots!"),
+  ],
+  oldtown: [R("The old town. Tight streets, tall houses, and more of those masts. Keep your head down.")],
+  canyon: [R("That's the plaza under the tower, and that's RAY's own beam sweeping it. Wait for it to pass, then move. Cover to cover.")],
   cover: [R("Halfway! If it locks on, you've got about a second. Get something between you and it.")],
   base: [R("You're under it! It can't see straight down. Nobody ever looks straight down.")],
-  climb: [R("Round the back there's a way up. Ledges, all the way to the top. Spring Boots, UltraGuy!")],
+  climb: [R("Round the back there's a way up. Ledges, all the way to the top. But there's a relay up on the rim watching them. Time it, or take it out!")],
   spotted: [R('It sees you! Break the line!')],
   unseen: [R("It lost you. Phew.")],
   hit: [R('Ow! Okay, so THAT is what it does.'), J('Man, that thing does NOT miss.')],

@@ -1,0 +1,335 @@
+// Scenery: what makes a stage a place and not blocks floating in a big empty sky. None of it is solid
+// (it's never where you can walk: it hugs the walls, hangs overhead, or stands outside the stage), and it's
+// all built from the level's own blocks, so it fits whatever the map is.
+//  - Facades: the tall walls round the stage become the backs of houses: rows of windows (some shuttered),
+//    stone bands between the floors, doors and awnings at the street, a balcony here and there, banners.
+//  - Wires strung across from wall to wall, high up, with washing and flags on them, swaying.
+//  - A skyline past the rims (more of the city, up on the canyon's edge), and mesas far out in the haze.
+//  - Birds wheeling high over it, and dust drifting in the light round you.
+// Level.scenery says which (src/game/level.ts). Drawn with instancing: a handful of draw calls in all.
+import * as THREE from 'three';
+import type { Block, Level, SceneryPlan, Theme } from '../game/level';
+
+/** A small seeded random (so a stage looks the same every time). */
+function seeded(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const CLOTH = ['#c84a3a', '#e8b040', '#3a8ac0', '#d86a8a', '#6aa84a', '#f0e8d0', '#8a5ac0', '#e87830'];
+
+/** Instances of one shape in one material, gathered up and then made into one InstancedMesh. */
+class Batch {
+  readonly mats: THREE.Matrix4[] = [];
+  readonly colours: THREE.Color[] = [];
+  constructor(readonly geo: THREE.BufferGeometry, readonly mat: THREE.Material, readonly tinted = false) {}
+  add(o: THREE.Object3D, colour?: string | THREE.Color): void {
+    o.updateMatrix();
+    this.mats.push(o.matrix.clone());
+    this.colours.push(new THREE.Color(colour ?? '#ffffff'));
+  }
+  build(root: THREE.Object3D, shadows = false): THREE.InstancedMesh | null {
+    if (!this.mats.length) return null;
+    const m = new THREE.InstancedMesh(this.geo, this.mat, this.mats.length);
+    this.mats.forEach((x, i) => m.setMatrixAt(i, x));
+    if (this.tinted) this.colours.forEach((c, i) => m.setColorAt(i, c));
+    m.castShadow = shadows;
+    m.receiveShadow = true;
+    m.frustumCulled = false; // spread over the whole stage: its bounds would be wrong
+    root.add(m);
+    return m;
+  }
+}
+
+interface Face {
+  /** A point on the wall's face, at the street. */
+  x: number;
+  z: number;
+  /** Out of the wall. */
+  nx: number;
+  nz: number;
+  /** Where the facade starts (the street, or the top of what's built against it) and the wall's top. */
+  y0: number;
+  y1: number;
+  /** On the canyon's walls (not a house in the street): wires go across between these. */
+  tall: boolean;
+}
+
+/** What scenery returns: called every frame. */
+export interface Scenery {
+  update(time: number, eye: THREE.Vector3): void;
+}
+
+export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPlan): Scenery {
+  const theme = level.theme as Theme;
+  const rand = seeded(plan.seed ?? 7);
+  const pick = <T,>(xs: readonly T[]) => xs[Math.floor(rand() * xs.length)];
+  const blocks = level.blocks;
+  const solidAt = (x: number, y: number, z: number) =>
+    blocks.some((b) => x > b.min.x && x < b.max.x && y > b.min.y && y < b.max.y && z > b.min.z && z < b.max.z);
+  /** The street under a point: the highest top at or below `y` there (null: nothing). */
+  const groundAt = (x: number, z: number, y: number): number | null => {
+    let best: number | null = null;
+    for (const b of blocks) if (x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z && b.max.y <= y && (best === null || b.max.y > best)) best = b.max.y;
+    return best;
+  };
+
+  // The tall walls, and their faces that look onto the stage, a column (2 m) at a time
+  const tall = blocks.filter((b) => b.kind === 'wall' && b.max.y >= (plan.wallsFrom ?? 18));
+  // ...and the houses in the street (the tower too), if this stage has them
+  const houses = plan.housesFrom === undefined ? [] : blocks.filter((b) => b.kind === 'block' && !b.group && b.max.y >= plan.housesFrom!);
+  const faces: Face[] = [];
+  const STEP = 2;
+  for (const w of [...tall, ...houses]) {
+    const isTall = tall.includes(w);
+    const room = isTall ? 6 : 2.5; // how much wall it needs to be worth a facade
+    const sides: [number, number, number, number, 'x' | 'z'][] = [
+      [w.max.x, 0, 1, 0, 'z'], [w.min.x, 0, -1, 0, 'z'], [0, w.max.z, 0, 1, 'x'], [0, w.min.z, 0, -1, 'x'],
+    ];
+    for (const [fx, fz, nx, nz, along] of sides) {
+      const lo = along === 'z' ? w.min.z : w.min.x, hi = along === 'z' ? w.max.z : w.max.x;
+      for (let s = lo + STEP / 2; s < hi; s += STEP) {
+        const x = along === 'z' ? fx : s, z = along === 'z' ? s : fz;
+        const ox = x + nx * 0.5, oz = z + nz * 0.5;
+        const g = groundAt(ox, oz, w.max.y - 2);
+        if (g === null || g > w.max.y - room) continue;
+        // Above whatever's built against it
+        let y0 = g;
+        while (y0 < w.max.y - room && solidAt(ox, y0 + 0.3, oz)) y0 += 0.5;
+        if (y0 > w.max.y - room) continue;
+        faces.push({ x, z, nx, nz, y0, y1: w.max.y, tall: isTall });
+      }
+    }
+  }
+
+  const box = new THREE.BoxGeometry(1, 1, 1);
+  const stone = new THREE.MeshStandardMaterial({ color: plan.trim ?? '#ecdcbc', roughness: 0.9 });
+  const pane = new THREE.MeshStandardMaterial({ color: '#2a2234', roughness: 0.25, metalness: 0.3, emissive: '#1a1020', emissiveIntensity: 0.3 });
+  const doorMat = new THREE.MeshStandardMaterial({ color: '#3a2418', roughness: 0.8 });
+  const tint = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.85 });
+  const cloth = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, side: THREE.DoubleSide });
+  const windows = new Batch(box, pane), trims = new Batch(box, stone), doors = new Batch(box, doorMat), coloured = new Batch(box, tint, true);
+  const o = new THREE.Object3D();
+  /** Places `o` on a face: `across` along the wall, `up` from y, `out` from the wall, sized w x h x d. */
+  const onFace = (f: Face, across: number, y: number, out: number, w: number, h: number, d: number, tilt = 0) => {
+    const ax = -f.nz, az = f.nx; // along the wall
+    o.position.set(f.x + ax * across + f.nx * out, y, f.z + az * across + f.nz * out);
+    o.rotation.set(tilt, Math.atan2(f.nx, f.nz), 0, 'YXZ');
+    o.scale.set(w, h, d);
+  };
+
+  const FLOOR = 3.2;
+  faces.forEach((f, i) => {
+    const shutter = pick(CLOTH);
+    // Street level: a door, every few columns, with an awning over some of them
+    if (i % 3 === 0 && rand() < 0.7) {
+      onFace(f, 0, f.y0 + 1.1, 0.04, 1.1, 2.2, 0.1);
+      doors.add(o);
+      onFace(f, 0, f.y0 + 2.3, 0.08, 1.4, 0.2, 0.2);
+      trims.add(o);
+      if (rand() < 0.6) {
+        onFace(f, 0, f.y0 + 2.9, 0.6, 1.9, 0.08, 1.2, 0.35);
+        coloured.add(o, pick(CLOTH));
+      }
+    }
+    // Floors of windows, stone bands between
+    for (let y = f.y0 + FLOOR, n = 1; y < f.y1 - 1.5; y += FLOOR, n++) {
+      if (n % 2 === 0) {
+        onFace(f, 0, y - 0.9, 0.1, STEP + 0.02, 0.22, 0.22);
+        trims.add(o);
+      }
+      if (rand() < 0.22) continue; // blank wall
+      onFace(f, 0, y + 0.3, 0.03, 0.8, 1.2, 0.1);
+      windows.add(o);
+      onFace(f, 0, y - 0.35, 0.1, 1.05, 0.12, 0.22); // the sill
+      trims.add(o);
+      if (rand() < 0.35) {
+        // Shutters, open
+        for (const s of [-1, 1]) {
+          onFace(f, s * 0.62, y + 0.3, 0.06, 0.4, 1.2, 0.05);
+          coloured.add(o, shutter);
+        }
+      }
+      if (n <= 4 && rand() < 0.1) {
+        // A balcony, and its rail
+        onFace(f, 0, y - 0.45, 0.5, 1.8, 0.15, 1);
+        trims.add(o);
+        onFace(f, 0, y - 0.1, 0.98, 1.8, 0.55, 0.05);
+        coloured.add(o, '#6a4a3a');
+      }
+    }
+    // A cornice along the top
+    onFace(f, 0, f.y1 - 0.15, 0.12, STEP + 0.02, 0.3, 0.3);
+    trims.add(o);
+    // A banner down the wall, now and then
+    if (rand() < 0.06 && f.y1 - f.y0 > 12) {
+      onFace(f, 0, f.y0 + 9, 0.12, 1.1, 5, 0.04);
+      coloured.add(o, pick(CLOTH));
+    }
+  });
+  windows.build(root);
+  trims.build(root);
+  doors.build(root);
+  coloured.build(root);
+
+  // Wires across, wall to wall, high up, with washing and flags on them
+  const westward = faces.filter((f) => f.tall && f.nx === 1), eastward = faces.filter((f) => f.tall && f.nx === -1);
+  const wire: number[] = [];
+  const flagBase: { m: THREE.Matrix4; phase: number }[] = [];
+  const flags = new Batch(new THREE.PlaneGeometry(1, 1).translate(0, -0.5, 0), cloth, true);
+  let lastZ = -Infinity;
+  for (const a of [...westward].sort((p, q) => p.z - q.z)) {
+    if (Math.abs(a.z - lastZ) < (plan.wireEvery ?? 12)) continue;
+    const b = eastward.find((q) => Math.abs(q.z - a.z) < 0.01);
+    if (!b) continue;
+    const h = Math.min(a.y1, b.y1) - 6 - rand() * 8;
+    const span = b.x - a.x;
+    // Nothing in the way (the tower...)
+    let clear = h > Math.max(a.y0, b.y0) + 6;
+    for (let k = 1; k < 10 && clear; k++) if (solidAt(a.x + (span * k) / 10, h - 1.5, a.z)) clear = false;
+    if (!clear) continue;
+    lastZ = a.z;
+    const sag = span * 0.05;
+    const at = (t: number) => new THREE.Vector3(a.x + span * t, h - sag * 4 * t * (1 - t), a.z);
+    const N = 12;
+    for (let k = 0; k < N; k++) {
+      const p = at(k / N), q = at((k + 1) / N);
+      wire.push(p.x, p.y, p.z, q.x, q.y, q.z);
+    }
+    for (let t = 0.08; t < 0.92; t += 0.06) {
+      if (rand() < 0.4) continue;
+      const p = at(t);
+      const w = 0.4 + rand() * 0.5, hh = 0.5 + rand() * 0.6;
+      o.position.copy(p);
+      o.rotation.set(0, 0, 0);
+      o.scale.set(w, hh, 1);
+      o.updateMatrix();
+      flagBase.push({ m: o.matrix.clone(), phase: rand() * 6 });
+      flags.add(o, pick(CLOTH));
+    }
+  }
+  if (wire.length) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(wire, 3));
+    root.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#2a2020' })));
+  }
+  const flagMesh = flags.build(root);
+
+  // The stage's bounds: the city carries on past them, and mesas stand far out
+  const lo = new THREE.Vector3(Infinity, 0, Infinity), hi = new THREE.Vector3(-Infinity, 0, -Infinity);
+  for (const b of blocks) {
+    lo.x = Math.min(lo.x, b.min.x); lo.z = Math.min(lo.z, b.min.z);
+    hi.x = Math.max(hi.x, b.max.x); hi.z = Math.max(hi.z, b.max.z);
+  }
+  const rim = Math.max(...tall.map((b: Block) => b.max.y), 0);
+  const skyline = new Batch(box, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.95 }), true);
+  const skyWin = new Batch(box, pane);
+  const town = [theme.block, plan.trim ?? '#ecdcbc', '#d8b890', '#c89a70', '#b8a890'];
+  const tower = (x: number, z: number, w: number, d: number, h: number) => {
+    o.position.set(x, rim - 2 + h / 2, z);
+    o.rotation.set(0, 0, 0);
+    o.scale.set(w, h, d);
+    skyline.add(o, pick(town));
+    // A few dark window rows on it
+    for (let y = rim + 2; y < rim - 2 + h - 1; y += 3.2) {
+      for (const [sx, sz, fw, fd] of [[0, d / 2, w * 0.8, 0.1], [0, -d / 2, w * 0.8, 0.1], [w / 2, 0, 0.1, d * 0.8], [-w / 2, 0, 0.1, d * 0.8]]) {
+        if (rand() < 0.3) continue;
+        o.position.set(x + sx, y, z + sz);
+        o.scale.set(fw, 0.9, fd);
+        skyWin.add(o);
+      }
+    }
+  };
+  const BAND = 40; // how deep the city goes back from the rim
+  for (let z = lo.z - BAND; z < hi.z + BAND; z += 7 + rand() * 6) {
+    for (const side of [-1, 1]) {
+      for (let k = 0; k < 3; k++) {
+        if (rand() < 0.25) continue;
+        const w = 5 + rand() * 8, d = 5 + rand() * 7;
+        const x = side < 0 ? lo.x - 4 - w / 2 - k * 13 - rand() * 4 : hi.x + 4 + w / 2 + k * 13 + rand() * 4;
+        tower(x, z, w, d, 4 + rand() * (k === 0 ? 14 : 30) + k * 6);
+      }
+    }
+  }
+  for (let x = lo.x - BAND; x < hi.x + BAND; x += 8 + rand() * 6) {
+    for (const end of [lo.z - 6 - rand() * 20, hi.z + 6 + rand() * 20]) {
+      if (rand() < 0.3) continue;
+      tower(x, end, 6 + rand() * 8, 6 + rand() * 8, 6 + rand() * 30);
+    }
+  }
+  skyline.build(root, true);
+  skyWin.build(root);
+
+  const mesaMat = new THREE.MeshStandardMaterial({ color: theme.wall, roughness: 1, flatShading: true });
+  const mesas = new Batch(new THREE.CylinderGeometry(0.75, 1, 1, 7), mesaMat);
+  const mid = new THREE.Vector3((lo.x + hi.x) / 2, 0, (lo.z + hi.z) / 2);
+  for (let i = 0; i < 14; i++) {
+    const a = (i / 14) * Math.PI * 2 + rand() * 0.3;
+    const r = 200 + rand() * 90;
+    const rad = 25 + rand() * 45, h = 50 + rand() * 70;
+    o.position.set(mid.x + Math.cos(a) * r, h / 2 - 10, mid.z + Math.sin(a) * r);
+    o.rotation.set(0, rand() * 3, 0);
+    o.scale.set(rad, h, rad);
+    mesas.add(o);
+  }
+  mesas.build(root);
+
+  // Birds, wheeling high over it all
+  const birdGeo = new THREE.BufferGeometry();
+  birdGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.25, -0.7, 0.1, -0.15, 0, 0, -0.1, 0, 0, 0.25, 0, 0, -0.1, 0.7, 0.1, -0.15], 3));
+  birdGeo.computeVertexNormals();
+  const birdMat = new THREE.MeshBasicMaterial({ color: '#3a2a28', side: THREE.DoubleSide });
+  const birds: { m: THREE.Mesh; c: THREE.Vector3; r: number; speed: number; phase: number }[] = [];
+  for (let i = 0; i < (plan.birds ?? 12); i++) {
+    const m = new THREE.Mesh(birdGeo, birdMat);
+    const c = new THREE.Vector3(lo.x + rand() * (hi.x - lo.x), rim + 10 + rand() * 18, lo.z + rand() * (hi.z - lo.z));
+    birds.push({ m, c, r: 8 + rand() * 20, speed: (0.25 + rand() * 0.2) * (rand() < 0.5 ? 1 : -1), phase: rand() * 7 });
+    root.add(m);
+  }
+
+  // Dust in the air round you, catching the light
+  const DUST = 260, SIZE = 24;
+  const dustPos = new Float32Array(DUST * 3);
+  const dustSeed = new Float32Array(DUST * 3);
+  for (let i = 0; i < DUST * 3; i++) dustSeed[i] = rand();
+  const dustGeo = new THREE.BufferGeometry();
+  dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+  const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: plan.dust ?? '#fff0d0', size: 0.07, transparent: true, opacity: 0.55, depthWrite: false }));
+  dust.frustumCulled = false;
+  root.add(dust);
+
+  const sway = new THREE.Matrix4(), turn = new THREE.Matrix4();
+  return {
+    update(time, eye) {
+      if (flagMesh) {
+        flagBase.forEach((f, i) => {
+          turn.makeRotationX(Math.sin(time * 2.2 + f.phase) * 0.35 + 0.15);
+          sway.multiplyMatrices(f.m, turn);
+          flagMesh.setMatrixAt(i, sway);
+        });
+        flagMesh.instanceMatrix.needsUpdate = true;
+      }
+      for (const b of birds) {
+        const a = time * b.speed + b.phase;
+        b.m.position.set(b.c.x + Math.cos(a) * b.r, b.c.y + Math.sin(a * 2.3) * 1.5, b.c.z + Math.sin(a) * b.r);
+        b.m.rotation.set(0, -a + (b.speed > 0 ? 0 : Math.PI), Math.sign(b.speed) * 0.3);
+        b.m.scale.set(1.4, 1 + Math.sin(time * 9 + b.phase) * 1.6, 1.4); // flapping
+      }
+      // Each mote drifts in a box round you, wrapping round its edges
+      for (let i = 0; i < DUST; i++) {
+        const k = i * 3;
+        const wrap = (v: number) => ((v % SIZE) + SIZE) % SIZE - SIZE / 2;
+        dustPos[k] = eye.x + wrap(dustSeed[k] * SIZE + time * 0.3 - eye.x);
+        dustPos[k + 1] = eye.y + wrap(dustSeed[k + 1] * SIZE + Math.sin(time * 0.5 + i) * 0.6 - eye.y) * 0.4;
+        dustPos[k + 2] = eye.z + wrap(dustSeed[k + 2] * SIZE + time * 0.15 - eye.z);
+      }
+      dustGeo.attributes.position.needsUpdate = true;
+    },
+  };
+}

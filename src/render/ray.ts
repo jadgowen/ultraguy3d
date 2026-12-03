@@ -16,7 +16,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 function shaft(colour: string, opacity: number): THREE.Mesh {
   const m = new THREE.Mesh(
     new THREE.CylinderGeometry(1, 1, 1, 8, 1, true),
-    new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+    new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }),
   );
   m.visible = false;
   return m;
