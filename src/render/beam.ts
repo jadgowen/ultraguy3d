@@ -4,7 +4,7 @@
 // the column, looking out through it.
 import * as THREE from 'three';
 import type { Vec3 } from '../game/collision';
-import { beamPhase } from '../game/beamin';
+import { beamOutPhase, beamPhase } from '../game/beamin';
 
 const BLUE = new THREE.Color('#7fd0ff');
 
@@ -89,6 +89,34 @@ export class BeamIn {
       this.column.scale.set(1 + e * 2.2, 1 - e * 0.5, 1 + e * 2.2);
       this.colMat.uniforms.uPower.value = 1.6 * (1 - k);
       this.ring.scale.setScalar(1 + e * 5);
+      this.ringMat.opacity = 0.9 * (1 - k);
+    }
+  }
+
+  /** Beaming out: `t` seconds in (src/game/beamin.ts BEAM_OUT); `at`: his feet. */
+  out(t: number, at: Vec3, time: number): void {
+    const { phase, k } = beamOutPhase(t);
+    this.root.visible = phase !== 'gone';
+    if (!this.root.visible) return;
+    this.root.position.set(at.x, at.y, at.z);
+    this.colMat.uniforms.uTime.value = time;
+    if (phase === 'gather') {
+      // The column comes down round him, brighter and brighter, the ring closing in
+      const e = k * k;
+      this.streak.visible = false;
+      this.column.scale.set(1.6 - 0.6 * e, 1, 1.6 - 0.6 * e);
+      this.colMat.uniforms.uPower.value = 0.3 + 1.3 * e;
+      this.ring.scale.setScalar(1.8 - 0.8 * e);
+      this.ringMat.opacity = 0.4 + 0.5 * e;
+    } else {
+      // He's gone up it: the light goes after him, the column pinches thin and fades
+      this.streak.visible = true;
+      this.streak.position.y = 34 * k * k;
+      this.streak.scale.set(1, 40, 1);
+      this.streakMat.opacity = 0.9 * (1 - k);
+      this.column.scale.set(1 - 0.9 * k, 1, 1 - 0.9 * k);
+      this.colMat.uniforms.uPower.value = 1.6 * (1 - k);
+      this.ring.scale.setScalar(1 + 2 * k);
       this.ringMat.opacity = 0.9 * (1 - k);
     }
   }

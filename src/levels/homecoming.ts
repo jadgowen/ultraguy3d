@@ -1,8 +1,8 @@
 // THE END OF ACT 1 (docs/story.md): home from Mission 2, up the street to Rivet's workshop, at dusk. Read it
 // bottom to top. The workshop isn't there: it's been cut cleanly out of the world (the 'workshop' group,
 // deleted as the chapter starts, so only its outline is left over a hole). At the edge of the hole,
-// Rivet's voice on the radio: he made it out, in the Hauler. The Hauler walks in over the rooftops and
-// kneels in the hole where the workshop stood; its ramp comes down (the 'ramp' group, hidden until then),
+// Rivet's voice on the radio: he made it out, in the Hauler. The Hauler flies in over the rooftops and
+// sets down in the hole where the workshop stood; its ramp comes down (the 'ramp' group, hidden until then),
 // and walking aboard ends Act 1. Lines: HOMECOMING in src/story/script.ts.
 import { type BlockSpec, type GridLevelSource, buildGridLevel } from '../game/gridLevel';
 
@@ -55,7 +55,7 @@ export const HOMECOMING_SOURCE: GridLevelSource = {
   },
   rows: [
     '##%%%%%%%%%##', // where the workshop was
-    '##%__iii__%##', // the Hauler kneels here, facing away from you
+    '##%__iii__%##', // the Hauler sets down here, facing away from you
     '##%__iii__%##',
     '##%__iHi__%##',
     '##%__bbb__%##', // aboard: the end of Act 1

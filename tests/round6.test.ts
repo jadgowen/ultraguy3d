@@ -97,6 +97,9 @@ describe('save', () => {
     store.set('ultraguy3d.save', JSON.stringify({ weapons: ['spark'] }));
     expect(loadSave().beaten).toEqual(['volt']);
     store.set('ultraguy3d.save', JSON.stringify({ weapons: ['spark', 'bubble'], beaten: ['volt', 'tide'] }));
-    expect(loadSave()).toEqual({ weapons: ['spark', 'bubble'], beaten: ['volt', 'tide'], chapter: null, notes: [], met: [], tools: [], done: [], bolts: 0, upgrades: [], rangeBest: null });
+    expect(loadSave()).toEqual({ weapons: ['spark', 'bubble'], beaten: ['volt', 'tide'], chapter: null, notes: [], met: [], tools: [], fitting: [], done: [], bolts: 0, upgrades: [], rangeBest: null });
+    // Tools waiting for Rivet: only ones you have
+    store.set('ultraguy3d.save', JSON.stringify({ tools: ['springBoots', 'edgeBlade'], fitting: ['edgeBlade', 'rayLine', 'nonsense'] }));
+    expect(loadSave().fitting).toEqual(['edgeBlade']);
   });
 });

@@ -1,10 +1,7 @@
-// BOLTS and Rivet's bench (docs/story.md, "Home base"): CULL's machines drop bolts when they're beaten, and
+// BOLTS and Rivet's bench (docs/story.md, "Home base"): CULL's machines give up bolts when they're beaten (straight to you), and
 // bosses leave a pile. Back aboard the Hauler, Rivet turns them into upgrades for what you've got, one of
 // each. Pure logic: what each costs and does, and the bolts' drop. Tested in tests/upgrades.test.ts.
-import type { Vec3 } from './collision';
 import type { Pickup } from './pickups';
-import { v3 } from './collision';
-import { PICKUP } from './pickups';
 import type { ToolId } from './tools';
 
 export type UpgradeId = 'chargeCoil' | 'springCoils' | 'aegisCells' | 'longLine' | 'plating' | 'pipMagnet';
@@ -25,7 +22,7 @@ export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
   aegisCells: { name: 'AEGIS CELLS', blurb: 'The shell starts refilling sooner, and refills twice as fast.', price: 45, needs: 'aegisShell', colour: '#5fe0ff' },
   longLine: { name: 'LONG LINE', blurb: 'The Ray Line reaches half as far again.', price: 40, needs: 'rayLine', colour: '#ffcf3a' },
   plating: { name: 'ARMOUR PLATING', blurb: 'Every hit does a quarter less.', price: 60, needs: null, colour: '#ffb070' },
-  pipMagnet: { name: "PIP'S MAGNET", blurb: 'Pip pulls in capsules and bolts from a few metres away.', price: 25, needs: null, colour: '#ff6a5a' },
+  pipMagnet: { name: "PIP'S MAGNET", blurb: 'Pip pulls in capsules from a few metres away.', price: 25, needs: null, colour: '#ff6a5a' },
 };
 
 export const UPGRADE_ORDER = Object.keys(UPGRADES) as UpgradeId[];
@@ -59,12 +56,14 @@ export const BOLTS = {
   boss: 20,
 };
 
-/** Bolts popping out of a beaten machine (beside where a capsule would), or null. */
-export function rollBolt(at: Vec3, rng: () => number): Pickup | null {
+/**
+ * Bolts out of a beaten machine: how many (0: none). They're yours on the spot, not dropped, so a machine
+ * knocked off the map (or beaten across a gap) still pays.
+ */
+export function rollBolts(rng: () => number): number {
   const r = rng();
-  if (r >= BOLTS.drop) return null;
-  const big = r < BOLTS.drop * BOLTS.dropBig;
-  return { pos: { x: at.x + 0.35, y: at.y, z: at.z }, vel: v3(0, 6, 0), big, kind: 'bolt', fixed: false, life: PICKUP.dropLife, grounded: false };
+  if (r >= BOLTS.drop) return 0;
+  return r < BOLTS.drop * BOLTS.dropBig ? BOLTS.big : BOLTS.small;
 }
 
 export function boltValue(p: Pickup): number {

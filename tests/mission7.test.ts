@@ -14,7 +14,7 @@ import { CLIP_WALL, type SimInput, Sim } from '../src/game/sim';
 import { ALL_TOOLS, TOOLS } from '../src/game/tools';
 import { CEILING, EDGE_END, EDGE_START, MISSION7, PILLAR, RAVINE_ANCHOR, SWING_ANCHOR, TILES, WALLS } from '../src/levels/mission7';
 import { CHAPTERS } from '../src/levels/index';
-import { HAULER, MISSION7 as LINES, NOTES } from '../src/story/script';
+import { FIT, HAULER, MISSION7 as LINES, NOTES } from '../src/story/script';
 
 const DT = 1 / 120;
 const idle: SimInput = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, firePressed: false, fireHeld: false, slidePressed: false };
@@ -288,7 +288,7 @@ describe('the edge of the world', () => {
     for (const k of ['start', 'intro', 'half', 'won', 'caught']) expect(LINES[k]).toBeDefined();
     expect(NOTES[MISSION7.notes![0].id]).toBeDefined();
     expect(CHAPTERS.mission7.level).toBe(MISSION7);
-    expect(HAULER.table7 && HAULER.back7 && HAULER.wall7).toBeTruthy();
+    expect(HAULER.table7 && FIT.clipDash.before.length && HAULER.wall7).toBeTruthy();
   });
 
   it('every checkpoint is on solid ground', () => {

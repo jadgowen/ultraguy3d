@@ -7,7 +7,7 @@ import type { Level } from '../src/game/level';
 import { TUNING } from '../src/game/player';
 import { CHARGE } from '../src/game/shots';
 import { MAX_HP, SHELL, type SimInput, Sim } from '../src/game/sim';
-import { BOLTS, UPGRADE, UPGRADES, type UpgradeId, canBuy, plated, rollBolt } from '../src/game/upgrades';
+import { BOLTS, UPGRADE, UPGRADES, type UpgradeId, canBuy, plated, rollBolts } from '../src/game/upgrades';
 import { HAULER } from '../src/levels/hauler';
 import { HAULER as LINES } from '../src/story/script';
 
@@ -52,29 +52,27 @@ function kill(s: Sim) {
 }
 
 describe('bolts', () => {
-  it('a beaten machine mostly drops some; now and then a big handful', () => {
-    expect(rollBolt(v3(), () => 0.9)).toBeNull();
-    expect(rollBolt(v3(), () => 0.5)).toMatchObject({ kind: 'bolt', big: false });
-    expect(rollBolt(v3(), () => 0.05)).toMatchObject({ kind: 'bolt', big: true });
+  it('a beaten machine mostly gives some; now and then a big handful', () => {
+    expect(rollBolts(() => 0.9)).toBe(0);
+    expect(rollBolts(() => 0.5)).toBe(BOLTS.small);
+    expect(rollBolts(() => 0.05)).toBe(BOLTS.big);
   });
 
-  it('only in the story: the prototype stages drop none', () => {
+  it('only in the story: the prototype stages give none', () => {
     const story = sim([], true, () => 0.01);
     kill(story);
-    expect(story.pickups.some((p) => p.kind === 'bolt')).toBe(true);
+    expect(story.drain().some((e) => e.type === 'boltsGot')).toBe(true);
     const proto = sim([], false, () => 0.01);
     kill(proto);
-    expect(proto.pickups.some((p) => p.kind === 'bolt')).toBe(false);
+    expect(proto.drain().some((e) => e.type === 'boltsGot')).toBe(false);
   });
 
-  it("walk into them and they're yours", () => {
+  it("they're yours the moment it's beaten: nothing dropped to chase (or lose off the edge)", () => {
     const s = sim([], true, () => 0.01);
+    s.enemies[0].pos = v3(s.player.pos.x + 40, -30, s.player.pos.z); // far off, below the map
     kill(s);
-    const bolt = s.pickups.find((p) => p.kind === 'bolt')!;
-    bolt.pos = { ...s.player.pos, y: s.player.pos.y + 0.8 };
-    const ev = run(s, 0.1);
-    expect(ev.find((e) => e.type === 'boltsGot')).toMatchObject({ n: BOLTS.big });
-    expect(s.pickups.includes(bolt)).toBe(false);
+    expect(s.drain().find((e) => e.type === 'boltsGot')).toMatchObject({ n: BOLTS.big });
+    expect(s.pickups.some((p) => p.kind === 'bolt')).toBe(false);
   });
 });
 
@@ -165,11 +163,11 @@ describe('the upgrades', () => {
     for (const has of [false, true]) {
       const s = sim(has ? ['pipMagnet'] : [], true, () => 0.01);
       kill(s);
-      const bolt = s.pickups.find((p) => p.kind === 'bolt')!;
-      bolt.pos = v3(s.player.pos.x + 3.5, 0.3, s.player.pos.z);
-      bolt.grounded = true;
+      const cap = s.pickups.find((p) => p.kind === 'health')!;
+      cap.pos = v3(s.player.pos.x + 3.5, 0.3, s.player.pos.z);
+      cap.grounded = true;
       const ev = run(s, 1);
-      expect(ev.some((e) => e.type === 'boltsGot')).toBe(has);
+      expect(ev.some((e) => e.type === 'pickup')).toBe(has);
     }
   });
 

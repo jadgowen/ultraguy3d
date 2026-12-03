@@ -34,12 +34,12 @@ import { loadModel } from './render/models';
 import { ArmCannon, VIEW_LAYER } from './render/viewmodel';
 import { BlastMeshes, ChargeSwirl, Ricochets } from './render/blasts';
 import { BeamIn } from './render/beam';
-import { BEAM_TOTAL, beamHolds, beamsIn, heroFormed } from './game/beamin';
+import { BEAM_TOTAL, beamHolds, beamOutAt, beamsIn, beamsOut, heroFormed, heroStays } from './game/beamin';
 import { type AbilityId, abilityViews } from './game/abilities';
 import { StoryMeshes } from './render/story';
 import { type Scenery, buildScenery } from './render/scenery';
 import { COLLAPSE_PLANE, DoorMeshes, GoalMesh, buildWorld, disposeTree, glitchFlicker } from './render/world';
-import { ACT2_CRAWL, ACT3_CRAWL, ACT4_CRAWL, CORE_GOT, CRAWL, HAULER, HINTS, HOMECOMING, HUB, type Line, MISSION1, MISSION2, MISSION3, MISSION4, MISSION5, MISSION6, MISSION7, MISSION8, MISSION9, ENDING_CRAWL, NOTES, PROLOGUE } from './story/script';
+import { ACT2_CRAWL, ACT3_CRAWL, ACT4_CRAWL, CORE_GOT, CRAWL, FIT, HAULER, HINTS, HOMECOMING, HUB, type Line, MISSION1, MISSION2, MISSION3, MISSION4, MISSION5, MISSION6, MISSION7, MISSION8, MISSION9, ENDING_CRAWL, NOTES, PROLOGUE } from './story/script';
 import { RAMP_GROUP, WORKSHOP_GROUP } from './levels/homecoming';
 import { CHASE } from './levels/mission1';
 import { ROAD_CULLS } from './levels/mission2';
@@ -47,7 +47,7 @@ import { CONVOY, holding, pointAt } from './game/convoy';
 import { ConvoyMeshes } from './render/convoy';
 import { EdgeMesh, SlashArc } from './render/edge';
 import { VertexMesh } from './render/vertex';
-import { TOOLS } from './game/tools';
+import { TOOLS, type ToolId } from './game/tools';
 import { UPGRADES, canBuy } from './game/upgrades';
 import { PAD_BUTTONS, keysFor, padKindOf, padName } from './keys';
 import type { Vec3 } from './game/collision';
@@ -121,6 +121,22 @@ const ricochets = new Ricochets(scene);
 /** Beaming in at a mission's start: seconds into it, or null. */
 const beam = new BeamIn(scene);
 let beamT: number | null = null;
+/** Coming home from a mission: he beams in there too. */
+let beamHome = false;
+/** He's gone up the beam out (the flash has gone off). */
+let beamedOut = false;
+/**
+ * Rivet fitting what you brought home: his lines (`t` null), then the part forges onto you (`t` counting:
+ * the action waits), seen from beside you both.
+ */
+let fit: { tool: ToolId; t: number | null; wide: THREE.Vector3; wideLook: THREE.Vector3; cam: THREE.Vector3; look: THREE.Vector3 } | null = null;
+const fitLook = new THREE.Vector3();
+/** What's said once he's done (welcome-home lines that waited for him). */
+let afterFit: Line[] = [];
+/** The fitting: welding for this long, then it's on; then a moment to look at it. */
+const FIT_WELD = 0.9, FIT_SHOW = 2.4;
+/** Where each tool goes on him (height, m): the fitting looks there. */
+const FIT_FOCUS: Record<ToolId, number> = { springBoots: 0.3, gravityBoots: 0.3, edgeBlade: 1.1, aegisShell: 1.25, rayLine: 1.1, scanVisor: 1.6, clipDash: 1.0 };
 /** The charge's swirl in third person, at his cannon's mouth. */
 const heroSwirl = new ChargeSwirl(0.6, 0.08, 1.0);
 scene.add(heroSwirl.root);
@@ -150,12 +166,12 @@ let chapter: Chapter | null = null;
 let storyMeshes!: StoryMeshes;
 /** The Prologue: the street gets culled once Black Jared's truck is out of it. */
 let cullOnceParked = false;
-/** The end of Act 1: the Hauler isn't here yet, is walking in, or is parked with its ramp down. */
+/** The end of Act 1: the Hauler isn't here yet, is flying in, or is down with its ramp out. */
 let hauler: 'away' | 'coming' | 'here' = 'away';
 /** It said "not yet" to you walking aboard early. */
 let toldNotYet = false;
-/** Seconds to the Hauler's next footstep. */
-let stomp = 0;
+/** Seconds to the Hauler's engines' next roar. */
+let engine = 0;
 /** Just came through the workshop door (Rivet and Pip say hello). */
 let arriving: Chapter | null = null;
 /** This mission's been done before (played again from the Hauler's table): no welcome-back lines after. */
@@ -217,7 +233,7 @@ function loadChapter(id: Chapter): void {
   hauler = 'away';
   save.chapter = id;
   storeSave(save);
-  build(CHAPTERS[id], new Sim(CHAPTERS[id].level, Math.random, [], { tools: save.tools, notes: save.notes, upgrades: save.upgrades, bolts: true }));
+  build(CHAPTERS[id], new Sim(CHAPTERS[id].level, Math.random, [], { tools: save.tools.filter((t) => !save.fitting.includes(t)), notes: save.notes, upgrades: save.upgrades, bolts: true }));
   if (id === 'hauler' && pipTaken()) {
     // The fog took Pip: its dock's empty until you bring it home
     sim.away.add('pip');
@@ -329,6 +345,8 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   hero.setColors(WEAPONS.buster.main, WEAPONS.buster.light);
   started = false;
   beamT = null;
+  beamedOut = false;
+  fit = null;
   hud.setReady(false);
 }
 
@@ -370,10 +388,11 @@ function play(): void {
     sound.play('ready');
     beginChapter();
     // A mission (or a stage): READY, and he beams in, before anything moves
-    if (beamsIn(chapter)) {
+    if (beamsIn(chapter) || beamHome) {
       beamT = 0;
       hud.setReady(true);
     }
+    beamHome = false;
   }
   setMode('playing');
 }
@@ -426,24 +445,100 @@ function beginChapter(): void {
     dialogue.radio(HOMECOMING.start);
     hud.note('HOME', 'back to the workshop', 4, '#ffb070');
   } else if (chapter === 'hauler') {
-    if (arriving === 'homecoming') dialogue.radio(HAULER.arrive);
-    if (arriving === 'mission3') dialogue.radio(HAULER.back);
-    if (arriving === 'mission4') dialogue.radio(HAULER.back4);
-    if (arriving === 'mission5') dialogue.radio(HAULER.back5);
-    if (arriving === 'mission6') dialogue.radio(HAULER.back6);
-    if (arriving === 'mission7') dialogue.radio(HAULER.back7);
-    if (arriving === 'mission8') dialogue.radio(HAULER.back8);
-    if (arriving === 'mission9') dialogue.radio(HAULER.back9);
+    // (Back from a boss with something of theirs: Rivet fits it first, and says the rest after)
+    welcome(arriving === 'homecoming' ? HAULER.arrive : arriving === 'mission8' ? HAULER.back8 : arriving === 'mission9' ? HAULER.back9 : []);
     arriving = null;
     // CLIP's wall on the beach, once you can dash through it
     if (save.done.includes('mission7')) sim.restoreGroup('clipwallBeach');
     if (!save.met.includes('hauler')) hud.note('THE HAULER', `the new home base · talk to Rivet with ${useKey()}`, 5, '#2aa8a0');
   } else if (chapter === 'hub') {
-    if (arriving === 'prologue') dialogue.radio(HUB.arrive);
-    if (arriving === 'mission1') dialogue.radio(HUB.back);
+    welcome(arriving === 'prologue' ? HUB.arrive : []);
     arriving = null;
     if (!save.met.includes('rivet')) hud.note("RIVET'S WORKSHOP", `walk up to Rivet and press ${useKey()} to talk`, 5, '#9fd8ff');
   }
+}
+
+/** Home: the welcome-back lines, or, with something to fit, he stands by Rivet and the lines wait for it. */
+function welcome(lines: Line[]): void {
+  if (!save.fitting.length) {
+    if (lines.length) dialogue.radio(lines);
+    return;
+  }
+  afterFit = lines;
+  const rivet = sim.level.npcs?.find((n) => n.id === 'rivet');
+  if (!rivet) return;
+  // Beside his bench (it's in front of him), facing him
+  const p = sim.player;
+  p.pos = { x: rivet.pos.x + 2.6, y: rivet.pos.y, z: rivet.pos.z + 1.2 };
+  p.vel = { x: 0, y: 0, z: 0 };
+  p.yaw = Math.atan2(2.6, 1.2);
+  p.pitch = 0;
+}
+
+/** Rivet's fitting starts, once he's home, here and nothing else is going on. */
+function startFit(): void {
+  if (fit || !save.fitting.length || !playing || dialogue.talking || beamT !== null) return;
+  if (chapter !== 'hub' && chapter !== 'hauler') return;
+  const tool = save.fitting[0];
+  const p = sim.player;
+  const rivet = sim.level.npcs?.find((n) => n.id === 'rivet')?.pos ?? { x: p.pos.x - Math.sin(p.yaw) * 2.8, y: p.pos.y, z: p.pos.z - Math.cos(p.yaw) * 2.8 };
+  // From beside the two of them while Rivet talks; then in close on the part while he fits it
+  const dx = rivet.x - p.pos.x, dz = rivet.z - p.pos.z;
+  const len = Math.hypot(dx, dz) || 1;
+  const side = { x: -dz / len, z: dx / len }; // (to his right, as he faces Rivet)
+  const h = FIT_FOCUS[tool];
+  const wideOff = len * 0.6 + 1.9;
+  const wide = new THREE.Vector3(p.pos.x + dx * 0.5 + side.x * wideOff, p.pos.y + 1.6, p.pos.z + dz * 0.5 + side.z * wideOff);
+  const wideLook = new THREE.Vector3(p.pos.x + dx * 0.5, p.pos.y + 0.95, p.pos.z + dz * 0.5);
+  const near = h < 0.6 ? 1.6 : 1.9;
+  const cam = new THREE.Vector3(p.pos.x + dx * 0.2 + side.x * near, p.pos.y + h + 0.5, p.pos.z + dz * 0.2 + side.z * near);
+  const look = new THREE.Vector3(p.pos.x + dx * 0.05, p.pos.y + h, p.pos.z + dz * 0.05);
+  fit = { tool, t: null, wide, wideLook, cam, look };
+  dialogue.talk(FIT[tool].before, () => {
+    if (fit) fit.t = 0;
+  });
+}
+
+/** The fitting's welding and showing: the action waits. At the end of the welding it's on. */
+function stepFit(dt: number): void {
+  if (!fit || fit.t === null) return;
+  const before = fit.t;
+  fit.t += dt;
+  const { tool } = fit;
+  const p = sim.player.pos;
+  const at = { x: p.x, y: p.y + FIT_FOCUS[tool], z: p.z };
+  if (fit.t < FIT_WELD && Math.floor(fit.t / 0.12) !== Math.floor(before / 0.12)) {
+    // Rivet's welding it on
+    particles.burst({ x: at.x + (Math.random() - 0.5) * 0.4, y: at.y + (Math.random() - 0.5) * 0.25, z: at.z + (Math.random() - 0.5) * 0.4 }, ['#ffffff', '#fff3b0', '#ffb040'], 8, 3, 0.04, 0.35, 6);
+    sound.play('hit', { volume: 0.35, rate: 1.6 + Math.random() * 0.4 });
+  }
+  if (before < FIT_WELD && fit.t >= FIT_WELD) {
+    // On
+    save.fitting = save.fitting.filter((x) => x !== tool);
+    storeSave(save);
+    sim.fitTool(tool);
+    hero.forge(tool);
+    const t = TOOLS[tool];
+    particles.burst(at, ['#ffffff', t.colour], 40, 5, 0.08, 0.6, 2);
+    sound.play('checkpoint', { volume: 0.8 });
+    sound.play('zap', { volume: 0.5, rate: 1.4 });
+    hud.say(`${t.name} FITTED`, 2.5);
+  }
+  if (fit.t >= FIT_SHOW) {
+    fit = null;
+    const t = TOOLS[tool];
+    hud.note(t.blurb.toUpperCase(), toolHow(tool), 8, t.colour);
+    dialogue.radio([...FIT[tool].after, ...afterFit]);
+    afterFit = [];
+  }
+}
+
+/** How a tool's used, for the note when it's fitted. */
+function toolHow(id: ToolId): string {
+  if (id === 'rayLine') return `${keysFor(settings.keys, 'line')}, middle mouse or pad LB at a glowing anchor`;
+  if (id === 'clipDash') return `in mid-air, press slide (${keysFor(settings.keys, 'slide')}, pad ${padName(settings.pad.slide[0] ?? 'B', padKindOf(input.padDevice?.id))}): a dash that shots and glitch walls go through`;
+  if (id === 'edgeBlade') return `${keysFor(settings.keys, 'blade')}, right mouse or pad RB: tap to swing · hold to lunge · tap into shots to send them back`;
+  return TOOLS[id].how;
 }
 
 /** The opening crawl, then the Prologue. */
@@ -454,6 +549,7 @@ function newGame(): void {
   save.notes = [];
   save.met = [];
   save.tools = [];
+  save.fitting = [];
   save.done = [];
   save.bolts = 0;
   save.upgrades = [];
@@ -654,7 +750,7 @@ function missionTrigger(id: string): void {
   if (lines) dialogue.radio(lines);
 }
 
-/** The way home: the workshop's gone; Rivet calls; the Hauler walks in; aboard, Act 1 ends. */
+/** The way home: the workshop's gone; Rivet calls; the Hauler flies in; aboard, Act 1 ends. */
 function homecomingTrigger(id: string): void {
   if (id === 'look') dialogue.radio(HOMECOMING.look);
   if (id === 'edge') {
@@ -1223,25 +1319,27 @@ function present(): void {
         }
         if (chapter === 'mission1' || chapter === 'mission2' || chapter === 'mission3' || chapter === 'mission4' || chapter === 'mission5' || chapter === 'mission6' || chapter === 'mission7' || chapter === 'mission8') {
           arriving = replaying ? null : chapter;
+          beamHome = true; // (he beamed out: he beams in)
           loadChapter('hub');
           play();
         } else toSelect();
         break;
       case 'toolGot': {
         const t = TOOLS[ev.id];
-        if (!save.tools.includes(ev.id)) save.tools.push(ev.id);
+        // Yours, but Rivet fits it back home (a mission played again has nothing new)
+        if (!save.tools.includes(ev.id)) {
+          save.tools.push(ev.id);
+          if (chapter) save.fitting.push(ev.id);
+        }
         if (chapter && !save.done.includes(chapter)) save.done.push(chapter);
         save.chapter = 'hub';
         storeSave(save);
-        hero.forge(ev.id); // its armour, onto him
+        if (!chapter) hero.forge(ev.id);
         hud.say(`YOU GOT ${t.name}`, VICTORY_TIME);
-        hud.note(t.blurb.toUpperCase(), t.how, VICTORY_TIME, t.colour);
+        hud.note(t.blurb.toUpperCase(), chapter ? 'take it home: Rivet will fit it' : toolHow(ev.id), VICTORY_TIME, t.colour);
         dialogue.radio(chapter === 'mission7' ? MISSION7.won : chapter === 'mission6' ? MISSION6.won : chapter === 'mission5' ? MISSION5.won : chapter === 'mission4' ? MISSION4.won : chapter === 'mission3' ? MISSION3.won : chapter === 'mission2' ? MISSION2.won : MISSION1.won);
         if (ev.id === 'aegisShell') hud.setShell(sim.shell);
         if (ev.id === 'scanVisor') sound.play('glitch', { volume: 0.8, rate: 0.8 }); // and the fog lifts (see airFog)
-        if (ev.id === 'rayLine') hud.note(t.blurb.toUpperCase(), `${keysFor(settings.keys, 'line')}, middle mouse or pad LB at a glowing anchor`, VICTORY_TIME, t.colour);
-        if (ev.id === 'clipDash') hud.note(t.blurb.toUpperCase(), `in mid-air, press slide (${keysFor(settings.keys, 'slide')}, pad ${padName(settings.pad.slide[0] ?? 'B', padKindOf(input.padDevice?.id))}): a dash that shots and glitch walls go through`, VICTORY_TIME, t.colour);
-        if (ev.id === 'edgeBlade') hud.note(t.blurb.toUpperCase(), `${keysFor(settings.keys, 'blade')}, right mouse or pad RB to swing · hold to lunge · swing into shots to send them back`, VICTORY_TIME, t.colour);
         break;
       }
       case 'broken': {
@@ -1564,6 +1662,16 @@ function setNear(n: number): void {
 
 function placeCamera(dt: number): void {
   const p = sim.player;
+  if (fit) {
+    // Rivet's fitting something: beside the two of you, on the part
+    setNear(BOOM.near);
+    const k = fit.t === null ? 0 : Math.min(1, fit.t / FIT_WELD);
+    const e = k * k * (3 - 2 * k);
+    camera.position.lerpVectors(fit.wide, fit.cam, e);
+    camera.lookAt(fitLook.lerpVectors(fit.wideLook, fit.look, e));
+    camera.updateMatrixWorld();
+    return;
+  }
   eyeY += (eyeHeight(p) - eyeY) * Math.min(1, dt * 18);
   const targetFov = p.slide > 0 ? settings.fov + 7 : settings.fov;
   if (Math.abs(targetFov - fov) > 0.05) {
@@ -1693,6 +1801,7 @@ function frame(now: number): void {
   if (playing) dialogue.tick(dt);
   const talking = playing && dialogue.talking;
   document.body.classList.toggle('talking', talking);
+  document.body.classList.toggle('fitting', !!fit);
   input.useAvailable = playing && !talking && sim.useTarget !== null;
 
   if (playing && talking) {
@@ -1746,8 +1855,11 @@ function frame(now: number): void {
       }
       if (beamT >= BEAM_TOTAL) beamT = null;
     }
-    // Held while he beams in; a weakness hit freezes the action for a moment.
-    if (beamT !== null && beamHolds(beamT)) {
+    // Home with something to fit: Rivet does it now
+    startFit();
+    stepFit(dt);
+    // Held while he beams in (and while Rivet fits him); a weakness hit freezes the action for a moment.
+    if ((beamT !== null && beamHolds(beamT)) || fit) {
       acc = 0;
       pendingJump = pendingFire = pendingSlide = pendingUse = pendingMelee = pendingLine = false;
     } else if (hitStop > 0) hitStop -= dt;
@@ -1838,9 +1950,19 @@ function frame(now: number): void {
   // Blink while invulnerable after a hit, like the 2D game.
   const inStage = mode === 'playing' || mode === 'paused' || mode === 'missions' || mode === 'bench';
   const blinkOn = sim.invuln === 0 || Math.floor(sim.time * 15) % 2 === 0;
-  const formed = beamT === null || heroFormed(beamT);
-  arm.root.visible = inStage && !settings.thirdPerson && sim.dying === 0 && blinkOn && formed;
-  beam.update(inStage ? beamT : null, sim.player.pos, performance.now() / 1000);
+  // Beaming out, the win's last moments: he goes up the beam, and home
+  const outT = inStage && beamsOut(chapter) ? beamOutAt(sim.winning) : null;
+  const gone = outT !== null && !heroStays(outT);
+  if (gone && !beamedOut) {
+    beamedOut = true;
+    hud.flashBeam();
+    sound.play('zap', { volume: 0.5, rate: 1.2 });
+    sound.play('whoosh', { volume: 0.6, rate: 1.3 });
+  }
+  const formed = (beamT === null || heroFormed(beamT)) && !gone;
+  arm.root.visible = inStage && !settings.thirdPerson && sim.dying === 0 && blinkOn && formed && !fit;
+  if (outT !== null) beam.out(outT, sim.player.pos, performance.now() / 1000);
+  else beam.update(inStage ? beamT : null, sim.player.pos, performance.now() / 1000);
   hero.update(playing || finishing ? dt : 0, {
     pos: p.pos,
     yaw: p.yaw,
@@ -1855,14 +1977,14 @@ function frame(now: number): void {
     shown: blinkOn,
     time: sim.time,
     kit: {
-      tools: sim.tools,
+      tools: save.fitting.length ? new Set([...sim.tools].filter((t) => !save.fitting.includes(t))) : sim.tools, // (not on him till Rivet's fitted it)
       shell: sim.tools.has('aegisShell') ? sim.shell / SHELL.max : 0,
       grip: sim.grip,
       lineTo: sim.line?.to ?? null,
       dash: sim.clipDash.t,
       blade: hasBlade ? sim.blade : null,
     },
-  }, (inStage && settings.thirdPerson && boomDistance > BOOM.hideAt && formed) || !!finishing); // the credits end on him
+  }, (inStage && ((settings.thirdPerson && boomDistance > BOOM.hideAt) || !!fit) && formed) || !!finishing); // the credits end on him
   // The sim aims along the camera's line in third person
   sim.thirdPerson = settings.thirdPerson;
   sim.viewOrigin = settings.thirdPerson ? { x: camera.position.x, y: camera.position.y, z: camera.position.z } : null;
@@ -1996,18 +2118,19 @@ function frame(now: number): void {
     }
   }
   updateLead(playing ? dt : 0, sim.time);
-  storyMeshes.update({ time: sim.time, dt: playing ? dt : 0, player: sim.player.pos, watch: sim.watch, notesTaken: sim.notesTaken });
+  storyMeshes.update({ time: sim.time, dt: playing ? dt : 0, player: sim.player.pos, watch: sim.watch, notesTaken: sim.notesTaken, faceHim: !!fit });
   if (chapter === 'homecoming' && hauler === 'coming' && storyMeshes.haulerMoving) {
-    // Its footsteps: heavy, and getting closer
-    stomp -= dt;
-    if (stomp <= 0) {
-      stomp = 0.85;
-      shake = Math.max(shake, 0.12);
-      sound.play('land', { volume: 0.9, rate: 0.45 });
+    // Its engines: a low roar, and the air shaking as it comes down
+    engine -= dt;
+    if (engine <= 0) {
+      engine = 0.7;
+      shake = Math.max(shake, 0.08);
+      sound.play('wind', { volume: 0.8, rate: 0.45 });
+      sound.play('whoosh', { volume: 0.35, rate: 0.35 });
     }
   }
   if (chapter === 'homecoming' && hauler === 'coming' && !storyMeshes.haulerMoving) {
-    // Knelt down: its ramp is there to walk up
+    // Set down, the engines cut: its ramp is there to walk up
     hauler = 'here';
     sim.restoreGroup(RAMP_GROUP);
     sim.fired.delete('board');

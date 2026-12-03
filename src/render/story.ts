@@ -151,28 +151,49 @@ export function truck(): THREE.Group {
 
 // --- The Hauler ---
 
-const UP = new THREE.Vector3(0, 1, 0);
-
-/** A rod from a to b (a unit cylinder stretched and turned to fit). */
-function strut(m: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3): void {
-  const d = b.clone().sub(a);
-  m.position.copy(a).addScaledVector(d, 0.5);
-  m.scale.set(1, Math.max(0.001, d.length()), 1);
-  m.quaternion.setFromUnitVectors(UP, d.normalize());
+/**
+ * Rivet's Hauler: a huge teal repair rig that flies. The body is a hollow shell (you walk in at the open back:
+ * it faces -Z, the back at +Z), the cab windows up front, his name down the sides, exhaust stacks and a light
+ * bar on the roof. Four lift fans in ducts at its corners hold it up, two boosters at the back push it along.
+ * It flies in from far off over the rooftops, flares, and settles down on its jets where it's placed.
+ */
+/** Thrust: light that's brightest where it leaves the engine (the cylinder's top, v = 1) and fades out along it, rippling. */
+function thrustMaterial(color: string): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: new THREE.Color(color) }, uPower: { value: 0 }, uTime: { value: 0 } },
+    vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `
+      uniform vec3 uColor;
+      uniform float uPower, uTime;
+      varying vec2 vUv;
+      void main() {
+        float along = pow(vUv.y, 1.3);                                     // fades to nothing at the tip
+        float ripple = 0.75 + 0.25 * sin(vUv.y * 30.0 + uTime * 40.0);   // rushing out
+        float a = along * ripple * uPower;
+        vec3 c = mix(uColor, vec3(1.0), along * along * 0.7);             // white-hot at the engine
+        gl_FragColor = vec4(c * a, a);
+      }`,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
 }
 
-/**
- * Rivet's Hauler: a huge teal repair rig on four long legs. The body is a hollow shell (you walk in at the
- * open back: it faces -Z, the back at +Z), the cab windows up front, his name down the sides, exhaust stacks
- * and a light bar on the roof. It walks in from far off over the rooftops, then kneels where it's placed.
- */
 class HaulerRig {
   readonly root = new THREE.Group();
   private readonly body = new THREE.Group();
-  private readonly legs: { thigh: THREE.Mesh; shin: THREE.Mesh; foot: THREE.Mesh; side: number; z: number; phase: number }[] = [];
+  /** The lift fans (their ducts tilt forward as it flies), their fans, and their jets. */
+  private readonly lifts: { pod: THREE.Group; fan: THREE.Object3D; jet: THREE.Mesh }[] = [];
+  /** The boosters' flames, out of the back. */
+  private readonly thrust: THREE.Mesh[] = [];
+  private readonly jetMat: THREE.ShaderMaterial;
+  private readonly thrustMat: THREE.ShaderMaterial;
+  private readonly glowMat: THREE.MeshStandardMaterial;
+  private readonly under: THREE.PointLight;
   private t = -1;
-  static readonly WALK = 6;
-  static readonly KNEEL = 2.6;
+  static readonly FLY = 6;
+  static readonly LAND = 2.6;
   static readonly HIGH = 14;
   static readonly FROM = 55;
 
@@ -210,33 +231,88 @@ class HaulerRig {
     add(b, new THREE.BoxGeometry(2.4, 0.2, 0.4), mat('#ff8a20', { emissive: '#ff6a00', emissiveIntensity: 1.2 }), 0, H + 0.2, -L - 0.4);
     const boom = add(b, new THREE.BoxGeometry(0.3, 0.3, 6), steel, 1.6, H + 1.2, 0.5);
     boom.rotation.x = 0.25;
-    // Four long legs: a thigh and a shin each, and a big foot
-    const rod = new THREE.CylinderGeometry(0.32, 0.26, 1, 10);
-    for (const side of [-1, 1]) {
-      for (const z of [-3.2, 3.2]) {
-        const thigh = add(this.root, rod, steel);
-        const shin = add(this.root, rod, dark);
-        const foot = add(this.root, new THREE.CylinderGeometry(0.7, 0.9, 0.4, 12), teal);
-        this.legs.push({ thigh, shin, foot, side, z, phase: side * z > 0 ? 0 : Math.PI });
+    // Under the deck: a lit hover strip all round the belly
+    this.glowMat = new THREE.MeshStandardMaterial({ color: '#7fe8ff', emissive: '#3fc8f0', emissiveIntensity: 1.5 });
+    for (const sx of [-1, 1]) add(b, new THREE.BoxGeometry(0.12, 0.12, L * 2 - 0.6), this.glowMat, sx * (W - 0.4), -1.48, 0);
+    for (const sz of [-1, 1]) add(b, new THREE.BoxGeometry(W * 2 - 0.8, 0.12, 0.12), this.glowMat, 0, -1.48, sz * (L - 0.3));
+    // Four lift fans in ducts, on arms off the corners; a jet of light down out of each
+    this.jetMat = thrustMaterial('#6fdcff');
+    const jetGeo = new THREE.CylinderGeometry(0.8, 1.1, 1, 20, 1, true); // (spreading as it goes)
+    jetGeo.translate(0, -0.5, 0); // hangs down from the fan
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const x = sx * (W + 1.15), z = sz * 3.4;
+        add(b, new THREE.BoxGeometry(1.4, 0.35, 0.5), dark, sx * (W + 0.5), -0.2, z); // the arm
+        const pod = new THREE.Group();
+        pod.position.set(x, -0.2, z);
+        const duct = add(pod, new THREE.TorusGeometry(0.88, 0.2, 10, 28), teal);
+        duct.rotation.x = Math.PI / 2;
+        add(pod, new THREE.CylinderGeometry(0.98, 0.98, 0.3, 28, 1, true), dark); // its inner wall
+        const fan = new THREE.Group();
+        for (let i = 0; i < 6; i++) {
+          const blade = add(fan, new THREE.BoxGeometry(0.75, 0.03, 0.18), steel, 0.4, 0, 0);
+          blade.rotation.x = 0.35;
+          const arm = new THREE.Group();
+          arm.rotation.y = (i / 6) * Math.PI * 2;
+          arm.add(blade);
+          fan.add(arm);
+        }
+        add(fan, new THREE.CylinderGeometry(0.16, 0.16, 0.12, 12), dark);
+        pod.add(fan);
+        const ring = add(pod, new THREE.TorusGeometry(0.8, 0.03, 6, 28), this.glowMat, 0, -0.2, 0); // a lit ring under the duct
+        ring.rotation.x = Math.PI / 2;
+        const jet = new THREE.Mesh(jetGeo, this.jetMat);
+        jet.position.y = -0.2;
+        jet.frustumCulled = false;
+        pod.add(jet);
+        b.add(pod);
+        this.lifts.push({ pod, fan, jet });
       }
     }
+    // Two boosters at the back corners, their flames out behind
+    this.thrustMat = thrustMaterial('#ff9a40');
+    const flameGeo = new THREE.CylinderGeometry(0.55, 0.25, 1, 16, 1, true);
+    flameGeo.rotateX(-Math.PI / 2); // (its top, where it's brightest, at the engine)
+    flameGeo.translate(0, 0, 0.5); // out the back (+Z)
+    for (const sx of [-1, 1]) {
+      const bx = sx * (W + 0.55), by = H * 0.55, bz = L - 0.6;
+      const pod = add(b, new THREE.CylinderGeometry(0.62, 0.7, 3, 16), teal, bx, by, bz - 1.2);
+      pod.rotation.x = Math.PI / 2;
+      const bell = add(b, new THREE.CylinderGeometry(0.75, 0.55, 0.7, 16, 1, true), dark, bx, by, bz + 0.6);
+      bell.rotation.x = Math.PI / 2;
+      add(b, new THREE.CylinderGeometry(0.5, 0.5, 0.05, 16), mat('#ffcf80', { emissive: '#ff8a20', emissiveIntensity: 1.5 }), bx, by, bz + 0.3).rotation.x = Math.PI / 2;
+      add(b, new THREE.BoxGeometry(0.4, 0.8, 2), dark, sx * (W + 0.25), by, bz - 1.2); // its mount
+      const flame = new THREE.Mesh(flameGeo, this.thrustMat);
+      flame.position.set(bx, by, bz + 0.9);
+      flame.frustumCulled = false;
+      b.add(flame);
+      this.thrust.push(flame);
+    }
+    // Tail fins on the roof
+    for (const sx of [-1, 1]) {
+      const fin = add(b, new THREE.BoxGeometry(0.15, 1.3, 1.8), teal, sx * (W - 0.6), H + 0.6, L - 1.2);
+      fin.rotation.z = sx * 0.25;
+    }
+    this.under = new THREE.PointLight('#7fe8ff', 0, 16, 1.5);
+    this.under.position.set(0, -3, 0);
+    b.add(this.under);
     this.root.add(b);
     this.root.visible = false;
   }
 
-  /** Starts it walking in. */
+  /** Starts it flying in. */
   arrive(): void {
     if (this.t < 0) this.t = 0;
   }
 
-  /** It's walking or kneeling (not there yet). */
+  /** It's flying in or settling (not there yet). */
   get moving(): boolean {
-    return this.t >= 0 && this.t < HaulerRig.WALK + HaulerRig.KNEEL;
+    return this.t >= 0 && this.t < HaulerRig.FLY + HaulerRig.LAND;
   }
 
-  /** Already where it's going (skips the walk). */
+  /** Already where it's going (skips the flight). */
   park(): void {
-    this.t = HaulerRig.WALK + HaulerRig.KNEEL;
+    this.t = HaulerRig.FLY + HaulerRig.LAND;
     this.update(0, 0);
   }
 
@@ -244,30 +320,39 @@ class HaulerRig {
     if (this.t < 0) return;
     this.root.visible = true;
     this.t += dt;
-    const walk = Math.min(1, this.t / HaulerRig.WALK);
-    const kneel = Math.max(0, Math.min(1, (this.t - HaulerRig.WALK) / HaulerRig.KNEEL));
+    const fly = Math.min(1, this.t / HaulerRig.FLY);
+    const land = Math.max(0, Math.min(1, (this.t - HaulerRig.FLY) / HaulerRig.LAND));
     const ease = (k: number) => k * k * (3 - 2 * k);
-    // From far off (-Z), high over the rooftops, to here; then down
-    const back = (1 - ease(walk)) * HaulerRig.FROM;
-    const high = HaulerRig.HIGH * (1 - ease(kneel));
-    const stride = walk < 1 ? back : 0;
-    this.body.position.set(0, high + (walk < 1 ? Math.abs(Math.sin(stride * 0.6)) * 0.4 : 0), -back);
-    this.body.rotation.z = walk < 1 ? Math.sin(stride * 0.3) * 0.03 : 0;
-    for (const l of this.legs) {
-      const hip = new THREE.Vector3(l.side * 3.3, this.body.position.y + 1.4, this.body.position.z + l.z);
-      // Walking: feet on the ground under the body, stepping. Knelt: down in the hole, knees up high.
-      const step = walk < 1 ? Math.sin(stride * 0.6 + l.phase) : 0;
-      const lift = walk < 1 ? Math.max(0, Math.cos(stride * 0.6 + l.phase)) * 1.5 : 0;
-      const groundY = -6 * ease(kneel);
-      const foot = new THREE.Vector3(l.side * (5 - 1.5 * kneel), groundY + lift, hip.z + step * 2);
-      const knee = hip.clone().lerp(foot, 0.5);
-      knee.x += l.side * (2.2 + kneel * 1.2);
-      knee.y += 1 + kneel * 3;
-      strut(l.thigh, hip, knee);
-      strut(l.shin, knee, foot);
-      l.foot.position.copy(foot);
+    const parked = land >= 1;
+    // From far off (-Z), high over the rooftops, to over the spot; then down onto it
+    const back = (1 - ease(fly)) * HaulerRig.FROM;
+    const high = HaulerRig.HIGH * (1 - ease(land));
+    const bob = parked ? 0 : Math.sin(time * 1.7) * 0.25 * (1 - land) + Math.sin(time * 9) * 0.03 * (1 - land);
+    this.body.position.set(0, high + bob, -back);
+    // Nose down as it cruises, up as it brakes; level as it sets down; a sway
+    const pitch = fly < 1 ? -0.06 + 0.16 * ease(fly) * fly : 0.1 * (1 - ease(land));
+    this.body.rotation.set(pitch, 0, parked ? 0 : Math.sin(time * 0.9) * 0.025 * (1 - land));
+    // The boosters push till it's braking; the lift jets hold it up, hardest as it sets down, then cut
+    const push = fly < 1 ? Math.min(1, (1 - fly) / 0.35) : 0;
+    const lift = parked ? 0 : land > 0 ? 0.8 + 0.4 * Math.sin(Math.PI * land) - Math.max(0, land - 0.9) * 8 : 0.6;
+    const flick = 0.9 + Math.random() * 0.2;
+    for (const t of this.thrust) {
+      t.visible = push > 0.01;
+      t.scale.set(1, 1, (1.5 + 3 * push) * flick);
     }
-    void time;
+    this.thrustMat.uniforms.uPower.value = 1.8 * push;
+    this.thrustMat.uniforms.uTime.value = time;
+    for (const l of this.lifts) {
+      l.jet.visible = lift > 0.01;
+      // Longer the closer it is to the ground (the air's pushing back), and tilted forward while it flies
+      l.jet.scale.set(1, (2.5 + 3 * lift + (land > 0 ? 2 * land : 0)) * flick, 1);
+      l.pod.rotation.x = fly < 1 ? -0.3 * push : 0;
+      l.fan.rotation.y += dt * (6 + 30 * Math.max(0, lift));
+    }
+    this.jetMat.uniforms.uPower.value = 2.2 * Math.max(0, lift);
+    this.jetMat.uniforms.uTime.value = time;
+    this.glowMat.emissiveIntensity = parked ? 0.4 : 1.2 + Math.max(0, lift);
+    this.under.intensity = 40 * Math.max(0, lift);
   }
 }
 
@@ -383,20 +468,159 @@ function lamp(): THREE.Group {
 }
 
 /** The mission table's hologram: a little city turning over the bench. */
-function missionTable(): { root: THREE.Group; holo: THREE.Group } {
+/**
+ * The mission table: a console filling its bench, glowing round every edge, and over it a big hologram of the
+ * unfolded world: a city of wireframe blocks (gaps where CULL's been), outlined, ringed by turning rings with
+ * ticks, a scan line running up and down it, and a beacon over where you're going next. `update` animates it.
+ */
+function missionTable(): { root: THREE.Group; update: (t: number) => void } {
   const root = new THREE.Group();
-  add(root, new THREE.CylinderGeometry(0.6, 0.6, 0.04, 32), glow('#2a6a80'), 0, 0.03, 0);
-  const holo = new THREE.Group();
-  holo.position.y = 0.1;
-  const lines = new THREE.LineBasicMaterial({ color: '#7fe8ff', transparent: true, opacity: 0.8 });
-  for (let i = 0; i < 9; i++) {
-    const h = 0.12 + ((i * 37) % 7) * 0.06;
-    const box = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(0.14, h, 0.14)), lines);
-    box.position.set(((i % 3) - 1) * 0.22, h / 2, (Math.floor(i / 3) - 1) * 0.22);
-    holo.add(box);
+  const CYAN = '#7fe8ff';
+  const line = (color: string, opacity: number) =>
+    new THREE.LineBasicMaterial({ color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false });
+  const edges = (geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) => {
+    const l = new THREE.LineSegments(new THREE.EdgesGeometry(geo), m);
+    l.position.set(x, y, z);
+    return l;
+  };
+  const circle = (r: number, n = 96, y = 0) => {
+    const pts: THREE.Vector3[] = [];
+    for (let i = 0; i <= n; i++) pts.push(new THREE.Vector3(Math.cos((i / n) * Math.PI * 2) * r, y, Math.sin((i / n) * Math.PI * 2) * r));
+    return new THREE.BufferGeometry().setFromPoints(pts);
+  };
+
+  // The console: a dark top over the whole bench, glowing round its edges, with a lit strip down each side
+  const edgeGlow = line(CYAN, 0.95);
+  add(root, new THREE.BoxGeometry(1.92, 0.1, 1.92), mat('#1c2630', { metalness: 0.6, roughness: 0.35 }), 0, 0.05, 0);
+  root.add(edges(new THREE.BoxGeometry(1.94, 0.12, 1.94), edgeGlow, 0, 0.05, 0));
+  root.add(edges(new THREE.BoxGeometry(1.98, 1.0, 1.98), line(CYAN, 0.45), 0, -0.5, 0)); // and down the bench's corners
+  const strip = glow('#3fc8e8');
+  for (const [x, z, w, d] of [[0, 0.995, 1.6, 0.01], [0, -0.995, 1.6, 0.01], [0.995, 0, 0.01, 1.6], [-0.995, 0, 0.01, 1.6]] as const) {
+    add(root, new THREE.BoxGeometry(w, 0.03, d), strip, x, -0.12, z);
   }
-  root.add(holo, new THREE.PointLight('#7fe8ff', 3, 4));
-  return { root, holo };
+
+  // The projector: a dish, rings, and ticks round its rim
+  add(root, new THREE.CylinderGeometry(0.82, 0.86, 0.05, 48), mat('#22303c', { metalness: 0.7, roughness: 0.3 }), 0, 0.125, 0);
+  add(root, new THREE.CylinderGeometry(0.76, 0.76, 0.02, 48), new THREE.MeshStandardMaterial({ color: '#0f3442', emissive: '#1d6a88', emissiveIntensity: 0.45 }), 0, 0.155, 0);
+  const rimMat = new THREE.MeshBasicMaterial({ color: CYAN });
+  const rim = add(root, new THREE.TorusGeometry(0.8, 0.012, 6, 96), rimMat, 0, 0.16, 0);
+  rim.rotation.x = Math.PI / 2;
+  for (const r of [0.28, 0.52]) root.add(new THREE.Line(circle(r, 64, 0.168), line(CYAN, 0.6)));
+  const ticks: number[] = [];
+  for (let i = 0; i < 72; i++) {
+    const a = (i / 72) * Math.PI * 2, long = i % 6 === 0 ? 0.09 : 0.04;
+    ticks.push(Math.cos(a) * 0.82, 0.17, Math.sin(a) * 0.82, Math.cos(a) * (0.82 - long), 0.17, Math.sin(a) * (0.82 - long));
+  }
+  const tickGeo = new THREE.BufferGeometry();
+  tickGeo.setAttribute('position', new THREE.Float32BufferAttribute(ticks, 3));
+  root.add(new THREE.LineSegments(tickGeo, line(CYAN, 0.8)));
+
+  // The light coming up off it
+  const coneMat = new THREE.MeshBasicMaterial({ color: '#3fb8e0', transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const cone = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 0.76, 1.7, 48, 1, true), coneMat);
+  cone.position.y = 0.17 + 0.85;
+  root.add(cone);
+
+  // The hologram: the world, as Rivet's mapped it
+  const holo = new THREE.Group();
+  holo.position.y = 0.3;
+  root.add(holo);
+  const city = line(CYAN, 0.75);
+  const boxes: THREE.BufferGeometry[] = [];
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const STEP = 0.12, R = 0.92;
+  const floors: number[] = []; // lines round the tall ones, a floor apart
+  for (let gx = -8; gx <= 8; gx++) {
+    for (let gz = -8; gz <= 8; gz++) {
+      const x = gx * STEP, z = gz * STEP;
+      const d = Math.hypot(x, z);
+      if (d > R - 0.06) continue;
+      if (rnd() < 0.2) continue; // culled: nothing there
+      const h = 0.03 + Math.pow(rnd(), 2) * (0.95 - d * 0.8);
+      const w = STEP * 0.78;
+      const g = new THREE.EdgesGeometry(new THREE.BoxGeometry(w, h, w));
+      g.translate(x, h / 2, z);
+      boxes.push(g);
+      for (let y = 0.07; y < h - 0.03; y += 0.07) {
+        const a = w / 2;
+        floors.push(x - a, y, z - a, x + a, y, z - a, x + a, y, z - a, x + a, y, z + a, x + a, y, z + a, x - a, y, z + a, x - a, y, z + a, x - a, y, z - a);
+      }
+    }
+  }
+  const pos: number[] = [];
+  for (const g of boxes) pos.push(...(g.getAttribute('position').array as Float32Array));
+  const floorGeo = new THREE.BufferGeometry();
+  floorGeo.setAttribute('position', new THREE.Float32BufferAttribute(floors, 3));
+  holo.add(new THREE.LineSegments(floorGeo, line(CYAN, 0.25)));
+  const cityGeo = new THREE.BufferGeometry();
+  cityGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  holo.add(new THREE.LineSegments(cityGeo, city));
+  // The ground under it: a grid, clipped to the map's edge, and the edge itself, twice
+  const grid: number[] = [];
+  for (let i = -7; i <= 7; i++) {
+    const c = i * STEP, half = Math.sqrt(Math.max(0, R * R - c * c));
+    grid.push(c, 0, -half, c, 0, half, -half, 0, c, half, 0, c);
+  }
+  const gridGeo = new THREE.BufferGeometry();
+  gridGeo.setAttribute('position', new THREE.Float32BufferAttribute(grid, 3));
+  holo.add(new THREE.LineSegments(gridGeo, line(CYAN, 0.22)));
+  holo.add(new THREE.Line(circle(R), line(CYAN, 0.95)), new THREE.Line(circle(R + 0.05), line(CYAN, 0.4)), new THREE.Line(circle(R + 0.09, 96, 0.004), line(CYAN, 0.2)));
+
+  // Where you're going: a gold beacon, a line down to the spot, a ring on the ground
+  const gold = line('#ffd23f', 1);
+  const beacon = new THREE.Group();
+  beacon.position.set(0.42, 0, -0.3);
+  const pin = edges(new THREE.OctahedronGeometry(0.08), gold, 0, 1.05, 0);
+  const drop = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0.97, 0)]);
+  const spot = new THREE.Line(circle(0.07, 32), line('#ffd23f', 1)); // (its own: it fades as it spreads)
+  beacon.add(pin, new THREE.Line(drop, line('#ffd23f', 0.6)), spot);
+  holo.add(beacon);
+
+  // Rings turning round it all, tilted, with ticks; and the scan line running up and down
+  const orbit = (r: number, tilt: number, opacity: number) => {
+    const g = new THREE.Group();
+    g.add(new THREE.Line(circle(r, 128), line(CYAN, opacity)));
+    const t: number[] = [];
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      t.push(Math.cos(a) * r, -0.025, Math.sin(a) * r, Math.cos(a) * r, 0.025, Math.sin(a) * r);
+    }
+    const tg = new THREE.BufferGeometry();
+    tg.setAttribute('position', new THREE.Float32BufferAttribute(t, 3));
+    g.add(new THREE.LineSegments(tg, line(CYAN, opacity)));
+    g.rotation.x = tilt;
+    const holder = new THREE.Group();
+    holder.add(g);
+    holder.position.y = 0.65;
+    root.add(holder);
+    return holder;
+  };
+  const ringA = orbit(1.18, 0.16, 0.55), ringB = orbit(1.28, -0.1, 0.3);
+  const scanMat = line('#c8f8ff', 0.8);
+  const scan = new THREE.Line(circle(R), scanMat);
+  holo.add(scan);
+  const light = new THREE.PointLight(CYAN, 6, 6);
+  light.position.y = 1.0;
+  root.add(light);
+
+  const update = (t: number) => {
+    holo.rotation.y = t * 0.12;
+    ringA.rotation.y = t * 0.35;
+    ringB.rotation.y = -t * 0.22;
+    const k = 0.5 + 0.5 * Math.sin(t * 1.1);
+    scan.position.y = k * 0.9;
+    scanMat.opacity = 0.35 + 0.5 * Math.sin(Math.PI * k);
+    pin.position.y = 1.05 + Math.sin(t * 2.2) * 0.05;
+    pin.rotation.y = t * 1.8;
+    spot.scale.setScalar(1 + 0.5 * ((t * 1.2) % 1));
+    (spot.material as THREE.LineBasicMaterial).opacity = 1 - ((t * 1.2) % 1);
+    city.opacity = 0.65 + 0.1 * Math.sin(t * 9) * Math.sin(t * 2.3); // a flicker
+    edgeGlow.opacity = 0.8 + 0.15 * Math.sin(t * 2);
+    coneMat.opacity = 0.06 + 0.02 * Math.sin(t * 1.7);
+    light.intensity = 5.5 + Math.sin(t * 2) * 0.8;
+  };
+  return { root, update };
 }
 
 /** A board on the wall behind (+Z is away from the wall): the trophy wall or the notes board. */
@@ -427,14 +651,17 @@ export interface StoryView {
   /** The sim's watched ground. */
   watch: ReadonlyMap<Block, WatchState>;
   notesTaken: ReadonlySet<string>;
+  /** Rivet turns right round to face him (he's fitting something), not just his head. */
+  faceHim?: boolean;
 }
 
 /** The story's meshes on a stage, kept in step with the sim. Everything goes under `root` (disposed with the stage). */
 export class StoryMeshes {
-  private readonly heads: { head: THREE.Object3D; at: Vec3 }[] = [];
+  /** Who looks at you: their head, where it is, and (Rivet) their body and which way it faces at rest. */
+  private readonly heads: { head: THREE.Object3D; at: Vec3; body?: THREE.Object3D; rest?: number }[] = [];
   private readonly pips: (ReturnType<typeof pip> & { at: Vec3 })[] = [];
   private readonly notes = new Map<string, THREE.Group>();
-  private readonly holos: THREE.Group[] = [];
+  private readonly holos: ((t: number) => void)[] = [];
   private readonly watched = new Map<Block, { solid: THREE.Mesh; ghost: THREE.LineSegments; mat: THREE.MeshStandardMaterial }>();
   private readonly grouped = new Map<string, THREE.Mesh[]>();
   private readonly props: { obj: THREE.Object3D; pos: Vec3 }[] = [];
@@ -482,7 +709,7 @@ export class StoryMeshes {
       if (n.id === 'rivet') {
         const r = rivet();
         place(r.root, n);
-        this.heads.push({ head: r.head, at: { x: n.pos.x, y: n.pos.y + 1.45, z: n.pos.z } });
+        this.heads.push({ head: r.head, at: { x: n.pos.x, y: n.pos.y + 1.45, z: n.pos.z }, body: r.root, rest: n.yaw });
       } else if (n.id === 'pip') {
         const p = pip();
         place(p.root, n);
@@ -504,7 +731,7 @@ export class StoryMeshes {
       if (it.id === 'table') {
         const t = missionTable();
         place(t.root, it);
-        this.holos.push(t.holo);
+        this.holos.push(t.update);
       } else if (it.id === 'wall' || it.id === 'notes') {
         // Against the wall north of it
         const b = place(wallBoard(it.id), { ...it, yaw: 0 });
@@ -519,7 +746,7 @@ export class StoryMeshes {
     this.truckPath = { from: this.truckObj.position.clone(), to, t: 0 };
   }
 
-  /** Rivet's Hauler walks in over the rooftops and kneels. */
+  /** Rivet's Hauler flies in over the rooftops and sets down. */
   haulerArrive(): void {
     this.hauler?.arrive();
   }
@@ -591,6 +818,12 @@ export class StoryMeshes {
     for (const h of this.heads) {
       const dx = v.player.x - h.at.x, dz = v.player.z - h.at.z;
       const near = Math.hypot(dx, dz) < 6;
+      if (h.body && h.rest !== undefined) {
+        // Turning to face him (fitting something), or back to his bench
+        const want = v.faceHim ? Math.atan2(-dx, -dz) : h.rest;
+        const by = h.body.rotation.y;
+        h.body.rotation.y = by + Math.atan2(Math.sin(want - by), Math.cos(want - by)) * Math.min(1, v.dt * 5);
+      }
       const parentYaw = h.head.parent!.rotation.y;
       let want = near ? Math.atan2(-dx, -dz) - parentYaw : Math.sin(t * 0.4) * 0.3;
       want = Math.atan2(Math.sin(want), Math.cos(want));
@@ -612,7 +845,7 @@ export class StoryMeshes {
       n.rotation.y = t * 1.6;
       n.children[0].position.y = Math.sin(t * 2.2) * 0.08;
     }
-    for (const h of this.holos) h.rotation.y = t * 0.5;
+    for (const h of this.holos) h(t);
     this.hauler?.update(v.dt, t);
 
     // Watched ground: solid while seen, a flicker as it goes, then only a wireframe

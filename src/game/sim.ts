@@ -25,7 +25,7 @@ import { type Enemy, type EnemyShot, COLLECTOR, DRONE, ENEMY_SHOT, MINE, contact
 import type { Block, Checkpoint, Level } from './level';
 import { type Pickup, healAmount, placedPickup, rollDrop, stepPickup, touchesPlayer } from './pickups';
 import { RANGE, type RangeState, createRange, hitRange, startRange, stepRange, targetsLeft } from './range';
-import { BOLTS, UPGRADE, type UpgradeId, boltValue, plated, rollBolt } from './upgrades';
+import { BOLTS, UPGRADE, type UpgradeId, boltValue, plated, rollBolts } from './upgrades';
 import { type PlayerState, TUNING, type Tuning, bodyOf, createPlayer, eyeHeight, lookDir, stepPlayer } from './player';
 import { type WatchState, createWatch, seesBox, stepWatch } from './culling';
 import { BUBBLE, type BubbleBomb, createBubble, splashed, stepBubble } from './bubble';
@@ -750,8 +750,9 @@ export class Sim {
     const drop = rollDrop(e.pos, this.rng, this.arsenal.owned.length > 1);
     if (drop) this.pickups.push(drop);
     if (this.boltDrops) {
-      const bolt = rollBolt(e.pos, this.rng);
-      if (bolt) this.pickups.push(bolt);
+      // Straight into your pocket (no drop to chase, or to lose off the edge)
+      const n = rollBolts(this.rng);
+      if (n) this.emit({ type: 'boltsGot', n, at: { x: e.pos.x, y: e.pos.y + 0.6, z: e.pos.z } });
     }
     return r;
   }
@@ -1200,6 +1201,13 @@ export class Sim {
   /** The Ray Line: at the anchor or machine nearest your aim. */
   /** What the Ray Line would grab if fired now: an anchor (by index), then a small machine after them; -1 for nothing. */
   /** Rivet fits an upgrade (at his bench: it works at once). */
+  /** A tool Rivet's just fitted: it works from now on. */
+  fitTool(id: ToolId): void {
+    this.tools.add(id);
+    if (id === 'aegisShell') this.shell = SHELL.max;
+    this.retune();
+  }
+
   fit(id: UpgradeId): void {
     this.upgrades.add(id);
     this.retune();

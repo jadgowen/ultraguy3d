@@ -278,6 +278,8 @@
       body.on-title #dialogue, body.on-title #use, body.paused #dialogue, body.paused #use, body.talking #use { display: none; }
       body.talking #crosshair { opacity: 0; }
       body.talking #gauge { opacity: 0.25; }
+      /* Rivet fitting something: a cutscene, so nothing of the HUD over it but what's said */
+      body.fitting #crosshair, body.fitting #gauge, body.fitting #abilities, body.fitting #use { opacity: 0; }
       #crawl { position: fixed; inset: 0; background: #000; display: none; flex-direction: column; align-items: center; justify-content: center;
         gap: 22px; text-align: center; font-size: clamp(14px, 2.6vw, 22px); letter-spacing: 3px; cursor: pointer; z-index: 20; }
       #crawl.show { display: flex; }
