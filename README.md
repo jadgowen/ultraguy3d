@@ -365,3 +365,12 @@ Mistakes (uneven rows, unknown characters, no spawn) throw with the row and colu
     - It drops through and lands in the middle like a bomb: a shockwave that can't hurt you, then the boss music.
     - In close, it opens its shell to show its core and says its piece; its seams glow as it gets ready, and the camera hands back to you.
     - A retry skips it: "BACK AGAIN? BOING."
+65. **FACE redone** (src/game/face.ts, src/levels/mission3.ts, src/render/face.ts, src/render/faceDome.ts):
+    - **Out of the water:** it pumped its dome dry. Through the doorway (the sea held back by a hex membrane) and down the steps into a hall of hex floor plates, with a raised platform in each corner, four pylons to hide behind, plated walls with cyan strips, and a honeycomb force field overhead. The shell/core fight is the same at heart.
+    - **Pods (new):** it launches little turret pods that latch onto the walls and pylons. One shot pops one, but it sends more (up to 3, then 5 at half health). Each one still up makes its gaps grow back 35% faster, so ignoring them gets worse and worse.
+    - **Fortify (new):** at half health and again at a quarter, its shell locks solid and goes gold (nothing breaks a panel), and it tethers itself to 3, then 4, anchor pods high on the walls. Shoot every anchor down and the shell bursts: it sags, wide open all round, for about 4.5 seconds.
+    - **Scan (new):** its eyes open into a lens and a red line goes down on the floor; then a sheet of light sweeps round the room. Jump it, stand on a step or a platform, or get a pylon between you and it. Two beams at half health.
+    - **Its model, rebuilt:**
+      - each panel is a honeycomb like CLIP's walls, with light rippling through it and a bright rim, and half its cells go out after one hit;
+      - an armoured core with glowing seams, a mask with a brow and slit eyes, a lens between them, fins round the back, and three gyro rings turning round it.
+    - **New lines** for the pods, fortify, the anchors, the burst and the beam.

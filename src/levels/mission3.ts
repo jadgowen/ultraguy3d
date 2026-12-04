@@ -7,13 +7,16 @@
 //    behind (there's no current in their lee), and a core on one of them, out in the middle.
 //  - The deep reef: coral pillars, a high ledge, a sunken wreck.
 //  - The tunnel through the reef ridge: a ceiling over you, dark, and a core at the end of a side passage.
-//  - Across the trench on stepping-stones, to FACE's dome.
+//  - Across the trench on stepping-stones, to FACE's dome. It's pumped the dome dry: through the doorway
+//    (the sea held back behind it) and down the steps to a hall of hex plates. Platforms in its corners,
+//    four pylons on the floor to hide behind, and walls its pods latch onto.
 // Seven shield cores lie about the reef ('core' things); FACE's collectors swim in from the deep (the
 // spawners) and take any you haven't got to. Each one they take adds two panels to FACE's shell.
 // Lines: MISSION3 in src/story/script.ts.
 import type { Box, Vec3 } from '../game/collision';
 import { type BlockSpec, type GridLevelSource, buildGridLevel } from '../game/gridLevel';
 import type { Level } from '../game/level';
+import type { PodSite } from '../game/face';
 
 /** The sea's surface, all the way out. */
 export const SURFACE = -0.3;
@@ -24,6 +27,11 @@ const LEE = 2;
 /** The sea wall's top, out of the water; the tower's, under it. */
 export const SEA_WALL_TOP = 1.5;
 export const TOWER_TOP = -1.5;
+/** FACE's dome: its dry floor, and how tall its pylons are. */
+export const DOME_FLOOR = -8;
+export const PYLON = 5;
+/** The dome's rows (the doorway's the last). */
+export const DOME_ROWS = 15;
 const sea = (floor: number, bottom = floor - 2): BlockSpec[] => [
   { kind: 'floor', bottom, top: floor },
   { kind: 'water', bottom: floor, top: SURFACE },
@@ -57,7 +65,14 @@ export const MISSION3_SOURCE: GridLevelSource = {
     '~': [{ kind: 'water', bottom: -30, top: SURFACE }], // the trench: no bottom you'd want
     '=': [{ kind: 'platform', bottom: -6.6, top: -6 }, { kind: 'water', bottom: -6, top: SURFACE }], // stepping-stones
     d: [...sea(-6), { kind: 'wall', bottom: -2, top: 6 }], // the dome's doorway
-    f: sea(-8), // the dome's floor
+    // FACE's dome, pumped dry: its floor, the corner platforms and the steps up to them, the landing inside
+    // the doorway and the steps down from it, and its pylons
+    f: [{ kind: 'floor', bottom: -10, top: DOME_FLOOR }],
+    L: [{ kind: 'platform', bottom: -10, top: -5 }],
+    l: [{ kind: 'platform', bottom: -10, top: -6.5 }],
+    ':': [{ kind: 'platform', bottom: -10, top: -7 }],
+    _: [{ kind: 'floor', bottom: -10, top: -6 }],
+    Y: [{ kind: 'block', bottom: -10, top: DOME_FLOOR + PYLON }],
     W: [{ kind: 'wall', bottom: -8, top: SEA_WALL_TOP }], // the old sea wall
     B: [...sea(-6), { kind: 'block', bottom: -6, top: -4.8 }], // rubble in its breach
     T: [{ kind: 'block', bottom: -8, top: TOWER_TOP }, { kind: 'water', bottom: TOWER_TOP, top: SURFACE }], // its tower
@@ -103,15 +118,19 @@ export const MISSION3_SOURCE: GridLevelSource = {
   },
   rows: [
     '###############',
-    '####fffffff####',
-    '##fffffffffff##',
-    '##fffffffffff##',
-    '##fffffffffff##',
-    '##fffffFfffff##',
-    '##fffffffffff##',
-    '##fffffffffff##',
-    '##fffffffffff##',
-    '####fffffff####',
+    '###LLfffffLL###',
+    '##LLLlffflLLL##',
+    '#LLlfffffffflL#',
+    '#Llffffffffffl#',
+    '#fffYfffffYfff#',
+    '#fffffffffffff#',
+    '#ffffffFffffff#',
+    '#fffffffffffff#',
+    '#fffYfffffYfff#',
+    '#Llffffffffffl#',
+    '#LLlfffffffflL#',
+    '##LLLl:::lLLL##',
+    '###LL_____LL###',
     '######DDD######',
     '#orrrryyyrrrro#',
     '#rrrrrrNrrrKrr#',
@@ -191,8 +210,75 @@ function currents(src: GridLevelSource): { box: Box; push: Vec3 }[] {
   return out;
 }
 
+/** A face of the dome's walls or pylons turned to its hall: its middle (on the face, at the floor), which way it faces, the hall's floor in front of it. */
+export interface DomeFace {
+  x: number;
+  z: number;
+  normal: Vec3;
+  /** The floor in front of it. */
+  floor: number;
+  pylon: boolean;
+}
+
+/** The faces of the dome's walls and pylons that look onto its hall (not the doorway's). */
+export function domeFaces(src: GridLevelSource = MISSION3_SOURCE): DomeFace[] {
+  const out: DomeFace[] = [];
+  const C = src.cell;
+  const inside = (r: number, c: number) => r >= 0 && r < DOME_ROWS - 1 && 'fLl:_F'.includes(src.rows[r]?.[c] ?? '#');
+  for (let r = 0; r < DOME_ROWS; r++) {
+    for (let c = 0; c < src.rows[r].length; c++) {
+      const ch = src.rows[r][c];
+      if (ch !== '#' && ch !== 'Y') continue;
+      for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        if (!inside(r + dr, c + dc)) continue;
+        const near = src.rows[r + dr][c + dc];
+        const floor = src.terrain[src.things[near]?.on ?? near][0].top;
+        out.push({ x: (c + 0.5 + dc * 0.5) * C, z: (r + 0.5 + dr * 0.5) * C, normal: { x: dc, y: 0, z: dr }, floor, pylon: ch === 'Y' });
+      }
+    }
+  }
+  return out;
+}
+
+/** The dome's cells you can stand in: where, and how high their tops are (floor, steps, platforms). */
+export function domeCells(src: GridLevelSource = MISSION3_SOURCE): { r: number; c: number; top: number }[] {
+  const out: { r: number; c: number; top: number }[] = [];
+  for (let r = 0; r < DOME_ROWS - 1; r++) {
+    for (let c = 0; c < src.rows[r].length; c++) {
+      const ch = src.rows[r][c];
+      if (!'fLl:_F'.includes(ch)) continue;
+      out.push({ r, c, top: src.terrain[src.things[ch]?.on ?? ch][0].top });
+    }
+  }
+  return out;
+}
+
+/**
+ * Where FACE's pods can latch: the dome's walls (every face of one next to the hall, low and high), and
+ * its pylons' sides. Each faces into the room.
+ */
+export function podSites(src: GridLevelSource): PodSite[] {
+  const out: PodSite[] = [];
+  const lift = 0.3; // stands off the face
+  for (const f of domeFaces(src)) {
+    const at = (y: number) => ({ x: f.x + f.normal.x * lift, y, z: f.z + f.normal.z * lift });
+    const normal = { ...f.normal };
+    if (f.pylon) {
+      out.push({ pos: at(DOME_FLOOR + PYLON - 1.6), normal });
+      continue;
+    }
+    out.push({ pos: at(Math.max(f.floor + 2.6, DOME_FLOOR + 3)), normal });
+    // High up (the anchors go up here): every other one, along the walls
+    if ((Math.floor(f.x / 2) + Math.floor(f.z / 2)) % 2 === 0) out.push({ pos: at(f.floor + 6.5), normal, high: true });
+  }
+  return out;
+}
+
+const BUILT = buildGridLevel(MISSION3_SOURCE);
+
 export const MISSION3: Level = {
-  ...buildGridLevel(MISSION3_SOURCE),
+  ...BUILT,
+  boss: BUILT.boss ? { ...BUILT.boss, sites: podSites(MISSION3_SOURCE) } : null,
   currents: currents(MISSION3_SOURCE),
   // Kelp and bubbles on the reef, the current streaming, and the open sea out to the horizon round it
   scenery: {

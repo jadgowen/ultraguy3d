@@ -5,7 +5,7 @@ import { VERTEX, waveHits } from './vertex';
 import { BLADE, type BladeState, createBlade, inCut, parrying, stepBlade, trySweep } from './blade';
 import { CONVOY, type Convoy, createConvoy, damageConvoy, holding, pointAt, stepConvoy, vehicleBoxes, vehicleCentres } from './convoy';
 import { EDGE, edgeCentre as edgeCentreOf, lungeHits, ringCatches, slamHits, slashHits, waveCatches } from './edge';
-import { FACE, createFace } from './face';
+import { FACE, type Pod, createFace, popPod } from './face';
 import { RAY, type Sight, flareHits, pulseHits, rayEye } from './ray';
 import { SPOTTER, stepSpotter } from './spotter';
 import { LINE, type LinePull, lineTarget } from './line';
@@ -179,6 +179,17 @@ export type SimEvent =
   | { type: 'panelHit'; at: Vec3 }
   | { type: 'panelBroke'; at: Vec3 }
   | { type: 'facePulse'; at: Vec3 }
+  /** FACE: pods launched (to there), latched on, about to fire, popped; it fortified (anchors out); its
+   *  anchors are all down and its shell burst; its scan's line went down, it started sweeping, it caught you. */
+  | { type: 'podLaunch'; from: Vec3; to: Vec3 }
+  | { type: 'podLatched'; at: Vec3 }
+  | { type: 'podAim'; at: Vec3 }
+  | { type: 'podPopped'; at: Vec3; anchor: boolean; left: number }
+  | { type: 'faceFortify'; at: Vec3 }
+  | { type: 'faceBurst'; at: Vec3 }
+  | { type: 'faceScan'; at: Vec3 }
+  | { type: 'faceSweep'; at: Vec3 }
+  | { type: 'faceScanHit'; at: Vec3 }
   /** The Aegis Shell took (some of) a hit; it's full again. */
   | { type: 'shellHit'; amount: number; broke: boolean }
   | { type: 'shellFull' }
@@ -558,8 +569,13 @@ export class Sim {
     }
     const sw = index - n - 1;
     const switches = this.switchList().length;
+    const targets = this.range?.targets.length ?? 0;
     if (sw < switches) this.hitSwitch(sw, at);
-    else this.hitRangeTarget(sw - switches, false, at);
+    else if (sw < switches + targets) this.hitRangeTarget(sw - switches, false, at);
+    else {
+      const pod = this.boss?.face?.pods[sw - switches - targets];
+      if (pod) return this.hitPod(pod) ? 'killed' : 'other';
+    }
     return 'other';
   }
 
@@ -826,6 +842,8 @@ export class Sim {
     for (const { room, sw } of this.switchList()) list.push({ pos: sw.pos, radius: TURN.switchRadius, alive: this.turnable(room) });
     // The range's targets come last
     for (const t of this.range?.targets ?? []) list.push({ pos: t.pos, radius: RANGE.radius, alive: t.up });
+    // FACE's pods after them
+    for (const pod of this.boss?.face?.pods ?? []) list.push({ pos: pod.pos, radius: pod.anchor ? FACE.anchorRadius : FACE.pods.radius, alive: pod.alive });
     return list;
   }
 
@@ -868,6 +886,15 @@ export class Sim {
       if (n) this.emit({ type: 'boltsGot', n, at: { x: e.pos.x, y: e.pos.y + 0.6, z: e.pos.z } });
     }
     return r;
+  }
+
+  /** One of FACE's pods took a hit: one's enough. */
+  private hitPod(pod: Pod): boolean {
+    const f = this.boss?.face;
+    if (!f || !pod.alive) return false;
+    popPod(pod);
+    this.emit({ type: 'podPopped', at: { ...pod.pos }, anchor: pod.anchor, left: f.pods.filter((q) => q.alive && q.anchor === pod.anchor).length });
+    return true;
   }
 
   /** Damage from the player's weapons to the boss. */
@@ -1594,6 +1621,7 @@ export class Sim {
     (this.range?.targets ?? []).forEach((t, i) => {
       if (t.up) targets.push({ at: t.pos, radius: RANGE.radius, key: t, hit: () => this.hitRangeTarget(i, true, t.pos) });
     });
+    for (const pod of b?.face?.pods ?? []) if (pod.alive) targets.push({ at: pod.pos, radius: pod.anchor ? FACE.anchorRadius : FACE.pods.radius, key: pod, hit: () => this.hitPod(pod) });
     if (out.swing !== null) {
       this.emit({ type: 'swing', combo: out.swing });
       const dmg = BLADE.damage[out.swing];
@@ -1874,7 +1902,22 @@ export class Sim {
           }
         }
       }
-      if (out.face?.pulse) this.emit({ type: 'facePulse', at: out.face.pulse });
+      const fc = out.face;
+      if (fc && b.face) {
+        const c = bossCentre(b);
+        if (fc.pulse) this.emit({ type: 'facePulse', at: fc.pulse });
+        for (const to of fc.launched) this.emit({ type: 'podLaunch', from: { ...c }, to });
+        for (const at of fc.latched) this.emit({ type: 'podLatched', at });
+        if (fc.podAim) this.emit({ type: 'podAim', at: fc.podAim });
+        if (fc.fortify) this.emit({ type: 'faceFortify', at: c });
+        if (fc.burst) this.emit({ type: 'faceBurst', at: c });
+        if (fc.scanAim) this.emit({ type: 'faceScan', at: c });
+        if (fc.scanGo) this.emit({ type: 'faceSweep', at: c });
+        if (fc.scanHit) {
+          this.emit({ type: 'faceScanHit', at: { ...p.pos } });
+          this.hurt(FACE.scanDamage, { x: b.face.home.x, y: p.pos.y, z: b.face.home.z });
+        }
+      }
       const ro = out.ray;
       if (ro) {
         if (ro.spotted) {

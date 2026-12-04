@@ -4,9 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { createBoss, damageBoss, stepBoss } from '../src/game/boss';
 import { v3, type Vec3 } from '../src/game/collision';
 import { createEnemy } from '../src/game/enemies';
-import { FACE, panelAt, panelWorld } from '../src/game/face';
+import { FACE, livePods, panelAt, panelWorld } from '../src/game/face';
 import { COLLECTORS, SHELL, type SimInput, Sim } from '../src/game/sim';
-import { CURRENT, MISSION3, MISSION3_SOURCE, TOWER_TOP } from '../src/levels/mission3';
+import { CURRENT, DOME_FLOOR, DOME_ROWS, MISSION3, MISSION3_SOURCE, TOWER_TOP } from '../src/levels/mission3';
 import { MISSION3 as LINES, NOTES } from '../src/story/script';
 
 const DT = 1 / 120;
@@ -219,7 +219,7 @@ describe('FACE', () => {
     const f = b.face!;
     const feet = { x: f.home.x, y: f.home.y - FACE.hover, z: f.home.z + 9 };
     b.t = FACE.idleTime[0];
-    stepBoss(b, DT, ctxAt(feet));
+    stepBoss(b, DT, { ...ctxAt(feet), rng: () => 0 });
     expect(b.mode).toBe('volley');
     const primed = f.panels.filter((p) => p.primed);
     expect(primed.length).toBe(FACE.volleyCount[0]);
@@ -261,6 +261,154 @@ describe('FACE', () => {
     const ev = run(sim, FACE.dyingTime + 0.5);
     expect(ev.find((e) => e.type === 'toolGot')).toMatchObject({ id: 'aegisShell' });
     expect(sim.tools.has('aegisShell')).toBe(true);
+  });
+});
+
+describe("FACE's dome", () => {
+  it('is pumped dry: no water in the hall, the doorway still holds the sea back', () => {
+    const C = MISSION3_SOURCE.cell;
+    const hall = { min: C, max: (MISSION3_SOURCE.rows[0].length - 1) * C, zMax: (DOME_ROWS - 1) * C };
+    const wet = MISSION3.water.filter((w) => w.max.z <= hall.zMax && w.min.z >= 0 && w.max.y > DOME_FLOOR);
+    expect(wet.length).toBe(0);
+    expect(MISSION3.boss!.pos.y).toBeCloseTo(DOME_FLOOR);
+  });
+
+  it('has somewhere for its pods on every wall, high and low, and on the pylons', () => {
+    const sites = MISSION3.boss!.sites!;
+    expect(sites.length).toBeGreaterThan(30);
+    expect(sites.filter((s) => s.high).length).toBeGreaterThanOrEqual(FACE.anchors[1]);
+    const C = MISSION3_SOURCE.cell;
+    for (const s of sites) {
+      // Each faces out into the hall: a step out from it is open floor, not wall or pylon
+      const out = MISSION3_SOURCE.rows[Math.floor((s.pos.z + s.normal.z) / C)][Math.floor((s.pos.x + s.normal.x) / C)];
+      expect('#Y').not.toContain(out);
+    }
+    // Some on the pylons
+    expect(sites.some((s) => MISSION3_SOURCE.rows[Math.floor((s.pos.z - s.normal.z) / C)][Math.floor((s.pos.x - s.normal.x) / C)] === 'Y')).toBe(true);
+  });
+});
+
+describe("FACE's pods", () => {
+  /** A fight with FACE awake, you on the floor in front of it. */
+  function fight() {
+    const sim = mission();
+    const b = sim.boss!;
+    b.mode = 'idle';
+    b.t = 0;
+    const f = b.face!;
+    sim.player.pos = v3(f.home.x, b.pos.y, f.home.z + 8);
+    sim.player.yaw = 0;
+    return { sim, b, f };
+  }
+
+  it('it launches pods that latch onto the walls and fire at you', () => {
+    const { sim, b, f } = fight();
+    b.mode = 'deploy';
+    b.t = 0;
+    const ev = run(sim, FACE.pods.launchWarn + FACE.pods.fly + 0.2);
+    expect(ev.filter((e) => e.type === 'podLaunch').length).toBe(FACE.pods.perLaunch[0]);
+    expect(ev.filter((e) => e.type === 'podLatched').length).toBe(FACE.pods.perLaunch[0]);
+    for (const pod of livePods(f)) expect(f.sites[pod.site].pos).toEqual(pod.pos);
+    const later = run(sim, FACE.pods.warm + FACE.pods.fireEvery[0] + FACE.pods.telegraph + 0.3);
+    expect(later.some((e) => e.type === 'podAim')).toBe(true);
+  });
+
+  it('one shot pops a pod', () => {
+    const { sim, f } = fight();
+    f.pods.push({ pos: { ...f.sites[0].pos }, from: { ...f.home }, site: 0, state: 'live', t: 0, timer: 9, telegraph: 0, anchor: false, alive: true });
+    const n = sim.enemies.length;
+    const i = n + 1 + (sim.range?.targets.length ?? 0) + 0; // after the boss and any switches/targets
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (sim as any).hitTarget(i, 1, 'buster', f.pods[0].pos);
+    expect(livePods(f).length).toBe(0);
+    expect(sim.drain().find((e) => e.type === 'podPopped')).toMatchObject({ anchor: false, left: 0 });
+  });
+
+  it('every pod still up makes its gaps grow back faster', () => {
+    const slow = face(), fast = face();
+    const feet = { ...slow.face!.home, y: slow.pos.y, z: slow.face!.home.z + 8 };
+    for (const b of [slow, fast]) b.face!.panels[0].regrow = 4;
+    for (let k = 0; k < 3; k++) fast.face!.pods.push({ pos: { ...fast.face!.sites[k].pos }, from: { ...fast.face!.home }, site: k, state: 'live', t: 0, timer: 99, telegraph: 0, anchor: false, alive: true });
+    for (let t = 0; t < 1; t += DT) {
+      for (const b of [slow, fast]) {
+        stepBoss(b, DT, ctxAt(feet));
+        b.mode = 'idle';
+        b.t = 0;
+      }
+    }
+    expect(fast.face!.panels[0].regrow).toBeLessThan(slow.face!.panels[0].regrow - 0.8);
+  });
+});
+
+describe('FACE fortifies', () => {
+  it('at half health its shell locks solid and it anchors itself; shoot the anchors down and it bursts open', () => {
+    const sim = mission();
+    const b = sim.boss!;
+    const f = b.face!;
+    b.mode = 'idle';
+    b.hp = FACE.fortifyAt[0];
+    sim.player.pos = v3(f.home.x, b.pos.y, f.home.z + 8);
+    const ev = run(sim, 0.1);
+    expect(ev.some((e) => e.type === 'faceFortify')).toBe(true);
+    expect(f.fortified).toBe(true);
+    expect(f.pods.filter((p) => p.anchor).length).toBe(FACE.anchors[0]);
+    for (const p of f.pods) expect(f.sites[p.site].high).toBe(true);
+    // Nothing breaks a panel
+    b.invuln = 0;
+    expect(damageBoss(b, 3, 'buster', { x: f.home.x, y: f.home.y, z: f.home.z + FACE.shell }, { x: 0, y: 0, z: -1 })).toBe('guarded');
+    expect(f.panels.every((p) => p.regrow === 0)).toBe(true);
+    run(sim, FACE.pods.fly + 0.2);
+    // Pop every anchor
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    for (const p of [...f.pods]) (sim as any).hitPod(p);
+    const burst = run(sim, 0.3);
+    expect(burst.some((e) => e.type === 'faceBurst')).toBe(true);
+    expect(f.fortified).toBe(false);
+    expect(b.mode).toBe('dazed');
+    // Open all round: a shot from anywhere reaches the core
+    b.invuln = 0;
+    const hp = b.hp;
+    expect(damageBoss(b, 1, 'buster', { x: f.home.x + FACE.shell, y: f.home.y - FACE.sag, z: f.home.z }, { x: -1, y: 0, z: 0 })).toBe('hit');
+    expect(b.hp).toBe(hp - 1);
+    // ...and only once a mark
+    run(sim, FACE.exposedTime + 0.5);
+    expect(f.fortifies).toBe(1);
+    expect(f.fortified).toBe(false);
+  });
+});
+
+describe("FACE's scan", () => {
+  function scanning() {
+    const sim = mission();
+    const b = sim.boss!;
+    const f = b.face!;
+    b.mode = 'scan';
+    b.t = 0;
+    f.scan = { angle: Math.PI / 2 - 1.2, dir: 1, gone: 0, beams: 1 }; // coming round to +z
+    return { sim, b, f };
+  }
+
+  it('a beam sweeps the floor and catches you on it', () => {
+    const { sim, b, f } = scanning();
+    sim.player.pos = v3(f.home.x, b.pos.y, f.home.z + 6);
+    const hp = sim.hp;
+    const ev = run(sim, FACE.scanWarn + 1.2);
+    expect(ev.some((e) => e.type === 'faceScanHit')).toBe(true);
+    expect(sim.hp).toBeLessThan(hp);
+  });
+
+  it('a pylon between you and FACE shelters you', () => {
+    const { sim, b, f } = scanning();
+    // Behind the nearest pylon, from FACE
+    const C = MISSION3_SOURCE.cell;
+    const rows = MISSION3_SOURCE.rows;
+    const r = rows.findIndex((row) => row.includes('Y')), c = rows[r].indexOf('Y');
+    const py = { x: (c + 0.5) * C, z: (r + 0.5) * C };
+    const dx = py.x - f.home.x, dz = py.z - f.home.z, l = Math.hypot(dx, dz);
+    sim.player.pos = v3(py.x + (dx / l) * 2.2, b.pos.y, py.z + (dz / l) * 2.2);
+    f.scan = { angle: Math.atan2(dz, dx) - 1.2, dir: 1, gone: 0, beams: 1 };
+    const ev = run(sim, FACE.scanWarn + 1.2);
+    expect(ev.some((e) => e.type === 'faceScanHit')).toBe(false);
   });
 });
 
