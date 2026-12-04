@@ -100,6 +100,7 @@ export class CullMesh {
   private last = -1;
   private aperture = 1;
   private lean = 0;
+  private aim = 0;
   private recoil = 0;
   private fired = 0;
   private tight = 0;
@@ -311,7 +312,8 @@ export class CullMesh {
     scene.add(this.lockRing);
   }
 
-  sync(b: Boss | null, time: number): void {
+  /** `you`: the player's feet (it tips its lens down at you, from up high). */
+  sync(b: Boss | null, time: number, you?: { x: number; y: number; z: number }): void {
     const dt = this.last < 0 ? 1 / 60 : Math.min(0.1, Math.max(0, time - this.last));
     this.last = time;
     const c = b?.cull;
@@ -321,7 +323,8 @@ export class CullMesh {
     }
     // Its shine, whenever it's anywhere at all
     this.shine.visible = b.fade > 0.02 || b.mode !== 'warpOut';
-    this.shine.position.set(b.pos.x, b.pos.y + 0.03, b.pos.z);
+    // (on its floor: up over you, it's its shadow, right under it)
+    this.shine.position.set(b.pos.x, Math.min(b.pos.y, c.floorY) + 0.03, b.pos.z);
     this.shine.rotation.z = time * 0.6;
     this.shineMat.opacity = 0.32 + 0.08 * Math.sin(time * 3) + b.charge * 0.25;
     // Pip's lock, round its feet
@@ -364,7 +367,10 @@ export class CullMesh {
       hover + Math.sin(time * 29) * shake * 0.5,
       this.recoil * 0.25 + Math.cos(time * 31) * shake,
     );
-    this.body.rotation.x = this.lean;
+    // Up over you, it tips its lens down at you
+    const aimTo = you && !dying ? Math.max(-1.25, Math.min(0.3, Math.atan2(you.y + 1.4 - (b.pos.y + CULL.centreY), Math.hypot(you.x - b.pos.x, you.z - b.pos.z)))) : 0;
+    this.aim = damp(this.aim, aimTo, 6, dt);
+    this.body.rotation.x = this.lean + this.aim * 0.85;
     this.body.rotation.z = netted ? Math.sin(time * 9) * 0.12 : b.mode === 'dazed' ? Math.sin(time * 3) * 0.2 : 0;
     this.head.rotation.y = netted ? Math.sin(time * 6.3) * 0.35 : 0; // looking for a way out
 

@@ -13,6 +13,10 @@
 //    net is ready, it's caught there and then. If not, it winds up: turn and hit it, and it's caught
 //    anyway (dazed). Netted from half health, it lashes out once, a ring of shots: keep your distance.
 //  - Near the end it only comes for you.
+//  - It doesn't keep to your level: each time it comes back it picks a height, from your level up to nearly
+//    straight over your head (higher, and more often, as it weakens). Pip locks on and nets it up there just
+//    the same, so you have to look up to hit it; up there it fires down at you, its lash rains down on where
+//    you stand, and its lunges are dives.
 //  - The first time you walk into its hall, its intro is a cinematic: it rises and culls the hall around you
 //    (src/game/cullArena.ts does the hall). Its arena from then on is the floor that's left, floating.
 // Pure logic; boss.ts calls in here (types only from there).
@@ -66,6 +70,10 @@ export const CULL = {
   lashAt: 1.8,
   lashWarn: 0.7,
   lashCount: 10,
+  /** Where it comes back: how high over you (radians up from your level, behind you), and how likely it
+   *  is to come back high at all, before and from half health. */
+  perches: [0.62, 1.18],
+  highChance: [0.4, 0.6],
   /** At or under this, it only comes for you. */
   lastPhase: 12,
   contactDamage: 4,
@@ -99,6 +107,8 @@ export interface CullState {
   lashed: boolean;
   /** Its intro is the cinematic (it culls its hall: the first time you walk in). */
   cinematic: boolean;
+  /** How high it is round you this time (radians up from your level: 0 is level with you, behind). */
+  elev: number;
 }
 
 export interface CullOut {
@@ -143,6 +153,7 @@ export function createCull(spawn: BossSpawn): CullState {
     seen: 0,
     fired: 0,
     lastAttack: 'lunge',
+    elev: 0,
     caught: false,
     beep: 0,
     lock: 0,
@@ -181,7 +192,7 @@ export function cullHit(b: Boss): void {
 }
 
 function keepIn(m: CullState, p: Vec3): Vec3 {
-  return { x: Math.max(m.min.x, Math.min(m.max.x, p.x)), y: m.floorY, z: Math.max(m.min.z, Math.min(m.max.z, p.z)) };
+  return { x: Math.max(m.min.x, Math.min(m.max.x, p.x)), y: p.y, z: Math.max(m.min.z, Math.min(m.max.z, p.z)) };
 }
 
 /** Flat, unit: where you're looking (or, if you're looking straight up or down, -Z). */
@@ -191,10 +202,20 @@ function flatLook(ctx: BossContext): { x: number; z: number } {
   return d > 1e-3 ? { x: l.x / d, z: l.z / d } : { x: 0, z: -1 };
 }
 
-/** The spot `r` metres behind you (kept inside its arena). */
-export function behind(m: CullState, ctx: BossContext, r: number): Vec3 {
+/** The spot `r` metres behind you (kept inside its arena), `elev` radians up from your level: at 0, on
+ *  its floor as ever; higher, its middle that far over your eyes. */
+export function behind(m: CullState, ctx: BossContext, r: number, elev = 0): Vec3 {
   const f = flatLook(ctx);
-  return keepIn(m, { x: ctx.feet.x - f.x * r, y: 0, z: ctx.feet.z - f.z * r });
+  const flat = r * Math.cos(elev);
+  const y = elev > 0.01 ? Math.max(m.floorY, ctx.feet.y + 1.6 + r * Math.sin(elev) - CULL.centreY) : m.floorY;
+  return keepIn(m, { x: ctx.feet.x - f.x * flat, y, z: ctx.feet.z - f.z * flat });
+}
+
+/** Where it comes back this time: level with you, or up over you. */
+function perch(b: Boss, ctx: BossContext): number {
+  if (ctx.rng() >= pick(b, CULL.highChance)) return 0;
+  const [lo, hi] = CULL.perches;
+  return half(b) ? lo + (hi - lo) * (0.4 + 0.6 * ctx.rng()) : lo + (hi - lo) * 0.7 * ctx.rng();
 }
 
 /** Is it being looked at: near the middle of your view, with a clear line? */
@@ -226,14 +247,20 @@ function shot(b: Boss, chest: Vec3, rng: () => number): EnemyShot {
   return { pos: from, vel: { x: (dx / l) * s, y: (dy / l) * s, z: (dz / l) * s }, life: ENEMY_SHOT.life, look: 'void', damage: CULL.shotDamage };
 }
 
-/** Netted, it lashes out: a flat ring of shots, every way at once. */
-function lash(b: Boss): EnemyShot[] {
-  const from = cullCentre(b);
+/** Netted, it lashes out: a ring of shots, every way at once. Level with you, flat; up over you, a cone of
+ *  them down through the ring round you (where you stand is the gap: stay put, or step well out). */
+function lash(b: Boss, chest: Vec3): EnemyShot[] {
+  const from = { ...cullCentre(b) };
+  from.y -= 0.6;
+  const drop = from.y - chest.y;
+  const r = Math.max(3, Math.hypot(chest.x - from.x, chest.z - from.z));
   const out: EnemyShot[] = [];
   for (let i = 0; i < CULL.lashCount; i++) {
     const a = b.yaw + (i / CULL.lashCount) * Math.PI * 2;
     const s = CULL.shotSpeed * 0.8;
-    out.push({ pos: { ...from, y: from.y - 0.6 }, vel: { x: Math.sin(a) * s, y: 0, z: Math.cos(a) * s }, life: ENEMY_SHOT.life, look: 'void', damage: CULL.shotDamage });
+    const dx = Math.sin(a) * r, dz = Math.cos(a) * r, dy = drop > 2 ? -drop : 0;
+    const l = Math.hypot(dx, dy, dz);
+    out.push({ pos: { ...from }, vel: { x: (dx / l) * s, y: (dy / l) * s, z: (dz / l) * s }, life: ENEMY_SHOT.life, look: 'void', damage: CULL.shotDamage });
   }
   return out;
 }
@@ -321,13 +348,15 @@ export function stepCull(b: Boss, dt: number, ctx: BossContext): CullOut {
       b.fade = Math.min(1, b.fade + dt * 4);
       if (seen()) break;
       const r = pick(b, CULL.stalkRadius);
-      const want = behind(m, ctx, r);
-      const dx = want.x - b.pos.x, dz = want.z - b.pos.z;
-      const d = Math.hypot(dx, dz);
+      const want = behind(m, ctx, r, m.elev);
+      const dx = want.x - b.pos.x, dy = want.y - b.pos.y, dz = want.z - b.pos.z;
+      const d = Math.hypot(dx, dy, dz);
       const step = pick(b, CULL.stalkSpeed) * dt;
       if (d > 1e-3) {
-        const p = keepIn(m, { x: b.pos.x + (dx / d) * Math.min(d, step), y: 0, z: b.pos.z + (dz / d) * Math.min(d, step) });
+        const k = Math.min(d, step) / d;
+        const p = keepIn(m, { x: b.pos.x + dx * k, y: b.pos.y + dy * k, z: b.pos.z + dz * k });
         b.pos.x = p.x;
+        b.pos.y = p.y;
         b.pos.z = p.z;
       }
       if (b.t >= pick(b, CULL.idleTime)) {
@@ -343,7 +372,8 @@ export function stepCull(b: Boss, dt: number, ctx: BossContext): CullOut {
       // Fading out, then nowhere a moment, then back behind you
       b.fade = Math.max(0, 1 - b.t / CULL.goneTime);
       if (b.t >= CULL.goneTime + pick(b, CULL.awayTime)) {
-        b.pos = behind(m, ctx, pick(b, CULL.stalkRadius));
+        m.elev = perch(b, ctx);
+        b.pos = behind(m, ctx, pick(b, CULL.stalkRadius), m.elev);
         facePlayer();
         out.back = true;
         setMode(b, 'warpIn');
@@ -376,13 +406,17 @@ export function stepCull(b: Boss, dt: number, ctx: BossContext): CullOut {
       facePlayer();
       b.fade = Math.min(1, b.fade + dt * 4);
       if (seen()) break;
+      // From up over you, it's a dive: down to behind you, at your level
       const want = behind(m, ctx, CULL.reach * 0.8);
-      const dx = want.x - b.pos.x, dz = want.z - b.pos.z;
-      const d = Math.hypot(dx, dz);
-      const step = pick(b, CULL.lungeSpeed) * dt;
+      want.y = Math.max(m.floorY - 1.5, ctx.feet.y);
+      const dx = want.x - b.pos.x, dy = want.y - b.pos.y, dz = want.z - b.pos.z;
+      const d = Math.hypot(dx, dy, dz);
+      const step = pick(b, CULL.lungeSpeed) * (dy < -1 ? 1.4 : 1) * dt;
       if (d > 1e-3) {
-        b.pos.x += (dx / d) * Math.min(d, step);
-        b.pos.z += (dz / d) * Math.min(d, step);
+        const k = Math.min(d, step) / d;
+        b.pos.x += dx * k;
+        b.pos.y += dy * k;
+        b.pos.z += dz * k;
       }
       if (d < 0.4) {
         // Right behind you: if Pip's net is back, it's caught there and then
@@ -416,7 +450,7 @@ export function stepCull(b: Boss, dt: number, ctx: BossContext): CullOut {
         if (b.t >= CULL.lashAt) {
           m.lashed = true;
           b.charge = 0;
-          out.shots.push(...lash(b));
+          out.shots.push(...lash(b, ctx.chest));
           out.lash = 'fire';
         }
       }

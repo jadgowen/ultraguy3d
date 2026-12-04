@@ -120,8 +120,8 @@ describe('the way to the middle', () => {
 
 describe('CULL', () => {
   /** Into its hall, through the cinematic (the hall broken), CULL gone into hiding. */
-  function fight() {
-    const sim = mission();
+  function fight(rng?: () => number) {
+    const sim = mission(undefined, rng);
     sim.player.pos = v3(0, 6, ARENA.z1 + 2);
     sim.player.yaw = 0;
     let ev = run(sim, 0.8, { moveZ: 1 });
@@ -289,6 +289,53 @@ describe('CULL', () => {
     expect(ev.filter((e) => e.type === 'cullLash').length).toBe(2);
     expect(sim.enemyShots.filter((s) => s.look === 'void').length).toBeGreaterThanOrEqual(CULL.lashCount - 2);
     expect(b.mode).toBe('netted');
+  });
+
+  it('it comes back up over you too; Pip locks on and nets it up there, and you look up to hit it', () => {
+    let r = 0.5;
+    const sim = fight(() => r);
+    const b = sim.boss!;
+    sim.player.yaw = 0;
+    r = 0.05; // (it comes back high)
+    for (let i = 0; i < 480 && b.mode !== 'idle'; i++) run(sim, DT, {}, () => { sim.invuln = 10; b.cull!.cooldown = 10; });
+    run(sim, 0.6, {}, () => { sim.invuln = 10; b.cull!.cooldown = 10; });
+    const eye = sim.player.pos.y + 1.6;
+    expect(b.cull!.elev).toBeGreaterThan(0.5);
+    expect(cullCentre(b).y).toBeGreaterThan(eye + 4); // up over you...
+    expect(b.pos.z).toBeGreaterThan(sim.player.pos.z); // ...and behind
+    expect(b.cull!.looked).toBe(false);
+    // Eyes ahead: Pip locks on and nets it, up there
+    b.cull!.cooldown = 0;
+    for (let i = 0; i < 1200 && (b.mode as string) !== 'netted'; i++) run(sim, DT, {}, () => { sim.invuln = 10; });
+    expect(b.mode).toBe('netted');
+    expect(cullCentre(b).y).toBeGreaterThan(eye + 3);
+    // Look up at it: it's held, and the hit lands
+    const c = cullCentre(b), p = sim.player.pos;
+    sim.player.yaw = Math.atan2(-(c.x - p.x), -(c.z - p.z));
+    sim.player.pitch = Math.atan2(c.y - eye, Math.hypot(c.x - p.x, c.z - p.z));
+    run(sim, 0.2, {}, () => { sim.invuln = 10; });
+    expect(b.cull!.looked).toBe(true);
+    expect(b.mode).toBe('netted');
+    b.invuln = 0;
+    expect(damageBoss(b, 2, 'buster', cullCentre(b))).toBe('hit');
+  });
+
+  it('from up over you, its lunge is a dive down to your level; netted up there, its lash rains down', () => {
+    const { sim, b } = lunge(CULL.lastPhase, false);
+    b.pos.y = sim.player.pos.y + 9;
+    sim.invuln = 0;
+    const ev = run(sim, 2.2, {}, () => { b.cull!.cooldown = 10; });
+    expect(ev.find((e) => e.type === 'cullStrike')).toMatchObject({ hit: true });
+    // Netted high, from half health: the ring of shots comes down
+    const n = lunge(CULL.hp / 2, true);
+    n.b.mode = 'netted';
+    n.b.t = 0;
+    n.b.pos = v3(n.sim.player.pos.x + 2, n.sim.player.pos.y + 8, n.sim.player.pos.z + 2);
+    n.sim.enemyShots.length = 0;
+    run(n.sim, CULL.lashAt + 0.05, {}, () => { n.sim.invuln = 10; });
+    const rain = n.sim.enemyShots.filter((s) => s.look === 'void');
+    expect(rain.length).toBeGreaterThanOrEqual(CULL.lashCount - 2);
+    for (const s of rain) expect(s.vel.y).toBeLessThan(-2);
   });
 
   it("can't be hurt while it's hiding", () => {
