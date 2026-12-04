@@ -4,7 +4,7 @@ import { ALL_TOOLS, type ToolId } from './tools';
 import { VERTEX, waveHits } from './vertex';
 import { BLADE, type BladeState, createBlade, inCut, parrying, stepBlade, trySweep } from './blade';
 import { CONVOY, type Convoy, createConvoy, damageConvoy, holding, pointAt, stepConvoy, vehicleBoxes, vehicleCentres } from './convoy';
-import { EDGE, slashHits, waveCatches } from './edge';
+import { EDGE, edgeCentre as edgeCentreOf, lungeHits, ringCatches, slamHits, slashHits, waveCatches } from './edge';
 import { FACE, createFace } from './face';
 import { RAY, type Sight, rayEye } from './ray';
 import { SPOTTER, stepSpotter } from './spotter';
@@ -42,7 +42,7 @@ const USE_REACH = 3.6;
 const USE_ANGLE = 0.9;
 /** The cull group of VERTEX's tower floor, deleted when it slams through it. */
 export const VERTEX_FLOOR = 'towerFloor';
-/** Bridge sections EDGE can cut: groups named deck0, deck1... (one per map row: 'deck#'). */
+/** The bridge deck in Mission 2: groups named deck0, deck1... (one per map row: 'deck#'), put back whole on a fresh go. */
 export const DECK = 'deck';
 /** While the convoy crawls over the bridge, drones come from the spawners: one this often, this many at most. */
 export const HOLD_WAVES = { every: 3.2, first: 1.5, maxAlive: 5 };
@@ -207,9 +207,13 @@ export type SimEvent =
   /** A bomber's bomb burst. */
   | { type: 'bombBoom'; at: Vec3 }
   /** EDGE: a slash, a flung wave, the bridge cut. A shot glanced off his guard. */
-  | { type: 'edgeSlash'; at: Vec3 }
-  | { type: 'edgeWave'; at: Vec3 }
-  | { type: 'edgeCut'; group: string; boxes: Box[] }
+  | { type: 'edgeSlash'; at: Vec3; combo: number; yaw: number }
+  | { type: 'edgeWave'; at: Vec3; low: boolean }
+  | { type: 'edgeLunge'; at: Vec3 }
+  | { type: 'edgeLeap'; at: Vec3 }
+  | { type: 'edgeSlam'; at: Vec3 }
+  | { type: 'edgeBroke'; at: Vec3 }
+  | { type: 'edgePhase'; at: Vec3 }
   | { type: 'guarded'; at: Vec3; dir?: Vec3; power?: number; shield?: boolean }
   /** The Edge Blade: a cut (0-2 of the combo), a lunge, a hit with it, a shot sent back. */
   | { type: 'swing'; combo: number }
@@ -900,8 +904,8 @@ export class Sim {
     else this.convoySaved.started = true;
   }
 
-  /** Deletes a cull group from the world now. 'broken': shot down (a barricade), 'cut': EDGE's doing. */
-  cullGroup(group: string, how: 'culled' | 'broken' | 'cut' | 'hidden' = 'culled', at?: Vec3): void {
+  /** Deletes a cull group from the world now. 'broken': shot down (a barricade). */
+  cullGroup(group: string, how: 'culled' | 'broken' | 'hidden' = 'culled', at?: Vec3): void {
     if (this.culled.has(group)) return;
     this.cullPending.delete(group);
     this.culled.add(group);
@@ -911,7 +915,6 @@ export class Sim {
     for (const e of this.enemies) if (e.alive && over(e.pos)) e.alive = false;
     this.pickups = this.pickups.filter((k) => !over(k.pos));
     if (how === 'broken') this.emit({ type: 'broken', group, at: at ?? { ...boxes[0].min }, boxes });
-    else if (how === 'cut') this.emit({ type: 'edgeCut', group, boxes });
     else if (how === 'hidden') this.emit({ type: 'hidden', group });
     else this.emit({ type: 'culled', group, boxes });
     this.updateSolids();
@@ -1222,16 +1225,6 @@ export class Sim {
       this.enemyShots.splice(i, 1);
       this.emit({ type: 'blocked', at: { ...s.pos } });
     }
-  }
-
-  /** The bridge section he's standing on, if any. */
-  private deckUnder(): string | null {
-    const p = this.player.pos;
-    for (const b of this.level.blocks) {
-      if (!b.group?.startsWith(DECK) || this.culled.has(b.group)) continue;
-      if (p.x > b.min.x && p.x < b.max.x && p.z > b.min.z && p.z < b.max.z && p.y > b.max.y - 1 && p.y < b.max.y + 3) return b.group;
-    }
-    return null;
   }
 
   private shotHitsConvoy(s: EnemyShot): boolean {
@@ -1729,7 +1722,7 @@ export class Sim {
       const wasDying = b.mode === 'dying';
       // NORMAL holds still while its room turns (it's going round with it)
       const held = !!this.carry?.boss || (this.spanShot > 0 && !!b.ray);
-      const out = held ? { shots: [], bolts: [], marked: false, vertex: null, edge: null, face: null, ray: null, fog: null, normal: null, clip: null, mesh: null, cull: null } : stepBoss(b, dt, { feet: p.pos, chest: this.chest(), rng: this.rng, deckUnder: b.edge ? this.deckUnder() : null, sight: (x, y) => this.sight(x, y), eye: this.eye(), look: lookDir(p.yaw, p.pitch) });
+      const out = held ? { shots: [], bolts: [], marked: false, vertex: null, edge: null, face: null, ray: null, fog: null, normal: null, clip: null, mesh: null, cull: null } : stepBoss(b, dt, { feet: p.pos, chest: this.chest(), rng: this.rng, sight: (x, y) => this.sight(x, y), eye: this.eye(), look: lookDir(p.yaw, p.pitch) });
       for (const s of out.shots) {
         this.enemyShots.push(s);
         this.emit({ type: 'enemyFire', at: { ...s.pos } });
@@ -1872,21 +1865,36 @@ export class Sim {
       }
       const eo = out.edge;
       if (eo && b.edge) {
-        if (eo.slashStart) this.emit({ type: 'edgeSlash', at: { ...b.pos } });
-        if (eo.slashing) {
-          if (slashHits(b, p.pos)) {
-            b.edge.slashHit = true;
-            this.hurt(EDGE.slashDamage, b.pos);
-          }
+        const e = b.edge;
+        if (eo.slashStart !== null) this.emit({ type: 'edgeSlash', at: { ...b.pos }, combo: eo.slashStart, yaw: b.yaw });
+        if (eo.slashing && slashHits(b, p.pos)) {
+          e.hitDone = true;
+          this.hurt(EDGE.slashDamage, b.pos);
         }
-        if (eo.waveAt) this.emit({ type: 'edgeWave', at: eo.waveAt });
-        if (eo.cut) this.cullGroup(eo.cut, 'cut');
-        for (const g of eo.regrown) this.restoreGroup(g);
+        if (eo.lungeStart) this.emit({ type: 'edgeLunge', at: eo.lungeStart });
+        if (eo.lunge && lungeHits(eo.lunge, p.pos)) {
+          e.hitDone = true;
+          this.hurt(EDGE.lungeDamage, b.pos);
+        }
+        if (eo.waveAt) this.emit({ type: 'edgeWave', at: eo.waveAt, low: eo.waveLow });
+        if (eo.leapAt) this.emit({ type: 'edgeLeap', at: eo.leapAt });
+        if (eo.slamAt) {
+          this.emit({ type: 'edgeSlam', at: eo.slamAt });
+          if (slamHits(eo.slamAt, p.pos)) this.hurt(EDGE.slamDamage, eo.slamAt);
+        }
+        if (eo.broke) this.emit({ type: 'edgeBroke', at: edgeCentreOf(b) });
+        if (eo.phased) this.emit({ type: 'edgePhase', at: eo.phased });
         const pb = bodyBox(p.pos, bodyOf(p));
-        for (const w of b.edge.waves) {
+        for (const w of e.waves) {
           if (waveCatches(w, pb)) {
             w.hit = true;
             this.hurt(EDGE.waveDamage, w.pos);
+          }
+        }
+        for (const r of e.rings) {
+          if (ringCatches(r, pb)) {
+            r.hit = true;
+            this.hurt(EDGE.ringDamage, r.centre);
           }
         }
       }
