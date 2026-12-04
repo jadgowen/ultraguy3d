@@ -468,24 +468,30 @@ export const MISSION9: Record<string, Line[]> = {
   ],
   lens: [R('Stripes! Up the wall. The door at the top: that light behind it is where CULL is.')],
   door: [
-    R("Listen. CULL's only ever where you're NOT looking. Pip'll point its light at it, and beep. Watch the floor too: it shows up in the shine."),
-    R("It can't hide when it's doing something. When it shoots, it has to BE somewhere. Turn, and hit it then."),
+    R("Listen. CULL's only ever where you're NOT looking. You can't hit it there. But Pip can see it."),
+    R("Pip's built a net. Keep your eyes OFF it, and Pip locks on: the beeps get faster. When it's locked, Pip throws the net, and CULL has to be somewhere. Then turn round and let it have it!"),
   ],
   intro: [
     C('YOU CAME ALL THIS WAY TO LOOK AT ME.'),
     C('I AM WHAT IS NOT LOOKED AT. I AM THE BACK OF EVERYTHING.'),
     C('IF IT IS NOT SEEN, IT IS NOT NEEDED.'),
   ],
-  gone: [R("It's gone! It's behind you somewhere. Listen for Pip. Watch the floor.")],
-  volley: [R("Pip's beeping! It's shooting from back there: turn and hit it while it's solid! Or cut its shots straight back at it!")],
+  gone: [R("It's gone! It's behind you somewhere. Don't look for it: let Pip lock on. Listen to the beeps.")],
+  volley: [R("It's shooting from back there! It has to be solid to do that: turn and hit it, or hold your nerve and let Pip finish its lock!")],
+  netted: [
+    P('BWEE-EEP! (a net of light, round something that was never quite there)'),
+    R("Pip's got it! It's caught, it's REAL! Turn round and hit it before it tears loose!"),
+  ],
+  free: [R("It tore loose. Pip needs a second to fold the net back up. Keep moving!")],
   half: [
     C('YOU KEEP TURNING ROUND. STOP TURNING ROUND.'),
-    R("It's coming for you now, from behind! If you look, it's gone and it'll try again. Let it get close, and when Pip screams, turn and hit it!"),
+    R("It's coming for you now, from behind! Let it come: if Pip's net is ready, it'll catch it right there. If not, when Pip screams, turn and hit it!"),
   ],
+  lash: [R("It's fighting the net! It's going to lash out: back off, or jump it!")],
   caught: [R('Got it! It got caught being somewhere! Hit it while it can\'t hide!')],
   last: [
     C('WHY ARE YOU STILL HERE.'),
-    R("Stop looking for it. I mean it. Stop looking, and let it come."),
+    R("Nearly! Stop looking for it. Trust Pip, and let it come."),
   ],
   won: [
     C('...'),

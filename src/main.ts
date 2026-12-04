@@ -1340,8 +1340,43 @@ function present(): void {
         }
         break;
       case 'cullBeep':
-        // Pip, over your shoulder: which ear tells you which side
-        sound.play('select', { volume: ev.urgent ? 0.8 : 0.5, rate: ev.urgent ? 2.2 : 1.7, at: ev.at, listener: ear, facing: sim.player.yaw, reach: 30 });
+        // Pip, over your shoulder: which ear tells you which side; higher as its lock fills
+        sound.play('select', { volume: ev.urgent ? 0.8 : 0.45 + ev.lock * 0.3, rate: ev.urgent ? 2.2 : 1.5 + ev.lock * 0.9, at: ev.at, listener: ear, facing: sim.player.yaw, reach: 30 });
+        pipBuddy.beep();
+        break;
+      case 'cullNetted':
+        // Pip's net: it's pulled into the world
+        particles.burst(ev.at, ['#ffffff', '#9af0e0', '#5ce8d0'], 36, 6, 0.1, 0.55, 0);
+        sound.play('pip_startle', { volume: 0.9, rate: 1.2 });
+        sound.play('zap', { volume: 0.8, rate: 1.4, at: ev.at, listener: ear, facing: sim.player.yaw });
+        shake = Math.max(shake, 0.3);
+        hitStop = WEAK_HIT_STOP;
+        hud.note('NETTED!', 'TURN AROUND', 1.1, '#9af0e0');
+        if (!said.has('netted')) {
+          said.add('netted');
+          dialogue.radio(MISSION9.netted, true);
+        }
+        break;
+      case 'cullFree':
+        particles.burst(ev.at, ['#9af0e0', '#ffffff', '#06060a'], 20, 5, 0.08, 0.4, 0);
+        sound.play('glitch', { volume: 0.6, rate: 0.8, at: ev.at, listener: ear, facing: sim.player.yaw });
+        if (!said.has('free')) {
+          said.add('free');
+          dialogue.radio(MISSION9.free, true);
+        }
+        break;
+      case 'cullLash':
+        if (ev.fire) {
+          particles.burst(ev.at, ['#ffffff', '#ff2a3a', '#06060a'], 28, 7, 0.08, 0.4, 0);
+          sound.play('zap', { volume: 0.8, rate: 0.7, at: ev.at, listener: ear, facing: sim.player.yaw });
+          shake = Math.max(shake, 0.2);
+        } else {
+          sound.play('chargeShot', { volume: 0.6, rate: 0.6, at: ev.at, listener: ear, facing: sim.player.yaw });
+          if (!said.has('lash')) {
+            said.add('lash');
+            dialogue.radio(MISSION9.lash, true);
+          }
+        }
         break;
       case 'cullCaught':
         particles.burst(ev.at, ['#ffffff', '#8a8a96', '#ff2a3a'], 30, 6, 0.1, 0.5, 0);
@@ -2133,6 +2168,7 @@ function frame(now: number): void {
   const b = sim.boss;
   const bossMax = b ? BOSS_DEFS[b.kind].hp : 1;
   hud.setBoss(!b || b.mode === 'dormant' || b.mode === 'dead' ? null : { name: BOSS_DEFS[b.kind].name, hp: b.mode === 'intro' ? b.introFill * b.hp : b.hp, max: bossMax });
+  hud.setPipLock(b?.cull && b.mode !== 'dormant' && b.mode !== 'intro' && b.mode !== 'dying' && b.mode !== 'dead' ? { lock: b.cull.lock, netted: b.mode === 'netted', ready: b.cull.cooldown <= 0 } : null);
   hud.setEnemies(sim.enemiesLeft, chapter ? 0 : sim.enemies.length); // the story doesn't count
   hud.setBolts(chapter ? save.bolts : null, chapter === 'hauler', dt);
   const range = sim.range;
@@ -2237,8 +2273,13 @@ function frame(now: number): void {
   {
     // Pip, with you for the last mission: pointing at CULL when it's there and you're not looking at it
     const b = sim.boss;
-    const c = b?.cull && !b.cull.looked && b.fade > 0.3 && b.mode !== 'dormant' && b.mode !== 'intro' && b.mode !== 'warpOut' && b.mode !== 'dying' && b.mode !== 'dead' ? bossCentre(b) : null;
-    pipBuddy.sync(chapter === 'mission9' && inStage && sim.dying === 0, sim.player.pos, sim.player.yaw, c, sim.time, playing ? dt : 0);
+    const netted = b?.mode === 'netted';
+    const c = b?.cull && (netted || (!b.cull.looked && b.fade > 0.3 && b.mode !== 'dormant' && b.mode !== 'intro' && b.mode !== 'warpOut' && b.mode !== 'dying' && b.mode !== 'dead')) ? bossCentre(b) : null;
+    pipBuddy.sync(chapter === 'mission9' && inStage && sim.dying === 0, sim.player.pos, sim.player.yaw, c, sim.time, playing ? dt : 0, {
+      lock: b?.cull?.lock ?? 0,
+      netted,
+      ready: (b?.cull?.cooldown ?? 0) <= 0,
+    });
   }
   edgeFront.sync(sim.collapse, sim.time, sim.player.pos);
   COLLAPSE_PLANE.constant = sim.collapse?.on ? sim.collapse.z : 1e6;
