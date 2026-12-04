@@ -14,7 +14,7 @@ import type { Box, Vec3 } from './collision';
 import { ENEMY_SHOT, type EnemyShot } from './enemies';
 import { TIDE, type TideState, createTide, stepTide, tideCentre, tideTangible, tideTouches } from './tide';
 import type { ToolId } from './tools';
-import { FACE, type FaceOut, type FaceState, createFace, faceCentre, faceTangible, faceTouches, hitShell, stepFace } from './face';
+import { FACE, type FaceOut, type FaceState, type PodSite, createFace, faceCentre, faceTangible, faceTouches, hitShell, stepFace } from './face';
 import { EDGE, type EdgeOut, type EdgeState, createEdge, edgeBreak, edgeCentre, edgeGuards, edgeTangible, edgeTouches, stepEdge } from './edge';
 import { VERTEX, type VertexOut, type VertexState, createVertex, stepVertex, vertexCentre, vertexKnock, vertexOpen, vertexTangible, vertexTouches } from './vertex';
 import type { WeaponId } from './weapons';
@@ -37,6 +37,8 @@ export interface BossSpawn {
   arena: Vec3[];
   /** NORMAL: the turning room it fights in. */
   room?: RoomSpec;
+  /** FACE: where its pods can latch (walls, pylons). */
+  sites?: PodSite[];
 }
 
 export interface BossDef {
@@ -99,7 +101,7 @@ export const VOLT = {
   dyingTime: 2.6,
 };
 
-export type BossMode = 'dormant' | 'intro' | 'idle' | 'warpOut' | 'warpIn' | 'orbs' | 'strike' | 'surface' | 'lunge' | 'bounce' | 'slam' | 'crack' | 'slash' | 'wave' | 'dash' | 'volley' | 'pulse' | 'hop' | 'dazed' | 'sink' | 'phase' | 'burst' | 'dive' | 'stuck' | 'reorient' | 'rain' | 'netted' | 'dying' | 'dead';
+export type BossMode = 'dormant' | 'intro' | 'idle' | 'warpOut' | 'warpIn' | 'orbs' | 'strike' | 'surface' | 'lunge' | 'bounce' | 'slam' | 'crack' | 'slash' | 'wave' | 'dash' | 'volley' | 'pulse' | 'hop' | 'dazed' | 'sink' | 'phase' | 'burst' | 'dive' | 'stuck' | 'reorient' | 'rain' | 'netted' | 'deploy' | 'scan' | 'fortify' | 'dying' | 'dead';
 
 export interface Strike {
   pos: Vec3; // on the floor
@@ -286,7 +288,7 @@ export function damageBoss(
   if (b.face && at) {
     // The shell takes it first: a panel, or through a gap to the core (or past it)
     const r = hitShell(b, amount, at, dir);
-    if (r === 'panel' || r === 'broke') return r;
+    if (r === 'panel' || r === 'broke' || r === 'guarded') return r;
     if (r === 'missed') return 'deflected';
   }
   // VERTEX's shell: shut, shots glance off; a full charge knocks it out of the air (and lands)

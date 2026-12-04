@@ -54,6 +54,7 @@ import { ConvoyMeshes } from './render/convoy';
 import { EdgeMesh, SlashArc } from './render/edge';
 import { VertexMesh } from './render/vertex';
 import { TowerDressing } from './render/tower';
+import { DomeDressing } from './render/faceDome';
 import { VERTEX } from './game/vertex';
 import { TOOLS, type ToolId } from './game/tools';
 import { UPGRADES, canBuy } from './game/upgrades';
@@ -212,6 +213,8 @@ let finishing: Finishing | null = null;
 let vertexMesh!: VertexMesh;
 /** Mission 1: VERTEX's water tower, dressed (its roof, windows, walls). */
 let tower: TowerDressing | null = null;
+/** Mission 3: FACE's dome, dressed (its force field, plates, pylons). */
+let dome: DomeDressing | null = null;
 let convoyMeshes!: ConvoyMeshes;
 let edgeMesh!: EdgeMesh;
 /** Shots EDGE has turned (a hint after a few). */
@@ -367,6 +370,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   convoyMeshes = new ConvoyMeshes(root);
   edgeMesh = new EdgeMesh(root);
   faceMesh = new FaceMesh(root);
+  dome = info.level.boss?.kind === 'face' ? new DomeDressing(root, info.level.boss.pos) : null;
   coreMeshes = new CoreMeshes(root, sim.cores);
   rayMesh = new RayMesh(root);
   anchorMeshes = new AnchorMeshes(root, info.level.anchors ?? []);
@@ -1642,6 +1646,59 @@ function present(): void {
           dialogue.radio(MISSION3.hint);
         }
         break;
+      case 'podLaunch':
+        particles.burst(ev.from, ['#5fe0ff', '#ffffff'], 6, 5, 0.06, 0.3, 0);
+        sound.play('whoosh', { volume: 0.5, rate: 1.4, at: ev.from, listener: ear });
+        break;
+      case 'podLatched':
+        particles.burst(ev.at, ['#5fe0ff', '#9ab8c4'], 8, 3, 0.05, 0.3, 0);
+        sound.play('land', { volume: 0.5, rate: 1.6, at: ev.at, listener: ear });
+        if (!said.has('pods') && !sim.boss?.face?.fortified) {
+          said.add('pods');
+          dialogue.radio(MISSION3.pods, true);
+        }
+        break;
+      case 'podAim':
+        sound.play('ready', { volume: 0.35, rate: 1.8, at: ev.at, listener: ear });
+        break;
+      case 'podPopped':
+        particles.burst(ev.at, ev.anchor ? ['#ffd060', '#ffffff', '#8a5a00'] : ['#5fe0ff', '#ffffff', '#2a3a44'], ev.anchor ? 22 : 12, ev.anchor ? 6 : 4, 0.07, 0.5, 2);
+        sound.play(ev.anchor ? 'explode' : 'enemyDie', { volume: ev.anchor ? 0.7 : 0.55, rate: ev.anchor ? 1.2 : 1.5, at: ev.at, listener: ear });
+        if (ev.anchor && ev.left > 0) hud.say(`${ev.left} ANCHOR${ev.left > 1 ? 'S' : ''} LEFT`, 1.2);
+        break;
+      case 'faceFortify':
+        particles.burst(ev.at, ['#ffd060', '#ffffff'], 30, 7, 0.08, 0.6, 0);
+        sound.play('glitch', { volume: 0.7, rate: 0.7, at: ev.at, listener: ear });
+        shake = Math.max(shake, 0.25);
+        hud.note('FORTIFIED', 'shoot down its anchors', 2, '#ffd060');
+        if (!said.has('fortify')) {
+          said.add('fortify');
+          dialogue.radio([...MISSION3.half, ...MISSION3.anchors], true);
+        } else dialogue.radio(MISSION3.again, true);
+        break;
+      case 'faceBurst':
+        particles.burst(ev.at, ['#ffd060', '#5fe0ff', '#ffffff'], 50, 10, 0.1, 0.8, 3);
+        sound.play('explode', { volume: 0.9, rate: 0.8, at: ev.at, listener: ear });
+        shake = Math.max(shake, 0.5);
+        hud.note('EXPOSED', '', 1.4, '#5fe0ff');
+        if (!said.has('burst')) {
+          said.add('burst');
+          dialogue.radio(MISSION3.burst, true);
+        }
+        break;
+      case 'faceScan':
+        sound.play('ready', { volume: 0.6, rate: 0.7, at: ev.at, listener: ear });
+        if (!said.has('scan')) {
+          said.add('scan');
+          dialogue.radio(MISSION3.scan, true);
+        }
+        break;
+      case 'faceSweep':
+        sound.play('zap', { volume: 0.7, rate: 1.4, at: ev.at, listener: ear });
+        break;
+      case 'faceScanHit':
+        particles.burst(ev.at, ['#e8ffff', '#5fe0ff'], 12, 5, 0.06, 0.4, 0);
+        break;
       case 'facePulse':
         particles.burst(ev.at, ['#5fe0ff', '#ffffff'], 20, 6, 0.08, 0.4, 0);
         sound.play('zap', { volume: 0.7, rate: 0.6, at: ev.at, listener: ear });
@@ -2545,7 +2602,8 @@ function frame(now: number): void {
   normalMesh.sync(sim.boss, sim.time);
   roomMeshes.sync(sim.rooms, (r) => sim.turnable(r), (r) => sim.turnProgress(r), sim.time);
   fogMesh.sync(sim.boss, sim.time, playing ? dt : 0, camera.position);
-  faceMesh.sync(sim.boss, sim.time, camera.position);
+  faceMesh.sync(sim.boss, sim.time, camera.position, sim.solids);
+  dome?.sync(sim.time, !!sim.boss?.face?.fortified);
   coreMeshes.sync(sim.cores, sim.time);
   rayMesh.sync(sim.boss, sim.time, sim.line, sim.eye(), settings.thirdPerson ? hero.reelPoint() : null, camera);
   anchorMeshes.sync(sim.time);
@@ -2652,13 +2710,6 @@ function frame(now: number): void {
     if (b && b.hp <= 10 && b.mode !== 'dying' && b.mode !== 'dead' && !said.has('half')) {
       said.add('half');
       dialogue.radio(MISSION4.half);
-    }
-  }
-  if (chapter === 'mission3') {
-    const b = sim.boss;
-    if (b && b.hp <= 14 && b.mode !== 'dying' && b.mode !== 'dead' && !said.has('half')) {
-      said.add('half');
-      dialogue.radio(MISSION3.half);
     }
   }
   if (chapter === 'mission2' && convoy) {

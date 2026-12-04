@@ -1,10 +1,18 @@
 // FACE, CULL's third lieutenant (docs/story.md): a force-field fortress. A small core hovers inside a shell
 // of glowing hexagonal panels, built from the reef's shield cores (each one it salvaged before you did
-// adds two more panels). The shell turns.
+// adds two more panels). The shell turns. It's pumped its dome dry: you fight it on the floor, not in the sea.
 //  - panels: shots break them (2 hits; a charged shot or a blade cut does it at once), leaving a gap.
 //    Shoot through a gap and you hit the core. Gaps grow back after a few seconds.
+//  - pods: it launches little turret pods that latch onto the walls and pylons and shoot at you. One shot
+//    pops one, but it sends more. Each one still up is wired to it and speeds up its repairs: leave them,
+//    and its gaps close faster and faster.
 //  - volley: the panels facing you glow, then fly at you as shards. They leave gaps behind: an opening.
 //  - pulse: the shell flares, then a ring runs out along the floor. Jump it.
+//  - scan: its eyes draw a beam along the floor, out to the walls, and it sweeps round the room. Jump it as
+//    it comes, or get a pylon between you and it. At half health, two beams.
+//  - fortify (at half health, and again at a quarter): its shell locks solid (nothing breaks a panel), and
+//    it tethers itself to anchors, big pods high on the walls. Shoot every anchor down and the shell bursts:
+//    it sags, open all round, for a few seconds.
 // At half health the shell spins faster, grows back faster, and throws more.
 // Pure logic; boss.ts calls in here (types only from there, so no import loop).
 import type { Boss, BossContext, BossMode, BossSpawn } from './boss';
@@ -13,18 +21,20 @@ import { ENEMY_SHOT, type EnemyShot } from './enemies';
 import type { Wave } from './vertex';
 
 export const FACE = {
+  hp: 28,
   /** The shell's radius, and the core's inside it. */
   shell: 3.2,
   core: 1.1,
   /** It hovers this high above the floor (its middle). */
-  hover: 3.6,
+  hover: 4.4,
   /** Panels: how many to start, and how many more for each core it salvaged. */
   panels: 16,
   perCore: 2,
   panelHp: 2,
   regrow: [6, 4.5],
-  /** Radians a second the shell turns: [normal, half health]. */
+  /** Radians a second the shell turns: [normal, half health]; fortified, faster. */
   spin: [0.35, 0.7],
+  fortifiedSpin: 1.3,
   introTime: 2.4,
   idleTime: [1.6, 1.1],
   volleyWarn: [0.9, 0.7],
@@ -34,8 +44,40 @@ export const FACE = {
   pulseWarn: [0.8, 0.6],
   pulses: [1, 2],
   pulseSpeed: 9,
-  pulseReach: 14,
+  pulseReach: 18,
   pulseDamage: 4,
+  /** Pods: most up at once, seconds between launches, how many a launch, the flight, the warm-up once latched. */
+  pods: {
+    cap: [3, 5],
+    every: [7, 5.5],
+    perLaunch: [2, 2],
+    launchWarn: 0.6,
+    fly: 0.9,
+    warm: 1.2,
+    /** Seconds between shots (a glow first), shot speed and damage. */
+    fireEvery: [3.0, 2.4],
+    telegraph: 0.55,
+    shotSpeed: 13,
+    damage: 2,
+    radius: 0.45,
+    /** Each one up makes its gaps grow back this much faster. */
+    boost: 0.35,
+  },
+  /** Fortify: at these health (each once), this many anchors; the burst after: open this long, sagging this far. */
+  fortifyAt: [14, 7],
+  anchors: [3, 4],
+  anchorRadius: 0.7,
+  exposedTime: 4.5,
+  sag: 2.0,
+  /** Scan: the line shows this long, then it sweeps this fast (rad/s), this far round; beams by phase. */
+  scanWarn: 0.9,
+  scanSpeed: [1.5, 1.9],
+  scanSweep: Math.PI * 1.7,
+  scanBeams: [1, 2],
+  /** It catches you within this of the floor (jump!), out to the walls; this much. */
+  scanClear: 0.75,
+  scanReach: 18,
+  scanDamage: 4,
   contactDamage: 4,
   dyingTime: 2.8,
 };
@@ -50,14 +92,50 @@ export interface Panel {
   primed: boolean;
 }
 
+/** A place a pod can latch: on a wall or a pylon, and which way that faces (flat, unit). */
+export interface PodSite {
+  pos: Vec3;
+  normal: Vec3;
+  /** High up (anchors go to these). */
+  high?: boolean;
+}
+
+export interface Pod {
+  /** Where it is (flying there, then latched). */
+  pos: Vec3;
+  from: Vec3;
+  site: number;
+  state: 'flying' | 'warm' | 'live';
+  t: number;
+  /** Seconds to its next shot; >0 while it glows before one. */
+  timer: number;
+  telegraph: number;
+  /** An anchor (fortify): bigger, tethered, doesn't shoot. */
+  anchor: boolean;
+  alive: boolean;
+}
+
 export interface FaceState {
   panels: Panel[];
   /** How far the shell has turned. */
   turn: number;
   /** Where it hovers (its middle). */
   home: Vec3;
+  floorY: number;
   waves: Wave[];
   pulsesSent: number;
+  sites: PodSite[];
+  pods: Pod[];
+  /** Seconds till it can launch pods again. */
+  launchIn: number;
+  /** Shell locked solid, anchored (fortify). */
+  fortified: boolean;
+  /** How many times it's fortified. */
+  fortifies: number;
+  /** 0..1: how far it's sagged (burst open). */
+  sag: number;
+  /** The scan: where each beam points (radians round it, 0 is +x), which way it turns, how far it's gone. */
+  scan: { angle: number; dir: number; gone: number; beams: number } | null;
 }
 
 export interface FaceOut {
@@ -66,9 +144,21 @@ export interface FaceOut {
   pulse: Vec3 | null;
   /** Gaps that grew back this step. */
   regrown: number;
+  /** Pods launched (from its middle, to here), latched (here). */
+  launched: Vec3[];
+  latched: Vec3[];
+  /** A pod about to fire (it glows): here. */
+  podAim: Vec3 | null;
+  /** It fortified; its shell burst (the anchors are down); the scan's line went down, it started sweeping. */
+  fortify: boolean;
+  burst: boolean;
+  scanAim: boolean;
+  scanGo: boolean;
+  /** The scan caught you. */
+  scanHit: boolean;
 }
 
-const half = (b: Boss) => b.hp <= 14;
+const half = (b: Boss) => b.hp <= FACE.hp / 2;
 const pick = <T,>(b: Boss, pair: readonly T[]) => pair[half(b) ? 1 : 0];
 
 function setMode(b: Boss, mode: BossMode): void {
@@ -98,8 +188,16 @@ export function createFace(spawn: BossSpawn, lost = 0): FaceState {
     panels: panelDirs(n).map((dir) => ({ dir, hp: FACE.panelHp, regrow: 0, primed: false })),
     turn: 0,
     home: { x: spawn.pos.x, y: spawn.pos.y + FACE.hover, z: spawn.pos.z },
+    floorY: spawn.pos.y,
     waves: [],
     pulsesSent: 0,
+    sites: spawn.sites ?? [],
+    pods: [],
+    launchIn: 2,
+    fortified: false,
+    fortifies: 0,
+    sag: 0,
+    scan: null,
   };
 }
 
@@ -127,21 +225,30 @@ export function panelAt(f: FaceState, d: Vec3): Panel | null {
   return best;
 }
 
-export const faceCentre = (b: Boss): Vec3 => ({ ...b.face!.home });
+/** Its middle (sagging, burst open). */
+export const faceCentre = (b: Boss): Vec3 => {
+  const f = b.face!;
+  return { x: f.home.x, y: f.home.y - FACE.sag * f.sag, z: f.home.z };
+};
 
 export const faceTangible = (b: Boss) => b.mode !== 'dormant' && b.mode !== 'intro' && b.mode !== 'dying' && b.mode !== 'dead';
 
+/** The pods up (or on their way). */
+export const livePods = (f: FaceState) => f.pods.filter((p) => p.alive);
+
 /**
  * Something hit the shell at `at` (on its surface), travelling along `dir` (if it's a shot: blades and
- * blasts have none). A panel there takes it; through a gap, a shot hits the core if it's lined up with it.
+ * blasts have none). A panel there takes it (fortified, nothing breaks it); through a gap, a shot hits the
+ * core if it's lined up with it.
  */
-export function hitShell(b: Boss, damage: number, at: Vec3, dir?: Vec3): 'panel' | 'broke' | 'core' | 'missed' {
+export function hitShell(b: Boss, damage: number, at: Vec3, dir?: Vec3): 'panel' | 'broke' | 'core' | 'missed' | 'guarded' {
   const f = b.face!;
-  const c = f.home;
+  const c = faceCentre(b);
   const dx = at.x - c.x, dy = at.y - c.y, dz = at.z - c.z;
   const l = Math.hypot(dx, dy, dz) || 1;
   const p = panelAt(f, { x: dx / l, y: dy / l, z: dz / l });
   if (p && p.regrow === 0) {
+    if (f.fortified) return 'guarded';
     p.hp -= damage;
     if (p.hp > 0) return 'panel';
     p.hp = 0;
@@ -160,11 +267,16 @@ export function hitShell(b: Boss, damage: number, at: Vec3, dir?: Vec3): 'panel'
 
 export function faceTouches(b: Boss, box: Box): boolean {
   if (!faceTangible(b)) return false;
-  const c = b.face!.home;
+  const c = faceCentre(b);
   const x = Math.max(box.min.x, Math.min(c.x, box.max.x));
   const y = Math.max(box.min.y, Math.min(c.y, box.max.y));
   const z = Math.max(box.min.z, Math.min(c.z, box.max.z));
-  return Math.hypot(x - c.x, y - c.y, z - c.z) < FACE.shell - 0.2;
+  return Math.hypot(x - c.x, y - c.y, z - c.z) < (b.mode === 'dazed' ? FACE.core + 0.3 : FACE.shell - 0.2);
+}
+
+/** A pod was shot: it pops. */
+export function popPod(pod: Pod): void {
+  pod.alive = false;
 }
 
 /** The intact panels most nearly facing a point, best first. */
@@ -179,15 +291,65 @@ function facing(f: FaceState, to: Vec3): Panel[] {
   return f.panels.filter((p) => p.regrow === 0).sort((a, b) => score(b) - score(a));
 }
 
+/** Free sites for new pods, the ones you can see from where you are first-ish (a shuffle by rng). */
+function freeSites(f: FaceState, rng: () => number, high: boolean): number[] {
+  const taken = new Set(f.pods.filter((p) => p.alive).map((p) => p.site));
+  const free = f.sites.map((_, i) => i).filter((i) => !taken.has(i) && (!high || f.sites[i].high));
+  for (let i = free.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [free[i], free[j]] = [free[j], free[i]];
+  }
+  return free;
+}
+
+function launch(f: FaceState, site: number, anchor: boolean, out: FaceOut): void {
+  const s = f.sites[site];
+  const from = { ...f.home };
+  f.pods.push({ pos: { ...from }, from, site, state: 'flying', t: 0, timer: 0, telegraph: 0, anchor, alive: true });
+  out.launched.push({ ...s.pos });
+}
+
+/** Spreads anchors out: each the farthest free high site from the ones already chosen. */
+function anchorSites(f: FaceState, n: number, rng: () => number): number[] {
+  const free = freeSites(f, rng, true);
+  const pool = free.length >= n ? free : freeSites(f, rng, false);
+  const chosen: number[] = [];
+  while (chosen.length < n && pool.length) {
+    let best = 0, bestD = -1;
+    pool.forEach((s, i) => {
+      const d = chosen.length ? Math.min(...chosen.map((c) => Math.hypot(f.sites[c].pos.x - f.sites[s].pos.x, f.sites[c].pos.z - f.sites[s].pos.z))) : rng();
+      if (d > bestD) {
+        bestD = d;
+        best = i;
+      }
+    });
+    chosen.push(pool.splice(best, 1)[0]);
+  }
+  return chosen;
+}
+
+/** Is the angle `a` between `from` and `to` (going the short way, as a sweep does in a step)? */
+function crossed(from: number, to: number, a: number): boolean {
+  const wrap = (x: number) => Math.atan2(Math.sin(x), Math.cos(x));
+  const d = wrap(to - from);
+  const k = wrap(a - from);
+  return d >= 0 ? k >= 0 && k <= d : k <= 0 && k >= d;
+}
+
 export function stepFace(b: Boss, dt: number, ctx: BossContext): FaceOut {
   const f = b.face!;
-  const out: FaceOut = { shots: [], pulse: null, regrown: 0 };
-  f.turn += pick(b, FACE.spin) * dt * (b.mode === 'dormant' ? 0.3 : 1);
-  b.pos = { x: f.home.x, y: f.home.y - FACE.hover, z: f.home.z };
+  const out: FaceOut = { shots: [], pulse: null, regrown: 0, launched: [], latched: [], podAim: null, fortify: false, burst: false, scanAim: false, scanGo: false, scanHit: false };
+  const P = FACE.pods;
+  f.turn += (f.fortified ? FACE.fortifiedSpin : pick(b, FACE.spin)) * dt * (b.mode === 'dormant' ? 0.3 : 1);
+  b.pos = { x: f.home.x, y: f.floorY, z: f.home.z };
   b.yaw = Math.atan2(-(ctx.feet.x - f.home.x), -(ctx.feet.z - f.home.z));
+  f.sag += ((b.mode === 'dazed' ? 1 : 0) - f.sag) * Math.min(1, dt * (b.mode === 'dazed' ? 6 : 2));
+  const live = livePods(f);
+  // Its pods speed its repairs (the turrets, not the anchors)
+  const boost = 1 + P.boost * live.filter((p) => !p.anchor && p.state !== 'flying').length;
   for (const p of f.panels) {
-    if (p.regrow > 0) {
-      p.regrow = Math.max(0, p.regrow - dt);
+    if (p.regrow > 0 && p.regrow < 90) {
+      p.regrow = Math.max(0, p.regrow - dt * (b.mode === 'dazed' ? 0 : boost));
       if (p.regrow === 0) {
         p.hp = FACE.panelHp;
         out.regrown++;
@@ -200,6 +362,86 @@ export function stepFace(b: Boss, dt: number, ctx: BossContext): FaceOut {
     if (w.r > FACE.pulseReach) f.waves.splice(i, 1);
   }
 
+  // The pods: flying out, latching on, warming up, then firing at you
+  const fighting = b.mode !== 'dormant' && b.mode !== 'intro' && b.mode !== 'dying' && b.mode !== 'dead';
+  for (const pod of f.pods) {
+    if (!pod.alive) continue;
+    if (!fighting && b.mode !== 'intro') {
+      pod.alive = false;
+      continue;
+    }
+    pod.t += dt;
+    const site = f.sites[pod.site];
+    if (pod.state === 'flying') {
+      const k = Math.min(1, pod.t / P.fly);
+      const e = 1 - (1 - k) * (1 - k);
+      pod.pos = { x: pod.from.x + (site.pos.x - pod.from.x) * e, y: pod.from.y + (site.pos.y - pod.from.y) * e + Math.sin(k * Math.PI) * 2.5, z: pod.from.z + (site.pos.z - pod.from.z) * e };
+      if (k >= 1) {
+        pod.pos = { ...site.pos };
+        pod.state = pod.anchor ? 'live' : 'warm';
+        pod.t = 0;
+        out.latched.push({ ...site.pos });
+      }
+      continue;
+    }
+    if (pod.state === 'warm') {
+      if (pod.t >= P.warm) {
+        pod.state = 'live';
+        pod.timer = pick(b, P.fireEvery) * (0.4 + 0.6 * ctx.rng());
+      }
+      continue;
+    }
+    if (pod.anchor) continue;
+    if (pod.telegraph > 0) {
+      pod.telegraph -= dt;
+      if (pod.telegraph <= 0) {
+        pod.telegraph = 0;
+        const dx = ctx.chest.x - pod.pos.x, dy = ctx.chest.y - pod.pos.y, dz = ctx.chest.z - pod.pos.z;
+        const l = Math.hypot(dx, dy, dz) || 1;
+        const from = { x: pod.pos.x + site.normal.x * 0.5, y: pod.pos.y + site.normal.y * 0.5, z: pod.pos.z + site.normal.z * 0.5 };
+        out.shots.push({ pos: from, vel: { x: (dx / l) * P.shotSpeed, y: (dy / l) * P.shotSpeed, z: (dz / l) * P.shotSpeed }, life: ENEMY_SHOT.life, look: 'shard', damage: P.damage });
+        pod.timer = pick(b, P.fireEvery);
+      }
+      continue;
+    }
+    pod.timer -= dt;
+    if (pod.timer <= 0) {
+      pod.telegraph = P.telegraph;
+      out.podAim = { ...pod.pos };
+    }
+  }
+  f.pods = f.pods.filter((p) => p.alive);
+
+  // Fortified, and its anchors all down: the shell bursts
+  if (f.fortified && fighting && b.mode !== 'fortify' && !f.pods.some((p) => p.anchor)) {
+    f.fortified = false;
+    out.burst = true;
+    for (const p of f.panels) {
+      p.primed = false;
+      p.hp = 0;
+      p.regrow = FACE.exposedTime + 0.5 + ctx.rng() * 1.5;
+    }
+    f.scan = null;
+    setMode(b, 'dazed');
+  }
+  // Down to the next mark: it fortifies (unless it's already burst open)
+  const mark = FACE.fortifyAt[f.fortifies];
+  if (fighting && mark !== undefined && b.hp <= mark && b.mode !== 'fortify' && b.mode !== 'dazed' && !f.fortified) {
+    f.fortifies++;
+    f.fortified = true;
+    f.scan = null;
+    f.waves = [];
+    for (const p of f.panels) {
+      p.primed = false;
+      p.hp = FACE.panelHp;
+      p.regrow = 0;
+    }
+    for (const s of anchorSites(f, FACE.anchors[f.fortifies - 1], ctx.rng)) launch(f, s, true, out);
+    out.fortify = true;
+    setMode(b, 'fortify');
+  }
+  f.launchIn = Math.max(0, f.launchIn - dt);
+
   switch (b.mode) {
     case 'dormant':
     case 'dead':
@@ -211,12 +453,47 @@ export function stepFace(b: Boss, dt: number, ctx: BossContext): FaceOut {
     case 'idle':
       if (b.t >= pick(b, FACE.idleTime)) {
         const intact = f.panels.filter((p) => p.regrow === 0).length;
-        // A volley needs panels to throw; it seldom throws two in a row
-        const volley = intact > 4 && (b.last !== 'volley' || ctx.rng() < 0.35);
-        setMode(b, volley ? 'volley' : 'pulse');
+        const turrets = live.filter((p) => !p.anchor).length;
+        // Pods, if there's room for more and it's been long enough; else a volley (it needs panels to
+        // throw, and it can't spare them fortified), a pulse or a scan, seldom the same twice
+        if (f.launchIn <= 0 && turrets < pick(b, P.cap) && b.last !== 'deploy') {
+          setMode(b, 'deploy');
+          break;
+        }
+        const options: BossMode[] = [];
+        if (intact > 4 && !f.fortified) options.push('volley');
+        options.push('pulse', 'scan');
+        const fresh = options.filter((m) => m !== b.last);
+        const choice = (fresh.length ? fresh : options)[Math.floor(ctx.rng() * (fresh.length ? fresh : options).length)];
+        setMode(b, choice);
         f.pulsesSent = 0;
-        if (volley) for (const p of facing(f, ctx.chest).slice(0, pick(b, FACE.volleyCount))) p.primed = true;
+        if (choice === 'volley') for (const p of facing(f, ctx.chest).slice(0, pick(b, FACE.volleyCount))) p.primed = true;
+        if (choice === 'scan') {
+          // The beam starts off to one side of you, and comes round
+          const at = Math.atan2(ctx.feet.z - f.home.z, ctx.feet.x - f.home.x);
+          const dir = ctx.rng() < 0.5 ? 1 : -1;
+          f.scan = { angle: at - dir * Math.PI * 0.55, dir, gone: 0, beams: pick(b, FACE.scanBeams) };
+          out.scanAim = true;
+        }
       }
+      break;
+    case 'deploy':
+      // Its core flares, and out they go
+      if (b.t >= P.launchWarn) {
+        const turrets = live.filter((p) => !p.anchor).length;
+        const n = Math.min(pick(b, P.perLaunch), pick(b, P.cap) - turrets);
+        for (const s of freeSites(f, ctx.rng, false).slice(0, Math.max(0, n))) launch(f, s, false, out);
+        f.launchIn = pick(b, P.every);
+        setMode(b, 'idle');
+      }
+      break;
+    case 'fortify':
+      // Locking up: the anchors fly out, the shell closes; then on with the fight
+      if (b.t >= 1.4) setMode(b, 'idle');
+      break;
+    case 'dazed':
+      // Burst open: sagging, every panel gone. Hit the core!
+      if (b.t >= FACE.exposedTime) setMode(b, 'idle');
       break;
     case 'volley': {
       if (b.t >= pick(b, FACE.volleyWarn)) {
@@ -247,7 +524,7 @@ export function stepFace(b: Boss, dt: number, ctx: BossContext): FaceOut {
       const warn = pick(b, FACE.pulseWarn);
       const n = pick(b, FACE.pulses);
       if (f.pulsesSent < n && b.t >= warn + f.pulsesSent * 0.7) {
-        const at = { x: f.home.x, y: b.pos.y, z: f.home.z };
+        const at = { x: f.home.x, y: f.floorY, z: f.home.z };
         f.waves.push({ centre: at, r: FACE.shell * 0.6, speed: FACE.pulseSpeed, hit: false });
         f.pulsesSent++;
         out.pulse = at;
@@ -255,8 +532,42 @@ export function stepFace(b: Boss, dt: number, ctx: BossContext): FaceOut {
       if (f.pulsesSent >= n && b.t >= warn + (n - 1) * 0.7 + 0.6) setMode(b, 'idle');
       break;
     }
+    case 'scan': {
+      const s = f.scan;
+      if (!s) {
+        setMode(b, 'idle');
+        break;
+      }
+      if (b.t < FACE.scanWarn) break;
+      if (b.t - dt < FACE.scanWarn) out.scanGo = true;
+      const step = pick(b, FACE.scanSpeed) * dt;
+      const before = s.angle;
+      s.angle += s.dir * step;
+      s.gone += step;
+      // Does a beam pass over you, on the floor, with nothing in the way?
+      const at = Math.atan2(ctx.feet.z - f.home.z, ctx.feet.x - f.home.x);
+      const d = Math.hypot(ctx.feet.x - f.home.x, ctx.feet.z - f.home.z);
+      const low = ctx.feet.y < f.floorY + FACE.scanClear;
+      if (low && d > 0.5 && d < FACE.scanReach) {
+        for (let k = 0; k < s.beams; k++) {
+          const off = (k * Math.PI * 2) / s.beams;
+          if (!crossed(before + off, s.angle + off, at)) continue;
+          const from = { x: f.home.x, y: f.floorY + 0.5, z: f.home.z };
+          const to = { x: ctx.feet.x, y: f.floorY + 0.5, z: ctx.feet.z };
+          if (ctx.sight && !ctx.sight(from, to).clear) continue; // a pylon in the way
+          out.scanHit = true;
+        }
+      }
+      if (s.gone >= FACE.scanSweep / s.beams + (s.beams > 1 ? 0.4 : 0)) {
+        f.scan = null;
+        setMode(b, 'idle');
+      }
+      break;
+    }
     case 'dying':
       f.waves = [];
+      f.scan = null;
+      for (const p of f.pods) p.alive = false;
       for (const p of f.panels) {
         p.primed = false;
         // The shell comes apart, panel by panel
@@ -264,6 +575,8 @@ export function stepFace(b: Boss, dt: number, ctx: BossContext): FaceOut {
       }
       if (b.t >= FACE.dyingTime) setMode(b, 'dead');
       break;
+    default:
+      setMode(b, 'idle');
   }
   return out;
 }

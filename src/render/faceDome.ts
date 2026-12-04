@@ -1,0 +1,254 @@
+// FACE's dome, dressed (Mission 3; the level's walls are plain blocks, src/levels/mission3.ts). It pumped
+// the sea out and built itself a hall:
+//  - overhead, a force-field dome: a honeycomb of light, rippling, the sky through it;
+//  - in the doorway, a hex membrane holding the sea back;
+//  - the floor, the steps and the corner platforms plated in dark hex tiles, a ring etched under FACE;
+//  - the walls clad in dark plates, cyan strips along them, and the pylons the same, an emitter on each
+//    top: a hex crystal turning in a ring, beaming up to the dome.
+import * as THREE from 'three';
+import { DOME_FLOOR, DOME_ROWS, MISSION3_SOURCE, PYLON, domeCells, domeFaces } from '../levels/mission3';
+
+const CYAN = '#5fe0ff';
+const C = MISSION3_SOURCE.cell;
+const WIDE = MISSION3_SOURCE.rows[0].length * C;
+const WALL_TOP = 6;
+
+function canvasTex(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  draw(c.getContext('2d')!);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 8;
+  return t;
+}
+
+/** Hexagons (flat-topped) tiling a canvas that repeats: a w × h canvas holds 2 × 2 of them... */
+function hexPath(g: CanvasRenderingContext2D, x: number, y: number, r: number): void {
+  g.beginPath();
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2;
+    const px = x + Math.cos(a) * r, py = y + Math.sin(a) * r;
+    if (k) g.lineTo(px, py);
+    else g.moveTo(px, py);
+  }
+  g.closePath();
+}
+
+/** A honeycomb that tiles: `r` the hex radius; a canvas 3r across, √3r high holds one repeat. */
+function honeycomb(r: number, scale: number, draw: (g: CanvasRenderingContext2D, x: number, y: number, r: number) => void, bg: string): THREE.CanvasTexture {
+  const w = 3 * r * scale, h = Math.sqrt(3) * r * scale;
+  return canvasTex(Math.round(w), Math.round(h), (g) => {
+    g.fillStyle = bg;
+    g.fillRect(0, 0, w, h);
+    const R = r * scale;
+    for (const [x, y] of [[0, 0], [w, 0], [0, h], [w, h], [w / 2, h / 2]]) draw(g, x, y, R);
+  });
+}
+
+/** Floor tiles: dark steel hexes with a bevel and a faint cyan seam. */
+function floorTex(): THREE.CanvasTexture {
+  return honeycomb(16, 4, (g, x, y, r) => {
+    hexPath(g, x, y, r * 0.94);
+    g.fillStyle = '#2c3c46';
+    g.fill();
+    hexPath(g, x, y, r * 0.8);
+    g.fillStyle = '#364a56';
+    g.fill();
+    hexPath(g, x, y, r * 0.94);
+    g.strokeStyle = 'rgba(95,224,255,0.35)';
+    g.lineWidth = 3;
+    g.stroke();
+    // A bolt in the middle
+    g.fillStyle = '#3a4a56';
+    g.beginPath();
+    g.arc(x, y, r * 0.08, 0, Math.PI * 2);
+    g.fill();
+  }, '#0a1218');
+}
+
+/** The dome: hex outlines, nothing between (the sky shows through). */
+function fieldTex(): THREE.CanvasTexture {
+  return honeycomb(16, 4, (g, x, y, r) => {
+    hexPath(g, x, y, r * 0.92);
+    g.strokeStyle = '#ffffff';
+    g.lineWidth = 2.5;
+    g.stroke();
+  }, '#000000');
+}
+
+/** A wall plate, 2 m wide: dark, a raised panel, a hex vent, a cyan strip across. */
+function plateTex(): THREE.CanvasTexture {
+  return canvasTex(128, 256, (g) => {
+    g.fillStyle = '#141c22';
+    g.fillRect(0, 0, 128, 256);
+    g.fillStyle = '#222e36';
+    g.fillRect(6, 6, 116, 244);
+    g.fillStyle = '#2a3842';
+    g.fillRect(12, 12, 104, 100);
+    g.fillRect(12, 140, 104, 104);
+    // A hex vent
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) {
+      hexPath(g, 34 + i * 20, 36 + j * 22 + (i % 2) * 11, 8);
+      g.fillStyle = '#0c1216';
+      g.fill();
+    }
+    // Rivets
+    g.fillStyle = '#4a5a66';
+    for (const y of [10, 124, 136, 246]) for (const x of [10, 64, 118]) g.fillRect(x - 2, y - 2, 4, 4);
+  });
+}
+
+export class DomeDressing {
+  private readonly group = new THREE.Group();
+  private readonly field: THREE.Mesh;
+  private readonly fieldTex: THREE.CanvasTexture;
+  private readonly membrane: THREE.Mesh;
+  private readonly membraneTex: THREE.CanvasTexture;
+  private readonly strips: THREE.MeshBasicMaterial;
+  private readonly emitters: THREE.Group[] = [];
+  private readonly beams: THREE.Mesh[] = [];
+  private readonly etch: THREE.Mesh;
+
+  constructor(scene: THREE.Object3D, centre: { x: number; z: number }) {
+    scene.add(this.group);
+    // The floor, steps and platforms: a hex tile over each cell's top, and the step faces plated
+    const cells = domeCells();
+    const tiles = floorTex();
+    tiles.repeat.set(1, 2); // whole repeats a tile, so they meet
+    const tileMat = new THREE.MeshStandardMaterial({ map: tiles, metalness: 0.6, roughness: 0.45, color: '#c8d8e0' });
+    const tileGeo = new THREE.PlaneGeometry(C, C);
+    tileGeo.rotateX(-Math.PI / 2);
+    const tileSet = new THREE.InstancedMesh(tileGeo, tileMat, cells.length);
+    const m = new THREE.Matrix4();
+    cells.forEach((cell, i) => {
+      // The texture's world-aligned: shift each tile's uvs by where it is (an offset in the matrix won't do)
+      m.makeTranslation((cell.c + 0.5) * C, cell.top + 0.015, (cell.r + 0.5) * C);
+      tileSet.setMatrixAt(i, m);
+    });
+    tileSet.receiveShadow = true;
+    tileSet.frustumCulled = false; // (its bounds are one tile's, at the origin)
+    this.group.add(tileSet);
+    // Step and platform faces: where a cell's top stands over its neighbour's
+    const top = new Map(cells.map((c) => [`${c.r},${c.c}`, c.top]));
+    const faceGeo = new THREE.PlaneGeometry(1, 1);
+    const plate = plateTex();
+    const faceMat = new THREE.MeshStandardMaterial({ map: plate, metalness: 0.7, roughness: 0.4 });
+    const stepFaces: THREE.Matrix4[] = [];
+    const q = new THREE.Quaternion();
+    for (const c of cells) {
+      for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const below = top.get(`${c.r + dr},${c.c + dc}`);
+        if (below === undefined || below >= c.top - 0.05) continue;
+        const h = c.top - below;
+        q.setFromEuler(new THREE.Euler(0, Math.atan2(dc, dr), 0));
+        stepFaces.push(new THREE.Matrix4().compose(
+          new THREE.Vector3((c.c + 0.5 + dc * 0.5) * C + dc * 0.015, below + h / 2, (c.r + 0.5 + dr * 0.5) * C + dr * 0.015),
+          q,
+          new THREE.Vector3(C, h, 1),
+        ));
+      }
+    }
+    if (stepFaces.length) {
+      const set = new THREE.InstancedMesh(faceGeo, faceMat, stepFaces.length);
+      stepFaces.forEach((mm, i) => set.setMatrixAt(i, mm));
+      set.frustumCulled = false;
+      this.group.add(set);
+    }
+    // The walls and pylons: a plate on every face turned to the hall, floor to top, cyan strips across
+    const faces = domeFaces();
+    const wallFaces: THREE.Matrix4[] = [];
+    const stripMats: THREE.Matrix4[] = [];
+    for (const f of faces) {
+      const topY = f.pylon ? DOME_FLOOR + PYLON : WALL_TOP;
+      const h = topY - f.floor;
+      q.setFromEuler(new THREE.Euler(0, Math.atan2(f.normal.x, f.normal.z), 0));
+      wallFaces.push(new THREE.Matrix4().compose(new THREE.Vector3(f.x + f.normal.x * 0.02, f.floor + h / 2, f.z + f.normal.z * 0.02), q, new THREE.Vector3(C, h, 1)));
+      for (const y of f.pylon ? [DOME_FLOOR + 1.2, DOME_FLOOR + PYLON - 0.4] : [f.floor + 1.2, f.floor + 4.6, f.floor + 9]) {
+        if (y > topY - 0.2) continue;
+        stripMats.push(new THREE.Matrix4().compose(new THREE.Vector3(f.x + f.normal.x * 0.05, y, f.z + f.normal.z * 0.05), q, new THREE.Vector3(C * 0.98, 0.1, 1)));
+      }
+    }
+    const plates = new THREE.InstancedMesh(faceGeo, faceMat, wallFaces.length);
+    wallFaces.forEach((mm, i) => plates.setMatrixAt(i, mm));
+    plates.receiveShadow = true;
+    this.strips = new THREE.MeshBasicMaterial({ color: CYAN, toneMapped: false });
+    const strips = new THREE.InstancedMesh(faceGeo, this.strips, stripMats.length);
+    stripMats.forEach((mm, i) => strips.setMatrixAt(i, mm));
+    plates.frustumCulled = strips.frustumCulled = false;
+    this.group.add(plates, strips);
+    // Pylon tops: a plate cap, an emitter turning above it, a beam up to the dome
+    const pylons = new Map<string, { x: number; z: number }>();
+    MISSION3_SOURCE.rows.slice(0, DOME_ROWS).forEach((row, r) => [...row].forEach((ch, c) => ch === 'Y' && pylons.set(`${r},${c}`, { x: (c + 0.5) * C, z: (r + 0.5) * C })));
+    const capMat = new THREE.MeshStandardMaterial({ color: '#2a3842', metalness: 0.8, roughness: 0.3 });
+    const crystalMat = new THREE.MeshStandardMaterial({ color: CYAN, emissive: CYAN, emissiveIntensity: 1.4, metalness: 0.2, roughness: 0.2, transparent: true, opacity: 0.9 });
+    const beamMat = new THREE.MeshBasicMaterial({ color: CYAN, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
+    const domeR = WIDE / 2 - C * 0.5;
+    const domeY = WALL_TOP;
+    for (const p of pylons.values()) {
+      const y0 = DOME_FLOOR + PYLON;
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 1.0, 0.3, 6), capMat);
+      cap.position.set(p.x, y0 + 0.15, p.z);
+      const e = new THREE.Group();
+      const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.4, 0), crystalMat);
+      crystal.scale.y = 1.6;
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.05, 6, 24), capMat);
+      ring.rotation.x = Math.PI / 2;
+      e.add(crystal, ring);
+      e.position.set(p.x, y0 + 1.1, p.z);
+      // Up to the dome above it
+      const dx = p.x - centre.x, dz = p.z - centre.z;
+      const k = Math.min(1, Math.hypot(dx, dz) / domeR);
+      const hit = domeY + Math.sqrt(Math.max(0, 1 - k * k)) * domeR * 0.55;
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.3, hit - (y0 + 1.1), 8, 1, true), beamMat);
+      beam.position.set(p.x, (hit + y0 + 1.1) / 2, p.z);
+      this.group.add(cap, e, beam);
+      this.emitters.push(e);
+      this.beams.push(beam);
+      const light = new THREE.PointLight(CYAN, 3, 9);
+      light.position.set(p.x, y0 + 1.2, p.z);
+      this.group.add(light);
+    }
+    // The force field: a shallow dome of hexes over the hall, sitting on the walls
+    this.fieldTex = fieldTex();
+    this.fieldTex.repeat.set(36, 10);
+    const fieldMat = new THREE.MeshBasicMaterial({ map: this.fieldTex, color: '#2a7a98', transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+    this.field = new THREE.Mesh(new THREE.SphereGeometry(domeR * 1.42, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2), fieldMat);
+    this.field.scale.y = 0.55 / 1.42;
+    this.field.position.set(centre.x, domeY, centre.z);
+    this.group.add(this.field);
+    // The doorway's membrane, holding the sea back: on the hall's side of the door
+    const door = MISSION3_SOURCE.rows[DOME_ROWS - 1];
+    const d0 = door.indexOf('D'), d1 = door.lastIndexOf('D') + 1;
+    this.membraneTex = fieldTex();
+    this.membraneTex.repeat.set(4, 3);
+    this.membrane = new THREE.Mesh(new THREE.PlaneGeometry((d1 - d0) * C, 4), new THREE.MeshBasicMaterial({ map: this.membraneTex, color: '#7ae8ff', transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
+    this.membrane.position.set(((d0 + d1) / 2) * C, -6 + 2, (DOME_ROWS - 1) * C - 0.05);
+    this.group.add(this.membrane);
+    // A ring etched in the floor under FACE
+    this.etch = new THREE.Mesh(new THREE.RingGeometry(3.6, 3.85, 6, 1), new THREE.MeshBasicMaterial({ color: CYAN, transparent: true, opacity: 0.7, toneMapped: false }));
+    this.etch.rotation.x = -Math.PI / 2;
+    this.etch.position.set(centre.x, DOME_FLOOR + 0.03, centre.z);
+    const inner = new THREE.Mesh(new THREE.RingGeometry(1.4, 1.55, 6, 1), this.etch.material);
+    inner.rotation.copy(this.etch.rotation);
+    inner.position.copy(this.etch.position);
+    this.group.add(this.etch, inner);
+  }
+
+  sync(time: number, fortified = false): void {
+    this.fieldTex.offset.x = time * 0.004;
+    (this.field.material as THREE.MeshBasicMaterial).opacity = 0.22 + Math.sin(time * 0.9) * 0.06;
+    (this.field.material as THREE.MeshBasicMaterial).color.set(fortified ? '#8a6420' : '#2a7a98');
+    this.membraneTex.offset.y = time * 0.15;
+    (this.membrane.material as THREE.MeshBasicMaterial).opacity = 0.4 + Math.sin(time * 3) * 0.12;
+    this.strips.color.setHSL(fortified ? 0.12 : 0.53, 1, 0.55 + Math.sin(time * 2) * 0.1);
+    this.emitters.forEach((e, i) => {
+      e.rotation.y = time * 1.2 + i;
+      e.position.y = DOME_FLOOR + PYLON + 1.1 + Math.sin(time * 2 + i) * 0.1;
+    });
+    for (const b of this.beams) (b.material as THREE.MeshBasicMaterial).opacity = 0.08 + Math.sin(time * 4) * 0.04;
+    this.etch.rotation.z = time * 0.2;
+  }
+}

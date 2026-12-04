@@ -216,10 +216,16 @@ export const MISSION3: Record<string, Line[]> = {
   all: [R("That's all seven! FACE has nothing. Go and knock on its door.")],
   intro: [
     F('HALT. YOU ARE OUTSIDE.'),
+    F('I HAVE DRAINED MY ROOM. WATER BENDS THINGS. NOTHING BENDS ME.'),
     F('I AM THE SURFACE. EVERYTHING HAS ONE. NOTHING GETS PAST IT.'),
     F('I WILL SHOW YOU MY GOOD SIDE. I HAVE ONLY GOOD SIDES.'),
   ],
   half: [F('A GAP? THERE ARE NO GAPS. THERE IS ONLY... REPAIR.')],
+  pods: [R("It's sticking turrets on the walls! One shot pops one. Every one you leave up, it mends itself faster.")],
+  anchors: [R("Its shell's gone solid. Gold! It's tied itself to those big pods up on the walls. Shoot them down!")],
+  again: [F('AGAIN. I REINFORCE. I ALWAYS REINFORCE.')],
+  burst: [R("That's the last one! Its shell blew. It's wide open. Hit it, hit it now!")],
+  scan: [R("Beam! It's sweeping the floor. Jump over it, or get a pylon between you and it.")],
   hint: [R("Its panels break! Make a hole and shoot the core through it, before it grows back.")],
   won: [F('...I HAVE BEEN... SEEN THROUGH.'), R('Its panels! Grab one. I can make that into something.')],
 };
