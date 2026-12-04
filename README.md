@@ -380,3 +380,7 @@ Mistakes (uneven rows, unknown characters, no spawn) throw with the row and colu
     - Circling it, close: its panels fly in from the walls one by one and swirl into place round the core, each locking in with a click.
     - The shell seals with a flash, its eyes light, the boss music comes in, and it says its piece in close-up. Then the camera hands back to you, standing in the hall facing it.
     - A retry skips it: "BACK AGAIN. I HAVE ALREADY BEEN REPAIRED."
+67. **The way into FACE's dome, and spikes in the pits** (src/levels/mission3.ts, src/render/faceDome.ts, src/render/spikes.ts, src/game/sim.ts):
+    - **A tunnel instead of a wall of water at the door:** it runs into the reef wall, and its floor steps up out of the sea (four steps of 1.2 m, easy hops in the water) to a dry landing just over the waterline, then down dry steps to the dome's door. There's no water face anywhere: the sea just laps at the bottom of the steps.
+    - **Dressed:** plated walls with cyan strips like the hall's, a light down the ceiling, lamps over the landing and the door, and hazard stripes on every step edge. The old hex membrane in the doorway is gone.
+    - **Spikes in the pits:** the trench and the current's sinkhole now have a real bottom, lined with a bed of steel spikes (about 940 of them, each a little different). Land on them and it's as bad as a fall ("SPIKES!"), back to your checkpoint.

@@ -111,6 +111,8 @@ export type SimEvent =
   | { type: 'enemyShotWall'; at: Vec3; look?: EnemyShot['look']; dir?: Vec3 }
   | { type: 'hurt'; amount: number }
   | { type: 'pit' }
+  /** Landed on the spikes at the bottom of a pit (as bad as falling). */
+  | { type: 'spiked'; at: Vec3 }
   | { type: 'died'; at: Vec3 }
   | { type: 'respawned' }
   | { type: 'pickup'; at: Vec3; big: boolean; kind: Pickup['kind'] }
@@ -1810,8 +1812,9 @@ export class Sim {
       }
     }
 
-    if (p.pos.y < this.level.killY) {
-      this.emit({ type: 'pit' });
+    const spiked = (this.level.spikes ?? []).some((k) => p.pos.x > k.min.x && p.pos.x < k.max.x && p.pos.z > k.min.z && p.pos.z < k.max.z && p.pos.y < k.max.y && p.pos.y > k.min.y - 1);
+    if (p.pos.y < this.level.killY || spiked) {
+      this.emit(spiked ? { type: 'spiked', at: { ...p.pos } } : { type: 'pit' });
       this.hurt(PIT_DAMAGE, null, true);
       // Fell out of a turning room: it's back as it was, so you can get in again
       if (this.rooms.length) this.resetRooms(false);
