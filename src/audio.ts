@@ -10,7 +10,7 @@ const SFX = [
 ] as const;
 export type SfxName = (typeof SFX)[number];
 
-const MUSIC = { title: 'music_title', stage: 'music_powerplant', reef: 'music_reef', boss: 'music_boss', victory: 'music_jingle_victory', prologue: 'music_intro', hub: 'music_shop', chase: 'music_chase', foundry: 'music_foundry', memories: 'music_memories', climb: 'music_climb', marsh: 'music_canopy', fortress: 'music_fortress', edge: 'music_shooter', backface: 'music_dungeon', finalboss: 'music_finalboss', ending: 'music_ending' } as const;
+const MUSIC = { title: 'music_title', stage: 'music_powerplant', reef: 'music_reef', boss: 'music_boss', victory: 'music_jingle_victory', prologue: 'music_intro', hub: 'music_shop', chase: 'music_chase', foundry: 'music_foundry', memories: 'music_memories', climb: 'music_climb', marsh: 'music_canopy', fortress: 'music_fortress', edge: 'music_shooter', backface: 'music_dungeon', finalboss: 'music_finalboss', cullrise: 'music_cullrise', ending: 'music_ending' } as const;
 export type MusicName = keyof typeof MUSIC;
 
 const MUTE_KEY = 'ultraguy3d.muted';
@@ -247,7 +247,7 @@ export class Sound {
     if (!buf) return; // still loading: start() retries once it arrives
     const source = ctx.createBufferSource();
     source.buffer = buf;
-    source.loop = name !== 'victory';
+    source.loop = name !== 'victory' && name !== 'cullrise'; // (CULL's cinematic: once, timed to it)
     const gain = ctx.createGain();
     gain.gain.value = 0;
     gain.gain.setTargetAtTime(1, ctx.currentTime, 0.1);

@@ -5,12 +5,14 @@
 //    striped ceiling to hang from over a drop, and down into...
 //  - the frustum: the camera's view, a hall that widens as you go, CULL's machines in it
 //  - the lens: a striped wall to climb on the Gravity Boots, and the door at the top
-//  - the middle of everything: a wide, polished floor (you can see CULL in it), and CULL, which is only
-//    ever where you aren't looking.
+//  - the middle of everything: a tall hall with a polished floor (you can see CULL in it), and CULL, which
+//    is only ever where you aren't looking. It culls the hall the moment you walk in: the walls go, and the
+//    floor breaks into platforms over the void that drift, slide and vanish under you (src/game/cullArena.ts).
 // Built in code. Lines: MISSION9 in src/story/script.ts.
 import type { Box } from '../game/collision';
 import type { EnemySpawn } from '../game/enemies';
 import type { Block, BlockKind, Checkpoint, Level, Trigger } from '../game/level';
+import { FIELD, HALL, hallTiles, hallWalls } from '../game/cullArena';
 
 const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Box => ({
   min: { x: Math.min(x0, x1), y: Math.min(y0, y1), z: Math.min(z0, z1) },
@@ -31,10 +33,8 @@ export const LAYER_ANCHOR = { x: 0, y: HIGH + 3.5, z: -69 };
 export const HANG = box(-3, HIGH + 3.1, -83, 3, HIGH + 3.6, -71);
 /** Where the hang lets you down: a ledge at the frustum's mouth. */
 export const LEDGE = box(-3, HIGH - 1, -82, 3, HIGH, -80);
-/** The middle of everything: CULL's arena. */
-export const ARENA = { x0: -16, x1: 16, z0: -134 + ON, z1: -101 + ON };
-const WALL_TOP = HIGH + 10;
-export const ARENA_DOOR = box(-2, HIGH, -102 + ON, 2, HIGH + 4, -101 + ON);
+/** The middle of everything: CULL's arena (src/game/cullArena.ts), a hall till CULL culls it. */
+export const ARENA = HALL;
 /** The frustum: from here it widens, to there. */
 const FRUSTUM = { z0: -42 + ON, z1: -86 + ON, near: 4, far: 10 };
 
@@ -84,14 +84,9 @@ const blocks: Block[] = [
   // The lens: a striped wall up to the door
   block('wall', box(-FRUSTUM.far - 1, -1, -88 + ON, FRUSTUM.far + 1, HIGH, -86 + ON), { grip: true }),
   deck(-5, 5, -101 + ON, -88 + ON, HIGH, 'floor'),
-  // The middle of everything
-  deck(ARENA.x0, ARENA.x1, ARENA.z0, ARENA.z1, HIGH, 'floor'),
-  block('wall', box(ARENA.x0 - 1, HIGH, ARENA.z0 - 1, ARENA.x0, WALL_TOP, ARENA.z1)),
-  block('wall', box(ARENA.x1, HIGH, ARENA.z0 - 1, ARENA.x1 + 1, WALL_TOP, ARENA.z1)),
-  block('wall', box(ARENA.x0, HIGH, ARENA.z0 - 1, ARENA.x1, WALL_TOP, ARENA.z0)),
-  block('wall', box(ARENA.x0 - 1, HIGH, ARENA.z1 - 1, ARENA_DOOR.min.x, WALL_TOP, ARENA.z1)),
-  block('wall', box(ARENA_DOOR.max.x, HIGH, ARENA.z1 - 1, ARENA.x1 + 1, WALL_TOP, ARENA.z1)),
-  block('wall', box(ARENA_DOOR.min.x, ARENA_DOOR.max.y, ARENA.z1 - 1, ARENA_DOOR.max.x, WALL_TOP, ARENA.z1)),
+  // The middle of everything: a hall of tall panels round a floor of tiles (CULL takes it apart)
+  ...hallTiles(),
+  ...hallWalls(2),
   // Overhead: the Hauler's beach, Downtown, the reef, the marsh, all hanging upside down
   ...hanging(-14, -10, 8, 8, 10),
   ...hanging(14, -26, 6, 10, 12),
@@ -160,13 +155,14 @@ export const MISSION9: Level = {
     { pos: { x: -8, y: 0.5, z: -84 + ON }, big: false },
     { pos: { x: 0, y: HIGH + 0.5, z: -92 + ON }, big: true },
   ],
-  doors: [{ box: ARENA_DOOR, axis: 'z' }],
+  doors: [],
   water: [],
   goal: null,
   boss: {
     kind: 'cull',
-    pos: { x: 0, y: HIGH, z: -120 + ON },
-    arena: [{ x: ARENA.x0 + 1.5, y: HIGH, z: ARENA.z0 + 1.5 }, { x: ARENA.x1 - 1.5, y: HIGH, z: ARENA.z1 - 1.5 }],
+    pos: { x: 0, y: HIGH, z: (HALL.z0 + HALL.z1) / 2 },
+    // (it ranges over the whole broken field)
+    arena: [{ x: FIELD.x0 + 1, y: HIGH, z: FIELD.z0 + 1 }, { x: FIELD.x1 - 1, y: HIGH, z: FIELD.z1 - 1 }],
   },
   triggers: [
     trigger('planks', area(-2, 2, -12, -6, 0)),

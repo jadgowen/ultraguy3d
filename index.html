@@ -61,6 +61,15 @@
       #boss .fill, #boss .lost { position: absolute; left: 0; top: 0; bottom: 0; }
       #boss .lost { background: rgba(255, 214, 120, 0.75); }
       #boss .fill { background: linear-gradient(180deg, #ff8a64, #c8321e 60%, #8a1c12); transition: width 0.1s; }
+      /* CULL's cinematic: black bars, nothing of the HUD but its name filling in */
+      body::before, body::after { content: ''; position: fixed; left: 0; right: 0; height: 0; background: #000; z-index: 5; pointer-events: none; transition: height 0.8s ease; }
+      body::before { top: 0; }
+      body::after { bottom: 0; }
+      body.cinema::before, body.cinema::after { height: 11vh; }
+      body.cinema #gauge, body.cinema #crosshair, body.cinema #abilities, body.cinema #score, body.cinema #bolts, body.cinema #boss .pip,
+      body.cinema #ready, body.cinema #banner, body.cinema #use, body.cinema #fps { visibility: hidden; }
+      body.cinema #boss { bottom: calc(11vh + 14px); }
+      body.cinema #dialogue { z-index: 6; }
       /* Pip's lock on CULL (Mission 9): at the right end of the boss's name row */
       #boss .pip { position: absolute; right: 0; top: 0; display: none; align-items: center; gap: 8px; font-size: 11px; letter-spacing: 3px; color: #9af0e0; }
       #boss .pip.on { display: flex; }
