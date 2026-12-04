@@ -29,6 +29,29 @@ export interface PlayOptions {
   reach?: number;
 }
 
+/** How loud, and where in the stereo field, a sound at `o.at` is for the listener. */
+function placed(o: PlayOptions): { volume: number; pan: number } {
+  let volume = o.volume ?? 1;
+  let pan = 0;
+  if (o.at && o.listener) {
+    const dx = o.at.x - o.listener.x, dz = o.at.z - o.listener.z;
+    const d = Math.hypot(dx, o.at.y - o.listener.y, dz);
+    volume /= 1 + d / (o.reach ?? 8);
+    if (o.facing !== undefined && d > 0.5) {
+      // Its right is (cos yaw, -sin yaw) on the ground
+      pan = Math.max(-1, Math.min(1, ((dx * Math.cos(o.facing) - dz * Math.sin(o.facing)) / (Math.hypot(dx, dz) || 1)) * 0.85));
+    }
+  }
+  return { volume, pan };
+}
+
+/**
+ * Sounds made on the spot (no file): for CULL's newer machines. clang: a shot off a warden's shield;
+ * bash: its shield slamming; whistle: a bomb falling; bay: a bomber's doors; pop: a splitter breaking;
+ * rumble: a burrower digging; erupt: it bursting up.
+ */
+export type SynthName = 'clang' | 'bash' | 'whistle' | 'bay' | 'pop' | 'rumble' | 'erupt';
+
 export class Sound {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
@@ -96,17 +119,7 @@ export class Sound {
     const now = ctx.currentTime;
     if (now - (this.lastPlayed.get(name) ?? -1) < 0.03) return;
     this.lastPlayed.set(name, now);
-    let volume = o.volume ?? 1;
-    let pan = 0;
-    if (o.at && o.listener) {
-      const dx = o.at.x - o.listener.x, dz = o.at.z - o.listener.z;
-      const d = Math.hypot(dx, o.at.y - o.listener.y, dz);
-      volume /= 1 + d / (o.reach ?? 8);
-      if (o.facing !== undefined && d > 0.5) {
-        // Its right is (cos yaw, -sin yaw) on the ground
-        pan = Math.max(-1, Math.min(1, ((dx * Math.cos(o.facing) - dz * Math.sin(o.facing)) / (Math.hypot(dx, dz) || 1)) * 0.85));
-      }
-    }
+    const { volume, pan } = placed(o);
     if (volume < 0.03) return;
     const src = ctx.createBufferSource();
     src.buffer = buf;
@@ -119,6 +132,102 @@ export class Sound {
       src.connect(gain).connect(panner).connect(this.sfxBus);
     } else src.connect(gain).connect(this.sfxBus);
     src.start();
+  }
+
+  private noise: AudioBuffer | null = null;
+
+  private noiseBuffer(ctx: AudioContext): AudioBuffer {
+    if (this.noise) return this.noise;
+    const b = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+    const d = b.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    return (this.noise = b);
+  }
+
+  /** Plays one of the made-on-the-spot sounds (SynthName). */
+  synth(name: SynthName, o: PlayOptions = {}): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    if (now - (this.lastPlayed.get(name) ?? -1) < 0.05) return;
+    this.lastPlayed.set(name, now);
+    const { volume, pan } = placed(o);
+    if (volume < 0.03) return;
+    const out = ctx.createGain();
+    out.gain.value = volume;
+    if (pan) {
+      const p = ctx.createStereoPanner();
+      p.pan.value = pan;
+      out.connect(p).connect(this.sfxBus);
+    } else out.connect(this.sfxBus);
+    const r = (o.rate ?? 1) * (0.95 + Math.random() * 0.1);
+    /** A tone: `type`, from `f0` to `f1` Hz over `len` s, peak `peak`, decaying. */
+    const tone = (type: OscillatorType, f0: number, f1: number, len: number, peak: number, at = 0) => {
+      const osc = ctx.createOscillator();
+      osc.type = type;
+      osc.frequency.setValueAtTime(f0 * r, now + at);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(1, f1 * r), now + at + len);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, now + at);
+      g.gain.linearRampToValueAtTime(peak, now + at + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + at + len);
+      osc.connect(g).connect(out);
+      osc.start(now + at);
+      osc.stop(now + at + len + 0.05);
+    };
+    /** Filtered noise: `type` filter at `f0` to `f1` Hz over `len` s. */
+    const hiss = (type: BiquadFilterType, f0: number, f1: number, len: number, peak: number, q = 1, at = 0, attack = 0.005) => {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noiseBuffer(ctx);
+      const f = ctx.createBiquadFilter();
+      f.type = type;
+      f.Q.value = q;
+      f.frequency.setValueAtTime(f0, now + at);
+      f.frequency.exponentialRampToValueAtTime(Math.max(1, f1), now + at + len);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, now + at);
+      g.gain.linearRampToValueAtTime(peak, now + at + attack);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + at + len);
+      src.connect(f).connect(g).connect(out);
+      src.start(now + at, Math.random() * 0.5);
+      src.stop(now + at + len + 0.05);
+    };
+    switch (name) {
+      case 'clang':
+        // Metal: a few out-of-tune partials ringing, and a tick
+        for (const [f, p] of [[620, 0.22], [1490, 0.14], [2310, 0.1], [3870, 0.06]] as const) tone('sine', f, f * 0.98, 0.5, p);
+        hiss('highpass', 3000, 3000, 0.05, 0.25);
+        break;
+      case 'bash':
+        tone('sine', 140, 45, 0.3, 0.6);
+        hiss('lowpass', 1800, 200, 0.25, 0.4);
+        for (const [f, p] of [[310, 0.12], [740, 0.08]] as const) tone('triangle', f, f, 0.35, p);
+        break;
+      case 'whistle':
+        // A falling bomb: a high note sliding down
+        tone('sine', 1900, 520, 0.9, 0.12);
+        tone('sine', 1912, 525, 0.9, 0.06);
+        break;
+      case 'bay':
+        tone('sawtooth', 160, 220, 0.25, 0.05);
+        hiss('bandpass', 900, 600, 0.2, 0.15, 3);
+        break;
+      case 'pop':
+        // Wet: a quick drop in pitch and a splat
+        tone('sine', 520, 90, 0.22, 0.5);
+        hiss('bandpass', 1400, 300, 0.18, 0.35, 2);
+        tone('sine', 900, 300, 0.12, 0.2, 0.06);
+        break;
+      case 'rumble':
+        hiss('lowpass', 220, 120, 0.7, 0.5, 1, 0, 0.12);
+        tone('sine', 52, 40, 0.6, 0.25);
+        break;
+      case 'erupt':
+        tone('sine', 110, 35, 0.5, 0.8);
+        hiss('lowpass', 2400, 180, 0.6, 0.6);
+        hiss('bandpass', 600, 250, 0.4, 0.3, 1.5, 0.05);
+        break;
+    }
   }
 
   /** Switches music (null: silence). Fades the old track out and the new one in; loops unless it's a jingle. */

@@ -30,6 +30,8 @@ export interface EnemyModel {
   root: THREE.Group;
   /** Materials that flash white when hit. */
   flashMats: Flash[];
+  /** Parts that shouldn't cast shadows (light beams). */
+  noShadow?: THREE.Object3D[];
   /** Moves its parts each frame (`eye`: the camera). */
   animate: (e: Enemy, time: number, i: number, eye: THREE.Vector3) => void;
 }
@@ -804,6 +806,241 @@ export function burrowerModel(): EnemyModel {
   };
 }
 
+// --- collector -----------------------------------------------------------------------------------------
+
+/** FACE's collector: a sleek cyan fish drone, a glowing hex on its back, flapping fins, a shrouded prop, and a claw that clenches as it closes on a core. */
+export function collectorModel(): EnemyModel {
+  const shell = flashable('#2ab0d0', { metalness: 0.55, roughness: 0.28 });
+  const belly = flashable('#dff4f8', { metalness: 0.2, roughness: 0.4 });
+  const root = new THREE.Group();
+  const body = group(root);
+  // A streamlined hull: a lathe, fat at the head, tapering to the tail (along Z)
+  const hullGeo = geo('collectorHull', () => {
+    const pts: THREE.Vector2[] = [];
+    for (let k = 0; k <= 16; k++) {
+      const t = k / 16;
+      pts.push(new THREE.Vector2(Math.sin(Math.PI * Math.pow(t, 0.75)) * 0.36 + 0.001, -0.55 + t * 1.15));
+    }
+    return new THREE.LatheGeometry(pts, 20).rotateX(-Math.PI / 2);
+  });
+  const hull = add(body, hullGeo, shell.mat);
+  hull.scale.set(1, 0.78, 1);
+  const under = add(body, hullGeo, belly.mat, 0, -0.03, 0);
+  under.scale.set(0.9, 0.62, 0.96);
+  // The hex on its back, glowing, in a dark ring
+  add(body, cyl(0.2, 0.22, 0.05, 6), DARK(), 0, 0.25, 0.02);
+  const hexMat = new THREE.MeshBasicMaterial({ color: '#9ff4ff' });
+  add(body, cyl(0.15, 0.15, 0.06, 6), hexMat, 0, 0.26, 0.02);
+  // The eye: a dark lens with a magenta pupil
+  add(body, sph(0.12, 14, 10), std('#0a1418', { roughness: 0.1, metalness: 0.6 }), 0, 0.06, -0.48);
+  const eyeMat = new THREE.MeshBasicMaterial({ color: '#ff3b9a' });
+  add(body, sph(0.055, 10, 8), eyeMat, 0, 0.07, -0.58);
+  // Side fins (they flap) and a dorsal fin
+  const fins: THREE.Group[] = [];
+  for (const s of [-1, 1]) {
+    const f = group(body, s * 0.3, -0.04, -0.05);
+    const fin = add(f, geo('collectorFin', () => {
+      const sh = new THREE.Shape();
+      sh.moveTo(0, 0);
+      sh.lineTo(0.34, -0.06);
+      sh.lineTo(0.3, 0.14);
+      sh.lineTo(0, 0.22);
+      return new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2);
+    }), shell.mat);
+    fin.scale.x = s;
+    fins.push(f);
+  }
+  shell.mat.side = THREE.DoubleSide;
+  add(body, rbox(0.03, 0.18, 0.3, 0.01), shell.mat, 0, 0.3, 0.28).rotation.x = -0.4;
+  // The tail: a shroud with a prop spinning in it
+  const tail = group(body, 0, 0, 0.66);
+  add(tail, geo('collectorShroud', () => new THREE.TorusGeometry(0.15, 0.03, 6, 18)), STEEL());
+  const prop = group(tail);
+  for (let k = 0; k < 3; k++) add(prop, box(0.25, 0.02, 0.05), std('#c8ccd2', { metalness: 0.7 })).rotation.z = (k / 3) * Math.PI;
+  add(tail, cyl(0.04, 0.06, 0.12, 8).clone().rotateX(Math.PI / 2), DARK(), 0, 0, -0.06);
+  // The claw under its chin: two jaws on a wrist
+  const claw = group(root, 0, -0.24, -0.34);
+  add(claw, cyl(0.05, 0.05, 0.12, 8), DARK());
+  const jaws: THREE.Group[] = [];
+  for (const s of [-1, 1]) {
+    const j = group(claw, s * 0.05, -0.05, 0);
+    add(j, box(0.035, 0.2, 0.05), STEEL(), 0, -0.1, 0);
+    add(j, box(0.08, 0.035, 0.05), STEEL(), -s * 0.03, -0.2, 0);
+    jaws.push(j);
+  }
+  const ck = clock();
+  let spin = 0;
+  return {
+    root,
+    flashMats: [shell, belly],
+    animate(e, time, i) {
+      const dt = ck(time);
+      root.rotation.y = e.yaw;
+      body.rotation.z = Math.sin(time * 6 + i) * 0.15; // swimming
+      body.position.y = Math.sin(time * 3 + i) * 0.03;
+      fins.forEach((f, k) => (f.rotation.z = (k ? -1 : 1) * Math.sin(time * 9 + i) * 0.45));
+      spin += dt * 30;
+      prop.rotation.z = spin;
+      const clench = 0.5 + Math.sin(time * 5 + i) * 0.5;
+      jaws.forEach((j, k) => (j.rotation.z = (k ? -1 : 1) * (0.15 + clench * 0.35)));
+      hexMat.color.set(blink(time, 1.6, 0.8, i) ? '#9ff4ff' : '#5fd0e8');
+    },
+  };
+}
+
+// --- seeker mine ---------------------------------------------------------------------------------------
+
+/** A seeker mine: a dark ball with seams and studded spikes, a light on top and a ring of lights round it that chase faster as the fuse runs. */
+export function mineModel(): EnemyModel {
+  const shell = flashable('#2a2a30', { metalness: 0.7, roughness: 0.3 });
+  const root = new THREE.Group();
+  const body = group(root);
+  add(body, sph(0.34, 18, 14), shell.mat);
+  const band = add(body, geo('mineBand', () => new THREE.TorusGeometry(0.345, 0.035, 6, 28)), std('#ffb020', { metalness: 0.4, roughness: 0.4 }));
+  band.rotation.x = Math.PI / 2;
+  // Spikes on the icosahedron's corners: a stud and a cone with a bright tip
+  const ico = new THREE.IcosahedronGeometry(1, 0).getAttribute('position');
+  const seen = new Set<string>();
+  const stud = cyl(0.05, 0.06, 0.06, 8), spike = geo('mineSpike', () => new THREE.ConeGeometry(0.045, 0.2, 6));
+  for (let k = 0; k < ico.count; k++) {
+    const v = new THREE.Vector3(ico.getX(k), ico.getY(k), ico.getZ(k)).normalize();
+    const key = v.toArray().map((n) => n.toFixed(2)).join();
+    if (seen.has(key) || v.y > 0.9) continue;
+    seen.add(key);
+    const g = group(body);
+    g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v);
+    add(g, stud, DARK(), 0, 0.35, 0);
+    add(g, spike, STEEL(), 0, 0.47, 0);
+  }
+  // The light on top, in a little cage
+  const topMat = new THREE.MeshBasicMaterial({ color: '#ff2020' });
+  add(body, cyl(0.09, 0.1, 0.06, 10), DARK(), 0, 0.35, 0);
+  add(body, sph(0.07, 10, 8), topMat, 0, 0.4, 0);
+  for (let k = 0; k < 4; k++) {
+    const a = (k / 4) * Math.PI * 2;
+    add(body, box(0.015, 0.1, 0.015), STEEL(), Math.cos(a) * 0.08, 0.42, Math.sin(a) * 0.08);
+  }
+  // A ring of small lights round the band
+  const ring: THREE.MeshBasicMaterial[] = [];
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    const m = new THREE.MeshBasicMaterial({ color: '#400000' });
+    add(body, sph(0.025, 6, 5), m, Math.cos(a) * 0.37, 0, Math.sin(a) * 0.37);
+    ring.push(m);
+  }
+  // A small thruster glow underneath
+  const jet = new THREE.MeshBasicMaterial({ color: '#ff9040', transparent: true, opacity: 0.6 });
+  add(root, cyl(0.06, 0.02, 0.14, 8), jet, 0, -0.44, 0);
+  return {
+    root,
+    flashMats: [shell],
+    animate(e, time, i) {
+      body.rotation.y = time * 1.5 + i;
+      body.rotation.x = Math.sin(time * 0.7 + i) * 0.3;
+      const fuse = e.telegraph > 0;
+      topMat.color.set(Math.floor(time * (fuse ? 24 : 3)) % 2 ? '#ff2020' : '#400000');
+      const lit = Math.floor(time * (fuse ? 40 : e.aware ? 10 : 3)) % ring.length;
+      ring.forEach((m, k) => m.color.set(k === lit || (fuse && k === (lit + 4) % ring.length) ? '#ff3030' : '#400000'));
+      body.scale.setScalar(fuse ? 1 + Math.sin(time * 40) * 0.08 : 1);
+      jet.opacity = e.aware ? 0.5 + Math.sin(time * 30 + i) * 0.3 : 0.2;
+    },
+  };
+}
+
+// --- spotter -------------------------------------------------------------------------------------------
+
+const UP = new THREE.Vector3(0, 1, 0);
+const tmpV = new THREE.Vector3();
+
+/**
+ * RAY's spotter (Mission 4): a lattice mast up from the street (three rods, scaled to reach it) on a
+ * footing, a sandstone-and-brass head with one lens in a hood and iris blades round it, fins, a little
+ * dish; and its beam: pale while it sweeps, red and thickening as it locks on.
+ */
+export function spotterModel(): EnemyModel {
+  const shell = flashable('#d8c8a8', { metalness: 0.3, roughness: 0.5 });
+  const brass = std('#b08a3a', { metalness: 0.9, roughness: 0.3 });
+  const root = new THREE.Group();
+  const mast = group(root); // a unit tall, from the lens down (scaled to the street)
+  const rod = geo('spotterRod', () => new THREE.CylinderGeometry(0.025, 0.035, 1, 5).translate(0, -0.5, 0));
+  for (let k = 0; k < 3; k++) {
+    const a = (k / 3) * Math.PI * 2;
+    add(mast, rod, brass, Math.cos(a) * 0.1, 0, Math.sin(a) * 0.1);
+  }
+  add(mast, geo('spotterCore', () => new THREE.CylinderGeometry(0.03, 0.03, 1, 5).translate(0, -0.5, 0)), DARK());
+  const footing = group(root);
+  add(footing, cyl(0.24, 0.3, 0.12, 10), std('#8a7a60', { roughness: 0.8 }), 0, 0.06, 0);
+  add(footing, cyl(0.14, 0.16, 0.2, 8), brass, 0, 0.2, 0);
+  const collar = add(root, cyl(0.16, 0.12, 0.14, 10), brass, 0, -0.38, 0);
+  collar.castShadow = true;
+  const body = group(root);
+  add(body, cyl(0.34, 0.34, 0.55, 16).clone().rotateX(Math.PI / 2), shell.mat);
+  for (const z of [-0.2, 0.2]) add(body, geo('spotterBand', () => new THREE.TorusGeometry(0.345, 0.025, 6, 24)), brass, 0, 0, z);
+  const hood = add(body, geo('spotterHood', () => new THREE.CylinderGeometry(0.27, 0.3, 0.35, 16, 1, true).rotateX(Math.PI / 2)), brass, 0, 0, -0.42);
+  hood.material = std('#b08a3a', { metalness: 0.9, roughness: 0.3, side: THREE.DoubleSide }, 'hood');
+  // Iris blades round the lens
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    const b = add(body, box(0.12, 0.05, 0.02), DARK(), Math.cos(a) * 0.2, Math.sin(a) * 0.2, -0.33);
+    b.rotation.z = a + 0.6;
+  }
+  const pupilMat = new THREE.MeshBasicMaterial({ color: '#ffcf3a' });
+  const pupil = add(body, sph(0.17, 14, 10), pupilMat, 0, 0, -0.3);
+  pupil.scale.z = 0.4;
+  // Fins and a small dish on its back
+  add(body, rbox(0.04, 0.42, 0.36, 0.015), brass, 0, 0.36, 0.12);
+  for (const s of [-1, 1]) add(body, rbox(0.3, 0.04, 0.26, 0.015), brass, s * 0.4, 0, 0.16);
+  const dish = add(body, geo('spotterDish', () => new THREE.SphereGeometry(0.16, 12, 6, 0, Math.PI * 2, 0, 0.9)), std('#e8e0d0', { side: THREE.DoubleSide }, 'dish'), 0, 0.12, 0.36);
+  dish.rotation.x = -Math.PI / 2 - 0.4;
+  const beam = new THREE.Mesh(
+    geo('spotterBeam', () => new THREE.CylinderGeometry(1, 1, 1, 8, 1, true)),
+    new THREE.MeshBasicMaterial({ color: '#fff2b0', transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+  );
+  const spot = new THREE.Mesh(
+    geo('spotterSpot', () => new THREE.CircleGeometry(1, 24)),
+    new THREE.MeshBasicMaterial({ color: '#fff2b0', transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }),
+  );
+  spot.rotation.x = -Math.PI / 2;
+  root.add(beam, spot);
+  return {
+    root,
+    flashMats: [shell],
+    noShadow: [beam, spot],
+    animate(e, time) {
+      const s = e.spot;
+      if (!s) return;
+      const h = Math.max(0.1, e.pos.y - s.ground);
+      mast.scale.y = h;
+      footing.position.y = -h;
+      const dx = s.gaze.x - e.pos.x, dy = s.gaze.y - e.pos.y, dz = s.gaze.z - e.pos.z;
+      body.rotation.set(Math.atan2(dy, Math.hypot(dx, dz)), Math.atan2(-dx, -dz), 0, 'YXZ');
+      const lock = s.look === 'lock';
+      const k = lock ? Math.min(1, s.lookT / 1.4) : 0;
+      const strobe = Math.floor(time * (8 + k * 20)) % 2 === 1;
+      pupilMat.color.set(lock ? (strobe ? '#ff4a2a' : '#ffffff') : s.look === 'cool' ? '#5a4010' : '#ffcf3a');
+      pupil.scale.setScalar(lock ? 1 - k * 0.3 : 1);
+      pupil.scale.z = 0.4;
+      beam.visible = s.look !== 'cool';
+      spot.visible = s.look === 'sweep';
+      if (beam.visible) {
+        tmpV.set(dx, dy, dz);
+        const len = tmpV.length();
+        const end = lock ? Math.max(0.1, len - 1.4) : len;
+        tmpV.normalize();
+        beam.position.copy(tmpV).multiplyScalar(end / 2);
+        beam.quaternion.setFromUnitVectors(UP, tmpV);
+        const r = lock ? 0.04 + k * 0.07 : 0.07;
+        beam.scale.set(r, end, r);
+        const mat = beam.material as THREE.MeshBasicMaterial;
+        mat.color.set(lock ? '#ff4a2a' : '#fff2b0');
+        mat.opacity = lock ? 0.35 + k * 0.4 + (strobe ? 0.15 : 0) : 0.22;
+      }
+      spot.position.set(dx, dy + 0.04, dz);
+      spot.scale.setScalar(2);
+    },
+  };
+}
+
 export const MODELS: Partial<Record<Enemy['kind'], (e: Enemy) => EnemyModel>> = {
   drone: droneModel,
   hopper: hopperModel,
@@ -813,6 +1050,9 @@ export const MODELS: Partial<Record<Enemy['kind'], (e: Enemy) => EnemyModel>> = 
   bomber: bomberModel,
   splitter: splitterModel,
   burrower: burrowerModel,
+  collector: collectorModel,
+  mine: mineModel,
+  spotter: spotterModel,
 };
 
 /** A bomber's bomb, falling: dark, finned, its light blinking. One reusable mesh per slot. */

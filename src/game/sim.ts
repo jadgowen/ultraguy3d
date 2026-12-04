@@ -107,7 +107,7 @@ export type SimEvent =
   | { type: 'enemyHit'; at: Vec3 }
   | { type: 'enemyKilled'; at: Vec3; kind: Enemy['kind'] }
   | { type: 'enemyFire'; at: Vec3 }
-  | { type: 'enemyShotWall'; at: Vec3 }
+  | { type: 'enemyShotWall'; at: Vec3; look?: EnemyShot['look']; dir?: Vec3 }
   | { type: 'hurt'; amount: number }
   | { type: 'pit' }
   | { type: 'died'; at: Vec3 }
@@ -210,7 +210,7 @@ export type SimEvent =
   | { type: 'edgeSlash'; at: Vec3 }
   | { type: 'edgeWave'; at: Vec3 }
   | { type: 'edgeCut'; group: string; boxes: Box[] }
-  | { type: 'guarded'; at: Vec3; dir?: Vec3; power?: number }
+  | { type: 'guarded'; at: Vec3; dir?: Vec3; power?: number; shield?: boolean }
   /** The Edge Blade: a cut (0-2 of the combo), a lunge, a hit with it, a shot sent back. */
   | { type: 'swing'; combo: number }
   | { type: 'lunge' }
@@ -754,7 +754,7 @@ export class Sim {
     const way = dir ?? { x: e.pos.x - c.x, y: 0, z: e.pos.z - c.z };
     const r = damageEnemy(e, damage, way);
     if (r === 'guarded') {
-      this.emit({ type: 'guarded', at });
+      this.emit({ type: 'guarded', at, shield: true });
       return 'ignored';
     }
     if (r === 'ignored') return r;
@@ -1979,7 +1979,7 @@ export class Sim {
         continue;
       }
       if (r === 'player') this.hurt(s.damage ?? DRONE.shotDamage, s.pos);
-      if (r === 'wall') this.emit({ type: 'enemyShotWall', at: s.pos });
+      if (r === 'wall') this.emit({ type: 'enemyShotWall', at: s.pos, look: s.look, dir: { ...s.vel } });
     }
 
     // Pickups

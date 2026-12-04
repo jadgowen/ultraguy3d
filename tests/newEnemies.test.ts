@@ -9,6 +9,7 @@ import {
 } from '../src/game/enemies';
 import { type SimInput, Sim } from '../src/game/sim';
 import { CHAPTERS } from '../src/levels/index';
+import { MACHINES } from '../src/story/script';
 
 const DT = 1 / 120;
 const floor: Box = { min: v3(-30, -1, -30), max: v3(30, 0, 30) };
@@ -88,7 +89,7 @@ describe('the warden', () => {
       return events;
     };
     const front = shoot(Math.PI); // facing you (+Z)
-    expect(front.some((ev) => ev.type === 'guarded')).toBe(true);
+    expect(front.some((ev) => ev.type === 'guarded' && ev.shield)).toBe(true);
     expect(w.hp).toBe(WARDEN.hp);
     const back = shoot(0); // facing away
     expect(back.some((ev) => ev.type === 'enemyHit')).toBe(true);
@@ -262,5 +263,11 @@ describe('where the new machines are', () => {
   }
   it('every new kind is somewhere, from Mission 2 on', () => {
     for (const k of NEW) expect(found.get(k)?.length, k).toBeGreaterThan(0);
+  });
+});
+
+describe("Rivet's tips", () => {
+  it('he has one for each of the new machines', () => {
+    for (const k of ['warden', 'bomber', 'splitter', 'burrower']) expect(MACHINES[k]?.length, k).toBeGreaterThan(0);
   });
 });

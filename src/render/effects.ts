@@ -5,7 +5,8 @@ import { ENEMY_SHOT, type Enemy, WARP_IN } from '../game/enemies';
 import { PICKUP, type Pickup } from '../game/pickups';
 import { RING, type SparkRing, sparkPositions } from '../game/ring';
 import { SHOT } from '../game/shots';
-import { type EnemyModel, MODELS, flashable } from './enemyModels';
+import type { Debris } from './debris';
+import { type EnemyModel, MODELS } from './enemyModels';
 
 function glowTexture(inner: string, mid: string, outer: string): THREE.Texture {
   const c = document.createElement('canvas');
@@ -22,41 +23,131 @@ function glowTexture(inner: string, mid: string, outer: string): THREE.Texture {
   return t;
 }
 
-/** Glowing pellets, one reusable mesh per slot. */
+/**
+ * Glowing pellets, one reusable mesh per slot. Enemy shots (`trail`) also stretch along the way they fly,
+ * so you can read where they're going, and leave a short fading trail of glow behind them.
+ */
 export class PelletMeshes {
-  private readonly pool: THREE.Group[] = [];
+  private readonly pool: { g: THREE.Group; core: THREE.Mesh; trail: THREE.Sprite[] }[] = [];
 
-  constructor(scene: THREE.Scene, slots: number, radius: number, core: string, glow: [string, string, string], haloSize: number) {
+  constructor(scene: THREE.Scene, slots: number, radius: number, core: string, glow: [string, string, string], haloSize: number, opts: { trail?: number; stretch?: number } = {}) {
     const coreMat = new THREE.MeshBasicMaterial({ color: core });
     const geo = new THREE.SphereGeometry(radius, 12, 8);
-    const halo = new THREE.SpriteMaterial({ map: glowTexture(...glow), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+    const tex = glowTexture(...glow);
+    const halo = new THREE.SpriteMaterial({ map: tex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+    const n = opts.trail ?? 0;
+    const trailMats = Array.from({ length: n }, (_, k) => new THREE.SpriteMaterial({ map: tex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.55 * (1 - k / n) }));
+    this.stretch = opts.stretch ?? 0;
+    this.trailGap = radius * 1.6;
     for (let i = 0; i < slots; i++) {
       const g = new THREE.Group();
       const s = new THREE.Sprite(halo);
       s.scale.setScalar(haloSize);
-      g.add(new THREE.Mesh(geo, coreMat), s);
+      const c = new THREE.Mesh(geo, coreMat);
+      g.add(c, s);
+      const trail: THREE.Sprite[] = [];
+      for (let k = 0; k < n; k++) {
+        const t = new THREE.Sprite(trailMats[k]);
+        t.scale.setScalar(haloSize * 0.7 * (1 - k / (n + 1)));
+        g.add(t);
+        trail.push(t);
+      }
       g.visible = false;
       scene.add(g);
-      this.pool.push(g);
+      this.pool.push({ g, core: c, trail });
     }
   }
 
+  private readonly stretch: number;
+  private readonly trailGap: number;
+
   /** `scale` sizes each pellet (charged shots are bigger). */
-  sync(shots: readonly { pos: Vec3 }[], scale?: (s: { pos: Vec3 }) => number): void {
-    this.pool.forEach((g, i) => {
+  sync(shots: readonly { pos: Vec3; vel?: Vec3 }[], scale?: (s: { pos: Vec3 }) => number): void {
+    this.pool.forEach(({ g, core, trail }, i) => {
       const s = shots[i];
       g.visible = !!s;
       if (!s) return;
       g.position.set(s.pos.x, s.pos.y, s.pos.z);
       g.scale.setScalar(scale ? scale(s) : 1);
+      if (!s.vel || (!this.stretch && !trail.length)) return;
+      tmpDir.set(s.vel.x, s.vel.y, s.vel.z);
+      const speed = tmpDir.length();
+      if (speed < 1e-3) return;
+      tmpDir.divideScalar(speed);
+      if (this.stretch) {
+        core.quaternion.setFromUnitVectors(Z, tmpDir);
+        core.scale.set(1, 1, 1 + this.stretch);
+      }
+      trail.forEach((t, k) => t.position.copy(tmpDir).multiplyScalar(-(k + 1) * this.trailGap * (0.6 + Math.min(1, speed / 15))));
     });
   }
 }
+const tmpDir = new THREE.Vector3();
+
+/** Each enemy shot's colour, for where it hits. */
+export const SHOT_COLOURS: Record<string, string> = {
+  pellet: '#ff3c9a', orb: '#fff05a', bubble: '#78dcff', shard: '#5ae0ff', mist: '#78ffbe', arrow: '#b080ff', glitch: '#40ffd0', void: '#ff3c50', bomb: '#ffb040',
+};
+
+/** Where a shot hits a wall: a quick bright flash and a ring of its colour spreading out. */
+export class ImpactFlashes {
+  private readonly pool: { g: THREE.Group; flash: THREE.SpriteMaterial; ring: THREE.MeshBasicMaterial; ringMesh: THREE.Mesh; t: number }[] = [];
+  private next = 0;
+
+  constructor(scene: THREE.Scene, slots = 16) {
+    const tex = glowTexture('rgba(255,255,255,1)', 'rgba(255,255,255,0.5)', 'rgba(255,255,255,0)');
+    const ringGeo = new THREE.RingGeometry(0.7, 1, 24);
+    for (let i = 0; i < slots; i++) {
+      const g = new THREE.Group();
+      const flash = new THREE.SpriteMaterial({ map: tex, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+      const ring = new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+      const ringMesh = new THREE.Mesh(ringGeo, ring);
+      g.add(new THREE.Sprite(flash), ringMesh);
+      g.visible = false;
+      scene.add(g);
+      this.pool.push({ g, flash, ring, ringMesh, t: 1 });
+    }
+  }
+
+  /** `dir`: which way the shot was going (the ring lies flat on what it hit, facing back along it). */
+  spawn(at: Vec3, colour: string, dir?: Vec3): void {
+    const p = this.pool[this.next++ % this.pool.length];
+    p.t = 0;
+    p.g.visible = true;
+    tmpDir.set(dir?.x ?? 0, dir?.y ?? -1, dir?.z ?? 0).normalize();
+    // The axis it hit square on: the biggest part of its way (walls and floors are axis-aligned boxes)
+    const ax = Math.abs(tmpDir.x), ay = Math.abs(tmpDir.y), az = Math.abs(tmpDir.z);
+    const n = ax >= ay && ax >= az ? new THREE.Vector3(-Math.sign(tmpDir.x), 0, 0) : ay >= az ? new THREE.Vector3(0, -Math.sign(tmpDir.y), 0) : new THREE.Vector3(0, 0, -Math.sign(tmpDir.z));
+    p.g.position.set(at.x + n.x * 0.04, at.y + n.y * 0.04, at.z + n.z * 0.04);
+    const toward = p.g.position.clone().add(n);
+    p.flash.color.set(colour).lerp(WHITE_C, 0.4);
+    p.ring.color.set(colour);
+    p.ringMesh.lookAt(toward);
+  }
+
+  update(dt: number): void {
+    for (const p of this.pool) {
+      if (!p.g.visible) continue;
+      p.t += dt / 0.28;
+      if (p.t >= 1) {
+        p.g.visible = false;
+        continue;
+      }
+      const k = p.t;
+      (p.g.children[0] as THREE.Sprite).scale.setScalar(0.9 * (1 - k) + 0.2);
+      p.flash.opacity = 1 - k;
+      p.ringMesh.scale.setScalar(0.15 + k * 0.7);
+      p.ring.opacity = 0.9 * (1 - k);
+    }
+  }
+}
+const WHITE_C = new THREE.Color('#ffffff');
+const Z = new THREE.Vector3(0, 0, 1);
 
 export const playerPellets = (scene: THREE.Scene) =>
   new PelletMeshes(scene, SHOT.maxOnScreen + 6, SHOT.radius, '#fff7b0', ['rgba(255,255,220,1)', 'rgba(255,230,100,0.6)', 'rgba(255,200,50,0)'], 0.75);
 export const enemyPellets = (scene: THREE.Scene) =>
-  new PelletMeshes(scene, 24, ENEMY_SHOT.radius, '#ffd0f0', ['rgba(255,230,255,1)', 'rgba(255,60,160,0.7)', 'rgba(255,0,100,0)'], 1.1);
+  new PelletMeshes(scene, 24, ENEMY_SHOT.radius, '#ffd0f0', ['rgba(255,230,255,1)', 'rgba(255,60,160,0.7)', 'rgba(255,0,100,0)'], 1.1, { trail: 5, stretch: 0.9 });
 /** Tide's bubbles. */
 export const bubblePellets = (scene: THREE.Scene) =>
   new PelletMeshes(scene, 16, 0.3, '#e8fbff', ['rgba(255,255,255,0.9)', 'rgba(150,230,255,0.5)', 'rgba(60,180,255,0)'], 1.2);
@@ -65,27 +156,27 @@ export const bubbleBombs = (scene: THREE.Scene) =>
   new PelletMeshes(scene, 4, 0.28, '#d8f0ff', ['rgba(255,255,255,0.9)', 'rgba(90,176,240,0.6)', 'rgba(40,120,220,0)'], 1.0);
 /** Volt's electric orbs. */
 export const orbPellets = (scene: THREE.Scene) =>
-  new PelletMeshes(scene, 16, 0.22, '#ffffff', ['rgba(255,255,255,1)', 'rgba(255,240,90,0.75)', 'rgba(120,200,255,0)'], 1.4);
+  new PelletMeshes(scene, 16, 0.22, '#ffffff', ['rgba(255,255,255,1)', 'rgba(255,240,90,0.75)', 'rgba(120,200,255,0)'], 1.4, { trail: 5, stretch: 0.4 });
 
 /** FOG's spit: balls of mist with a sickly glow, so you can see them coming out of the grey. */
 export const mistPellets = (scene: THREE.Scene) =>
-  new PelletMeshes(scene, 12, 0.32, '#f0fff4', ['rgba(255,255,255,0.95)', 'rgba(120,255,190,0.7)', 'rgba(40,120,90,0)'], 1.6);
+  new PelletMeshes(scene, 12, 0.32, '#f0fff4', ['rgba(255,255,255,0.95)', 'rgba(120,255,190,0.7)', 'rgba(40,120,90,0)'], 1.6, { trail: 3, stretch: 0.3 });
 
 /** NORMAL's arrows: violet bolts. */
 export const arrowPellets = (scene: THREE.Scene) =>
-  new PelletMeshes(scene, 12, 0.2, '#f0e0ff', ['rgba(255,255,255,1)', 'rgba(176,128,255,0.75)', 'rgba(90,40,200,0)'], 1.3);
+  new PelletMeshes(scene, 12, 0.2, '#f0e0ff', ['rgba(255,255,255,1)', 'rgba(176,128,255,0.75)', 'rgba(90,40,200,0)'], 1.3, { trail: 5, stretch: 2.2 });
 
 /** CLIP's glitch shots: mint and magenta, through walls. */
 export const glitchPellets = (scene: THREE.Scene) =>
-  new PelletMeshes(scene, 12, 0.22, '#e0fff4', ['rgba(255,255,255,1)', 'rgba(64,255,208,0.75)', 'rgba(255,64,192,0)'], 1.4);
+  new PelletMeshes(scene, 12, 0.22, '#e0fff4', ['rgba(255,255,255,1)', 'rgba(64,255,208,0.75)', 'rgba(255,64,192,0)'], 1.4, { trail: 5, stretch: 1 });
 
 /** CULL's shots: a hole in the world, rimmed white and red. */
 export const voidPellets = (scene: THREE.Scene) =>
-  new PelletMeshes(scene, 12, 0.24, '#120a18', ['rgba(255,255,255,1)', 'rgba(255,60,80,0.7)', 'rgba(40,0,20,0)'], 1.5);
+  new PelletMeshes(scene, 12, 0.24, '#120a18', ['rgba(255,255,255,1)', 'rgba(255,60,80,0.7)', 'rgba(40,0,20,0)'], 1.5, { trail: 5, stretch: 0.6 });
 
 /** FACE's panels, thrown as shards: cyan hexagons of light. */
 export const shardPellets = (scene: THREE.Scene) =>
-  new PelletMeshes(scene, 12, 0.26, '#e0fbff', ['rgba(255,255,255,1)', 'rgba(90,224,255,0.75)', 'rgba(40,140,255,0)'], 1.5);
+  new PelletMeshes(scene, 12, 0.26, '#e0fbff', ['rgba(255,255,255,1)', 'rgba(90,224,255,0.75)', 'rgba(40,140,255,0)'], 1.5, { trail: 5, stretch: 1.4 });
 
 /** The Spark Ring: six sparks circling (or flying) with a faint ring between them. */
 export class RingMeshes {
@@ -110,124 +201,10 @@ export class RingMeshes {
   }
 }
 
-interface EnemyMesh {
-  root: THREE.Group;
-  /** The detailed models (src/render/enemyModels.ts) move their own parts. */
-  animate?: EnemyModel['animate'];
-  /** Materials that flash white when hit. */
-  flashMats: { mat: THREE.MeshStandardMaterial; color: THREE.Color }[];
-  ring?: THREE.Mesh;
-  pupil?: THREE.Mesh;
-  pupilMat?: THREE.MeshBasicMaterial;
-  legs?: THREE.Group;
-  body?: THREE.Group;
-  /** Spotter: its mast (scaled to reach the street), its beam and the spot where it lands. */
-  mast?: THREE.Mesh;
-  beam?: THREE.Mesh;
-  spot?: THREE.Mesh;
-}
+type EnemyMesh = EnemyModel;
 
 
-/** Collector: a sleek cyan fish-like drone with a grabbing claw and a glowing hex on its back. */
-function collectorMesh(): EnemyMesh {
-  const shell = flashable('#2ab0d0', { metalness: 0.6, roughness: 0.3 });
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  const hull = new THREE.Mesh(new THREE.SphereGeometry(0.4, 14, 10), shell.mat);
-  hull.scale.set(0.8, 0.6, 1.4);
-  const hex = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.06, 6), new THREE.MeshBasicMaterial({ color: '#9ff4ff' }));
-  hex.position.y = 0.24;
-  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), new THREE.MeshBasicMaterial({ color: '#ff3b9a' }));
-  eye.position.set(0, 0.05, -0.52);
-  const tail = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.45, 4), shell.mat);
-  tail.rotation.x = -Math.PI / 2;
-  tail.position.z = 0.72;
-  body.add(hull, hex, eye, tail);
-  const legs = new THREE.Group(); // the claw, under its chin
-  const clawMat = new THREE.MeshStandardMaterial({ color: '#9aa3ad', metalness: 0.7, roughness: 0.3 });
-  for (const x of [-0.12, 0.12]) {
-    const c = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.3, 0.05), clawMat);
-    c.position.set(x, -0.3, -0.35);
-    c.rotation.z = x > 0 ? -0.3 : 0.3;
-    legs.add(c);
-  }
-  root.add(body, legs);
-  return { root, flashMats: [shell], legs, body };
-}
-
-/**
- * Spotter (Mission 4): RAY's relay. A slim lattice mast up from the street, a sandstone-and-brass head
- * with one lens, like a small RAY, and its beam: pale while it sweeps, red and thickening as it locks on.
- */
-function spotterMesh(): EnemyMesh {
-  const shell = flashable('#d8c8a8', { metalness: 0.3, roughness: 0.5 });
-  const brass = new THREE.MeshStandardMaterial({ color: '#b08a3a', metalness: 0.9, roughness: 0.3 });
-  const root = new THREE.Group();
-  // The mast: a unit tall, from the lens down (scaled to the street in sync)
-  const mastGeo = new THREE.CylinderGeometry(0.07, 0.12, 1, 6);
-  mastGeo.translate(0, -0.5, 0);
-  const mast = new THREE.Mesh(mastGeo, brass);
-  const body = new THREE.Group();
-  const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.55, 10), shell.mat);
-  drum.rotation.x = Math.PI / 2;
-  const hood = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.35, 10, 1, true), brass);
-  hood.rotation.x = Math.PI / 2;
-  hood.position.z = -0.42;
-  const pupilMat = new THREE.MeshBasicMaterial({ color: '#ffcf3a' });
-  const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 8), pupilMat);
-  pupil.scale.z = 0.4;
-  pupil.position.z = -0.3;
-  const fin = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.5, 0.4), brass);
-  fin.position.set(0, 0.35, 0.1);
-  body.add(drum, hood, pupil, fin);
-  const beam = new THREE.Mesh(
-    new THREE.CylinderGeometry(1, 1, 1, 8, 1, true),
-    new THREE.MeshBasicMaterial({ color: '#fff2b0', transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
-  );
-  const spot = new THREE.Mesh(
-    new THREE.CircleGeometry(1, 24),
-    new THREE.MeshBasicMaterial({ color: '#fff2b0', transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }),
-  );
-  spot.rotation.x = -Math.PI / 2;
-  beam.castShadow = spot.castShadow = false;
-  root.add(mast, body, beam, spot);
-  return { root, flashMats: [shell], body, pupil, pupilMat, mast, beam, spot };
-}
-
-const UP = new THREE.Vector3(0, 1, 0);
-const tmpV = new THREE.Vector3();
-
-/** Seeker mine: a black ball covered in spikes, with a light that blinks faster as the fuse runs. */
-function mineMesh(): EnemyMesh {
-  const shell = flashable('#2a2a30', { metalness: 0.7, roughness: 0.3 });
-  const root = new THREE.Group();
-  const body = new THREE.Group();
-  body.add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.35, 0), shell.mat));
-  const spikeMat = new THREE.MeshStandardMaterial({ color: '#9aa3ad', metalness: 0.8, roughness: 0.3 });
-  const ico = new THREE.IcosahedronGeometry(0.35, 0).getAttribute('position');
-  const seen = new Set<string>();
-  for (let i = 0; i < ico.count; i++) {
-    const v = new THREE.Vector3(ico.getX(i), ico.getY(i), ico.getZ(i));
-    const k = v.toArray().map((n) => n.toFixed(2)).join();
-    if (seen.has(k)) continue;
-    seen.add(k);
-    const s = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.25, 5), spikeMat);
-    s.position.copy(v.clone().multiplyScalar(1.15));
-    s.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.clone().normalize());
-    body.add(s);
-  }
-  const pupilMat = new THREE.MeshBasicMaterial({ color: '#ff2020' });
-  const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), pupilMat);
-  pupil.position.y = 0.36;
-  body.add(pupil);
-  root.add(body);
-  return { root, flashMats: [shell], body, pupil, pupilMat };
-}
-
-const MESHES: Record<Enemy['kind'], (e: Enemy) => EnemyMesh> = {
-  ...MODELS,
-  collector: collectorMesh, mine: mineMesh, spotter: spotterMesh,
-} as Record<Enemy['kind'], (e: Enemy) => EnemyMesh>;
+const MESHES = MODELS as Record<Enemy['kind'], (e: Enemy) => EnemyMesh>;
 
 const WARP_COLOUR = new THREE.Color('#ff3b9a');
 const warpColumnGeo = (() => {
@@ -300,7 +277,7 @@ export class EnemyMeshes {
     this.warps.length = 0;
     for (const e of enemies) {
       const m = MESHES[e.kind](e);
-      m.root.traverse((o) => { o.castShadow = o !== m.beam && o !== m.spot; });
+      m.root.traverse((o) => { o.castShadow = !m.noShadow?.includes(o); });
       this.scene.add(m.root);
       this.meshes.push(m);
       const w = e.spawned && (e.warp ?? 0) > 0 ? new WarpFx() : null;
@@ -309,7 +286,20 @@ export class EnemyMeshes {
     }
   }
 
+  /** The model of the machine that was at `at` (just destroyed), to break up (src/render/debris.ts). */
+  shatter(at: Vec3, kind: Enemy['kind'], debris: Debris, floor: number | null): void {
+    const i = this.last.findIndex((e) => e.kind === kind && Math.hypot(e.pos.x - at.x, e.pos.y - at.y, e.pos.z - at.z) < 0.05);
+    const m = this.meshes[i];
+    if (!m) return;
+    const white = new Set<THREE.Material>(m.flashMats.map((f) => f.mat));
+    const palette = new Map<THREE.Material, THREE.Color>(m.flashMats.map((f) => [f.mat, f.color]));
+    debris.shatter(m.root, floor, white, palette);
+  }
+
+  private last: readonly Enemy[] = [];
+
   sync(enemies: readonly Enemy[], eye: THREE.Vector3, time: number): void {
+    this.last = enemies;
     enemies.forEach((e, i) => {
       const m = this.meshes[i];
       if (!m) return;
@@ -340,107 +330,140 @@ export class EnemyMeshes {
         m.root.position.z += Math.cos(time * 80 + i) * 0.07;
         if (e.flash <= 0 && Math.floor(time * 30) % 2) for (const f of m.flashMats) f.mat.emissive.set('#c8a020');
       }
-      if (m.animate) {
-        m.animate(e, time, i, eye);
-      } else if (e.kind === 'spotter' && e.spot) {
-        const s = e.spot;
-        m.mast!.scale.y = Math.max(0.1, e.pos.y - s.ground);
-        // The head looks where the beam goes (models face -Z)
-        const dx = s.gaze.x - e.pos.x, dy = s.gaze.y - e.pos.y, dz = s.gaze.z - e.pos.z;
-        m.body!.rotation.set(Math.atan2(dy, Math.hypot(dx, dz)), Math.atan2(-dx, -dz), 0, 'YXZ');
-        const lock = s.look === 'lock';
-        const k = lock ? Math.min(1, s.lookT / 1.4) : 0;
-        m.pupilMat!.color.set(lock ? (Math.floor(time * (8 + k * 20)) % 2 ? '#ff4a2a' : '#ffffff') : s.look === 'cool' ? '#5a4010' : '#ffcf3a');
-        const beam = m.beam!, spot = m.spot!;
-        beam.visible = s.look !== 'cool';
-        spot.visible = s.look === 'sweep';
-        if (beam.visible) {
-          // In the head's frame (the root isn't turned): from the lens to where it lands, short of you if locked
-          tmpV.set(dx, dy, dz);
-          const len = tmpV.length();
-          const end = lock ? Math.max(0.1, len - 1.4) : len;
-          tmpV.normalize();
-          beam.position.copy(tmpV).multiplyScalar(end / 2);
-          beam.quaternion.setFromUnitVectors(UP, tmpV);
-          const r = lock ? 0.04 + k * 0.07 : 0.07;
-          beam.scale.set(r, end, r);
-          const mat = beam.material as THREE.MeshBasicMaterial;
-          mat.color.set(lock ? '#ff4a2a' : '#fff2b0');
-          mat.opacity = lock ? 0.35 + k * 0.4 + (Math.floor(time * (8 + k * 20)) % 2) * 0.15 : 0.22;
-        }
-        spot.position.set(dx, dy + 0.04, dz);
-        spot.scale.setScalar(2);
-      } else if (e.kind === 'mine') {
-        m.body!.rotation.y = time * 1.5 + i;
-        m.body!.rotation.x = time * 0.7;
-        const fuse = e.telegraph > 0;
-        m.pupilMat!.color.set(Math.floor(time * (fuse ? 24 : 3)) % 2 ? '#ff2020' : '#400000');
-        m.body!.scale.setScalar(fuse ? 1 + Math.sin(time * 40) * 0.08 : 1);
-      } else if (e.kind === 'collector') {
-        m.root.rotation.y = e.yaw;
-        m.body!.rotation.z = Math.sin(time * 6 + i) * 0.2; // swimming
-        m.legs!.scale.y = 1 + Math.sin(time * 9 + i) * 0.25;
-      }
+      m.animate(e, time, i, eye);
     });
   }
 }
 
 const WHITE = new THREE.Color('#ffffff');
 
-/** Health capsules: white with a red (small) or gold (big) band, spinning and bobbing. */
+/**
+ * Pickups. Health and energy capsules: a pearly shell with steel end caps, a glowing band round the middle
+ * (red: small health, gold: big, blue: weapon energy) with a lit core inside, a soft halo in its colour that
+ * pulses, and a ring of light on the ground under it. Bolts: brass nuts on threaded shanks, glinting.
+ * They spin and bob; a dropped one blinks before it goes.
+ */
 export class PickupMeshes {
-  private readonly map = new Map<Pickup, THREE.Group>();
-  private readonly shell = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#555555', roughness: 0.3 });
-  private readonly bandSmall = new THREE.MeshStandardMaterial({ color: '#ff3b3b', emissive: '#801010' });
-  private readonly bandBig = new THREE.MeshStandardMaterial({ color: '#ffd23f', emissive: '#806000' });
-  private readonly bandWeapon = new THREE.MeshStandardMaterial({ color: '#3aa0ff', emissive: '#103a80' });
+  private readonly map = new Map<Pickup, { g: THREE.Group; spin: THREE.Group; halo?: THREE.Sprite; ring?: THREE.Mesh; glint?: THREE.Sprite }>();
+  private readonly shell = new THREE.MeshStandardMaterial({ color: '#f4f6f8', emissive: '#3a3e44', roughness: 0.18, metalness: 0.1 });
+  private readonly cap = new THREE.MeshStandardMaterial({ color: '#9aa3ad', metalness: 0.85, roughness: 0.25 });
+  private readonly brass = new THREE.MeshStandardMaterial({ color: '#d8b050', emissive: '#4a3810', roughness: 0.3, metalness: 0.85 });
+  private readonly looks = {
+    small: { band: '#ff3b3b', glow: ['rgba(255,255,255,1)', 'rgba(255,80,80,0.6)', 'rgba(255,40,40,0)'] },
+    big: { band: '#ffd23f', glow: ['rgba(255,255,255,1)', 'rgba(255,210,60,0.6)', 'rgba(255,180,0,0)'] },
+    weapon: { band: '#3aa0ff', glow: ['rgba(255,255,255,1)', 'rgba(60,160,255,0.6)', 'rgba(30,100,255,0)'] },
+  } as const;
+  private readonly bandMats = new Map<string, THREE.MeshStandardMaterial>();
+  private readonly haloMats = new Map<string, THREE.SpriteMaterial>();
+  private readonly ringMats = new Map<string, THREE.MeshBasicMaterial>();
+  private readonly glintMat = new THREE.SpriteMaterial({ map: glowTexture('rgba(255,255,255,1)', 'rgba(255,240,200,0.5)', 'rgba(255,220,150,0)'), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+  private readonly ringGeo = new THREE.RingGeometry(0.22, 0.32, 28).rotateX(-Math.PI / 2);
 
   constructor(private readonly scene: THREE.Object3D) {}
 
-  private readonly brass = new THREE.MeshStandardMaterial({ color: '#d8b050', emissive: '#4a3810', roughness: 0.35, metalness: 0.8 });
+  private look(key: keyof PickupMeshes['looks']) {
+    const l = this.looks[key];
+    let band = this.bandMats.get(key);
+    if (!band) this.bandMats.set(key, (band = new THREE.MeshStandardMaterial({ color: l.band, emissive: l.band, emissiveIntensity: 0.9, roughness: 0.3 })));
+    let halo = this.haloMats.get(key);
+    if (!halo) this.haloMats.set(key, (halo = new THREE.SpriteMaterial({ map: glowTexture(...(l.glow as unknown as [string, string, string])), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.6 })));
+    let ring = this.ringMats.get(key);
+    if (!ring) this.ringMats.set(key, (ring = new THREE.MeshBasicMaterial({ color: l.band, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false })));
+    return { band, halo, ring };
+  }
 
-  /** Bolts: a hex nut on a short threaded shank, brass, one (or a big handful: three) spinning together. */
-  private bolts(p: Pickup): THREE.Group {
+  /** Bolts: a hex nut on a short threaded shank, brass, one (or a big handful: three) spinning together, and a glint. */
+  private bolts(p: Pickup) {
     const g = new THREE.Group();
+    const spin = new THREE.Group();
+    g.add(spin);
     const n = p.big ? 3 : 1;
     for (let i = 0; i < n; i++) {
       const b = new THREE.Group();
       const head = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.08, 6), this.brass);
+      const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.085, 10), this.cap);
       const shank = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.22, 8), this.brass);
       shank.position.y = -0.14;
-      b.add(head, shank);
+      b.add(head, hole, shank);
+      // Threads
+      for (let k = 0; k < 4; k++) {
+        const t = new THREE.Mesh(new THREE.TorusGeometry(0.052, 0.008, 4, 10), this.brass);
+        t.rotation.x = Math.PI / 2;
+        t.position.y = -0.07 - k * 0.045;
+        b.add(t);
+      }
       const a = (i / n) * Math.PI * 2;
       if (n > 1) b.position.set(Math.cos(a) * 0.14, Math.sin(a * 2) * 0.05, Math.sin(a) * 0.14);
       b.rotation.set(0.5 + i, 0, 0.4 * i);
-      g.add(b);
+      spin.add(b);
     }
-    g.traverse((o) => { o.castShadow = true; });
+    const glint = new THREE.Sprite(this.glintMat);
+    glint.scale.setScalar(0.3);
+    g.add(glint);
+    g.traverse((o) => { o.castShadow = o !== glint; });
     this.scene.add(g);
-    return g;
+    return { g, spin, glint };
   }
 
-  private make(p: Pickup): THREE.Group {
+  private make(p: Pickup) {
     if (p.kind === 'bolt') return this.bolts(p);
     const s = p.big ? 1.5 : 1;
+    const key = p.kind === 'weapon' ? 'weapon' : p.big ? 'big' : 'small';
+    const { band, halo, ring } = this.look(key);
     const g = new THREE.Group();
-    const caps = new THREE.Mesh(new THREE.CapsuleGeometry(0.13 * s, 0.18 * s, 4, 12), this.shell);
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.14 * s, 0.14 * s, 0.1 * s, 16), p.kind === 'weapon' ? this.bandWeapon : p.big ? this.bandBig : this.bandSmall);
-    g.add(caps, band);
-    g.rotation.z = 0.5;
-    g.traverse((o) => { o.castShadow = true; });
+    const spin = new THREE.Group();
+    g.add(spin);
+    spin.add(new THREE.Mesh(new THREE.CapsuleGeometry(0.13 * s, 0.18 * s, 6, 16), this.shell));
+    for (const y of [-1, 1]) {
+      const c = new THREE.Mesh(new THREE.CylinderGeometry(0.1 * s, 0.12 * s, 0.05 * s, 16), this.cap);
+      c.position.y = y * 0.19 * s;
+      spin.add(c);
+    }
+    spin.add(new THREE.Mesh(new THREE.CylinderGeometry(0.14 * s, 0.14 * s, 0.1 * s, 20), band));
+    // A plus on the band (health), or a bolt of lightning's zigzag (energy): two little bars
+    const mark = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+    for (const r of p.kind === 'weapon' ? [0.6, -0.6] : [0, Math.PI / 2]) {
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.02 * s, 0.07 * s, 0.01), mark);
+      bar.position.z = 0.142 * s;
+      bar.rotation.z = r;
+      spin.add(bar);
+    }
+    spin.rotation.z = 0.5;
+    const h = new THREE.Sprite(halo);
+    h.scale.setScalar(0.8 * s);
+    g.add(h);
+    const rg = new THREE.Mesh(this.ringGeo, ring);
+    rg.scale.setScalar(s);
+    g.add(rg);
+    g.traverse((o) => { o.castShadow = o !== h && o !== rg; });
     this.scene.add(g);
-    return g;
+    return { g, spin, halo: h, ring: rg };
   }
 
   sync(pickups: readonly Pickup[], time: number): void {
     const live = new Set(pickups);
-    for (const [p, g] of this.map) if (!live.has(p)) { this.scene.remove(g); this.map.delete(p); }
+    for (const [p, v] of this.map) if (!live.has(p)) { this.scene.remove(v.g); this.map.delete(p); }
     for (const p of pickups) {
-      let g = this.map.get(p);
-      if (!g) { g = this.make(p); this.map.set(p, g); }
-      g.position.set(p.pos.x, p.pos.y + (p.grounded ? Math.sin(time * 3 + p.pos.x) * 0.06 + 0.05 : 0), p.pos.z);
-      g.rotation.y = time * 2;
-      g.visible = p.life > PICKUP.blinkAt || Math.floor(time * 12) % 2 === 0;
+      let v = this.map.get(p);
+      if (!v) { v = this.make(p); this.map.set(p, v); }
+      const bob = p.grounded ? Math.sin(time * 3 + p.pos.x) * 0.06 + 0.05 : 0;
+      v.g.position.set(p.pos.x, p.pos.y + bob, p.pos.z);
+      v.spin.rotation.y = time * 2;
+      v.g.visible = p.life > PICKUP.blinkAt || Math.floor(time * 12) % 2 === 0;
+      const pulse = 0.5 + Math.sin(time * 4 + p.pos.z) * 0.5;
+      if (v.halo) v.halo.scale.setScalar((p.big ? 1.2 : 0.8) * (0.9 + pulse * 0.2));
+      if (v.ring) {
+        // On the ground under it (it bobs above)
+        v.ring.visible = p.grounded;
+        v.ring.position.y = -bob - (p.big ? 0.33 : 0.22);
+        v.ring.scale.setScalar((p.big ? 1.5 : 1) * (1 + pulse * 0.15));
+      }
+      if (v.glint) {
+        // A glint now and then, as it turns to the light
+        const k = Math.max(0, Math.sin(time * 2 + p.pos.x * 3)) ** 12;
+        v.glint.scale.setScalar(0.05 + k * 0.45);
+        v.glint.position.set(0.06, 0.05, 0.06);
+      }
     }
   }
 }

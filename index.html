@@ -42,6 +42,12 @@
       #gauge.no-shell text.shell { display: none; }
       #gauge.low .life .seg.on { fill: rgba(255, 90, 60, 0.9); filter: drop-shadow(0 0 4px rgba(255, 60, 40, 0.8)); animation: lowPulse 0.7s ease-in-out infinite; }
       #gauge.low text.read.life { fill: #ff7a5a; }
+      #gauge .life .seg.on.gain { fill: #ffffff; filter: drop-shadow(0 0 6px rgba(255, 240, 160, 1)); }
+      #gauge text.read.life { transform-box: fill-box; transform-origin: center; }
+      #gauge text.read.life.hurt { animation: lifeHurt 0.4s ease-out; }
+      #gauge text.read.life.heal { animation: lifeHeal 0.5s ease-out; }
+      @keyframes lifeHurt { 0% { fill: #ff4a3a; transform: translateX(-3px) scale(1.3); } 25% { transform: translateX(3px) scale(1.2); } 50% { transform: translateX(-2px); } 100% { transform: none; } }
+      @keyframes lifeHeal { 0% { fill: #ffffff; transform: scale(1.4); } 100% { transform: none; } }
       @keyframes lowPulse { 50% { opacity: 0.45; } }
 
       /* The boss: its name over a long thin bar low in the middle, what it just lost hanging on a moment */
