@@ -189,41 +189,175 @@ describe('NORMAL', () => {
     expect(b.hp).toBe(NORMAL.hp);
   });
 
-  it('turn the room under it with a switch: thrown off its feet, it can be hurt', () => {
-    const sim = fight();
+  /** Starts it on one of its moves now. */
+  function force(sim: Sim, mode: 'idle' | 'volley' | 'rain' | 'strike' | 'dive' | 'reorient') {
     const b = sim.boss!;
+    b.mode = mode;
+    b.t = 0;
+    b.charge = 0;
+    b.normal!.fired = false;
+  }
+
+  /** Shoots the arena's first switch (the shot takes a moment to get there), and waits out the turn. */
+  function shootSwitch(sim: Sim) {
     const arena = sim.rooms.find((r) => r.spec.id === 'arena')!;
     aimAt(sim, arena.switches[0].pos);
-    run(sim, 0.4, { firePressed: true });
-    run(sim, TURN.time + 0.1);
-    expect(arena.turns.length).toBe(1);
-    expect(b.mode).toBe('dazed');
+    const ev = run(sim, 0.4, { firePressed: true });
+    ev.push(...run(sim, TURN.time + 0.1));
+    expect(ev.find((e) => e.type === 'turnStart')).toMatchObject({ byYou: true });
+    return ev;
+  }
+
+  it('a switch shot while it just stands there: the room turns, but it rides it, on its feet', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    force(sim, 'idle');
+    b.normal!.spikes.push({ pos: { ...sim.player.pos }, warn: 5, up: 0, hit: false });
+    shootSwitch(sim);
+    expect(b.mode).not.toBe('dazed');
     expect(b.pos.y).toBeCloseTo(0, 3); // on the new floor
+    expect(b.normal!.spikes).toEqual([]); // the floor they were on isn't
+    expect(damageBoss(b, 2, 'buster', normalCentre(b))).toBe('deflected');
+  });
+
+  it('it points at the wall it will turn into the floor: shoot a switch first and it is thrown, open', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    force(sim, 'reorient');
+    let ev = run(sim, 0.05);
+    const aim = ev.find((e) => e.type === 'normalAim');
+    expect(aim).toBeTruthy();
+    expect(b.normal!.turnTo).not.toBeNull();
+    // That wall's a side wall, at the room's edge
+    if (aim?.type === 'normalAim') expect(Math.abs(aim.wall.y)).toBeLessThan(0.01);
+    ev = shootSwitch(sim);
+    expect(ev.some((e) => e.type === 'normalThrown')).toBe(true);
+    expect(b.mode).toBe('dazed');
+    expect(b.normal!.turnTo).toBeNull();
     expect(damageBoss(b, 2, 'buster', normalCentre(b))).toBe('hit');
     run(sim, NORMAL.dazed + 0.1);
     expect(b.mode).not.toBe('dazed');
   });
 
-  it('its spikes come up under you', () => {
+  it('let it finish winding up and it turns the room itself: it lands ready, and fires', () => {
     const sim = fight();
     const b = sim.boss!;
-    b.normal!.spikes.push({ pos: { ...sim.player.pos }, warn: 0.1, up: 0, hit: false });
+    force(sim, 'reorient');
+    const ev = run(sim, NORMAL.turnWind[0] + TURN.time + 0.2);
+    expect(ev.find((e) => e.type === 'turnStart')).toMatchObject({ byYou: false });
+    expect(b.mode).toBe('volley');
+    expect(b.pos.y).toBeCloseTo(0, 3);
+    expect(damageBoss(b, 2, 'buster', normalCentre(b))).toBe('deflected');
+  });
+
+  it('its dive: up to the ceiling, over you, down head first (on you, if you stay put), then stuck and open', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    force(sim, 'dive');
+    let ev = run(sim, NORMAL.diveRise + 0.2);
+    expect(ev.some((e) => e.type === 'normalDive')).toBe(true);
+    expect(b.normal!.inverted).toBe(true);
+    expect(b.pos.y).toBeGreaterThan(ARENA.half * 2 - 0.5); // hanging from the ceiling
+    expect(damageBoss(b, 2, 'buster', normalCentre(b))).toBe('deflected');
     const hp = sim.hp;
-    const ev = run(sim, 0.3);
+    ev = run(sim, NORMAL.diveHang[0] + 0.6);
+    expect(ev.some((e) => e.type === 'normalDrop')).toBe(true);
+    expect(ev.some((e) => e.type === 'normalSlam')).toBe(true);
+    expect(sim.hp).toBeLessThan(hp);
+    expect(Math.hypot(b.pos.x - sim.player.pos.x, b.pos.z - sim.player.pos.z)).toBeLessThan(NORMAL.diveRadius);
+    expect(b.mode).toBe('stuck');
+    expect(b.normal!.waves.length).toBe(1); // the floor ripples out from it
+    expect(damageBoss(b, 2, 'buster', normalCentre(b))).toBe('hit');
+    run(sim, NORMAL.stuck[0]);
+    expect(b.mode).not.toBe('stuck');
+  });
+
+  it('get out from under its dive once it lets go, and it misses', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    force(sim, 'dive');
+    for (let i = 0; i < 600 && !sim.drain().some((e) => e.type === 'normalDrop'); i++) sim.step(idle, DT);
+    sim.player.pos = { ...sim.player.pos, x: sim.player.pos.x + 4 };
+    const hp = sim.hp;
+    let landed = false;
+    for (let i = 0; i < 120 && !landed; i++) {
+      sim.step(idle, DT);
+      landed = sim.drain().some((e) => e.type === 'normalSlam');
+    }
+    expect(landed).toBe(true);
+    expect(sim.hp).toBe(hp);
+    expect(b.mode).toBe('stuck');
+  });
+
+  it('a switch shot while it hangs from the ceiling: it falls, dazed', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    force(sim, 'dive');
+    run(sim, NORMAL.diveRise + 0.05);
+    const ev = shootSwitch(sim);
+    expect(ev.some((e) => e.type === 'normalThrown')).toBe(true);
+    expect(b.mode).toBe('dazed');
+    expect(b.normal!.inverted).toBe(false);
+    expect(b.pos.y).toBeCloseTo(0, 3);
+  });
+
+  it('its spikes run along the floor from it to you: step aside', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    force(sim, 'strike');
+    run(sim, NORMAL.spikeWind + 0.02);
+    const sp = b.normal!.spikes;
+    expect(sp.length).toBeGreaterThan(3);
+    // In a line, from it toward you
+    const a = Math.atan2(sim.player.pos.x - b.pos.x, sim.player.pos.z - b.pos.z);
+    for (const s of sp) expect(Math.abs(Math.atan2(s.pos.x - b.pos.x, s.pos.z - b.pos.z) - a)).toBeLessThan(0.01);
+    const hp = sim.hp;
+    const ev = run(sim, 1.5);
     expect(ev.some((e) => e.type === 'spikes')).toBe(true);
+    expect(sim.hp).toBeLessThan(hp);
+
+    // Again, but step aside
+    const sim2 = fight();
+    force(sim2, 'strike');
+    run(sim2, NORMAL.spikeWind + 0.02);
+    sim2.player.pos = { ...sim2.player.pos, x: sim2.player.pos.x + 2.5 };
+    const hp2 = sim2.hp;
+    run(sim2, 1.5);
+    expect(sim2.hp).toBe(hp2);
+  });
+
+  it('its rain: marks round you (one on you), then arrows down out of the ceiling onto them', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    force(sim, 'rain');
+    let ev = run(sim, NORMAL.rainWind + 0.02);
+    expect(ev.some((e) => e.type === 'normalRain')).toBe(true);
+    const d = b.normal!.drops;
+    expect(d.length).toBe(NORMAL.rainMarks[0]);
+    expect(Math.hypot(d[0].pos.x - sim.player.pos.x, d[0].pos.z - sim.player.pos.z)).toBeLessThan(0.01);
+    const hp = sim.hp;
+    ev = run(sim, NORMAL.rainWarn + 0.6);
+    expect(ev.filter((e) => e.type === 'normalFell').length).toBe(NORMAL.rainMarks[0]);
     expect(sim.hp).toBeLessThan(hp);
   });
 
-  it('at half health it turns the room itself (and is ready for it)', () => {
+  it('at half health it flares up, then turns the room straight away (and is ready for it)', () => {
     const sim = fight();
     const b = sim.boss!;
     b.hp = NORMAL.hp / 2;
-    b.normal!.turnT = 0.01;
-    b.mode = 'idle';
-    b.t = 0;
-    const ev = run(sim, TURN.time + 0.3);
+    force(sim, 'idle');
+    b.t = 10;
+    const ev = run(sim, NORMAL.phaseTime + NORMAL.turnWind[1] + TURN.time + 0.2);
+    expect(ev.some((e) => e.type === 'normalPhase')).toBe(true);
+    expect(ev.some((e) => e.type === 'normalAim')).toBe(true);
     expect(ev.find((e) => e.type === 'turnStart')).toMatchObject({ byYou: false });
     expect(b.mode).not.toBe('dazed');
+  });
+
+  it('every few attacks it turns the room', () => {
+    const sim = fight();
+    const ev = run(sim, 14);
+    expect(ev.some((e) => e.type === 'normalAim')).toBe(true);
   });
 
   it('beaten, it gives the Gravity Boots', () => {

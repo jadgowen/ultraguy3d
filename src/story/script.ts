@@ -331,8 +331,11 @@ export const MISSION6: Record<string, Line[]> = {
   intro: [
     N('YOU HAVE BEEN STANDING THE WRONG WAY UP.'),
     N('I AM HERE TO CORRECT THAT.'),
-    R("Shots bounce right off it! It's too sure of its footing. Use the switches: knock the floor out from under it!"),
+    R("Shots bounce right off it! It's too sure of its footing. Catch it while it's busy, and turn the room on it with a switch!"),
   ],
+  aim: [R("It's pointing at a wall: it's going to turn the room! Shoot a switch before it does, and turn it on IT!")],
+  stuck: [R("It's stuck in the floor! Its core's showing: hit it before it pulls itself out!")],
+  hint: [R("Nothing gets through while it's on its feet. Turn the room while it's winding up a turn, or hanging off the ceiling. Or make it dive and miss!")],
   dazed: [R("It's down! Hit it while it's off its feet!")],
   half: [N('ENOUGH. I WILL DECIDE WHICH WAY IS UP.')],
   won: [
