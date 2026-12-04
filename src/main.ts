@@ -213,6 +213,8 @@ let edgeMesh!: EdgeMesh;
 /** Shots EDGE has turned (a hint after a few). */
 let edgeParries = 0;
 let normalGlances = 0;
+/** Shots off VERTEX's shut shell (Rivet says something after a few). */
+let vertexGlances = 0;
 /** Mission 2: lines already said (the hold, EDGE at half health). */
 const said = new Set<string>();
 /** Mission 1: VERTEX leading you over the roofs (before the fight). Where it is, where it's hopping to. */
@@ -382,6 +384,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   said.clear();
   edgeParries = 0;
   normalGlances = 0;
+  vertexGlances = 0;
   lead = null;
   arm.setColors(WEAPONS.buster.main, WEAPONS.buster.light);
   hero.setColors(WEAPONS.buster.main, WEAPONS.buster.light);
@@ -1183,6 +1186,10 @@ function present(): void {
         }
         break;
       case 'deflected':
+        if (sim.boss?.vertex && chapter === 'mission1' && !said.has('vertexShell') && ++vertexGlances >= 4) {
+          said.add('vertexShell');
+          dialogue.radio(MISSION1.shell);
+        }
         if (sim.boss?.normal && chapter === 'mission6' && !said.has('normalHint') && ++normalGlances >= 5) {
           said.add('normalHint');
           dialogue.radio(MISSION6.hint);
@@ -1899,6 +1906,49 @@ function present(): void {
         rumble(input.padDevice, 200, 0.6, 0.6);
         particles.burst(ev.at, ['#c8f040', '#f8ffd0', '#ffffff'], 24, 9, 0.1, 0.5, 2);
         sound.play('explode', { volume: 0.6, rate: 1.3 });
+        break;
+      case 'vertexOpen':
+        // Its shell opens: the plates lift off, the core blazes
+        particles.burst(ev.at, ['#f8ffd0', '#c8f040', '#ffffff'], 14, 4, 0.06, 0.4, 0);
+        sound.play('select', { volume: 0.6, rate: 0.6, at: ev.at, listener: ear });
+        if (chapter === 'mission1' && !said.has('vertexOpen')) {
+          said.add('vertexOpen');
+          dialogue.radio(MISSION1.open, true);
+        }
+        break;
+      case 'vertexAim':
+        sound.play('zap', { volume: 0.5, rate: 0.6, at: ev.at, listener: ear, facing: sim.player.yaw });
+        if (chapter === 'mission1' && !said.has('vertexAim')) {
+          said.add('vertexAim');
+          dialogue.radio(MISSION1.aim, true);
+        }
+        break;
+      case 'vertexLaunch':
+        sound.play('jump', { volume: 0.9, rate: 0.5, at: ev.at, listener: ear });
+        particles.burst(ev.at, ['#c8f040', '#9aa3ad'], 10, 5, 0.06, 0.3, 0);
+        break;
+      case 'vertexRebound': {
+        const p = sim.player.pos;
+        const d = Math.hypot(p.x - ev.at.x, p.z - ev.at.z);
+        shake = Math.max(shake, 0.25 * Math.max(0, 1 - d / 16));
+        particles.burst(ev.at, ['#c8f040', '#ffffff', '#8a5a40'], 16, 6, 0.08, 0.4, 0);
+        sound.play('land', { volume: 1, rate: 0.55, at: ev.at, listener: ear });
+        break;
+      }
+      case 'vertexKnocked':
+        shake = Math.max(shake, 0.3);
+        particles.burst(ev.at, ['#ffffff', '#c8f040'], 24, 7, 0.08, 0.4, 0);
+        sound.play('explode', { volume: 0.5, rate: 1.6, at: ev.at, listener: ear });
+        if (chapter === 'mission1' && !said.has('vertexKnocked')) {
+          said.add('vertexKnocked');
+          dialogue.radio(MISSION1.knocked, true);
+        }
+        break;
+      case 'vertexFlare':
+        if (chapter === 'mission1' && !said.has('vertexFlare')) {
+          said.add('vertexFlare');
+          dialogue.radio(MISSION1.flare, true);
+        }
         break;
       case 'vertexCrack':
         shake = 0.7;

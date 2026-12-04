@@ -2,9 +2,9 @@
 // slams and shockwaves, the floor giving way), ending with the Spring Boots.
 import { describe, expect, it } from 'vitest';
 import { v3 } from '../src/game/collision';
-import { createBoss, damageBoss, stepBoss } from '../src/game/boss';
+import { bossTouches, createBoss, damageBoss, stepBoss } from '../src/game/boss';
 import { type SimInput, Sim, VERTEX_FLOOR } from '../src/game/sim';
-import { VERTEX, vertexPhase, waveHits } from '../src/game/vertex';
+import { VERTEX, vertexCentre, vertexOpen, vertexPhase, waveHits } from '../src/game/vertex';
 import { CHASE, MISSION1, MISSION1_SOURCE, TALL_TOP } from '../src/levels/mission1';
 import { MISSION1 as LINES, NOTES } from '../src/story/script';
 
@@ -35,7 +35,8 @@ function run(sim: Sim, seconds: number, input: Partial<SimInput> = {}) {
 
 /** Into the tower and through its door (which locks behind you and wakes VERTEX). */
 function enterTower(sim: Sim) {
-  const p = at(10, 7);
+  const d = find('D');
+  const p = at(d.r + 1, d.c);
   sim.player.pos = v3(p.x + 1, 0.01, p.z);
   sim.player.yaw = 0;
   return run(sim, 2.5, { moveZ: 1 });
@@ -130,7 +131,7 @@ describe('the way', () => {
     const deck = MISSION1.blocks.filter((b) => b.group === 'tall' && b.max.y === TALL_TOP).sort((a, b) => a.min.z - b.min.z)[0];
     const roof4 = MISSION1.blocks.filter((b) => b.group === 'roof4').sort((a, b) => b.max.z - a.max.z)[0];
     expect(deck.min.z - roof4.max.z).toBeGreaterThan(3); // a real gap
-    sim.player.pos = v3(15, TALL_TOP, deck.min.z + 5);
+    sim.player.pos = v3(19, TALL_TOP, deck.min.z + 5);
     sim.player.yaw = 0;
     run(sim, 0.2);
     run(sim, 0.6, { moveZ: 1 });
@@ -152,20 +153,89 @@ describe('VERTEX', () => {
     expect(sim.boss!.mode).toBe('bounce');
   });
 
-  it('hops at you, then slams down where you stand and sends out a shockwave', () => {
+  /** The boss on its own, stepped with you standing at `feet`. */
+  function solo(feet = v3(0, 0, 0)) {
     const b = createBoss(MISSION1.boss!);
     b.mode = 'bounce';
-    const feet = v3(b.vertex!.min.x + 2, 0, b.vertex!.min.z + 2);
-    let waves = 0, landings = 0;
-    for (let i = 0; i < 120 * 12; i++) {
-      const out = stepBoss(b, DT, { feet, chest: { ...feet, y: 1.2 }, rng: () => 0.5 }).vertex!;
-      if (out.landed) landings++;
-      if (out.wave) waves++;
+    const v = b.vertex!;
+    const f = feet.x === 0 && feet.z === 0 ? v3(v.min.x + 3, 0, v.min.z + 3) : feet;
+    const step = () => stepBoss(b, DT, { feet: f, chest: { ...f, y: 1.2 }, rng: () => 0.5 }).vertex!;
+    const until = (ok: () => boolean, max = 20) => {
+      const outs = [];
+      for (let i = 0; i < 120 * max && !ok(); i++) outs.push(step());
+      return outs;
+    };
+    return { b, v, f, step, until };
+  }
+
+  it('the tower is big: a floor 24 m across, a ledge round it, crates to climb on', () => {
+    const b = createBoss(MISSION1.boss!);
+    const v = b.vertex!;
+    expect(v.max.x - v.min.x).toBeGreaterThanOrEqual(24);
+    expect(v.max.z - v.min.z).toBeGreaterThanOrEqual(24);
+    const crates = MISSION1.blocks.filter((k) => k.kind === 'block' && k.min.z < MISSION1.boss!.pos.z + 16 && k.min.z > MISSION1.boss!.pos.z - 16);
+    expect(crates.length).toBeGreaterThanOrEqual(8);
+  });
+
+  it('hops at you with its shell shut (shots glance off), then slams down where you stand: a shockwave, and it is stuck and open', () => {
+    const { b, until } = solo();
+    // Hopping: shut
+    until(() => b.pos.y > b.vertex!.floorY + 2);
+    expect(damageBoss(b, 1, 'buster', vertexCentre(b))).toBe('deflected');
+    const outs = until(() => b.mode === 'stuck');
+    expect(outs.some((o) => o.wave)).toBe(true);
+    expect(outs.some((o) => o.opened)).toBe(true);
+    expect(vertexOpen(b)).toBe(true);
+    b.invuln = 0;
+    const hp = b.hp;
+    expect(damageBoss(b, 1, 'buster', vertexCentre(b))).toBe('hit');
+    expect(b.hp).toBe(hp - 1);
+    // Open, it can be walked right up to
+    const c = vertexCentre(b);
+    expect(bossTouches(b, { min: v3(c.x - 0.3, c.y - 0.9, c.z - 0.3), max: v3(c.x + 0.3, c.y + 0.9, c.z + 0.3) })).toBe(false);
+  });
+
+  it('ricochet: its line shows on the floor first; off the walls it goes, flat out, and ends dizzy (open) against one', () => {
+    const { b, v, until } = solo();
+    const outs = until(() => b.mode === 'dash');
+    expect(outs.length).toBeLessThan(120 * 20);
+    expect(v.lastBig).toBe('ricochet');
+    // The line: a leg per wall it comes off, and one more, all inside the tower
+    expect(v.path.length).toBe(VERTEX.ricochetBounces[0] + 2);
+    for (const p of v.path) {
+      expect(p.x).toBeGreaterThanOrEqual(v.min.x - 1e-6);
+      expect(p.x).toBeLessThanOrEqual(v.max.x + 1e-6);
+      expect(p.z).toBeGreaterThanOrEqual(v.min.z - 1e-6);
+      expect(p.z).toBeLessThanOrEqual(v.max.z + 1e-6);
     }
-    expect(landings).toBeGreaterThan(3);
-    expect(waves).toBeGreaterThan(0);
-    // Its hops close in on you
-    expect(Math.hypot(b.pos.x - feet.x, b.pos.z - feet.z)).toBeLessThan(6);
+    // Still while it winds up (and shut)
+    const at = { ...b.pos };
+    const more = until(() => b.t > VERTEX.ricochetWind[0] * 0.9);
+    expect(Math.hypot(b.pos.x - at.x, b.pos.z - at.z)).toBeLessThan(0.01);
+    expect(vertexOpen(b)).toBe(false);
+    more.push(...until(() => b.mode !== 'dash'));
+    expect(more.filter((o) => o.launched).length).toBe(1);
+    expect(more.filter((o) => o.rebound).length).toBe(VERTEX.ricochetBounces[0] + 1);
+    expect(b.mode).toBe('dazed');
+    expect(vertexOpen(b)).toBe(true);
+    const onWall = Math.min(b.pos.x - v.min.x, v.max.x - b.pos.x, b.pos.z - v.min.z, v.max.z - b.pos.z);
+    expect(onWall).toBeLessThan(0.01);
+  });
+
+  it('a full charge shot knocks it out of the air: down it comes, and it lies there open', () => {
+    const { b, v, until } = solo();
+    until(() => b.pos.y > v.floorY + 2);
+    expect(damageBoss(b, 2, 'buster', vertexCentre(b))).toBe('deflected'); // (a half charge isn't enough)
+    b.invuln = 0;
+    const hp = b.hp;
+    expect(damageBoss(b, 4, 'buster', vertexCentre(b))).toBe('hit');
+    expect(b.hp).toBe(hp - 4);
+    expect(b.mode).toBe('dive');
+    const outs = until(() => b.pos.y <= v.floorY + 0.001 && b.t > 0.5);
+    expect(outs.some((o) => o.opened)).toBe(true);
+    expect(vertexOpen(b)).toBe(true);
+    until(() => b.mode !== 'dive');
+    expect(b.mode).not.toBe('dive');
   });
 
   it('a shockwave catches your feet on the floor, but not if you jump over it', () => {
@@ -191,6 +261,20 @@ describe('VERTEX', () => {
     expect(sim.solids.some((s) => (s as { group?: string }).group === VERTEX_FLOOR)).toBe(false);
   });
 
+  it('at a third it flares: to the middle, three shockwaves one after another; then its slams come three in a row', () => {
+    const { b, v, until } = solo();
+    v.cracked = true;
+    b.hp = 9;
+    const outs = until(() => b.mode === 'burst');
+    expect(outs.some((o) => o.flare)).toBe(true);
+    const waves = until(() => b.mode !== 'burst').filter((o) => o.wave);
+    expect(waves.length).toBe(VERTEX.flareWaves);
+    expect(Math.hypot(b.pos.x - (v.min.x + v.max.x) / 2, b.pos.z - (v.min.z + v.max.z) / 2)).toBeLessThan(3);
+    // Its next big move: three slams, then stuck
+    const slams = until(() => b.mode === 'stuck').filter((o) => o.wave);
+    expect(slams.length).toBe(VERTEX.slamChain[2]);
+  });
+
   it('a retry gets the floor back', () => {
     const sim = mission();
     enterTower(sim);
@@ -207,7 +291,7 @@ describe('VERTEX', () => {
     enterTower(sim);
     sim.cullGroup(VERTEX_FLOOR);
     // In the tank next to the ledge, facing it: jump and move
-    const ledge = at(5, 4);
+    const ledge = at(5, 3);
     sim.player.pos = v3(ledge.x + 2.5, -1.49, ledge.z);
     sim.player.yaw = Math.PI / 2; // facing -x, at the ledge
     run(sim, 0.5);
@@ -225,6 +309,7 @@ describe('VERTEX', () => {
     const b = sim.boss!;
     b.hp = 1;
     b.invuln = 0;
+    b.mode = 'stuck'; // (open)
     expect(damageBoss(b, 2, 'buster')).toBe('killed');
     const ev = run(sim, VERTEX.dyingTime + 0.5);
     expect(ev.some((e) => e.type === 'toolGot' && e.id === 'springBoots')).toBe(true);

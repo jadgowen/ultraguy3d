@@ -334,3 +334,17 @@ Mistakes (uneven rows, unknown characters, no spawn) throw with the row and colu
     - Each time it comes back it picks a height: level with you behind, or up over you (about 35° to nearly straight overhead). Before half health that's 40% of the time; from half health it's 60%, and higher.
     - Pip locks on and nets it up there just the same, so you look up to hit it. Its volleys fire down at you, its lunges are dives down to your level, and netted up high its lash rains down in a cone round where you stand.
     - It tips its lens down at you, and its shine stays on the floor under it, like a shadow. Rivet calls it out the first time it comes back high.
+62. **VERTEX redone** (src/game/vertex.ts, src/render/vertex.ts, src/levels/mission1.ts): Mission 1's fight.
+    - **A bigger tower:** its floor is 24 m across, up from 12 m, with a ledge round it and crates in the corners and along the sides.
+    - **Its shell:** shut while it hops, ricochets and slams, so plain shots glance off (Rivet says so after a few).
+      - It opens when it's stuck after a slam, with its spring buried in the floor.
+      - It opens when it's dizzy against a wall after a ricochet.
+      - It opens when it's knocked out of the air: a full charge shot hitting it mid-hop, mid-slam or mid-ricochet brings it down, stunned.
+    - **Ricochet (new):** it squats, spinning and tracking you, and the line it'll take shows on the floor in red, off two to four walls. Then it goes flat out. Get off the line.
+    - **Its phases:** at two thirds health it slams through the floor into the tank, as before. At a third it flares: it bounds to the middle and sends out three shockwaves one after another, and from then on its slams come three in a row.
+    - **Its model, rebuilt:**
+      - a shell of twenty separate plates that lift off and tilt back to open, with a light at every corner and an eye on the front plate;
+      - a white-hot core inside, which blazes when the shell is open;
+      - seams that glow red as it winds up;
+      - a heavy coil spring with a collar and a bolted foot plate;
+      - it rolls when it ricochets.

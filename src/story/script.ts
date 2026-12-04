@@ -140,6 +140,11 @@ export const MISSION1: Record<string, Line[]> = {
     V('ONE POINT. THAT IS ALL I AM. AND THIS WHOLE TOWER HANGS ON ME.'),
   ],
   crack: [V('WATCH THIS.'), R("The floor's going! Get up on the ledge!")],
+  shell: [R("Your shots are bouncing off its shell! Wait for it to open up... or charge a full shot and knock it out of the air!")],
+  open: [R("It's open! Hit that bright bit in the middle!")],
+  aim: [R("It's lining up a shot! See the red line? That's where it's going. Get off it!")],
+  knocked: [V('HEY. RUDE.'), R("You knocked it clean out of the air! It's open, get it!")],
+  flare: [V('ONE POINT. THREE WAVES. COUNT THEM.'), R('Jump! And again! And again!')],
   won: [R("You did it! ...Are those its springs? Bring them home!")],
 };
 
