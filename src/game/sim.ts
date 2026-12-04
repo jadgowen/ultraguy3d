@@ -614,11 +614,14 @@ export class Sim {
     this.glitchNow = this.solidsNow.filter((b) => (b as Block).glitch);
   }
 
-  /** CULL's cinematic is playing (the first time you walk into its hall). */
+  /** A boss's cinematic is playing: CULL's (the first time you walk into its hall), VERTEX's (the first
+   *  time into its tower). */
   get cinema(): boolean {
     const b = this.boss;
-    return !!b?.cull && b.mode === 'intro' && b.cull.cinematic;
+    return !!b && b.mode === 'intro' && (!!b.cull?.cinematic || !!b.vertex?.cinematic);
   }
+  /** VERTEX's cinematic has played (a retry goes straight to the fight). */
+  private vertexSeen = false;
 
   /** CULL's arena, each step: the hall breaking (the cinematic), then the floor changing under you. */
   private stepArena(dt: number): void {
@@ -1704,7 +1707,7 @@ export class Sim {
     this.invuln = Math.max(0, this.invuln - dt);
     this.fireCooldown = Math.max(0, this.fireCooldown - dt);
     const p = this.player;
-    // CULL's cinematic: you stand and watch (nothing can hurt you while it talks)
+    // A cinematic: you stand and watch (nothing can hurt you while it talks)
     if (this.cinema) {
       input = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, firePressed: false, fireHeld: false, slidePressed: false };
       this.invuln = Math.max(this.invuln, 0.2);
@@ -1819,6 +1822,10 @@ export class Sim {
       if (b.mode === 'dormant' && (this.doors.some((d) => d.state === 'locked') || (b.edge && this.convoy?.arrived) || ((b.ray || b.fog) && this.onRoof(b)) || inArena || (b.clip && onIsland(b, p.pos)) || (b.cull && this.arena && inVoid(p.pos)))) {
         startIntro(b);
         if (b.cull) b.cull.cinematic = !!this.arena && !this.arena.broken; // the first time: CULL culls its hall
+        if (b.vertex) {
+          b.vertex.cinematic = !this.vertexSeen; // the first time: it drops in through the roof
+          this.vertexSeen = true;
+        }
         this.emit({ type: 'bossIntro', name: bossDef(b).name });
         if (b.normal) this.restoreGroup(SEAL); // the door shuts behind you
       }

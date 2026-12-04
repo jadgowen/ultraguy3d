@@ -143,7 +143,7 @@ Keep it in sight, across roofs that only exist while you look at them, and corne
 watched planks onto roof 3 and its billboard (slide under); the tall roof (steps up to its upper deck, then a leap
 off it down onto roof 4); more planks, and the water tower. VERTEX waits a roof ahead the whole way, and each roof
 is deleted behind you once you look away. All round: the rest of downtown, the street far below.
-*The fight:* the water tower is a big one (its floor 24 m across, a ledge round it with crates). VERTEX's shell
+*The fight:* the water tower is a big one (its floor 24 m across, a ledge round it with crates), roofed, with a skylight hatch VERTEX drops in through, windows round it, and steel-plated walls inside. VERTEX's shell
 of plates is shut while it hops, ricochets and slams, and plain shots glance off it. It opens when VERTEX is stuck
 after a slam, dizzy after a ricochet (its line shows on the floor first), or knocked out of the air by a full
 charge shot. At two thirds health it slams through the floor into the tank; at a third it flares (three

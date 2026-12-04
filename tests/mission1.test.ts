@@ -5,7 +5,7 @@ import { v3 } from '../src/game/collision';
 import { bossTouches, createBoss, damageBoss, stepBoss } from '../src/game/boss';
 import { type SimInput, Sim, VERTEX_FLOOR } from '../src/game/sim';
 import { VERTEX, vertexCentre, vertexOpen, vertexPhase, waveHits } from '../src/game/vertex';
-import { CHASE, MISSION1, MISSION1_SOURCE, TALL_TOP } from '../src/levels/mission1';
+import { CHASE, MISSION1, MISSION1_SOURCE, TALL_TOP, TOWER_HALL } from '../src/levels/mission1';
 import { MISSION1 as LINES, NOTES } from '../src/story/script';
 
 const DT = 1 / 120;
@@ -145,10 +145,47 @@ describe('the way', () => {
 });
 
 describe('VERTEX', () => {
-  it('wakes when the tower door locks behind you, drops in, then bounces', () => {
+  it('the first time, its intro is a cinematic: onto the hatch, down through it, a shockwave that cannot hurt you; then the fight', () => {
     const sim = mission();
     const ev = enterTower(sim);
     expect(ev.some((e) => e.type === 'bossIntro' && e.name === 'VERTEX')).toBe(true);
+    expect(sim.cinema).toBe(true);
+    const b = sim.boss!;
+    const v = b.vertex!;
+    const c = VERTEX.cine;
+    // Up on the rim of the hatch, peering down
+    run(sim, c.peekAt + c.hop + 0.3 - b.t);
+    expect(b.pos.y).toBeCloseTo(v.floorY + c.hatch, 0);
+    // Down through it: it lands in the middle, a shockwave goes out; you can't move, and nothing hurts you
+    const at = { ...sim.player.pos };
+    const hp = sim.hp + sim.shell;
+    const mid = run(sim, c.showFrom + 0.3 - b.t, { moveZ: 1, firePressed: true, fireHeld: true });
+    expect(mid.some((e) => e.type === 'vertexLand')).toBe(true);
+    expect(mid.some((e) => e.type === 'vertexWave')).toBe(true);
+    expect(b.pos.y).toBeCloseTo(v.floorY);
+    expect(Math.hypot(sim.player.pos.x - at.x, sim.player.pos.z - at.z)).toBeLessThan(0.05);
+    expect(sim.hp + sim.shell).toBe(hp);
+    // It shows you its core
+    run(sim, 0.4);
+    expect(v.open).toBeGreaterThan(0.5);
+    // Then the fight
+    run(sim, c.end + 0.1 - b.t);
+    expect(sim.cinema).toBe(false);
+    expect(b.mode).toBe('bounce');
+  });
+
+  it('beaten and tried again, no cinematic: it drops straight in', () => {
+    const sim = mission();
+    enterTower(sim);
+    run(sim, VERTEX.cine.end + 0.2);
+    sim.shell = 0;
+    sim.hp = 1;
+    sim.invuln = 0;
+    sim.hurt(5, null, true);
+    run(sim, 4);
+    const ev = enterTower(sim);
+    expect(ev.some((e) => e.type === 'bossIntro')).toBe(true);
+    expect(sim.cinema).toBe(false);
     run(sim, VERTEX.introTime + 0.5);
     expect(sim.boss!.mode).toBe('bounce');
   });
@@ -175,6 +212,19 @@ describe('VERTEX', () => {
     expect(v.max.z - v.min.z).toBeGreaterThanOrEqual(24);
     const crates = MISSION1.blocks.filter((k) => k.kind === 'block' && k.min.z < MISSION1.boss!.pos.z + 16 && k.min.z > MISSION1.boss!.pos.z - 16);
     expect(crates.length).toBeGreaterThanOrEqual(8);
+  });
+
+  it("the tower's dressing fits its walls: the doorway in the south wall, the floor inside", () => {
+    const T = TOWER_HALL;
+    expect(T.x1 - T.x0).toBeCloseTo(28);
+    expect(T.z1 - T.z0).toBeCloseTo(28);
+    const door = MISSION1.doors[0];
+    expect(T.door.x0).toBeGreaterThan(T.x0);
+    expect(T.door.x1).toBeLessThan(T.x1);
+    expect(door).toBeDefined();
+    const v = createBoss(MISSION1.boss!).vertex!;
+    expect(v.min.x).toBeGreaterThan(T.x0);
+    expect(v.max.z).toBeLessThan(T.z1);
   });
 
   it('hops at you with its shell shut (shots glance off), then slams down where you stand: a shockwave, and it is stuck and open', () => {
@@ -208,6 +258,8 @@ describe('VERTEX', () => {
       expect(p.z).toBeGreaterThanOrEqual(v.min.z - 1e-6);
       expect(p.z).toBeLessThanOrEqual(v.max.z + 1e-6);
     }
+    // Its spring's tucked up inside: it rolls along the floor
+    expect(vertexCentre(b).y).toBeCloseTo(v.floorY + VERTEX.radius);
     // Still while it winds up (and shut)
     const at = { ...b.pos };
     const more = until(() => b.t > VERTEX.ricochetWind[0] * 0.9);
@@ -248,7 +300,7 @@ describe('VERTEX', () => {
   it('at two thirds health it slams through the floor, and from then on bounces off the water', () => {
     const sim = mission();
     enterTower(sim);
-    run(sim, VERTEX.introTime + 0.2);
+    run(sim, VERTEX.cine.end + 0.2); // (through its cinematic)
     const b = sim.boss!;
     b.hp = 18;
     expect(vertexPhase(b)).toBe(1);
@@ -289,6 +341,7 @@ describe('VERTEX', () => {
   it('you can climb out of the tank onto the ledge', () => {
     const sim = mission();
     enterTower(sim);
+    sim.boss!.vertex!.cinematic = false; // (straight to the fight)
     sim.cullGroup(VERTEX_FLOOR);
     // In the tank next to the ledge, facing it: jump and move
     const ledge = at(5, 3);
@@ -305,7 +358,7 @@ describe('VERTEX', () => {
   it('beaten, it gives the Spring Boots, and the double jump comes with them', () => {
     const sim = mission();
     enterTower(sim);
-    run(sim, VERTEX.introTime + 0.2);
+    run(sim, VERTEX.cine.end + 0.2); // (through its cinematic)
     const b = sim.boss!;
     b.hp = 1;
     b.invuln = 0;

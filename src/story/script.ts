@@ -139,6 +139,15 @@ export const MISSION1: Record<string, Line[]> = {
     V('YOU LOOKED AT ME. NOBODY LOOKS AT A VERTEX.'),
     V('ONE POINT. THAT IS ALL I AM. AND THIS WHOLE TOWER HANGS ON ME.'),
   ],
+  /** Its cinematic, a line to a beat (main.ts times them). */
+  cine: [
+    R("It's gone quiet in there. Too quiet. ...Is that light coming through the roof?"),
+    V('YOU LOOKED AT ME. NOBODY LOOKS AT A VERTEX.'),
+    V('ONE POINT. THAT IS ALL I AM.'),
+    V('AND THIS WHOLE TOWER HANGS ON ME. BOING.'),
+  ],
+  /** Tried again: straight in. */
+  again: [V('BACK AGAIN? BOING.')],
   crack: [V('WATCH THIS.'), R("The floor's going! Get up on the ledge!")],
   shell: [R("Your shots are bouncing off its shell! Wait for it to open up... or charge a full shot and knock it out of the air!")],
   open: [R("It's open! Hit that bright bit in the middle!")],
