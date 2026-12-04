@@ -143,6 +143,14 @@ export type SimEvent =
   | { type: 'vertexLand'; at: Vec3 }
   | { type: 'vertexWave'; at: Vec3 }
   | { type: 'vertexCrack'; at: Vec3 }
+  /** VERTEX: its shell opened (stuck, dizzy, knocked down); a ricochet's line went down; it went; it came
+   *  off a wall; a full charge knocked it out of the air; its flare (three waves) started. */
+  | { type: 'vertexOpen'; at: Vec3 }
+  | { type: 'vertexAim'; at: Vec3 }
+  | { type: 'vertexLaunch'; at: Vec3 }
+  | { type: 'vertexRebound'; at: Vec3 }
+  | { type: 'vertexKnocked'; at: Vec3 }
+  | { type: 'vertexFlare'; at: Vec3 }
   | { type: 'weaponSwitched'; id: WeaponId }
   | { type: 'noEnergy' }
   | { type: 'ringUp' }
@@ -862,8 +870,10 @@ export class Sim {
   /** Damage from the player's weapons to the boss. */
   private hitBoss(damage: number, weapon: WeaponId, at: Vec3, dir?: Vec3): void {
     const b = this.boss!;
+    const wasDown = b.mode === 'dive';
     const r = damageBoss(b, damage, weapon, at, dir);
     if (r === 'ignored') return;
+    if (b.vertex && b.mode === 'dive' && !wasDown) this.emit({ type: 'vertexKnocked', at: bossCentre(b) });
     if (r === 'panel') this.emit({ type: 'panelHit', at });
     if (r === 'broke') this.emit({ type: 'panelBroke', at });
     if (r === 'guarded') this.emit({ type: 'guarded', at, dir, power: damage });
@@ -1829,6 +1839,11 @@ export class Sim {
       if (vo && b.vertex) {
         if (vo.landed) this.emit({ type: 'vertexLand', at: vo.landed });
         if (vo.wave) this.emit({ type: 'vertexWave', at: vo.wave });
+        if (vo.opened) this.emit({ type: 'vertexOpen', at: vo.opened });
+        if (vo.aim) this.emit({ type: 'vertexAim', at: { ...b.pos } });
+        if (vo.launched) this.emit({ type: 'vertexLaunch', at: vo.launched });
+        if (vo.rebound) this.emit({ type: 'vertexRebound', at: vo.rebound });
+        if (vo.flare) this.emit({ type: 'vertexFlare', at: { ...b.pos } });
         if (vo.crack) {
           // The floor of the tower goes, all but the ledge round it: it bounces off the water now
           this.emit({ type: 'vertexCrack', at: { ...b.pos } });

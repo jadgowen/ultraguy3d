@@ -16,7 +16,7 @@ import { TIDE, type TideState, createTide, stepTide, tideCentre, tideTangible, t
 import type { ToolId } from './tools';
 import { FACE, type FaceOut, type FaceState, createFace, faceCentre, faceTangible, faceTouches, hitShell, stepFace } from './face';
 import { EDGE, type EdgeOut, type EdgeState, createEdge, edgeBreak, edgeCentre, edgeGuards, edgeTangible, edgeTouches, stepEdge } from './edge';
-import { VERTEX, type VertexOut, type VertexState, createVertex, stepVertex, vertexCentre, vertexTangible, vertexTouches } from './vertex';
+import { VERTEX, type VertexOut, type VertexState, createVertex, stepVertex, vertexCentre, vertexKnock, vertexOpen, vertexTangible, vertexTouches } from './vertex';
 import type { WeaponId } from './weapons';
 import type { PathPoint } from './level';
 import { RAY, type RayOut, type RayState, type Sight, createRay, rayCentre, rayOpen, rayTangible, rayTouches, stepRay } from './ray';
@@ -57,7 +57,7 @@ export const BOSS_DEFS: Record<BossKind, BossDef> = {
   volt: { name: 'VOLT', reward: 'spark', weakness: 'saw', hp: 28, contactDamage: 4 },
   tide: { name: 'TIDE', reward: 'bubble', weakness: 'spark', hp: 28, contactDamage: 5 },
   // The story's bosses have no weakness: they give tools, not weapons
-  vertex: { name: 'VERTEX', reward: null, tool: 'springBoots', weakness: null, hp: 28, contactDamage: VERTEX.contactDamage },
+  vertex: { name: 'VERTEX', reward: null, tool: 'springBoots', weakness: null, hp: VERTEX.hp, contactDamage: VERTEX.contactDamage },
   edge: { name: 'EDGE', reward: null, tool: 'edgeBlade', weakness: null, hp: 28, contactDamage: EDGE.contactDamage },
   face: { name: 'FACE', reward: null, tool: 'aegisShell', weakness: null, hp: 28, contactDamage: FACE.contactDamage },
   ray: { name: 'RAY', reward: null, tool: 'rayLine', weakness: null, hp: RAY.hp, contactDamage: RAY.contactDamage },
@@ -289,6 +289,8 @@ export function damageBoss(
     if (r === 'panel' || r === 'broke') return r;
     if (r === 'missed') return 'deflected';
   }
+  // VERTEX's shell: shut, shots glance off; a full charge knocks it out of the air (and lands)
+  if (b.vertex && !vertexOpen(b) && (b.invuln > 0 || !vertexKnock(b, amount))) return 'deflected';
   if (b.invuln > 0 || amount <= 0) return 'deflected';
   const weak = weapon === bossDef(b).weakness;
   const dmg = weak ? WEAKNESS_DAMAGE : weapon === 'buster' ? amount : 1;
