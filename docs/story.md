@@ -210,6 +210,8 @@ down), NORMAL's (a room to turn), CLIP's (a glitch wall). MESH waits in the back
 - You fight it with what you've learned: third person to see past yourself, Pip watching your back, the Scan
   Visor, and reflections in the backface's polished floors.
 - **The last phase:** you stop looking for it and let it come.
+- *As built:* the first time you walk into its hall, CULL culls it around you in a cinematic. The walls go, and
+  the floor breaks into platforms over the void that drift, slide and vanish, ending as a turning ring.
 - *As built:* Pip watches your back. Keep your eyes off CULL and Pip locks on, then throws a net that pulls it into
   the world: held, solid, seen. That's when you turn round and hit it.
 - *As built:* the near plane's planks; the depth buffer (every tool once more: dash through a glitch wall, climb to

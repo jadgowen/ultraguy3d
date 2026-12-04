@@ -26,6 +26,8 @@ import { RoomMeshes } from './render/turn';
 import { ClipMesh, EdgeFront } from './render/clip';
 import { MeshBossMesh } from './render/meshboss';
 import { CullMesh, PipBuddy } from './render/cull';
+import { VoidMeshes } from './render/cullArena';
+import { VOID, WALL_GROUP } from './game/cullArena';
 import { Finishing } from './render/finish';
 import { RangeMeshes } from './render/range';
 import { RANGE, bestOf, targetsLeft } from './game/range';
@@ -238,6 +240,11 @@ let edgeFront!: EdgeFront;
 let meshBossMesh!: MeshBossMesh;
 let cullMesh!: CullMesh;
 let pipBuddy!: PipBuddy;
+/** CULL's arena (Mission 9): its tiles moving, flickering, going; the void round it. */
+let arenaMeshes: VoidMeshes | null = null;
+/** CULL's cinematic: where the camera was when it started (it hands back from there), and you. */
+let cine: { from: THREE.Vector3; yaw: number; pitch: number } | null = null;
+const cineLook = new THREE.Vector3();
 let rangeMeshes: RangeMeshes | null = null;
 /** Island tiles shaking before they fall (CLIP's fight), and until when. */
 const shaking = new Map<string, number>();
@@ -364,6 +371,8 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   meshBossMesh = new MeshBossMesh(root);
   cullMesh = new CullMesh(root);
   pipBuddy = new PipBuddy(root);
+  arenaMeshes = sim.arena ? new VoidMeshes(root, sim.arena) : null;
+  cine = null;
   rangeMeshes = info.level.range ? new RangeMeshes(root, info.level) : null;
   shaking.clear();
   wasUnder = false;
@@ -1149,7 +1158,8 @@ function present(): void {
         break;
       case 'bossIntro':
         hud.say(ev.name, 2.2);
-        sound.music(chapter === 'mission9' ? 'finalboss' : 'boss');
+        // CULL, the first time: its cinematic (its own music, timed to it); after that, the fight
+        sound.music(chapter === 'mission9' ? (sim.cinema ? 'cullrise' : 'finalboss') : 'boss');
         if (chapter === 'mission1') dialogue.radio(MISSION1.intro);
         if (chapter === 'mission2') dialogue.radio(MISSION2.intro);
         if (chapter === 'mission3') dialogue.radio(MISSION3.intro);
@@ -1158,7 +1168,7 @@ function present(): void {
         if (chapter === 'mission6') dialogue.radio(MISSION6.intro);
         if (chapter === 'mission7') dialogue.radio(MISSION7.intro);
         if (chapter === 'mission8') dialogue.radio(MISSION8.intro);
-        if (chapter === 'mission9') dialogue.radio(MISSION9.intro);
+        if (chapter === 'mission9' && !sim.cinema) dialogue.radio(MISSION9.again, true);
         break;
       case 'bossHit':
         if (ev.weak) {
@@ -1393,6 +1403,43 @@ function present(): void {
         particles.burst(ev.at, ['#ffffff', '#ff2a3a', '#06060a'], ev.hit ? 24 : 10, 6, 0.08, 0.35, 0);
         sound.play('punch', { volume: ev.hit ? 0.9 : 0.4, rate: 0.6 });
         if (ev.hit) shake = Math.max(shake, 0.4);
+        break;
+      case 'tileWarn':
+        sound.play('glitch', { volume: 0.3, rate: 1.4, at: ev.at, listener: ear, facing: sim.player.yaw });
+        break;
+      case 'tileGone':
+        particles.burst(ev.at, ['#ffffff', '#ff2a3a', '#06060a'], 14, 4, 0.12, 0.6, -2);
+        sound.play('whoosh', { volume: 0.5, rate: 0.6, at: ev.at, listener: ear, facing: sim.player.yaw });
+        break;
+      case 'tileBack':
+        particles.burst(ev.at, ['#d8dcff', '#ffffff'], 8, 3, 0.08, 0.4, 2);
+        sound.play('zap', { volume: 0.25, rate: 1.6, at: ev.at, listener: ear, facing: sim.player.yaw });
+        break;
+      case 'tileDropped':
+        particles.burst(ev.at, ['#ffffff', '#5c5c68', '#06060a'], 16, 5, 0.15, 0.9, -6);
+        sound.play('crumble', { volume: 0.6, rate: 0.6, at: ev.at, listener: ear });
+        break;
+      case 'tileShift':
+        sound.synth('rumble', { volume: 0.7, at: ev.at, listener: ear });
+        shake = Math.max(shake, 0.15);
+        if (!said.has('shuffle')) {
+          said.add('shuffle');
+          dialogue.radio(MISSION9.shuffle, true);
+        }
+        break;
+      case 'floorCracked':
+        // The floor comes apart: every seam at once
+        sound.play('explode', { volume: 0.9, rate: 0.5 });
+        sound.synth('rumble', { volume: 1 });
+        shake = Math.max(shake, 0.6);
+        break;
+      case 'ringFormed':
+        sound.synth('erupt', { volume: 0.9 });
+        shake = Math.max(shake, 0.4);
+        if (!said.has('ring')) {
+          said.add('ring');
+          dialogue.radio(MISSION9.ring, true);
+        }
         break;
       case 'meshShift':
         particles.burst(ev.at, ['#ffffff', '#d8dcff', ev.form === 'vertex' ? '#c8f040' : ev.form === 'normal' ? '#b080ff' : ev.form === 'ray' ? '#ffcf3a' : '#40ffd0'], 30, 6, 0.1, 0.5, 0);
@@ -1870,6 +1917,19 @@ function present(): void {
       case 'culled':
         storyMeshes.culled(ev.group, ev.boxes);
         scenery?.culled(ev.group);
+        if (ev.group.startsWith(WALL_GROUP)) {
+          // CULL's hall: a panel of wall goes, in a burst of the cubes it was made of
+          for (const b of ev.boxes) {
+            for (let k = 0; k < 4; k++) {
+              const at = { x: b.min.x + (b.max.x - b.min.x) * Math.random(), y: b.min.y + (b.max.y - b.min.y) * (k + Math.random()) / 4, z: b.min.z + (b.max.z - b.min.z) * Math.random() };
+              particles.burst(at, ['#ffffff', '#5c5c68', '#06060a', '#d8dcff'], 6, 7, 0.18, 1.1, -4);
+            }
+            const mid = { x: (b.min.x + b.max.x) / 2, y: b.min.y + 3, z: (b.min.z + b.max.z) / 2 };
+            sound.play('glitch', { volume: 0.55, rate: 0.5 + Math.random() * 0.3, at: mid, listener: ear });
+            sound.play('crumble', { volume: 0.45, rate: 0.7, at: mid, listener: ear });
+          }
+          shake = Math.max(shake, 0.12);
+        }
         if (shaking.delete(ev.group)) {
           // An island tile falls away into nothing
           const b = ev.boxes[0];
@@ -1915,8 +1975,76 @@ function setNear(n: number): void {
   camera.updateProjectionMatrix();
 }
 
+/**
+ * CULL's cinematic, filmed: over your shoulder as it shows itself; wide and circling as the walls go; low
+ * across the floor as it breaks apart; in close on its lens for its last words; then back to you. Each shot
+ * crossfades into the next. `t`: seconds into it. Null once it's handing back (the last stretch).
+ */
+function cineShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null {
+  const b = sim.boss!;
+  const c = bossCentre(b);
+  const cull = new THREE.Vector3(c.x, c.y, c.z);
+  const hall = new THREE.Vector3(b.spawn.x, VOID.top + 4, b.spawn.z);
+  const you = cine!;
+  const p = sim.player.pos;
+  const fwd = new THREE.Vector3(-Math.sin(you.yaw), 0, -Math.cos(you.yaw));
+  const k = (a: number, z: number) => Math.min(1, Math.max(0, (t - a) / (z - a)));
+  const shots: [number, () => { pos: THREE.Vector3; look: THREE.Vector3 }][] = [
+    [0, () => {
+      // Beside you, three-quarters on: you, and it, across the hall
+      const e = k(0, 3.2);
+      const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+      const pos = new THREE.Vector3(p.x, p.y + 1.7 + e * 0.5, p.z).addScaledVector(right, 2.8 - e * 0.4).addScaledVector(fwd, 1.2 + e * 1.0);
+      return { pos, look: new THREE.Vector3(p.x, p.y + 1.6, p.z).lerp(cull, 0.7) };
+    }],
+    [3.2, () => {
+      // Inside, high in a front corner, turning to watch the walls go round the room
+      const e = k(3.2, 6.8);
+      const a = 0.55 - e * 1.1;
+      return { pos: hall.clone().add(new THREE.Vector3(Math.sin(a) * 11.5, 7.5 + e * 3, Math.cos(a) * 11.5)), look: hall.clone().add(new THREE.Vector3(-Math.sin(a) * 6, 3, -Math.cos(a) * 6)) };
+    }],
+    [6.8, () => {
+      const e = k(6.8, 10.8);
+      const a = 2.5 - e * 0.7;
+      return { pos: hall.clone().add(new THREE.Vector3(Math.sin(a) * (17 + e * 8), -2.2 + e * 12, Math.cos(a) * (17 + e * 8))), look: hall.clone().setY(VOID.top + 2 + e * 2) };
+    }],
+    [10.8, () => {
+      const e = k(10.8, 13);
+      const toYou = new THREE.Vector3(p.x - c.x, 0, p.z - c.z).normalize();
+      return { pos: cull.clone().addScaledVector(toYou, 6.5 - e * 3).add(new THREE.Vector3(0, 0.6 - e * 0.3, 0)), look: cull };
+    }],
+  ];
+  if (t >= VOID.cine.end - 1.5) return null;
+  let i = 0;
+  while (i + 1 < shots.length && t >= shots[i + 1][0]) i++;
+  const now = shots[i][1]();
+  // Crossfade from the last shot over its first moments
+  const blend = i > 0 ? k(shots[i][0], shots[i][0] + 0.7) : 1;
+  if (blend >= 1) return now;
+  const before = shots[i - 1][1]();
+  const e = blend * blend * (3 - 2 * blend);
+  return { pos: before.pos.lerp(now.pos, e), look: before.look.lerp(now.look, e) };
+}
+
 function placeCamera(dt: number): void {
   const p = sim.player;
+  // CULL's cinematic: you stand and look where it says
+  if (sim.cinema) {
+    if (!cine) cine = { from: camera.position.clone(), yaw: p.yaw, pitch: p.pitch };
+    p.yaw = cine.yaw;
+    p.pitch = 0;
+  }
+  const shot = sim.cinema ? cineShot(sim.boss!.t) : null;
+  if (shot) {
+    setNear(BOOM.near);
+    const j = shake > 0 ? shake * 0.2 : 0;
+    camera.position.copy(shot.pos).add(new THREE.Vector3((Math.random() - 0.5) * j, (Math.random() - 0.5) * j, 0));
+    camera.lookAt(shot.look);
+    cine!.from.copy(camera.position);
+    cineLook.copy(shot.look);
+    camera.updateMatrixWorld();
+    return;
+  }
   if (fit) {
     // Rivet's fitting something: beside the two of you, on the part
     setNear(BOOM.near);
@@ -1953,6 +2081,16 @@ function placeCamera(dt: number): void {
     camera.position.set(eye.x + jx, eye.y - sink * 1.15 + jy, eye.z);
     camera.rotation.set(p.pitch * (1 - sink), p.yaw, sink * 0.5);
   }
+  // CULL's cinematic, handing back: from its last shot to your own view
+  if (cine && sim.cinema) {
+    const k = Math.min(1, Math.max(0, (sim.boss!.t - (VOID.cine.end - 1.5)) / 1.4));
+    const e = k * k * (3 - 2 * k);
+    const want = camera.quaternion.clone();
+    const to = camera.position.clone();
+    camera.position.copy(cine.from).lerp(to, e);
+    camera.lookAt(cineLook);
+    camera.quaternion.slerp(want, e);
+  } else if (cine && !sim.cinema) cine = null;
   camera.updateMatrixWorld();
 }
 
@@ -2218,7 +2356,7 @@ function frame(now: number): void {
     sound.play('whoosh', { volume: 0.6, rate: 1.3 });
   }
   const formed = (beamT === null || heroFormed(beamT)) && !gone;
-  arm.root.visible = inStage && !settings.thirdPerson && sim.dying === 0 && blinkOn && formed && !fit;
+  arm.root.visible = inStage && !settings.thirdPerson && sim.dying === 0 && blinkOn && formed && !fit && !sim.cinema;
   if (outT !== null) beam.out(outT, sim.player.pos, performance.now() / 1000);
   else beam.update(inStage ? beamT : null, sim.player.pos, performance.now() / 1000);
   hero.update(playing || finishing ? dt : 0, {
@@ -2242,7 +2380,7 @@ function frame(now: number): void {
       dash: sim.clipDash.t,
       blade: hasBlade ? sim.blade : null,
     },
-  }, (inStage && ((settings.thirdPerson && boomDistance > BOOM.hideAt) || !!fit) && formed) || !!finishing); // the credits end on him
+  }, (inStage && ((settings.thirdPerson && boomDistance > BOOM.hideAt) || !!fit || sim.cinema) && formed) || !!finishing); // the credits end on him
   // The sim aims along the camera's line in third person
   sim.thirdPerson = settings.thirdPerson;
   sim.viewOrigin = settings.thirdPerson ? { x: camera.position.x, y: camera.position.y, z: camera.position.z } : null;
@@ -2308,6 +2446,28 @@ function frame(now: number): void {
     if (b && b.hp <= 12 && b.mode !== 'dying' && b.mode !== 'dead' && !said.has('half')) {
       said.add('half');
       dialogue.radio(MISSION6.half);
+    }
+  }
+  document.body.classList.toggle('cinema', sim.cinema);
+  if (arenaMeshes && sim.arena) {
+    const b = sim.boss;
+    const walls = sim.cinema && b ? Math.min(1, Math.max(0, (b.t - VOID.cine.wallsFrom) / (VOID.cine.wallsTo - VOID.cine.wallsFrom))) : sim.arena.broken ? 1 : 0;
+    arenaMeshes.sync(sim.time, playing ? dt : 0, walls);
+  }
+  if (chapter === 'mission9' && sim.boss) {
+    // CULL's cinematic: its lines, one to a beat; then the fight's music, and Rivet
+    const b = sim.boss;
+    if (sim.cinema) {
+      [0.4, 3.3, 6.9, 9.9, 11.6].forEach((at, i) => {
+        if (b.t >= at && !said.has(`cine${i}`)) {
+          said.add(`cine${i}`);
+          dialogue.radio([MISSION9.cine[i]], true);
+        }
+      });
+    } else if (said.has('cine0') && !said.has('cineEnd')) {
+      said.add('cineEnd');
+      sound.music('finalboss');
+      dialogue.radio(MISSION9.afterCine, true);
     }
   }
   if (chapter === 'mission9') {

@@ -18,6 +18,7 @@ import { type ClipDashState, createClipDash, ghosted, phasing, stepClipDash, try
 import { TILE, onIsland } from './clip';
 import { MESH, type MeshForm, meshSpikeHits } from './meshboss';
 import { CULL, strikeReaches } from './cull';
+import { type VoidOut, type VoidPhase, type VoidState, type VoidTile, breakAtOnce, createVoid, emptyVoidOut, inVoid, isVoidLevel, resetHall, stepBreak, stepVoid, tileSolid, tileUnder } from './cullArena';
 import { type RoomState, SEAL, TURN, type Turn, applyTurn, createRoom, insideRoom, quarterPoint, resetRoom, rotatePoint, startTurn, turnEase } from './turn';
 import { type Box, type Vec3, bodyBox, boxesOverlap, moveAndCollide, rayVsBox, v3 } from './collision';
 import { type Door, createDoor, doorSolid, stepDoor } from './doors';
@@ -275,6 +276,15 @@ export type SimEvent =
   | { type: 'cullNetted'; at: Vec3 }
   | { type: 'cullFree'; at: Vec3 }
   | { type: 'cullLash'; at: Vec3; fire: boolean }
+  /** CULL's arena: a tile flickering (about to go), gone, back; dropped for good as the floor broke; a line
+   *  of tiles starting to slide; the floor cracking apart (the cinematic); the last ring forming. */
+  | { type: 'tileWarn'; at: Vec3 }
+  | { type: 'tileGone'; at: Vec3 }
+  | { type: 'tileBack'; at: Vec3 }
+  | { type: 'tileDropped'; at: Vec3 }
+  | { type: 'tileShift'; at: Vec3 }
+  | { type: 'floorCracked'; at: Vec3 }
+  | { type: 'ringFormed'; at: Vec3 }
   | { type: 'cullStrike'; at: Vec3; hit: boolean };
 
 export class Sim {
@@ -375,6 +385,9 @@ export class Sim {
   readonly clipDash: ClipDashState = createClipDash();
   /** Glitch barriers standing now (the Clip Dash goes through them). */
   private glitchNow: Box[] = [];
+  /** CULL's arena (Mission 9): the hall, and then the field of tiles it breaks into. */
+  readonly arena: VoidState | null = null;
+  private readonly arenaTiles = new Map<Block, VoidTile>();
 
   constructor(
     readonly level: Level,
@@ -402,6 +415,10 @@ export class Sim {
       this.rooms.push(createRoom(spec, own, level.switches ?? []));
     }
     this.collapse = level.collapse ? createCollapse(level.collapse) : null;
+    if (isVoidLevel(level.blocks)) {
+      this.arena = createVoid(level.blocks);
+      for (const t of this.arena.tiles) this.arenaTiles.set(t.block, t);
+    }
     this.resetActors();
   }
 
@@ -570,7 +587,12 @@ export class Sim {
   }
 
   private updateSolids(): void {
-    const keep = (b: Block) => !(b.group && this.culled.has(b.group)) && (!b.watched || this.watch.get(b)!.solid);
+    const keep = (b: Block) => {
+      if (b.group && this.culled.has(b.group)) return false;
+      if (b.watched && !this.watch.get(b)!.solid) return false;
+      const t = this.arenaTiles.get(b);
+      return !t || tileSolid(t);
+    };
     this.solidsNow = this.level.blocks.filter((b) => !b.room && keep(b));
     // A turning room's walls aren't there while it turns (you go round with it)
     for (const r of this.rooms) if (!r.turning) for (const b of r.boxes as Block[]) if (keep(b)) this.solidsNow.push(b);
@@ -582,6 +604,43 @@ export class Sim {
     const c = this.collapse;
     if (c?.on) this.solidsNow = this.solidsNow.map((b) => clipBox(c, b)).filter((b): b is Box => !!b);
     this.glitchNow = this.solidsNow.filter((b) => (b as Block).glitch);
+  }
+
+  /** CULL's cinematic is playing (the first time you walk into its hall). */
+  get cinema(): boolean {
+    const b = this.boss;
+    return !!b?.cull && b.mode === 'intro' && b.cull.cinematic;
+  }
+
+  /** CULL's arena, each step: the hall breaking (the cinematic), then the floor changing under you. */
+  private stepArena(dt: number): void {
+    const v = this.arena;
+    const b = this.boss;
+    if (!v || !b) return;
+    const p = this.player;
+    const standing = p.grounded || p.vel.y <= 0 ? tileUnder(v, p.pos) : null;
+    const was = standing ? { ...standing.at } : null;
+    const out: VoidOut = emptyVoidOut();
+    if (b.cull && b.mode === 'intro' && b.cull.cinematic) stepBreak(v, b.t + dt, dt, out);
+    else if (v.broken && b.mode !== 'dormant' && b.mode !== 'intro' && b.mode !== 'dying' && b.mode !== 'dead') {
+      const phase: VoidPhase = b.hp > CULL.hp * 0.65 ? 'drift' : b.hp > CULL.lastPhase ? 'shuffle' : 'ring';
+      const look = lookDir(p.yaw, p.pitch);
+      const l = Math.hypot(look.x, look.z) || 1;
+      stepVoid(v, dt, phase, { feet: p.pos, look: { x: look.x / l, z: look.z / l }, rng: this.rng, standing }, out);
+    } else return;
+    // Whatever you're standing on carries you
+    if (standing && was && tileSolid(standing)) {
+      p.pos = { x: p.pos.x + standing.at.x - was.x, y: p.pos.y + standing.at.y - was.y, z: p.pos.z + standing.at.z - was.z };
+    }
+    for (const g of out.walls) this.cullGroup(g);
+    for (const at of out.warned) this.emit({ type: 'tileWarn', at });
+    for (const at of out.gone) this.emit({ type: 'tileGone', at });
+    for (const at of out.back) this.emit({ type: 'tileBack', at });
+    for (const at of out.dropped) this.emit({ type: 'tileDropped', at });
+    if (out.shifted) this.emit({ type: 'tileShift', at: out.shifted });
+    if (out.cracked) this.emit({ type: 'floorCracked', at: { ...p.pos } });
+    if (out.ringed) this.emit({ type: 'ringFormed', at: { ...p.pos } });
+    if (out.changed && !out.walls.length) this.updateSolids();
   }
 
   get enemiesLeft(): number {
@@ -713,6 +772,8 @@ export class Sim {
     this.pickups = this.pickups.filter((k) => !over(k.pos));
     // Rooms not got through yet are as they were; NORMAL's door is open again
     this.resetRooms(true);
+    // CULL's arena: once it's broken it stays broken (you don't sit through it twice); the fight starts over
+    if (this.arena?.broken) breakAtOnce(this.arena);
     if (!this.culled.has(SEAL) && this.level.blocks.some((b) => b.group === SEAL)) this.cullGroup(SEAL, 'hidden');
     this.updateSolids();
     this.boss = this.level.boss ? createBoss(this.level.boss, this.coresLost, this.level.gaze) : null;
@@ -1069,6 +1130,10 @@ export class Sim {
   /** The whole stage again from the start (after STAGE CLEAR, or from the pause menu). */
   restartStage(): void {
     this.fired.clear();
+    if (this.arena) {
+      resetHall(this.arena);
+      for (const g of this.arena.walls) if (this.culled.has(g)) this.emit({ type: 'restored', group: g });
+    }
     this.convoySaved = { d: -1, started: false };
     this.barricades.clear();
     this.culled.clear();
@@ -1629,6 +1694,12 @@ export class Sim {
     this.invuln = Math.max(0, this.invuln - dt);
     this.fireCooldown = Math.max(0, this.fireCooldown - dt);
     const p = this.player;
+    // CULL's cinematic: you stand and watch (nothing can hurt you while it talks)
+    if (this.cinema) {
+      input = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, firePressed: false, fireHeld: false, slidePressed: false };
+      this.invuln = Math.max(this.invuln, 0.2);
+    }
+    this.stepArena(dt);
     const solids = this.solids;
 
     // Player (or the Ray Line pulling him)
@@ -1735,8 +1806,9 @@ export class Sim {
     if (b) {
       const nr = b.normal?.room;
       const inArena = !!nr && Math.abs(p.pos.x - nr.centre.x) < nr.half - 1.5 && Math.abs(p.pos.z - nr.centre.z) < nr.half - 1.5 && Math.abs(p.pos.y + 1 - nr.centre.y) < nr.half;
-      if (b.mode === 'dormant' && (this.doors.some((d) => d.state === 'locked') || (b.edge && this.convoy?.arrived) || ((b.ray || b.fog) && this.onRoof(b)) || inArena || (b.clip && onIsland(b, p.pos)))) {
+      if (b.mode === 'dormant' && (this.doors.some((d) => d.state === 'locked') || (b.edge && this.convoy?.arrived) || ((b.ray || b.fog) && this.onRoof(b)) || inArena || (b.clip && onIsland(b, p.pos)) || (b.cull && this.arena && inVoid(p.pos)))) {
         startIntro(b);
+        if (b.cull) b.cull.cinematic = !!this.arena && !this.arena.broken; // the first time: CULL culls its hall
         this.emit({ type: 'bossIntro', name: bossDef(b).name });
         if (b.normal) this.restoreGroup(SEAL); // the door shuts behind you
       }

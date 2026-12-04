@@ -13,9 +13,12 @@
 //    net is ready, it's caught there and then. If not, it winds up: turn and hit it, and it's caught
 //    anyway (dazed). Netted from half health, it lashes out once, a ring of shots: keep your distance.
 //  - Near the end it only comes for you.
+//  - The first time you walk into its hall, its intro is a cinematic: it rises and culls the hall around you
+//    (src/game/cullArena.ts does the hall). Its arena from then on is the floor that's left, floating.
 // Pure logic; boss.ts calls in here (types only from there).
 import type { Boss, BossContext, BossMode, BossSpawn } from './boss';
 import type { Box, Vec3 } from './collision';
+import { VOID } from './cullArena';
 import { ENEMY_SHOT, type EnemyShot } from './enemies';
 
 export const CULL = {
@@ -94,6 +97,8 @@ export interface CullState {
   cooldown: number;
   /** Netted, it lashed out already. */
   lashed: boolean;
+  /** Its intro is the cinematic (it culls its hall: the first time you walk in). */
+  cinematic: boolean;
 }
 
 export interface CullOut {
@@ -143,6 +148,7 @@ export function createCull(spawn: BossSpawn): CullState {
     lock: 0,
     cooldown: 0,
     lashed: false,
+    cinematic: false,
   };
 }
 
@@ -285,17 +291,30 @@ export function stepCull(b: Boss, dt: number, ctx: BossContext): CullOut {
     case 'dormant':
     case 'dead':
       break;
-    case 'intro':
-      // It shows itself, the once: in the middle of its arena, where you can see it
+    case 'intro': {
+      // It shows itself, the once: in the middle of its hall, where you can see it
       facePlayer();
+      const len = m.cinematic ? VOID.cine.end : CULL.introTime;
       b.fade = Math.min(1, b.t / 1.2);
-      b.introFill = Math.max(0, Math.min(1, (b.t - 0.6) / (CULL.introTime - 0.6)));
-      if (b.t >= CULL.introTime) {
+      b.introFill = Math.max(0, Math.min(1, (b.t - (len - 3) ) / 2.6));
+      if (m.cinematic) {
+        // It rises over the hall while it takes it apart, and comes down to face you at the end
+        const c = VOID.cine;
+        const up = Math.min(1, Math.max(0, (b.t - c.rise) / 1.6));
+        const down = Math.min(1, Math.max(0, (b.t - (c.end - 2.6)) / 1.6));
+        const e = (k: number) => k * k * (3 - 2 * k);
+        b.pos.y = m.floorY + 3.2 * e(up) * (1 - e(down));
+        b.charge = b.t > c.wallsFrom - 0.4 && b.t < c.dropTo ? 0.35 + 0.25 * Math.sin(b.t * 9) : 0;
+      }
+      if (b.t >= len) {
         // ...and then it isn't there
+        b.pos.y = m.floorY;
+        b.charge = 0;
         out.gone = true;
         setMode(b, 'warpOut');
       }
       break;
+    }
     case 'idle': {
       // Stalking: round to wherever is behind you
       facePlayer();

@@ -476,6 +476,24 @@ export const MISSION9: Record<string, Line[]> = {
     C('I AM WHAT IS NOT LOOKED AT. I AM THE BACK OF EVERYTHING.'),
     C('IF IT IS NOT SEEN, IT IS NOT NEEDED.'),
   ],
+  /** Its cinematic (the first time you walk into its hall), one line to a beat (src/main.ts times them). */
+  cine: [
+    C('YOU CAME ALL THIS WAY TO LOOK AT ME.'),
+    C('THEN LOOK. THESE WALLS. THIS FLOOR. IT IS ONLY THERE BECAUSE SOMETHING IS LOOKING.'),
+    C('AND WHAT IS NOT SEEN IS NOT NEEDED.'),
+    C('I HAVE CULLED STREETS. CITIES. THE WHOLE BACK OF THE WORLD.'),
+    C('NOW I CULL THE LAST THING THAT IS STILL LOOKING.'),
+  ],
+  /** Straight after it. */
+  afterCine: [R("The floor's coming apart! Keep jumping, keep your eyes ahead, and let Pip watch your back. Red means it's going!")],
+  /** Trying again: no speech this time. */
+  again: [C('STILL LOOKING.')],
+  /** The floor, as it gets worse. */
+  shuffle: [R("The rows are moving! Watch where you land!")],
+  ring: [
+    C('ENOUGH. THERE IS ONLY THIS LEFT.'),
+    R("It's culled everything but a ring! Get on it and ride it round. Pip, stay with him!"),
+  ],
   gone: [R("It's gone! It's behind you somewhere. Don't look for it: let Pip lock on. Listen to the beeps.")],
   volley: [R("It's shooting from back there! It has to be solid to do that: turn and hit it, or hold your nerve and let Pip finish its lock!")],
   netted: [
