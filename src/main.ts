@@ -15,8 +15,9 @@ import { type FrameInput, Input } from './input';
 import { CHAPTERS, type Chapter, STAGES, type StageInfo } from './levels';
 import { Menus } from './menu';
 import { StrikeMeshes, TideMesh, VoltMesh } from './render/boss';
-import { EnemyMeshes, Particles, PickupMeshes, RingMeshes, bubbleBombs, bubblePellets, enemyPellets, arrowPellets, glitchPellets, mistPellets, voidPellets, orbPellets, shardPellets } from './render/effects';
+import { EnemyMeshes, ImpactFlashes, Particles, SHOT_COLOURS, PickupMeshes, RingMeshes, bubbleBombs, bubblePellets, enemyPellets, arrowPellets, glitchPellets, mistPellets, voidPellets, orbPellets, shardPellets } from './render/effects';
 import { BombMeshes } from './render/enemyModels';
+import { Debris } from './render/debris';
 import { CoreMeshes, FaceMesh } from './render/face';
 import { AnchorMeshes, RayMesh } from './render/ray';
 import { FogMesh } from './render/fog';
@@ -42,7 +43,7 @@ import { StoryMeshes } from './render/story';
 import { type Scenery, buildScenery } from './render/scenery';
 import { COLLAPSE_PLANE, DoorMeshes, GoalMesh, buildWorld, disposeTree, glitchFlicker, waterSeenFrom } from './render/world';
 import { chipWall } from './render/walls';
-import { ACT2_CRAWL, ACT3_CRAWL, ACT4_CRAWL, CORE_GOT, CRAWL, FIT, HAULER, HINTS, HOMECOMING, HUB, type Line, MISSION1, MISSION2, MISSION3, MISSION4, MISSION5, MISSION6, MISSION7, MISSION8, MISSION9, ENDING_CRAWL, NOTES, PROLOGUE } from './story/script';
+import { ACT2_CRAWL, ACT3_CRAWL, ACT4_CRAWL, CORE_GOT, CRAWL, FIT, HAULER, HINTS, HOMECOMING, HUB, type Line, MISSION1, MISSION2, MISSION3, MISSION4, MISSION5, MISSION6, MISSION7, MISSION8, MISSION9, ENDING_CRAWL, MACHINES, NOTES, PROLOGUE } from './story/script';
 import { RAMP_GROUP, WORKSHOP_GROUP } from './levels/homecoming';
 import { CHASE } from './levels/mission1';
 import { ROAD_CULLS } from './levels/mission2';
@@ -172,6 +173,8 @@ const DEBRIS: Partial<Record<string, string[]>> = {
 const bombMeshes = bubbleBombs(scene);
 const ringMeshes = new RingMeshes(scene);
 const particles = new Particles(scene);
+const debris = new Debris(scene);
+const impacts = new ImpactFlashes(scene);
 const sound = new Sound();
 const dialogue = new Dialogue();
 // Headshots on the dialogue cards: everyone's made ahead of time, on the title screen
@@ -337,6 +340,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   scenery = info.level.scenery ? buildScenery(root, info.level, info.level.scenery) : null;
   enemyMeshes = new EnemyMeshes(root);
   enemyMeshes.build(sim.enemies);
+  debris.clear();
   pickupMeshes = new PickupMeshes(root);
   voltMesh = new VoltMesh(root);
   strikeMeshes = new StrikeMeshes(root);
@@ -972,7 +976,62 @@ const WATER = ['#ffffff', '#bff0ff', '#5fd0f0'];
 let shake = 0;
 let hitStop = 0;
 
+/** The first time one of CULL's newer machines notices you, Rivet says how to beat it (once a save). */
+function machineTips(): void {
+  if (!chapter || dialogue.talking) return;
+  const c = sim.chest();
+  for (const e of sim.enemies) {
+    if (!e.alive || !e.aware || !MACHINES[e.kind] || save.met.includes(`machine:${e.kind}`)) continue;
+    if (Math.hypot(e.pos.x - c.x, e.pos.z - c.z) > 24) continue;
+    save.met.push(`machine:${e.kind}`);
+    storeSave(save);
+    dialogue.radio(MACHINES[e.kind]!);
+    return;
+  }
+}
+
+/** What each machine was doing last frame, for its sounds (a warden's bash, a burrower coming up...). */
+const machineWas = new WeakMap<object, { state?: string; telegraph: number; dig: number }>();
+const bombsHeard = new WeakSet<object>();
+
+/** The newer machines' sounds, from what they're doing (src/audio.ts synth). */
+function machineSounds(): void {
+  if (!playing) return;
+  const ear = camera.position;
+  for (const e of sim.enemies) {
+    if (!e.alive || (e.kind !== 'warden' && e.kind !== 'bomber' && e.kind !== 'burrower')) continue;
+    const was = machineWas.get(e) ?? { state: e.state, telegraph: 0, dig: 0 };
+    const at = e.pos;
+    if (e.kind === 'warden' && e.state === 'bash' && was.state !== 'bash') sound.synth('bash', { volume: 0.8, at, listener: ear });
+    if (e.kind === 'bomber' && e.telegraph > 0 && was.telegraph <= 0) sound.synth('bay', { volume: 0.7, at, listener: ear, reach: 12 });
+    if (e.kind === 'burrower') {
+      if (e.state === 'rise' && was.state !== 'rise') sound.synth('rumble', { volume: 1, at, listener: ear, reach: 10 });
+      if (e.state === 'up' && was.state !== 'up') {
+        sound.synth('erupt', { volume: 0.9, at, listener: ear });
+        particles.burst({ x: at.x, y: at.y - 0.3, z: at.z }, ['#5c4a38', '#7a7068', '#3a2e22'], 22, 6, 0.12, 0.7, 14);
+      }
+      // Digging: a rumble now and then, under the floor
+      const digging = e.state === 'under' && Math.hypot(e.vel.x, e.vel.z) > 0.1;
+      was.dig = digging ? was.dig - 1 / 60 : 0;
+      if (digging && was.dig <= 0) {
+        was.dig = 0.65;
+        sound.synth('rumble', { volume: 0.45, at, listener: ear, reach: 7 });
+      }
+    }
+    was.state = e.state;
+    was.telegraph = e.telegraph;
+    machineWas.set(e, was);
+  }
+  for (const s of sim.enemyShots) {
+    if (s.look !== 'bomb' || bombsHeard.has(s)) continue;
+    bombsHeard.add(s);
+    sound.synth('whistle', { volume: 0.8, at: s.pos, listener: ear, reach: 14 });
+  }
+}
+
 function present(): void {
+  machineTips();
+  machineSounds();
   const events = sim.drain();
   const gotWeapon = events.some((e) => e.type === 'weaponGot' || e.type === 'toolGot');
   const chargeShot = events.find((e) => e.type === 'chargeShot') as { level: number } | undefined;
@@ -1013,14 +1072,21 @@ function present(): void {
         sound.play('hit', { volume: 0.5, at: ev.at, listener: ear });
         break;
       case 'enemyKilled':
-        particles.burst(ev.at, DEBRIS[ev.kind] ?? ['#4caf50', '#2e7d32', '#9aa3ad', '#ffffff'], 24, 9, 0.12, 0.7);
+        particles.burst(ev.at, DEBRIS[ev.kind] ?? ['#4caf50', '#2e7d32', '#9aa3ad', '#ffffff'], 16, 9, 0.1, 0.6);
+        // It breaks into its own parts
+        enemyMeshes.shatter(ev.at, ev.kind, debris, floorUnder(ev.at.x, ev.at.y, ev.at.z));
         sound.play('enemyDie', { volume: 0.8, at: ev.at, listener: ear });
         break;
       case 'enemyFire':
         particles.burst(ev.at, PINK, 4, 2, 0.05, 0.2, 0);
         sound.play('enemyShot', { volume: 0.6, at: ev.at, listener: ear });
         break;
-      case 'enemyShotWall': particles.burst(ev.at, PINK, 5, 3, 0.05, 0.25, 6); break;
+      case 'enemyShotWall': {
+        const colour = SHOT_COLOURS[ev.look ?? 'pellet'] ?? '#ff3c9a';
+        particles.burst(ev.at, [colour, '#ffffff'], 7, 4, 0.05, 0.25, 8);
+        impacts.spawn(ev.at, colour, ev.dir);
+        break;
+      }
       case 'hurt':
         rumble(input.padDevice, 180, 0.7, 0.4);
         hero.hurt();
@@ -1540,7 +1606,7 @@ function present(): void {
         // A splitter broke in two: its pieces need meshes
         enemyMeshes.build(sim.enemies);
         particles.burst(ev.at, ['#ff60e0', '#7a3ad0', '#ffffff'], 18, 6, 0.08, 0.4);
-        sound.play('crumble', { volume: 0.5, rate: 1.6, at: ev.at, listener: ear });
+        sound.synth('pop', { volume: 0.9, at: ev.at, listener: ear });
         break;
       case 'bombBoom': {
         particles.burst(ev.at, ['#ffffff', '#ffd23f', '#ff5a3c', '#3a3a30'], 26, 7, 0.12, 0.55, 4);
@@ -1576,6 +1642,12 @@ function present(): void {
         break;
       }
       case 'guarded':
+        if (ev.shield) {
+          // Off a warden's shield
+          particles.burst(ev.at, ['#ffffff', '#40e8ff'], 8, 7, 0.05, 0.2, 0);
+          sound.synth('clang', { volume: 0.8, at: ev.at, listener: ear });
+          break;
+        }
         if (ev.dir && sim.boss) ricochets.spawn(ev.at, ev.dir, bossCentre(sim.boss), ev.power);
         particles.burst(ev.at, ['#ffffff', sim.boss?.ray ? '#ffcf3a' : '#ff5a6a'], 6, 7, 0.05, 0.18, 0);
         sound.play(sim.boss?.ray ? 'deflect' : 'punchBlock', { volume: 0.6, at: ev.at, listener: ear });
@@ -2035,6 +2107,8 @@ function frame(now: number): void {
   sim.thirdPerson = settings.thirdPerson;
   sim.viewOrigin = settings.thirdPerson ? { x: camera.position.x, y: camera.position.y, z: camera.position.z } : null;
   particles.update(dt);
+  debris.update(dt);
+  impacts.update(dt);
   shotMeshes.sync(sim.shots, sim.time);
   ricochets.update(playing ? dt : 0);
   // The charge in third person: the same swirl, bigger, at his cannon's mouth, turned the way he aims

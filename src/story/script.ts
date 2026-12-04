@@ -286,6 +286,17 @@ export const MISSION5: Record<string, Line[]> = {
 };
 
 /** Mission 3: a core salvaged (one at random). */
+/**
+ * The first time you meet each of CULL's newer machines, Rivet radios a tip (once a save: Save.met keeps
+ * `machine:<kind>`). src/main.ts says them when one has noticed you.
+ */
+export const MACHINES: Partial<Record<string, Line[]>> = {
+  warden: [R("That one's carrying a riot shield! Shots off the front just bounce. It turns slow: get round the side, or let it bash and hit it while it's open.")],
+  bomber: [R("Bomber overhead! Watch for the red ring on the ground. That's where it lands. Keep moving!")],
+  splitter: [R("Careful, that blob splits when you break it! Two little fast ones. Have your next shots ready.")],
+  burrower: [R("Something's digging under the floor! It comes up right where you're standing. Step off the shaking ground and hit it while it's up!"), P('bwee! (it watches the ground nervously)')],
+};
+
 /** Mission 6: WHICH WAY IS UP (src/levels/mission6.ts). Keyed by trigger id, plus the fight's lines. */
 export const MISSION6: Record<string, Line[]> = {
   start: [

@@ -73,14 +73,22 @@ class Arc {
     this.ghost = new Ghost(size);
   }
 
+  /** Seconds left of each segment's flash as it fills back up (healing). */
+  private readonly gained: number[] = [];
+
   set(value: number): void {
     if (value < this.value) this.ghost.hit();
+    // Filling: the new segments flash bright, one after another
+    for (let i = Math.max(0, Math.ceil(this.value)); i < Math.ceil(value); i++) this.gained[i] = 0.45 + (i - this.value) * 0.03;
     this.value = value;
   }
 
   tick(dt: number): void {
     const ghost = Math.ceil(this.ghost.update(this.value, this.size, dt) - 1e-6);
-    this.segs.forEach((p, i) => p.setAttribute('class', i < this.value ? 'seg on' : i < ghost ? 'seg lost' : 'seg'));
+    this.segs.forEach((p, i) => {
+      const g = (this.gained[i] = Math.max(0, (this.gained[i] ?? 0) - dt));
+      p.setAttribute('class', i < this.value ? (g > 0 && g < 0.45 ? 'seg on gain' : 'seg on') : i < ghost ? 'seg lost' : 'seg');
+    });
   }
 
   show(on: boolean): void {
@@ -230,6 +238,11 @@ export class Hud {
   setHealth(hp: number): void {
     const v = Math.max(0, Math.min(MAX_HP, hp));
     if (v !== this.lastLife) {
+      // The readout jumps: red down on a hit, bright up on a heal
+      const cls = v < this.lastLife ? 'hurt' : 'heal';
+      this.lifeText.classList.remove('hurt', 'heal');
+      void this.lifeText.getBoundingClientRect();
+      if (this.lastLife >= 0) this.lifeText.classList.add(cls);
       this.lastLife = v;
       this.quiet = 0;
       this.health.set(v);
