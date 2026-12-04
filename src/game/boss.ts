@@ -99,7 +99,7 @@ export const VOLT = {
   dyingTime: 2.6,
 };
 
-export type BossMode = 'dormant' | 'intro' | 'idle' | 'warpOut' | 'warpIn' | 'orbs' | 'strike' | 'surface' | 'lunge' | 'bounce' | 'slam' | 'crack' | 'slash' | 'wave' | 'dash' | 'volley' | 'pulse' | 'hop' | 'dazed' | 'sink' | 'phase' | 'burst' | 'dying' | 'dead';
+export type BossMode = 'dormant' | 'intro' | 'idle' | 'warpOut' | 'warpIn' | 'orbs' | 'strike' | 'surface' | 'lunge' | 'bounce' | 'slam' | 'crack' | 'slash' | 'wave' | 'dash' | 'volley' | 'pulse' | 'hop' | 'dazed' | 'sink' | 'phase' | 'burst' | 'dive' | 'stuck' | 'reorient' | 'rain' | 'dying' | 'dead';
 
 export interface Strike {
   pos: Vec3; // on the floor

@@ -210,6 +210,7 @@ let convoyMeshes!: ConvoyMeshes;
 let edgeMesh!: EdgeMesh;
 /** Shots EDGE has turned (a hint after a few). */
 let edgeParries = 0;
+let normalGlances = 0;
 /** Mission 2: lines already said (the hold, EDGE at half health). */
 const said = new Set<string>();
 /** Mission 1: VERTEX leading you over the roofs (before the fight). Where it is, where it's hopping to. */
@@ -371,6 +372,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   scene.fog = new THREE.Fog((info.level.theme ?? DEFAULT_THEME).fog, air.near, air.far);
   said.clear();
   edgeParries = 0;
+  normalGlances = 0;
   lead = null;
   arm.setColors(WEAPONS.buster.main, WEAPONS.buster.light);
   hero.setColors(WEAPONS.buster.main, WEAPONS.buster.light);
@@ -1171,6 +1173,10 @@ function present(): void {
         }
         break;
       case 'deflected':
+        if (sim.boss?.normal && chapter === 'mission6' && !said.has('normalHint') && ++normalGlances >= 5) {
+          said.add('normalHint');
+          dialogue.radio(MISSION6.hint);
+        }
         if (ev.dir && sim.boss) ricochets.spawn(ev.at, ev.dir, bossCentre(sim.boss), ev.power);
         particles.burst(ev.at, ['#ffffff', '#c9cfd8'], 4, 7, 0.04, 0.15, 0);
         sound.play('deflect', { volume: 0.5 });
@@ -1219,9 +1225,58 @@ function present(): void {
         sound.play('punchBlock', { volume: 0.8, rate: 1.3, at: ev.at, listener: ear });
         break;
       case 'normalSlam':
-        particles.burst({ ...ev.at, y: ev.at.y + 0.2 }, ['#b080ff', '#ffffff'], 24, 8, 0.1, 0.5, 6);
-        sound.play('punch', { volume: 0.9, rate: 0.7, at: ev.at, listener: ear });
-        shake = Math.max(shake, 0.3);
+        // NORMAL comes down head first, into the floor
+        particles.burst({ ...ev.at, y: ev.at.y + 0.2 }, ['#b080ff', '#ffffff', '#ffe060'], 34, 9, 0.1, 0.55, 6);
+        sound.synth('bash', { volume: 1, at: ev.at, listener: ear });
+        sound.play('punch', { volume: 0.9, rate: 0.6, at: ev.at, listener: ear });
+        rumble(input.padDevice, 300, 0.5, 0.7);
+        shake = Math.max(shake, 0.45);
+        normalMesh.landed();
+        if (chapter === 'mission6' && !said.has('stuck')) {
+          said.add('stuck');
+          dialogue.radio(MISSION6.stuck);
+        }
+        break;
+      case 'normalAim':
+        // Winding up its own turn of the room: the wall that'll be the floor lights up
+        particles.burst(ev.at, ['#ffe060', '#b080ff', '#ffffff'], 18, 4, 0.08, 0.5, 0);
+        sound.synth('whistle', { volume: 0.7, at: ev.at, listener: ear });
+        sound.play('door', { volume: 0.5, rate: 0.7 });
+        if (chapter === 'mission6' && !said.has('aim')) {
+          said.add('aim');
+          dialogue.radio(MISSION6.aim);
+        }
+        break;
+      case 'normalThrown':
+        particles.burst(ev.at, ['#ffffff', '#ffe060', '#b080ff'], 30, 8, 0.09, 0.5, 6);
+        sound.synth('clang', { volume: 1, at: ev.at, listener: ear });
+        sound.play('weakHit', { volume: 0.7 });
+        shake = Math.max(shake, 0.35);
+        normalMesh.thrown();
+        break;
+      case 'normalRain':
+        particles.burst(ev.at, ['#b080ff', '#ffffff'], 14, 7, 0.06, 0.35, -6);
+        sound.play('zap', { volume: 0.7, rate: 1.5, at: ev.at, listener: ear });
+        normalMesh.fire();
+        break;
+      case 'normalFell':
+        particles.burst({ ...ev.at, y: ev.at.y + 0.1 }, ['#d8c8ff', '#b080ff'], 8, 4, 0.05, 0.25, 6);
+        sound.play('punchBlock', { volume: 0.35, rate: 1.6, at: ev.at, listener: ear });
+        break;
+      case 'normalDive':
+        particles.burst({ ...ev.at, y: ev.at.y + 0.2 }, ['#b080ff', '#ffffff'], 16, 6, 0.07, 0.35, 0);
+        sound.play('whoosh', { volume: 0.9, rate: 0.7, at: ev.at, listener: ear });
+        break;
+      case 'normalDrop':
+        sound.play('whoosh', { volume: 1, rate: 0.5, at: ev.at, listener: ear });
+        sound.synth('whistle', { volume: 0.5, at: ev.at, listener: ear });
+        break;
+      case 'normalPhase':
+        particles.burst(ev.at, ['#ffffff', '#ffe060', '#b080ff'], 40, 10, 0.1, 0.6, 0);
+        sound.synth('rumble', { volume: 1, at: ev.at, listener: ear });
+        sound.play('zap', { volume: 1, rate: 0.4, at: ev.at, listener: ear });
+        normalMesh.flare();
+        shake = Math.max(shake, 0.35);
         break;
       case 'mineBoom': {
         particles.burst(ev.at, ['#ffffff', '#ffd23f', '#ff5a3c', '#2a2a30'], 30, 8, 0.12, 0.6, 4);

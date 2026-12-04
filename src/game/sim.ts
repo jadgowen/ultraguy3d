@@ -11,7 +11,7 @@ import { SPOTTER, stepSpotter } from './spotter';
 import { LINE, type LinePull, lineTarget } from './line';
 import { type Boss, VOLT, bossCentre, bossDef, bossRadius, bossTouches, boltHits, createBoss, damageBoss, startIntro, stepBoss, tangible } from './boss';
 import { fogHidden } from './fog';
-import { NORMAL, normalTurned, spikeHits } from './normal';
+import { NORMAL, normalCentre, normalTurnWall, normalTurned, spikeHits } from './normal';
 import { type Grip, gripStep } from './boots';
 import { COLLAPSE, type CollapseState, clipBox, createCollapse, pastFront, resetCollapse, stepCollapse } from './collapse';
 import { type ClipDashState, createClipDash, ghosted, phasing, stepClipDash, tryClipDash } from './clipdash';
@@ -238,6 +238,15 @@ export type SimEvent =
   | { type: 'spikeMarked'; at: Vec3 }
   | { type: 'spikes'; at: Vec3 }
   | { type: 'normalSlam'; at: Vec3 }
+  /** NORMAL: winding up its own turn of the room, pointing at the wall that'll be the floor; you threw it (a turn mid-turn or mid-dive). */
+  | { type: 'normalAim'; at: Vec3; wall: Vec3 }
+  | { type: 'normalThrown'; at: Vec3 }
+  /** NORMAL: it fired up at the ceiling; an arrow came down; it leapt for the ceiling; it let go; it flared up (half health). */
+  | { type: 'normalRain'; at: Vec3 }
+  | { type: 'normalFell'; at: Vec3 }
+  | { type: 'normalDive'; at: Vec3 }
+  | { type: 'normalDrop'; at: Vec3 }
+  | { type: 'normalPhase'; at: Vec3 }
   /** A seeker mine blew up. */
   | { type: 'mineBoom'; at: Vec3 }
   /** The Gravity Boots took hold (climbing a wall, or hanging from a ceiling). */
@@ -460,9 +469,10 @@ export class Sim {
         this.player.pos = { x: q.x, y: q.y - chestUp, z: q.z };
       }
       if (c?.boss && this.boss) {
-        const from = { x: c.boss.x, y: c.boss.y + NORMAL.centreY, z: c.boss.z };
+        const up = this.boss.normal?.inverted ? -NORMAL.centreY : NORMAL.centreY; // hanging from the ceiling, its middle's below
+        const from = { x: c.boss.x, y: c.boss.y + up, z: c.boss.z };
         const q = rotatePoint(from, r.spec.centre, t.axis, angle);
-        this.boss.pos = { x: q.x, y: q.y - NORMAL.centreY, z: q.z };
+        this.boss.pos = { x: q.x, y: q.y - up, z: q.z };
       }
       if (t.t < TURN.time) continue;
       // Done: the boxes where the turn leaves them
@@ -480,6 +490,7 @@ export class Sim {
       if (c?.boss && this.boss?.normal) {
         this.boss.pos = { ...c.boss };
         normalTurned(this.boss, t, c.byYou);
+        if (this.boss.normal.thrown && this.boss.mode === 'dazed' && this.boss.t === 0) this.emit({ type: 'normalThrown', at: normalCentre(this.boss) });
       }
       if (c) this.carry = null;
       this.emit({ type: 'turnEnd', room: r.spec.id });
@@ -1800,17 +1811,33 @@ export class Sim {
       }
       const no = out.normal;
       if (no && b.normal) {
-        if (no.marked) this.emit({ type: 'spikeMarked', at: { ...b.normal.spikes[b.normal.spikes.length - 1].pos } });
+        for (const at of no.marks) this.emit({ type: 'spikeMarked', at });
         for (const at of no.rose) this.emit({ type: 'spikes', at });
-        if (no.wave) this.emit({ type: 'normalSlam', at: no.wave });
-        if (no.turn) {
-          // It turns its own room: it's ready for it (no daze)
-          const r = this.rooms.find((k) => k.spec.id === b.normal!.room.id);
-          const sws = r?.switches ?? [];
-          if (r && sws.length) {
+        for (const at of no.fell) this.emit({ type: 'normalFell', at });
+        if (no.rain) this.emit({ type: 'normalRain', at: no.rain });
+        if (no.dived) this.emit({ type: 'normalDive', at: { ...b.pos } });
+        if (no.dropped) this.emit({ type: 'normalDrop', at: normalCentre(b) });
+        if (no.phased) this.emit({ type: 'normalPhase', at: normalCentre(b) });
+        if (no.landed) {
+          this.emit({ type: 'normalSlam', at: no.landed.at });
+          if (no.landed.hit) this.hurt(NORMAL.diveDamage, no.landed.at);
+        }
+        const room = no.reorient || no.turn ? this.rooms.find((k) => k.spec.id === b.normal!.room.id) : undefined;
+        if (no.reorient && room) {
+          // It picks a way to turn its room (one of the switches' turns), and points at the wall that'll be the floor
+          const sws = room.switches;
+          if (sws.length) {
             const s = sws[Math.floor(this.rng() * sws.length)].spec;
-            this.turnRoom(r, { axis: s.axis, dir: s.dir }, false);
+            b.normal.turnTo = { axis: s.axis, dir: s.dir };
+            const w = normalTurnWall(b.normal)!;
+            const c = room.spec.centre, h = room.spec.half;
+            this.emit({ type: 'normalAim', at: { x: c.x + w.x * h, y: c.y + w.y * h, z: c.z + w.z * h }, wall: w });
           }
+        }
+        if (no.turn && room && b.normal.turnTo) {
+          // It turns its own room: it's ready for it (no daze), and lands firing
+          const t = b.normal.turnTo;
+          if (!this.turnRoom(room, t, false)) b.normal.turnTo = null;
         }
       }
       const mo = out.mesh;
