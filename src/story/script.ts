@@ -495,6 +495,7 @@ export const MISSION9: Record<string, Line[]> = {
     R("It's culled everything but a ring! Get on it and ride it round. Pip, stay with him!"),
   ],
   gone: [R("It's gone! It's behind you somewhere. Don't look for it: let Pip lock on. Listen to the beeps.")],
+  above: [R("It's up over you now! Same as before: let Pip lock on, and when the net's on it, look UP and let it have it.")],
   volley: [R("It's shooting from back there! It has to be solid to do that: turn and hit it, or hold your nerve and let Pip finish its lock!")],
   netted: [
     P('BWEE-EEP! (a net of light, round something that was never quite there)'),

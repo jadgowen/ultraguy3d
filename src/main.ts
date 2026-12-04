@@ -1341,7 +1341,13 @@ function present(): void {
         }
         said.add('introDone');
         break;
-      case 'cullBack': sound.play('glitch', { volume: 0.25, rate: 0.5, at: ev.at, listener: ear, facing: sim.player.yaw }); break;
+      case 'cullBack':
+        sound.play('glitch', { volume: 0.25, rate: 0.5, at: ev.at, listener: ear, facing: sim.player.yaw });
+        if (chapter === 'mission9' && (sim.boss?.cull?.elev ?? 0) > 0.5 && !said.has('above')) {
+          said.add('above');
+          dialogue.radio(MISSION9.above, true);
+        }
+        break;
       case 'cullWindup':
         sound.play(ev.what === 'strike' ? 'zap' : 'select', { volume: 0.6, rate: ev.what === 'strike' ? 0.5 : 0.7, at: ev.at, listener: ear, facing: sim.player.yaw });
         if (ev.what === 'volley' && !said.has('volley')) {
@@ -2407,7 +2413,7 @@ function frame(now: number): void {
   droppedBombs.sync(sim.enemyShots.filter((s) => s.look === 'bomb'), sim.time, floorUnder);
   clipMesh.sync(sim.boss, sim.time, camera.position);
   meshBossMesh.sync(sim.boss, sim.time);
-  cullMesh.sync(sim.boss, sim.time);
+  cullMesh.sync(sim.boss, sim.time, sim.player.pos);
   {
     // Pip, with you for the last mission: pointing at CULL when it's there and you're not looking at it
     const b = sim.boss;

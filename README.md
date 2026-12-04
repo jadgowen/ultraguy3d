@@ -330,3 +330,7 @@ Mistakes (uneven rows, unknown characters, no spawn) throw with the row and colu
     - **New music,** from ElevenLabs' music model (scripts/music.mjs, which reads the key from ~/.elevenlabs_api_key):
         - the cinematic's track, composed in sections timed to its beats and ending on one massive hit;
         - a new battle loop: orchestral, choir, taiko and glitching synths.
+61. **CULL from above** (src/game/cull.ts, src/render/cull.ts): CULL no longer keeps to your level.
+    - Each time it comes back it picks a height: level with you behind, or up over you (about 35° to nearly straight overhead). Before half health that's 40% of the time; from half health it's 60%, and higher.
+    - Pip locks on and nets it up there just the same, so you look up to hit it. Its volleys fire down at you, its lunges are dives down to your level, and netted up high its lash rains down in a cone round where you stand.
+    - It tips its lens down at you, and its shine stays on the floor under it, like a shadow. Rivet calls it out the first time it comes back high.
