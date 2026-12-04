@@ -22,9 +22,9 @@ import type { PathPoint } from './level';
 import { RAY, type RayOut, type RayState, type Sight, createRay, rayCentre, rayOpen, rayTangible, rayTouches, stepRay } from './ray';
 import { NORMAL, type NormalOut, type NormalState, createNormal, normalCentre, normalOpen, normalTangible, normalTouches, stepNormal } from './normal';
 import type { RoomSpec } from './turn';
-import { MESH, type MeshOut, type MeshState, createMesh, meshCentre, meshTangible, meshTouches, stepMesh } from './meshboss';
+import { MESH, type MeshOut, type MeshState, createMesh, meshCentre, meshHurt, meshTakes, meshTangible, meshTouches, stepMesh } from './meshboss';
 import { CULL, type CullOut, type CullState, createCull, cullCentre, cullHit, cullTangible, cullTouches, stepCull } from './cull';
-import { CLIP, type ClipOut, type ClipState, clipCentre, clipTangible, clipTouches, createClip, stepClip } from './clip';
+import { CLIP, type ClipOut, type ClipState, clipCentre, clipFloor, clipHurt, clipTangible, clipTouches, createClip, stepClip } from './clip';
 import { FOG, type FogOut, type FogState, createFog, flushFog, fogCentre, fogHidden, fogRadius, fogTangible, fogTouches, stepFog } from './fog';
 
 export type BossKind = 'volt' | 'tide' | 'vertex' | 'edge' | 'face' | 'ray' | 'fog' | 'normal' | 'clip' | 'mesh' | 'cull';
@@ -41,6 +41,8 @@ export interface BossSpawn {
   sites?: PodSite[];
   /** FOG: its grove's lanterns (on their posts, where the flame is). */
   lanterns?: Vec3[];
+  /** MESH: the trophy wall's hooks, one per lieutenant (its shards start there, in the cinematic). */
+  trophies?: Vec3[];
 }
 
 export interface BossDef {
@@ -103,7 +105,7 @@ export const VOLT = {
   dyingTime: 2.6,
 };
 
-export type BossMode = 'dormant' | 'intro' | 'idle' | 'warpOut' | 'warpIn' | 'orbs' | 'strike' | 'surface' | 'lunge' | 'bounce' | 'slam' | 'crack' | 'slash' | 'wave' | 'dash' | 'volley' | 'pulse' | 'hop' | 'dazed' | 'sink' | 'phase' | 'burst' | 'dive' | 'stuck' | 'reorient' | 'rain' | 'netted' | 'deploy' | 'scan' | 'fortify' | 'dying' | 'dead';
+export type BossMode = 'dormant' | 'intro' | 'idle' | 'warpOut' | 'warpIn' | 'orbs' | 'strike' | 'surface' | 'lunge' | 'bounce' | 'slam' | 'crack' | 'slash' | 'wave' | 'dash' | 'volley' | 'pulse' | 'hop' | 'dazed' | 'sink' | 'phase' | 'burst' | 'dive' | 'stuck' | 'reorient' | 'rain' | 'netted' | 'deploy' | 'scan' | 'fortify' | 'split' | 'merge' | 'echo' | 'grid' | 'dying' | 'dead';
 
 export interface Strike {
   pos: Vec3; // on the floor
@@ -277,8 +279,13 @@ export function damageBoss(
   weapon: WeaponId,
   at?: Vec3,
   dir?: Vec3,
-): 'hit' | 'weak' | 'deflected' | 'guarded' | 'panel' | 'broke' | 'flushed' | 'killed' | 'ignored' {
+): 'hit' | 'weak' | 'deflected' | 'guarded' | 'panel' | 'broke' | 'flushed' | 'ripped' | 'killed' | 'ignored' {
   if (!tangible(b)) return 'ignored';
+  if (b.mesh) {
+    // Shut but where its lieutenant was open; torn open, a full charge rips its shard out
+    const r = meshTakes(b, amount, at);
+    if (r !== 'take') return r;
+  }
   if (b.fog && fogHidden(b)) {
     // Found it in the mist: no damage, but up it comes
     flushFog(b);
@@ -296,8 +303,10 @@ export function damageBoss(
   // VERTEX's shell: shut, shots glance off; a full charge knocks it out of the air (and lands)
   if (b.vertex && !vertexOpen(b) && (b.invuln > 0 || !vertexKnock(b, amount))) return 'deflected';
   if (b.invuln > 0 || amount <= 0) return 'deflected';
+  if (b.clip && b.hp <= clipFloor(b)) return 'deflected'; // down to its next split: it's about to
   const weak = weapon === bossDef(b).weakness;
-  const dmg = weak ? WEAKNESS_DAMAGE : weapon === 'buster' ? amount : 1;
+  const dmg0 = weak ? WEAKNESS_DAMAGE : weapon === 'buster' ? amount : 1;
+  const dmg = b.mesh ? meshHurt(b, dmg0) : b.clip ? clipHurt(b, dmg0) : dmg0;
   b.hp = Math.max(0, b.hp - dmg);
   b.invuln = weak ? WEAK_INVULN : HIT_INVULN;
   b.flash = weak ? 0.25 : 0.12;

@@ -209,6 +209,7 @@ keeps phasing through walls to cut you off. Run, climb, grapple; don't stop.
 *As built:* it starts in the last town before the edge: out of the square as the edge sets off up the street
 behind you, up a fallen house's front, over the rooftops, Ray Line over a ravine; then the causeway, the cliff,
 the swing, a hanging crossing under a striped ceiling, CLIP's walls, and its island.
+*The fight:* CLIP flickers through walls and fires through them. It plays back the path you just ran as markers that go off behind you. From half health it blinks a checkerboard of the island out of the world. At three quarters, half and a quarter health it splits: it waits in a selection box while its copies fight. Pop them all and they slam back together, leaving it dazed. The first time, it renders in a slice at a time, copies itself all round you, and snaps back.
 
 ### Act 4: THE BACKFACE
 
@@ -218,6 +219,12 @@ been. Every tool together, and the lieutenants' last stands, rebuilt and remixed
 *As built:* a dash through the crack, then the echoes, one after another: VERTEX's (watched planks), RAY's (a
 striped cliff, a Ray Line gap), FACE's (a flooded hall with a wall across it: go under), EDGE's (barricades to cut
 down), NORMAL's (a room to turn), CLIP's (a glitch wall). MESH waits in the backface of Rivet's workshop.
+*As built:* MESH is a literal mesh: one body of points and edges that CULL wove round six shards, one from
+each lieutenant (VERTEX, EDGE, FACE, RAY, NORMAL, CLIP), taken from Rivet's trophy wall. It reshapes itself into
+whichever it likes and fights like them, shut to you except where they were open. Break the shape it's in and
+it tears open with that shard hanging out: rip it out with the Ray Line (or a full charge) and that lieutenant
+is gone from it for good, back on the wall. Stripped bare, it pulls the workshop's floor up at you in rows.
+The first time in, a cinematic: it's woven out of the trophies on the wall in front of you.
 
 **9. CULL.** At the centre of the backface, inside the camera's own view.
 - CULL **exists only where you aren't looking**. Look straight at it and it's gone; it attacks from the edges of

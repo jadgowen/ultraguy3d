@@ -8,7 +8,7 @@
 //  - backface road (EDGE's echo): barricades across the walkway to shoot (or cut) down, a rammer between
 //  - backface fortress (NORMAL's echo): a room whose way out is on its ceiling; turn it
 //  - the edge again (CLIP's echo): machines on a wide deck, and a glitch wall to dash through
-//  - the backface of Rivet's old workshop: MESH, the lieutenants stitched into one.
+//  - the backface of Rivet's old workshop: MESH, woven out of the lieutenants' pieces on his trophy wall.
 // Built in code. Lines: MISSION8 in src/story/script.ts.
 import type { Box, Vec3 } from '../game/collision';
 import type { EnemySpawn } from '../game/enemies';
@@ -62,7 +62,11 @@ const roomBlocks = shellBoxes(ROOM.centre, ROOM.half, SHELL, [doorway(ROOM, 'sou
 export const ARENA = { x0: -12, x1: 12, z0: -158 + ON, z1: -132 + ON };
 const WALL_TOP = HIGH + 13;
 export const ARENA_DOOR = box(-2, HIGH, -133 + ON, 2, HIGH + 4, -132 + ON);
-const PILLARS: [number, number][] = [[-6, -140 + ON], [6, -140 + ON], [-6, -150 + ON], [6, -150 + ON]];
+export const PILLARS: [number, number][] = [[-6, -140 + ON], [6, -140 + ON], [-6, -150 + ON], [6, -150 + ON]];
+/** The workshop's trophy wall (the far wall): a board, and a hook for each lieutenant's piece on it, in the
+ *  order of FORMS (src/game/meshboss.ts). MESH is woven out of them, and what you rip out of it goes back. */
+export const TROPHY_BOARD = box(-9, HIGH + 1.4, ARENA.z0, 9, HIGH + 5.6, ARENA.z0 + 0.3);
+export const TROPHIES: Vec3[] = [-7.5, -4.5, -1.5, 1.5, 4.5, 7.5].map((x) => ({ x, y: HIGH + 3.5, z: ARENA.z0 + 0.75 }));
 
 /** Upside-down copies of places you've been, hanging over the way (too high to reach: just to see). */
 function hanging(x: number, z: number, w: number, d: number, h: number, top = 42): Block[] {
@@ -116,10 +120,10 @@ const blocks: Block[] = [
   block('wall', box(ARENA_DOOR.min.x, ARENA_DOOR.max.y, ARENA.z1 - 1, ARENA_DOOR.max.x, WALL_TOP, ARENA.z1)),
   block('wall', box(ARENA.x0 - 1, WALL_TOP, ARENA.z0 - 1, ARENA.x1 + 1, WALL_TOP + 1, ARENA.z1)),
   ...PILLARS.map(([x, z]) => block('block', box(x - 0.75, HIGH, z - 0.75, x + 0.75, HIGH + 4, z + 0.75))),
-  // ...and its furniture, upside down on the ceiling: Rivet's bench, the mission table, the trophy wall
+  // ...and its furniture, upside down on the ceiling (Rivet's bench, the mission table); the trophy wall, the far wall
   block('block', box(-9, WALL_TOP - 1.2, -147 + ON, -5, WALL_TOP, -145 + ON)),
   block('block', box(4, WALL_TOP - 1.4, -144 + ON, 8, WALL_TOP, -141 + ON)),
-  block('wall', box(-3, WALL_TOP - 3, -157.6 + ON, 3, WALL_TOP, -157 + ON)),
+  block('block', TROPHY_BOARD),
   // Over everything: Downtown, the canyon city, the fortress, hanging upside down
   ...hanging(-14, -8, 8, 8, 12),
   ...hanging(15, -20, 6, 10, 9),
@@ -201,6 +205,7 @@ export const MISSION8: Level = {
     kind: 'mesh',
     pos: { x: 0, y: HIGH, z: -150 + ON },
     arena: [{ x: ARENA.x0 + 1.5, y: HIGH, z: ARENA.z0 + 1.5 }, { x: ARENA.x1 - 1.5, y: HIGH, z: ARENA.z1 - 1.5 }],
+    trophies: TROPHIES,
   },
   rooms: [ROOM],
   switches: SWITCHES,

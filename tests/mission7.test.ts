@@ -1,8 +1,8 @@
 // Mission 7: NEAR PLANE. The world's edge collapsing behind you, CLIP's walls (and the ways past them),
 // CLIP on its crumbling island, and the Clip Dash you get for beating it.
 import { describe, expect, it } from 'vitest';
-import { damageBoss } from '../src/game/boss';
-import { CLIP, clipCentre, clipTangible } from '../src/game/clip';
+import { type Boss, damageBoss } from '../src/game/boss';
+import { CLIP, type ClipCopy, clipCentre, clipTangible, copiesLeft, copyCentre, popCopy } from '../src/game/clip';
 import { CLIP_DASH, createClipDash, stepClipDash, tryClipDash } from '../src/game/clipdash';
 import { COLLAPSE, clipBox, createCollapse, resetCollapse, stepCollapse } from '../src/game/collapse';
 import { type Box, type Vec3, v3 } from '../src/game/collision';
@@ -201,15 +201,64 @@ describe('the Clip Dash', () => {
 });
 
 describe('CLIP', () => {
-  /** On the island, past its intro. */
-  function fight() {
-    const sim = mission();
+  /** On the island; the first time, its cinematic plays out first. */
+  function fight(sim = mission()) {
     sim.player.pos = v3(TILES[14].x, TILES[14].y, TILES[14].z);
     let ev = run(sim, 0.1);
     expect(ev.find((e) => e.type === 'bossIntro')).toMatchObject({ name: 'CLIP' });
-    ev = run(sim, CLIP.introTime);
+    ev = run(sim, sim.cinema ? CLIP.cine.end : CLIP.introTime);
+    expect(sim.boss!.mode).not.toBe('intro');
     return sim;
   }
+  /** Holding still (its copies, mid-split, too): it's easier to test what it does that way. */
+  const still = (b: Boss) => {
+    b.mode = 'idle';
+    b.t = -1000;
+    b.invuln = 0;
+  };
+  /** Aims you at a point. */
+  function aimAt(sim: Sim, at: Vec3) {
+    const e = sim.eye();
+    const dx = at.x - e.x, dy = at.y - e.y, dz = at.z - e.z;
+    sim.player.yaw = Math.atan2(-dx, -dz);
+    sim.player.pitch = Math.atan2(dy, Math.hypot(dx, dz));
+  }
+  /** Shoots a copy down (it's held still while the shot gets there). */
+  function shoot(sim: Sim, k: ClipCopy) {
+    const freeze = () => {
+      for (const q of sim.boss!.clip!.copies) {
+        q.act = 'drift';
+        q.t = 0;
+        q.target = { ...q.pos };
+      }
+    };
+    freeze();
+    aimAt(sim, copyCentre(k));
+    const ev = run(sim, DT, { firePressed: true, fireHeld: true });
+    for (let i = 0; i < 60 && k.alive; i++) {
+      freeze();
+      ev.push(...run(sim, DT));
+    }
+    return ev;
+  }
+
+  it('the first time in, a cinematic: you a few steps onto the island facing it; a retry goes straight to the fight', () => {
+    const sim = mission();
+    sim.player.pos = v3(TILES[2].x, TILES[2].y, TILES[2].z);
+    run(sim, 0.1);
+    expect(sim.cinema).toBe(true);
+    const b = sim.boss!;
+    const h = b.clip!.home;
+    expect(Math.hypot(sim.player.pos.x - h.x, sim.player.pos.z - h.z)).toBeCloseTo(7, 1);
+    run(sim, CLIP.cine.build[0] - 0.2);
+    expect(b.fade).toBe(0); // not rendered in yet
+    run(sim, CLIP.cine.end - CLIP.cine.build[0] + 0.3);
+    expect(sim.cinema).toBe(false);
+    expect(b.mode).not.toBe('intro');
+    sim.hurt(100, null, true);
+    run(sim, 2.5);
+    fight(sim);
+  });
 
   it('flickered out, shots go straight through it; solid, they hit', () => {
     const sim = fight();
@@ -245,9 +294,200 @@ describe('CLIP', () => {
     expect(clipTangible(b)).toBe(true);
   });
 
+  it("won't go below its next split till it's split; then it rises into its box and copies itself, and nothing gets through", () => {
+    const sim = fight();
+    const b = sim.boss!;
+    still(b);
+    b.hp = CLIP.splits[0] + 1;
+    expect(damageBoss(b, 4, 'buster', clipCentre(b))).toBe('hit');
+    expect(b.hp).toBe(CLIP.splits[0]);
+    b.invuln = 0;
+    expect(damageBoss(b, 4, 'buster', clipCentre(b))).toBe('deflected');
+    b.t = 0;
+    const ev = run(sim, 0.1);
+    const split = ev.find((e) => e.type === 'clipSplit');
+    expect(split && 'to' in split && split.to.length).toBe(CLIP.copies[0]);
+    expect(b.mode).toBe('split');
+    expect(clipTangible(b)).toBe(false);
+    run(sim, 1);
+    expect(b.pos.y).toBeGreaterThan(b.clip!.floorY + CLIP.rise - 0.3);
+    expect(b.clip!.copies.every((k) => k.act !== 'fly')).toBe(true);
+  });
+
+  it('one shot pops a copy; pop them all and they slam back together: a shockwave (jump it), and it falls dazed and open', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    still(b);
+    b.hp = CLIP.splits[0];
+    b.t = 0;
+    run(sim, 1.5);
+    expect(b.mode).toBe('split');
+    const popped = [];
+    for (const k of [...b.clip!.copies]) popped.push(...shoot(sim, k).filter((e) => e.type === 'copyPopped'));
+    expect(popped.map((e) => 'left' in e && e.left)).toEqual([2, 1, 0]);
+    expect(b.hp).toBe(CLIP.splits[0]); // the copies take nothing off it
+    const ev = run(sim, CLIP.mergeDrop + 0.05);
+    expect(ev.some((e) => e.type === 'clipMerged')).toBe(true);
+    expect(b.pos.y).toBeCloseTo(b.clip!.floorY);
+    // Its shockwave: a jump as it gets to you clears it
+    const hp = sim.hp + sim.shell;
+    const shock = b.clip!.shocks[0];
+    const far = Math.hypot(sim.player.pos.x - shock.centre.x, sim.player.pos.z - shock.centre.z);
+    while (shock.r < far - 2.5) run(sim, DT);
+    run(sim, DT, { jumpPressed: true, jumpHeld: true });
+    run(sim, 1.4, { jumpHeld: true });
+    expect(sim.hp + sim.shell).toBe(hp);
+    expect(b.mode).toBe('dazed');
+    expect(clipTangible(b)).toBe(true);
+    expect(b.clip!.stallFor).toBe(CLIP.merged[0]);
+    b.invuln = 0;
+    expect(damageBoss(b, 2, 'buster', clipCentre(b))).toBe('hit');
+  });
+
+  it('standing still, the shockwave catches you', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    still(b);
+    b.mode = 'merge';
+    b.t = 0;
+    const hp = sim.hp + sim.shell;
+    run(sim, 1.6);
+    expect(sim.hp + sim.shell).toBe(hp - CLIP.shockDamage);
+  });
+
+  it("too slow, and it copies one back", () => {
+    const sim = fight();
+    const b = sim.boss!;
+    still(b);
+    b.hp = CLIP.splits[0];
+    b.t = 0;
+    run(sim, 1.5);
+    shoot(sim, b.clip!.copies[0]);
+    expect(copiesLeft(b)).toBe(CLIP.copies[0] - 1);
+    const ev = run(sim, CLIP.recopy[0] + 0.2);
+    expect(ev.some((e) => e.type === 'clipRecopy')).toBe(true);
+    expect(copiesLeft(b)).toBe(CLIP.copies[0]);
+  });
+
+  it('three splits, more copies each time, and only then can it go down', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    for (let i = 0; i < CLIP.splits.length; i++) {
+      still(b);
+      b.hp = CLIP.splits[i];
+      b.t = 0;
+      const ev = run(sim, 0.1);
+      const split = ev.find((e) => e.type === 'clipSplit');
+      expect(split && 'to' in split && split.to.length).toBe(CLIP.copies[i]);
+      for (const k of b.clip!.copies) popCopy(b, k);
+      run(sim, CLIP.mergeTime + 0.1);
+      expect(b.mode).toBe('dazed');
+    }
+    b.invuln = 0;
+    b.hp = 1;
+    expect(damageBoss(b, 1, 'buster', clipCentre(b))).toBe('killed');
+  });
+
+  it('its echo: markers down the path you just ran, going off oldest first; stand on one and it hurts', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    const c = b.clip!;
+    still(b);
+    const path = Array.from({ length: 12 }, (_, i) => v3(TILES[13].x - 3 + i * 0.5, TILES[13].y, TILES[13].z));
+    const go = () => {
+      run(sim, CLIP.trailEvery * 2); // (it keeps sampling: the path's laid fresh each time)
+      c.trail = path.map((p) => ({ ...p }));
+      c.trailT = 100;
+      b.mode = 'echo';
+      b.t = 0;
+      const ev = run(sim, CLIP.echoWind + CLIP.echoWarn + CLIP.echoGap * 12 + 0.5);
+      return ev;
+    };
+    sim.player.pos = v3(TILES[28].x, TILES[28].y, TILES[28].z); // well off it
+    let hp = sim.hp + sim.shell;
+    let ev = go();
+    const pops = ev.filter((e) => e.type === 'echoPop');
+    expect(pops.length).toBe(12);
+    expect(pops[0]).toMatchObject({ at: path[0], hit: false });
+    expect(sim.hp + sim.shell).toBe(hp);
+    expect(ev.some((e) => e.type === 'clipEcho')).toBe(true);
+    // On the path: caught
+    sim.player.pos = { ...path[6] };
+    hp = sim.hp + sim.shell;
+    ev = go();
+    expect(ev.some((e) => e.type === 'echoPop' && e.hit)).toBe(true);
+    expect(sim.hp + sim.shell).toBeLessThan(hp);
+  });
+
+  it('the grid: half the island, a checkerboard, lights up and blinks out; the other half holds you', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    const c = b.clip!;
+    still(b);
+    c.splits = 2;
+    b.hp = CLIP.splits[1];
+    // You on one half, the other half going
+    const safe = c.tiles[14], doomed = c.tiles[15];
+    expect(safe.parity).not.toBe(doomed.parity);
+    sim.player.pos = { ...safe.centre };
+    b.mode = 'grid';
+    b.t = 0;
+    c.gridLeft = 1;
+    c.fired = doomed.parity;
+    let ev = run(sim, 0.05);
+    const lit = ev.find((e) => e.type === 'gridLit');
+    expect(lit && 'groups' in lit && lit.groups).toContain(doomed.group);
+    expect(lit && 'groups' in lit && lit.groups).not.toContain(safe.group);
+    run(sim, CLIP.gridWarn);
+    expect(sim.culled.has(doomed.group)).toBe(true);
+    expect(sim.culled.has(safe.group)).toBe(false);
+    expect(sim.player.pos.y).toBeCloseTo(safe.centre.y, 1);
+    ev = run(sim, CLIP.gridOut + 0.1);
+    expect(ev.some((e) => e.type === 'restored' && e.group === doomed.group)).toBe(true);
+    expect(sim.culled.has(doomed.group)).toBe(false);
+  });
+
+  it("the grid, standing on the wrong half: down you go", () => {
+    const sim = fight();
+    const b = sim.boss!;
+    const c = b.clip!;
+    still(b);
+    const doomed = c.tiles[14];
+    sim.player.pos = { ...doomed.centre };
+    b.mode = 'grid';
+    b.t = 0;
+    c.gridLeft = 1;
+    c.fired = doomed.parity;
+    run(sim, CLIP.gridWarn + 0.5);
+    expect(sim.player.pos.y).toBeLessThan(doomed.centre.y - 1);
+  });
+
+  it('low down, the grid goes twice: one half, then the other, never both out at once', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    const c = b.clip!;
+    still(b);
+    c.splits = 3;
+    b.hp = 5;
+    b.mode = 'grid';
+    b.t = 0;
+    c.gridLeft = 2;
+    c.fired = 0;
+    const out = new Set<number>();
+    for (let i = 0; i < Math.round((CLIP.gridWarn + CLIP.gridOut) * 2.5 / DT); i++) {
+      run(sim, DT);
+      const parities = new Set(c.tiles.filter((t) => t.out > 0).map((t) => t.parity));
+      expect(parities.size).toBeLessThan(2);
+      for (const p of parities) out.add(p);
+    }
+    expect([...out].sort()).toEqual([0, 1]);
+    expect(b.mode).not.toBe('grid');
+  });
+
   it('the island crumbles from the outside in, a tile at a time, never under you, never below its core', () => {
     const sim = fight();
     const b = sim.boss!;
+    sim.hp = 1e6; // (it's busy out there)
     const ev = run(sim, 200);
     const fell = ev.filter((e) => e.type === 'culled' && e.group.startsWith('tile'));
     expect(fell.length).toBe(TILES.length - CLIP.keep);
@@ -273,6 +513,7 @@ describe('CLIP', () => {
     const sim = fight();
     const b = sim.boss!;
     b.mode = 'idle';
+    b.clip!.splits = CLIP.splits.length;
     b.hp = 1;
     b.invuln = 0;
     damageBoss(b, 1, 'buster', clipCentre(b));
@@ -285,7 +526,7 @@ describe('the edge of the world', () => {
   it('has CLIP, lines for every trigger, a note, and a place in the story', () => {
     expect(MISSION7.boss?.kind).toBe('clip');
     for (const t of MISSION7.triggers!) expect(LINES[t.id]).toBeDefined();
-    for (const k of ['start', 'intro', 'half', 'won', 'caught']) expect(LINES[k]).toBeDefined();
+    for (const k of ['start', 'intro', 'plan', 'retry', 'split', 'recopy', 'merged', 'echo', 'grid', 'half', 'last', 'won', 'caught']) expect(LINES[k]).toBeDefined();
     expect(NOTES[MISSION7.notes![0].id]).toBeDefined();
     expect(CHAPTERS.mission7.level).toBe(MISSION7);
     expect(HAULER.table7 && FIT.clipDash.before.length && HAULER.wall7).toBeTruthy();
