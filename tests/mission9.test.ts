@@ -1,6 +1,6 @@
 // Mission 9: CULL. The way to the middle of everything, and CULL itself: only ever where you aren't
-// looking; solid only while it's doing something (shooting, striking, caught); caught mid-strike from
-// behind, it's open; beaten, it's the end.
+// looking; solid only while it's doing something (shooting, striking, caught) or held in Pip's net, which
+// Pip throws once it's locked on while you kept your eyes off CULL; beaten, it's the end.
 import { describe, expect, it } from 'vitest';
 import { damageBoss } from '../src/game/boss';
 import { type Box, type Vec3, v3 } from '../src/game/collision';
@@ -123,24 +123,77 @@ describe('CULL', () => {
     return sim;
   }
 
-  it('comes back behind you, and is gone the moment you look at it', () => {
+  it('comes back behind you; a glance past it is not enough, but look at it and it is gone', () => {
     const sim = fight();
     const b = sim.boss!;
     sim.player.yaw = 0;
-    let back = false;
-    run(sim, 2.5, {}, () => {
+    const hold = () => {
       sim.invuln = 10;
-      back ||= b.mode === 'idle';
-    });
-    expect(back).toBe(true);
+      b.cull!.cooldown = 10; // (no net: just its hiding)
+    };
+    for (let i = 0; i < 480 && b.mode !== 'idle'; i++) run(sim, DT, {}, hold);
+    run(sim, 0.4, {}, hold);
     // Behind: the far side of you from where you look (-Z)
     expect(b.pos.z).toBeGreaterThan(sim.player.pos.z);
+    expect(b.mode).toBe('idle');
     expect(cullShown(b)).toBe(true);
     expect(cullTangible(b)).toBe(false); // stalking: not quite there
+    // A sweep of the view past it: still there
+    const yaw = sim.player.yaw;
     face(sim, cullCentre(b));
-    const ev = run(sim, 0.05);
+    let ev = run(sim, DT * 3);
+    expect(ev.some((e) => e.type === 'cullGone')).toBe(false);
+    sim.player.yaw = yaw;
+    run(sim, 0.1);
+    // A proper look: gone
+    face(sim, cullCentre(b));
+    ev = run(sim, CULL.seenTime + 0.05);
     expect(ev.some((e) => e.type === 'cullGone')).toBe(true);
     expect(b.mode).toBe('warpOut');
+  });
+
+  it("Pip locks on while you don't look; full, its net holds CULL: solid, seen, open, till it tears free", () => {
+    const sim = fight();
+    const b = sim.boss!;
+    sim.player.yaw = 0;
+    const ev = [];
+    let lockBeeps = 0;
+    for (let i = 0; i < 1200 && (b.mode as string) !== 'netted'; i++) {
+      const e = run(sim, DT, {}, () => { sim.invuln = 10; });
+      lockBeeps += e.filter((x) => x.type === 'cullBeep' && (x as { lock: number }).lock > 0).length;
+      ev.push(...e);
+    }
+    expect(b.mode).toBe('netted');
+    expect(ev.some((e) => e.type === 'cullNetted')).toBe(true);
+    expect(lockBeeps).toBeGreaterThan(2); // Pip's beeps, quickening
+    expect(cullTangible(b)).toBe(true);
+    // Turn round and look: it stays, and it can be hit
+    face(sim, cullCentre(b));
+    run(sim, 0.3, {}, () => { sim.invuln = 10; });
+    expect(b.mode).toBe('netted');
+    b.invuln = 0;
+    const hp = b.hp;
+    expect(damageBoss(b, 2, 'buster', cullCentre(b))).toBe('hit');
+    expect(b.hp).toBe(hp - 2);
+    // Then it tears free, and Pip's net needs a moment
+    const after = run(sim, CULL.netTime[0], {}, () => { sim.invuln = 10; });
+    expect(after.some((e) => e.type === 'cullFree')).toBe(true);
+    expect(b.cull!.cooldown).toBeGreaterThan(0);
+    expect(b.cull!.lock).toBe(0);
+  });
+
+  it('looking at it spoils the lock: it goes, and Pip loses some of its lock', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    b.mode = 'idle';
+    b.t = 0;
+    b.fade = 1;
+    b.cull!.lock = 0.6;
+    b.pos = v3(0, 6, sim.player.pos.z - 6);
+    face(sim, cullCentre(b));
+    run(sim, CULL.seenTime + 0.05, {}, () => { sim.invuln = 10; });
+    expect(b.mode).toBe('warpOut');
+    expect(b.cull!.lock).toBeLessThan(0.4);
   });
 
   it('while it shoots it has to be somewhere: solid, looked at or not, and the shots come', () => {
@@ -158,43 +211,50 @@ describe('CULL', () => {
     expect(damageBoss(b, 2, 'buster', cullCentre(b))).toBe('hit');
   });
 
-  it('from half health it comes for you from behind; caught mid-strike, it is open', () => {
+  /** From half health, coming for you from behind (you looking the other way). */
+  function lunge(hp: number, netReady: boolean) {
     const sim = fight();
     const b = sim.boss!;
-    b.hp = CULL.hp / 2;
+    b.hp = hp;
     b.mode = 'lunge';
     b.t = 0;
+    b.fade = 1;
+    b.cull!.cooldown = netReady ? 0 : 10;
+    b.cull!.lock = 0;
     b.pos = v3(0, 6, ARENA.z1 - 3);
     sim.player.pos = v3(0, 6, ARENA.z1 - 17);
-    faceAway(sim, b.pos); // looking the other way: let it come
-    const ev = [];
-    for (let i = 0; i < 240 && (b.mode as string) !== 'strike'; i++) ev.push(...run(sim, DT, {}, () => { sim.invuln = 10; }));
-    expect(ev.some((e) => e.type === 'cullWindup' && (e as { what: string }).what === 'strike')).toBe(true);
-    expect(b.mode).toBe('strike');
-    ev.push(...run(sim, 0.3, {}, () => { sim.invuln = 10; })); // winding up
+    faceAway(sim, b.pos);
+    return { sim, b };
+  }
+
+  it('from half health it comes for you from behind; with the net ready, Pip catches it right there', () => {
+    const { sim, b } = lunge(CULL.hp / 2, true);
+    const ev = run(sim, 1.5, {}, () => { sim.invuln = 10; });
+    expect(ev.some((e) => e.type === 'cullNetted')).toBe(true);
+    expect(ev.some((e) => e.type === 'cullStrike')).toBe(false);
     expect(Math.hypot(b.pos.x - sim.player.pos.x, b.pos.z - sim.player.pos.z)).toBeLessThan(CULL.reach);
-    expect(ev.some((e) => e.type === 'cullBeep' && (e as { urgent: boolean }).urgent)).toBe(true); // Pip screams
-    // Turn and hit it
+  });
+
+  it("with Pip's net reloading it winds up instead: Pip screams; turn and hit it, and it's caught", () => {
+    const { sim, b } = lunge(CULL.hp / 2, false);
+    const ev = [];
+    for (let i = 0; i < 240 && (b.mode as string) !== 'strike'; i++) ev.push(...run(sim, DT, {}, () => { sim.invuln = 10; b.cull!.cooldown = 10; }));
+    expect(ev.some((e) => e.type === 'cullWindup' && (e as { what: string }).what === 'strike')).toBe(true);
+    ev.push(...run(sim, 0.3, {}, () => { sim.invuln = 10; }));
+    expect(ev.some((e) => e.type === 'cullBeep' && (e as { urgent: boolean }).urgent)).toBe(true);
     b.invuln = 0;
     expect(damageBoss(b, 2, 'buster', cullCentre(b))).toBe('hit');
     expect(b.mode).toBe('dazed');
     expect(run(sim, DT).some((e) => e.type === 'cullCaught')).toBe(true);
   });
 
-  it("left alone, the strike lands; looked at on the way in, it's gone instead", () => {
+  it("net reloading and left alone, the strike lands; looked at on the way in, it's gone instead", () => {
     for (const look of [false, true]) {
-      const sim = fight();
-      const b = sim.boss!;
-      b.hp = CULL.lastPhase;
-      b.mode = 'lunge';
-      b.t = 0;
-      b.pos = v3(0, 6, ARENA.z1 - 3);
-      sim.player.pos = v3(0, 6, ARENA.z1 - 17);
+      const { sim, b } = lunge(CULL.lastPhase, false);
       if (look) face(sim, cullCentre(b));
-      else faceAway(sim, b.pos);
       sim.invuln = 0;
       const hp = sim.hp + sim.shell;
-      const ev = run(sim, 2.2);
+      const ev = run(sim, 2.2, {}, () => { b.cull!.cooldown = 10; });
       if (look) {
         expect(ev.some((e) => e.type === 'cullGone')).toBe(true);
         expect(ev.some((e) => e.type === 'cullStrike')).toBe(false);
@@ -203,6 +263,19 @@ describe('CULL', () => {
         expect(sim.hp + sim.shell).toBeLessThan(hp);
       }
     }
+  });
+
+  it('netted from half health, it lashes out once: a warning, then a ring of shots', () => {
+    const { sim, b } = lunge(CULL.hp / 2, true);
+    const ev = run(sim, 1.2 + CULL.lashAt + 0.2, {}, () => { sim.invuln = 10; });
+    expect(ev.some((e) => e.type === 'cullNetted')).toBe(true);
+    const warn = ev.findIndex((e) => e.type === 'cullLash' && !(e as { fire: boolean }).fire);
+    const fire = ev.findIndex((e) => e.type === 'cullLash' && (e as { fire: boolean }).fire);
+    expect(warn).toBeGreaterThanOrEqual(0);
+    expect(fire).toBeGreaterThan(warn);
+    expect(ev.filter((e) => e.type === 'cullLash').length).toBe(2);
+    expect(sim.enemyShots.filter((s) => s.look === 'void').length).toBeGreaterThanOrEqual(CULL.lashCount - 2);
+    expect(b.mode).toBe('netted');
   });
 
   it("can't be hurt while it's hiding", () => {
@@ -230,7 +303,7 @@ describe('the end', () => {
   it('has CULL, lines for every trigger and beat, a note, the ending, and a place in the story', () => {
     expect(MISSION9.boss?.kind).toBe('cull');
     for (const t of MISSION9.triggers!) expect(LINES[t.id]).toBeDefined();
-    for (const k of ['start', 'intro', 'gone', 'volley', 'half', 'caught', 'last', 'won']) expect(LINES[k]).toBeDefined();
+    for (const k of ['start', 'door', 'intro', 'gone', 'volley', 'netted', 'free', 'half', 'lash', 'caught', 'last', 'won']) expect(LINES[k]).toBeDefined();
     expect(NOTES[MISSION9.notes![0].id]).toBeDefined();
     expect(ENDING_CRAWL.length).toBeGreaterThan(4);
     expect(CHAPTERS.mission9.level).toBe(MISSION9);

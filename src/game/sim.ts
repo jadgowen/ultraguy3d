@@ -270,7 +270,11 @@ export type SimEvent =
   | { type: 'cullBack'; at: Vec3 }
   | { type: 'cullWindup'; at: Vec3; what: 'volley' | 'strike' }
   | { type: 'cullCaught'; at: Vec3 }
-  | { type: 'cullBeep'; at: Vec3; urgent: boolean }
+  | { type: 'cullBeep'; at: Vec3; urgent: boolean; lock: number }
+  /** CULL: Pip's net caught it; it tore free; netted, it lashes out (the warning, then the shots). */
+  | { type: 'cullNetted'; at: Vec3 }
+  | { type: 'cullFree'; at: Vec3 }
+  | { type: 'cullLash'; at: Vec3; fire: boolean }
   | { type: 'cullStrike'; at: Vec3; hit: boolean };
 
 export class Sim {
@@ -1871,7 +1875,10 @@ export class Sim {
         if (uo.back) this.emit({ type: 'cullBack', at: bossCentre(b) });
         if (uo.windup) this.emit({ type: 'cullWindup', at: bossCentre(b), what: uo.windup });
         if (uo.caught) this.emit({ type: 'cullCaught', at: bossCentre(b) });
-        if (uo.beep) this.emit({ type: 'cullBeep', at: uo.beep.at, urgent: uo.beep.urgent });
+        if (uo.beep) this.emit({ type: 'cullBeep', at: uo.beep.at, urgent: uo.beep.urgent, lock: uo.beep.lock });
+        if (uo.netted) this.emit({ type: 'cullNetted', at: uo.netted });
+        if (uo.free) this.emit({ type: 'cullFree', at: uo.free });
+        if (uo.lash) this.emit({ type: 'cullLash', at: bossCentre(b), fire: uo.lash === 'fire' });
         if (uo.struck) {
           const hit = strikeReaches(uo.struck, p.pos);
           this.emit({ type: 'cullStrike', at: uo.struck, hit });

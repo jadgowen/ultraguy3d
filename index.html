@@ -61,6 +61,15 @@
       #boss .fill, #boss .lost { position: absolute; left: 0; top: 0; bottom: 0; }
       #boss .lost { background: rgba(255, 214, 120, 0.75); }
       #boss .fill { background: linear-gradient(180deg, #ff8a64, #c8321e 60%, #8a1c12); transition: width 0.1s; }
+      /* Pip's lock on CULL (Mission 9): at the right end of the boss's name row */
+      #boss .pip { position: absolute; right: 0; top: 0; display: none; align-items: center; gap: 8px; font-size: 11px; letter-spacing: 3px; color: #9af0e0; }
+      #boss .pip.on { display: flex; }
+      #boss .pip .meter { position: relative; width: 120px; height: 5px; background: rgba(8, 10, 18, 0.5); border: 1px solid rgba(154, 240, 224, 0.5); }
+      #boss .pip .meter div { position: absolute; left: 0; top: 0; bottom: 0; background: #9af0e0; box-shadow: 0 0 8px #9af0e0; }
+      #boss .pip.full .meter div { animation: pipFull 0.2s steps(2) infinite; }
+      #boss .pip.netted { color: #ffffff; }
+      #boss .pip.wait { color: rgba(154, 240, 224, 0.45); }
+      @keyframes pipFull { 50% { background: #ffffff; } }
       body.boss-on #dialogue { bottom: calc(7% + 48px); }
       body.boss-on #card { bottom: calc(14% + 40px); }
       body.boss-on:has(#dialogue.show) #card { bottom: calc(7% + 158px); }

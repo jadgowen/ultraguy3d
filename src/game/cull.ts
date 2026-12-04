@@ -1,13 +1,18 @@
 // CULL, at the centre of the backface (Mission 9, docs/story.md). It exists only where you aren't looking.
-//  - Stalking, it circles to wherever is behind you. Look straight at it and it's gone: it fades, and comes
-//    back behind you again. You can glimpse it at the edges of your view, and Pip, over your shoulder,
-//    points its light at it and beeps.
+//  - Stalking, it circles to wherever is behind you. Look straight at it (for a moment: a glance past it
+//    doesn't count) and it's gone: it fades, and comes back behind you again.
+//  - Pip, over your shoulder, watches your back. While CULL is there and you're NOT looking at it, Pip
+//    locks on: its beeps quicken as the lock fills. Full, and Pip throws its net: CULL is pulled into the
+//    world, held, solid, and it can be seen. Turn round and hit it, till it tears free. Pip needs a moment
+//    to get its net back after that.
+//  - So the skill is nerve: keep your eyes off it while Pip locks on (it shoots at you from back there,
+//    and it comes for you), then turn fast.
 //  - To shoot, it has to be somewhere: while it fires (a volley) it stays put and solid, looked at or not.
-//    Turn and hit it then, or send its shots back with the Edge Blade.
-//  - From half health it also comes for you from behind. Look at it on the way and it's gone again (and
-//    tries again soon). Let it come: it stops right behind you and winds up, solid now. Turn and hit it
-//    then and it's caught, dazed and open for a moment. Miss that, and it strikes.
-//  - Near the end it only comes for you: stop looking for it, and let it come.
+//    Hit it then too, or send its shots back with the Edge Blade.
+//  - From half health it also comes for you from behind. It stops right behind you to strike: if Pip's
+//    net is ready, it's caught there and then. If not, it winds up: turn and hit it, and it's caught
+//    anyway (dazed). Netted from half health, it lashes out once, a ring of shots: keep your distance.
+//  - Near the end it only comes for you.
 // Pure logic; boss.ts calls in here (types only from there).
 import type { Boss, BossContext, BossMode, BossSpawn } from './boss';
 import type { Box, Vec3 } from './collision';
@@ -19,15 +24,17 @@ export const CULL = {
   radius: 1.1,
   height: 3.4,
   introTime: 3.4,
-  /** Looked at: within this angle (radians, about 24°) of where you look, with nothing in the way. */
-  lookCone: 0.42,
+  /** Looked at: within this angle (radians, about 19°) of where you look, with nothing in the way... */
+  lookCone: 0.34,
+  /** ...for this long (a sweep of the view past it doesn't count). */
+  seenTime: 0.14,
   /** Stalking: how far from you, and how fast round you (m/s). */
-  stalkRadius: [9, 7.5],
+  stalkRadius: [8.5, 7],
   stalkSpeed: [5, 7],
   /** Seen: it fades out this fast... */
   goneTime: 0.3,
   /** ...is nowhere this long, then fades back in behind you. */
-  awayTime: [0.9, 0.6],
+  awayTime: [0.7, 0.5],
   backTime: 0.35,
   /** Stalking this long before it does something. */
   idleTime: [1.8, 1.2],
@@ -45,12 +52,25 @@ export const CULL = {
   strikeDamage: 7,
   /** Caught mid-strike: dazed and open this long. */
   dazedTime: 2.8,
+  /** Pip's lock: seconds of watching it (unseen by you) to fill, how far Pip can lock, how fast it drains. */
+  lockTime: [2.2, 1.6],
+  lockRange: 15,
+  lockDrain: 0.5,
+  /** Netted: held this long; then Pip needs this long to get its net back. */
+  netTime: [4.2, 3.6],
+  netCooldown: [2.2, 1.8],
+  /** Netted from half health: it lashes out once, this far in, after this long a warning. */
+  lashAt: 1.8,
+  lashWarn: 0.7,
+  lashCount: 10,
   /** At or under this, it only comes for you. */
   lastPhase: 12,
   contactDamage: 4,
   dyingTime: 4.5,
   /** Pip's beeps while it's solid behind you: how often (urgent: winding up). */
   beepEvery: [0.4, 0.16],
+  /** Pip's beeps while it locks on: how often, empty to full. */
+  lockBeep: [0.45, 0.1],
 };
 
 export interface CullState {
@@ -59,6 +79,8 @@ export interface CullState {
   floorY: number;
   /** Looked at right now. */
   looked: boolean;
+  /** How long it's been looked at (it goes once that's long enough). */
+  seen: number;
   fired: number;
   /** What it did last (it takes turns, from half health). */
   lastAttack: 'volley' | 'lunge';
@@ -66,6 +88,12 @@ export interface CullState {
   caught: boolean;
   /** Seconds to Pip's next beep. */
   beep: number;
+  /** 0..1: Pip's lock on it. */
+  lock: number;
+  /** Seconds till Pip's net is back. */
+  cooldown: number;
+  /** Netted, it lashed out already. */
+  lashed: boolean;
 }
 
 export interface CullOut {
@@ -80,8 +108,14 @@ export interface CullOut {
   struck: Vec3 | null;
   /** It was caught mid-strike. */
   caught: boolean;
-  /** Pip beeps: where it is, and whether it's about to strike. */
-  beep: { at: Vec3; urgent: boolean } | null;
+  /** Pip's net caught it: here. */
+  netted: Vec3 | null;
+  /** It tore free of the net. */
+  free: Vec3 | null;
+  /** Netted, it's about to lash out (the warning), or did. */
+  lash: 'warn' | 'fire' | null;
+  /** Pip beeps: where it is, whether it's about to strike, and how full the lock is. */
+  beep: { at: Vec3; urgent: boolean; lock: number } | null;
 }
 
 const half = (b: Boss) => b.hp <= CULL.hp / 2;
@@ -101,22 +135,28 @@ export function createCull(spawn: BossSpawn): CullState {
     max: { x: Math.max(...xs), z: Math.max(...zs) },
     floorY: spawn.pos.y,
     looked: false,
+    seen: 0,
     fired: 0,
     lastAttack: 'lunge',
     caught: false,
     beep: 0,
+    lock: 0,
+    cooldown: 0,
+    lashed: false,
   };
 }
 
 export const cullCentre = (b: Boss): Vec3 => ({ x: b.pos.x, y: b.pos.y + CULL.centreY, z: b.pos.z });
 
-/** Committed to something (firing, striking, caught): it's there, looked at or not. */
-export const cullCommitted = (b: Boss) => b.mode === 'volley' || b.mode === 'strike' || b.mode === 'dazed';
+/** Committed to something (firing, striking, caught, netted): it's there, looked at or not. */
+export const cullCommitted = (b: Boss) => b.mode === 'volley' || b.mode === 'strike' || b.mode === 'dazed' || b.mode === 'netted';
 /** Solid: shots hit it. Only while it's committed (the rest of the time it's not quite there). */
 export const cullTangible = (b: Boss) => cullCommitted(b);
 /** Drawn: committed, or anywhere you're not looking (while it's not fading out or away). */
 export const cullShown = (b: Boss) =>
   b.mode === 'intro' || b.mode === 'dying' || cullCommitted(b) || ((b.mode === 'idle' || b.mode === 'lunge' || b.mode === 'warpIn') && !b.cull!.looked);
+/** Pip can lock on to it now: it's somewhere, and you're not looking at it. */
+const lockable = (b: Boss) => (b.mode === 'idle' || b.mode === 'warpIn' || b.mode === 'volley' || b.mode === 'lunge') && b.fade > 0.5 && !b.cull!.looked;
 
 export function cullTouches(b: Boss, box: Box): boolean {
   if (!cullTangible(b)) return false;
@@ -164,6 +204,13 @@ export function lookedAt(b: Boss, ctx: BossContext): boolean {
   return !ctx.sight || ctx.sight(ctx.eye, c).clear;
 }
 
+/** Can Pip (at your shoulder) see it, and is it near enough to net? */
+function inReach(b: Boss, ctx: BossContext): boolean {
+  const c = cullCentre(b);
+  if (Math.hypot(c.x - ctx.feet.x, c.z - ctx.feet.z) > CULL.lockRange) return false;
+  return !ctx.eye || !ctx.sight || ctx.sight(ctx.eye, c).clear;
+}
+
 function shot(b: Boss, chest: Vec3, rng: () => number): EnemyShot {
   const from = cullCentre(b);
   const aim = { x: chest.x + (rng() - 0.5) * 0.6, y: chest.y + (rng() - 0.5) * 0.3, z: chest.z + (rng() - 0.5) * 0.6 };
@@ -173,31 +220,65 @@ function shot(b: Boss, chest: Vec3, rng: () => number): EnemyShot {
   return { pos: from, vel: { x: (dx / l) * s, y: (dy / l) * s, z: (dz / l) * s }, life: ENEMY_SHOT.life, look: 'void', damage: CULL.shotDamage };
 }
 
+/** Netted, it lashes out: a flat ring of shots, every way at once. */
+function lash(b: Boss): EnemyShot[] {
+  const from = cullCentre(b);
+  const out: EnemyShot[] = [];
+  for (let i = 0; i < CULL.lashCount; i++) {
+    const a = b.yaw + (i / CULL.lashCount) * Math.PI * 2;
+    const s = CULL.shotSpeed * 0.8;
+    out.push({ pos: { ...from, y: from.y - 0.6 }, vel: { x: Math.sin(a) * s, y: 0, z: Math.cos(a) * s }, life: ENEMY_SHOT.life, look: 'void', damage: CULL.shotDamage });
+  }
+  return out;
+}
+
 export function stepCull(b: Boss, dt: number, ctx: BossContext): CullOut {
   const m = b.cull!;
-  const out: CullOut = { shots: [], gone: false, back: false, windup: null, struck: null, caught: false, beep: null };
+  const out: CullOut = { shots: [], gone: false, back: false, windup: null, struck: null, caught: false, netted: null, free: null, lash: null, beep: null };
   const facePlayer = () => {
     b.yaw = Math.atan2(-(ctx.feet.x - b.pos.x), -(ctx.feet.z - b.pos.z));
   };
   m.looked = b.mode !== 'dormant' && b.mode !== 'dead' && lookedAt(b, ctx);
+  m.seen = m.looked ? m.seen + dt : 0;
   if (m.caught) {
     m.caught = false;
     out.caught = true;
   }
-  /** Seen while it's not committed: it goes. */
+  /** Seen (for long enough) while it's not committed: it goes. */
   const seen = () => {
-    if (!m.looked) return false;
+    if (m.seen < CULL.seenTime) return false;
     out.gone = true;
     b.charge = 0;
+    m.lock = Math.max(0, m.lock - 0.35); // Pip loses some of its lock
     setMode(b, 'warpOut');
     return true;
   };
-  // Pip beeps while it's solid and you're not looking at it
+  /** Pip's net: it's held, solid, here. */
+  const net = () => {
+    m.lock = 0;
+    m.lashed = false;
+    b.charge = 0;
+    out.netted = cullCentre(b);
+    setMode(b, 'netted');
+  };
+
+  // Pip's lock: fills while it's there and you're not looking (and Pip's net is back)
+  m.cooldown = Math.max(0, m.cooldown - dt);
+  const fighting = b.mode !== 'dormant' && b.mode !== 'intro' && b.mode !== 'dying' && b.mode !== 'dead' && b.mode !== 'netted';
+  if (fighting && m.cooldown <= 0 && lockable(b) && inReach(b, ctx)) m.lock = Math.min(1, m.lock + dt / pick(b, CULL.lockTime));
+  else if (b.mode !== 'netted') m.lock = Math.max(0, m.lock - dt * CULL.lockDrain);
+
+  // Pip beeps: quicker as its lock fills; urgent while it winds up a strike
   m.beep -= dt;
-  if ((b.mode === 'volley' || b.mode === 'strike') && !m.looked && m.beep <= 0) {
+  if (m.beep <= 0 && fighting && !m.looked && b.fade > 0.3 && (m.lock > 0.02 || b.mode === 'strike' || b.mode === 'volley')) {
     const urgent = b.mode === 'strike';
-    m.beep = CULL.beepEvery[urgent ? 1 : 0];
-    out.beep = { at: cullCentre(b), urgent };
+    m.beep = urgent ? CULL.beepEvery[1] : m.lock > 0.02 ? CULL.lockBeep[0] + (CULL.lockBeep[1] - CULL.lockBeep[0]) * m.lock : CULL.beepEvery[0];
+    out.beep = { at: cullCentre(b), urgent, lock: m.lock };
+  }
+  // Full: the net
+  if (fighting && m.lock >= 1 && (b.mode === 'idle' || b.mode === 'warpIn' || b.mode === 'volley' || b.mode === 'lunge')) {
+    net();
+    return out;
   }
 
   switch (b.mode) {
@@ -285,8 +366,12 @@ export function stepCull(b: Boss, dt: number, ctx: BossContext): CullOut {
         b.pos.z += (dz / d) * Math.min(d, step);
       }
       if (d < 0.4) {
-        out.windup = 'strike';
-        setMode(b, 'strike');
+        // Right behind you: if Pip's net is back, it's caught there and then
+        if (m.cooldown <= 0 && inReach(b, ctx)) net();
+        else {
+          out.windup = 'strike';
+          setMode(b, 'strike');
+        }
       } else if (b.t > 4) setMode(b, 'idle'); // couldn't get round you: try something else
       break;
     }
@@ -301,6 +386,30 @@ export function stepCull(b: Boss, dt: number, ctx: BossContext): CullOut {
         setMode(b, 'warpOut');
       }
       break;
+    case 'netted': {
+      // Held in Pip's net: solid, seen, open. It struggles
+      b.fade = 1;
+      if (half(b) && !m.lashed) {
+        // It lashes out once: a warning (it glows), then a ring of shots
+        const w = b.t - (CULL.lashAt - CULL.lashWarn);
+        if (w >= 0 && w - dt < 0) out.lash = 'warn';
+        b.charge = w >= 0 ? Math.min(1, w / CULL.lashWarn) : 0;
+        if (b.t >= CULL.lashAt) {
+          m.lashed = true;
+          b.charge = 0;
+          out.shots.push(...lash(b));
+          out.lash = 'fire';
+        }
+      }
+      if (b.t >= pick(b, CULL.netTime)) {
+        // It tears free, and slips away; Pip needs its net back
+        out.free = cullCentre(b);
+        b.charge = 0;
+        m.cooldown = pick(b, CULL.netCooldown);
+        setMode(b, 'warpOut');
+      }
+      break;
+    }
     case 'dazed':
       // Caught: seen, and still here. Open
       b.fade = 1;
