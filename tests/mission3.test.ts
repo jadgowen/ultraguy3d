@@ -6,7 +6,7 @@ import { v3, type Vec3 } from '../src/game/collision';
 import { createEnemy } from '../src/game/enemies';
 import { FACE, domePower, livePods, panelAt, panelBuilt, panelWorld } from '../src/game/face';
 import { COLLECTORS, SHELL, type SimInput, Sim } from '../src/game/sim';
-import { CURRENT, DOME_FLOOR, DOME_ROWS, MISSION3, MISSION3_SOURCE, TOWER_TOP } from '../src/levels/mission3';
+import { CURRENT, DOME_FLOOR, DOME_ROWS, MISSION3, MISSION3_SOURCE, PIT_FLOOR, SURFACE, TOWER_TOP } from '../src/levels/mission3';
 import { MISSION3 as LINES, NOTES } from '../src/story/script';
 
 const DT = 1 / 120;
@@ -288,6 +288,47 @@ describe("FACE's dome", () => {
   });
 });
 
+describe('the tunnel into the dome', () => {
+  const C = MISSION3_SOURCE.cell;
+  const rows = MISSION3_SOURCE.rows;
+  const inTunnel = (r: number) => /^[0-7^]+$/.test(rows[r].slice(6, 9));
+  const tunnelRows = rows.map((_, r) => r).filter(inTunnel);
+
+  it('climbs out of the sea to a dry landing over the waterline, then goes down dry to the door', () => {
+    expect(tunnelRows.length).toBeGreaterThanOrEqual(6);
+    const top = rows.findIndex((row) => row.includes('^^^'));
+    const floorAt = (r: number) => MISSION3_SOURCE.terrain[rows[r][7]][0].top;
+    expect(floorAt(top)).toBeGreaterThan(SURFACE);
+    // No step more than a hop
+    for (let r = tunnelRows[0]; r < tunnelRows[tunnelRows.length - 1]; r++) expect(Math.abs(floorAt(r + 1) - floorAt(r))).toBeLessThanOrEqual(1.8);
+    // Water only on the sea's side of the landing; none on the door's
+    const wetRow = (r: number) => MISSION3.water.some((w) => w.min.z < (r + 0.5) * C && w.max.z > (r + 0.5) * C && w.min.x < 15 && w.max.x > 15 && w.max.y > floorAt(r));
+    for (const r of tunnelRows) expect(wetRow(r)).toBe(r > top);
+  });
+
+  it('has a roof over it', () => {
+    for (const r of tunnelRows) {
+      const z = (r + 0.5) * C;
+      expect(MISSION3.blocks.some((b) => b.min.z < z && b.max.z > z && b.min.x < 15 && b.max.x > 15 && b.min.y > MISSION3_SOURCE.terrain[rows[r][7]][0].top + 2)).toBe(true);
+    }
+  });
+});
+
+describe('the pits', () => {
+  it('the trench and the sinkhole have spikes at the bottom, and they hurt like a fall', () => {
+    expect(MISSION3.spikes!.length).toBeGreaterThan(5);
+    const sim = mission();
+    const k = MISSION3.spikes![0];
+    sim.player.pos = v3((k.min.x + k.max.x) / 2, -4, (k.min.z + k.max.z) / 2);
+    const hp = sim.hp;
+    const ev = run(sim, 4);
+    expect(ev.some((e) => e.type === 'spiked')).toBe(true);
+    expect(ev.some((e) => e.type === 'pit')).toBe(false);
+    expect(sim.hp).toBeLessThan(hp);
+    expect(sim.player.pos.y).toBeGreaterThan(PIT_FLOOR + 3); // back at the checkpoint
+  });
+});
+
 describe("FACE's pods", () => {
   /** A fight with FACE awake, you on the floor in front of it. */
   function fight() {
@@ -413,13 +454,15 @@ describe("FACE's scan", () => {
 });
 
 describe("FACE's cinematic", () => {
-  /** Walk in from the sea, through the doorway, till the door locks behind you. */
+  /** Walk in from the sea: up the tunnel's steps (a hop at each), over the landing, down to the door, till it locks behind you. */
   function walkIn(sim: Sim) {
-    sim.player.pos = v3(15, -6, 33);
+    const r = MISSION3_SOURCE.rows.findIndex((row) => row.includes('yyy'));
+    sim.player.pos = v3(15, -6, (r + 0.5) * MISSION3_SOURCE.cell);
     sim.player.yaw = 0;
     const ev: ReturnType<Sim['drain']> = [];
-    for (let i = 0; i < 120 * 6 && !ev.some((e) => e.type === 'bossIntro'); i++) {
-      sim.step({ ...idle, moveZ: 1 }, DT);
+    for (let i = 0; i < 120 * 14 && !ev.some((e) => e.type === 'bossIntro'); i++) {
+      const hop = i % 60 === 0;
+      sim.step({ ...idle, moveZ: 1, jumpPressed: hop, jumpHeld: i % 60 < 30 }, DT);
       ev.push(...sim.drain());
     }
     return ev;

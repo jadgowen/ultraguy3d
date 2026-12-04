@@ -165,10 +165,11 @@ he made it out, in the Hauler.
 built from, before it gets them first.
 *Boss: FACE, inside a dome of hexagonal force-field panels. You get: AEGIS SHELL.*
 *As built:* seven cores. From the beach into the shallows and over the drop; the old sea wall (through its breach,
-past gun posts that still fire, a core on its tower); a current running into a bottomless sinkhole (shelter behind
+past gun posts that still fire, a core on its tower); a current running into a sinkhole lined with spikes (shelter behind
 the rocks, a core on one out in the middle); the coral pillars, the high ledge and the wreck; a dark tunnel through
 the reef ridge (a core down a side passage); the trench, and FACE's dome. Kelp, bubbles, the open sea all round.
-FACE has pumped its dome dry: a hall of hex plates under a force field, with corner platforms and four pylons. Besides
+The trench and the sinkhole have spikes at the bottom. To get into FACE's dome, a tunnel climbs out of the sea to a dry
+landing and down to its door. FACE has pumped its dome dry: a hall of hex plates under a force field, with corner platforms and four pylons. Besides
 the shell, it sticks turret pods on the walls (each one left up speeds its repairs), sweeps a beam along the floor
 (jump it, or hide behind a pylon), and at half and a quarter health it fortifies: its shell locks gold, held by
 anchor pods on the walls. Shoot them all and the shell bursts, leaving it open. The first time in, a cinematic: the pylons

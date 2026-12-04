@@ -3,12 +3,13 @@
 //  - Down into the shallows, and over the drop into the deep.
 //  - The old sea wall, the defences the cores came from: through its breach, past its gun posts (still
 //    firing), and up its tower for the core on top.
-//  - The current: it runs west across the reef, hard, into a sinkhole with no bottom. Rocks to shelter
+//  - The current: it runs west across the reef, hard, into a sinkhole, spikes at its bottom. Rocks to shelter
 //    behind (there's no current in their lee), and a core on one of them, out in the middle.
 //  - The deep reef: coral pillars, a high ledge, a sunken wreck.
 //  - The tunnel through the reef ridge: a ceiling over you, dark, and a core at the end of a side passage.
-//  - Across the trench on stepping-stones, to FACE's dome. It's pumped the dome dry: through the doorway
-//    (the sea held back behind it) and down the steps to a hall of hex plates. Platforms in its corners,
+//  - Across the trench on stepping-stones (spikes at the bottom: don't fall in), to FACE's dome: a tunnel
+//    into the reef wall whose floor steps up out of the sea, a dry landing over the waterline, and dry steps
+//    down the far side to the dome's door. It's pumped the dome dry: a hall of hex plates. Platforms in its corners,
 //    four pylons on the floor to hide behind, and walls its pods latch onto.
 // Seven shield cores lie about the reef ('core' things); FACE's collectors swim in from the deep (the
 // spawners) and take any you haven't got to. Each one they take adds two panels to FACE's shell.
@@ -32,6 +33,17 @@ export const DOME_FLOOR = -8;
 export const PYLON = 5;
 /** The dome's rows (the doorway's the last). */
 export const DOME_ROWS = 15;
+/** The trench and the sinkhole: their bottom, and how tall the spikes on it are. */
+export const PIT_FLOOR = -13;
+export const SPIKE = 1.2;
+/** The tunnel into the dome: headroom over its floor. */
+const HEAD = 4.5;
+/** A cell of the tunnel: its floor, its roof, and the sea in it (`wet`: on the sea's side of the landing). */
+const tunnel = (floor: number, wet = false): BlockSpec[] => [
+  { kind: 'floor', bottom: floor - 2, top: floor },
+  ...(wet ? [{ kind: 'water' as const, bottom: floor, top: SURFACE }] : []),
+  { kind: 'wall', bottom: floor + HEAD, top: 6 },
+];
 const sea = (floor: number, bottom = floor - 2): BlockSpec[] => [
   { kind: 'floor', bottom, top: floor },
   { kind: 'water', bottom: floor, top: SURFACE },
@@ -62,9 +74,20 @@ export const MISSION3_SOURCE: GridLevelSource = {
     p: [{ kind: 'block', bottom: -8, top: -3 }, { kind: 'water', bottom: -3, top: SURFACE }], // coral pillars
     P: [{ kind: 'block', bottom: -8, top: -1 }, { kind: 'water', bottom: -1, top: SURFACE }], // the high ledge
     h: [...sea(-6), { kind: 'wall', bottom: -6, top: -2.5 }], // the wreck's hull
-    '~': [{ kind: 'water', bottom: -30, top: SURFACE }], // the trench: no bottom you'd want
+    '~': [{ kind: 'floor', bottom: PIT_FLOOR - 2, top: PIT_FLOOR }, { kind: 'water', bottom: PIT_FLOOR, top: SURFACE }], // the trench: spikes at the bottom
     '=': [{ kind: 'platform', bottom: -6.6, top: -6 }, { kind: 'water', bottom: -6, top: SURFACE }], // stepping-stones
-    d: [...sea(-6), { kind: 'wall', bottom: -2, top: 6 }], // the dome's doorway
+    d: [{ kind: 'floor', bottom: -8, top: -6 }, { kind: 'wall', bottom: -2, top: 6 }], // the dome's doorway (dry)
+    // The tunnel to it: dry at the bottom by the door, steps up to a landing over the waterline, and down
+    // the far side into the sea (sea-side digits are wet)
+    '0': tunnel(-6),
+    '1': tunnel(-4.5),
+    '2': tunnel(-3),
+    '3': tunnel(-1.5),
+    '^': tunnel(0),
+    '7': tunnel(-1.2, true),
+    '4': tunnel(-2.4, true),
+    '5': tunnel(-3.6, true),
+    '6': tunnel(-4.8, true),
     // FACE's dome, pumped dry: its floor, the corner platforms and the steps up to them, the landing inside
     // the doorway and the steps down from it, and its pylons
     f: [{ kind: 'floor', bottom: -10, top: DOME_FLOOR }],
@@ -132,6 +155,15 @@ export const MISSION3_SOURCE: GridLevelSource = {
     '##LLLl:::lLLL##',
     '###LL_____LL###',
     '######DDD######',
+    '######000######',
+    '######111######',
+    '######222######',
+    '######333######',
+    '######^^^######',
+    '######777######',
+    '######444######',
+    '######555######',
+    '######666######',
     '#orrrryyyrrrro#',
     '#rrrrrrNrrrKrr#',
     '#rrrrrrrrrrrrr#',
@@ -189,6 +221,27 @@ export const MISSION3_SOURCE: GridLevelSource = {
     '###############',
   ],
 };
+
+/**
+ * The spikes: along the bottom of the trench and the sinkhole (every '~' cell), a box per run of them in
+ * a row. Touch them and it's as if you fell.
+ */
+export function spikeBeds(src: GridLevelSource): Box[] {
+  const out: Box[] = [];
+  const C = src.cell;
+  src.rows.forEach((row, r) => {
+    let from = -1;
+    for (let c = 0; c <= row.length; c++) {
+      const on = row[c] === '~';
+      if (on && from < 0) from = c;
+      if (!on && from >= 0) {
+        out.push({ min: { x: from * C, y: PIT_FLOOR, z: r * C }, max: { x: c * C, y: PIT_FLOOR + SPIKE, z: (r + 1) * C } });
+        from = -1;
+      }
+    }
+  });
+  return out;
+}
 
 /** Where the current runs: over every 'q' cell, but for the lee of a rock (the cells just downstream of one). */
 function currents(src: GridLevelSource): { box: Box; push: Vec3 }[] {
@@ -279,6 +332,7 @@ const BUILT = buildGridLevel(MISSION3_SOURCE);
 export const MISSION3: Level = {
   ...BUILT,
   boss: BUILT.boss ? { ...BUILT.boss, sites: podSites(MISSION3_SOURCE) } : null,
+  spikes: spikeBeds(MISSION3_SOURCE),
   currents: currents(MISSION3_SOURCE),
   // Kelp and bubbles on the reef, the current streaming, and the open sea out to the horizon round it
   scenery: {

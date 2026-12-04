@@ -1,7 +1,8 @@
 // FACE's dome, dressed (Mission 3; the level's walls are plain blocks, src/levels/mission3.ts). It pumped
 // the sea out and built itself a hall:
 //  - overhead, a force-field dome: a honeycomb of light, rippling, the sky through it;
-//  - in the doorway, a hex membrane holding the sea back;
+//  - the tunnel in to it: its walls plated and striped like the hall's, a light strip down its ceiling, a
+//    hazard edge on every step, a grating on the landing over the waterline, and a lamp over the door;
 //  - the floor, the steps and the corner platforms plated in dark hex tiles, a ring etched under FACE;
 //  - the walls clad in dark plates, cyan strips along them, and the pylons the same, an emitter on each
 //    top: a hex crystal turning in a ring, beaming up to the dome.
@@ -101,12 +102,30 @@ function plateTex(): THREE.CanvasTexture {
   });
 }
 
+/** Hazard stripes, yellow and black, along a step's edge. */
+function hazardTex(): THREE.CanvasTexture {
+  const t = canvasTex(64, 8, (g) => {
+    g.fillStyle = '#1a1a1a';
+    g.fillRect(0, 0, 64, 8);
+    g.fillStyle = '#f0c020';
+    for (let x = -8; x < 64; x += 16) {
+      g.beginPath();
+      g.moveTo(x, 8);
+      g.lineTo(x + 8, 0);
+      g.lineTo(x + 16, 0);
+      g.lineTo(x + 8, 8);
+      g.fill();
+    }
+  });
+  t.repeat.set(4, 1);
+  return t;
+}
+
 export class DomeDressing {
   private readonly group = new THREE.Group();
   private readonly field: THREE.Mesh;
   private readonly fieldTex: THREE.CanvasTexture;
-  private readonly membrane: THREE.Mesh;
-  private readonly membraneTex: THREE.CanvasTexture;
+  private readonly lamp = new THREE.MeshBasicMaterial({ color: '#bff4ff', toneMapped: false });
   private readonly strips: THREE.MeshBasicMaterial;
   private readonly emitters: THREE.Group[] = [];
   private readonly beams: THREE.Mesh[] = [];
@@ -221,14 +240,8 @@ export class DomeDressing {
     this.field.scale.y = 0.55 / 1.42;
     this.field.position.set(centre.x, domeY, centre.z);
     this.group.add(this.field);
-    // The doorway's membrane, holding the sea back: on the hall's side of the door
-    const door = MISSION3_SOURCE.rows[DOME_ROWS - 1];
-    const d0 = door.indexOf('D'), d1 = door.lastIndexOf('D') + 1;
-    this.membraneTex = fieldTex();
-    this.membraneTex.repeat.set(4, 3);
-    this.membrane = new THREE.Mesh(new THREE.PlaneGeometry((d1 - d0) * C, 4), new THREE.MeshBasicMaterial({ map: this.membraneTex, color: '#7ae8ff', transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }));
-    this.membrane.position.set(((d0 + d1) / 2) * C, -6 + 2, (DOME_ROWS - 1) * C - 0.05);
-    this.group.add(this.membrane);
+    // The tunnel in: from the door's row down to the sea
+    this.dressTunnel(faceMat, plate);
     // A ring etched in the floor under FACE
     this.etch = new THREE.Mesh(new THREE.RingGeometry(3.6, 3.85, 6, 1), new THREE.MeshBasicMaterial({ color: CYAN, transparent: true, opacity: 0.7, toneMapped: false }));
     this.etch.rotation.x = -Math.PI / 2;
@@ -237,6 +250,63 @@ export class DomeDressing {
     inner.rotation.copy(this.etch.rotation);
     inner.position.copy(this.etch.position);
     this.group.add(this.etch, inner);
+  }
+
+  /** The tunnel into the dome: its walls clad, a light down its ceiling, its step edges striped. */
+  private dressTunnel(plateMat: THREE.Material, _plate: THREE.Texture): void {
+    const rows = MISSION3_SOURCE.rows;
+    const tunnelCh = /^[0-7^d]$/;
+    const cols = (r: number) => [...rows[r]].map((ch, c) => (tunnelCh.test(ch) || ch === 'D' ? c : -1)).filter((c) => c >= 0);
+    const floorOf = (ch: string) => MISSION3_SOURCE.terrain[MISSION3_SOURCE.things[ch]?.on ?? ch][0].top;
+    const plates: THREE.Matrix4[] = [];
+    const strips: THREE.Matrix4[] = [];
+    const edges: THREE.Matrix4[] = [];
+    const lamps: THREE.Matrix4[] = [];
+    const q = new THREE.Quaternion();
+    for (let r = DOME_ROWS - 1; r < rows.length; r++) {
+      const cs = cols(r);
+      if (!cs.length || rows[r].includes('r')) break; // out into the reef
+      const c0 = Math.min(...cs), c1 = Math.max(...cs) + 1;
+      const floor = floorOf(rows[r][c0]);
+      const roof = floor + 4.5;
+      const z = (r + 0.5) * C;
+      // Both side walls: a plate floor to roof, a strip along each at waist height
+      for (const [x, nx] of [[c0 * C, 1], [c1 * C, -1]]) {
+        q.setFromEuler(new THREE.Euler(0, nx > 0 ? Math.PI / 2 : -Math.PI / 2, 0));
+        plates.push(new THREE.Matrix4().compose(new THREE.Vector3(x + nx * 0.02, floor + 2.25, z), q, new THREE.Vector3(C, 4.5, 1)));
+        strips.push(new THREE.Matrix4().compose(new THREE.Vector3(x + nx * 0.05, floor + 1.1, z), q, new THREE.Vector3(C, 0.08, 1)));
+        strips.push(new THREE.Matrix4().compose(new THREE.Vector3(x + nx * 0.05, floor + 3.9, z), q, new THREE.Vector3(C, 0.08, 1)));
+      }
+      // A light down the middle of the ceiling
+      lamps.push(new THREE.Matrix4().compose(new THREE.Vector3(((c0 + c1) / 2) * C, roof - 0.04, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)), new THREE.Vector3(0.35, C * 0.8, 1)));
+      // A hazard edge where this step drops to the next one (either way)
+      const next = rows[r + 1]?.[c0];
+      if (next && tunnelCh.test(next)) {
+        const d = floorOf(next) - floor;
+        if (Math.abs(d) > 0.3) {
+          const top = Math.max(floor, floorOf(next));
+          edges.push(new THREE.Matrix4().compose(new THREE.Vector3(((c0 + c1) / 2) * C, top + 0.02, (r + 1) * C + (d > 0 ? 0.15 : -0.15)), new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, 0)), new THREE.Vector3((c1 - c0) * C, 0.3, 1)));
+        }
+      }
+      if (rows[r][c0] === '^' || rows[r][c0] === 'D') {
+        // Over the door, and over the landing: a real lamp
+        const light = new THREE.PointLight(CYAN, rows[r][c0] === 'D' ? 4 : 3, 8);
+        light.position.set(((c0 + c1) / 2) * C, roof - 0.6, z);
+        this.group.add(light);
+      }
+    }
+    const geo = new THREE.PlaneGeometry(1, 1);
+    const add = (list: THREE.Matrix4[], mat: THREE.Material) => {
+      if (!list.length) return;
+      const m = new THREE.InstancedMesh(geo, mat, list.length);
+      list.forEach((mm, i) => m.setMatrixAt(i, mm));
+      m.frustumCulled = false;
+      this.group.add(m);
+    };
+    add(plates, plateMat);
+    add(strips, this.strips);
+    add(lamps, this.lamp);
+    add(edges, new THREE.MeshBasicMaterial({ map: hazardTex(), toneMapped: false }));
   }
 
   /** `power`: how far the hall has powered up (its cinematic), 0 to 1: the pylons light one by one, then the field. */
@@ -248,8 +318,7 @@ export class DomeDressing {
     (this.field.material as THREE.MeshBasicMaterial).opacity = ((0.22 + Math.sin(time * 0.9) * 0.06) * field + Math.sin(Math.PI * field) * 0.5) * flicker; // (a surge as it comes on)
     this.field.visible = field > 0;
     (this.field.material as THREE.MeshBasicMaterial).color.set(fortified ? '#8a6420' : '#2a7a98');
-    this.membraneTex.offset.y = time * 0.15;
-    (this.membrane.material as THREE.MeshBasicMaterial).opacity = 0.4 + Math.sin(time * 3) * 0.12;
+    this.lamp.color.setHSL(fortified ? 0.12 : 0.53, 1, 0.75 + Math.sin(time * 1.5) * 0.05);
     this.strips.color.setHSL(fortified ? 0.12 : 0.53, 1, (0.55 + Math.sin(time * 2) * 0.1) * (0.15 + 0.85 * power));
     const n = this.emitters.length;
     this.emitters.forEach((e, i) => {

@@ -55,6 +55,7 @@ import { EdgeMesh, SlashArc } from './render/edge';
 import { VertexMesh } from './render/vertex';
 import { TowerDressing } from './render/tower';
 import { DomeDressing } from './render/faceDome';
+import { SpikeMeshes } from './render/spikes';
 import { FACE, domePower, panelBuilt } from './game/face';
 import { VERTEX } from './game/vertex';
 import { TOOLS, type ToolId } from './game/tools';
@@ -376,6 +377,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   dome = info.level.boss?.kind === 'face' ? new DomeDressing(root, info.level.boss.pos) : null;
   faceLocked = 0;
   coreMeshes = new CoreMeshes(root, sim.cores);
+  new SpikeMeshes(root, info.level.spikes ?? []);
   rayMesh = new RayMesh(root);
   anchorMeshes = new AnchorMeshes(root, info.level.anchors ?? []);
   fogMesh = new FogMesh(root);
@@ -1124,6 +1126,12 @@ function present(): void {
         sound.play('hurt', { volume: 0.7 });
         break;
       case 'pit': hud.say('FELL!', 1); break;
+      case 'spiked':
+        hud.say('SPIKES!', 1);
+        hud.flashHurt();
+        particles.burst(ev.at, ['#ffffff', '#c8d0d8', '#ff5a5a'], 14, 5, 0.06, 0.4, 0);
+        sound.play('hurt', { volume: 0.8, rate: 0.9 });
+        break;
       case 'died':
         rumble(input.padDevice, 450, 1, 1);
         hud.say('DOWN!', DEATH_TIME);

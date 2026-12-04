@@ -184,6 +184,8 @@ export interface Level {
   scenery?: SceneryPlan;
   /** Currents in the water (Mission 3): in one of these boxes, in the water, you're carried along. */
   currents?: { box: Box; push: Vec3 }[];
+  /** Spikes (the bottom of a pit): touch them and it's as if you fell. */
+  spikes?: Box[];
 }
 
 const b = (kind: BlockKind, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Block => ({
