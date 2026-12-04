@@ -631,13 +631,15 @@ export class Sim {
   }
 
   /** A boss's cinematic is playing: CULL's (the first time you walk into its hall), VERTEX's (the first
-   *  time into its tower). */
+   *  time into its tower), FACE's (the first time into its dome). */
   get cinema(): boolean {
     const b = this.boss;
-    return !!b && b.mode === 'intro' && (!!b.cull?.cinematic || !!b.vertex?.cinematic);
+    return !!b && b.mode === 'intro' && (!!b.cull?.cinematic || !!b.vertex?.cinematic || !!b.face?.cinematic);
   }
   /** VERTEX's cinematic has played (a retry goes straight to the fight). */
   private vertexSeen = false;
+  /** FACE's cinematic has played. */
+  private faceSeen = false;
 
   /** CULL's arena, each step: the hall breaking (the cinematic), then the floor changing under you. */
   private stepArena(dt: number): void {
@@ -1853,6 +1855,19 @@ export class Sim {
         if (b.vertex) {
           b.vertex.cinematic = !this.vertexSeen; // the first time: it drops in through the roof
           this.vertexSeen = true;
+        }
+        if (b.face) {
+          b.face.cinematic = !this.faceSeen; // the first time: its hall powers up, its shell builds round it
+          this.faceSeen = true;
+          if (b.face.cinematic) {
+            // You've walked on in while it talks: down off the landing, facing it (so the fight starts
+            // with the camera in the hall, not back in the doorway's water)
+            const h = b.face.home;
+            const dx = p.pos.x - h.x, dz = p.pos.z - h.z, l = Math.hypot(dx, dz) || 1;
+            p.pos = { x: h.x + (dx / l) * 8, y: b.face.floorY, z: h.z + (dz / l) * 8 };
+            p.vel = { x: 0, y: 0, z: 0 };
+            p.yaw = Math.atan2(dx / l, dz / l);
+          }
         }
         this.emit({ type: 'bossIntro', name: bossDef(b).name });
         if (b.normal) this.restoreGroup(SEAL); // the door shuts behind you

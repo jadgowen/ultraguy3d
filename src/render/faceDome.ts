@@ -110,6 +110,7 @@ export class DomeDressing {
   private readonly strips: THREE.MeshBasicMaterial;
   private readonly emitters: THREE.Group[] = [];
   private readonly beams: THREE.Mesh[] = [];
+  private readonly lights: THREE.PointLight[] = [];
   private readonly etch: THREE.Mesh;
 
   constructor(scene: THREE.Object3D, centre: { x: number; z: number }) {
@@ -202,7 +203,7 @@ export class DomeDressing {
       const dx = p.x - centre.x, dz = p.z - centre.z;
       const k = Math.min(1, Math.hypot(dx, dz) / domeR);
       const hit = domeY + Math.sqrt(Math.max(0, 1 - k * k)) * domeR * 0.55;
-      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.3, hit - (y0 + 1.1), 8, 1, true), beamMat);
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.3, hit - (y0 + 1.1), 8, 1, true), beamMat.clone());
       beam.position.set(p.x, (hit + y0 + 1.1) / 2, p.z);
       this.group.add(cap, e, beam);
       this.emitters.push(e);
@@ -210,6 +211,7 @@ export class DomeDressing {
       const light = new THREE.PointLight(CYAN, 3, 9);
       light.position.set(p.x, y0 + 1.2, p.z);
       this.group.add(light);
+      this.lights.push(light);
     }
     // The force field: a shallow dome of hexes over the hall, sitting on the walls
     this.fieldTex = fieldTex();
@@ -237,18 +239,31 @@ export class DomeDressing {
     this.group.add(this.etch, inner);
   }
 
-  sync(time: number, fortified = false): void {
+  /** `power`: how far the hall has powered up (its cinematic), 0 to 1: the pylons light one by one, then the field. */
+  sync(time: number, fortified = false, power = 1): void {
+    const field = Math.max(0, Math.min(1, (power - 0.45) / 0.55));
     this.fieldTex.offset.x = time * 0.004;
-    (this.field.material as THREE.MeshBasicMaterial).opacity = 0.22 + Math.sin(time * 0.9) * 0.06;
+    // Rolling on from the rim up: a flicker as it catches
+    const flicker = field < 1 && field > 0 ? 0.5 + 0.5 * Math.sin(time * 60) : 1;
+    (this.field.material as THREE.MeshBasicMaterial).opacity = ((0.22 + Math.sin(time * 0.9) * 0.06) * field + Math.sin(Math.PI * field) * 0.5) * flicker; // (a surge as it comes on)
+    this.field.visible = field > 0;
     (this.field.material as THREE.MeshBasicMaterial).color.set(fortified ? '#8a6420' : '#2a7a98');
     this.membraneTex.offset.y = time * 0.15;
     (this.membrane.material as THREE.MeshBasicMaterial).opacity = 0.4 + Math.sin(time * 3) * 0.12;
-    this.strips.color.setHSL(fortified ? 0.12 : 0.53, 1, 0.55 + Math.sin(time * 2) * 0.1);
+    this.strips.color.setHSL(fortified ? 0.12 : 0.53, 1, (0.55 + Math.sin(time * 2) * 0.1) * (0.15 + 0.85 * power));
+    const n = this.emitters.length;
     this.emitters.forEach((e, i) => {
+      // Each pylon in turn
+      const on = Math.max(0, Math.min(1, (power * (n + 1) - i) / 1.2));
+      e.visible = on > 0;
+      e.scale.setScalar(0.3 + on * 0.7);
       e.rotation.y = time * 1.2 + i;
       e.position.y = DOME_FLOOR + PYLON + 1.1 + Math.sin(time * 2 + i) * 0.1;
+      this.lights[i].intensity = 3 * on;
+      (this.beams[i].material as THREE.MeshBasicMaterial).opacity = (0.08 + Math.sin(time * 4) * 0.04) * on;
+      this.beams[i].visible = on > 0.5;
     });
-    for (const b of this.beams) (b.material as THREE.MeshBasicMaterial).opacity = 0.08 + Math.sin(time * 4) * 0.04;
     this.etch.rotation.z = time * 0.2;
+    (this.etch.material as THREE.MeshBasicMaterial).opacity = 0.7 * power;
   }
 }

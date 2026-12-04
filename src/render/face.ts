@@ -6,13 +6,15 @@
 //  - burst open, the core sags and its rings tumble;
 //  - scanning, its eyes open into a lens and draw a beam along the floor: a thin red line first, then a
 //    sheet of light from its eyes to the floor, sweeping (cut off by whatever's in its way);
+//  - its cinematic: its bare core, dark-eyed, while its panels fly in from the walls one by one, swirling
+//    in to their places; the shell seals with a flash and its eyes light;
 //  - its pods: little domes on three legs, latched onto the walls with an eye that glows before each shot;
 //    anchors, bigger and gold, tethered to it by a beam.
 // Its pulses run out along the floor as rings. Also the reef's shield cores: little glowing hex crystals.
 import * as THREE from 'three';
 import type { Boss } from '../game/boss';
 import type { Box, Vec3 } from '../game/collision';
-import { FACE, type FaceState, faceCentre, panelWorld } from '../game/face';
+import { FACE, type FaceState, faceCentre, panelBuilt, panelWorld } from '../game/face';
 import { VERTEX } from '../game/vertex';
 
 const CYAN = '#5fe0ff';
@@ -115,6 +117,7 @@ export class FaceMesh {
   private readonly scene: THREE.Object3D;
   private flashT = 99;
   private tumble = 0;
+  private lastT = 0;
 
   constructor(scene: THREE.Object3D) {
     this.scene = scene;
@@ -366,6 +369,15 @@ export class FaceMesh {
     for (const e of this.eyes) e.scale.set(1, scanning ? 0.5 : burst ? 0.4 : 1, 1);
     this.lens.scale.setScalar(scanning ? 1.6 + (warn ? Math.sin(time * 40) * 0.3 : 0) : 0.6);
     this.eyeMat.color.set(warn ? '#ff4a7a' : scanning ? '#ffffff' : fort ? '#ffd060' : CYAN);
+    // Its cinematic: dark-eyed and dim till its shell seals (with a flash)
+    const cine = f.cinematic && b.mode === 'intro';
+    if (cine && b.t < FACE.cine.sealAt) {
+      this.eyeMat.color.set('#0c2a34');
+      this.light.intensity = 1.5;
+      this.coreMat.emissiveIntensity = 0.25;
+    }
+    if (cine && this.lastT < FACE.cine.sealAt && b.t >= FACE.cine.sealAt) this.flashT = 0;
+    this.lastT = b.t;
 
     const q = new THREE.Quaternion();
     // How close the camera is: from 3 m off the shell (nothing) to inside it (all of it faint)
@@ -390,7 +402,9 @@ export class FaceMesh {
       const regrowing = p.regrow > 0;
       // Back in the last second of growing: flickering, filling out
       const back = regrowing && p.regrow < 0.8;
-      const shown = !regrowing || (back && Math.floor(time * 20) % 2 === 0);
+      // The cinematic: flying in from the walls, swirling into place
+      const built = cine ? panelBuilt(f, b.t, i, f.panels.length) : 1;
+      const shown = built > 0 && (!regrowing || (back && Math.floor(time * 20) % 2 === 0));
       base.visible = rim.visible = shown;
       if (!shown) {
         for (let k = 0; k < nc; k++) {
@@ -401,10 +415,12 @@ export class FaceMesh {
       }
       const w = panelWorld(f, p);
       const d = new THREE.Vector3(w.x, w.y, w.z);
+      const e = built * built * (3 - 2 * built);
+      if (built < 1) d.applyAxisAngle(UP, (1 - e) * 1.4);
       q.setFromUnitVectors(UP, d);
-      const grow = Math.max(0.2, back ? 1 - p.regrow / 0.8 : 1);
+      const grow = Math.max(0.2, back ? 1 - p.regrow / 0.8 : 1) * (0.5 + e * 0.5);
       for (const o of [base, rim]) {
-        o.position.copy(d).multiplyScalar(FACE.shell);
+        o.position.copy(d).multiplyScalar(FACE.shell + (1 - e) * 10);
         o.quaternion.copy(q);
         o.scale.setScalar(grow);
       }

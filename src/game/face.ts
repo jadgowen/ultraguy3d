@@ -13,6 +13,9 @@
 //  - fortify (at half health, and again at a quarter): its shell locks solid (nothing breaks a panel), and
 //    it tethers itself to anchors, big pods high on the walls. Shoot every anchor down and the shell bursts:
 //    it sags, open all round, for a few seconds.
+// Its intro, the first time you walk in, is a cinematic: the hall dark, its bare core hanging in the middle;
+// the pylons light one by one and the force field rolls on overhead; its panels fly in from the walls and
+// lock together round it; the shell seals with a flash, its eyes open, and it says its piece.
 // At half health the shell spins faster, grows back faster, and throws more.
 // Pure logic; boss.ts calls in here (types only from there, so no import loop).
 import type { Boss, BossContext, BossMode, BossSpawn } from './boss';
@@ -36,6 +39,8 @@ export const FACE = {
   spin: [0.35, 0.7],
   fortifiedSpin: 1.3,
   introTime: 2.4,
+  /** The cinematic (seconds in): the pylons light and the field comes on; the panels fly in; it seals. */
+  cine: { end: 11, powerFrom: 2.6, powerTo: 4.8, buildFrom: 5.2, buildTo: 8.2, fly: 0.6, sealAt: 8.4 },
   idleTime: [1.6, 1.1],
   volleyWarn: [0.9, 0.7],
   volleyCount: [3, 5],
@@ -136,6 +141,8 @@ export interface FaceState {
   sag: number;
   /** The scan: where each beam points (radians round it, 0 is +x), which way it turns, how far it's gone. */
   scan: { angle: number; dir: number; gone: number; beams: number } | null;
+  /** Its intro is the cinematic (the first time you walk in). */
+  cinematic: boolean;
 }
 
 export interface FaceOut {
@@ -198,6 +205,7 @@ export function createFace(spawn: BossSpawn, lost = 0): FaceState {
     fortifies: 0,
     sag: 0,
     scan: null,
+    cinematic: false,
   };
 }
 
@@ -223,6 +231,25 @@ export function panelAt(f: FaceState, d: Vec3): Panel | null {
     }
   }
   return best;
+}
+
+/**
+ * The cinematic: how far panel `i` (of `n`) has flown in, 0 (not yet) to 1 (in place); 1 outside it.
+ * They come in one after another, the spiral's order (top first).
+ */
+export function panelBuilt(f: FaceState, t: number, i: number, n: number): number {
+  if (!f.cinematic) return 1;
+  const c = FACE.cine;
+  const start = c.buildFrom + (i / n) * (c.buildTo - c.fly - c.buildFrom);
+  return Math.max(0, Math.min(1, (t - start) / c.fly));
+}
+
+/** The cinematic: how far the hall has powered up (pylons, field), 0 to 1; 1 outside it. */
+export function domePower(b: Boss | null): number {
+  const f = b?.face;
+  if (!b || !f?.cinematic || b.mode !== 'intro') return 1;
+  const c = FACE.cine;
+  return Math.max(0, Math.min(1, (b.t - c.powerFrom) / (c.powerTo - c.powerFrom)));
 }
 
 /** Its middle (sagging, burst open). */
@@ -446,10 +473,17 @@ export function stepFace(b: Boss, dt: number, ctx: BossContext): FaceOut {
     case 'dormant':
     case 'dead':
       break;
-    case 'intro':
-      b.introFill = Math.max(0, Math.min(1, (b.t - 0.4) / (FACE.introTime - 0.4)));
-      if (b.t >= FACE.introTime) setMode(b, 'idle');
+    case 'intro': {
+      // The cinematic runs longer: its health fills as its shell seals
+      const c = FACE.cine;
+      const [from, to] = f.cinematic ? [c.sealAt - 1.5, c.end - 0.4] : [0.4, FACE.introTime];
+      b.introFill = Math.max(0, Math.min(1, (b.t - from) / (to - from)));
+      if (b.t >= (f.cinematic ? c.end : FACE.introTime)) {
+        f.cinematic = false;
+        setMode(b, 'idle');
+      }
       break;
+    }
     case 'idle':
       if (b.t >= pick(b, FACE.idleTime)) {
         const intact = f.panels.filter((p) => p.regrow === 0).length;

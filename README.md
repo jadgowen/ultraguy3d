@@ -374,3 +374,9 @@ Mistakes (uneven rows, unknown characters, no spawn) throw with the row and colu
       - each panel is a honeycomb like CLIP's walls, with light rippling through it and a bright rim, and half its cells go out after one hit;
       - an armoured core with glowing seams, a mask with a brow and slit eyes, a lens between them, fins round the back, and three gyro rings turning round it.
     - **New lines** for the pods, fortify, the anchors, the burst and the beam.
+66. **FACE's cinematic** (src/game/face.ts, src/render/face.ts, src/render/faceDome.ts, src/main.ts): the first time you walk into its dome, about 11 seconds with the letterbox bars, like VERTEX's and CULL's.
+    - From the landing: the hall's quiet, and FACE's bare core hangs in the middle with its gyros turning and its eyes dark ("HALT. YOU ARE OUTSIDE.").
+    - Low by a pylon, looking up: the pylons light one by one, and the force field surges on overhead.
+    - Circling it, close: its panels fly in from the walls one by one and swirl into place round the core, each locking in with a click.
+    - The shell seals with a flash, its eyes light, the boss music comes in, and it says its piece in close-up. Then the camera hands back to you, standing in the hall facing it.
+    - A retry skips it: "BACK AGAIN. I HAVE ALREADY BEEN REPAIRED."

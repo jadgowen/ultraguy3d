@@ -171,7 +171,8 @@ the reef ridge (a core down a side passage); the trench, and FACE's dome. Kelp, 
 FACE has pumped its dome dry: a hall of hex plates under a force field, with corner platforms and four pylons. Besides
 the shell, it sticks turret pods on the walls (each one left up speeds its repairs), sweeps a beam along the floor
 (jump it, or hide behind a pylon), and at half and a quarter health it fortifies: its shell locks gold, held by
-anchor pods on the walls. Shoot them all and the shell bursts, leaving it open.
+anchor pods on the walls. Shoot them all and the shell bursts, leaving it open. The first time in, a cinematic: the pylons
+light, the field comes on, and its shell builds round it panel by panel before it speaks.
 
 **4. LINE OF SIGHT** (RAY's tower, a canyon city). **Get there unseen.** Its gaze is a visible beam. Move cover to
 cover and climb the tower's outside, staying out of the line.
