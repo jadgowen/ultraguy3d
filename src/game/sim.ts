@@ -10,7 +10,7 @@ import { RAY, type Sight, flareHits, pulseHits, rayEye } from './ray';
 import { SPOTTER, stepSpotter } from './spotter';
 import { LINE, type LinePull, lineTarget } from './line';
 import { type Boss, VOLT, bossCentre, bossDef, bossRadius, bossTouches, boltHits, createBoss, damageBoss, startIntro, stepBoss, tangible } from './boss';
-import { fogHidden } from './fog';
+import { FOG, fogFound, fogHidden, lightLantern } from './fog';
 import { NORMAL, normalCentre, normalTurnWall, normalTurned, spikeHits } from './normal';
 import { type Grip, gripStep } from './boots';
 import { COLLAPSE, type CollapseState, clipBox, createCollapse, pastFront, resetCollapse, stepCollapse } from './collapse';
@@ -211,6 +211,16 @@ export type SimEvent =
   | { type: 'fogLunge'; at: Vec3 }
   | { type: 'fogSink'; at: Vec3 }
   | { type: 'fogFlushed'; at: Vec3 }
+  /** FOG: a lantern lit (how many are now); it started snuffing one; one went out; a whiteout (it breathed
+   *  in; the mist closed in; it lifted); Pip started fighting back; the cinematic: it rose in front of you. */
+  | { type: 'lanternLit'; at: Vec3; lit: number }
+  | { type: 'lanternSnuffing'; at: Vec3 }
+  | { type: 'lanternOut'; at: Vec3 }
+  | { type: 'fogBreath'; at: Vec3 }
+  | { type: 'fogWhiteout'; at: Vec3 }
+  | { type: 'fogClear' }
+  | { type: 'pipFights'; at: Vec3 }
+  | { type: 'fogRisen'; at: Vec3 }
   /** The Ray Line: fired at an anchor (pulling you) or a machine (yanking it); let go. */
   | { type: 'lineFired'; from: Vec3; to: Vec3; yank: boolean; miss?: boolean }
   | { type: 'lineEnd' }
@@ -575,8 +585,8 @@ export class Sim {
     if (sw < switches) this.hitSwitch(sw, at);
     else if (sw < switches + targets) this.hitRangeTarget(sw - switches, false, at);
     else {
-      const pod = this.boss?.face?.pods[sw - switches - targets];
-      if (pod) return this.hitPod(pod) ? 'killed' : 'other';
+      const extra = this.bossExtras()[sw - switches - targets];
+      if (extra) return extra.hit() ? 'killed' : 'other';
     }
     return 'other';
   }
@@ -633,15 +643,17 @@ export class Sim {
   }
 
   /** A boss's cinematic is playing: CULL's (the first time you walk into its hall), VERTEX's (the first
-   *  time into its tower), FACE's (the first time into its dome). */
+   *  time into its tower), FACE's (the first time into its dome), FOG's (the first time into its grove). */
   get cinema(): boolean {
     const b = this.boss;
-    return !!b && b.mode === 'intro' && (!!b.cull?.cinematic || !!b.vertex?.cinematic || !!b.face?.cinematic);
+    return !!b && b.mode === 'intro' && (!!b.cull?.cinematic || !!b.vertex?.cinematic || !!b.face?.cinematic || !!b.fog?.cinematic);
   }
   /** VERTEX's cinematic has played (a retry goes straight to the fight). */
   private vertexSeen = false;
   /** FACE's cinematic has played. */
   private faceSeen = false;
+  /** FOG's cinematic has played. */
+  private fogSeen = false;
 
   /** CULL's arena, each step: the hall breaking (the cinematic), then the floor changing under you. */
   private stepArena(dt: number): void {
@@ -841,13 +853,13 @@ export class Sim {
     const list: Hittable[] = this.enemies.map((e) => (e.under ? { pos: e.pos, radius: 0, alive: false } : e));
     const b = this.boss;
     // The boss's place is kept even without one: the switches come after it
-    if (b) list.push({ pos: bossCentre(b), radius: bossRadius(b), alive: tangible(b) && !(aiming && b.fog && fogHidden(b)) });
+    if (b) list.push({ pos: bossCentre(b), radius: bossRadius(b), alive: tangible(b) && !(aiming && b.fog && fogHidden(b) && !fogFound(b)) });
     else list.push({ pos: v3(0, -1e4, 0), radius: 0, alive: false });
     for (const { room, sw } of this.switchList()) list.push({ pos: sw.pos, radius: TURN.switchRadius, alive: this.turnable(room) });
     // The range's targets come last
     for (const t of this.range?.targets ?? []) list.push({ pos: t.pos, radius: RANGE.radius, alive: t.up });
-    // FACE's pods after them
-    for (const pod of this.boss?.face?.pods ?? []) list.push({ pos: pod.pos, radius: pod.anchor ? FACE.anchorRadius : FACE.pods.radius, alive: pod.alive });
+    // The boss's extras after them (FACE's pods, FOG's lanterns)
+    for (const x of this.bossExtras()) list.push({ pos: x.pos, radius: x.radius, alive: x.alive });
     return list;
   }
 
@@ -890,6 +902,26 @@ export class Sim {
       if (n) this.emit({ type: 'boltsGot', n, at: { x: e.pos.x, y: e.pos.y + 0.6, z: e.pos.z } });
     }
     return r;
+  }
+
+  /**
+   * Things of the boss's you can shoot that aren't the boss: FACE's pods (one shot pops one), FOG's
+   * lanterns (a shot lights one). Always the same list, in the same order, for a step (hittables() indexes it).
+   */
+  private bossExtras(): { pos: Vec3; radius: number; alive: boolean; key: unknown; hit: () => boolean }[] {
+    const b = this.boss;
+    const out: { pos: Vec3; radius: number; alive: boolean; key: unknown; hit: () => boolean }[] = [];
+    for (const pod of b?.face?.pods ?? []) out.push({ pos: pod.pos, radius: pod.anchor ? FACE.anchorRadius : FACE.pods.radius, alive: pod.alive, key: pod, hit: () => this.hitPod(pod) });
+    const f = b?.fog;
+    // (Before the fight they're just lanterns: no lighting them till it's woken)
+    if (f && b.mode !== 'dormant' && b.mode !== 'dying' && b.mode !== 'dead') {
+      f.lanterns.forEach((l, i) => out.push({ pos: l.pos, radius: FOG.lantern.radius, alive: !l.lit && !this.cinema, key: l, hit: () => {
+        if (!lightLantern(f, i)) return false;
+        this.emit({ type: 'lanternLit', at: { ...l.pos }, lit: f.lanterns.filter((q) => q.lit).length });
+        return false;
+      } }));
+    }
+    return out;
   }
 
   /** One of FACE's pods took a hit: one's enough. */
@@ -1625,7 +1657,7 @@ export class Sim {
     (this.range?.targets ?? []).forEach((t, i) => {
       if (t.up) targets.push({ at: t.pos, radius: RANGE.radius, key: t, hit: () => this.hitRangeTarget(i, true, t.pos) });
     });
-    for (const pod of b?.face?.pods ?? []) if (pod.alive) targets.push({ at: pod.pos, radius: pod.anchor ? FACE.anchorRadius : FACE.pods.radius, key: pod, hit: () => this.hitPod(pod) });
+    for (const x of this.bossExtras()) if (x.alive) targets.push({ at: x.pos, radius: x.radius, key: x.key, hit: () => x.hit() });
     if (out.swing !== null) {
       this.emit({ type: 'swing', combo: out.swing });
       const dmg = BLADE.damage[out.swing];
@@ -1859,6 +1891,10 @@ export class Sim {
           b.vertex.cinematic = !this.vertexSeen; // the first time: it drops in through the roof
           this.vertexSeen = true;
         }
+        if (b.fog) {
+          b.fog.cinematic = !this.fogSeen; // the first time: it comes across the pond at you, snuffing the lanterns
+          this.fogSeen = true;
+        }
         if (b.face) {
           b.face.cinematic = !this.faceSeen; // the first time: its hall powers up, its shell builds round it
           this.faceSeen = true;
@@ -1967,6 +2003,13 @@ export class Sim {
         if (fo.rose) this.emit({ type: 'fogRise', at: { ...b.pos } });
         if (fo.lunged) this.emit({ type: 'fogLunge', at: { ...b.pos } });
         if (fo.sank) this.emit({ type: 'fogSink', at: { ...b.pos } });
+        if (fo.snuffing) this.emit({ type: 'lanternSnuffing', at: fo.snuffing });
+        if (fo.snuffed) this.emit({ type: 'lanternOut', at: fo.snuffed });
+        if (fo.breath) this.emit({ type: 'fogBreath', at: bossCentre(b) });
+        if (fo.whiteout) this.emit({ type: 'fogWhiteout', at: bossCentre(b) });
+        if (fo.cleared) this.emit({ type: 'fogClear' });
+        if (fo.pipFights) this.emit({ type: 'pipFights', at: bossCentre(b) });
+        if (fo.risen) this.emit({ type: 'fogRisen', at: bossCentre(b) });
       }
       const no = out.normal;
       if (no && b.normal) {

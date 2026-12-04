@@ -39,6 +39,8 @@ export interface BossSpawn {
   room?: RoomSpec;
   /** FACE: where its pods can latch (walls, pylons). */
   sites?: PodSite[];
+  /** FOG: its grove's lanterns (on their posts, where the flame is). */
+  lanterns?: Vec3[];
 }
 
 export interface BossDef {

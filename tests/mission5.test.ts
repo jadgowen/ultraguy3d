@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { damageBoss, tangible } from '../src/game/boss';
 import { v3 } from '../src/game/collision';
-import { FOG, fogCentre, fogHidden } from '../src/game/fog';
+import { FOG, fogCentre, fogFound, fogHidden } from '../src/game/fog';
 import { type SimInput, Sim } from '../src/game/sim';
 import { HUT_TOP, MARSH_SURFACE, MISSION5, MISSION5_SOURCE, POST_TOP } from '../src/levels/mission5';
 import { LINE, clearLine } from '../src/game/line';
@@ -28,13 +28,14 @@ function run(sim: Sim, seconds: number, input: Partial<SimInput> = {}) {
   return events;
 }
 
-/** Standing in FOG's pond, a few metres from it, past its intro: it's hidden in the mist. */
+/** Standing in FOG's pond, a few metres from it, past its intro (its cinematic): it's hidden in the mist. */
 function fight() {
   const sim = mission();
   const b = sim.boss!;
   sim.player.pos = v3(b.pos.x, -1.2, b.pos.z + 6);
-  run(sim, FOG.introTime + 0.1);
+  run(sim, FOG.cine.end + 0.1);
   expect(b.mode).toBe('idle');
+  b.fog!.waypoint = { ...b.pos };
   return sim;
 }
 
@@ -142,16 +143,47 @@ describe('the way through', () => {
 });
 
 describe('FOG', () => {
-  it('wakes when you wade into its pond, and sinks out of sight after a look at you', () => {
+  it('the first time in, its cinematic: the lanterns lit, then snuffed one by one as it comes across the pond; it rises in front of you; it sinks', () => {
     const sim = mission();
     const b = sim.boss!;
-    sim.player.pos = v3(b.pos.x, -1.2, b.pos.z + 6);
+    const f = b.fog!;
+    sim.player.pos = v3(b.pos.x, -1.2, b.pos.z + 8);
     let ev = run(sim, 0.1);
     expect(ev.find((e) => e.type === 'bossIntro')).toMatchObject({ name: 'FOG' });
+    expect(sim.cinema).toBe(true);
+    expect(f.lanterns.length).toBe(6);
+    expect(f.lanterns.every((l) => l.lit)).toBe(true);
+    ev = run(sim, FOG.cine.trailTo);
+    expect(ev.filter((e) => e.type === 'lanternOut').length).toBe(6);
+    expect(f.lanterns.some((l) => l.lit)).toBe(false);
+    ev = run(sim, FOG.cine.riseAt + 1.2 - FOG.cine.trailTo - 0.1);
+    expect(ev.some((e) => e.type === 'fogRisen')).toBe(true);
+    expect(f.shown).toBe(1);
+    // Up in front of you, close
+    expect(Math.hypot(b.pos.x - sim.player.pos.x, b.pos.z - sim.player.pos.z)).toBeLessThan(7);
+    const hp = sim.hp;
+    ev = run(sim, FOG.cine.end - FOG.cine.riseAt - 1.2 + 0.2);
+    expect(ev.some((e) => e.type === 'fogSink')).toBe(true);
+    expect(sim.cinema).toBe(false);
+    expect(fogHidden(b)).toBe(true);
+    expect(f.shown).toBe(0);
+    expect(sim.hp).toBe(hp);
+  });
+
+  it('tried again: no cinematic, just a look at you', () => {
+    const sim = fight();
+    sim.shell = 0;
+    sim.hp = 1;
+    sim.invuln = 0;
+    sim.hurt(50, null, true);
+    run(sim, 4);
+    const b = sim.boss!;
+    sim.player.pos = v3(b.spawn.x, -1.2, b.spawn.z + 6);
+    let ev = run(sim, 0.1);
+    expect(ev.some((e) => e.type === 'bossIntro')).toBe(true);
+    expect(sim.cinema).toBe(false);
     ev = run(sim, FOG.introTime);
     expect(ev.some((e) => e.type === 'fogSink')).toBe(true);
-    expect(fogHidden(b)).toBe(true);
-    expect(b.fog!.shown).toBe(0);
   });
 
   it('hidden, it drifts, leaves rings on the water, and spits mist', () => {
@@ -226,6 +258,104 @@ describe('FOG', () => {
     expect(sim.onTarget(0.2)).toBe(false);
     damageBoss(b, 1, 'buster', c); // flushed: now it's fair game
     expect(sim.onTarget(0.2)).toBe(true);
+  });
+
+  it('a shot lights a lantern; in its light, FOG shows (a dark shape) and is easier to flush', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    const f = b.fog!;
+    const l = f.lanterns[0];
+    // Shoot it from below
+    sim.player.pos = v3(l.pos.x, 0, l.pos.z + 3);
+    const e = sim.eye();
+    sim.player.yaw = Math.atan2(-(l.pos.x - e.x), -(l.pos.z - e.z));
+    sim.player.pitch = Math.atan2(l.pos.y - e.y, Math.hypot(l.pos.x - e.x, l.pos.z - e.z));
+    const ev = run(sim, 0.5, { firePressed: true });
+    expect(ev.find((x) => x.type === 'lanternLit')).toMatchObject({ lit: 1 });
+    expect(l.lit).toBe(true);
+    // FOG, in its light
+    sim.shots.length = 0;
+    b.mode = 'idle';
+    b.t = 0;
+    b.pos = { x: l.pos.x + 2, y: f.surfaceY, z: l.pos.z + 2 };
+    f.waypoint = { ...b.pos };
+    run(sim, 0.05);
+    expect(f.inLight).toBe(true);
+    expect(f.shown).toBeCloseTo(FOG.silhouette);
+    expect(fogFound(b)).toBe(true);
+    // A shot 2.5 m off still flushes it
+    expect(damageBoss(b, 1, 'buster', { ...fogCentre(b), x: fogCentre(b).x + 2.5 })).toBe('flushed');
+  });
+
+  it('it goes and snuffs a lit lantern, holding still while it does: flush it then and the lantern stays lit', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    const f = b.fog!;
+    const l = f.lanterns[0];
+    l.lit = true;
+    b.t = 0;
+    f.target = 0;
+    b.pos = { ...f.waypoint }; // (it's got where it's going)
+    f.waypoint = { ...b.pos };
+    const near = b.arena.reduce((a, p) => (Math.hypot(p.x - l.pos.x, p.z - l.pos.z) < Math.hypot(a.x - l.pos.x, a.z - l.pos.z) ? p : a));
+    b.pos = { x: near.x, y: f.surfaceY, z: near.z };
+    f.waypoint = { ...b.pos };
+    let ev = run(sim, 0.05);
+    expect(ev.some((e) => e.type === 'lanternSnuffing')).toBe(true);
+    const at = { ...b.pos };
+    run(sim, FOG.lantern.snuff / 2);
+    expect(b.pos).toEqual(at); // holding still
+    expect(l.lit).toBe(true);
+    // Left alone, it goes out
+    ev = run(sim, FOG.lantern.snuff / 2 + 0.1);
+    expect(ev.some((e) => e.type === 'lanternOut')).toBe(true);
+    expect(l.lit).toBe(false);
+    // Again, but flushed mid-snuff: the lantern stays lit
+    l.lit = true;
+    b.pos = { x: near.x, y: f.surfaceY, z: near.z };
+    b.mode = 'idle';
+    f.target = 0;
+    f.waypoint = { ...b.pos };
+    run(sim, 0.3);
+    expect(l.snuff).toBeGreaterThan(0);
+    damageBoss(b, 1, 'buster', fogCentre(b));
+    run(sim, FOG.lantern.snuff);
+    expect(l.lit).toBe(true);
+  });
+
+  it('from half health, a whiteout: it breathes in, the mist closes in, then it comes for you out of it', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    const f = b.fog!;
+    b.hp = FOG.hp / 2;
+    f.whiteIn = 0.05;
+    let ev = run(sim, 0.2);
+    expect(ev.some((e) => e.type === 'fogBreath')).toBe(true);
+    ev = run(sim, FOG.whiteout.warn);
+    expect(ev.some((e) => e.type === 'fogWhiteout')).toBe(true);
+    expect(f.white).toBeGreaterThan(0);
+    // No spitting in it
+    sim.enemyShots.length = 0;
+    ev = run(sim, FOG.whiteout.time - 0.2);
+    expect(sim.enemyShots.length).toBe(0);
+    ev = run(sim, 0.4);
+    expect(ev.some((e) => e.type === 'fogClear')).toBe(true);
+    expect(ev.some((e) => e.type === 'fogRise')).toBe(true);
+  });
+
+  it('down to a third, Pip fights back (its light on: FOG is found), and FOG lunges twice', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    const f = b.fog!;
+    b.hp = FOG.desperate;
+    let ev = run(sim, 0.05);
+    expect(ev.some((e) => e.type === 'pipFights')).toBe(true);
+    expect(fogFound(b)).toBe(true);
+    f.whiteIn = 99;
+    b.t = FOG.stalk[1];
+    ev = run(sim, FOG.riseTime[1] + FOG.lungeTime * 2 + FOG.relunge + 0.3);
+    expect(ev.filter((e) => e.type === 'fogLunge').length).toBe(2);
+    expect(b.mode).toBe('dazed');
   });
 
   it('beaten, it gives the Scan Visor (and Pip back)', () => {
