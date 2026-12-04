@@ -13,7 +13,7 @@ import { VERTEX, vertexOpen } from '../game/vertex';
 const LIME = new THREE.Color('#c8f040');
 const HOT = new THREE.Color('#ff3b2a');
 const WAVES = 6;
-const LEGS = 6;
+const LEGS = 8;
 
 interface Plate {
   pivot: THREE.Group;
@@ -46,6 +46,9 @@ export class VertexMesh {
   private readonly legMat = new THREE.MeshBasicMaterial({ color: HOT, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   private readonly m4 = new THREE.Matrix4();
   private flashing = false;
+  /** 0..1: its spring tucked up inside (rolling on a ricochet). */
+  private tuck = 0;
+  private last = -1;
 
   constructor(scene: THREE.Object3D) {
     const r = VERTEX.radius;
@@ -177,12 +180,15 @@ export class VertexMesh {
   private pose(pos: Vec3, yaw: number, squash: number, airborne: boolean, open: number, spin: number, time: number): void {
     const r = VERTEX.radius;
     // The spring stretches out under it in the air and squashes flat on landing
-    const springLen = Math.max(0.12, airborne ? VERTEX.spring + 0.3 : VERTEX.spring - squash * 0.38);
+    const springLen = Math.max(0.12, airborne ? VERTEX.spring + 0.3 : VERTEX.spring - squash * 0.38) * (1 - this.tuck);
     this.root.position.set(pos.x, pos.y, pos.z);
     this.root.rotation.y = yaw;
-    this.spring.scale.set(1, springLen, 1);
-    this.foot.visible = !airborne || springLen > 0.5;
-    const sy = 1 - squash * 0.3, sxz = 1 + squash * 0.18;
+    this.spring.scale.set(1 - this.tuck * 0.6, Math.max(0.01, springLen), 1 - this.tuck * 0.6);
+    this.spring.visible = this.collar.visible = this.tuck < 0.95;
+    this.foot.visible = this.tuck < 0.5 && (!airborne || springLen > 0.5);
+    // (rolling, it isn't squashed: it's round)
+    const sq = squash * (1 - this.tuck);
+    const sy = 1 - sq * 0.3, sxz = 1 + sq * 0.18;
     this.ball.scale.set(sxz, sy, sxz);
     this.ball.position.y = springLen + r * sy;
     this.collar.position.y = springLen + 0.05;
@@ -212,6 +218,7 @@ export class VertexMesh {
     this.root.visible = pos !== null;
     this.shadow.visible = false;
     if (!pos) return;
+    this.tuck = 0;
     this.pose(pos, yaw, squash, airborne, 0, 0, time);
     this.plateMat.emissive.set('#000000');
     this.eye.scale.setScalar(1 + Math.sin(time * 6) * 0.1);
@@ -227,6 +234,10 @@ export class VertexMesh {
       return;
     }
     this.root.visible = true;
+    const dt = this.last < 0 ? 1 / 60 : Math.min(0.1, Math.max(0, time - this.last));
+    this.last = time;
+    // On a ricochet it pulls its spring up inside, and rolls; out it comes again after
+    this.tuck += ((b.mode === 'dash' ? 1 : 0) - this.tuck) * Math.min(1, dt * (b.mode === 'dash' ? 10 : 6));
     const above = b.pos.y > v.floorY + 0.05;
     const airborne = (b.mode === 'bounce' || b.mode === 'burst' || b.mode === 'dive') && above;
     const slamHanging = b.mode === 'slam' && v.vel.y === 0 && b.t > 0.05;
@@ -254,7 +265,6 @@ export class VertexMesh {
       this.root.visible = Math.floor(time * 20) % 2 === 0 || k < 0.3;
     } else {
       this.roll.scale.setScalar(1);
-      this.spring.visible = this.collar.visible = true;
     }
     // Crack, the flare's wind-up: shaking
     if (b.mode === 'crack' || (b.mode === 'burst' && !above && b.charge < 1) || (b.mode === 'dash' && b.charge > 0)) {

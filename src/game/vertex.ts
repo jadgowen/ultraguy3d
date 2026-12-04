@@ -6,13 +6,16 @@
 //  - slam: it springs high over you and hangs there, drifting after you (its shadow marks the spot), then
 //    drops like a stone. Where it lands, a shockwave runs out along the floor: jump over it. Then it's
 //    stuck, its spring buried in the floor and its shell open: the time to hit it.
-//  - ricochet: it squats on its spring, spinning, and the line it'll take shows on the floor: off the
-//    walls and back, a few times. Then it goes, flat out. Get off the line. It smacks into the wall at the
+//  - ricochet: it tucks its spring up inside and spins on the spot, and the line it'll take shows on the
+//    floor: off the walls and back, four to six times. Then it goes, rolling, flat out and fast. Get off the line. It smacks into the wall at the
 //    end and sits there dizzy, open.
 //  - crack (at two thirds health, once): it slams so hard the tower floor gives way. Everything but the
 //    ledge round the edge drops into the water tank below, and from then on it skips off the water.
 //  - flare (at a third, once): it bounds to the middle of the tank, winds up, and sends three shockwaves out
 //    one after another: jump each. From then on it slams three times in a row, and its ricochets go longer.
+//  - Its intro, the first time you walk in, is a cinematic: the tower's quiet; it hops onto the rim of the
+//    skylight hatch in the roof and peers down at you; it drops through and lands like a bomb (a shockwave
+//    that can't hurt you); it opens its shell to show you the point it is, says its piece, and goes for you.
 // Pure logic; boss.ts calls in here (types only from there, so no import loop). The sim deletes the floor
 // when `crack` comes back true.
 import type { Boss, BossContext, BossMode, BossSpawn } from './boss';
@@ -43,8 +46,8 @@ export const VERTEX = {
   /** Ricochet: the wind-up (it tracks you for most of it, then the line's set), speed, walls off. */
   ricochetWind: [1.1, 0.95, 0.8],
   ricochetLock: 0.7,
-  ricochetSpeed: [16, 18, 20],
-  ricochetBounces: [2, 3, 4],
+  ricochetSpeed: [22, 25, 28],
+  ricochetBounces: [4, 5, 6],
   /** Dizzy against the wall after a ricochet: open this long. */
   dizzyTime: [1.6, 1.4, 1.2],
   /** A full charge shot (this much) knocks it out of the air; it lies stunned this long. */
@@ -64,6 +67,9 @@ export const VERTEX = {
   flareWaves: 3,
   flareEvery: 0.55,
   introTime: 2.2,
+  /** The cinematic (seconds in): it hops onto the hatch's rim (this far out from the middle, this high over
+   *  the floor), sits there; drops through; shows its core after landing; ends. */
+  cine: { end: 10, peekAt: 2.4, hop: 0.7, dropAt: 4.8, showFrom: 7.0, showTo: 8.3, rim: 3.0, hatch: 22.4 },
   dyingTime: 2.6,
   /** The ledge round the tower's edge: the arena reaches this far past its floor cells. */
   ledge: 3,
@@ -107,6 +113,10 @@ export interface VertexState {
   open: number;
   /** Its spin (radians), rolling on a ricochet. */
   spin: number;
+  /** Its intro is the cinematic (the first time you walk in). */
+  cinematic: boolean;
+  /** The cinematic: it's landed (seconds in, when). */
+  landedAt: number;
 }
 
 export interface VertexOut {
@@ -164,11 +174,14 @@ export function createVertex(spawn: BossSpawn): VertexState {
     squash: 0,
     open: 0,
     spin: 0,
+    cinematic: false,
+    landedAt: -1,
   };
 }
 
-/** The middle of the ball (b.pos is the foot of its spring). */
-export const vertexCentre = (b: Boss): Vec3 => ({ x: b.pos.x, y: b.pos.y + VERTEX.spring + VERTEX.radius, z: b.pos.z });
+/** The middle of the ball (b.pos is the foot of its spring; on a ricochet the spring's tucked up inside, and
+ *  it rolls on the floor). */
+export const vertexCentre = (b: Boss): Vec3 => ({ x: b.pos.x, y: b.pos.y + (b.mode === 'dash' ? 0 : VERTEX.spring) + VERTEX.radius, z: b.pos.z });
 
 export const vertexTangible = (b: Boss) =>
   b.mode === 'bounce' || b.mode === 'slam' || b.mode === 'crack' || b.mode === 'stuck' || b.mode === 'dash' || b.mode === 'dazed' || b.mode === 'dive' || b.mode === 'burst';
@@ -330,11 +343,70 @@ function next(b: Boss, v: VertexState, ctx: BossContext, out: VertexOut): void {
   }
 }
 
+/** The middle of its floor (under the hatch). */
+const middle = (v: VertexState): Vec3 => ({ x: (v.min.x + v.max.x) / 2, y: v.floorY, z: (v.min.z + v.max.z) / 2 });
+
+/** Its cinematic: out of sight; onto the hatch's rim; down through it; its core; then the fight. */
+function cinematic(b: Boss, v: VertexState, dt: number, ctx: BossContext, out: VertexOut): void {
+  const c = VERTEX.cine;
+  const m = middle(v);
+  const rim = { x: m.x + c.rim, y: v.floorY + c.hatch, z: m.z };
+  b.fade = 1;
+  b.introFill = Math.max(0, Math.min(1, (b.t - (c.end - 2.6)) / 2.4));
+  if (b.t < c.peekAt) {
+    // Somewhere up on the roof
+    b.pos = { x: rim.x + 6, y: rim.y + 6, z: rim.z };
+    v.vel = { x: 0, y: 0, z: 0 };
+    return;
+  }
+  if (b.t < c.peekAt + c.hop) {
+    // A hop onto the rim
+    const k = (b.t - c.peekAt) / c.hop;
+    const from = { x: rim.x + 6, y: rim.y + 6, z: rim.z };
+    b.pos = { x: from.x + (rim.x - from.x) * k, y: from.y + (rim.y - from.y) * k + Math.sin(k * Math.PI) * 3, z: rim.z };
+    if (b.t + dt >= c.peekAt + c.hop) v.squash = 1;
+    b.yaw = Math.atan2(-(ctx.feet.x - b.pos.x), -(ctx.feet.z - b.pos.z));
+    return;
+  }
+  if (b.t < c.dropAt) {
+    // Sitting on the rim, peering down at you, bobbing on its spring
+    b.pos = { ...rim, y: rim.y + Math.abs(Math.sin((b.t - c.peekAt) * 5)) * 0.25 };
+    b.yaw = Math.atan2(-(ctx.feet.x - b.pos.x), -(ctx.feet.z - b.pos.z));
+    return;
+  }
+  if (v.landedAt < 0) {
+    // Off the rim and down through the hatch, onto the middle of the floor
+    if (b.t - dt < c.dropAt) {
+      const air = Math.sqrt((2 * (rim.y - v.floorY + 1.2)) / VERTEX.gravity) + 0.36;
+      v.vel = { x: (m.x - rim.x) / air, y: 5.4, z: (m.z - rim.z) / air };
+    }
+    if (fall(b, v, dt)) {
+      v.landedAt = b.t;
+      v.squash = 1;
+      out.landed = { ...b.pos };
+      // A shockwave to show you (it can't hurt you)
+      v.waves.push({ centre: { ...b.pos }, r: VERTEX.radius, speed: pick(b, VERTEX.waveSpeed) * 1.4, hit: true });
+      out.wave = { ...b.pos };
+    }
+    return;
+  }
+  // Down: it turns to you, opens up, says its piece; its seams glow as it gets ready
+  b.yaw = Math.atan2(-(ctx.feet.x - b.pos.x), -(ctx.feet.z - b.pos.z));
+  b.charge = b.t > c.showTo ? Math.min(1, (b.t - c.showTo) / (c.end - c.showTo)) : 0;
+  if (b.t >= c.end) {
+    b.charge = 0;
+    setMode(b, 'bounce');
+    launch(b, v, ctx.feet);
+  }
+}
+
 export function stepVertex(b: Boss, dt: number, ctx: BossContext): VertexOut {
   const v = b.vertex!;
   const out: VertexOut = { crack: false, landed: null, wave: null, opened: null, aim: false, launched: null, rebound: null, knocked: null, flare: false };
   v.squash = Math.max(0, v.squash - dt * 4);
-  v.open += ((vertexOpen(b) && !airborne(b) ? 1 : 0) - v.open) * Math.min(1, dt * 9);
+  const c = VERTEX.cine;
+  const showing = b.mode === 'intro' && v.cinematic && b.t > c.showFrom && b.t < c.showTo; // (the cinematic: its core, shown)
+  v.open += (((vertexOpen(b) && !airborne(b)) || showing ? 1 : 0) - v.open) * Math.min(1, dt * 9);
   for (let i = v.waves.length - 1; i >= 0; i--) {
     const w = v.waves[i];
     w.r += w.speed * dt;
@@ -349,6 +421,10 @@ export function stepVertex(b: Boss, dt: number, ctx: BossContext): VertexOut {
     case 'dead':
       break;
     case 'intro':
+      if (v.cinematic) {
+        cinematic(b, v, dt, ctx, out);
+        break;
+      }
       // Drops in from the top of the tower while its bar fills
       face();
       b.fade = 1;

@@ -348,3 +348,20 @@ Mistakes (uneven rows, unknown characters, no spawn) throw with the row and colu
       - seams that glow red as it winds up;
       - a heavy coil spring with a collar and a bolted foot plate;
       - it rolls when it ricochets.
+63. **VERTEX's tower, finished** (src/render/tower.ts, src/game/vertex.ts, src/render/vertex.ts):
+    - **A roof:** a big wooden cone with an overhang, rafters under it, and a skylight hatch open in the middle with light falling through. VERTEX drops in through it.
+    - **Windows:** three a side, lit inside and out, with sunlight slanting in.
+    - **Its surfaces, inside:**
+      - riveted steel plates on the walls, steel hoops (outside too) and corner posts;
+      - copper pipes, a valve wheel and a pressure gauge;
+      - a hazard stripe round the ledge edge and a frame round the doorway;
+      - deck plates with a lime target on the floor VERTEX breaks (they go when it does);
+      - four hanging work lamps.
+    - **The ricochet is harder:** faster (22/25/28 m/s, up from 16/18/20) and off more walls (4/5/6, up from 2/3/4).
+    - **It rolls:** it pulls its spring up inside while it ricochets, and puts it back out after.
+64. **VERTEX's cinematic** (src/game/vertex.ts, src/main.ts): the first time you walk into its tower, about 10 seconds with the letterbox bars, like CULL's.
+    - Over your shoulder into the quiet tower, tilting up to the light at the hatch (Rivet: "It's gone quiet in there...").
+    - VERTEX hops onto the hatch's rim and peers down at you; the camera is up under the roof with it.
+    - It drops through and lands in the middle like a bomb: a shockwave that can't hurt you, then the boss music.
+    - In close, it opens its shell to show its core and says its piece; its seams glow as it gets ready, and the camera hands back to you.
+    - A retry skips it: "BACK AGAIN? BOING."

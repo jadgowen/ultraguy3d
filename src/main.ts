@@ -7,7 +7,7 @@ import { Portraits } from './render/portraits';
 import { BOOM, placeBoom } from './game/camera';
 import { applyLook, eyeHeight, inWater } from './game/player';
 import { CHARGE } from './game/shots';
-import { CLEAR_TIME, DEATH_TIME, SHELL, SPAN_AIM, Sim, VICTORY_TIME } from './game/sim';
+import { CLEAR_TIME, DEATH_TIME, SHELL, SPAN_AIM, Sim, VERTEX_FLOOR, VICTORY_TIME } from './game/sim';
 import { WEAPONS, WHEEL, type WeaponId } from './game/weapons';
 import { DEFAULT_THEME, type Level } from './game/level';
 import { Hud } from './hud';
@@ -53,6 +53,8 @@ import { CONVOY, holding, pointAt } from './game/convoy';
 import { ConvoyMeshes } from './render/convoy';
 import { EdgeMesh, SlashArc } from './render/edge';
 import { VertexMesh } from './render/vertex';
+import { TowerDressing } from './render/tower';
+import { VERTEX } from './game/vertex';
 import { TOOLS, type ToolId } from './game/tools';
 import { UPGRADES, canBuy } from './game/upgrades';
 import { PAD_BUTTONS, keysFor, padKindOf, padName } from './keys';
@@ -208,6 +210,8 @@ let replaying = false;
 /** The credits: the backface being finished around you (see src/render/finish.ts). */
 let finishing: Finishing | null = null;
 let vertexMesh!: VertexMesh;
+/** Mission 1: VERTEX's water tower, dressed (its roof, windows, walls). */
+let tower: TowerDressing | null = null;
 let convoyMeshes!: ConvoyMeshes;
 let edgeMesh!: EdgeMesh;
 /** Shots EDGE has turned (a hint after a few). */
@@ -359,6 +363,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   tideMesh = new TideMesh(root);
   storyMeshes = new StoryMeshes(root, info.level);
   vertexMesh = new VertexMesh(root);
+  tower = info.level.boss?.kind === 'vertex' ? new TowerDressing(root) : null;
   convoyMeshes = new ConvoyMeshes(root);
   edgeMesh = new EdgeMesh(root);
   faceMesh = new FaceMesh(root);
@@ -1162,8 +1167,9 @@ function present(): void {
       case 'bossIntro':
         hud.say(ev.name, 2.2);
         // CULL, the first time: its cinematic (its own music, timed to it); after that, the fight
-        sound.music(chapter === 'mission9' ? (sim.cinema ? 'cullrise' : 'finalboss') : 'boss');
-        if (chapter === 'mission1') dialogue.radio(MISSION1.intro);
+        // VERTEX, the first time: quiet till it lands
+        sound.music(chapter === 'mission9' ? (sim.cinema ? 'cullrise' : 'finalboss') : chapter === 'mission1' && sim.cinema ? null : 'boss');
+        if (chapter === 'mission1' && !sim.cinema) dialogue.radio(MISSION1.again, true);
         if (chapter === 'mission2') dialogue.radio(MISSION2.intro);
         if (chapter === 'mission3') dialogue.radio(MISSION3.intro);
         if (chapter === 'mission4') dialogue.radio(MISSION4.intro);
@@ -1887,6 +1893,7 @@ function present(): void {
         hud.note('PARRY!', '', 0.6, '#ff5a6a');
         break;
       case 'restored':
+        if (ev.group === VERTEX_FLOOR) tower?.floor(true);
         storyMeshes.restore(ev.group);
         scenery?.restored(ev.group);
         storyMeshes.jiggle(ev.group, 0);
@@ -1951,6 +1958,7 @@ function present(): void {
         }
         break;
       case 'vertexCrack':
+        tower?.floor(false);
         shake = 0.7;
         rumble(input.padDevice, 500, 1, 1);
         particles.burst(ev.at, ['#8a5a40', '#6a6e78', '#c8f040', '#ffffff'], 50, 10, 0.14, 1.2, 0);
@@ -2036,8 +2044,12 @@ function setNear(n: number): void {
  * across the floor as it breaks apart; in close on its lens for its last words; then back to you. Each shot
  * crossfades into the next. `t`: seconds into it. Null once it's handing back (the last stretch).
  */
+/** How long the cinematic that's playing runs. */
+const cineEnd = (): number => (sim.boss?.vertex ? VERTEX.cine.end : VOID.cine.end);
+
 function cineShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null {
   const b = sim.boss!;
+  if (b.vertex) return vertexShot(t);
   const c = bossCentre(b);
   const cull = new THREE.Vector3(c.x, c.y, c.z);
   const hall = new THREE.Vector3(b.spawn.x, VOID.top + 4, b.spawn.z);
@@ -2071,6 +2083,12 @@ function cineShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null
     }],
   ];
   if (t >= VOID.cine.end - 1.5) return null;
+  return crossfade(t, shots);
+}
+
+/** The shot for `t` from a list of shots by start time, crossfading into each over its first 0.7 s. */
+function crossfade(t: number, shots: [number, () => { pos: THREE.Vector3; look: THREE.Vector3 }][]): { pos: THREE.Vector3; look: THREE.Vector3 } {
+  const k = (a: number, z: number) => Math.min(1, Math.max(0, (t - a) / (z - a)));
   let i = 0;
   while (i + 1 < shots.length && t >= shots[i + 1][0]) i++;
   const now = shots[i][1]();
@@ -2080,6 +2098,51 @@ function cineShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null
   const before = shots[i - 1][1]();
   const e = blend * blend * (3 - 2 * blend);
   return { pos: before.pos.lerp(now.pos, e), look: before.look.lerp(now.look, e) };
+}
+
+/**
+ * VERTEX's cinematic, filmed: over your shoulder into the quiet tower, tilting up to the light at the
+ * hatch; from the floor, looking up at it perched on the rim; wide from the side as it drops and lands; in
+ * close as it opens up and talks; then back to you.
+ */
+function vertexShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null {
+  const b = sim.boss!;
+  const v = b.vertex!;
+  const c = VERTEX.cine;
+  if (t >= c.end - 1.5) return null;
+  const vc = bossCentre(b);
+  const ball = new THREE.Vector3(vc.x, vc.y, vc.z);
+  const mid = new THREE.Vector3((v.min.x + v.max.x) / 2, v.floorY, (v.min.z + v.max.z) / 2);
+  const hatch = mid.clone().setY(v.floorY + c.hatch);
+  const you = cine!;
+  const p = sim.player.pos;
+  const fwd = new THREE.Vector3(-Math.sin(you.yaw), 0, -Math.cos(you.yaw));
+  const k = (a: number, z: number) => Math.min(1, Math.max(0, (t - a) / (z - a)));
+  const ease = (x: number) => x * x * (3 - 2 * x);
+  return crossfade(t, [
+    [0, () => {
+      // Over your shoulder, into the tower; tilting up to the light at the hatch
+      const e = ease(k(0.3, 2.6));
+      const pos = new THREE.Vector3(p.x, p.y + 2.2 + e * 0.6, p.z).addScaledVector(fwd, -2.6 + e * 0.8).add(new THREE.Vector3(-fwd.z * 0.9, 0, fwd.x * 0.9));
+      return { pos, look: mid.clone().setY(v.floorY + 2.5).lerp(hatch, e * 0.85) };
+    }],
+    [c.peekAt + 0.1, () => {
+      // Up under the roof, close, looking up at it on the rim
+      const e = k(c.peekAt, c.dropAt);
+      return { pos: hatch.clone().add(new THREE.Vector3(-3 - e * 0.6, -4.8 + e * 0.4, 4.2 + e * 0.6)), look: ball.clone().lerp(hatch, 0.2) };
+    }],
+    [c.dropAt + 0.15, () => {
+      // Wide, from the side, high, following it down; then the landing
+      const e = ease(k(c.dropAt, c.showFrom));
+      return { pos: mid.clone().add(new THREE.Vector3(12 - e * 2, 6.5 - e * 3, 9 - e * 1)), look: ball.clone().lerp(mid.clone().setY(v.floorY + 1.5), 0.3) };
+    }],
+    [c.showFrom - 0.5, () => {
+      // In close, from where you are: it opens up, and talks
+      const e = ease(k(c.showFrom - 0.5, c.end - 1.5));
+      const toYou = new THREE.Vector3(p.x - vc.x, 0, p.z - vc.z).normalize();
+      return { pos: ball.clone().addScaledVector(toYou, 6.8 - e * 2.4).add(new THREE.Vector3(0, 0.5 - e * 0.2, 0)), look: ball };
+    }],
+  ]);
 }
 
 function placeCamera(dt: number): void {
@@ -2139,7 +2202,7 @@ function placeCamera(dt: number): void {
   }
   // CULL's cinematic, handing back: from its last shot to your own view
   if (cine && sim.cinema) {
-    const k = Math.min(1, Math.max(0, (sim.boss!.t - (VOID.cine.end - 1.5)) / 1.4));
+    const k = Math.min(1, Math.max(0, (sim.boss!.t - (cineEnd() - 1.5)) / 1.4));
     const e = k * k * (3 - 2 * k);
     const want = camera.quaternion.clone();
     const to = camera.position.clone();
@@ -2495,6 +2558,7 @@ function frame(now: number): void {
   pickupMeshes.sync(sim.pickups, sim.time);
   doorMeshes.sync(sim.doors);
   vertexMesh.sync(sim.boss, sim.time);
+  tower?.sync(sim.time);
   edgeMesh.sync(sim.boss, sim.time);
   convoyMeshes.sync(sim.convoy, sim.time);
   if (chapter === 'mission6') {
@@ -2509,6 +2573,22 @@ function frame(now: number): void {
     const b = sim.boss;
     const walls = sim.cinema && b ? Math.min(1, Math.max(0, (b.t - VOID.cine.wallsFrom) / (VOID.cine.wallsTo - VOID.cine.wallsFrom))) : sim.arena.broken ? 1 : 0;
     arenaMeshes.sync(sim.time, playing ? dt : 0, walls);
+  }
+  if (chapter === 'mission1' && sim.boss?.vertex) {
+    // VERTEX's cinematic: its lines, one to a beat; the music comes in as it lands
+    const b = sim.boss;
+    if (sim.cinema) {
+      [0.4, 3.2, 7.1, 8.4].forEach((at, i) => {
+        if (b.t >= at && !said.has(`vcine${i}`)) {
+          said.add(`vcine${i}`);
+          dialogue.radio([MISSION1.cine[i]], true);
+        }
+      });
+      if (b.vertex!.landedAt > 0 && !said.has('vcineLand')) {
+        said.add('vcineLand');
+        sound.music('boss');
+      }
+    }
   }
   if (chapter === 'mission9' && sim.boss) {
     // CULL's cinematic: its lines, one to a beat; then the fight's music, and Rivet

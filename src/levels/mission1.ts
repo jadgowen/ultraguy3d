@@ -202,6 +202,23 @@ export const MISSION1_SOURCE: GridLevelSource = {
   ],
 };
 
+/** The water tower, from its walls on the map: inside faces (x0..x1, z0..z1), its top, its doorway. */
+export const TOWER_HALL = (() => {
+  const { rows, cell } = MISSION1_SOURCE;
+  const walls: { r: number; c: number }[] = [];
+  rows.forEach((row, r) => [...row].forEach((ch, c) => (ch === '#' || ch === 'D') && walls.push({ r, c })));
+  const r0 = Math.min(...walls.map((w) => w.r)), r1 = Math.max(...walls.map((w) => w.r));
+  const c0 = Math.min(...walls.map((w) => w.c)), c1 = Math.max(...walls.map((w) => w.c));
+  const door = walls.filter((w) => rows[w.r][w.c] === 'D');
+  return {
+    x0: (c0 + 1) * cell, x1: c1 * cell, z0: (r0 + 1) * cell, z1: r1 * cell,
+    /** Outside faces. */
+    outer: { x0: c0 * cell, x1: (c1 + 1) * cell, z0: r0 * cell, z1: (r1 + 1) * cell },
+    top: TOWER,
+    door: { x0: Math.min(...door.map((d) => d.c)) * cell, x1: (Math.max(...door.map((d) => d.c)) + 1) * cell, top: 4 },
+  };
+})();
+
 /**
  * The chase, by story trigger: where VERTEX bounces on to (a mark; null: up and into its tower), and the
  * roof that's deleted once you're not looking (the one before last).
