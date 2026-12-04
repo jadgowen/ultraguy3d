@@ -1545,7 +1545,33 @@ function present(): void {
           dialogue.radio(MISSION4.hit);
         }
         break;
-      case 'rayHop': sound.play('jump', { volume: 0.8, rate: 0.6, at: sim.boss?.pos, listener: ear }); break;
+      case 'rayHop':
+        sound.play('jump', { volume: 0.8, rate: 0.6, at: sim.boss?.pos, listener: ear });
+        if (sim.boss) particles.burst(sim.boss.pos, ['#d8c8a8', '#b08a3a'], 12, 4, 0.08, 0.5, 6);
+        break;
+      case 'rayAim':
+        // Committed: the beam stops dead
+        sound.play('select', { volume: 0.9, rate: 1.6, at: ev.at, listener: ear });
+        rayMesh.commit();
+        break;
+      case 'rayFlares':
+        sound.play('whoosh', { volume: 0.7, rate: 1.3, at: ev.at, listener: ear });
+        sound.synth('pop', { volume: 0.6, at: ev.at, listener: ear });
+        break;
+      case 'rayBurst': {
+        particles.burst(ev.at, ['#ffffff', '#ffcf3a', '#ff8a3a'], 22, 6, 0.09, 0.5, 4);
+        sound.synth('erupt', { volume: 0.8, at: ev.at, listener: ear });
+        const c = sim.player.pos;
+        if (Math.hypot(c.x - ev.at.x, c.z - ev.at.z) < 6) shake = Math.max(shake, 0.25);
+        break;
+      }
+      case 'rayPulse':
+      case 'rayPhase':
+        particles.burst(ev.at, ['#ffffff', '#ffcf3a'], ev.type === 'rayPulse' ? 30 : 20, 9, 0.08, 0.4, 0);
+        sound.play('zap', { volume: 1, rate: ev.type === 'rayPulse' ? 0.7 : 0.4, at: ev.at, listener: ear });
+        rayMesh.pulse();
+        shake = Math.max(shake, 0.3);
+        break;
       case 'lineFired':
         rayMesh.line(ev.from, ev.to);
         if (ev.miss || ev.yank) hero.lineFlick(ev.to);
@@ -2168,7 +2194,7 @@ function frame(now: number): void {
   fogMesh.sync(sim.boss, sim.time, playing ? dt : 0, camera.position);
   faceMesh.sync(sim.boss, sim.time, camera.position);
   coreMeshes.sync(sim.cores, sim.time);
-  rayMesh.sync(sim.boss, sim.time, sim.line, sim.eye(), settings.thirdPerson ? hero.reelPoint() : null);
+  rayMesh.sync(sim.boss, sim.time, sim.line, sim.eye(), settings.thirdPerson ? hero.reelPoint() : null, camera);
   anchorMeshes.sync(sim.time);
   bombMeshes.sync(sim.bubbles);
   tideMesh.sync(sim.boss, sim.time);

@@ -1,11 +1,11 @@
 // Mission 4: RAY's gaze (it sweeps, locks on, fires; cover and its blind spot under the tower), the fight
 // on the tower top (its lens, its perches, cover it breaks) and the Ray Line.
 import { describe, expect, it } from 'vitest';
-import { damageBoss } from '../src/game/boss';
+import { createBoss, damageBoss, stepBoss } from '../src/game/boss';
 import { v3 } from '../src/game/collision';
 import { DRONE, MINE, createEnemy, damageEnemy } from '../src/game/enemies';
 import { LINE } from '../src/game/line';
-import { RAY, rayEye } from '../src/game/ray';
+import { RAY, rayEye, rayOpen } from '../src/game/ray';
 import { COVER, SPAN, SPAN_AIM, type SimInput, Sim } from '../src/game/sim';
 import { SPOTTER } from '../src/game/spotter';
 import { HAULER } from '../src/levels/hauler';
@@ -109,31 +109,107 @@ describe('RAY', () => {
     expect(ev.find((e) => e.type === 'bossIntro')).toMatchObject({ name: 'RAY' });
   });
 
-  it('shots glance off its shut lens; while it aims, they hurt', () => {
+  it('its iris is shut while it hunts (shots glance off); open while it aims and while it vents', () => {
     const sim = fight();
     const b = sim.boss!;
     b.ray!.look = 'sweep';
     expect(damageBoss(b, 1, 'buster', b.pos)).toBe('guarded');
-    b.ray!.look = 'lock';
+    b.ray!.look = 'cool';
+    expect(rayOpen(b)).toBe(true);
     expect(damageBoss(b, 1, 'buster', b.pos)).toBe('hit');
     expect(b.hp).toBe(RAY.hp - 1);
   });
 
-  it('fires through a pillar you hide behind, and the pillar breaks', () => {
+  it('hunts you down in the open, locks on, stops dead, and fires down the line', () => {
+    const sim = fight();
+    sim.player.pos = v3(23, TOWER_TOP, 12); // in the open, off its line to the pillars
+    const hp = sim.hp;
+    const ev = run(sim, 4);
+    const kinds = ev.map((e) => e.type);
+    expect(kinds).toContain('spotted');
+    expect(kinds.indexOf('rayAim')).toBeGreaterThan(kinds.indexOf('spotted'));
+    expect(ev.find((e) => e.type === 'snipe')).toMatchObject({ hit: true });
+    expect(sim.hp).toBe(hp - RAY.snipeDamage);
+    expect(sim.boss!.ray!.look).toBe('cool'); // venting: its iris open
+  });
+
+  it('step off the line once it has stopped dead, and the shot misses', () => {
+    const sim = fight();
+    sim.player.pos = v3(23, TOWER_TOP, 12);
+    const hp = sim.hp;
+    let ev: ReturnType<typeof run> = [];
+    for (let i = 0; i < 400 && !ev.some((e) => e.type === 'rayAim'); i++) ev = run(sim, DT);
+    expect(sim.boss!.ray!.look).toBe('aim');
+    sim.player.pos = v3(21, TOWER_TOP, 12); // two steps aside
+    ev = run(sim, RAY.commit[0] + 0.1);
+    expect(ev.find((e) => e.type === 'snipe')).toMatchObject({ hit: false });
+    expect(sim.hp).toBe(hp);
+  });
+
+  it('run across its line and the beam trails behind you: it misses', () => {
+    const b = createBoss(MISSION4.boss!);
+    b.mode = 'idle';
+    const r = b.ray!;
+    let x = b.pos.x + 6;
+    const feet = () => ({ x, y: b.pos.y, z: b.pos.z - 7 });
+    r.gaze = { ...feet(), y: feet().y + 1.1 };
+    r.look = 'lock';
+    r.lookT = 0;
+    r.burstLeft = 1;
+    let shot: { hit: boolean } | null = null;
+    for (let i = 0; i < 120 * 2 && !shot; i++) {
+      x -= 7 * DT; // running flat out across
+      const f = feet();
+      const out = stepBoss(b, DT, { feet: f, chest: { ...f, y: f.y + 1.1 }, rng: () => 0.5 });
+      shot = out.ray?.snipe ?? shot;
+    }
+    expect(shot).toMatchObject({ hit: false });
+  });
+
+  it('its shot carries on down the line it stopped on: the pillar it hits breaks', () => {
     const sim = fight();
     const b = sim.boss!;
     b.pos = { ...b.spawn };
-    sim.player.pos = v3(17, TOWER_TOP, 13);
+    sim.player.pos = v3(21.5, TOWER_TOP, 11);
+    let ev: ReturnType<typeof run> = [];
+    for (let i = 0; i < 600 && !ev.some((e) => e.type === 'rayAim'); i++) ev = run(sim, DT);
+    expect(sim.boss!.ray!.look).toBe('aim');
+    // Out of the line, behind a pillar
+    sim.player.pos = v3(19.5, TOWER_TOP, 11);
     expect(sim.sight(rayEye(b), sim.chest()).clear).toBe(false);
     const hp = sim.hp;
-    b.ray!.look = 'lock';
-    b.ray!.lookT = RAY.lockTime[0] - 0.05;
-    b.ray!.lost = 0;
-    const ev = run(sim, 0.1);
+    ev = run(sim, RAY.commit[0] + 0.1);
     expect(ev.find((e) => e.type === 'snipe')).toMatchObject({ hit: false });
     const broke = ev.find((e) => e.type === 'broken');
     expect(broke && 'group' in broke && broke.group.startsWith(COVER)).toBe(true);
     expect(sim.hp).toBe(hp);
+  });
+
+  it('hide from it too long and it lobs flares where you are', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    b.pos = { ...b.spawn };
+    sim.player.pos = v3(17, TOWER_TOP, 13); // behind a pillar
+    const hp = sim.hp;
+    const ev = run(sim, RAY.hideLimit[0] + RAY.flareTime + 0.6);
+    expect(ev.some((e) => e.type === 'rayFlares')).toBe(true);
+    expect(ev.some((e) => e.type === 'rayBurst')).toBe(true);
+    expect(sim.hp).toBe(hp - RAY.flareDamage);
+  });
+
+  it('come too close and it blasts round it, then leaps away', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    b.ray!.look = 'sweep';
+    sim.player.pos = v3(b.pos.x + 1.5, TOWER_TOP, b.pos.z - 1);
+    const from = { ...b.pos };
+    const hp = sim.hp;
+    const ev = run(sim, RAY.closeTime + RAY.pulseWarn + 0.2);
+    expect(ev.some((e) => e.type === 'rayPulse')).toBe(true);
+    expect(ev.some((e) => e.type === 'rayHop')).toBe(true);
+    expect(sim.hp).toBeLessThanOrEqual(hp - RAY.pulseDamage);
+    run(sim, RAY.hopTime + 0.1);
+    expect(Math.hypot(b.pos.x - from.x, b.pos.z - from.z)).toBeGreaterThan(3);
   });
 
   it('after a couple of shots it hops to another perch', () => {
@@ -147,6 +223,21 @@ describe('RAY', () => {
     expect(b.mode).toBe('idle');
     expect(Math.hypot(b.pos.x - from.x, b.pos.z - from.z)).toBeGreaterThan(3);
     expect(b.pos.y).toBeCloseTo(TOWER_TOP);
+  });
+
+  it('at half health it draws itself up, then fires in bursts of three', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    b.hp = RAY.hp / 2;
+    let ev = run(sim, 0.05);
+    expect(b.mode).toBe('phase');
+    expect(damageBoss(b, 1, 'buster', b.pos)).toBe('guarded');
+    run(sim, RAY.phaseTime);
+    sim.player.pos = v3(23, TOWER_TOP, 12);
+    ev = run(sim, 6);
+    expect(ev.some((e) => e.type === 'rayPhase')).toBe(false); // (once only)
+    const shots = ev.filter((e) => e.type === 'snipe');
+    expect(shots.length).toBeGreaterThanOrEqual(3);
   });
 
   it('beaten, it gives the Ray Line', () => {

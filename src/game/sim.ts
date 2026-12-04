@@ -6,7 +6,7 @@ import { BLADE, type BladeState, createBlade, inCut, parrying, stepBlade, trySwe
 import { CONVOY, type Convoy, createConvoy, damageConvoy, holding, pointAt, stepConvoy, vehicleBoxes, vehicleCentres } from './convoy';
 import { EDGE, edgeCentre as edgeCentreOf, lungeHits, ringCatches, slamHits, slashHits, waveCatches } from './edge';
 import { FACE, createFace } from './face';
-import { RAY, type Sight, rayEye } from './ray';
+import { RAY, type Sight, flareHits, pulseHits, rayEye } from './ray';
 import { SPOTTER, stepSpotter } from './spotter';
 import { LINE, type LinePull, lineTarget } from './line';
 import { type Boss, VOLT, bossCentre, bossDef, bossRadius, bossTouches, boltHits, createBoss, damageBoss, startIntro, stepBoss, tangible } from './boss';
@@ -173,11 +173,17 @@ export type SimEvent =
   /** The Aegis Shell took (some of) a hit; it's full again. */
   | { type: 'shellHit'; amount: number; broke: boolean }
   | { type: 'shellFull' }
-  /** RAY: its beam found you; lost you; it fired (hit: at you); it hopped to another perch. */
+  /** RAY: its beam found you; lost you; it committed; it fired (hit: at you); it hopped to another perch;
+   *  flares lobbed, and one bursting; its lens's blast; it drew itself up (half health). */
   | { type: 'spotted'; at: Vec3 }
   | { type: 'unseen' }
+  | { type: 'rayAim'; at: Vec3 }
   | { type: 'snipe'; from: Vec3; to: Vec3; hit: boolean }
   | { type: 'rayHop' }
+  | { type: 'rayFlares'; at: Vec3 }
+  | { type: 'rayBurst'; at: Vec3 }
+  | { type: 'rayPulse'; at: Vec3 }
+  | { type: 'rayPhase'; at: Vec3 }
   | { type: 'pipBeep'; at: Vec3; urgent: boolean }
   | { type: 'fogRise'; at: Vec3 }
   | { type: 'fogLunge'; at: Vec3 }
@@ -1768,6 +1774,17 @@ export class Sim {
         }
         if (ro.lost) this.emit({ type: 'unseen' });
         if (ro.hopped) this.emit({ type: 'rayHop' });
+        if (ro.committed) this.emit({ type: 'rayAim', at: rayEye(b) });
+        if (ro.lobbed) this.emit({ type: 'rayFlares', at: ro.lobbed });
+        for (const at of ro.bursts) {
+          this.emit({ type: 'rayBurst', at });
+          if (flareHits(at, p.pos)) this.hurt(RAY.flareDamage, at);
+        }
+        if (ro.pulsed) {
+          this.emit({ type: 'rayPulse', at: rayEye(b) });
+          if (pulseHits(ro.pulsed, p.pos)) this.hurt(RAY.pulseDamage, ro.pulsed);
+        }
+        if (ro.phased) this.emit({ type: 'rayPhase', at: rayEye(b) });
         if (ro.snipe) {
           this.emit({ type: 'snipe', from: ro.snipe.from, to: ro.snipe.to, hit: ro.snipe.hit });
           if (ro.snipe.hit) this.hurt(RAY.snipeDamage, ro.snipe.from);

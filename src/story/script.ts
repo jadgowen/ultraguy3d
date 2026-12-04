@@ -243,7 +243,7 @@ export const MISSION4: Record<string, Line[]> = {
     Y('HOLD STILL.'),
   ],
   half: [Y('YOU KEEP MOVING OUT OF MY LINE. STOP THAT.')],
-  hint: [R("Its lens only opens when it's aiming! Shoot it then, and duck before it fires.")],
+  hint: [R("Its lens is shut tight! Make it fire, dodge, then hit it while it's venting. When the beam stops and flashes, get off the line!")],
   won: [Y('...I DID NOT... SEE THAT... COMING.'), R("Grab its beam! I bet I can make a line out of that.")],
 };
 
