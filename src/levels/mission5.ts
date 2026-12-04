@@ -5,11 +5,14 @@
 //  - The reed beds: a maze of reeds taller than you, a mine and a hopper somewhere in it.
 //  - The lantern water: deep, wide, a few old posts sticking up out of it, and a light out over the
 //    middle (the Ray Line's way across). Or swim it, with the mines.
-//  - The deep water and the old boardwalk, then the island, and the pond at the top where FOG lives,
-//    with Pip inside it.
+//  - The deep water and the old boardwalk, then the island, and FOG's grove at the top: a hollow of dead
+//    trees round a wide pond, tussocks to stand on, old standing stones to hide behind, and six lanterns
+//    on posts round the water (shoot one to light it: it burns the mist off round it). FOG lives in the
+//    pond, with Pip inside it.
 // Lines: MISSION5 in src/story/script.ts.
 import { type BlockSpec, type GridLevelSource, buildGridLevel } from '../game/gridLevel';
 import type { Level } from '../game/level';
+import type { Vec3 } from '../game/collision';
 
 /** The water's surface, everywhere in the marsh. */
 export const MARSH_SURFACE = 0;
@@ -21,6 +24,11 @@ const deep: BlockSpec[] = [{ kind: 'floor', bottom: -9, top: -7 }, { kind: 'wate
 export const HUT_TOP = 5.5;
 export const REED_TOP = 4.5;
 export const TREE_TOP = 9;
+/** FOG's grove: its standing stones' tops, and how high its lanterns hang (over the tussock). */
+export const STONE_TOP = 3.5;
+export const LANTERN_Y = 2.6;
+/** The grove's rows (the trigger row under it is the next). */
+export const GROVE_ROWS = 12;
 /** The old posts out of the lantern water: their tops. */
 export const POST_TOP = 0.8;
 
@@ -54,6 +62,8 @@ export const MISSION5_SOURCE: GridLevelSource = {
     r: [{ kind: 'block', bottom: -2, top: REED_TOP }], // reeds, too tall to see over
     p: [{ kind: 'platform', bottom: POST_TOP - 0.4, top: POST_TOP }, { kind: 'block', bottom: -9, top: POST_TOP - 0.4 }], // an old post
     o: [{ kind: 'floor', bottom: -2, top: -1.2 }, { kind: 'water', bottom: -1.2, top: MARSH_SURFACE }], // FOG's pond
+    X: [{ kind: 'block', bottom: -2, top: STONE_TOP }], // the grove's standing stones
+    L: ground, // a tussock with a lantern on a post
   },
   things: {
     // CULL's newer machines (see src/game/enemies.ts): mines drifting out of the fog
@@ -95,12 +105,16 @@ export const MISSION5_SOURCE: GridLevelSource = {
   },
   rows: [
     '#################',
+    '#TTTT.ooLoo.TTTT#',
     '#TTT.ooooooo.TTT#',
-    '#TT.ooooooooo.TT#',
-    '#T.ooooooooooo.T#',
-    '#T.ooooooFoooo.T#',
-    '#T.ooooooooooo.T#',
-    '#TT.ooooooooo.TT#',
+    '#TT.ooXoooXoo.TT#',
+    '#T.Looooooooo.LT#',
+    '#T.oooo..ooooo.T#',
+    '#.ooXoo.FoooXoo.#',
+    '#T.oooo..ooooo.T#',
+    '#TLooooooooooLTT#',
+    '#T.ooXoooXoo.TTT#',
+    '#TT.oooLooo.TTTT#',
     '#TTT..ooooo..TTT#',
     '#TTTTyyyCyyyTTTT#',
     '#~~~TT.....TT~~~#',
@@ -161,8 +175,18 @@ export const MISSION5_SOURCE: GridLevelSource = {
   ],
 };
 
+/** Where the grove's lanterns hang: one over each 'L' tussock. */
+export function lanterns(src: GridLevelSource = MISSION5_SOURCE): Vec3[] {
+  const out: Vec3[] = [];
+  src.rows.forEach((row, r) => [...row].forEach((ch, c) => ch === 'L' && out.push({ x: (c + 0.5) * src.cell, y: LANTERN_Y, z: (r + 0.5) * src.cell })));
+  return out;
+}
+
+const BUILT = buildGridLevel(MISSION5_SOURCE);
+
 export const MISSION5: Level = {
-  ...buildGridLevel(MISSION5_SOURCE),
+  ...BUILT,
+  boss: BUILT.boss ? { ...BUILT.boss, lanterns: lanterns() } : null,
   // Reeds and branches on what the map has; no city, no mesas: nothing past the fog
   scenery: {
     seed: 5,

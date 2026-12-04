@@ -503,9 +503,14 @@ export class FaceMesh {
   }
 }
 
-/** The shield cores lying about the reef. */
+/**
+ * The shield cores lying about the reef. Each one's light stays in the scene when it's picked up, turned
+ * down to nothing: hiding a light changes how many there are, and three.js then recompiles every lit
+ * material at once (a stall of half a second or so, right as you grab one).
+ */
 export class CoreMeshes {
   private readonly meshes: THREE.Group[] = [];
+  private readonly lights: THREE.PointLight[] = [];
 
   constructor(scene: THREE.Object3D, cores: readonly { pos: Vec3 }[]) {
     const glow = new THREE.MeshStandardMaterial({ color: CYAN, emissive: CYAN, emissiveIntensity: 1.2, metalness: 0.3, roughness: 0.2 });
@@ -517,11 +522,13 @@ export class CoreMeshes {
       top.position.y = 0.28;
       const bottom = top.clone();
       bottom.position.y = -0.28;
-      const light = new THREE.PointLight(CYAN, 2.5, 6);
-      g.add(crystal, top, bottom, light);
+      g.add(crystal, top, bottom);
       g.position.set(c.pos.x, c.pos.y, c.pos.z);
-      scene.add(g);
+      const light = new THREE.PointLight(CYAN, 2.5, 6);
+      light.position.copy(g.position);
+      scene.add(g, light);
       this.meshes.push(g);
+      this.lights.push(light);
     }
   }
 
@@ -529,9 +536,12 @@ export class CoreMeshes {
     cores.forEach((c, i) => {
       const g = this.meshes[i];
       if (!g) return;
-      g.visible = c.state === 'here';
+      const here = c.state === 'here';
+      g.visible = here;
       g.position.y = c.pos.y + Math.sin(time * 2 + i) * 0.12;
       g.rotation.y = time * 0.9 + i;
+      this.lights[i].intensity = here ? 2.5 : 0;
+      this.lights[i].position.copy(g.position);
     });
   }
 }

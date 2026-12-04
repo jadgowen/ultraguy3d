@@ -190,7 +190,11 @@ beeps in a marsh where you can barely see, and fight what's in the fog without P
 *Boss: FOG. You get: SCAN VISOR, and Pip back.*
 *As built:* the dead trees in the shallows; a drowned village on stilts (a gunner up on a roof); a maze of reeds
 taller than you; the lantern water (deep and wide: posts, a jetty with a Ray Line anchor over it, or swim it past
-the mines); the old boardwalk over the deep water; FOG's pond.
+the mines); the old boardwalk over the deep water; FOG's grove: a hollow of dead trees round a wide pond, with
+tussocks, six standing stones and six lanterns on posts. FOG is invisible in the mist until a shot finds it; Pip,
+caged in its chest, beeps and blinks to give it away. Lit lanterns burn the mist off and show it as a dark shape,
+and it comes to snuff them (holding still while it does). From half health it breathes whiteouts, and at a third
+Pip fights back from inside it, its light staying on.
 
 **6. WHICH WAY IS UP** (NORMAL's turning fortress). **A puzzle fortress.** Rooms rotate a quarter turn when you
 hit switches; walls become floors. Get to the centre.

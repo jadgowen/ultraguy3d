@@ -206,7 +206,23 @@ export function skyDome(t: Theme): THREE.Mesh {
   }
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   const mat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false });
-  return new THREE.Mesh(geo, mat);
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.name = 'sky';
+  mesh.userData.base = colors;
+  mesh.userData.mist = 0;
+  return mesh;
+}
+
+/** Washes the sky out towards `colour` (FOG's whiteout: the mist closes in overhead too). `k`: 0 clear .. 1 gone. */
+export function mistSky(sky: THREE.Mesh, k: number, colour: THREE.Color): void {
+  if (Math.abs(sky.userData.mist - k) < 0.002) return;
+  sky.userData.mist = k;
+  const base = sky.userData.base as number[];
+  const attr = sky.geometry.getAttribute('color') as THREE.BufferAttribute;
+  for (let i = 0; i < attr.count; i++) {
+    attr.setXYZ(i, base[i * 3] + (colour.r - base[i * 3]) * k, base[i * 3 + 1] + (colour.g - base[i * 3 + 1]) * k, base[i * 3 + 2] + (colour.b - base[i * 3 + 2]) * k);
+  }
+  attr.needsUpdate = true;
 }
 
 /**

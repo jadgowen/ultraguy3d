@@ -21,6 +21,8 @@ import { Debris } from './render/debris';
 import { CoreMeshes, FaceMesh } from './render/face';
 import { AnchorMeshes, RayMesh } from './render/ray';
 import { FogMesh } from './render/fog';
+import { GroveDressing } from './render/grove';
+import { FOG } from './game/fog';
 import { NormalMesh } from './render/normal';
 import { RoomMeshes } from './render/turn';
 import { ClipMesh, EdgeFront } from './render/clip';
@@ -43,7 +45,7 @@ import { BEAM_TOTAL, beamHolds, beamOutAt, beamsIn, beamsOut, heroFormed, heroSt
 import { type AbilityId, abilityViews } from './game/abilities';
 import { StoryMeshes } from './render/story';
 import { type Scenery, buildScenery } from './render/scenery';
-import { COLLAPSE_PLANE, DoorMeshes, GoalMesh, buildWorld, disposeTree, glitchFlicker, waterSeenFrom } from './render/world';
+import { COLLAPSE_PLANE, DoorMeshes, GoalMesh, buildWorld, disposeTree, mistSky, glitchFlicker, waterSeenFrom } from './render/world';
 import { chipWall } from './render/walls';
 import { ACT2_CRAWL, ACT3_CRAWL, ACT4_CRAWL, CORE_GOT, CRAWL, FIT, HAULER, HINTS, HOMECOMING, HUB, type Line, MISSION1, MISSION2, MISSION3, MISSION4, MISSION5, MISSION6, MISSION7, MISSION8, MISSION9, ENDING_CRAWL, MACHINES, NOTES, PROLOGUE } from './story/script';
 import { RAMP_GROUP, WORKSHOP_GROUP } from './levels/homecoming';
@@ -219,6 +221,11 @@ let tower: TowerDressing | null = null;
 let dome: DomeDressing | null = null;
 /** FACE's cinematic: how many of its panels have locked into place (a click each). */
 let faceLocked = 0;
+/** Mission 5: FOG's grove, dressed (its lanterns, the mist over the pond). */
+let grove: GroveDressing | null = null;
+/** How far the sky's washed out by FOG's whiteout (0 .. 1). */
+let whiteK = 0;
+let skyMesh: THREE.Mesh | null = null;
 let convoyMeshes!: ConvoyMeshes;
 let edgeMesh!: EdgeMesh;
 /** Shots EDGE has turned (a hint after a few). */
@@ -358,6 +365,8 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   const root = (stageRoot = new THREE.Group());
   scene.add(root);
   followSun = buildWorld(root, scene, info.level);
+  skyMesh = root.getObjectByName('sky') as THREE.Mesh | undefined ?? null;
+  whiteK = 0;
   doorMeshes = new DoorMeshes(root, info.level.doors);
   goalMesh = info.level.goal ? new GoalMesh(root, info.level.goal) : null;
   scenery = info.level.scenery ? buildScenery(root, info.level, info.level.scenery) : null;
@@ -381,6 +390,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   rayMesh = new RayMesh(root);
   anchorMeshes = new AnchorMeshes(root, info.level.anchors ?? []);
   fogMesh = new FogMesh(root);
+  grove = info.level.boss?.kind === 'fog' ? new GroveDressing(root, info.level.boss.lanterns ?? [], info.level.boss.pos.y) : null;
   normalMesh = new NormalMesh(root);
   roomMeshes = new RoomMeshes(root, sim.rooms);
   clipMesh = new ClipMesh(root);
@@ -1185,12 +1195,13 @@ function present(): void {
         // CULL, the first time: its cinematic (its own music, timed to it); after that, the fight
         // VERTEX, the first time: quiet till it lands
         // FACE, the first time: quiet till its shell seals
-        sound.music(chapter === 'mission9' ? (sim.cinema ? 'cullrise' : 'finalboss') : (chapter === 'mission1' || chapter === 'mission3') && sim.cinema ? null : 'boss');
+        // FOG, the first time: quiet till it sinks back under
+        sound.music(chapter === 'mission9' ? (sim.cinema ? 'cullrise' : 'finalboss') : (chapter === 'mission1' || chapter === 'mission3' || chapter === 'mission5') && sim.cinema ? null : 'boss');
         if (chapter === 'mission1' && !sim.cinema) dialogue.radio(MISSION1.again, true);
         if (chapter === 'mission2') dialogue.radio(MISSION2.intro);
         if (chapter === 'mission3' && !sim.cinema) dialogue.radio(MISSION3.retry, true);
         if (chapter === 'mission4') dialogue.radio(MISSION4.intro);
-        if (chapter === 'mission5') dialogue.radio(MISSION5.intro);
+        if (chapter === 'mission5' && !sim.cinema) dialogue.radio(MISSION5.retry, true);
         if (chapter === 'mission6') dialogue.radio(MISSION6.intro);
         if (chapter === 'mission7') dialogue.radio(MISSION7.intro);
         if (chapter === 'mission8') dialogue.radio(MISSION8.intro);
@@ -1849,6 +1860,49 @@ function present(): void {
           dialogue.radio(MISSION5.flushed);
         }
         break;
+      case 'lanternLit':
+        particles.burst(ev.at, ['#fff3b0', '#ffb060', '#ffffff'], 14, 4, 0.07, 0.5, -2);
+        sound.play('zap', { volume: 0.5, rate: 0.7, at: ev.at, listener: ear });
+        sound.play('checkpoint', { volume: 0.35, rate: 0.8 + ev.lit * 0.08 });
+        break;
+      case 'lanternSnuffing':
+        sound.play('wind', { volume: 0.6, rate: 0.7, at: ev.at, listener: ear, facing: sim.player.yaw, reach: 16 });
+        if (!said.has('snuff')) {
+          said.add('snuff');
+          dialogue.radio(MISSION5.snuff, true);
+        }
+        break;
+      case 'lanternOut':
+        particles.burst(ev.at, ['#8a8a80', '#d8e8e0'], 10, 2, 0.08, 0.8, -1);
+        sound.play('bubble', { volume: 0.6, rate: 0.5, at: ev.at, listener: ear, facing: sim.player.yaw, reach: 18 });
+        break;
+      case 'fogBreath':
+        // It breathes in: the mist's about to close in
+        sound.play('wind', { volume: 1, rate: 0.45 });
+        if (!said.has('whiteout')) {
+          said.add('whiteout');
+          dialogue.radio(MISSION5.whiteout, true);
+        }
+        break;
+      case 'fogWhiteout':
+        sound.play('wind', { volume: 0.8, rate: 0.6 });
+        hud.note('WHITEOUT', "follow Pip's light", 1.6, '#e8f4ec');
+        break;
+      case 'fogClear':
+        sound.play('wind', { volume: 0.5, rate: 1.2 });
+        break;
+      case 'pipFights':
+        particles.burst(ev.at, ['#ff4a3a', '#ffffff', '#ffb0a0'], 30, 6, 0.08, 0.7, 0);
+        sound.play('pip_startle', { volume: 1.2, at: ev.at, listener: ear });
+        dialogue.radio(MISSION5.pipFights, true);
+        break;
+      case 'fogRisen':
+        // The cinematic: up out of the pond in front of you
+        particles.burst(ev.at, ['#ffffff', '#d8e8e0', '#4a6a58'], 40, 6, 0.12, 0.9, -3);
+        sound.play('splash', { volume: 1, rate: 0.5 });
+        sound.play('wind', { volume: 0.8, rate: 0.5 });
+        shake = Math.max(shake, 0.25);
+        break;
       case 'convoyLost':
         hud.say('CONVOY LOST', DEATH_TIME);
         dialogue.radio(MISSION2.lost);
@@ -2115,12 +2169,13 @@ function setNear(n: number): void {
  * crossfades into the next. `t`: seconds into it. Null once it's handing back (the last stretch).
  */
 /** How long the cinematic that's playing runs. */
-const cineEnd = (): number => (sim.boss?.vertex ? VERTEX.cine.end : sim.boss?.face ? FACE.cine.end : VOID.cine.end);
+const cineEnd = (): number => (sim.boss?.vertex ? VERTEX.cine.end : sim.boss?.face ? FACE.cine.end : sim.boss?.fog ? FOG.cine.end : VOID.cine.end);
 
 function cineShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null {
   const b = sim.boss!;
   if (b.vertex) return vertexShot(t);
   if (b.face) return faceShot(t);
+  if (b.fog) return fogShot(t);
   const c = bossCentre(b);
   const cull = new THREE.Vector3(c.x, c.y, c.z);
   const hall = new THREE.Vector3(b.spawn.x, VOID.top + 4, b.spawn.z);
@@ -2266,6 +2321,65 @@ function faceShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null
   ]);
 }
 
+/**
+ * FOG's cinematic, filmed: over your shoulder at the grove, every lantern lit; low over the water beside
+ * the rings it leaves as it comes across the pond, the lanterns going out behind it; low in front of you,
+ * looking up as it rises out of the water, Pip glowing in its chest; in close on its hood as it talks;
+ * back over your shoulder as it sinks into the mist; then back to you.
+ */
+function fogShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null {
+  const b = sim.boss!;
+  const f = b.fog!;
+  const c = FOG.cine;
+  if (t >= c.end - 1.5) return null;
+  const you = cine!;
+  const p = sim.player.pos;
+  const y0 = f.surfaceY;
+  const fwd = new THREE.Vector3(-Math.sin(you.yaw), 0, -Math.cos(you.yaw));
+  const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+  const from = new THREE.Vector3(f.cineFrom.x, y0, f.cineFrom.z);
+  const to = new THREE.Vector3(f.cineTo.x, y0, f.cineTo.z);
+  const trail = to.clone().sub(from).setY(0).normalize();
+  const across = new THREE.Vector3(-trail.z, 0, trail.x);
+  const toYou = new THREE.Vector3(p.x - to.x, 0, p.z - to.z).normalize();
+  const side = new THREE.Vector3(-toYou.z, 0, toYou.x);
+  const k = (a: number, z: number) => Math.min(1, Math.max(0, (t - a) / (z - a)));
+  const ease = (x: number) => x * x * (3 - 2 * x);
+  return crossfade(t, [
+    [0, () => {
+      // Over your shoulder: the grove, every lantern lit, the far side of the pond
+      const e = ease(k(0, c.trailFrom));
+      const pos = new THREE.Vector3(p.x, p.y + 2.3, p.z).addScaledVector(fwd, -1.6 + e * 0.8).addScaledVector(right, 0.9);
+      return { pos, look: from.clone().setY(y0 + 1.2 - e * 0.6) };
+    }],
+    [c.trailFrom - 0.3, () => {
+      // Low over the water, off to the side of its rings, keeping up as they come
+      const e = ease(k(c.trailFrom, c.trailTo));
+      const at = from.clone().lerp(to, e);
+      const pos = at.clone().addScaledVector(across, 4.2).addScaledVector(trail, -2.5 + e * 1.5).setY(y0 + 0.8);
+      return { pos, look: at.clone().addScaledVector(trail, 1.5).setY(y0 + 0.4) };
+    }],
+    [c.riseAt - 0.4, () => {
+      // Low, in front of you, looking up as it rises out of the water
+      const e = ease(k(c.riseAt, c.riseAt + 1.6));
+      const pos = to.clone().addScaledVector(toYou, 3.3).addScaledVector(side, 1.3).setY(y0 + 0.7);
+      return { pos, look: to.clone().setY(y0 + 0.8 + e * 1.6) };
+    }],
+    [c.riseAt + 1.9, () => {
+      // In close on its hood as it talks, then down to Pip in its chest
+      const e = ease(k(c.riseAt + 1.9, c.sinkAt));
+      const pos = to.clone().addScaledVector(toYou, 2.9 - e * 0.4).addScaledVector(side, 0.5).setY(y0 + 2.9 - e * 0.6);
+      return { pos, look: to.clone().setY(y0 + 3 - e * 1.2) };
+    }],
+    [c.sinkAt - 0.1, () => {
+      // Back over your shoulder as it sinks into the mist
+      const e = ease(k(c.sinkAt, c.end - 1.5));
+      const pos = new THREE.Vector3(p.x, p.y + 2.2, p.z).addScaledVector(toYou, 1.4 - e * 0.4).addScaledVector(side, 0.8);
+      return { pos, look: to.clone().setY(y0 + 1.6 - e * 0.8) };
+    }],
+  ]);
+}
+
 function placeCamera(dt: number): void {
   const p = sim.player;
   // CULL's cinematic: you stand and look where it says
@@ -2402,9 +2516,20 @@ if (import.meta.env.DEV) {
 /** How far you see in the open air: the stage's fog, pushed well back by the Scan Visor. */
 function airFog(): { near: number; far: number } {
   const theme = sim.level.theme ?? DEFAULT_THEME;
+  if (whiteout()) return { near: 0.3, far: FOG.whiteout.near + 2 }; // FOG's whiteout: nothing past arm's length (the Visor's no help)
   const near = theme.fogNear ?? 45, far = theme.fogFar ?? 140;
   if (!sim.tools.has('scanVisor') || far >= 140) return { near, far };
   return { near: Math.max(near, far * 0.6), far: far * 3 };
+}
+
+/** FOG's whiteout is on (or it's breathing in for one). */
+function whiteout(): boolean {
+  const f = sim.boss?.fog;
+  return !!f && (f.white > 0 || f.breathing > 0) && sim.boss!.mode !== 'dying' && sim.boss!.mode !== 'dead';
+}
+/** What colour the mist turns in a whiteout. */
+function whiteFog(): string {
+  return '#e4ebe5';
 }
 
 /** With your eyes under water, the world goes blue and close. */
@@ -2422,9 +2547,14 @@ function underwater(under: boolean, dt: number): void {
   const fog = scene.fog;
   if (!under && fog instanceof THREE.Fog) {
     const air = airFog();
-    const k = Math.min(1, dt * 0.8);
+    const w = whiteout();
+    const k = Math.min(1, dt * (w ? 2.2 : 0.8));
     fog.near += (air.near - fog.near) * k;
     fog.far += (air.far - fog.far) * k;
+    fog.color.lerp(new THREE.Color(w ? whiteFog() : theme.fog), k);
+    // (The sky ignores the fog: wash it out too)
+    whiteK += ((w ? 1 : 0) - whiteK) * k;
+    if (skyMesh) mistSky(skyMesh, whiteK, fog.color);
   }
 }
 
@@ -2666,6 +2796,7 @@ function frame(now: number): void {
   normalMesh.sync(sim.boss, sim.time);
   roomMeshes.sync(sim.rooms, (r) => sim.turnable(r), (r) => sim.turnProgress(r), sim.time);
   fogMesh.sync(sim.boss, sim.time, playing ? dt : 0, camera.position);
+  grove?.sync(sim.boss?.fog ?? null, sim.time, dt);
   faceMesh.sync(sim.boss, sim.time, camera.position, sim.solids);
   dome?.sync(sim.time, !!sim.boss?.face?.fortified, domePower(sim.boss));
   coreMeshes.sync(sim.cores, sim.time);
@@ -2791,6 +2922,25 @@ function frame(now: number): void {
     }
     // The Clip Dash leaves a trail
     if (playing && sim.clipDash.t > 0) particles.burst({ x: sim.player.pos.x, y: sim.player.pos.y + 0.9, z: sim.player.pos.z }, ['#40ffd0', '#ff40c0'], 2, 1, 0.05, 0.25, 0);
+  }
+  if (chapter === 'mission5' && sim.boss?.fog) {
+    // FOG's cinematic: its lines, one to a beat; the music comes in as it sinks, and Rivet points at the lanterns
+    const b = sim.boss;
+    if (sim.cinema) {
+      [0.6, 3.0, FOG.cine.riseAt + 0.8, FOG.cine.riseAt + 2.4].forEach((at, i) => {
+        if (b.t >= at && !said.has(`gcine${i}`)) {
+          said.add(`gcine${i}`);
+          dialogue.radio([MISSION5.intro[i]], true);
+        }
+      });
+      if (b.t >= FOG.cine.sinkAt && !said.has('gcineSink')) {
+        said.add('gcineSink');
+        sound.music('boss');
+      }
+    } else if (said.has('gcine0') && !said.has('gcineEnd')) {
+      said.add('gcineEnd');
+      dialogue.radio(MISSION5.relight, true);
+    }
   }
   if (chapter === 'mission5') {
     const b = sim.boss;

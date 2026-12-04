@@ -295,6 +295,20 @@ export const MISSION5: Record<string, Line[]> = {
     G('YOU CAME A LONG WAY TO SEE NOTHING.'),
     G('PAST HERE, THERE IS NOTHING TO DRAW. THERE IS ONLY ME.'),
     G('AND THE LITTLE LIGHT. IT IS MINE NOW.'),
+    P('bwee... (its light blinks, faint, from deep in the fog)'),
+  ],
+  // A retry (no cinematic): FOG, from somewhere in the mist
+  retry: [G('BACK AGAIN. THE MIST REMEMBERS YOU. IT DOES NOT REMEMBER ANYONE ELSE.')],
+  // After the cinematic: the lanterns
+  relight: [R("It put the lanterns out! Shoot them and they'll light again. The mist burns off round a lit one, and if FOG goes near it, you'll SEE it.")],
+  snuff: [R("It's going for that lantern! It has to hold still to put one out. Get it while it's busy!")],
+  whiteout: [
+    G('BREATHE IN.'),
+    R("The mist's closing in! I can't see a thing! Watch for Pip's light, it's coming for you!"),
+  ],
+  pipFights: [
+    P('BWEE! BWEE! BWEEEEE!'),
+    R("That's Pip, fighting it from the inside! Its light's staying on, so you can always see where FOG is. It's desperate now: it'll lunge twice!"),
   ],
   hint: [R("It's gone under! Watch the water for ripples, and listen for Pip. Shoot where it is and you'll flush it out!")],
   flushed: [R("There it is! Hit it before it sinks back in!")],
