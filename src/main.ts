@@ -55,6 +55,7 @@ import { EdgeMesh, SlashArc } from './render/edge';
 import { VertexMesh } from './render/vertex';
 import { TowerDressing } from './render/tower';
 import { DomeDressing } from './render/faceDome';
+import { FACE, domePower, panelBuilt } from './game/face';
 import { VERTEX } from './game/vertex';
 import { TOOLS, type ToolId } from './game/tools';
 import { UPGRADES, canBuy } from './game/upgrades';
@@ -215,6 +216,8 @@ let vertexMesh!: VertexMesh;
 let tower: TowerDressing | null = null;
 /** Mission 3: FACE's dome, dressed (its force field, plates, pylons). */
 let dome: DomeDressing | null = null;
+/** FACE's cinematic: how many of its panels have locked into place (a click each). */
+let faceLocked = 0;
 let convoyMeshes!: ConvoyMeshes;
 let edgeMesh!: EdgeMesh;
 /** Shots EDGE has turned (a hint after a few). */
@@ -371,6 +374,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   edgeMesh = new EdgeMesh(root);
   faceMesh = new FaceMesh(root);
   dome = info.level.boss?.kind === 'face' ? new DomeDressing(root, info.level.boss.pos) : null;
+  faceLocked = 0;
   coreMeshes = new CoreMeshes(root, sim.cores);
   rayMesh = new RayMesh(root);
   anchorMeshes = new AnchorMeshes(root, info.level.anchors ?? []);
@@ -1172,10 +1176,11 @@ function present(): void {
         hud.say(ev.name, 2.2);
         // CULL, the first time: its cinematic (its own music, timed to it); after that, the fight
         // VERTEX, the first time: quiet till it lands
-        sound.music(chapter === 'mission9' ? (sim.cinema ? 'cullrise' : 'finalboss') : chapter === 'mission1' && sim.cinema ? null : 'boss');
+        // FACE, the first time: quiet till its shell seals
+        sound.music(chapter === 'mission9' ? (sim.cinema ? 'cullrise' : 'finalboss') : (chapter === 'mission1' || chapter === 'mission3') && sim.cinema ? null : 'boss');
         if (chapter === 'mission1' && !sim.cinema) dialogue.radio(MISSION1.again, true);
         if (chapter === 'mission2') dialogue.radio(MISSION2.intro);
-        if (chapter === 'mission3') dialogue.radio(MISSION3.intro);
+        if (chapter === 'mission3' && !sim.cinema) dialogue.radio(MISSION3.retry, true);
         if (chapter === 'mission4') dialogue.radio(MISSION4.intro);
         if (chapter === 'mission5') dialogue.radio(MISSION5.intro);
         if (chapter === 'mission6') dialogue.radio(MISSION6.intro);
@@ -2102,11 +2107,12 @@ function setNear(n: number): void {
  * crossfades into the next. `t`: seconds into it. Null once it's handing back (the last stretch).
  */
 /** How long the cinematic that's playing runs. */
-const cineEnd = (): number => (sim.boss?.vertex ? VERTEX.cine.end : VOID.cine.end);
+const cineEnd = (): number => (sim.boss?.vertex ? VERTEX.cine.end : sim.boss?.face ? FACE.cine.end : VOID.cine.end);
 
 function cineShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null {
   const b = sim.boss!;
   if (b.vertex) return vertexShot(t);
+  if (b.face) return faceShot(t);
   const c = bossCentre(b);
   const cull = new THREE.Vector3(c.x, c.y, c.z);
   const hall = new THREE.Vector3(b.spawn.x, VOID.top + 4, b.spawn.z);
@@ -2198,6 +2204,56 @@ function vertexShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | nu
       const e = ease(k(c.showFrom - 0.5, c.end - 1.5));
       const toYou = new THREE.Vector3(p.x - vc.x, 0, p.z - vc.z).normalize();
       return { pos: ball.clone().addScaledVector(toYou, 6.8 - e * 2.4).add(new THREE.Vector3(0, 0.5 - e * 0.2, 0)), look: ball };
+    }],
+  ]);
+}
+
+/**
+ * FACE's cinematic, filmed: over your shoulder from the doorway, its bare core hanging in the dark hall;
+ * low by a pylon, tilting up as the pylons light and the field rolls on overhead; circling it close as its
+ * panels fly in; in close from your side as its shell seals and it talks; then back to you.
+ */
+function faceShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null {
+  const b = sim.boss!;
+  const f = b.face!;
+  const c = FACE.cine;
+  if (t >= c.end - 1.5) return null;
+  const fc = bossCentre(b);
+  const core = new THREE.Vector3(fc.x, fc.y, fc.z);
+  const floor = f.floorY;
+  const you = cine!;
+  const p = sim.player.pos;
+  const fwd = new THREE.Vector3(-Math.sin(you.yaw), 0, -Math.cos(you.yaw));
+  const k = (a: number, z: number) => Math.min(1, Math.max(0, (t - a) / (z - a)));
+  const ease = (x: number) => x * x * (3 - 2 * x);
+  const toYou = new THREE.Vector3(p.x - fc.x, 0, p.z - fc.z).normalize();
+  const side = new THREE.Vector3(-toYou.z, 0, toYou.x);
+  return crossfade(t, [
+    [0, () => {
+      // Just ahead of you on the landing (behind is the doorway's water): the dark hall, its bare core in the middle
+      const e = ease(k(0, c.powerFrom));
+      const pos = new THREE.Vector3(p.x, p.y + 2.4 - e * 0.4, p.z).addScaledVector(fwd, 0.4 + e * 1.6).addScaledVector(new THREE.Vector3(-fwd.z, 0, fwd.x), 0.8);
+      return { pos, look: core.clone().setY(core.y - 0.5) };
+    }],
+    [c.powerFrom, () => {
+      // Low, by a pylon to the side of it, tilting up as the field comes on
+      const e = ease(k(c.powerFrom, c.buildFrom));
+      const pylon = core.clone().addScaledVector(toYou, 4).addScaledVector(side, -6).setY(floor);
+      const pos = pylon.clone().addScaledVector(toYou, 4.5).addScaledVector(side, 3.2 - e * 0.8).setY(floor + 1.4);
+      const up = core.clone().setY(9);
+      return { pos, look: pylon.clone().setY(floor + 5.4).lerp(up, e * 0.4) };
+    }],
+    [c.buildFrom - 0.2, () => {
+      // Circling it, close, as its panels fly in
+      const e = k(c.buildFrom - 0.2, c.sealAt);
+      const a = -0.9 + e * 1.5;
+      const dir = toYou.clone().multiplyScalar(Math.cos(a)).addScaledVector(side, Math.sin(a));
+      return { pos: core.clone().addScaledVector(dir, 10 - e * 1.5).add(new THREE.Vector3(0, 2.2 - e * 1.6, 0)), look: core };
+    }],
+    [c.sealAt - 0.1, () => {
+      // In close, from your side: sealed, eyes lit, talking
+      const e = ease(k(c.sealAt, c.end - 1.5));
+      return { pos: core.clone().addScaledVector(toYou, 8.4 - e * 2).add(new THREE.Vector3(0, 0.3, 0)), look: core };
     }],
   ]);
 }
@@ -2603,7 +2659,7 @@ function frame(now: number): void {
   roomMeshes.sync(sim.rooms, (r) => sim.turnable(r), (r) => sim.turnProgress(r), sim.time);
   fogMesh.sync(sim.boss, sim.time, playing ? dt : 0, camera.position);
   faceMesh.sync(sim.boss, sim.time, camera.position, sim.solids);
-  dome?.sync(sim.time, !!sim.boss?.face?.fortified);
+  dome?.sync(sim.time, !!sim.boss?.face?.fortified, domePower(sim.boss));
   coreMeshes.sync(sim.cores, sim.time);
   rayMesh.sync(sim.boss, sim.time, sim.line, sim.eye(), settings.thirdPerson ? hero.reelPoint() : null, camera);
   anchorMeshes.sync(sim.time);
@@ -2645,6 +2701,36 @@ function frame(now: number): void {
       if (b.vertex!.landedAt > 0 && !said.has('vcineLand')) {
         said.add('vcineLand');
         sound.music('boss');
+      }
+    }
+  }
+  if (chapter === 'mission3' && sim.boss?.face) {
+    // FACE's cinematic: its lines, one to a beat; the music comes in as its shell seals
+    const b = sim.boss;
+    if (sim.cinema) {
+      [0.5, 2.9, 5.6, FACE.cine.sealAt + 0.2].forEach((at, i) => {
+        if (b.t >= at && !said.has(`fcine${i}`)) {
+          said.add(`fcine${i}`);
+          dialogue.radio([MISSION3.intro[i]], true);
+        }
+      });
+      if (b.t >= FACE.cine.sealAt && !said.has('fcineSeal')) {
+        said.add('fcineSeal');
+        sound.music('boss');
+        sound.play('glitch', { volume: 0.8, rate: 0.6 });
+        shake = Math.max(shake, 0.3);
+        particles.burst(bossCentre(b), ['#5fe0ff', '#bff4ff', '#ffffff'], 40, 8, 0.1, 0.6, 0);
+      }
+      // Each panel as it locks into place: a click
+      const f = b.face!;
+      const locked = f.panels.filter((_, i) => panelBuilt(f, b.t, i, f.panels.length) >= 1).length;
+      if (locked > faceLocked) {
+        faceLocked = locked;
+        sound.play('deflect', { volume: 0.3, rate: 1.6 + locked * 0.02 });
+      }
+      if (b.t >= FACE.cine.powerFrom && !said.has('fcinePower')) {
+        said.add('fcinePower');
+        sound.play('zap', { volume: 0.6, rate: 0.5 });
       }
     }
   }

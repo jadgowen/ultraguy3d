@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { createBoss, damageBoss, stepBoss } from '../src/game/boss';
 import { v3, type Vec3 } from '../src/game/collision';
 import { createEnemy } from '../src/game/enemies';
-import { FACE, livePods, panelAt, panelWorld } from '../src/game/face';
+import { FACE, domePower, livePods, panelAt, panelBuilt, panelWorld } from '../src/game/face';
 import { COLLECTORS, SHELL, type SimInput, Sim } from '../src/game/sim';
 import { CURRENT, DOME_FLOOR, DOME_ROWS, MISSION3, MISSION3_SOURCE, TOWER_TOP } from '../src/levels/mission3';
 import { MISSION3 as LINES, NOTES } from '../src/story/script';
@@ -409,6 +409,61 @@ describe("FACE's scan", () => {
     f.scan = { angle: Math.atan2(dz, dx) - 1.2, dir: 1, gone: 0, beams: 1 };
     const ev = run(sim, FACE.scanWarn + 1.2);
     expect(ev.some((e) => e.type === 'faceScanHit')).toBe(false);
+  });
+});
+
+describe("FACE's cinematic", () => {
+  /** Walk in from the sea, through the doorway, till the door locks behind you. */
+  function walkIn(sim: Sim) {
+    sim.player.pos = v3(15, -6, 33);
+    sim.player.yaw = 0;
+    const ev: ReturnType<Sim['drain']> = [];
+    for (let i = 0; i < 120 * 6 && !ev.some((e) => e.type === 'bossIntro'); i++) {
+      sim.step({ ...idle, moveZ: 1 }, DT);
+      ev.push(...sim.drain());
+    }
+    return ev;
+  }
+
+  it('the first time in: the hall powers up, its shell builds round it, it seals, then the fight', () => {
+    const sim = mission();
+    expect(walkIn(sim).some((e) => e.type === 'bossIntro')).toBe(true);
+    const b = sim.boss!;
+    const f = b.face!;
+    expect(sim.cinema).toBe(true);
+    expect(domePower(b)).toBe(0);
+    expect(panelBuilt(f, b.t, 0, f.panels.length)).toBe(0);
+    // You stand and watch: no walking off (once you've stopped), nothing hurts you
+    run(sim, 0.6, { moveZ: 1 });
+    const at = { ...sim.player.pos };
+    const hp = sim.hp;
+    run(sim, FACE.cine.powerTo - 0.5, { moveZ: 1 });
+    expect(sim.player.pos.z).toBeCloseTo(at.z, 0);
+    expect(domePower(b)).toBe(1);
+    run(sim, FACE.cine.sealAt - FACE.cine.powerTo);
+    expect(f.panels.every((_, i) => panelBuilt(f, b.t, i, f.panels.length) === 1)).toBe(true);
+    expect(sim.cinema).toBe(true);
+    run(sim, FACE.cine.end - FACE.cine.sealAt + 0.1);
+    expect(sim.cinema).toBe(false);
+    expect(b.mode).not.toBe('intro');
+    expect(b.introFill).toBe(1);
+    expect(sim.hp).toBe(hp);
+  });
+
+  it('tried again: no cinematic', () => {
+    const sim = mission();
+    walkIn(sim);
+    run(sim, FACE.cine.end + 0.2);
+    sim.shell = 0;
+    sim.hp = 1;
+    sim.invuln = 0;
+    sim.hurt(50, null, true);
+    run(sim, 4);
+    const ev = walkIn(sim);
+    expect(ev.some((e) => e.type === 'bossIntro')).toBe(true);
+    expect(sim.cinema).toBe(false);
+    run(sim, FACE.introTime + 0.3);
+    expect(sim.boss!.mode).not.toBe('intro');
   });
 });
 
