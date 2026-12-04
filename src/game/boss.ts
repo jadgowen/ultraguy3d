@@ -15,7 +15,7 @@ import { ENEMY_SHOT, type EnemyShot } from './enemies';
 import { TIDE, type TideState, createTide, stepTide, tideCentre, tideTangible, tideTouches } from './tide';
 import type { ToolId } from './tools';
 import { FACE, type FaceOut, type FaceState, createFace, faceCentre, faceTangible, faceTouches, hitShell, stepFace } from './face';
-import { EDGE, type EdgeOut, type EdgeState, createEdge, edgeCentre, edgeGuards, edgeTangible, edgeTouches, stepEdge } from './edge';
+import { EDGE, type EdgeOut, type EdgeState, createEdge, edgeBreak, edgeCentre, edgeGuards, edgeTangible, edgeTouches, stepEdge } from './edge';
 import { VERTEX, type VertexOut, type VertexState, createVertex, stepVertex, vertexCentre, vertexTangible, vertexTouches } from './vertex';
 import type { WeaponId } from './weapons';
 import type { PathPoint } from './level';
@@ -99,7 +99,7 @@ export const VOLT = {
   dyingTime: 2.6,
 };
 
-export type BossMode = 'dormant' | 'intro' | 'idle' | 'warpOut' | 'warpIn' | 'orbs' | 'strike' | 'surface' | 'lunge' | 'bounce' | 'slam' | 'crack' | 'slash' | 'wave' | 'cut' | 'dash' | 'volley' | 'pulse' | 'hop' | 'dazed' | 'sink' | 'phase' | 'burst' | 'dying' | 'dead';
+export type BossMode = 'dormant' | 'intro' | 'idle' | 'warpOut' | 'warpIn' | 'orbs' | 'strike' | 'surface' | 'lunge' | 'bounce' | 'slam' | 'crack' | 'slash' | 'wave' | 'dash' | 'volley' | 'pulse' | 'hop' | 'dazed' | 'sink' | 'phase' | 'burst' | 'dying' | 'dead';
 
 export interface Strike {
   pos: Vec3; // on the floor
@@ -157,8 +157,6 @@ export interface BossContext {
   feet: Vec3;
   chest: Vec3;
   rng: () => number;
-  /** Edge: the bridge section the player stands on (it can cut it), if any. */
-  deckUnder?: string | null;
   /** Ray: what's on the line between two points. */
   sight?: (a: Vec3, b: Vec3) => Sight;
   /** Cull: where the player's eye is, and which way they look (a unit vector). */
@@ -282,7 +280,7 @@ export function damageBoss(
     flushFog(b);
     return 'flushed';
   }
-  if (b.edge && at && edgeGuards(b, at)) return 'guarded';
+  if (b.edge && at && edgeGuards(b, at) && !edgeBreak(b, amount)) return 'guarded'; // (a full charge knocks his guard aside)
   if (b.ray && !rayOpen(b)) return 'guarded'; // its lens is shut
   if (b.normal && !normalOpen(b)) return 'deflected'; // on its feet: nothing gets through
   if (b.face && at) {

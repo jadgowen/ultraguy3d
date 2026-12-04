@@ -1,13 +1,13 @@
 // Mission 2: the convoy (stops for barricades, waits for you, takes hits, crawls over the bridge while
-// waves come), EDGE's duel (his guard, waves, cutting the bridge) and the Edge Blade.
+// waves come), EDGE's duel (his guard and its openings, combo, lunge, waves, slam) and the Edge Blade.
 import { describe, expect, it } from 'vitest';
 import { v3 } from '../src/game/collision';
 import { createBoss, damageBoss, stepBoss } from '../src/game/boss';
 import { BLADE, createBlade, inCut, stepBlade, trySweep } from '../src/game/blade';
 import { CONVOY, createConvoy, holding, pointAt, roadLength, stepConvoy } from '../src/game/convoy';
-import { EDGE, edgeGuards, waveCatches } from '../src/game/edge';
+import { EDGE, edgeGuards, edgeOpen, lungeHits, ringCatches, waveCatches } from '../src/game/edge';
 import { bodyBox } from '../src/game/collision';
-import { PLAYER_BODY } from '../src/game/player';
+import { PLAYER_BODY, SLIDE_BODY } from '../src/game/player';
 import { DECK, type SimInput, Sim } from '../src/game/sim';
 import { WARP_IN } from '../src/game/enemies';
 import { MISSION2, MISSION2_SOURCE } from '../src/levels/mission2';
@@ -184,53 +184,141 @@ describe('EDGE', () => {
     expect(damageBoss(b, 2, 'buster', side)).toBe('hit');
   });
 
-  it('is open from the front while it recovers from a cut', () => {
+  it('is open from the front once a combo is done, its blade down', () => {
     const b = awake();
-    b.mode = 'cut';
-    b.t = EDGE.cutWarn[0] + 0.1;
-    expect(edgeGuards(b, { x: b.pos.x, y: b.pos.y + 1.4, z: b.pos.z - 0.9 })).toBe(false);
+    b.mode = 'slash';
+    b.edge!.combo = 2;
+    const front = { x: b.pos.x, y: b.pos.y + 1.4, z: b.pos.z - 0.9 };
+    b.t = 0.2; // winding up
+    expect(edgeGuards(b, front)).toBe(true);
+    b.t = EDGE.slashWarn[0] + EDGE.slashGap + EDGE.slashActive + 0.1;
+    expect(edgeOpen(b)).toBe(true);
+    expect(edgeGuards(b, front)).toBe(false);
   });
 
-  it('its wave catches you standing, but not jumping over it or sliding under it', () => {
-    const w = { pos: v3(0, 0, 0), dir: { x: 0, z: 1 }, life: 1, hit: false };
-    expect(waveCatches(w, bodyBox(v3(0, 0, 0.2), PLAYER_BODY))).toBe(true);
-    expect(waveCatches(w, bodyBox(v3(0, 1.5, 0.2), PLAYER_BODY))).toBe(false);
-    expect(waveCatches(w, { min: v3(-0.35, 0, -0.15), max: v3(0.35, 0.9, 0.55) })).toBe(false);
-    expect(waveCatches(w, bodyBox(v3(3, 0, 0.2), PLAYER_BODY))).toBe(false);
+  it('a full charge knocks his guard aside, even mid wind-up; a half charge glances off', () => {
+    const b = awake();
+    const front = { x: b.pos.x, y: b.pos.y + 1.4, z: b.pos.z - 0.9 };
+    expect(damageBoss(b, 2, 'buster', front)).toBe('guarded');
+    expect(b.mode).toBe('idle');
+    b.mode = 'lunge';
+    b.edge!.stage = 0;
+    b.t = 0.3;
+    const hp = b.hp;
+    expect(damageBoss(b, 4, 'buster', front)).toBe('hit');
+    expect(b.mode).toBe('dazed');
+    expect(b.hp).toBe(hp - 4);
+    expect(edgeGuards(b, front)).toBe(false);
+    // Mid-leap he can't be knocked out of it
+    const c = awake();
+    c.mode = 'slam';
+    c.edge!.stage = 1;
+    expect(damageBoss(c, 4, 'buster', { x: c.pos.x, y: c.pos.y + 1.4, z: c.pos.z - 0.9 })).toBe('guarded');
   });
 
-  it('slashes you up close, flings waves and cuts the bridge from further off', () => {
-    const b = awake();
+  it('its waves: a high one you slide under or jump; a low one you jump', () => {
+    const high = { pos: v3(0, 0, 0), dir: { x: 0, z: 1 }, life: 1, hit: false, low: false };
+    expect(waveCatches(high, bodyBox(v3(0, 0, 0.2), PLAYER_BODY))).toBe(true);
+    expect(waveCatches(high, bodyBox(v3(0, 1.5, 0.2), PLAYER_BODY))).toBe(false);
+    expect(waveCatches(high, bodyBox(v3(0, 0, 0.2), SLIDE_BODY))).toBe(false);
+    expect(waveCatches(high, bodyBox(v3(3, 0, 0.2), PLAYER_BODY))).toBe(false);
+    const low = { ...high, low: true };
+    expect(waveCatches(low, bodyBox(v3(0, 0, 0.2), PLAYER_BODY))).toBe(true);
+    expect(waveCatches(low, bodyBox(v3(0, 0, 0.2), SLIDE_BODY))).toBe(true);
+    expect(waveCatches(low, bodyBox(v3(0, 0.8, 0.2), PLAYER_BODY))).toBe(false);
+  });
+
+  it("the slam's ring catches you on the deck, not jumping it; the lunge only along its line", () => {
+    const r = { centre: v3(0, 0, 0), r: 4, hit: false };
+    expect(ringCatches(r, bodyBox(v3(4, 0, 0), PLAYER_BODY))).toBe(true);
+    expect(ringCatches(r, bodyBox(v3(4, 0.7, 0), PLAYER_BODY))).toBe(false);
+    expect(ringCatches(r, bodyBox(v3(2, 0, 0), PLAYER_BODY))).toBe(false);
+    const seg = { from: v3(0, 0, 0), to: v3(0, 0, -3) };
+    expect(lungeHits(seg, v3(0.4, 0, -1.5))).toBe(true);
+    expect(lungeHits(seg, v3(1.6, 0, -1.5))).toBe(false);
+    expect(lungeHits(seg, v3(0, 0, -4.5))).toBe(false);
+  });
+
+  it('combos you up close; lunges, flings waves and leaps at you from further off', () => {
     const seen = new Set<string>();
     let rng = 0;
-    const feet = { x: b.pos.x, y: 0, z: b.pos.z - 6 };
-    for (let i = 0; i < 120 * 30; i++) {
-      rng = (rng + 0.37) % 1;
-      const r = rng;
-      stepBoss(b, DT, { feet, chest: { ...feet, y: 1.1 }, rng: () => r, deckUnder: 'deck9' });
+    const r = () => (rng = (rng + 0.37) % 1);
+    // Far: you stand off down the bridge
+    const b = awake();
+    for (let i = 0; i < 120 * 40; i++) {
+      const feet = { x: b.pos.x, y: 0, z: b.pos.z - 7 };
+      stepBoss(b, DT, { feet, chest: { ...feet, y: 1.1 }, rng: r });
       seen.add(b.mode);
     }
-    expect(seen.has('slash')).toBe(true);
-    expect(seen.has('cut')).toBe(true);
+    expect(seen.has('lunge')).toBe(true);
     expect(seen.has('wave')).toBe(true);
+    expect(seen.has('slam')).toBe(true);
+    // Near: you stay in his face
+    const c = awake();
+    for (let i = 0; i < 120 * 10; i++) {
+      const feet = { x: c.pos.x, y: 0, z: c.pos.z - 2 };
+      stepBoss(c, DT, { feet, chest: { ...feet, y: 1.1 }, rng: r });
+      seen.add(`near:${c.mode}`);
+    }
+    expect(seen.has('near:slash')).toBe(true);
   });
 
-  it('cuts the section of bridge you stand on, and it grows back', () => {
-    const sim = mission();
-    calm(sim);
-    const b = sim.boss!;
-    const spot = at(12, 5);
-    sim.player.pos = v3(spot.x, 0.01, spot.z);
-    run(sim, 0.1);
-    b.mode = 'cut';
-    b.t = 0;
-    b.edge!.cutGroup = `${DECK}12`;
-    let ev = run(sim, EDGE.cutWarn[0] + 0.05);
-    expect(ev.some((e) => e.type === 'edgeCut' && e.group === `${DECK}12`)).toBe(true);
-    expect(sim.culled.has(`${DECK}12`)).toBe(true);
-    ev = run(sim, EDGE.regrow + 0.5);
-    expect(ev.some((e) => e.type === 'restored' && e.group === `${DECK}12`)).toBe(true);
-    expect(sim.culled.has(`${DECK}12`)).toBe(false);
+  it("after every attack he's open a while", () => {
+    const b = awake();
+    let rng = 0.1;
+    const r = () => (rng = (rng + 0.29) % 1);
+    let attacks = 0, openFor = 0;
+    const windows: number[] = [];
+    let last = b.mode;
+    for (let i = 0; i < 120 * 60; i++) {
+      const feet = { x: b.pos.x + 1, y: 0, z: b.pos.z - (i % 2400 < 1200 ? 6 : 2.5) };
+      stepBoss(b, DT, { feet, chest: { ...feet, y: 1.1 }, rng: r });
+      if (edgeOpen(b)) openFor += DT;
+      if (b.mode !== last) {
+        if (last !== 'idle' && last !== 'intro') {
+          attacks++;
+          windows.push(openFor);
+        }
+        openFor = 0;
+        last = b.mode;
+      }
+    }
+    expect(attacks).toBeGreaterThan(8);
+    for (const w of windows) expect(w).toBeGreaterThan(0.6);
+  });
+
+  it('lunges along the line it showed: stand on it and you are hit, step off it and you are not', () => {
+    for (const aside of [false, true]) {
+      const sim = mission();
+      calm(sim);
+      const b = sim.boss!;
+      const spot = at(10, 12);
+      sim.player.pos = v3(spot.x, 0.01, spot.z);
+      run(sim, 0.1);
+      b.mode = 'lunge';
+      b.t = 0;
+      b.edge!.stage = 0;
+      b.edge!.combo = 1;
+      b.edge!.count = 0;
+      b.pos = { x: spot.x, y: b.edge!.floorY, z: spot.z - 6 };
+      run(sim, EDGE.lungeWarn[0] - 0.1);
+      if (aside) sim.player.pos = v3(spot.x + 2.2, sim.player.pos.y, spot.z); // (still on the deck)
+      const hp = sim.hp;
+      run(sim, 0.8);
+      expect(sim.hp < hp).toBe(!aside);
+    }
+  });
+
+  it('at half health he flares up, untouchable a moment, then fights faster', () => {
+    const b = awake();
+    b.hp = 14;
+    const feet = { x: b.pos.x, y: 0, z: b.pos.z - 6 };
+    stepBoss(b, DT, { feet, chest: { ...feet, y: 1.1 }, rng: () => 0.5 });
+    expect(b.mode).toBe('phase');
+    expect(damageBoss(b, 4, 'buster', { x: b.pos.x, y: 1.4, z: b.pos.z + 0.9 })).toBe('guarded');
+    for (let i = 0; i < 120 * (EDGE.phaseTime + 0.1); i++) stepBoss(b, DT, { feet, chest: { ...feet, y: 1.1 }, rng: () => 0.5 });
+    expect(b.edge!.raged).toBe(true);
+    expect(b.mode).not.toBe('phase');
   });
 
   it('beaten, it gives the Edge Blade', () => {
@@ -466,25 +554,6 @@ describe('a run through', () => {
     expect(t).toBeLessThan(160);
     // The road behind is still there for the sim: main deletes it as the convoy passes
     expect(sim.hp).toBeGreaterThan(0);
-  });
-});
-
-describe('getting round EDGE', () => {
-  it('he turns slowly enough that circling him gets you to his side', () => {
-    const b = createBoss(MISSION2.boss!);
-    b.mode = 'idle';
-    b.yaw = 0;
-    // You, running round him at 3 m
-    let a = 0;
-    let open = false;
-    for (let i = 0; i < 120 * 1.5; i++) {
-      a += (7 / 3) * DT;
-      const feet = { x: b.pos.x + Math.sin(a) * -3, y: 0, z: b.pos.z - Math.cos(a) * 3 };
-      stepBoss(b, DT, { feet, chest: { ...feet, y: 1.1 }, rng: () => 0.99 });
-      const shotFrom = { x: b.pos.x + (feet.x - b.pos.x) * 0.25, y: 1.4, z: b.pos.z + (feet.z - b.pos.z) * 0.25 };
-      if (b.mode === 'idle' && !edgeGuards(b, shotFrom)) open = true;
-    }
-    expect(open).toBe(true);
   });
 });
 

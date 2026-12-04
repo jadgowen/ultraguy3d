@@ -1,115 +1,512 @@
-// EDGE, drawn: a tall, thin duellist robot in crimson and white, its sword a long sharpened shard that
-// glows along its edge. Its poses follow what it's doing (on guard, winding up, cutting, driving the
-// blade into the bridge). Also its waves (glowing blades of light skimming the deck at waist height),
-// the glow on the bridge section it's about to cut.
+// EDGE, drawn: a tall, lean duellist in crimson, white and gold. Jointed legs in a fencer's stance, long
+// coat-tail plates, layered pauldrons, a fan of blade-fins on his back, a narrow helm with a slit visor
+// and a swept crest, and a long curved sword with a glowing edge. His poses blend from one to the next
+// (on guard, the wind-up and sweep of each cut of a combo, the crouch and lunge, the flung wave held high
+// or low, the leap and slam, staggered, flaring up). A gem in his chest shows when he's open: dim red on
+// guard, bright gold when a hit will land; a faint shimmer in front of him shows his guard, and flashes
+// when it turns a shot.
+// Also what he does to the bridge: the line he'll lunge along, the streak he leaves; his crescent waves;
+// where he'll land, and the shockwave rings.
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { Boss } from '../game/boss';
-import { EDGE } from '../game/edge';
-import type { Level } from '../game/level';
+import { EDGE, edgeOpen, edgeWinding, waveBand } from '../game/edge';
 
 const RED = '#ff5a6a';
-const WAVES = 4;
+const GOLD = '#ffd23f';
+const WAVES = 6;
+const RINGS = 3;
 
-function part(parent: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
+type V = THREE.Vector3;
+const v = (x: number, y: number, z: number): V => new THREE.Vector3(x, y, z).normalize();
+const UP = new THREE.Vector3(0, 1, 0);
+const DOWN = new THREE.Vector3(0, -1, 0);
+
+function part(parent: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0, shadow = true): THREE.Mesh {
   const mesh = new THREE.Mesh(geo, m);
   mesh.position.set(x, y, z);
-  mesh.castShadow = true;
+  mesh.castShadow = shadow;
   parent.add(mesh);
   return mesh;
 }
 
-/** The sword: a long thin shard with a glowing edge, hilt at the origin, blade along +Y. */
-function sword(length: number, glow: THREE.Material): THREE.Group {
+function joint(parent: THREE.Object3D, x = 0, y = 0, z = 0): THREE.Group {
   const g = new THREE.Group();
-  const steel = new THREE.MeshStandardMaterial({ color: '#e8eef4', metalness: 0.9, roughness: 0.15 });
-  part(g, new THREE.BoxGeometry(0.08, 0.32, 0.08), new THREE.MeshStandardMaterial({ color: '#2a1a20' }), 0, -0.1, 0); // grip
-  part(g, new THREE.BoxGeometry(0.4, 0.06, 0.1), steel, 0, 0.08, 0); // guard
-  const blade = part(g, new THREE.BoxGeometry(0.12, length, 0.025), steel, 0, 0.1 + length / 2, 0);
-  blade.name = 'blade';
-  part(g, new THREE.BoxGeometry(0.02, length, 0.03), glow, 0.07, 0.1 + length / 2, 0); // the edge
-  // The point
-  const tip = part(g, new THREE.ConeGeometry(0.085, 0.3, 4), steel, 0, 0.1 + length + 0.14, 0);
-  tip.scale.z = 0.2;
+  g.position.set(x, y, z);
+  parent.add(g);
   return g;
 }
+
+const rbox = (w: number, h: number, d: number, r = 0.02) => new RoundedBoxGeometry(w, h, d, 2, r);
+
+/** A long blade shape along +Y from the origin, `w` wide, its edge on +X curving to the point. */
+function bladeShape(len: number, w: number, curve: number): THREE.Shape {
+  const s = new THREE.Shape();
+  s.moveTo(-w * 0.45, 0);
+  s.lineTo(w * 0.55, 0);
+  s.quadraticCurveTo(w * 0.55 + curve, len * 0.55, 0, len);
+  s.quadraticCurveTo(-w * 0.45 + curve * 0.7, len * 0.5, -w * 0.45, 0);
+  return s;
+}
+
+/** Just the edge of that blade: a thin strip along its +X side. */
+function edgeShape(len: number, w: number, curve: number, t: number): THREE.Shape {
+  const s = new THREE.Shape();
+  s.moveTo(w * 0.55 - t, 0);
+  s.lineTo(w * 0.55 + t * 0.4, 0);
+  s.quadraticCurveTo(w * 0.55 + curve + t * 0.4, len * 0.55, 0, len + t);
+  s.quadraticCurveTo(w * 0.55 + curve - t, len * 0.55, w * 0.55 - t, 0);
+  return s;
+}
+
+const extrude = (s: THREE.Shape, depth: number, bevel = 0.008) =>
+  new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1, curveSegments: 12 }).translate(0, 0, -depth / 2);
+
+/** The sword: hilt at the origin, blade along +Y, its edge facing +X. */
+function sword(steel: THREE.Material, dark: THREE.Material, gold: THREE.Material, glow: THREE.Material, aura: THREE.Material): { root: THREE.Group; aura: THREE.Mesh } {
+  const g = new THREE.Group();
+  const L = 2.0;
+  // Grip, wrapped, with a pommel
+  part(g, new THREE.CylinderGeometry(0.032, 0.036, 0.34, 8), dark, 0, -0.1, 0);
+  for (const y of [-0.22, -0.12, -0.02]) part(g, new THREE.CylinderGeometry(0.04, 0.04, 0.025, 8), gold, 0, y, 0);
+  part(g, new THREE.OctahedronGeometry(0.06), gold, 0, -0.31, 0);
+  // The guard: a disc and swept quillons
+  part(g, new THREE.CylinderGeometry(0.09, 0.09, 0.035, 12), gold, 0, 0.08, 0);
+  for (const s of [-1, 1]) {
+    const q = part(g, new THREE.ConeGeometry(0.03, 0.26, 5), steel, s * 0.15, 0.1, 0);
+    q.rotation.z = -s * (Math.PI / 2 - 0.35);
+  }
+  const blade = part(g, extrude(bladeShape(L, 0.13, 0.07), 0.022), steel, 0, 0.1, 0);
+  blade.name = 'blade';
+  part(g, extrude(edgeShape(L, 0.13, 0.07, 0.022), 0.03, 0), glow, 0, 0.1, 0, false);
+  // The fuller: a dark groove up the flat
+  part(g, new THREE.BoxGeometry(0.025, L * 0.6, 0.026), dark, -0.015, 0.1 + L * 0.32, 0, false);
+  // An aura round it, at half health
+  const a = part(g, extrude(bladeShape(L * 1.06, 0.3, 0.1), 0.08, 0), aura, 0, 0.04, 0, false);
+  a.visible = false;
+  return { root: g, aura: a };
+}
+
+/** A soft-edged strip texture: chevrons pointing up the strip (for the lunge line). */
+function chevronTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const g = c.getContext('2d')!;
+  const grad = g.createLinearGradient(0, 0, 64, 0);
+  grad.addColorStop(0, 'rgba(255,90,106,0)');
+  grad.addColorStop(0.2, 'rgba(255,90,106,0.35)');
+  grad.addColorStop(0.5, 'rgba(255,90,106,0.5)');
+  grad.addColorStop(0.8, 'rgba(255,90,106,0.35)');
+  grad.addColorStop(1, 'rgba(255,90,106,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 64, 64);
+  g.strokeStyle = 'rgba(255,230,230,0.95)';
+  g.lineWidth = 7;
+  g.beginPath();
+  g.moveTo(10, 46);
+  g.lineTo(32, 20);
+  g.lineTo(54, 46);
+  g.stroke();
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = THREE.ClampToEdgeWrapping;
+  t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+
+/** His guard's shimmer: fine bright lines across, fading out at the top, bottom and sides. */
+function shimmerTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 64;
+  c.height = 64;
+  const g = c.getContext('2d')!;
+  const img = g.createImageData(64, 64);
+  for (let y = 0; y < 64; y++) {
+    for (let x = 0; x < 64; x++) {
+      const u = x / 63, w = y / 63;
+      const fade = Math.sin(u * Math.PI) * Math.sin(w * Math.PI) ** 1.5;
+      const lines = y % 6 < 2 ? 1 : 0.25;
+      const i = (y * 64 + x) * 4;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = 255;
+      img.data[i + 3] = 255 * fade * lines;
+    }
+  }
+  g.putImageData(img, 0, 0);
+  return new THREE.CanvasTexture(c);
+}
+
+/** Bright at the bottom, fading out to the top (the shockwave's wall). */
+function fadeUpTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 4;
+  c.height = 64;
+  const g = c.getContext('2d')!;
+  const grad = g.createLinearGradient(0, 64, 0, 0);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.25, 'rgba(255,255,255,0.75)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 4, 64);
+  return new THREE.CanvasTexture(c);
+}
+
+/** A crescent's glow: bright along the middle of its band, fading to its tips and edges. */
+function crescentTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 32;
+  const g = c.getContext('2d')!;
+  const img = g.createImageData(128, 32);
+  for (let y = 0; y < 32; y++) {
+    for (let x = 0; x < 128; x++) {
+      const u = x / 127, w = y / 31;
+      const ends = Math.sin(u * Math.PI) ** 0.6;
+      const band = Math.exp(-((w - 0.5) ** 2) / 0.05);
+      const core = Math.exp(-((w - 0.5) ** 2) / 0.006);
+      const i = (y * 128 + x) * 4;
+      img.data[i] = 255;
+      img.data[i + 1] = 90 + 165 * core;
+      img.data[i + 2] = 106 + 149 * core;
+      img.data[i + 3] = 255 * Math.min(1, ends * (band * 0.8 + core));
+    }
+  }
+  g.putImageData(img, 0, 0);
+  return new THREE.CanvasTexture(c);
+}
+
+/** A curved band of light: bowed forward (+Z) in the middle, `w` across, 1 tall (from y 0). */
+function crescentGeometry(w: number): THREE.BufferGeometry {
+  const n = 24;
+  const pos: number[] = [], uv: number[] = [], index: number[] = [];
+  for (let i = 0; i <= n; i++) {
+    const u = i / n;
+    const x = (u - 0.5) * w;
+    const z = 0.7 * (1 - (2 * u - 1) ** 2);
+    pos.push(x, 0, z, x, 1, z);
+    uv.push(u, 0, u, 1);
+    if (i < n) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(index);
+  return geo;
+}
+
+/** Where his joints are: blended toward each frame's target. Directions are in his torso's space. */
+interface Pose {
+  /** Lean forward (radians), twist (front turned to his left, +), how far he's dropped. */
+  lean: number;
+  twist: number;
+  crouch: number;
+  /** Legs: swung forward (+) at the hip, bent at the knee. */
+  hipR: number;
+  hipL: number;
+  kneeR: number;
+  kneeL: number;
+  /** The sword arm: which way the upper arm points, the elbow's bend, which way the blade points. */
+  armR: V;
+  elbowR: number;
+  blade: V;
+  armL: V;
+  elbowL: number;
+  /** Head tipped forward (+). */
+  head: number;
+}
+
+const pose = (p: Partial<Pose>): Pose => ({
+  lean: 0.08, twist: 0.4, crouch: 0.08, hipR: 0.35, hipL: -0.3, kneeR: 0.3, kneeL: 0.45,
+  armR: v(0.25, -0.45, -0.85), elbowR: 0.5, blade: v(-0.2, 0.75, -0.6),
+  armL: v(-0.5, -0.3, 0.6), elbowL: 1.4, head: 0,
+  ...p,
+});
+
+const GUARD = pose({});
+
+/** A horizontal cut's sweep: the blade's angle round from his right (+) to his left (-). */
+function sweep(a: number, lift = -0.05): Partial<Pose> {
+  return {
+    armR: v(Math.sin(a) * 0.8, -0.15, -Math.cos(a)), elbowR: 0.12,
+    blade: v(Math.sin(a), lift, -Math.cos(a)),
+    twist: -a * 0.45, lean: 0.25, crouch: 0.16, hipR: 0.6, hipL: -0.45, kneeR: 0.55, kneeL: 0.5,
+  };
+}
+
+/** The overhead cut, from straight up (0) to down in front (about 2.2). */
+function chop(a: number): Partial<Pose> {
+  return {
+    armR: v(0.1, Math.cos(a) * 0.9, -Math.sin(a)), elbowR: 0.15,
+    blade: v(0, Math.cos(a + 0.2), -Math.sin(a + 0.2)),
+    armL: v(-0.1, Math.cos(a) * 0.8, -Math.sin(a)), elbowL: 0.4,
+    twist: 0.05, lean: 0.1 + a * 0.15, crouch: 0.1 + a * 0.08, hipR: 0.7, hipL: -0.5, kneeR: 0.7, kneeL: 0.4,
+  };
+}
+
+/** Wound up for cut k of a combo. */
+function windup(k: number): Pose {
+  if (k === 0) return pose({ armR: v(0.75, 0.35, 0.45), elbowR: 1.1, blade: v(0.55, 0.25, 0.8), twist: -0.55, lean: 0.05, crouch: 0.14 });
+  if (k === 1) return pose({ armR: v(-0.55, 0.2, -0.5), elbowR: 1.3, blade: v(-0.85, 0.3, 0.35), twist: 0.9, lean: 0.12, crouch: 0.14 });
+  return pose({ ...chop(-0.5), crouch: 0.2 });
+}
+
+/** The pose through cut k, `t` of the way through. */
+function cutting(k: number, t: number): Pose {
+  const e = 1 - (1 - Math.min(1, t)) ** 2;
+  if (k === 0) return pose(sweep(1.5 - e * 3.1));
+  if (k === 1) return pose(sweep(-1.5 + e * 3.1, 0.1));
+  return pose(chop(e * 2.3));
+}
+
+function lerpPose(a: Pose, b: Pose, k: number): void {
+  const n = ['lean', 'twist', 'crouch', 'hipR', 'hipL', 'kneeR', 'kneeL', 'elbowR', 'elbowL', 'head'] as const;
+  for (const key of n) a[key] += (b[key] - a[key]) * k;
+  for (const key of ['armR', 'blade', 'armL'] as const) a[key].lerp(b[key], k).normalize();
+}
+
+const copyPose = (p: Pose): Pose => ({ ...p, armR: p.armR.clone(), blade: p.blade.clone(), armL: p.armL.clone() });
 
 export class EdgeMesh {
   private readonly root = new THREE.Group();
   private readonly body = new THREE.Group();
-  private readonly armR = new THREE.Group();
-  private readonly armL = new THREE.Group();
-  private readonly blade: THREE.Group;
+  private readonly pelvis: THREE.Group;
+  private readonly torso: THREE.Group;
+  private readonly neck: THREE.Group;
+  private readonly hips: Record<'R' | 'L', THREE.Group> = {} as never;
+  private readonly knees: Record<'R' | 'L', THREE.Group> = {} as never;
+  private readonly shoulders: Record<'R' | 'L', THREE.Group> = {} as never;
+  private readonly elbows: Record<'R' | 'L', THREE.Group> = {} as never;
+  private readonly hand: THREE.Group;
+  private readonly sword: THREE.Group;
+  private readonly aura: THREE.Mesh;
   private readonly glowMat = new THREE.MeshBasicMaterial({ color: RED });
+  private readonly auraMat = new THREE.MeshBasicMaterial({ color: RED, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending });
   private readonly shellMat = new THREE.MeshStandardMaterial({ color: '#a0283a', metalness: 0.6, roughness: 0.3 });
+  private readonly whiteMat = new THREE.MeshStandardMaterial({ color: '#eef0f4', metalness: 0.4, roughness: 0.3 });
+  private readonly coreMat = new THREE.MeshStandardMaterial({ color: '#40141c', emissive: RED, emissiveIntensity: 0.6, metalness: 0.2, roughness: 0.2 });
   private readonly visor: THREE.Mesh;
+  private readonly core: THREE.Mesh;
+  private readonly fins: THREE.Mesh[] = [];
   private readonly light = new THREE.PointLight(RED, 5, 8);
+  private readonly guard: THREE.Mesh;
+  private readonly guardMat = new THREE.MeshBasicMaterial({ color: RED, map: shimmerTexture(), transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  private readonly stars: THREE.Group;
+  // On the bridge
   private readonly waves: THREE.Mesh[] = [];
-  private readonly cutGlow: THREE.Mesh;
-  private readonly cutMat = new THREE.MeshBasicMaterial({ color: RED, transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending });
+  private readonly waveMat: THREE.MeshBasicMaterial;
+  private readonly line: THREE.Mesh;
+  private readonly lineMat: THREE.MeshBasicMaterial;
+  private readonly streak: THREE.Mesh;
+  private readonly streakMat = new THREE.MeshBasicMaterial({ color: '#ffb0b8', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  private readonly mark: THREE.Group;
+  private readonly markMat = new THREE.MeshBasicMaterial({ color: RED, transparent: true, opacity: 0.6, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  private readonly rings: THREE.Mesh[] = [];
+  private readonly ringMat = new THREE.MeshBasicMaterial({ color: '#ff8a96', map: fadeUpTexture(), transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+  private readonly arc: SlashArc;
+
+  private readonly cur = copyPose(GUARD);
   private flashing = false;
   private slashT = 99;
+  private slashK = 0;
   private parryT = 99;
+  private brokeT = 99;
+  private lungeT = 99;
+  private streakFrom = new THREE.Vector3();
+  private streakTo = new THREE.Vector3();
+  private lastPos = new THREE.Vector3();
+  private stride = 0;
 
-  constructor(scene: THREE.Object3D, private readonly level?: Level) {
-    const white = new THREE.MeshStandardMaterial({ color: '#eef0f4', metalness: 0.4, roughness: 0.35 });
+  constructor(scene: THREE.Object3D) {
+    const shell = this.shellMat, white = this.whiteMat;
     const dark = new THREE.MeshStandardMaterial({ color: '#1a1420', metalness: 0.5, roughness: 0.5 });
-    // Legs: long and thin, a fencer's stance
+    const gold = new THREE.MeshStandardMaterial({ color: '#d8b060', metalness: 0.9, roughness: 0.25 });
+    const steel = new THREE.MeshStandardMaterial({ color: '#e4eaf2', metalness: 0.55, roughness: 0.2 });
+
+    // Legs: hip pivots under the pelvis, thigh and shin, pointed sabatons
+    this.pelvis = joint(this.body, 0, 1.15, 0);
+    for (const [s, k] of [[1, 'R'], [-1, 'L']] as const) {
+      const hip = joint(this.pelvis, s * 0.16, 0, 0);
+      part(hip, new THREE.SphereGeometry(0.09, 10, 8), dark);
+      part(hip, new THREE.CylinderGeometry(0.085, 0.06, 0.52, 8), dark, 0, -0.28, 0);
+      const plate = part(hip, rbox(0.06, 0.4, 0.16, 0.02), shell, s * 0.07, -0.24, 0);
+      plate.rotation.z = s * 0.06;
+      const knee = joint(hip, 0, -0.56, 0);
+      part(knee, new THREE.SphereGeometry(0.07, 10, 8), shell);
+      const cop = part(knee, new THREE.ConeGeometry(0.06, 0.16, 4), white, 0, 0.02, -0.07);
+      cop.rotation.x = -Math.PI / 2;
+      part(knee, new THREE.CylinderGeometry(0.06, 0.045, 0.5, 8), dark, 0, -0.27, 0);
+      part(knee, rbox(0.12, 0.42, 0.05, 0.02), white, 0, -0.25, -0.055); // shin guard
+      const foot = joint(knee, 0, -0.55, 0);
+      part(foot, rbox(0.13, 0.07, 0.26, 0.025), shell, 0, -0.01, -0.04);
+      const toe = part(foot, new THREE.ConeGeometry(0.06, 0.2, 4), shell, 0, -0.01, -0.24);
+      toe.rotation.x = -Math.PI / 2;
+      toe.scale.y = 0.6;
+      part(foot, new THREE.BoxGeometry(0.03, 0.08, 0.1), gold, 0, 0.0, 0.12); // a spur
+      this.hips[k] = hip;
+      this.knees[k] = knee;
+    }
+    // Coat tails: long plates hanging from the belt, behind and at the sides
+    part(this.pelvis, new THREE.CylinderGeometry(0.2, 0.22, 0.14, 10), shell, 0, 0.02, 0);
+    part(this.pelvis, new THREE.CylinderGeometry(0.21, 0.21, 0.04, 10), gold, 0, 0.09, 0);
+    for (const [x, z, ry, len] of [[0.13, 0.13, 0.4, 0.72], [-0.13, 0.13, -0.4, 0.72], [0.22, -0.02, 1.4, 0.4], [-0.22, -0.02, -1.4, 0.4]] as const) {
+      const t = part(this.pelvis, rbox(0.16, len, 0.03, 0.012), shell, x, -len / 2, z);
+      t.rotation.set(0.15, ry, 0);
+      const trim = part(this.pelvis, new THREE.BoxGeometry(0.16, 0.025, 0.035), gold, x, -len + 0.02, z + 0.02);
+      trim.rotation.set(0.15, ry, 0);
+    }
+
+    // Torso: a narrow waist, banded, a tapered cuirass with a white breastplate and the gem
+    this.torso = joint(this.pelvis, 0, 0.05, 0);
+    part(this.torso, new THREE.CylinderGeometry(0.12, 0.15, 0.32, 10), dark, 0, 0.18, 0);
+    for (const [y, r] of [[0.14, 0.16], [0.27, 0.15]] as const) {
+      const band = part(this.torso, new THREE.CylinderGeometry(r, r * 1.05, 0.07, 14), white, 0, y, 0);
+      band.scale.z = 0.8;
+    }
+    // The cuirass: rounded, a white plastron over its front
+    const profile = [[0.13, 0.34], [0.2, 0.44], [0.29, 0.62], [0.33, 0.76], [0.3, 0.86], [0.2, 0.92], [0.1, 0.94]].map(([r, y]) => new THREE.Vector2(r, y));
+    const chest = part(this.torso, new THREE.LatheGeometry(profile, 18), shell);
+    chest.scale.z = 0.66;
+    const front = profile.slice(1, 5).map((p) => new THREE.Vector2(p.x * 1.05 + 0.004, p.y));
+    const plate = part(this.torso, new THREE.LatheGeometry(front, 12, Math.PI - 0.8, 1.6), white);
+    plate.scale.z = 0.68;
+    this.core = part(this.torso, new THREE.IcosahedronGeometry(0.065, 0), this.coreMat, 0, 0.64, -0.215);
+    part(this.torso, new THREE.TorusGeometry(0.085, 0.016, 6, 14), gold, 0, 0.64, -0.205);
     for (const s of [-1, 1]) {
-      const leg = part(this.body, new THREE.BoxGeometry(0.2, 1.2, 0.22), dark, s * 0.2, 0.6, s * 0.12);
-      leg.rotation.x = s * 0.12;
-      part(this.body, new THREE.BoxGeometry(0.26, 0.12, 0.42), this.shellMat, s * 0.2, 0.06, s * 0.12 - 0.06);
+      const l = part(this.torso, new THREE.BoxGeometry(0.02, 0.2, 0.02), this.glowMat, s * 0.12, 0.5, -0.19, false);
+      l.rotation.z = s * 0.35;
     }
-    // Hips, a narrow waist, a chest plate shaped like a blade's guard
-    part(this.body, new THREE.BoxGeometry(0.5, 0.22, 0.3), this.shellMat, 0, 1.25, 0);
-    part(this.body, new THREE.CylinderGeometry(0.12, 0.16, 0.4, 8), dark, 0, 1.5, 0);
-    const chest = part(this.body, new THREE.BoxGeometry(0.8, 0.55, 0.36), this.shellMat, 0, 1.92, 0);
-    chest.scale.x = 1;
-    part(this.body, new THREE.BoxGeometry(0.5, 0.4, 0.05), white, 0, 1.92, -0.2); // the white plate
-    part(this.body, new THREE.BoxGeometry(0.06, 0.4, 0.06), this.glowMat, 0, 1.92, -0.23); // a red line down it
-    // Shoulders: sharp fins
+    part(this.torso, new THREE.CylinderGeometry(0.13, 0.17, 0.09, 10), gold, 0, 0.92, 0); // the collar
+    // A fan of blade-fins on his back
+    for (const [a, len] of [[-0.55, 0.55], [0, 0.72], [0.55, 0.55]] as const) {
+      const f = part(this.torso, extrude(bladeShape(len, 0.11, 0.03), 0.02), shell, Math.sin(a) * 0.1, 0.62, 0.17);
+      f.rotation.set(0.95, 0, -a);
+      const fe = part(this.torso, extrude(edgeShape(len, 0.11, 0.03, 0.016), 0.026, 0), this.glowMat, Math.sin(a) * 0.1, 0.62, 0.17, false);
+      fe.rotation.copy(f.rotation);
+      this.fins.push(fe);
+    }
+
+    // Head: a narrow helm, a white faceplate with a slit visor, a swept crest
+    this.neck = joint(this.torso, 0, 0.98, 0);
+    part(this.neck, new THREE.CylinderGeometry(0.06, 0.08, 0.12, 8), dark, 0, 0.02, 0);
+    const helm = part(this.neck, new THREE.SphereGeometry(0.13, 14, 12), shell, 0, 0.21, 0.01);
+    helm.scale.set(0.9, 1.2, 1.12);
+    // The faceplate: a white mask over the front of the helm, coming to a point at the chin
+    const mask = part(this.neck, new THREE.SphereGeometry(0.135, 14, 10, Math.PI * 1.5 - 0.95, 1.9, 0.5, 1.6), white, 0, 0.21, 0.01);
+    mask.scale.set(0.92, 1.22, 1.15);
+    const chin = part(this.neck, new THREE.ConeGeometry(0.05, 0.12, 4), white, 0, 0.06, -0.1);
+    chin.rotation.set(Math.PI + 0.4, Math.PI / 4, 0);
+    part(this.neck, new THREE.BoxGeometry(0.17, 0.032, 0.02), dark, 0, 0.235, -0.145, false);
+    this.visor = part(this.neck, new THREE.BoxGeometry(0.15, 0.014, 0.012), this.glowMat, 0, 0.235, -0.152, false);
     for (const s of [-1, 1]) {
-      const fin = part(this.body, new THREE.ConeGeometry(0.16, 0.5, 4), this.shellMat, s * 0.5, 2.25, 0);
-      fin.rotation.z = -s * 0.5;
+      const fin = part(this.neck, new THREE.ConeGeometry(0.035, 0.22, 4), white, s * 0.13, 0.24, 0.04);
+      fin.rotation.set(0.9, 0, -s * 0.5);
     }
-    // Head: a narrow wedge with a slit visor
-    const head = part(this.body, new THREE.BoxGeometry(0.3, 0.36, 0.36), white, 0, 2.42, 0);
-    head.rotation.y = Math.PI / 4;
-    head.scale.set(0.8, 1, 0.8);
-    this.visor = part(this.body, new THREE.BoxGeometry(0.34, 0.05, 0.05), this.glowMat, 0, 2.45, -0.18);
-    const crest = part(this.body, new THREE.ConeGeometry(0.05, 0.4, 4), this.shellMat, 0, 2.75, 0.02);
-    crest.rotation.x = -0.3;
-    // Arms: pivot at the shoulder, hang down (-Y)
-    for (const [arm, s] of [[this.armR, 1], [this.armL, -1]] as const) {
-      arm.position.set(s * 0.52, 2.1, 0);
-      part(arm, new THREE.BoxGeometry(0.16, 0.8, 0.16), dark, 0, -0.4, 0);
-      part(arm, new THREE.BoxGeometry(0.22, 0.2, 0.22), this.shellMat, 0, -0.82, 0);
-      this.body.add(arm);
+    const crest = part(this.neck, extrude(bladeShape(0.55, 0.09, 0.05), 0.02), shell, 0, 0.3, -0.06);
+    crest.rotation.set(1.1, Math.PI / 2, 0);
+    const crestEdge = part(this.neck, extrude(edgeShape(0.55, 0.09, 0.05, 0.015), 0.026, 0), this.glowMat, 0, 0.3, -0.06, false);
+    crestEdge.rotation.copy(crest.rotation);
+
+    // Arms: pivots at the shoulder, upper arm down (-Y), an elbow, a gauntleted forearm, a fist
+    for (const [s, k] of [[1, 'R'], [-1, 'L']] as const) {
+      const sh = joint(this.torso, s * 0.4, 0.8, 0);
+      // Layered pauldrons over the shoulder (the left, the off hand, bigger)
+      const big = k === 'L' ? 1.2 : 1;
+      for (let i = 0; i < 2; i++) {
+        const p = part(this.torso, new THREE.SphereGeometry(0.15 * big - i * 0.02, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), i ? white : shell, s * (0.42 + i * 0.05), 0.84 - i * 0.07, 0);
+        p.scale.set(1.15, 0.7, 1.15);
+        p.rotation.z = -s * (0.45 + i * 0.25);
+      }
+      const trim = part(this.torso, new THREE.TorusGeometry(0.15 * big, 0.012, 6, 18), gold, s * 0.42, 0.84, 0);
+      trim.rotation.set(Math.PI / 2, 0, -s * 0.45, 'ZYX');
+      trim.scale.set(1.15, 1.15, 1);
+      part(sh, new THREE.SphereGeometry(0.075, 10, 8), dark);
+      part(sh, new THREE.CylinderGeometry(0.06, 0.05, 0.34, 8), dark, 0, -0.19, 0);
+      const el = joint(sh, 0, -0.38, 0);
+      part(el, new THREE.SphereGeometry(0.055, 10, 8), shell);
+      part(el, new THREE.CylinderGeometry(0.075, 0.055, 0.3, 8), white, 0, -0.17, 0); // the gauntlet
+      const vamb = part(el, new THREE.ConeGeometry(0.04, 0.22, 4), shell, s * 0.07, -0.14, 0.02);
+      vamb.rotation.z = s * 0.25;
+      part(el, rbox(0.09, 0.1, 0.1, 0.025), dark, 0, -0.36, 0); // the fist
+      this.shoulders[k] = sh;
+      this.elbows[k] = el;
     }
-    this.blade = sword(1.9, this.glowMat);
-    this.blade.position.set(0, -0.85, 0);
-    this.armR.add(this.blade);
+    this.hand = joint(this.elbows.R, 0, -0.37, 0);
+    const sw = sword(steel, dark, gold, this.glowMat, this.auraMat);
+    this.sword = sw.root;
+    this.aura = sw.aura;
+    this.hand.add(this.sword);
+
+    // His guard: a faint shimmer of an arc in front of him
+    const g = EDGE.guardAngle;
+    this.guard = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 2.5, 24, 1, true, Math.PI - g, 2 * g), this.guardMat);
+    this.guard.position.y = 1.3;
+    this.root.add(this.guard);
+    // Stars round his head when he's staggered
+    this.stars = joint(this.neck, 0, 0.45, 0);
+    for (let i = 0; i < 4; i++) {
+      const st = part(this.stars, new THREE.OctahedronGeometry(0.06), new THREE.MeshBasicMaterial({ color: i % 2 ? GOLD : '#ffffff' }), Math.cos((i / 4) * Math.PI * 2) * 0.28, 0, Math.sin((i / 4) * Math.PI * 2) * 0.28, false);
+      st.scale.y = 1.6;
+    }
     this.light.position.set(0, 2, -0.6);
     this.body.add(this.light);
     this.root.add(this.body);
     this.root.visible = false;
     scene.add(this.root);
 
-    const waveMat = new THREE.MeshBasicMaterial({ color: RED, transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+    // His waves: crescents of light skimming the deck
+    this.waveMat = new THREE.MeshBasicMaterial({ map: crescentTexture(), transparent: true, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+    const cg = crescentGeometry(EDGE.waveWidth);
     for (let i = 0; i < WAVES; i++) {
-      // A crescent of light: as wide as the wave, as tall as the band it cuts through
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(EDGE.waveWidth, EDGE.waveHigh - EDGE.waveLow), waveMat);
+      const m = new THREE.Mesh(cg, this.waveMat);
       m.visible = false;
+      m.frustumCulled = false;
       scene.add(m);
       this.waves.push(m);
     }
-    this.cutGlow = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), this.cutMat);
-    this.cutGlow.visible = false;
-    scene.add(this.cutGlow);
+    // The line he'll lunge along, and the streak he leaves
+    this.lineMat = new THREE.MeshBasicMaterial({ map: chevronTexture(), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -2 });
+    const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    this.line = new THREE.Mesh(flat, this.lineMat);
+    this.line.visible = false;
+    scene.add(this.line);
+    this.streak = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), this.streakMat);
+    this.streak.visible = false;
+    scene.add(this.streak);
+    // Where he'll land
+    this.mark = new THREE.Group();
+    const ringGeo = new THREE.RingGeometry(EDGE.slamRadius - 0.12, EDGE.slamRadius, 48).rotateX(-Math.PI / 2);
+    this.mark.add(new THREE.Mesh(ringGeo, this.markMat));
+    const disc = new THREE.Mesh(new THREE.CircleGeometry(EDGE.slamRadius, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: RED, transparent: true, opacity: 0.15, depthWrite: false, blending: THREE.AdditiveBlending }));
+    this.mark.add(disc);
+    const inner = new THREE.Mesh(ringGeo, this.markMat);
+    inner.name = 'inner';
+    this.mark.add(inner);
+    this.mark.visible = false;
+    scene.add(this.mark);
+    // Shockwave rings: a low wall of light rolling out
+    const wall = new THREE.CylinderGeometry(1, 1, EDGE.ringHigh, 48, 1, true).translate(0, EDGE.ringHigh / 2, 0);
+    for (let i = 0; i < RINGS; i++) {
+      const m = new THREE.Mesh(wall, this.ringMat);
+      m.visible = false;
+      scene.add(m);
+      this.rings.push(m);
+    }
+    this.arc = new SlashArc(scene);
   }
 
-  /** A slash starts: the blade sweeps across. */
-  slash(): void {
+  /** A cut of his combo starts (0, 1; 2 the big one): the blade sweeps, leaving an arc. */
+  slash(combo: number): void {
     this.slashT = 0;
+    this.slashK = combo;
+    const b = this.root;
+    const at = { x: b.position.x, y: b.position.y + 1.45, z: b.position.z };
+    this.arc.swing(at, b.rotation.y, combo === 0 ? 0 : combo === 1 ? 1 : 2, combo === 2 ? -0.5 : 0, 1.3);
+  }
+
+  /** He lunges: a streak along the line. */
+  lunge(): void {
+    this.lungeT = 0;
+    this.streakFrom.copy(this.root.position);
+    this.streakTo.copy(this.root.position);
   }
 
   /** A shot glanced off his guard. */
@@ -117,138 +514,235 @@ export class EdgeMesh {
     this.parryT = 0;
   }
 
-  sync(b: Boss | null, time: number, culled: ReadonlySet<string>): void {
+  /** A full charge knocked his guard aside. */
+  broke(): void {
+    this.brokeT = 0;
+  }
+
+  /** What he's doing now, as a pose to blend toward (and whether to go straight there). */
+  private target(b: Boss, time: number): { p: Pose; rate: number } {
+    const e = b.edge!;
+    const half = e.raged;
+    const at = <T,>(pair: readonly T[]) => pair[half ? 1 : 0];
+    switch (b.mode) {
+      case 'intro': {
+        // Drops in (legs tucked), lands crouched, rises, and salutes: blade upright before his face
+        if (b.t < 0.6) return { p: pose({ hipR: 1.2, hipL: 0.9, kneeR: 1.8, kneeL: 1.6, armR: v(0.6, 0.3, 0.2), blade: v(0.3, 0.9, 0.3), crouch: 0 }), rate: 30 };
+        if (b.t < 1.0) return { p: pose({ crouch: 0.45, lean: 0.4, hipR: 1.0, hipL: -0.2, kneeR: 1.4, kneeL: 1.5, armR: v(0.7, -0.6, -0.1), blade: v(0.5, -0.7, 0.4), elbowR: 0.2 }), rate: 30 };
+        if (b.t < 1.7) return { p: pose({ crouch: 0, lean: -0.05, twist: 0, hipR: 0.05, hipL: -0.05, kneeR: 0.05, kneeL: 0.05, armR: v(0.15, -0.5, -0.85), elbowR: 1.9, blade: v(0, 1, -0.05), armL: v(-0.3, -1, 0.1), elbowL: 0.1 }), rate: 9 };
+        return { p: GUARD, rate: 8 };
+      }
+      case 'idle':
+        return { p: pose({ blade: v(-0.2 + Math.sin(time * 1.7) * 0.05, 0.75, -0.6), head: 0.05 }), rate: 10 };
+      case 'slash': {
+        const warn = at(EDGE.slashWarn);
+        if (b.t < warn) return { p: windup(0), rate: 14 };
+        const k = this.slashK;
+        if (this.slashT < EDGE.slashActive + 0.04) return { p: cutting(k, this.slashT / EDGE.slashActive), rate: 60 };
+        if (k + 1 < e.combo) return { p: windup(k + 1), rate: 22 };
+        // Done: blade down, open
+        return { p: pose({ ...(k === 2 ? chop(2.3) : sweep(k === 0 ? -1.5 : 1.5)), lean: 0.3, crouch: 0.2, elbowR: 0.4, armR: v(k === 1 ? 0.6 : -0.4, -0.8, -0.3), blade: v(k === 1 ? 0.4 : -0.5, -0.6, -0.5) }), rate: 6 };
+      }
+      case 'lunge':
+        if (e.stage === 0)
+          return { p: pose({ crouch: 0.35, lean: 0.35, twist: 0.7, hipR: 0.7, hipL: -0.6, kneeR: 1.1, kneeL: 0.7, armR: v(0.5, -0.4, 0.75), elbowR: 1.3, blade: v(0.05, 0.05, -1), armL: v(-0.2, -0.2, -1), elbowL: 0.3 }), rate: 12 };
+        if (e.stage === 1)
+          return { p: pose({ crouch: 0.3, lean: 0.55, twist: 0.6, hipR: 1.1, hipL: -0.9, kneeR: 0.6, kneeL: 0.1, armR: v(0.05, -0.05, -1), elbowR: 0, blade: v(0, 0, -1), armL: v(-0.6, 0.1, 0.8), elbowL: 0.2 }), rate: 40 };
+        // Over-extended, his back to you
+        return { p: pose({ crouch: 0.3, lean: 0.45, twist: 0.4, hipR: 1.0, hipL: -0.7, kneeR: 0.8, kneeL: 0.3, armR: v(0.1, -0.6, -0.8), elbowR: 0.1, blade: v(0.1, -0.5, -0.85), armL: v(-0.7, -0.4, 0.5), elbowL: 0.4 }), rate: 7 };
+      case 'wave': {
+        const warn = at(EDGE.waveWarn);
+        if (b.t < warn)
+          return e.low
+            ? { p: pose({ crouch: 0.35, lean: 0.3, twist: -0.6, hipR: 0.5, hipL: -0.5, kneeR: 1.0, kneeL: 0.8, armR: v(0.8, -0.55, 0.2), elbowR: 0.2, blade: v(0.7, -0.6, 0.4) }), rate: 12 }
+            : { p: pose({ crouch: 0.05, lean: -0.05, twist: -0.6, armR: v(0.6, 0.75, 0.3), elbowR: 0.6, blade: v(0.75, 0.35, 0.55) }), rate: 12 };
+        const y = e.low ? -0.35 : 0.05;
+        return { p: pose({ ...sweep(-1.4, y), crouch: e.low ? 0.35 : 0.15, lean: 0.25 }), rate: b.t < warn + 0.15 ? 40 : 6 };
+      }
+      case 'slam':
+        if (e.stage === 0) return { p: pose({ crouch: 0.45, lean: 0.35, hipR: 0.8, hipL: 0.5, kneeR: 1.5, kneeL: 1.3, armR: v(0.2, 0.95, 0.2), elbowR: 0.3, blade: v(0, 0.5, 0.85), armL: v(-0.3, -0.7, -0.4) }), rate: 16 };
+        if (e.stage === 1) return { p: pose({ crouch: 0, lean: 0.1, twist: 0, hipR: 1.1, hipL: 0.9, kneeR: 1.7, kneeL: 1.6, armR: v(0.1, 1, 0.15), elbowR: 0.2, blade: v(0, 0.7, 0.7), armL: v(-0.1, 1, 0.1), elbowL: 0.3 }), rate: 10 };
+        // Stuck: his blade in the deck
+        return { p: pose({ crouch: 0.55, lean: 0.6, twist: 0.1, hipR: 1.2, hipL: -0.3, kneeR: 1.6, kneeL: 1.3, armR: v(0.05, -0.75, -0.65), elbowR: 0.1, blade: v(0, -1, -0.25), armL: v(-0.1, -0.8, -0.6), elbowL: 0.1, head: 0.3 }), rate: 30 };
+      case 'dazed': {
+        const wob = Math.sin(time * 9) * 0.15;
+        return { p: pose({ lean: -0.3 + wob * 0.5, twist: -0.3 + wob, crouch: 0.15, hipR: 0.1, hipL: -0.4, kneeR: 0.5, kneeL: 0.3, armR: v(1, 0.3, 0.45), elbowR: 0.3, blade: v(0.6, -0.55, 0.6), armL: v(-0.9, 0.2, 0.3), elbowL: 0.6, head: -0.4 }), rate: 12 };
+      }
+      case 'phase':
+        if (b.t < 0.9) return { p: pose({ crouch: 0, lean: -0.15, twist: 0, hipR: 0.1, hipL: -0.1, kneeR: 0.05, kneeL: 0.05, armR: v(0.1, 0.9, -0.4), elbowR: 0.4, blade: v(0, 1, 0), armL: v(-0.1, 0.9, -0.4), elbowL: 0.4, head: -0.3 }), rate: 8 };
+        return { p: pose({ crouch: 0.3, lean: 0.25, twist: 0, hipR: 0.9, hipL: -0.2, kneeR: 1.1, kneeL: 1.0, armR: v(0.05, -0.8, -0.6), elbowR: 0.1, blade: v(0, -1, -0.2), armL: v(-0.05, -0.8, -0.6), elbowL: 0.1 }), rate: 30 };
+      case 'dying':
+        // Down on one knee, his blade planted
+        return { p: pose({ crouch: 0.6, lean: 0.45, twist: 0.1, hipR: 1.4, hipL: -0.4, kneeR: 1.5, kneeL: 1.7, armR: v(0.2, -0.6, -0.75), elbowR: 0.2, blade: v(0.05, -1, -0.1), armL: v(-0.3, -1, 0.1), elbowL: 0.1, head: 0.6 }), rate: 5 };
+      default:
+        return { p: GUARD, rate: 10 };
+    }
+  }
+
+  /** Puts the joints where the pose says. */
+  private apply(p: Pose): void {
+    this.pelvis.position.y = 1.15 - p.crouch;
+    this.torso.rotation.set(-p.lean, p.twist, 0, 'YXZ');
+    this.pelvis.rotation.y = -p.twist * 0.35; // the hips turn a little with him
+    this.hips.R.rotation.set(p.hipR, 0, 0.06);
+    this.hips.L.rotation.set(p.hipL, 0, -0.06);
+    this.knees.R.rotation.x = -p.kneeR;
+    this.knees.L.rotation.x = -p.kneeL;
+    // Feet kept level-ish on the deck
+    (this.knees.R.children.at(-1) as THREE.Object3D).rotation.x = p.kneeR - p.hipR;
+    (this.knees.L.children.at(-1) as THREE.Object3D).rotation.x = p.kneeL - p.hipL;
+    this.neck.rotation.x = -p.head + p.lean * 0.5;
+    this.shoulders.R.quaternion.setFromUnitVectors(DOWN, p.armR);
+    this.shoulders.L.quaternion.setFromUnitVectors(DOWN, p.armL);
+    this.elbows.R.rotation.x = p.elbowR;
+    this.elbows.L.rotation.x = p.elbowL;
+    // The blade points where the pose says, whatever the arm's doing
+    const handQ = this.shoulders.R.quaternion.clone().multiply(this.elbows.R.quaternion);
+    this.sword.quaternion.copy(handQ.invert().multiply(new THREE.Quaternion().setFromUnitVectors(UP, p.blade)));
+  }
+
+  sync(b: Boss | null, time: number): void {
     const e = b?.edge;
+    const dt = 1 / 60;
+    this.arc.update(dt);
     for (const w of this.waves) w.visible = false;
-    this.cutGlow.visible = false;
+    for (const r of this.rings) r.visible = false;
+    this.line.visible = false;
+    this.mark.visible = false;
+    this.lungeT += dt;
+    this.streak.visible = false;
     if (!b || !e || b.mode === 'dormant' || b.mode === 'dead') {
       this.root.visible = false;
       return;
     }
-    const dt = 1 / 60;
     this.slashT += dt;
     this.parryT += dt;
+    this.brokeT += dt;
     this.root.visible = true;
     this.root.position.set(b.pos.x, b.pos.y, b.pos.z);
     this.root.rotation.set(0, b.yaw, 0);
-    this.body.position.y = 0;
-    this.body.rotation.set(0, 0, 0);
-    const half = b.hp <= 14;
-    const warn = (pair: number[]) => pair[half ? 1 : 0];
+    const half = e.raged;
+    const at = <T,>(pair: readonly T[]) => pair[half ? 1 : 0];
 
-    // Poses: the right arm holds the sword (arm rotation.x < 0 swings it forward and up)
-    let armX = -1.2, armZ = 0.3, bladeX = 0.4, lean = 0;
-    let armLX = -0.4;
-    switch (b.mode) {
-      case 'intro': {
-        // Drops onto the bridge from above, then raises the blade in salute
-        const k = Math.min(1, b.t / 0.6);
-        this.root.position.y += (1 - k) * 10;
-        armX = k < 1 ? -0.3 : -2.6;
-        bladeX = 0;
-        break;
-      }
-      case 'idle':
-      case 'dash':
-        // On guard: blade forward and up, across the body
-        armX = -1.3 + Math.sin(time * 2) * 0.05;
-        armZ = 0.5;
-        bladeX = 0.6;
-        lean = b.mode === 'dash' ? 0.35 : 0.08;
-        break;
-      case 'slash': {
-        const w = warn(EDGE.slashWarn);
-        if (b.t < w && this.slashT > 0.3) {
-          // Winding up: the blade back over his shoulder, glowing
-          armX = -2.8;
-          armZ = -0.4;
-          bladeX = -0.6;
-        } else {
-          // The cut: sweeps across
-          const k = Math.min(1, this.slashT / 0.18);
-          armX = -1.6;
-          armZ = -0.9 + k * 2.2;
-          bladeX = 1.3;
-          lean = 0.25;
-        }
-        break;
-      }
-      case 'wave': {
-        const w = warn(EDGE.waveWarn);
-        if (b.t < w) {
-          armX = -0.4;
-          armZ = -1.4; // blade low, drawn back
-          bladeX = 1.2;
-        } else {
-          armX = -1.5;
-          armZ = 1.1; // flung through
-          bladeX = 1.4;
-          lean = 0.2;
-        }
-        break;
-      }
-      case 'cut': {
-        const w = warn(EDGE.cutWarn);
-        if (b.t < w) {
-          armX = -3; // both hands high
-          armLX = -2.8;
-          bladeX = 0;
-        } else {
-          armX = -0.9; // driven down into the deck
-          armLX = -0.9;
-          bladeX = 0.9;
-          lean = 0.5;
-        }
-        break;
-      }
-      case 'dying': {
-        const k = Math.min(1, b.t / 1.6);
-        this.body.rotation.x = k * 0.3;
-        this.body.position.y = -k * 0.5;
-        armX = -0.2;
-        bladeX = -0.5;
-        this.root.visible = Math.floor(time * 18) % 2 === 0 || b.t < 0.8;
-        break;
-      }
+    // The pose, blended
+    const { p, rate } = this.target(b, time);
+    const want = copyPose(p);
+    if (b.mode === 'idle') {
+      // Circling: a stride while he moves
+      const moved = Math.hypot(b.pos.x - this.lastPos.x, b.pos.z - this.lastPos.z) / dt;
+      const k = Math.min(1, moved / 3);
+      this.stride += moved * dt * 3.2;
+      want.hipR += Math.sin(this.stride) * 0.45 * k;
+      want.hipL -= Math.sin(this.stride) * 0.45 * k;
+      want.kneeR += Math.max(0, Math.cos(this.stride)) * 0.5 * k;
+      want.kneeL += Math.max(0, -Math.cos(this.stride)) * 0.5 * k;
+      want.crouch += Math.abs(Math.sin(this.stride)) * 0.03 * k;
     }
-    if (this.parryT < 0.15) armZ += 0.4;
-    this.armR.rotation.set(armX, 0, armZ);
-    this.armL.rotation.set(armLX, 0, -0.3);
-    this.blade.rotation.set(bladeX, 0, 0);
-    this.body.rotation.x = Math.max(this.body.rotation.x, lean);
+    if (this.parryT < 0.18) {
+      // The blade snaps across to turn the shot
+      const k = 1 - this.parryT / 0.18;
+      want.blade.add(new THREE.Vector3(-0.5 * k, 0.2 * k, 0)).normalize();
+      want.twist += 0.15 * k;
+    }
+    lerpPose(this.cur, want, 1 - Math.exp(-rate * dt));
+    this.apply(this.cur);
+    this.lastPos.set(b.pos.x, b.pos.y, b.pos.z);
 
-    // Hit flash; the glow brightens as he winds up
+    // In the air: the intro drop
+    if (b.mode === 'intro') this.root.position.y += Math.max(0, 1 - b.t / 0.6) * 10;
+    this.root.visible = b.mode !== 'dying' || b.t < 0.9 || Math.floor(time * 18) % 2 === 0;
+
+    // Hit flash
     const flash = b.flash > 0;
     if (flash !== this.flashing) {
       this.flashing = flash;
-      this.shellMat.emissive.set(flash ? '#ffffff' : '#000000');
+      for (const m of [this.shellMat, this.whiteMat]) m.emissive.set(flash ? '#ffffff' : '#000000');
     }
-    const winding = (b.mode === 'slash' && b.t < warn(EDGE.slashWarn)) || (b.mode === 'cut' && b.t < warn(EDGE.cutWarn)) || (b.mode === 'wave' && b.t < warn(EDGE.waveWarn));
-    this.glowMat.color.set(winding && Math.floor(time * 16) % 2 === 0 ? '#ffffff' : RED);
-    this.light.intensity = winding ? 12 : half ? 7 : 4;
+    // Wind-ups: the edge flickers white. Open: the gem burns gold. Half health: brighter, and an aura.
+    const winding = edgeWinding(b);
+    const open = edgeOpen(b);
+    this.glowMat.color.set(winding && Math.floor(time * 16) % 2 === 0 ? '#ffffff' : b.mode === 'phase' ? '#ffffff' : RED);
+    this.coreMat.emissive.set(open ? GOLD : RED);
+    this.coreMat.emissiveIntensity = open ? 1.6 + Math.sin(time * 14) * 0.6 : 0.5;
+    this.core.scale.setScalar(open ? 1.35 : 1);
+    this.core.rotation.y = time * 2;
+    this.light.color.set(open ? GOLD : RED);
+    this.light.intensity = winding ? 12 : open ? 8 : half ? 7 : 4;
     this.visor.scale.x = half ? 1.3 : 1;
+    this.aura.visible = half;
+    this.auraMat.opacity = 0.22 + Math.sin(time * 10) * 0.08;
+    // His guard: a faint shimmer in front, flashing as it turns a shot; gone when he's open
+    const guarding = !open && b.mode !== 'dying' && b.mode !== 'intro';
+    this.guardMat.opacity = b.mode === 'phase' ? 0.3 + Math.sin(time * 20) * 0.1 : Math.max(0, 1 - this.parryT / 0.25) * 0.7;
+    this.guard.visible = guarding && this.guardMat.opacity > 0.01;
+    this.guard.scale.set(1, 1, 1);
+    if (b.mode === 'phase') this.guard.scale.set(1.05, 1, 1.05);
+    // Stars when he's staggered
+    this.stars.visible = b.mode === 'dazed';
+    this.stars.rotation.y = time * 6;
+    if (this.brokeT < 0.3) this.body.position.x = Math.sin(this.brokeT * 60) * 0.05 * (1 - this.brokeT / 0.3);
+    else this.body.position.x = 0;
 
+    // The line he'll lunge along: chevrons running toward the far end, brighter as it locks
+    if (b.mode === 'lunge' && e.stage === 0) {
+      const dx = e.to.x - b.pos.x, dz = e.to.z - b.pos.z;
+      const len = Math.hypot(dx, dz);
+      if (len > 0.2) {
+        this.line.visible = true;
+        this.line.position.set((b.pos.x + e.to.x) / 2, e.floorY + 0.04, (b.pos.z + e.to.z) / 2);
+        this.line.rotation.set(0, Math.atan2(-dx, -dz), 0);
+        this.line.scale.set(EDGE.lungeWidth * 2, 1, len);
+        this.lineMat.map!.repeat.set(1, len / 1.6);
+        this.lineMat.map!.offset.y = -time * 3;
+        const locked = b.t >= at(EDGE.lungeWarn) - EDGE.lungeLock;
+        this.lineMat.opacity = locked ? 0.7 + 0.3 * Math.abs(Math.sin(time * 30)) : 0.45;
+        this.lineMat.color.set(locked ? '#ffffff' : RED);
+      }
+    }
+    // The streak he leaves
+    if (b.mode === 'lunge' && e.stage === 1) {
+      this.streakTo.set(b.pos.x, b.pos.y, b.pos.z);
+      this.lungeT = 0;
+    }
+    if (this.lungeT < 0.5) {
+      const dx = this.streakTo.x - this.streakFrom.x, dz = this.streakTo.z - this.streakFrom.z;
+      const len = Math.hypot(dx, dz);
+      if (len > 0.3) {
+        this.streak.visible = true;
+        this.streak.position.set((this.streakFrom.x + this.streakTo.x) / 2, e.floorY + 0.4, (this.streakFrom.z + this.streakTo.z) / 2);
+        this.streak.rotation.set(0, Math.atan2(-dz, dx), 0);
+        this.streak.scale.set(len, 1.6, 1);
+        this.streakMat.opacity = 0.55 * (1 - this.lungeT / 0.5);
+      }
+    }
+    // Where he'll land: a ring closing in on the spot
+    if (b.mode === 'slam' && e.stage === 1) {
+      const k = Math.min(1, b.t / at(EDGE.slamAir));
+      this.mark.visible = true;
+      this.mark.position.set(e.to.x, e.floorY + 0.05, e.to.z);
+      const inner = this.mark.getObjectByName('inner')!;
+      inner.scale.setScalar(Math.max(0.05, 1 - k));
+      this.markMat.opacity = 0.5 + 0.4 * Math.abs(Math.sin(time * (10 + k * 20)));
+    }
+    // Shockwave rings
+    e.rings.slice(0, RINGS).forEach((r, i) => {
+      const m = this.rings[i];
+      m.visible = true;
+      m.position.set(r.centre.x, r.centre.y, r.centre.z);
+      m.scale.set(r.r, 1, r.r);
+    });
+    this.ringMat.opacity = 0.75;
+    if (e.rings.length) this.ringMat.opacity = Math.max(0.2, 0.85 * (1 - e.rings[0].r / EDGE.ringReach));
     // His waves, skimming the deck
     e.waves.slice(0, WAVES).forEach((w, i) => {
       const m = this.waves[i];
+      const [lo, hi] = waveBand(w);
       m.visible = true;
-      m.position.set(w.pos.x, w.pos.y + (EDGE.waveLow + EDGE.waveHigh) / 2, w.pos.z);
+      m.position.set(w.pos.x, w.pos.y + lo, w.pos.z);
       m.rotation.set(0, Math.atan2(w.dir.x, w.dir.z), 0);
-      (m.material as THREE.MeshBasicMaterial).opacity = Math.min(0.9, w.life);
+      m.scale.set(1, hi - lo, 1);
     });
-    // The section he's about to cut glows, faster as it comes
-    if (b.mode === 'cut' && e.cutGroup && !culled.has(e.cutGroup) && this.level) {
-      const blocks = this.level.blocks.filter((k) => k.group === e.cutGroup);
-      if (blocks.length) {
-        const min = { x: Math.min(...blocks.map((k) => k.min.x)), y: Math.min(...blocks.map((k) => k.min.y)), z: Math.min(...blocks.map((k) => k.min.z)) };
-        const max = { x: Math.max(...blocks.map((k) => k.max.x)), y: Math.max(...blocks.map((k) => k.max.y)), z: Math.max(...blocks.map((k) => k.max.z)) };
-        this.cutGlow.visible = true;
-        this.cutGlow.position.set((min.x + max.x) / 2, max.y + 0.03, (min.z + max.z) / 2);
-        this.cutGlow.scale.set(max.x - min.x + 0.05, 0.08, max.z - min.z + 0.05);
-        const k = b.t / warn(EDGE.cutWarn);
-        this.cutMat.opacity = 0.25 + 0.5 * Math.abs(Math.sin(time * (8 + k * 20)));
-      }
-    }
+    this.waveMat.opacity = 1;
   }
 }
 

@@ -61,7 +61,7 @@ export const MISSION2_SOURCE: GridLevelSource = {
     z: barricade('road3', 'bar3'),
     w: barricade('road4', 'bar4'),
     v: barricade('road5', 'bar5'),
-    // The bridge: its deck a row at a time (EDGE cuts them), and rails that stay
+    // The bridge: its deck (a group a row), and rails
     '=': [{ kind: 'floor', bottom: -0.6, top: 0, group: `${DECK}#` }],
     '|': [{ kind: 'floor', bottom: -0.6, top: 0 }, { kind: 'block', bottom: 0, top: 1 }],
   },

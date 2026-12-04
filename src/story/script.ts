@@ -171,9 +171,10 @@ export const MISSION2: Record<string, Line[]> = {
   intro: [
     E('EN GARDE.'),
     E('I AM THE LINE BETWEEN TWO POINTS. EVERYTHING THAT IS, I DIVIDE.'),
-    E('YOUR BRIDGE, FOR INSTANCE.'),
+    E('AND YOU ARE STANDING ON THE WRONG SIDE OF ME.'),
   ],
   half: [E('NOT BAD. NOW, SHALL WE BEGIN PROPERLY?')],
+  hint: [R("His guard's turning your shots! Hit him while he's open after a swing, or hold fire for a full charge and knock that sword aside!")],
   won: [E('...A CLEAN CUT. WELL FOUGHT.'), R("He dropped his sword! Grab it and let's go home. Jared's making hot dogs.")],
   lost: [R("We're hit! We're... we're done for. Back up, let's try that again.")],
 };

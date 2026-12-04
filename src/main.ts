@@ -208,6 +208,8 @@ let finishing: Finishing | null = null;
 let vertexMesh!: VertexMesh;
 let convoyMeshes!: ConvoyMeshes;
 let edgeMesh!: EdgeMesh;
+/** Shots EDGE has turned (a hint after a few). */
+let edgeParries = 0;
 /** Mission 2: lines already said (the hold, EDGE at half health). */
 const said = new Set<string>();
 /** Mission 1: VERTEX leading you over the roofs (before the fight). Where it is, where it's hopping to. */
@@ -348,7 +350,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   storyMeshes = new StoryMeshes(root, info.level);
   vertexMesh = new VertexMesh(root);
   convoyMeshes = new ConvoyMeshes(root);
-  edgeMesh = new EdgeMesh(root, info.level);
+  edgeMesh = new EdgeMesh(root);
   faceMesh = new FaceMesh(root);
   coreMeshes = new CoreMeshes(root, sim.cores);
   rayMesh = new RayMesh(root);
@@ -368,6 +370,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   const air = airFog();
   scene.fog = new THREE.Fog((info.level.theme ?? DEFAULT_THEME).fog, air.near, air.far);
   said.clear();
+  edgeParries = 0;
   lead = null;
   arm.setColors(WEAPONS.buster.main, WEAPONS.buster.light);
   hero.setColors(WEAPONS.buster.main, WEAPONS.buster.light);
@@ -1622,25 +1625,39 @@ function present(): void {
         sound.play('glitch', { volume: 0.45, rate: 1.4, at: ev.at, listener: ear });
         break;
       case 'edgeSlash':
-        sound.play('whoosh', { volume: 0.8, rate: 0.8, at: ev.at, listener: ear });
-        edgeMesh.slash();
+        sound.play('whoosh', { volume: 0.8, rate: 0.8 + ev.combo * 0.12, at: ev.at, listener: ear });
+        edgeMesh.slash(ev.combo);
         break;
       case 'edgeWave':
         particles.burst(ev.at, ['#ff5a6a', '#ffffff'], 12, 5, 0.06, 0.3, 0);
-        sound.play('whoosh', { volume: 0.9, rate: 0.6, at: ev.at, listener: ear });
+        sound.play('whoosh', { volume: 0.9, rate: ev.low ? 0.5 : 0.65, at: ev.at, listener: ear });
         break;
-      case 'edgeCut': {
-        storyMeshes.gone(ev.group);
-        const b = ev.boxes[0];
-        if (b) {
-          const at = { x: (b.min.x + b.max.x) / 2, y: b.max.y, z: (b.min.z + b.max.z) / 2 };
-          particles.burst(at, ['#ff5a6a', '#ffffff', '#4a4e58'], 30, 6, 0.1, 0.8, 8);
-          sound.play('crumble', { volume: 0.9, at, listener: ear });
-        }
-        shake = Math.max(shake, 0.35);
-        rumble(input.padDevice, 250, 0.7, 0.6);
+      case 'edgeLunge':
+        sound.play('whoosh', { volume: 1, rate: 0.45, at: ev.at, listener: ear });
+        particles.burst(ev.at, ['#ff5a6a', '#ffffff'], 10, 4, 0.06, 0.3, 4);
+        edgeMesh.lunge();
+        break;
+      case 'edgeLeap':
+        sound.play('whoosh', { volume: 0.7, rate: 0.4, at: ev.at, listener: ear });
+        particles.burst(ev.at, ['#4a4e58', '#ff5a6a'], 14, 4, 0.08, 0.5, 6);
+        break;
+      case 'edgeSlam':
+      case 'edgePhase': {
+        const slam = ev.type === 'edgeSlam';
+        particles.burst(ev.at, ['#ff5a6a', '#ffffff', '#4a4e58'], slam ? 30 : 20, 6, 0.1, 0.7, 8);
+        sound.synth(slam ? 'bash' : 'erupt', { volume: 0.9, at: ev.at, listener: ear });
+        const c = sim.player.pos;
+        if (Math.hypot(c.x - ev.at.x, c.z - ev.at.z) < 12) shake = Math.max(shake, slam ? 0.4 : 0.3);
+        rumble(input.padDevice, 220, 0.6, 0.5);
         break;
       }
+      case 'edgeBroke':
+        // A full charge knocks his guard aside
+        particles.burst(ev.at, ['#ffffff', '#ffd23f', '#ff5a6a'], 22, 8, 0.07, 0.4, 2);
+        sound.synth('clang', { volume: 1, at: ev.at, listener: ear });
+        edgeMesh.broke();
+        shake = Math.max(shake, 0.2);
+        break;
       case 'guarded':
         if (ev.shield) {
           // Off a warden's shield
@@ -1651,7 +1668,13 @@ function present(): void {
         if (ev.dir && sim.boss) ricochets.spawn(ev.at, ev.dir, bossCentre(sim.boss), ev.power);
         particles.burst(ev.at, ['#ffffff', sim.boss?.ray ? '#ffcf3a' : '#ff5a6a'], 6, 7, 0.05, 0.18, 0);
         sound.play(sim.boss?.ray ? 'deflect' : 'punchBlock', { volume: 0.6, at: ev.at, listener: ear });
-        if (sim.boss?.edge) edgeMesh.parry();
+        if (sim.boss?.edge) {
+          edgeMesh.parry();
+          if (!said.has('edgeHint') && ++edgeParries >= 4) {
+            said.add('edgeHint');
+            dialogue.radio(MISSION2.hint);
+          }
+        }
         if (sim.boss?.ray && !said.has('lensHint')) {
           said.add('lensHint');
           dialogue.radio(MISSION4.hint);
@@ -2156,7 +2179,7 @@ function frame(now: number): void {
   pickupMeshes.sync(sim.pickups, sim.time);
   doorMeshes.sync(sim.doors);
   vertexMesh.sync(sim.boss, sim.time);
-  edgeMesh.sync(sim.boss, sim.time, sim.culled);
+  edgeMesh.sync(sim.boss, sim.time);
   convoyMeshes.sync(sim.convoy, sim.time);
   if (chapter === 'mission6') {
     const b = sim.boss;
