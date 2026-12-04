@@ -15,8 +15,8 @@ import { NORMAL, normalCentre, normalTurnWall, normalTurned, spikeHits } from '.
 import { type Grip, gripStep } from './boots';
 import { COLLAPSE, type CollapseState, clipBox, createCollapse, pastFront, resetCollapse, stepCollapse } from './collapse';
 import { type ClipDashState, createClipDash, ghosted, phasing, stepClipDash, tryClipDash } from './clipdash';
-import { TILE, onIsland } from './clip';
-import { MESH, type MeshForm, meshSpikeHits } from './meshboss';
+import { CLIP, TILE, copiesLeft, copyCentre, onIsland, popCopy } from './clip';
+import { MESH, type MeshForm, type MeshShape, meshRip, meshRowHits, meshShard, meshSpikeHits, meshTorn } from './meshboss';
 import { CULL, strikeReaches } from './cull';
 import { type VoidOut, type VoidPhase, type VoidState, type VoidTile, breakAtOnce, createVoid, emptyVoidOut, inVoid, isVoidLevel, resetHall, stepBreak, stepVoid, tileSolid, tileUnder } from './cullArena';
 import { type RoomState, SEAL, TURN, type Turn, applyTurn, createRoom, insideRoom, quarterPoint, resetRoom, rotatePoint, startTurn, turnEase } from './turn';
@@ -27,7 +27,7 @@ import type { Block, Checkpoint, Level } from './level';
 import { type Pickup, healAmount, placedPickup, rollDrop, stepPickup, touchesPlayer } from './pickups';
 import { RANGE, type RangeState, createRange, hitRange, startRange, stepRange, targetsLeft } from './range';
 import { BOLTS, UPGRADE, type UpgradeId, boltValue, plated, rollBolts } from './upgrades';
-import { type PlayerState, TUNING, type Tuning, bodyOf, createPlayer, eyeHeight, lookDir, stepPlayer } from './player';
+import { PLAYER_BODY, type PlayerState, TUNING, type Tuning, bodyOf, createPlayer, eyeHeight, lookDir, stepPlayer } from './player';
 import { type WatchState, createWatch, seesBox, stepWatch } from './culling';
 import { BUBBLE, type BubbleBomb, createBubble, splashed, stepBubble } from './bubble';
 import { type SparkRing, RING, createRing, ringMayHit, ringTouches, stepRing, throwRing } from './ring';
@@ -293,8 +293,32 @@ export type SimEvent =
   | { type: 'tileShake'; group: string; at: Vec3 }
   | { type: 'clipFlicker'; at: Vec3; out: boolean }
   | { type: 'clipStreak'; at: Vec3 }
+  /** CLIP: it split (its copies off to there); you popped a copy; it copied one back; they slammed back
+   *  together (the shockwave goes out); its echo laid down along your path, a marker going off; the grid's
+   *  tiles lit up. */
+  | { type: 'clipSplit'; from: Vec3; to: Vec3[] }
+  | { type: 'copyPopped'; at: Vec3; left: number }
+  | { type: 'clipRecopy'; from: Vec3; to: Vec3 }
+  | { type: 'clipMerged'; at: Vec3 }
+  | { type: 'clipEcho'; points: Vec3[] }
+  | { type: 'echoPop'; at: Vec3; hit: boolean }
+  | { type: 'gridLit'; groups: string[] }
   /** MESH: it changed into another lieutenant; landed from a hop (a shockwave); RAY's beam fired. */
-  | { type: 'meshShift'; at: Vec3; form: MeshForm }
+  | { type: 'meshShift'; at: Vec3; form: MeshShape }
+  /** A boss fight started: the machines still about left (so nothing wanders into the arena). */
+  | { type: 'arenaCleared'; n: number }
+  /** MESH: EDGE's line drawn on the floor, and the lunge down it; NORMAL's dive landing; a row of floor up. */
+  | { type: 'meshLine'; from: Vec3; to: Vec3 }
+  | { type: 'meshLunge'; at: Vec3 }
+  | { type: 'meshDive'; at: Vec3; hit: boolean }
+  | { type: 'meshRow'; box: Box }
+  /** MESH tore open (a shard hanging out), stitched itself back up, or had a shard ripped out (by the Ray Line or a full charge). */
+  | { type: 'meshTore'; at: Vec3; form: MeshForm }
+  | { type: 'meshStitched'; at: Vec3; form: MeshForm }
+  | { type: 'meshRipped'; at: Vec3; form: MeshForm; left: number; line: boolean }
+  /** MESH's cinematic: a trophy torn off the wall; it's woven whole. */
+  | { type: 'meshTrophy'; at: Vec3; i: number }
+  | { type: 'meshWoven'; at: Vec3 }
   | { type: 'meshLand'; at: Vec3 }
   | { type: 'meshSnipe'; from: Vec3; to: Vec3; hit: boolean }
   /** CULL: looked at and gone; back (behind you); winding up a volley or a strike; caught mid-strike; Pip's beep; its strike. */
@@ -646,7 +670,7 @@ export class Sim {
    *  time into its tower), FACE's (the first time into its dome), FOG's (the first time into its grove). */
   get cinema(): boolean {
     const b = this.boss;
-    return !!b && b.mode === 'intro' && (!!b.cull?.cinematic || !!b.vertex?.cinematic || !!b.face?.cinematic || !!b.fog?.cinematic);
+    return !!b && b.mode === 'intro' && (!!b.cull?.cinematic || !!b.vertex?.cinematic || !!b.face?.cinematic || !!b.fog?.cinematic || !!b.mesh?.cinematic || !!b.clip?.cinematic);
   }
   /** VERTEX's cinematic has played (a retry goes straight to the fight). */
   private vertexSeen = false;
@@ -654,6 +678,10 @@ export class Sim {
   private faceSeen = false;
   /** FOG's cinematic has played. */
   private fogSeen = false;
+  /** MESH's cinematic has played. */
+  private meshSeen = false;
+  /** CLIP's cinematic has played. */
+  private clipSeen = false;
 
   /** CULL's arena, each step: the hall breaking (the cinematic), then the floor changing under you. */
   private stepArena(dt: number): void {
@@ -911,6 +939,13 @@ export class Sim {
   private bossExtras(): { pos: Vec3; radius: number; alive: boolean; key: unknown; hit: () => boolean }[] {
     const b = this.boss;
     const out: { pos: Vec3; radius: number; alive: boolean; key: unknown; hit: () => boolean }[] = [];
+    for (const k of b?.clip?.copies ?? []) {
+      out.push({ pos: copyCentre(k), radius: CLIP.copy.radius, alive: k.alive && k.act !== 'fly', key: k, hit: () => {
+        if (!popCopy(b!, k)) return false;
+        this.emit({ type: 'copyPopped', at: copyCentre(k), left: copiesLeft(b!) });
+        return true;
+      } });
+    }
     for (const pod of b?.face?.pods ?? []) out.push({ pos: pod.pos, radius: pod.anchor ? FACE.anchorRadius : FACE.pods.radius, alive: pod.alive, key: pod, hit: () => this.hitPod(pod) });
     const f = b?.fog;
     // (Before the fight they're just lanterns: no lighting them till it's woken)
@@ -945,6 +980,7 @@ export class Sim {
     if (r === 'guarded') this.emit({ type: 'guarded', at, dir, power: damage });
     if (r === 'deflected') this.emit({ type: 'deflected', at, dir, power: damage });
     if (r === 'flushed') this.emit({ type: 'fogFlushed', at: bossCentre(b) });
+    if (r === 'ripped' && b.mesh) this.emit({ type: 'meshRipped', at: meshShard(b), form: b.mesh.ripped.at(-1)!, left: b.mesh.shards.length, line: false });
     if (r === 'hit' || r === 'weak') this.emit({ type: 'bossHit', at, weak: r === 'weak' });
     if (r === 'killed') {
       this.enemyShots = [];
@@ -1049,6 +1085,36 @@ export class Sim {
   }
 
   /** Brings a deleted group back. */
+  /**
+   * A boss fight's starting: the way in shuts behind you (a door's already locked; an arena with a seal
+   * puts it up, and if you're standing in it you're nudged in to the boss's side), and every machine still
+   * about leaves, shots and all. None is placed in an arena, so they're all strays that would wander in
+   * (and the spawners are already quiet once a boss is awake).
+   */
+  private closeArena(b: Boss): void {
+    const p = this.player;
+    const seal = this.level.blocks.filter((k) => k.group === SEAL);
+    if (seal.length) {
+      this.restoreGroup(SEAL);
+      for (const k of seal) {
+        if (!boxesOverlap(bodyBox(p.pos, bodyOf(p)), k)) continue;
+        // Out of it, on the boss's side, along its thin way
+        const thinX = k.max.x - k.min.x < k.max.z - k.min.z;
+        const r = PLAYER_BODY.hi.x + 0.05;
+        if (thinX) p.pos.x = b.spawn.x < k.min.x ? k.min.x - r : k.max.x + r;
+        else p.pos.z = b.spawn.z < k.min.z ? k.min.z - r : k.max.z + r;
+      }
+    }
+    let gone = 0;
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      e.alive = false;
+      gone++;
+    }
+    this.enemyShots = [];
+    if (gone) this.emit({ type: 'arenaCleared', n: gone });
+  }
+
   restoreGroup(group: string): void {
     if (!this.culled.delete(group)) return;
     this.emit({ type: 'restored', group });
@@ -1425,6 +1491,8 @@ export class Sim {
     const anchors = this.level.anchors ?? [];
     const small = this.enemies.filter((e) => e.alive && !e.under);
     const points = [...anchors, ...small.map((e) => ({ x: e.pos.x, y: e.pos.y + 0.5, z: e.pos.z }))];
+    const b = this.boss;
+    if (b?.mesh && meshTorn(b)) points.push(meshShard(b)); // MESH, torn open: its shard, to rip out
     return lineTarget(this.eye(), lookDir(this.player.yaw, this.player.pitch), points, this.solids, this.lineRange);
   }
 
@@ -1447,6 +1515,15 @@ export class Sim {
     if (i < anchors.length) {
       this.line = { to: { ...anchors[i] }, t: 0 };
       this.emit({ type: 'lineFired', from: eye, to: { ...anchors[i] }, yank: false });
+      return;
+    }
+    // MESH's shard: ripped out
+    const b = this.boss;
+    if (i === anchors.length + small.length && b?.mesh) {
+      const at = meshShard(b);
+      const form = meshRip(b);
+      this.emit({ type: 'lineFired', from: eye, to: at, yank: true });
+      if (form) this.emit({ type: 'meshRipped', at, form, left: b.mesh.shards.length, line: true });
       return;
     }
     // A machine: yanked to you
@@ -1895,6 +1972,28 @@ export class Sim {
           b.fog.cinematic = !this.fogSeen; // the first time: it comes across the pond at you, snuffing the lanterns
           this.fogSeen = true;
         }
+        if (b.mesh) {
+          b.mesh.cinematic = !this.meshSeen; // the first time: it's woven out of the trophies on the wall
+          this.meshSeen = true;
+          if (b.mesh.cinematic) {
+            // In off the threshold, facing it (the camera's on you to start)
+            const dx = p.pos.x - b.pos.x, dz = p.pos.z - b.pos.z, l = Math.hypot(dx, dz) || 1;
+            p.pos = { x: b.pos.x + (dx / l) * 12, y: b.mesh.floorY, z: b.pos.z + (dz / l) * 12 };
+            p.vel = { x: 0, y: 0, z: 0 };
+            p.yaw = Math.atan2(dx / l, dz / l);
+          }
+        }
+        if (b.clip) {
+          b.clip.cinematic = !this.clipSeen; // the first time: it renders in, copies itself, snaps back
+          this.clipSeen = true;
+          if (b.clip.cinematic) {
+            // A few steps onto the island from the landing (the way in), facing its middle
+            const h = b.clip.home;
+            p.pos = { x: h.x, y: b.clip.floorY, z: h.z + 7 };
+            p.vel = { x: 0, y: 0, z: 0 };
+            p.yaw = 0;
+          }
+        }
         if (b.face) {
           b.face.cinematic = !this.faceSeen; // the first time: its hall powers up, its shell builds round it
           this.faceSeen = true;
@@ -1909,7 +2008,7 @@ export class Sim {
           }
         }
         this.emit({ type: 'bossIntro', name: bossDef(b).name });
-        if (b.normal) this.restoreGroup(SEAL); // the door shuts behind you
+        this.closeArena(b);
       }
       const wasDying = b.mode === 'dying';
       // NORMAL holds still while its room turns (it's going round with it)
@@ -2045,6 +2144,25 @@ export class Sim {
       const mo = out.mesh;
       if (mo && b.mesh) {
         if (mo.shifted) this.emit({ type: 'meshShift', at: bossCentre(b), form: mo.shifted });
+        if (mo.lined && b.mesh.line) this.emit({ type: 'meshLine', from: { ...b.mesh.line.from }, to: { ...b.mesh.line.to } });
+        if (mo.lunged) this.emit({ type: 'meshLunge', at: bossCentre(b) });
+        if (mo.dived) {
+          // Head first, where you were: it catches you if you're still there
+          const hit = Math.hypot(p.pos.x - mo.dived.x, p.pos.z - mo.dived.z) < MESH.diveRadius && p.pos.y < mo.dived.y + 2;
+          this.emit({ type: 'meshDive', at: mo.dived, hit });
+          if (hit) this.hurt(MESH.diveDamage, mo.dived);
+        }
+        if (mo.rowUp) this.emit({ type: 'meshRow', box: mo.rowUp });
+        if (mo.tore) this.emit({ type: 'meshTore', at: meshShard(b), form: mo.tore });
+        if (mo.stitched) this.emit({ type: 'meshStitched', at: bossCentre(b), form: mo.stitched });
+        if (mo.trophy >= 0) this.emit({ type: 'meshTrophy', at: { ...(b.mesh.trophies[mo.trophy] ?? bossCentre(b)) }, i: mo.trophy });
+        if (mo.woven) this.emit({ type: 'meshWoven', at: bossCentre(b) });
+        for (const r of b.mesh.rows) {
+          if (meshRowHits(r, p.pos)) {
+            r.hit = true;
+            this.hurt(MESH.rowDamage, null);
+          }
+        }
         if (mo.landed) this.emit({ type: 'meshLand', at: mo.landed });
         if (mo.marked) this.emit({ type: 'spikeMarked', at: { ...b.mesh.spikes[b.mesh.spikes.length - 1].pos } });
         for (const at of mo.rose) this.emit({ type: 'spikes', at });
@@ -2093,6 +2211,18 @@ export class Sim {
         if (co.phased) this.emit({ type: 'clipFlicker', at: bossCentre(b), out: true });
         if (co.surfaced) this.emit({ type: 'clipFlicker', at: bossCentre(b), out: false });
         if (co.dashed) this.emit({ type: 'clipStreak', at: bossCentre(b) });
+        if (co.lit.length) this.emit({ type: 'gridLit', groups: co.lit });
+        for (const g of co.vanish) this.cullGroup(g, 'hidden');
+        for (const g of co.back) this.restoreGroup(g);
+        if (co.split) this.emit({ type: 'clipSplit', from: co.split.from, to: co.split.to });
+        if (co.recopy) this.emit({ type: 'clipRecopy', from: co.recopy.from, to: co.recopy.to });
+        if (co.merged) this.emit({ type: 'clipMerged', at: co.merged });
+        if (co.echo) this.emit({ type: 'clipEcho', points: co.echo });
+        for (const pop of co.pops) {
+          this.emit({ type: 'echoPop', at: pop.at, hit: pop.hit });
+          if (pop.hit) this.hurt(CLIP.echoDamage, pop.at);
+        }
+        if (co.shocked) this.hurt(CLIP.shockDamage, b.pos);
       }
       for (const s of b.normal?.spikes ?? []) {
         if (spikeHits(s, p.pos)) {

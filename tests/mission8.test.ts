@@ -4,11 +4,12 @@ import { describe, expect, it } from 'vitest';
 import { damageBoss } from '../src/game/boss';
 import { type Box, type Vec3, v3 } from '../src/game/collision';
 import { clearLine } from '../src/game/line';
-import { FORMS, MESH, meshCentre, meshTangible } from '../src/game/meshboss';
+import type { BossMode } from '../src/game/boss';
+import { FORMS, MESH, type MeshForm, type MeshShape, meshCentre, meshShard, meshTangible } from '../src/game/meshboss';
 import { type SimInput, Sim } from '../src/game/sim';
 import { ALL_TOOLS } from '../src/game/tools';
 import { quarterBox } from '../src/game/turn';
-import { ARENA, CRACK, GAP_ANCHOR, MISSION8, ROOM, ROOM_SOLUTION, doorway } from '../src/levels/mission8';
+import { ARENA, CRACK, GAP_ANCHOR, MISSION8, PILLARS, ROOM, ROOM_SOLUTION, TROPHIES, doorway } from '../src/levels/mission8';
 import { DIVE_WALL, ECHO_BARS, HIGH, POOL } from '../src/levels/mission8';
 import { CHAPTERS } from '../src/levels/index';
 import { ACT4_CRAWL, HAULER, MISSION8 as LINES, NOTES } from '../src/story/script';
@@ -116,86 +117,270 @@ describe('the way through the backface', () => {
 });
 
 describe('MESH', () => {
-  /** Through the workshop's door (it locks), past the intro. */
-  function fight() {
+  /** Through the workshop's door (it locks); its intro (the cinematic, the first time). */
+  function fight(seen = true) {
     const sim = mission();
     sim.player.pos = v3(0, 8, ARENA.z1 + 2);
     let ev = run(sim, 1.4, { moveZ: 1 });
     ev = [...ev, ...run(sim, 1.2)];
     expect(ev.find((e) => e.type === 'bossIntro')).toMatchObject({ name: 'MESH' });
-    run(sim, MESH.introTime + 0.1);
+    if (seen) run(sim, MESH.cine.end + 0.1);
     return sim;
   }
-
-  it('wears each lieutenant in turn', () => {
-    const sim = fight();
-    const ev = [];
-    for (let i = 0; i < 50; i++) {
-      sim.invuln = 10; // standing about: don't die of it (a fresh go starts it over)
-      ev.push(...run(sim, 1));
+  /** It's just come out of something, stood in front of you; stays this shape a long while. */
+  function shaped(sim: Sim, form: MeshShape, mode: BossMode = 'idle') {
+    const b = sim.boss!;
+    b.mesh!.form = form;
+    b.mesh!.formT = 100;
+    b.mode = mode;
+    b.t = 0;
+    b.invuln = 0;
+    b.pos = v3(0, HIGH, -186);
+    sim.player.pos = v3(0, HIGH, -178);
+    return b;
+  }
+  /** Look at a point (from your eye). */
+  function look(sim: Sim, at: Vec3) {
+    const e = sim.eye();
+    const d = { x: at.x - e.x, y: at.y - e.y, z: at.z - e.z };
+    sim.player.yaw = Math.atan2(-d.x, -d.z);
+    sim.player.pitch = Math.atan2(d.y, Math.hypot(d.x, d.z));
+  }
+  /** Breaks the shape it's in: it tears open. */
+  function tear(sim: Sim) {
+    const b = sim.boss!;
+    b.mode = 'stuck';
+    b.mesh!.openFor = 5;
+    let ev: ReturnType<typeof run> = [];
+    while ((b.mode as BossMode) !== 'crack') {
+      b.invuln = 0;
+      damageBoss(b, 2, 'buster', meshCentre(b));
+      ev = [...ev, ...run(sim, DT)];
     }
-    const forms = ev.filter((e) => e.type === 'meshShift').map((e) => (e as { form: string }).form);
-    expect(forms.slice(0, 3)).toEqual(FORMS.slice(1, 4));
+    return ev;
+  }
+
+  it('the first time in, a cinematic: the six trophies torn off the wall, then woven into it', () => {
+    const sim = fight(false);
+    expect(sim.cinema).toBe(true);
+    const b = sim.boss!;
+    expect(b.mesh!.trophies).toHaveLength(6);
+    const ev = run(sim, MESH.cine.end + 0.1);
+    expect(ev.filter((e) => e.type === 'meshTrophy').map((e) => (e as { i: number }).i)).toEqual([0, 1, 2, 3, 4, 5]);
+    expect(ev.some((e) => e.type === 'meshWoven')).toBe(true);
+    expect(sim.cinema).toBe(false);
+    expect(b.mode).not.toBe('intro');
+    // ...and you were walked in to face it
+    expect(Math.hypot(sim.player.pos.x - b.pos.x, sim.player.pos.z - b.pos.z)).toBeGreaterThan(8);
   });
 
-  it('can be hurt when solid; flickered out (as CLIP), shots go through', () => {
+  it("the workshop's door locks behind you, and every machine still about leaves (none wanders in)", () => {
+    const sim = mission();
+    const e = sim.enemies.find((q) => q.kind === 'collector')!;
+    e.alive = true; // (one still about, back down the deck)
+    sim.player.pos = v3(0, 8, ARENA.z1 + 2);
+    run(sim, 1.4, { moveZ: 1 });
+    run(sim, 1.2);
+    expect(sim.boss!.mode).toBe('intro');
+    expect(sim.doors.every((d) => d.state === 'locked')).toBe(true);
+    expect(sim.enemies.some((q) => q.alive)).toBe(false);
+  });
+
+  it('tried again: no cinematic', () => {
     const sim = fight();
-    const b = sim.boss!;
+    sim.shell = 0;
+    sim.hp = 1;
+    sim.invuln = 0;
+    sim.hurt(50, null, true);
+    run(sim, 4);
+    sim.player.pos = v3(0, 8, ARENA.z1 + 2);
+    const ev = run(sim, 2.6, { moveZ: 1 });
+    expect(ev.some((e) => e.type === 'bossIntro')).toBe(true);
+    expect(sim.cinema).toBe(false);
+  });
+
+  it('shut, except where its lieutenant was open: stuck after an attack', () => {
+    const sim = fight();
+    const b = shaped(sim, 'vertex');
+    expect(damageBoss(b, 2, 'buster', meshCentre(b))).toBe('deflected');
+    b.mode = 'stuck';
+    b.mesh!.openFor = 2;
     expect(damageBoss(b, 2, 'buster', meshCentre(b))).toBe('hit');
     b.mode = 'phase';
     expect(meshTangible(b)).toBe(false);
     expect(damageBoss(b, 2, 'buster', meshCentre(b))).toBe('ignored');
   });
 
-  it("as VERTEX: hops to you, and its landing's shockwave catches you on the ground", () => {
+  it("as FACE: in through the gap in its shell, and nowhere else; it turns the gap to you to fire", () => {
     const sim = fight();
-    const b = sim.boss!;
-    b.mesh!.form = 'vertex';
-    b.mode = 'hop';
+    const b = shaped(sim, 'face');
+    const c = meshCentre(b);
+    b.mesh!.gap = 0; // (facing -z)
+    expect(damageBoss(b, 2, 'buster', v3(c.x, c.y, c.z - 1.2))).toBe('hit');
+    b.invuln = 0;
+    expect(damageBoss(b, 2, 'buster', v3(c.x, c.y, c.z + 1.2))).toBe('deflected');
+    b.mesh!.gap = Math.PI; // turned away from you
+    b.mode = 'pulse';
     b.t = 0;
-    sim.invuln = 0;
-    const hp = sim.hp + sim.shell;
-    const ev = run(sim, MESH.hopWind[0] + MESH.hopTime + 0.8);
-    expect(ev.some((e) => e.type === 'meshLand')).toBe(true);
-    expect(sim.hp + sim.shell).toBeLessThan(hp);
+    const ev = run(sim, 1.4);
+    expect(Math.abs(Math.atan2(Math.sin(b.mesh!.gap), Math.cos(b.mesh!.gap)))).toBeGreaterThan(Math.PI - 0.4); // (you're at +z: yaw ±π)
+    expect(sim.enemyShots.length + ev.filter((e) => e.type === 'hurt').length).toBeGreaterThan(0);
   });
 
-  it('as RAY: a pillar between you takes the shot; in the open it finds you', () => {
+  it('broken, it tears open: a shot does nothing, the Ray Line rips its shard out, and it never wears that one again', () => {
+    const sim = fight();
+    const b = shaped(sim, 'ray');
+    const hp = b.hp;
+    const ev = tear(sim);
+    expect(ev.some((e) => e.type === 'meshTore' && e.form === 'ray')).toBe(true);
+    expect(b.hp).toBe(hp - MESH.shape);
+    b.invuln = 0;
+    expect(damageBoss(b, 2, 'buster', meshShard(b))).toBe('deflected');
+    look(sim, meshShard(b));
+    const rip = run(sim, 0.1, { linePressed: true });
+    expect(rip.find((e) => e.type === 'meshRipped')).toMatchObject({ form: 'ray', left: 5, line: true });
+    expect(b.mesh!.shards).not.toContain('ray');
+    expect(b.mesh!.ripped).toEqual(['ray']);
+    const forms = [];
+    for (let i = 0; i < 60; i++) {
+      sim.invuln = 10;
+      forms.push(...run(sim, 1).filter((e) => e.type === 'meshShift').map((e) => (e as { form: string }).form));
+    }
+    expect(forms.length).toBeGreaterThan(3);
+    expect(forms).not.toContain('ray');
+  });
+
+  it('a full charge rips it out too; too slow, and it stitches itself back up (and heals)', () => {
+    let sim = fight();
+    let b = shaped(sim, 'edge');
+    tear(sim);
+    expect(damageBoss(b, 4, 'buster', meshShard(b))).toBe('ripped');
+    expect(b.mesh!.shards).not.toContain('edge');
+    sim = fight();
+    b = shaped(sim, 'edge');
+    tear(sim);
+    const hp = b.hp;
+    const ev = run(sim, MESH.torn + 0.1);
+    expect(ev.some((e) => e.type === 'meshStitched' && e.form === 'edge')).toBe(true);
+    expect(b.mesh!.shards).toContain('edge');
+    expect(b.hp).toBe(hp + MESH.restitch);
+  });
+
+  it('the fewer shards it has, the sooner it changes shape', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    const shifts = (shards: MeshForm[]) => {
+      b.mesh!.shards = shards;
+      b.mesh!.form = shards[0];
+      b.mesh!.formT = 0;
+      b.mode = 'idle';
+      b.t = 0;
+      run(sim, DT * 2);
+      return b.mesh!.formT;
+    };
+    expect(shifts(['vertex', 'clip'])).toBeLessThan(shifts([...FORMS]));
+  });
+
+  it("as VERTEX: hops to you, its landing's shockwave catches you on the ground; then it's stuck open", () => {
+    const sim = fight();
+    const b = shaped(sim, 'vertex', 'hop');
+    sim.invuln = 0;
+    const hp = sim.hp + sim.shell;
+    const ev = run(sim, MESH.hopWind[0] + MESH.hopTime + 0.4);
+    expect(ev.some((e) => e.type === 'meshLand')).toBe(true);
+    expect(sim.hp + sim.shell).toBeLessThan(hp);
+    expect(b.mode).toBe('stuck');
+  });
+
+  it('as EDGE: a line on the floor through you, then the lunge down it; staggered at the end', () => {
+    const sim = fight();
+    const b = shaped(sim, 'edge');
+    run(sim, MESH.idleTime[0] + 0.05);
+    expect(b.mode).toBe('dash');
+    const line = b.mesh!.line!;
+    expect(line.to.z).toBeGreaterThan(b.pos.z + 4); // on through you, at +z
+    const ev = run(sim, MESH.lineWarn[0] + 1);
+    expect(ev.some((e) => e.type === 'meshLunge')).toBe(true);
+    expect(b.pos.z).toBeGreaterThan(-180);
+    expect(['stuck', 'idle']).toContain(b.mode);
+  });
+
+  it('as RAY: a column between you takes the shot; in the open it finds you', () => {
     for (const covered of [true, false]) {
       const sim = fight();
-      const b = sim.boss!;
-      b.pos = v3(-6, 8, -146);
-      sim.player.pos = covered ? v3(-6, 8, -137) : v3(0, 8, -137);
-      b.mesh!.form = 'ray';
-      b.mode = 'volley';
-      b.t = 0;
+      const b = shaped(sim, 'ray', 'volley');
+      const [px, pz] = PILLARS[2];
+      b.pos = v3(px, HIGH, pz - 6);
+      sim.player.pos = covered ? v3(px, HIGH, pz + 3) : v3(px + 5, HIGH, pz + 3);
       b.mesh!.aim = null;
-      b.mesh!.formT = 100;
       sim.invuln = 0;
       const ev = run(sim, MESH.aimTime[0] + 0.05);
       const snipe = ev.find((e) => e.type === 'meshSnipe') as { hit: boolean } | undefined;
       expect(snipe?.hit).toBe(!covered);
+      expect(b.mode).toBe('stuck');
     }
+  });
+
+  it('as NORMAL: spikes under you, then down head first where you are', () => {
+    const sim = fight();
+    const b = shaped(sim, 'normal', 'dive');
+    sim.invuln = 0;
+    const ev = run(sim, MESH.diveRise + MESH.diveHang + MESH.diveFall + 0.1);
+    expect(ev.find((e) => e.type === 'meshDive')).toMatchObject({ hit: true });
+    expect(Math.hypot(b.pos.x - sim.player.pos.x, b.pos.z - sim.player.pos.z)).toBeLessThan(1);
+    expect(b.mode).toBe('stuck');
   });
 
   it('as CLIP: its shots go through walls', () => {
     const sim = fight();
-    const b = sim.boss!;
-    b.mesh!.form = 'clip';
-    b.mesh!.formT = 100;
-    b.mode = 'burst';
-    b.t = 0;
+    shaped(sim, 'clip', 'burst');
     run(sim, 0.6);
     expect(sim.enemyShots.some((s) => s.look === 'glitch' && s.phase)).toBe(true);
   });
 
-  it('beaten, the mission is won (no tool: the way on is what it guarded)', () => {
+  it('bare: open all the time; the floor goes up in rows across the room at you (jump them)', () => {
+    for (const jump of [false, true]) {
+      const sim = fight();
+      const b = shaped(sim, 'bare');
+      b.mesh!.shards = [];
+      expect(damageBoss(b, 2, 'buster', meshCentre(b))).toBe('hit');
+      b.last = 'orbs';
+      b.t = 10;
+      sim.invuln = 0;
+      sim.shell = 0;
+      run(sim, DT * 2);
+      expect(b.mode).toBe('wave');
+      const rows = b.mesh!.rows;
+      expect(rows.length).toBeGreaterThan(2);
+      // The row under you: when it comes up
+      const p = sim.player.pos;
+      const mine = rows.find((r) => p.z > r.box.min.z && p.z < r.box.max.z && p.x > r.box.min.x && p.x < r.box.max.x)!;
+      expect(mine).toBeDefined();
+      run(sim, mine.warn - 0.25);
+      const hp = sim.hp + sim.shell;
+      if (jump) run(sim, DT, { jumpPressed: true, jumpHeld: true });
+      run(sim, 0.4, { jumpHeld: jump });
+      expect(sim.hp + sim.shell < hp).toBe(!jump);
+    }
+  });
+
+  it('every shard out, then bare and beaten: the mission is won (no tool: the way on is what it guarded)', () => {
     const sim = fight();
     const b = sim.boss!;
-    b.mode = 'idle';
-    b.hp = 1;
-    b.invuln = 0;
-    damageBoss(b, 1, 'buster', meshCentre(b));
+    for (const f of FORMS) {
+      shaped(sim, f);
+      tear(sim);
+      expect(damageBoss(b, 4, 'buster', meshShard(b))).toBe('ripped');
+    }
+    expect(b.mesh!.ripped).toEqual([...FORMS]);
+    expect(b.hp).toBe(MESH.bare);
+    sim.invuln = 10;
+    run(sim, MESH.shift + 0.1);
+    expect(b.mesh!.form).toBe('bare');
+    while (b.hp > 0) {
+      b.invuln = 0;
+      damageBoss(b, 2, 'buster', meshCentre(b));
+    }
     const ev = run(sim, MESH.dyingTime + 0.5);
     expect(ev.some((e) => e.type === 'stageClear')).toBe(true);
     expect(ev.some((e) => e.type === 'toolGot')).toBe(false);
@@ -206,7 +391,8 @@ describe('the backface', () => {
   it('has MESH, lines for every trigger and form, a note, Act 4, and a place in the story', () => {
     expect(MISSION8.boss?.kind).toBe('mesh');
     for (const t of MISSION8.triggers!) expect(LINES[t.id]).toBeDefined();
-    for (const k of ['start', 'intro', 'half', 'won', ...FORMS]) expect(LINES[k]).toBeDefined();
+    for (const k of ['start', 'intro', 'retry', 'half', 'won', 'tore', 'ripped', 'stitched', 'bare', ...FORMS]) expect(LINES[k]).toBeDefined();
+    expect(MISSION8.boss?.trophies).toEqual(TROPHIES);
     expect(NOTES[MISSION8.notes![0].id]).toBeDefined();
     expect(ACT4_CRAWL.at(-1)).toContain('ACT 4');
     expect(CHAPTERS.mission8.level).toBe(MISSION8);

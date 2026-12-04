@@ -5,7 +5,7 @@ import { damageBoss, tangible } from '../src/game/boss';
 import { v3 } from '../src/game/collision';
 import { FOG, fogCentre, fogFound, fogHidden } from '../src/game/fog';
 import { type SimInput, Sim } from '../src/game/sim';
-import { HUT_TOP, MARSH_SURFACE, MISSION5, MISSION5_SOURCE, POST_TOP } from '../src/levels/mission5';
+import { GROVE_SEAL, HUT_TOP, MARSH_SURFACE, MISSION5, MISSION5_SOURCE, POST_TOP } from '../src/levels/mission5';
 import { LINE, clearLine } from '../src/game/line';
 import { MISSION5 as LINES, NOTES } from '../src/story/script';
 import { TOOLS } from '../src/game/tools';
@@ -40,6 +40,32 @@ function fight() {
 }
 
 describe('the marsh', () => {
+  it("walking in, the grove's mouth closes behind you, and the marsh's machines leave; tried again, it's open", () => {
+    const sim = mission();
+    const b = sim.boss!;
+    const mid = v3((GROVE_SEAL.min.x + GROVE_SEAL.max.x) / 2, 1, (GROVE_SEAL.min.z + GROVE_SEAL.max.z) / 2);
+    const shut = () => sim.solids.some((k) => mid.x > k.min.x && mid.x < k.max.x && mid.z > k.min.z && mid.z < k.max.z && mid.y > k.min.y && mid.y < k.max.y);
+    expect(shut()).toBe(false);
+    // A sentry just outside the grove, still about
+    const near = sim.enemies.find((e) => e.kind === 'sentry')!;
+    near.alive = true;
+    sim.player.pos = v3(b.pos.x, -1.2, GROVE_SEAL.min.z - 0.1); // (standing in its way: it shuts with you inside)
+    run(sim, 0.2);
+    expect(b.mode).toBe('intro');
+    expect(shut()).toBe(true);
+    expect(sim.player.pos.z).toBeLessThan(GROVE_SEAL.min.z);
+    expect(sim.enemies.some((e) => e.alive)).toBe(false);
+    expect(sim.enemyShots).toHaveLength(0);
+    // Beaten here: back at the checkpoint (outside), it's open again
+    sim.shell = 0;
+    sim.hp = 1;
+    sim.invuln = 0;
+    sim.hurt(50, null, true);
+    run(sim, 4);
+    expect(sim.player.pos.z).toBeGreaterThan(GROVE_SEAL.max.z);
+    expect(shut()).toBe(false);
+  });
+
   it('has FOG in its pond, thick fog, and lines for every trigger', () => {
     expect(MISSION5.boss?.kind).toBe('fog');
     expect(MISSION5.boss!.arena.length).toBeGreaterThan(40);

@@ -11,7 +11,8 @@
 //    pond, with Pip inside it.
 // Lines: MISSION5 in src/story/script.ts.
 import { type BlockSpec, type GridLevelSource, buildGridLevel } from '../game/gridLevel';
-import type { Level } from '../game/level';
+import type { Block, Level } from '../game/level';
+import { SEAL } from '../game/turn';
 import type { Vec3 } from '../game/collision';
 
 /** The water's surface, everywhere in the marsh. */
@@ -184,8 +185,18 @@ export function lanterns(src: GridLevelSource = MISSION5_SOURCE): Vec3[] {
 
 const BUILT = buildGridLevel(MISSION5_SOURCE);
 
+/** The grove's mouth (between its last row and the checkpoint row): the dead trees close in across it once
+ *  FOG's fight starts, so nothing follows you in (and you stay). Down again if you have to try again. */
+export const GROVE_SEAL: Block = {
+  kind: 'block',
+  group: SEAL,
+  min: { x: 5 * MISSION5_SOURCE.cell, y: -2, z: GROVE_ROWS * MISSION5_SOURCE.cell - 0.3 },
+  max: { x: 12 * MISSION5_SOURCE.cell, y: TREE_TOP, z: GROVE_ROWS * MISSION5_SOURCE.cell + 0.3 },
+};
+
 export const MISSION5: Level = {
   ...BUILT,
+  blocks: [...BUILT.blocks, GROVE_SEAL],
   boss: BUILT.boss ? { ...BUILT.boss, lanterns: lanterns() } : null,
   // Reeds and branches on what the map has; no city, no mesas: nothing past the fog
   scenery: {
