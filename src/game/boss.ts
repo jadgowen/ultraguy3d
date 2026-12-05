@@ -64,7 +64,7 @@ export const BOSS_DEFS: Record<BossKind, BossDef> = {
   tide: { name: 'TIDE', reward: 'bubble', weakness: 'spark', hp: 28, contactDamage: 5 },
   // The story's bosses have no weakness: they give tools, not weapons
   vertex: { name: 'VERTEX', reward: null, tool: 'springBoots', weakness: null, hp: VERTEX.hp, contactDamage: VERTEX.contactDamage },
-  edge: { name: 'EDGE', reward: null, tool: 'edgeBlade', weakness: null, hp: 28, contactDamage: EDGE.contactDamage },
+  edge: { name: 'EDGE', reward: null, tool: 'edgeBlade', weakness: null, hp: EDGE.hp, contactDamage: EDGE.contactDamage },
   face: { name: 'FACE', reward: null, tool: 'aegisShell', weakness: null, hp: 28, contactDamage: FACE.contactDamage },
   ray: { name: 'RAY', reward: null, tool: 'rayLine', weakness: null, hp: RAY.hp, contactDamage: RAY.contactDamage },
   fog: { name: 'FOG', reward: null, tool: 'scanVisor', weakness: null, hp: FOG.hp, contactDamage: FOG.contactDamage },
@@ -105,7 +105,7 @@ export const VOLT = {
   dyingTime: 2.6,
 };
 
-export type BossMode = 'dormant' | 'intro' | 'idle' | 'warpOut' | 'warpIn' | 'orbs' | 'strike' | 'surface' | 'lunge' | 'bounce' | 'slam' | 'crack' | 'slash' | 'wave' | 'dash' | 'volley' | 'pulse' | 'hop' | 'dazed' | 'sink' | 'phase' | 'burst' | 'dive' | 'stuck' | 'reorient' | 'rain' | 'netted' | 'deploy' | 'scan' | 'fortify' | 'split' | 'merge' | 'echo' | 'grid' | 'pulled' | 'pinned' | 'focus' | 'dying' | 'dead';
+export type BossMode = 'dormant' | 'intro' | 'idle' | 'warpOut' | 'warpIn' | 'orbs' | 'strike' | 'surface' | 'lunge' | 'bounce' | 'slam' | 'crack' | 'slash' | 'wave' | 'dash' | 'volley' | 'pulse' | 'hop' | 'dazed' | 'sink' | 'phase' | 'burst' | 'dive' | 'stuck' | 'reorient' | 'rain' | 'netted' | 'deploy' | 'scan' | 'fortify' | 'split' | 'merge' | 'echo' | 'grid' | 'pulled' | 'pinned' | 'focus' | 'tipped' | 'caught' | 'dying' | 'dead';
 
 export interface Strike {
   pos: Vec3; // on the floor

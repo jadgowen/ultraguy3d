@@ -5,6 +5,9 @@
 // or low, the leap and slam, staggered, flaring up). A gem in his chest shows when he's open: dim red on
 // guard, bright gold when a hit will land; a faint shimmer in front of him shows his guard, and flashes
 // when it turns a shot.
+// A long crimson scarf streams from his collar (out behind him when he moves or leaps), and his blade's
+// flat carries the grid of the world's edge, glowing faintly red. On the drawbridge: thrown back and
+// scrabbling as a leaf heaves up under him; down in the gears, gripping the deck's edge, shaking.
 // Also what he does to the bridge: the line he'll lunge along, the streak he leaves; his crescent waves;
 // where he'll land, and the shockwave rings.
 import * as THREE from 'three';
@@ -63,7 +66,7 @@ const extrude = (s: THREE.Shape, depth: number, bevel = 0.008) =>
   new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1, curveSegments: 12 }).translate(0, 0, -depth / 2);
 
 /** The sword: hilt at the origin, blade along +Y, its edge facing +X. */
-function sword(steel: THREE.Material, dark: THREE.Material, gold: THREE.Material, glow: THREE.Material, aura: THREE.Material): { root: THREE.Group; aura: THREE.Mesh } {
+function sword(steel: THREE.Material, flat: THREE.Material, dark: THREE.Material, gold: THREE.Material, glow: THREE.Material, aura: THREE.Material): { root: THREE.Group; aura: THREE.Mesh } {
   const g = new THREE.Group();
   const L = 2.0;
   // Grip, wrapped, with a pommel
@@ -76,7 +79,7 @@ function sword(steel: THREE.Material, dark: THREE.Material, gold: THREE.Material
     const q = part(g, new THREE.ConeGeometry(0.03, 0.26, 5), steel, s * 0.15, 0.1, 0);
     q.rotation.z = -s * (Math.PI / 2 - 0.35);
   }
-  const blade = part(g, extrude(bladeShape(L, 0.13, 0.07), 0.022), steel, 0, 0.1, 0);
+  const blade = part(g, extrude(bladeShape(L, 0.13, 0.07), 0.022), flat, 0, 0.1, 0);
   blade.name = 'blade';
   part(g, extrude(edgeShape(L, 0.13, 0.07, 0.022), 0.03, 0), glow, 0, 0.1, 0, false);
   // The fuller: a dark groove up the flat
@@ -85,6 +88,63 @@ function sword(steel: THREE.Material, dark: THREE.Material, gold: THREE.Material
   const a = part(g, extrude(bladeShape(L * 1.06, 0.3, 0.1), 0.08, 0), aura, 0, 0.04, 0, false);
   a.visible = false;
   return { root: g, aura: a };
+}
+
+/** The world's edge, on his blade's flat: a fine grid, glowing (an emissive map). */
+function gridTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, 64, 64);
+  g.strokeStyle = '#ffffff';
+  g.lineWidth = 2;
+  g.strokeRect(1, 1, 62, 62);
+  g.fillStyle = '#ffffff';
+  g.fillRect(0, 0, 6, 6);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(16, 16);
+  return t;
+}
+
+/** His scarf: crimson, a gold stripe down each edge, a darker hem at the tail. */
+function scarfTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 32;
+  c.height = 128;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#a0182c';
+  g.fillRect(0, 0, 32, 128);
+  g.fillStyle = '#d8b060';
+  g.fillRect(0, 0, 3, 128);
+  g.fillRect(29, 0, 3, 128);
+  g.fillStyle = '#5a0c18';
+  g.fillRect(0, 112, 32, 16);
+  for (let y = 116; y < 128; y += 4) {
+    g.fillStyle = '#ff5a6a';
+    g.fillRect(4, y, 24, 1);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+const SCARF_N = 16;
+
+/** A ribbon: SCARF_N segments, two vertices across each; positions filled in each frame. */
+function ribbonGeometry(): THREE.BufferGeometry {
+  const pos = new Float32Array((SCARF_N + 1) * 2 * 3);
+  const uv: number[] = [], index: number[] = [];
+  for (let i = 0; i <= SCARF_N; i++) {
+    uv.push(0, 1 - i / SCARF_N, 1, 1 - i / SCARF_N);
+    if (i < SCARF_N) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setIndex(index);
+  return geo;
 }
 
 /** A soft-edged strip texture: chevrons pointing up the strip (for the lunge line). */
@@ -287,6 +347,10 @@ export class EdgeMesh {
   private readonly core: THREE.Mesh;
   private readonly fins: THREE.Mesh[] = [];
   private readonly light = new THREE.PointLight(RED, 5, 8);
+  /** His scarf's two tails (long, short), and how hard it's streaming. */
+  private readonly scarves: { mesh: THREE.Mesh; len: number; w: number; side: number; phase: number }[] = [];
+  private flow = 0;
+  private readonly bladeMat = new THREE.MeshStandardMaterial({ color: '#e4eaf2', metalness: 0.55, roughness: 0.2, emissive: RED, emissiveMap: gridTexture(), emissiveIntensity: 0.45 });
   private readonly guard: THREE.Mesh;
   private readonly guardMat = new THREE.MeshBasicMaterial({ color: RED, map: shimmerTexture(), transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
   private readonly stars: THREE.Group;
@@ -430,7 +494,7 @@ export class EdgeMesh {
       this.elbows[k] = el;
     }
     this.hand = joint(this.elbows.R, 0, -0.37, 0);
-    const sw = sword(steel, dark, gold, this.glowMat, this.auraMat);
+    const sw = sword(steel, this.bladeMat, dark, gold, this.glowMat, this.auraMat);
     this.sword = sw.root;
     this.aura = sw.aura;
     this.hand.add(this.sword);
@@ -446,8 +510,18 @@ export class EdgeMesh {
       const st = part(this.stars, new THREE.OctahedronGeometry(0.06), new THREE.MeshBasicMaterial({ color: i % 2 ? GOLD : '#ffffff' }), Math.cos((i / 4) * Math.PI * 2) * 0.28, 0, Math.sin((i / 4) * Math.PI * 2) * 0.28, false);
       st.scale.y = 1.6;
     }
-    this.light.position.set(0, 2, -0.6);
-    this.body.add(this.light);
+    // His scarf: wound at the collar, two tails streaming behind
+    const scarfMat = new THREE.MeshStandardMaterial({ map: scarfTexture(), metalness: 0.1, roughness: 0.7, side: THREE.DoubleSide });
+    const wrap = part(this.torso, new THREE.TorusGeometry(0.15, 0.05, 8, 16), scarfMat, 0, 0.9, 0.01);
+    wrap.rotation.x = Math.PI / 2 + 0.15;
+    wrap.scale.set(1, 0.82, 1);
+    for (const [len, w, side, phase] of [[1.7, 0.2, 0.05, 0], [1.05, 0.15, -0.07, 1.7]] as const) {
+      const mesh = part(this.torso, ribbonGeometry(), scarfMat, 0, 0, 0);
+      mesh.frustumCulled = false;
+      this.scarves.push({ mesh, len, w, side, phase });
+    }
+    // (His light stays in the scene, never hidden: off is intensity 0)
+    scene.add(this.light);
     this.root.add(this.body);
     this.root.visible = false;
     scene.add(this.root);
@@ -525,7 +599,22 @@ export class EdgeMesh {
     const half = e.raged;
     const at = <T,>(pair: readonly T[]) => pair[half ? 1 : 0];
     switch (b.mode) {
+      case 'tipped': {
+        // Thrown back as the leaf heaves up, scrabbling for a hold
+        const fl = Math.sin(time * 22) * 0.3;
+        return { p: pose({ crouch: 0.3, lean: -0.55, twist: fl * 0.3, hipR: 1.1, hipL: 0.3, kneeR: 1.2, kneeL: 0.6, armR: v(0.7 + fl, 0.6, 0.4), elbowR: 0.5, blade: v(0.8, 0.5, 0.3), armL: v(-0.7, 0.5 - fl, -0.6), elbowL: 0.3, head: -0.6 }), rate: 18 };
+      }
+      case 'caught': {
+        // Down in the gears to his chest, gripping the deck's edge, shaking as they chew
+        const sh = Math.sin(time * 40) * 0.06;
+        return { p: pose({ crouch: 0.2, lean: 0.35 + sh, twist: sh, hipR: 0.9, hipL: 0.7, kneeR: 1.3, kneeL: 1.1, armR: v(0.35, 0.55, -0.75), elbowR: 0.6, blade: v(0.9, -0.2, -0.3), armL: v(-0.35, 0.55, -0.75), elbowL: 0.6, head: 0.2 + sh }), rate: 20 };
+      }
+      case 'hop':
+        return b.t < 0.15
+          ? { p: pose({ crouch: 0.4, lean: 0.3, hipR: 0.9, hipL: 0.6, kneeR: 1.4, kneeL: 1.2 }), rate: 30 }
+          : { p: pose({ crouch: 0, lean: 0.2, twist: 0.2, hipR: 1.3, hipL: 1.0, kneeR: 1.9, kneeL: 1.7, armR: v(0.7, 0.2, 0.3), elbowR: 0.3, blade: v(0.6, -0.4, 0.6), armL: v(-0.8, 0.3, 0.2), elbowL: 0.2 }), rate: 14 };
       case 'intro': {
+        if (e.cinematic) return this.cinePose(b);
         // Drops in (legs tucked), lands crouched, rises, and salutes: blade upright before his face
         if (b.t < 0.6) return { p: pose({ hipR: 1.2, hipL: 0.9, kneeR: 1.8, kneeL: 1.6, armR: v(0.6, 0.3, 0.2), blade: v(0.3, 0.9, 0.3), crouch: 0 }), rate: 30 };
         if (b.t < 1.0) return { p: pose({ crouch: 0.45, lean: 0.4, hipR: 1.0, hipL: -0.2, kneeR: 1.4, kneeL: 1.5, armR: v(0.7, -0.6, -0.1), blade: v(0.5, -0.7, 0.4), elbowR: 0.2 }), rate: 30 };
@@ -579,6 +668,52 @@ export class EdgeMesh {
     }
   }
 
+  /** His scarf, streaming: back and down at rest, out behind him (and rippling harder) as he moves. */
+  private scarf(time: number, speed: number, up: number): void {
+    this.flow += (Math.min(1, speed / 6 + Math.abs(up) / 5) - this.flow) * 0.12;
+    const f = this.flow;
+    for (const sc of this.scarves) {
+      const pos = (sc.mesh.geometry.getAttribute('position') as THREE.BufferAttribute);
+      const a = pos.array as Float32Array;
+      // From the back of the collar, out behind (+Z) and down; more out than down as it streams
+      let x = sc.side, y = 0.88, z = 0.12;
+      const seg = sc.len / SCARF_N;
+      for (let i = 0; i <= SCARF_N; i++) {
+        const k = i / SCARF_N;
+        const wave = Math.sin(time * (5 + f * 7) - k * 6 + sc.phase) * (0.15 + f * 0.25) * k;
+        const droop = 1 - f * 0.85;
+        const dirY = -(0.35 + 0.6 * droop * k) + (up < 0 ? -up * 0.05 : 0);
+        const dirZ = 0.55 + f * 0.6 - droop * k * 0.3;
+        const l = Math.hypot(dirY, dirZ) || 1;
+        if (i > 0) {
+          y += (dirY / l) * seg;
+          z += (dirZ / l) * seg;
+          x += wave * seg * 0.8;
+        }
+        const half = sc.w * (1 - k * 0.25) / 2;
+        const tw = wave * 0.6;
+        a.set([x - half * Math.cos(tw), y + wave * 0.08, z + half * Math.sin(tw)], i * 6);
+        a.set([x + half * Math.cos(tw), y - wave * 0.08, z - half * Math.sin(tw)], i * 6 + 3);
+      }
+      pos.needsUpdate = true;
+      sc.mesh.geometry.computeVertexNormals();
+    }
+  }
+
+  /** The first time, on the drawbridge: rides the leaf up braced, the blade on his shoulder; crouches; leaps; lands; salutes. */
+  private cinePose(b: Boss): { p: Pose; rate: number } {
+    const C = EDGE.cine;
+    const t = b.t;
+    if (t < C.rise[1]) return { p: pose({ crouch: 0.22, lean: 0.15, twist: 0.2, hipR: 0.6, hipL: -0.5, kneeR: 0.7, kneeL: 0.6, armR: v(0.4, -0.8, 0.2), elbowR: 0.3, blade: v(0.3, -0.7, 0.6), armL: v(-0.6, -0.5, -0.2), elbowL: 0.4, head: -0.1 }), rate: 6 };
+    if (t < C.leap - 0.7) return { p: pose({ crouch: 0.02, lean: -0.08, twist: 0.1, hipR: 0.15, hipL: -0.15, kneeR: 0.1, kneeL: 0.1, armR: v(0.45, 0.7, 0.3), elbowR: 1.6, blade: v(0.2, -0.3, 0.95), armL: v(-0.25, -1, 0), elbowL: 0.1, head: -0.15 }), rate: 4 };
+    if (t < C.leap) return { p: pose({ crouch: 0.45, lean: 0.4, hipR: 1.0, hipL: 0.6, kneeR: 1.5, kneeL: 1.3, armR: v(0.6, -0.3, 0.6), elbowR: 0.4, blade: v(0.4, -0.2, 0.9), armL: v(-0.4, -0.6, -0.6), elbowL: 0.3 }), rate: 10 };
+    if (t < C.land) return { p: pose({ crouch: 0, lean: 0.25, twist: 0, hipR: 1.2, hipL: 0.9, kneeR: 1.8, kneeL: 1.6, armR: v(0.2, 0.95, 0.2), elbowR: 0.3, blade: v(0, 0.6, 0.8), armL: v(-0.6, 0.2, -0.6), elbowL: 0.3 }), rate: 12 };
+    if (t < C.land + 0.6) return { p: pose({ crouch: 0.55, lean: 0.5, hipR: 1.1, hipL: -0.3, kneeR: 1.6, kneeL: 1.6, armR: v(0.05, -0.75, -0.65), elbowR: 0.1, blade: v(0, -1, -0.25), armL: v(-0.8, -0.2, 0.3), elbowL: 0.2, head: 0.3 }), rate: 30 };
+    if (t < C.salute) return { p: pose({ crouch: 0.1, lean: 0, twist: 0.2, armR: v(0.5, -0.7, -0.2), elbowR: 0.3, blade: v(0.5, -0.5, -0.7), head: -0.05 }), rate: 5 };
+    if (t < C.end - 0.9) return { p: pose({ crouch: 0, lean: -0.05, twist: 0, hipR: 0.05, hipL: -0.05, kneeR: 0.05, kneeL: 0.05, armR: v(0.15, -0.5, -0.85), elbowR: 1.9, blade: v(0, 1, -0.05), armL: v(-0.3, -1, 0.1), elbowL: 0.1 }), rate: 9 };
+    return { p: GUARD, rate: 8 };
+  }
+
   /** Puts the joints where the pose says. */
   private apply(p: Pose): void {
     this.pelvis.position.y = 1.15 - p.crouch;
@@ -613,6 +748,7 @@ export class EdgeMesh {
     this.streak.visible = false;
     if (!b || !e || b.mode === 'dormant' || b.mode === 'dead') {
       this.root.visible = false;
+      this.light.intensity = 0;
       return;
     }
     this.slashT += dt;
@@ -646,10 +782,15 @@ export class EdgeMesh {
     }
     lerpPose(this.cur, want, 1 - Math.exp(-rate * dt));
     this.apply(this.cur);
+    const speed = Math.hypot(b.pos.x - this.lastPos.x, b.pos.z - this.lastPos.z) / dt;
+    const rise = (b.pos.y - this.lastPos.y) / dt;
+    this.scarf(time, Math.min(12, speed), Math.max(-12, Math.min(12, rise)));
     this.lastPos.set(b.pos.x, b.pos.y, b.pos.z);
 
     // In the air: the intro drop
-    if (b.mode === 'intro') this.root.position.y += Math.max(0, 1 - b.t / 0.6) * 10;
+    if (b.mode === 'intro' && !e.cinematic) this.root.position.y += Math.max(0, 1 - b.t / 0.6) * 10;
+    // Thrown back as the leaf goes up under him
+    this.body.rotation.x = b.mode === 'tipped' ? -0.35 : 0;
     this.root.visible = b.mode !== 'dying' || b.t < 0.9 || Math.floor(time * 18) % 2 === 0;
 
     // Hit flash
@@ -667,7 +808,9 @@ export class EdgeMesh {
     this.core.scale.setScalar(open ? 1.35 : 1);
     this.core.rotation.y = time * 2;
     this.light.color.set(open ? GOLD : RED);
-    this.light.intensity = winding ? 12 : open ? 8 : half ? 7 : 4;
+    this.light.intensity = !this.root.visible ? 0 : winding ? 12 : open ? 8 : half ? 7 : 4;
+    this.light.position.set(b.pos.x - Math.sin(b.yaw) * 0.6, b.pos.y + 2, b.pos.z - Math.cos(b.yaw) * 0.6);
+    this.bladeMat.emissiveIntensity = (open ? 0.25 : half ? 0.8 : 0.45) + Math.sin(time * 6) * 0.1;
     this.visor.scale.x = half ? 1.3 : 1;
     this.aura.visible = half;
     this.auraMat.opacity = 0.22 + Math.sin(time * 10) * 0.08;

@@ -27,6 +27,7 @@ import { FOG } from './game/fog';
 import { NormalMesh } from './render/normal';
 import { ChamberDressing } from './render/chamber';
 import { CrownDressing } from './render/crown';
+import { DrawbridgeDressing } from './render/drawbridge';
 import { NORMAL } from './game/normal';
 import { RoomMeshes } from './render/turn';
 import { ClipMesh, EdgeFront, MAGENTA as CLIP_MAGENTA, MINT as CLIP_MINT } from './render/clip';
@@ -63,6 +64,7 @@ import { ROAD_CULLS } from './levels/mission2';
 import { CONVOY, holding, pointAt } from './game/convoy';
 import { ConvoyMeshes } from './render/convoy';
 import { EdgeMesh, SlashArc } from './render/edge';
+import { EDGE, createEdge } from './game/edge';
 import { VertexMesh } from './render/vertex';
 import { TowerDressing } from './render/tower';
 import { DomeDressing } from './render/faceDome';
@@ -266,6 +268,8 @@ let normalMesh!: NormalMesh;
 /** Mission 6: NORMAL's room, dressed (its wells and spike banks, its rings away from it, the edge lights). */
 let chamber: ChamberDressing | null = null;
 let crown: CrownDressing | null = null;
+/** Mission 2: EDGE's bridge, dressed as a drawbridge (its leaves, gears, towers, winches). */
+let drawbridge: DrawbridgeDressing | null = null;
 let roomMeshes!: RoomMeshes;
 let clipMesh!: ClipMesh;
 let edgeFront!: EdgeFront;
@@ -413,6 +417,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
     const r = createRay(info.level.boss);
     crown = new CrownDressing(root, rayMirrorSpots(info.level.boss), r.roof, r.perches);
   } else crown = null;
+  drawbridge = info.level.boss?.kind === 'edge' ? new DrawbridgeDressing(root, createEdge(info.level.boss).leaves, info.level.boss.pos.y) : null;
   roomMeshes = new RoomMeshes(root, sim.rooms);
   clipMesh = new ClipMesh(root);
   edgeFront = new EdgeFront(root);
@@ -1230,9 +1235,9 @@ function present(): void {
         // FACE, the first time: quiet till its shell seals
         // FOG, the first time: quiet till it sinks back under
         // MESH, the first time: quiet till it's woven whole
-        sound.music(chapter === 'mission9' ? (sim.cinema ? 'cullrise' : 'finalboss') : (chapter === 'mission1' || chapter === 'mission3' || chapter === 'mission4' || chapter === 'mission5' || chapter === 'mission6' || chapter === 'mission7' || chapter === 'mission8') && sim.cinema ? null : 'boss');
+        sound.music(chapter === 'mission9' ? (sim.cinema ? 'cullrise' : 'finalboss') : (chapter === 'mission1' || chapter === 'mission2' || chapter === 'mission3' || chapter === 'mission4' || chapter === 'mission5' || chapter === 'mission6' || chapter === 'mission7' || chapter === 'mission8') && sim.cinema ? null : 'boss');
         if (chapter === 'mission1' && !sim.cinema) dialogue.radio(MISSION1.again, true);
-        if (chapter === 'mission2') dialogue.radio(MISSION2.intro);
+        if (chapter === 'mission2' && !sim.cinema) dialogue.radio(MISSION2.retry, true);
         if (chapter === 'mission3' && !sim.cinema) dialogue.radio(MISSION3.retry, true);
         if (chapter === 'mission4' && !sim.cinema) dialogue.radio(MISSION4.retry, true);
         if (chapter === 'mission5' && !sim.cinema) dialogue.radio(MISSION5.retry, true);
@@ -2236,6 +2241,54 @@ function present(): void {
         rumble(input.padDevice, 220, 0.6, 0.5);
         break;
       }
+      case 'leafUp': {
+        // A leaf of the drawbridge heaves up: a clank of the winch, the deck rumbling
+        particles.burst(ev.winch, ['#40ff80', '#ffffff', '#ffb020'], 14, 5, 0.06, 0.4, 2);
+        sound.play('door', { volume: 1, rate: 0.55, at: ev.winch, listener: ear });
+        sound.synth('clang', { volume: 0.7, at: ev.winch, listener: ear });
+        shake = Math.max(shake, 0.2);
+        rumble(input.padDevice, 300, 0.4, 0.3);
+        break;
+      }
+      case 'leafDown':
+        sound.play('land', { volume: 0.8, rate: 0.5 });
+        shake = Math.max(shake, 0.15);
+        break;
+      case 'edgeCaught': {
+        // In the gears: sparks and a scream of metal
+        particles.burst(ev.at, ['#ffd23f', '#ffffff', '#ff5a6a', '#ffb020'], 46, 9, 0.08, 0.9, 10);
+        sound.synth('bash', { volume: 1, at: ev.at, listener: ear });
+        sound.synth('clang', { volume: 1, at: ev.at, listener: ear });
+        sound.play('crumble', { volume: 0.8, rate: 0.7 });
+        shake = Math.max(shake, 0.5);
+        rumble(input.padDevice, 400, 0.9, 0.7);
+        if (sim.boss && sim.boss.mode !== 'dying') {
+          const first = !said.has('edgeCaught');
+          said.add('edgeCaught');
+          dialogue.radio(first ? MISSION2.caught : MISSION2.caught2, true);
+        }
+        break;
+      }
+      case 'edgeEvaded':
+        particles.burst(ev.at, ['#ff5a6a', '#ffffff'], 10, 5, 0.05, 0.3, 0);
+        sound.play('whoosh', { volume: 0.8, at: ev.at, listener: ear });
+        if (!said.has('edgeEvaded')) {
+          said.add('edgeEvaded');
+          dialogue.radio(MISSION2.evaded, true);
+        }
+        break;
+      case 'edgeVaulted':
+        sound.play('whoosh', { volume: 0.8, rate: 0.8, at: ev.at, listener: ear });
+        sound.play('jump', { volume: 0.6, rate: 0.7, at: ev.at, listener: ear });
+        break;
+      case 'winchLocked':
+        particles.burst(ev.at, [ev.onIt ? '#ff3040' : '#ffb020', '#ffffff'], 6, 4, 0.04, 0.2, 0);
+        sound.play('punchBlock', { volume: 0.6, at: ev.at, listener: ear });
+        if (!said.has(ev.onIt ? 'winchOnLeaf' : 'winchResting')) {
+          said.add(ev.onIt ? 'winchOnLeaf' : 'winchResting');
+          dialogue.radio(ev.onIt ? MISSION2.onLeaf : MISSION2.resting, true);
+        }
+        break;
       case 'edgeBroke':
         // A full charge knocks his guard aside
         particles.burst(ev.at, ['#ffffff', '#ffd23f', '#ff5a6a'], 22, 8, 0.07, 0.4, 2);
@@ -2448,7 +2501,7 @@ function setNear(n: number): void {
  * crossfades into the next. `t`: seconds into it. Null once it's handing back (the last stretch).
  */
 /** How long the cinematic that's playing runs. */
-const cineEnd = (): number => (sim.boss?.vertex ? VERTEX.cine.end : sim.boss?.face ? FACE.cine.end : sim.boss?.fog ? FOG.cine.end : sim.boss?.mesh ? MESH.cine.end : sim.boss?.clip ? CLIP.cine.end : sim.boss?.normal ? NORMAL.cine.end : sim.boss?.ray ? RAY.cine.end : VOID.cine.end);
+const cineEnd = (): number => (sim.boss?.vertex ? VERTEX.cine.end : sim.boss?.face ? FACE.cine.end : sim.boss?.fog ? FOG.cine.end : sim.boss?.mesh ? MESH.cine.end : sim.boss?.clip ? CLIP.cine.end : sim.boss?.normal ? NORMAL.cine.end : sim.boss?.ray ? RAY.cine.end : sim.boss?.edge ? EDGE.cine.end : VOID.cine.end);
 
 function cineShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null {
   const b = sim.boss!;
@@ -2459,6 +2512,7 @@ function cineShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null
   if (b.clip) return clipShot(t);
   if (b.normal) return normalShot(t);
   if (b.ray) return rayShot(t);
+  if (b.edge) return edgeShot(t);
   const c = bossCentre(b);
   const cull = new THREE.Vector3(c.x, c.y, c.z);
   const hall = new THREE.Vector3(b.spawn.x, VOID.top + 4, b.spawn.z);
@@ -2857,6 +2911,55 @@ function rayShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null 
       // In on its lens as it fires one past you
       const e = ease(k(C.fire - 1.1, C.end - 1.5));
       return { pos: head.clone().addScaledVector(toYou, 3.6 - e * 0.8).addScaledVector(side, -1.1).setY(head.y - 0.1), look: head };
+    }],
+  ]);
+}
+
+/**
+ * EDGE's cinematic, filmed: wide from out over the river as both leaves of the drawbridge go up, him riding
+ * the north one; low under him up there against the sky, his scarf streaming; from the west rail as he leaps
+ * down while they come down; over your shoulder as he lands; in close on his salute; then back to you.
+ */
+function edgeShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null {
+  const b = sim.boss!;
+  const e = b.edge!;
+  const C = EDGE.cine;
+  if (t >= C.end - 1.5) return null;
+  const y = e.floorY;
+  const cx = (e.min.x + e.max.x) / 2;
+  const mid = e.leaves[0]?.tip ?? b.spawn.z;
+  const p = sim.player.pos;
+  const him = new THREE.Vector3(b.pos.x, b.pos.y, b.pos.z);
+  const head = him.clone().setY(b.pos.y + 1.7);
+  const toYou = new THREE.Vector3(p.x - him.x, 0, p.z - him.z).normalize();
+  const side = new THREE.Vector3(-toYou.z, 0, toYou.x);
+  const k = (a: number, z: number) => Math.min(1, Math.max(0, (t - a) / (z - a)));
+  const ease = (x: number) => x * x * (3 - 2 * x);
+  return crossfade(t, [
+    [0, () => {
+      // Wide, out over the river to the east: both leaves going up, him on the north one
+      const q = ease(k(0, 2.8));
+      return { pos: new THREE.Vector3(e.max.x + 15 - q * 3, y + 2.5 + q * 3, mid + 3 - q * 2), look: new THREE.Vector3(cx, y + 2.5 + q * 2, mid - 3) };
+    }],
+    [2.6, () => {
+      // Under him, up there on the leaf's tip against the sky, the scarf streaming
+      const q = ease(k(2.6, C.leap));
+      return { pos: head.clone().add(new THREE.Vector3(1.7 - q * 0.4, -1.9 + q * 0.4, 2.9 - q * 0.6)), look: head.clone().setY(head.y - 0.1) };
+    }],
+    [C.leap - 0.15, () => {
+      // From the west rail: the leap, as the leaves come down under him
+      const q = ease(k(C.leap - 0.15, C.land));
+      return { pos: new THREE.Vector3(e.min.x - 5, y + 3.5 - q * 1.5, mid - 1 + q * 2), look: him.clone().setY(him.y + 1) };
+    }],
+    [C.land - 0.05, () => {
+      // Over your shoulder: he's landed; the ring rolls out
+      const q = ease(k(C.land, C.salute));
+      return { pos: new THREE.Vector3(p.x, 0, p.z).addScaledVector(toYou, 3.0 - q * 0.6).addScaledVector(side, -1.5).setY(p.y + 2.4 - q * 0.3), look: head.clone().setY(head.y - 0.7) };
+    }],
+    [C.salute - 0.1, () => {
+      // In close, low, on his salute
+      const q = ease(k(C.salute, C.end - 1.5));
+      return { pos: head.clone().addScaledVector(toYou, 2.4 - q * 0.5).addScaledVector(side, 0.7).setY(head.y - 0.35), look: head.clone().setY(head.y + 0.05) };
     }],
   ]);
 }
@@ -3279,6 +3382,7 @@ function frame(now: number): void {
   normalMesh.sync(sim.boss, sim.time);
   chamber?.sync(sim.boss, sim.time);
   crown?.sync(sim.boss, sim.time, dt, camera);
+  drawbridge?.sync(sim.boss, sim.time, dt, sim.player.pos);
   roomMeshes.sync(sim.rooms, (r) => sim.turnable(r), (r) => sim.turnProgress(r), sim.time);
   fogMesh.sync(sim.boss, sim.time, playing ? dt : 0, camera.position);
   grove?.sync(sim.boss?.fog ?? null, sim.time, dt);
@@ -3563,7 +3667,35 @@ function frame(now: number): void {
       dialogue.radio(MISSION2[crawl]);
     }
     const b = sim.boss;
-    if (b && b.hp <= 14 && b.mode !== 'dying' && b.mode !== 'dead' && !said.has('half')) {
+    if (b?.edge && sim.cinema) {
+      // EDGE's cinematic: the leaves up with him on one; a line up there, one as he leaps; he lands; salutes
+      const C = EDGE.cine;
+      [3.6, C.leap - 0.4, C.salute + 0.3].forEach((at, i) => {
+        if (b.t >= at && !said.has(`ecine${i}`)) {
+          said.add(`ecine${i}`);
+          dialogue.radio([MISSION2.intro[[1, 2, 0][i]]], true);
+        }
+      });
+      if (b.t >= C.rise[0] && !said.has('ecineRise')) {
+        said.add('ecineRise');
+        sound.play('door', { volume: 0.9, rate: 0.5 });
+        sound.play('wind', { volume: 0.5, rate: 0.6 });
+        shake = Math.max(shake, 0.15);
+      }
+      if (b.t >= C.leap && !said.has('ecineLeap')) {
+        said.add('ecineLeap');
+        sound.play('whoosh', { volume: 0.9, rate: 0.6 });
+        sound.play('door', { volume: 0.7, rate: 0.45 });
+      }
+      if (b.t >= C.salute && !said.has('ecineMusic')) {
+        said.add('ecineMusic');
+        sound.music('boss');
+      }
+    } else if (said.has('ecine0') && !said.has('ecineEnd')) {
+      said.add('ecineEnd');
+      dialogue.radio(MISSION2.plan, true);
+    }
+    if (b && b.hp <= EDGE.hp / 2 && b.mode !== 'dying' && b.mode !== 'dead' && !said.has('half')) {
       said.add('half');
       dialogue.radio(MISSION2.half);
     }

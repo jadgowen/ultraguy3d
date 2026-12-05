@@ -4,7 +4,7 @@ import { ALL_TOOLS, type ToolId } from './tools';
 import { VERTEX, waveHits } from './vertex';
 import { BLADE, type BladeState, createBlade, inCut, parrying, stepBlade, trySweep } from './blade';
 import { CONVOY, type Convoy, createConvoy, damageConvoy, holding, pointAt, stepConvoy, vehicleBoxes, vehicleCentres } from './convoy';
-import { EDGE, edgeCentre as edgeCentreOf, lungeHits, ringCatches, slamHits, slashHits, waveCatches } from './edge';
+import { EDGE, type Leaf, edgeCentre as edgeCentreOf, lungeHits, raiseLeaf, ringCatches, slamHits, slashHits, waveCatches, winchReady } from './edge';
 import { FACE, type Pod, createFace, popPod } from './face';
 import { RAY, type Sight, flareHits, mirrorBox, pulseHits, rayEye, rayMirrorSpots, sunHits } from './ray';
 import { SPOTTER, stepSpotter } from './spotter';
@@ -262,6 +262,14 @@ export type SimEvent =
   | { type: 'edgeSlam'; at: Vec3 }
   | { type: 'edgeBroke'; at: Vec3 }
   | { type: 'edgePhase'; at: Vec3 }
+  /** EDGE's drawbridge: a leaf up (you shot its winch) and down; he slid into its gears; leapt clear; vaulted out. */
+  | { type: 'leafUp'; leaf: number; winch: Vec3; trapped: boolean }
+  | { type: 'leafDown'; leaf: number }
+  | { type: 'edgeCaught'; at: Vec3; damage: number }
+  | { type: 'edgeEvaded'; at: Vec3 }
+  | { type: 'edgeVaulted'; at: Vec3 }
+  /** You shot a winch that won't turn: you're on its leaf, or it's resting. */
+  | { type: 'winchLocked'; at: Vec3; onIt: boolean }
   | { type: 'guarded'; at: Vec3; dir?: Vec3; power?: number; shield?: boolean }
   /** The Edge Blade: a cut (0-2 of the combo), a lunge, a hit with it, a shot sent back. */
   | { type: 'swing'; combo: number }
@@ -688,6 +696,8 @@ export class Sim {
     }
     // RAY's mirrors
     this.solidsNow.push(...this.mirrorBlocks);
+    // EDGE's drawbridge: a leaf that's up walls off its gap, both ends
+    this.solidsNow.push(...this.leafWalls());
     // The world's edge: nothing south of it
     const c = this.collapse;
     if (c?.on) this.solidsNow = this.solidsNow.map((b) => clipBox(c, b)).filter((b): b is Box => !!b);
@@ -698,7 +708,7 @@ export class Sim {
    *  time into its tower), FACE's (the first time into its dome), FOG's (the first time into its grove). */
   get cinema(): boolean {
     const b = this.boss;
-    return !!b && b.mode === 'intro' && (!!b.cull?.cinematic || !!b.vertex?.cinematic || !!b.face?.cinematic || !!b.fog?.cinematic || !!b.mesh?.cinematic || !!b.clip?.cinematic || !!b.normal?.cinematic || !!b.ray?.cinematic);
+    return !!b && b.mode === 'intro' && (!!b.cull?.cinematic || !!b.vertex?.cinematic || !!b.face?.cinematic || !!b.fog?.cinematic || !!b.mesh?.cinematic || !!b.clip?.cinematic || !!b.normal?.cinematic || !!b.ray?.cinematic || !!b.edge?.cinematic);
   }
   /** VERTEX's cinematic has played (a retry goes straight to the fight). */
   private vertexSeen = false;
@@ -716,6 +726,33 @@ export class Sim {
   private raySeen = false;
   /** RAY's mirrors, as solids (they're always there). */
   private mirrorBlocks: Block[] = [];
+  /** EDGE's cinematic has played. */
+  private edgeSeen = false;
+
+  /** The deck rows of one of EDGE's leaves (the cull groups over it). */
+  private leafGroups(l: Leaf): string[] {
+    const lo = Math.min(l.hinge, l.tip), hi = Math.max(l.hinge, l.tip);
+    const gs = new Set<string>();
+    for (const k of this.level.blocks) {
+      if (!k.group?.startsWith(DECK)) continue;
+      const z = (k.min.z + k.max.z) / 2;
+      if (z > lo && z < hi) gs.add(k.group);
+    }
+    return [...gs];
+  }
+
+  /** Walls at each end of a leaf that isn't down: its hinge (where it stands up), its tip (the gap). */
+  private leafWalls(): Box[] {
+    const e = this.boss?.edge;
+    if (!e) return [];
+    const out: Box[] = [];
+    const y = e.floorY;
+    for (const l of e.leaves) {
+      if (l.state === 'down') continue;
+      for (const z of [l.hinge + l.dir * 0.3, l.tip - l.dir * 0.3]) out.push({ min: { x: e.min.x - 3, y: y - 1, z: z - 0.3 }, max: { x: e.max.x + 3, y: y + 8, z: z + 0.3 } }); // (over the rails too)
+    }
+    return out;
+  }
 
   /** CULL's arena, each step: the hall breaking (the cinematic), then the floor changing under you. */
   private stepArena(dt: number): void {
@@ -880,8 +917,8 @@ export class Sim {
     // CULL's arena: once it's broken it stays broken (you don't sit through it twice); the fight starts over
     if (this.arena?.broken) breakAtOnce(this.arena);
     if (!this.culled.has(SEAL) && this.level.blocks.some((b) => b.group === SEAL)) this.cullGroup(SEAL, 'hidden');
-    this.updateSolids();
     this.boss = this.level.boss ? createBoss(this.level.boss, this.coresLost, this.level.gaze) : null;
+    this.updateSolids(); // (after the boss: EDGE's leaves are all down again)
     this.line = null;
     this.collectorTimer = COLLECTORS.first;
     this.ring = null;
@@ -996,6 +1033,22 @@ export class Sim {
           return r === 'pulled';
         } });
       });
+    }
+    const ed = b?.edge;
+    if (ed && b && b.mode !== 'dormant' && b.mode !== 'intro' && b.mode !== 'dying' && b.mode !== 'dead') {
+      ed.leaves.forEach((l, i) => out.push({ pos: l.winch, radius: EDGE.leaf.winchRadius, alive: l.state === 'down', key: l, hit: () => {
+        const feet = this.player.pos;
+        if (!winchReady(l, feet)) {
+          this.emit({ type: 'winchLocked', at: { ...l.winch }, onIt: l.cool <= 0 });
+          return false;
+        }
+        const was = b.mode;
+        if (!raiseLeaf(b, i, feet)) return false;
+        for (const g of this.leafGroups(l)) this.cullGroup(g, 'hidden');
+        this.updateSolids();
+        this.emit({ type: 'leafUp', leaf: i, winch: { ...l.winch }, trapped: b.mode === 'tipped' && was !== 'tipped' });
+        return false;
+      } }));
     }
     for (const pod of b?.face?.pods ?? []) out.push({ pos: pod.pos, radius: pod.anchor ? FACE.anchorRadius : FACE.pods.radius, alive: pod.alive, key: pod, hit: () => this.hitPod(pod) });
     const f = b?.fog;
@@ -2046,6 +2099,17 @@ export class Sim {
             p.yaw = Math.PI;
           }
         }
+        if (b.edge) {
+          b.edge.cinematic = !this.edgeSeen; // the first time: the drawbridge goes up with him on it
+          this.edgeSeen = true;
+          if (b.edge.cinematic) {
+            // On the south span, facing up the bridge at him
+            const e = b.edge;
+            p.pos = { x: (e.min.x + e.max.x) / 2, y: e.floorY, z: e.max.z - 2.5 };
+            p.vel = { x: 0, y: 0, z: 0 };
+            p.yaw = 0;
+          }
+        }
         if (b.normal) {
           b.normal.cinematic = !this.normalSeen; // the first time: its room lights up, its rings lock the wells
           this.normalSeen = true;
@@ -2368,6 +2432,29 @@ export class Sim {
         }
         if (eo.broke) this.emit({ type: 'edgeBroke', at: edgeCentreOf(b) });
         if (eo.phased) this.emit({ type: 'edgePhase', at: eo.phased });
+        // (In the cinematic the leaves go up of themselves)
+        if (e.cinematic) {
+          for (const i of eo.leafUp) {
+            for (const g of this.leafGroups(e.leaves[i])) this.cullGroup(g, 'hidden');
+            this.emit({ type: 'leafUp', leaf: i, winch: { ...e.leaves[i].winch }, trapped: false });
+          }
+        }
+        if (eo.leafDown !== null) {
+          for (const g of this.leafGroups(e.leaves[eo.leafDown])) this.restoreGroup(g);
+          this.updateSolids();
+          this.emit({ type: 'leafDown', leaf: eo.leafDown });
+        }
+        if (eo.evaded) this.emit({ type: 'edgeEvaded', at: eo.evaded });
+        if (eo.vaulted) this.emit({ type: 'edgeVaulted', at: eo.vaulted });
+        if (eo.caught) {
+          this.emit({ type: 'edgeCaught', at: eo.caught.at, damage: eo.caught.damage });
+          if (b.mode === 'dying') {
+            // The gears finished him
+            this.enemyShots = [];
+            this.emit({ type: 'bossDefeated', at: eo.caught.at, name: bossDef(b).name, boss: b.kind });
+            if (this.boltDrops) this.emit({ type: 'boltsGot', n: BOLTS.boss, at: eo.caught.at });
+          }
+        }
         const pb = bodyBox(p.pos, bodyOf(p));
         for (const w of e.waves) {
           if (waveCatches(w, pb)) {
