@@ -5,7 +5,8 @@ import { v3 } from '../src/game/collision';
 import { createBoss, damageBoss, stepBoss } from '../src/game/boss';
 import { BLADE, createBlade, inCut, stepBlade, trySweep } from '../src/game/blade';
 import { CONVOY, createConvoy, holding, pointAt, roadLength, stepConvoy } from '../src/game/convoy';
-import { EDGE, edgeGuards, edgeOpen, lungeHits, ringCatches, waveCatches } from '../src/game/edge';
+import { EDGE, edgeGuards, edgeOpen, hopTime, lungeHits, onLeaf, ringCatches, waveCatches } from '../src/game/edge';
+import type { Vec3 } from '../src/game/collision';
 import { bodyBox } from '../src/game/collision';
 import { PLAYER_BODY, SLIDE_BODY } from '../src/game/player';
 import { DECK, type SimInput, Sim } from '../src/game/sim';
@@ -326,7 +327,7 @@ describe('EDGE', () => {
     calm(sim);
     sim.startConvoy();
     sim.convoy!.d = roadLength(sim.convoy!);
-    run(sim, EDGE.introTime + 0.5);
+    run(sim, EDGE.cine.end + 0.5);
     const b = sim.boss!;
     expect(b.mode).not.toBe('dormant');
     b.hp = 1;
@@ -581,5 +582,207 @@ describe('falling off once the road behind the trucks is gone', () => {
     sim.player.pos = { ...start, y: MISSION2.killY - 1 };
     run(sim, 1);
     expect(Math.hypot(sim.player.pos.x - start.x, sim.player.pos.z - start.z)).toBeLessThan(0.5);
+  });
+});
+
+describe("EDGE's drawbridge", () => {
+  function aimAt(sim: Sim, c: Vec3) {
+    const e = sim.eye();
+    sim.player.yaw = Math.atan2(-(c.x - e.x), -(c.z - e.z));
+    sim.player.pitch = Math.atan2(c.y - e.y, Math.hypot(c.x - e.x, c.z - e.z));
+  }
+  /** Over the bridge with the convoy: the cinematic (the first time), then the fight. */
+  function fight() {
+    const sim = mission();
+    calm(sim);
+    sim.startConvoy();
+    sim.convoy!.d = roadLength(sim.convoy!);
+    const ev: ReturnType<typeof run> = [];
+    for (let i = 0; i < 240 && !ev.some((e) => e.type === 'bossIntro'); i++) ev.push(...run(sim, DT));
+    expect(ev.some((e) => e.type === 'bossIntro')).toBe(true);
+    expect(sim.cinema).toBe(true);
+    run(sim, EDGE.cine.end + 0.1);
+    expect(sim.boss!.mode).not.toBe('intro');
+    return sim;
+  }
+  const deckRows = (_sim: Sim, lo: number, hi: number) =>
+    [...new Set(MISSION2.blocks.filter((k) => k.group?.startsWith(DECK) && (k.min.z + k.max.z) / 2 > lo && (k.min.z + k.max.z) / 2 < hi).map((k) => k.group!))];
+  /** Shoots leaf `i`'s winch from where you stand; returns what happened while the shot flew. */
+  function shootWinch(sim: Sim, i: number) {
+    aimAt(sim, sim.boss!.edge!.leaves[i].winch);
+    const ev = run(sim, DT, { firePressed: true });
+    for (let k = 0; k < 120 && !ev.some((e) => e.type === 'leafUp' || e.type === 'winchLocked'); k++) ev.push(...run(sim, DT));
+    return ev;
+  }
+  /** EDGE parked: mode `m` at a point on the bridge. */
+  function park(sim: Sim, m: 'idle' | 'slash', z: number) {
+    const b = sim.boss!;
+    b.mode = m;
+    b.t = m === 'idle' ? -100 : 0;
+    b.pos = { x: 26, y: b.edge!.floorY, z };
+    b.edge!.combo = 2;
+    b.edge!.hitDone = false;
+    b.invuln = 0;
+  }
+
+  it('two leaves meeting mid-span, a winch on the rail at each hinge', () => {
+    const b = createBoss(MISSION2.boss!);
+    const [n, s] = b.edge!.leaves;
+    expect(n.tip).toBe(s.tip);
+    expect(n.dir).toBe(1);
+    expect(s.dir).toBe(-1);
+    expect(n.hinge).toBeLessThan(n.tip);
+    expect(s.hinge).toBeGreaterThan(s.tip);
+    expect(n.winch.x).toBeLessThan(b.edge!.min.x);
+    expect(s.winch.x).toBeGreaterThan(b.edge!.max.x);
+    expect(deckRows(new Sim(MISSION2, () => 0.5), n.hinge, n.tip).length).toBe(4);
+  });
+
+  it('the first time over, a cinematic: both leaves go up with him riding the north one; he leaps down as they come down', () => {
+    const sim = mission();
+    calm(sim);
+    sim.startConvoy();
+    sim.convoy!.d = roadLength(sim.convoy!);
+    let ev: ReturnType<typeof run> = [];
+    for (let i = 0; i < 240 && !ev.some((e) => e.type === 'bossIntro'); i++) ev.push(...run(sim, DT));
+    const b = sim.boss!;
+    const e = b.edge!;
+    expect(sim.cinema).toBe(true);
+    // You on the south span, facing up the bridge
+    expect(sim.player.pos.z).toBeGreaterThan(e.leaves[1].hinge);
+    ev = run(sim, EDGE.cine.rise[1] + 0.5 - b.t);
+    expect(e.leaves.every((l) => l.state === 'up')).toBe(true);
+    expect(ev.filter((x) => x.type === 'leafUp').length).toBe(2);
+    expect(ev.filter((x) => x.type === 'hidden').length).toBe(8);
+    expect(b.pos.y).toBeGreaterThan(e.floorY + 4);
+    run(sim, EDGE.cine.land + 0.2 - b.t);
+    expect(b.pos.y).toBe(e.floorY);
+    expect(e.leaves.every((l) => l.state === 'down')).toBe(true);
+    ev = run(sim, EDGE.cine.end + 0.2 - b.t);
+    expect(sim.cinema).toBe(false);
+    expect(b.mode).not.toBe('intro');
+    expect(e.rings.every((r) => r.hit)).toBe(true); // (its landing ring was for show)
+  });
+
+  it('a winch shot raises its leaf: the deck over it goes, walls at both ends; down a while later, and the winch rests', () => {
+    const sim = fight();
+    const e = sim.boss!.edge!;
+    park(sim, 'idle', 8);
+    const l = e.leaves[1];
+    const ev = shootWinch(sim, 1);
+    expect(ev.find((x) => x.type === 'leafUp')).toMatchObject({ leaf: 1, trapped: false });
+    for (const g of deckRows(sim, l.tip, l.hinge)) expect(ev.some((x) => x.type === 'hidden' && x.group === g)).toBe(true);
+    // Walled off: you can't walk into the gap
+    const zs = sim.solids.filter((k) => k.max.y > e.floorY + 6 && k.min.x < e.min.x).map((k) => (k.min.z + k.max.z) / 2);
+    expect(zs.some((z) => Math.abs(z - l.hinge) < 1)).toBe(true);
+    expect(zs.some((z) => Math.abs(z - l.tip) < 1)).toBe(true);
+    const later = run(sim, l.rise + l.hold + EDGE.leaf.lower + 0.2);
+    expect(later.some((x) => x.type === 'leafDown' && x.leaf === 1)).toBe(true);
+    expect(later.filter((x) => x.type === 'restored').length).toBe(4);
+    expect(l.cool).toBeGreaterThan(EDGE.leaf.cool - 1);
+    // Resting: a shot now won't turn it
+    expect(shootWinch(sim, 1).find((x) => x.type === 'winchLocked')).toMatchObject({ onIt: false });
+  });
+
+  it("you can't raise the leaf you're standing on", () => {
+    const sim = fight();
+    park(sim, 'idle', 8);
+    sim.player.pos = { x: 26, y: 0, z: 25 };
+    const ev = shootWinch(sim, 1);
+    expect(ev.find((x) => x.type === 'winchLocked')).toMatchObject({ onIt: true });
+    expect(sim.boss!.edge!.leaves[1].state).toBe('down');
+  });
+
+  it('caught mid-attack on the leaf, he slides down it into the gears: chewed, open, then vaults out past the hinge', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    const l = b.edge!.leaves[0];
+    sim.player.pos = { x: 26, y: 0, z: 23 };
+    park(sim, 'slash', 16);
+    const hp = b.hp;
+    let ev = shootWinch(sim, 0);
+    expect(ev.find((x) => x.type === 'leafUp')).toMatchObject({ leaf: 0, trapped: true });
+    expect(b.mode).toBe('tipped');
+    expect(edgeOpen(b)).toBe(true);
+    ev = run(sim, l.rise + 0.1);
+    expect(ev.find((x) => x.type === 'edgeCaught')).toMatchObject({ damage: EDGE.gears });
+    expect(b.hp).toBe(hp - EDGE.gears);
+    expect(b.mode).toBe('caught');
+    expect(Math.abs(b.pos.z - l.hinge)).toBeLessThan(1.2);
+    expect(b.pos.y).toBeLessThan(b.edge!.floorY);
+    expect(edgeOpen(b)).toBe(true);
+    // Hits land from the front, down there
+    expect(edgeGuards(b, { x: b.pos.x, y: b.pos.y + 1.4, z: b.pos.z + 0.9 })).toBe(false);
+    ev = [];
+    for (let i = 0; i < 120 * 5 && !ev.some((x) => x.type === 'edgeVaulted'); i++) ev.push(...run(sim, DT));
+    expect(ev.some((x) => x.type === 'edgeVaulted')).toBe(true);
+    expect(l.state).not.toBe('lowering'); // (out before it comes down on him)
+    ev = run(sim, hopTime(12) + 0.02);
+    expect(b.pos.y).toBe(b.edge!.floorY);
+    // Out from under the leaf and across the gap, onto the other half
+    expect(onLeaf(l, b.pos)).toBe(false);
+    expect((b.pos.z - l.tip) * l.dir).toBeGreaterThan(1);
+    expect(ev.filter((x) => x.type === 'edgeSlam' || x.type === 'edgeVaulted').length).toBe(0);
+    expect(b.edge!.rings.length).toBeGreaterThan(0);
+  });
+
+  it('on guard when it goes up, he leaps clear to the fixed span', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    const l = b.edge!.leaves[0];
+    sim.player.pos = { x: 26, y: 0, z: 23 };
+    park(sim, 'idle', 16);
+    const hp = b.hp;
+    const ev = shootWinch(sim, 0);
+    ev.push(...run(sim, hopTime(8) + 0.2));
+    expect(ev.find((x) => x.type === 'leafUp')).toMatchObject({ trapped: false });
+    expect(ev.some((x) => x.type === 'edgeEvaded')).toBe(true);
+    expect(ev.some((x) => x.type === 'edgeCaught')).toBe(false);
+    expect(b.hp).toBe(hp);
+    expect((b.pos.z - l.hinge) * l.dir).toBeLessThan(0);
+  });
+
+  it("he keeps off a leaf that's up", () => {
+    const sim = fight();
+    const b = sim.boss!;
+    const l = b.edge!.leaves[1];
+    sim.player.pos = { x: 26, y: 0, z: 18 };
+    park(sim, 'idle', 8);
+    shootWinch(sim, 1);
+    expect(l.state).not.toBe('down');
+    b.pos = { x: 26, y: b.edge!.floorY, z: 24 };
+    run(sim, DT * 2);
+    expect(onLeaf(l, b.pos)).toBe(false);
+  });
+
+  it('a retry goes straight to the fight, the bridge all down again', () => {
+    const sim = fight();
+    park(sim, 'idle', 8);
+    shootWinch(sim, 1);
+    expect(sim.boss!.edge!.leaves[1].state).not.toBe('down');
+    sim.hurt(999, sim.player.pos);
+    let cinema: boolean | null = null;
+    for (let i = 0; i < Math.round(8 / DT) && cinema === null; i++) {
+      sim.step(idle, DT);
+      if (sim.drain().some((e) => e.type === 'bossIntro')) cinema = sim.cinema;
+    }
+    expect(cinema).toBe(false);
+    expect(sim.boss!.edge!.leaves.every((l) => l.state === 'down')).toBe(true);
+    expect([...sim.culled].some((g) => g.startsWith(DECK))).toBe(false);
+    const e = sim.boss!.edge!;
+    expect(sim.solids.some((k) => k.max.y > e.floorY + 6 && k.min.x < e.min.x && k.max.x > e.max.x && k.max.z - k.min.z < 1)).toBe(false);
+  });
+
+  it('the gears can finish him', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    sim.player.pos = { x: 26, y: 0, z: 23 };
+    park(sim, 'slash', 16);
+    b.hp = 3;
+    shootWinch(sim, 0);
+    const ev = run(sim, b.edge!.leaves[0].rise + 0.1);
+    expect(ev.some((x) => x.type === 'edgeCaught')).toBe(true);
+    expect(ev.find((x) => x.type === 'bossDefeated')).toMatchObject({ name: 'EDGE' });
+    expect(b.mode).toBe('dying');
   });
 });

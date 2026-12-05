@@ -1,6 +1,12 @@
 // EDGE, CULL's second lieutenant (docs/story.md): a duellist robot whose blade is a sharpened edge of the
 // world. It fights you on the bridge once the convoy is across. A duel with a rhythm: he attacks, and
 // after every attack he's open.
+//  - The bridge is a drawbridge: a fixed span at each end, and two leaves in the middle that lift on their
+//    hinges, each with a winch (a gear house on the rail at its hinge). Shoot a winch and its leaf heaves
+//    up (not the one you're on: it won't lift with you on it). Caught on it mid-attack (or staggered),
+//    he slides down it into the gears at its hinge: chewed, and stuck there open a few seconds, then he
+//    vaults out. On guard, he just leaps clear. Either way the leaf comes down again and its winch needs a
+//    moment. While a leaf's up, there's no bridge there: nobody crosses it.
 //  - guard: on guard he keeps you in front of him, blade up, and plain shots from the front glance off.
 //    Hit him while he's open (recovering from an attack, his blade down), from behind, or knock his
 //    guard aside with a full charge shot: that staggers him, even mid wind-up, and he's open a while.
@@ -11,13 +17,16 @@
 //    (jump it). At half health, three in a fan.
 //  - slam: he leaps, a ring on the deck shows where he'll land (where you are), and he comes down there
 //    with a shockwave that rolls out along the deck: get out from under him, then jump the ring. He's
-//    stuck a moment after, his blade in the deck: the longest opening.
+//    stuck a moment after, his blade in the deck: the longest opening (and a good time for a winch).
 //  - at half health he flares up (shots glance off from every side), and fights faster.
+//  - The first time (a cinematic): the trucks across, the drawbridge goes up with him riding a leaf; he
+//    draws his blade up there against the sky, leaps down as the leaves come down, and salutes you.
 // Pure logic; boss.ts calls in here (types only from there, so no import loop).
 import type { Boss, BossContext, BossMode, BossSpawn } from './boss';
 import type { Box, Vec3 } from './collision';
 
 export const EDGE = {
+  hp: 36,
   radius: 0.9,
   centreY: 1.4,
   height: 2.8,
@@ -86,7 +95,32 @@ export const EDGE = {
   phaseTime: 1.8,
   contactDamage: 4,
   dyingTime: 2.6,
+  /** The drawbridge: each end's fixed span (m); a leaf heaves up (s), stays up, comes down; then its winch
+   *  rests; how far up it goes (radians). Its winch: how big a target, how high over the deck. */
+  leaf: { fixed: 6, rise: 0.8, hold: 2.8, lower: 1.0, cool: 5, angle: 1.2, winchRadius: 0.85, winchY: 2.2 },
+  /** In the gears: how much it takes, how long he's stuck there, open [normal, half health]; the vault out. */
+  gears: 7,
+  caught: [2.4, 2.0],
+  vaultTime: 0.7,
+  /** The first time: the leaves go up (from, to); he leaps (and they come down); lands; salutes; it ends. */
+  cine: { end: 11.5, rise: [0.6, 2.2], leap: 6.2, lower: [6.2, 7.2], land: 7.4, salute: 8.6 },
 };
+
+/** One of the drawbridge's leaves: its hinge and tip (z), which way it runs (hinge to tip), how far up it is
+ *  (0 down, 1 up), what it's doing, and its winch (where you shoot it). */
+export interface Leaf {
+  hinge: number;
+  tip: number;
+  dir: 1 | -1;
+  up: number;
+  state: 'down' | 'rising' | 'up' | 'lowering';
+  t: number;
+  /** How long it rises and stays up, this time. */
+  rise: number;
+  hold: number;
+  cool: number;
+  winch: Vec3;
+}
 
 export interface EdgeWave {
   /** Its middle, at deck height. */
@@ -132,6 +166,17 @@ export interface EdgeState {
   /** He keeps to the bridge: these corners. */
   min: { x: number; z: number };
   max: { x: number; z: number };
+  leaves: Leaf[];
+  /** The leaf he went into the gears of (or is sliding down). */
+  trap: number;
+  /** A leap (clear of a leaf, or out of the gears): from, to. */
+  hopFrom: Vec3;
+  hopTo: Vec3;
+  /** Its cinematic is playing (the first time). */
+  cinematic: boolean;
+  /** A leaf the sim raised since the last step (reported then), and whether he leapt clear of it. */
+  leafPending: number;
+  evadePending: boolean;
 }
 
 export interface EdgeOut {
@@ -151,6 +196,13 @@ export interface EdgeOut {
   broke: Vec3 | null;
   /** He flares up at half health (and a ring goes out). */
   phased: Vec3 | null;
+  /** A leaf started up (its index), or came all the way down. */
+  leafUp: number[];
+  leafDown: number | null;
+  /** He went into the gears (where, and what it did); leapt clear of a leaf; vaulted out of the gears. */
+  caught: { at: Vec3; damage: number } | null;
+  evaded: Vec3 | null;
+  vaulted: Vec3 | null;
 }
 
 const isPhase2 = (b: Boss) => !!b.edge?.raged;
@@ -176,7 +228,43 @@ export function createEdge(spawn: BossSpawn): EdgeState {
     from: { ...spawn.pos }, to: { ...spawn.pos }, strafe: 1, strafeT: 2, raged: false, broke: false, floorY: spawn.pos.y,
     min: { x: Math.min(...xs) - 0.4, z: Math.min(...zs) - 0.4 },
     max: { x: Math.max(...xs) + 0.4, z: Math.max(...zs) + 0.4 },
+    leaves: leavesOf(cells, spawn.pos.y),
+    trap: -1,
+    hopFrom: { ...spawn.pos },
+    hopTo: { ...spawn.pos },
+    cinematic: false,
+    leafPending: -1,
+    evadePending: false,
   };
+}
+
+/** The drawbridge's leaves: the bridge less a fixed span at each end, in two, hinged at the ends. Their winches
+ *  stand on the rails at the hinges (the north one west, the south one east). */
+function leavesOf(cells: Vec3[], y: number): Leaf[] {
+  const xs = cells.map((p) => p.x), zs = cells.map((p) => p.z);
+  if (cells.length < 8) return [];
+  const z0 = Math.min(...zs) - 1, z1 = Math.max(...zs) + 1;
+  const x0 = Math.min(...xs) - 1, x1 = Math.max(...xs) + 1;
+  const mid = (z0 + z1) / 2;
+  const f = EDGE.leaf.fixed;
+  const leaf = (hinge: number, dir: 1 | -1, x: number): Leaf => ({
+    hinge, tip: mid, dir, up: 0, state: 'down', t: 0, rise: EDGE.leaf.rise, hold: EDGE.leaf.hold, cool: 0,
+    winch: { x, y: y + EDGE.leaf.winchY, z: hinge - dir * 0.2 },
+  });
+  return [leaf(z0 + f, 1, x0 - 1), leaf(z1 - f, -1, x1 + 1)];
+}
+
+/** Is this point over a leaf (between its hinge and tip)? */
+export const onLeaf = (l: Leaf, p: { z: number }): boolean => (p.z - l.hinge) * l.dir > 0 && (p.z - l.tip) * l.dir < 0;
+/** Is there bridge to stand on here (not over a leaf that's up)? */
+export const deckHere = (e: EdgeState, p: { z: number }): boolean => e.leaves.every((l) => l.state === 'down' || !onLeaf(l, p));
+/** A leaf's winch can be shot (down, rested, and you're not on it). */
+export const winchReady = (l: Leaf, feet: Vec3): boolean => l.state === 'down' && l.cool <= 0 && !onLeaf(l, feet);
+/** Where a point on a leaf is, as it stands now (up by `up` of the way). */
+export function onLeafNow(l: Leaf, p: Vec3, floorY: number): Vec3 {
+  const a = l.up * EDGE.leaf.angle;
+  const d = (p.z - l.hinge) * l.dir;
+  return { x: p.x, y: floorY + Math.sin(a) * d, z: l.hinge + l.dir * Math.cos(a) * d };
 }
 
 export const edgeCentre = (b: Boss): Vec3 => ({ x: b.pos.x, y: b.pos.y + EDGE.centreY, z: b.pos.z });
@@ -194,7 +282,9 @@ export function edgeOpen(b: Boss): boolean {
     case 'wave': return b.t > pick(b, EDGE.waveWarn);
     case 'lunge':
     case 'slam': return e.stage === 2;
-    case 'dazed': return true;
+    case 'dazed':
+    case 'tipped':
+    case 'caught': return true;
     default: return false;
   }
 }
@@ -313,6 +403,93 @@ function clampTo(e: EdgeState, p: Vec3): void {
   p.z = Math.max(e.min.z, Math.min(e.max.z, p.z));
 }
 
+/** Kept off a leaf that's up: back to whichever of its ends is nearer. */
+function keepOff(e: EdgeState, p: Vec3): void {
+  for (const l of e.leaves) {
+    if (l.state === 'down' || !onLeaf(l, p)) continue;
+    const toHinge = Math.abs(p.z - l.hinge), toTip = Math.abs(p.z - l.tip);
+    p.z = toHinge < toTip ? l.hinge - l.dir * 0.6 : l.tip + l.dir * 0.6;
+  }
+}
+
+/** How long a leap of this length takes him. */
+export const hopTime = (dist: number): number => EDGE.vaultTime + dist * 0.04;
+
+/**
+ * You shot a leaf's winch: up it goes (if it can). If he's on it mid-attack (or staggered) he slides down
+ * it into the gears; on guard (or in the air), he leaps clear. Returns whether it went up.
+ */
+export function raiseLeaf(b: Boss, i: number, feet: Vec3): boolean {
+  const e = b.edge;
+  const l = e?.leaves[i];
+  if (!e || !l || !winchReady(l, feet)) return false;
+  if (b.mode === 'dormant' || b.mode === 'intro' || b.mode === 'dying' || b.mode === 'dead') return false;
+  l.state = 'rising';
+  l.t = 0;
+  l.rise = EDGE.leaf.rise;
+  l.hold = EDGE.leaf.hold;
+  e.leafPending = i;
+  if (!onLeaf(l, b.pos) || b.mode === 'hop' || b.mode === 'tipped' || b.mode === 'caught') return true;
+  const airborne = b.mode === 'slam' && e.stage === 1;
+  if (b.mode === 'idle' || b.mode === 'phase' || airborne) {
+    if (airborne) {
+      // (He'll come down short of it)
+      keepOff(e, e.to);
+      return true;
+    }
+    // On guard: he leaps clear, back past the hinge
+    e.hopFrom = { ...b.pos };
+    e.hopTo = { x: b.pos.x, y: e.floorY, z: l.hinge - l.dir * 2.2 };
+    clampTo(e, e.hopTo);
+    setMode(b, 'hop');
+    e.evadePending = true;
+    return true;
+  }
+  // Caught mid-attack: down the leaf he goes
+  e.trap = i;
+  e.hopFrom = { ...b.pos };
+  setMode(b, 'tipped');
+  return true;
+}
+
+/** The leaves: up, a while, down; their winches resting after. */
+function stepLeaves(e: EdgeState, dt: number, out: EdgeOut): void {
+  const L = EDGE.leaf;
+  e.leaves.forEach((l, i) => {
+    l.t += dt;
+    l.cool = Math.max(0, l.cool - (l.state === 'down' ? dt : 0));
+    const ease = (k: number) => k * k * (3 - 2 * k);
+    switch (l.state) {
+      case 'rising':
+        l.up = ease(Math.min(1, l.t / l.rise));
+        if (l.t >= l.rise) {
+          l.state = 'up';
+          l.t = 0;
+        }
+        break;
+      case 'up':
+        l.up = 1;
+        if (l.t >= l.hold) {
+          l.state = 'lowering';
+          l.t = 0;
+        }
+        break;
+      case 'lowering':
+        l.up = 1 - ease(Math.min(1, l.t / L.lower));
+        if (l.t >= L.lower) {
+          l.state = 'down';
+          l.up = 0;
+          l.t = 0;
+          l.cool = L.cool;
+          out.leafDown = i;
+        }
+        break;
+      default:
+        l.up = 0;
+    }
+  });
+}
+
 /** Where a lunge from where he stands at you would end: past you, on the bridge. */
 function lungeEnd(b: Boss, feet: Vec3): Vec3 {
   const e = b.edge!;
@@ -327,6 +504,13 @@ function lungeEnd(b: Boss, feet: Vec3): Vec3 {
   if (uz > 1e-6) k = Math.min(k, (e.max.z - b.pos.z) / uz);
   if (uz < -1e-6) k = Math.min(k, (e.min.z - b.pos.z) / uz);
   k = Math.max(0, k);
+  // ...and before it runs off over a leaf that's up
+  for (let s = 0.25; s <= k; s += 0.25) {
+    if (!deckHere(e, { z: b.pos.z + uz * s })) {
+      k = Math.max(0, s - 0.5);
+      break;
+    }
+  }
   return { x: b.pos.x + ux * k, y: e.floorY, z: b.pos.z + uz * k };
 }
 
@@ -351,9 +535,71 @@ function chooseNext(b: Boss, ctx: BossContext): void {
   if (next === 'wave') e.low = ctx.rng() < 0.5;
 }
 
+/** The first time: the drawbridge goes up with him on a leaf; he draws up there; leaps down as it comes down. */
+function cinematic(b: Boss, e: EdgeState, ctx: BossContext, out: EdgeOut): void {
+  const C = EDGE.cine;
+  const t = b.t;
+  const north = e.leaves[0];
+  b.fade = 1;
+  b.introFill = Math.max(0, Math.min(1, (t - C.land) / (C.salute - C.land)));
+  // Both leaves up (slowly), then down as he leaps
+  e.leaves.forEach((l, i) => {
+    if (l.state === 'down' && t >= C.rise[0] && t < C.lower[0]) {
+      l.state = 'rising';
+      l.t = 0;
+      l.rise = C.rise[1] - C.rise[0];
+      l.hold = C.lower[0] - C.rise[1];
+      l.cool = 0;
+      out.leafUp.push(i);
+    }
+  });
+  const ride = { x: (e.min.x + e.max.x) / 2, y: e.floorY, z: north ? north.tip - north.dir * 0.9 : b.spawn.z };
+  const land = { x: ride.x, y: e.floorY, z: north ? north.tip + north.dir * 2.5 : b.spawn.z };
+  if (t < C.leap) {
+    // Riding the leaf up, facing you
+    b.pos = north ? onLeafNow(north, ride, e.floorY) : { ...ride };
+    face(b, ctx.feet);
+    e.hopFrom = { ...b.pos };
+  } else if (t < C.land) {
+    // The leap down, as the leaves come down
+    const k = (t - C.leap) / (C.land - C.leap);
+    b.pos = {
+      x: e.hopFrom.x + (land.x - e.hopFrom.x) * k,
+      y: e.hopFrom.y + (land.y - e.hopFrom.y) * k + 4 * 3 * k * (1 - k),
+      z: e.hopFrom.z + (land.z - e.hopFrom.z) * k,
+    };
+    face(b, ctx.feet);
+  } else {
+    if (b.pos.y !== e.floorY) {
+      b.pos = { ...land };
+      // (a ring that rolls out, for show: it's already spent)
+      e.rings.push({ centre: { ...land }, r: 0.6, hit: true });
+      out.slamAt = { ...land };
+    }
+    face(b, ctx.feet);
+  }
+  if (t >= C.end) {
+    e.cinematic = false;
+    for (const l of e.leaves) l.cool = 0; // (the winches ready from the off)
+    setMode(b, 'idle');
+  }
+}
+
 export function stepEdge(b: Boss, dt: number, ctx: BossContext): EdgeOut {
   const e = b.edge!;
-  const out: EdgeOut = { slashStart: null, slashing: false, lungeStart: null, lunge: null, waveAt: null, waveLow: false, leapAt: null, slamAt: null, broke: null, phased: null };
+  const out: EdgeOut = {
+    slashStart: null, slashing: false, lungeStart: null, lunge: null, waveAt: null, waveLow: false, leapAt: null, slamAt: null, broke: null, phased: null,
+    leafUp: [], leafDown: null, caught: null, evaded: null, vaulted: null,
+  };
+  if (e.leafPending >= 0) {
+    out.leafUp.push(e.leafPending);
+    e.leafPending = -1;
+  }
+  if (e.evadePending) {
+    out.evaded = { ...b.pos };
+    e.evadePending = false;
+  }
+  stepLeaves(e, dt, out);
   if (e.broke) {
     out.broke = { ...b.pos };
     e.broke = false;
@@ -364,14 +610,18 @@ export function stepEdge(b: Boss, dt: number, ctx: BossContext): EdgeOut {
     w.pos.x += w.dir.x * pick(b, EDGE.waveSpeed) * dt;
     w.pos.z += w.dir.z * pick(b, EDGE.waveSpeed) * dt;
     w.life -= dt;
-    if (w.life <= 0) e.waves.splice(i, 1);
+    if (w.life <= 0 || !deckHere(e, w.pos)) e.waves.splice(i, 1); // (a leaf that's up stops it)
   }
   for (let i = e.rings.length - 1; i >= 0; i--) {
     e.rings[i].r += EDGE.ringSpeed * dt;
     if (e.rings[i].r > EDGE.ringReach) e.rings.splice(i, 1);
   }
-  b.pos.y = e.floorY;
-  clampTo(e, b.pos);
+  const moved = b.mode === 'tipped' || b.mode === 'caught' || b.mode === 'hop' || (b.mode === 'intro' && e.cinematic) || (b.mode === 'slam' && e.stage === 1);
+  if (!moved) {
+    b.pos.y = e.floorY;
+    clampTo(e, b.pos);
+    keepOff(e, b.pos);
+  }
   const ring = () => e.rings.push({ centre: { x: b.pos.x, y: e.floorY, z: b.pos.z }, r: 0.6, hit: false });
 
   switch (b.mode) {
@@ -379,6 +629,10 @@ export function stepEdge(b: Boss, dt: number, ctx: BossContext): EdgeOut {
     case 'dead':
       break;
     case 'intro':
+      if (e.cinematic) {
+        cinematic(b, e, ctx, out);
+        break;
+      }
       // Lands on the bridge from above while his bar fills
       face(b, ctx.feet);
       b.fade = 1;
@@ -386,7 +640,7 @@ export function stepEdge(b: Boss, dt: number, ctx: BossContext): EdgeOut {
       if (b.t >= EDGE.introTime) setMode(b, 'idle');
       break;
     case 'idle': {
-      if (!e.raged && b.hp <= 14) {
+      if (!e.raged && b.hp <= EDGE.hp / 2) {
         // Half health: he flares up
         e.raged = true;
         setMode(b, 'phase');
@@ -500,6 +754,7 @@ export function stepEdge(b: Boss, dt: number, ctx: BossContext): EdgeOut {
           e.from = { ...b.pos };
           e.to = { x: ctx.feet.x, y: e.floorY, z: ctx.feet.z };
           clampTo(e, e.to);
+          keepOff(e, e.to);
           out.leapAt = { ...b.pos };
         }
       } else if (e.stage === 1) {
@@ -507,6 +762,7 @@ export function stepEdge(b: Boss, dt: number, ctx: BossContext): EdgeOut {
           e.to = { x: ctx.feet.x, y: e.floorY, z: ctx.feet.z };
           clampTo(e, e.to);
         }
+        keepOff(e, e.to);
         const k = Math.min(1, b.t / air);
         b.pos.x = e.from.x + (e.to.x - e.from.x) * k;
         b.pos.z = e.from.z + (e.to.z - e.from.z) * k;
@@ -520,6 +776,58 @@ export function stepEdge(b: Boss, dt: number, ctx: BossContext): EdgeOut {
           out.slamAt = { ...b.pos };
         }
       } else if (b.t >= pick(b, EDGE.slamRecover)) {
+        setMode(b, 'idle');
+      }
+      break;
+    }
+    case 'tipped': {
+      // Down the leaf as it heaves up, scrabbling, into the gears at its hinge
+      const l = e.leaves[e.trap];
+      const k = Math.min(1, b.t / l.rise);
+      const along = (e.hopFrom.z - l.hinge) * l.dir * (1 - k * k);
+      b.pos = onLeafNow(l, { x: e.hopFrom.x, y: e.floorY, z: l.hinge + l.dir * along }, e.floorY);
+      if (k >= 1) {
+        b.pos = { x: e.hopFrom.x, y: e.floorY - 1.4, z: l.hinge + l.dir * 0.9 }; // (just out from the leaf's foot)
+        b.hp = Math.max(0, b.hp - EDGE.gears);
+        b.flash = 0.25;
+        b.invuln = 0;
+        out.caught = { at: { ...b.pos, y: e.floorY }, damage: EDGE.gears };
+        e.waves = [];
+        if (b.hp <= 0) {
+          setMode(b, 'dying');
+          break;
+        }
+        setMode(b, 'caught');
+      }
+      break;
+    }
+    case 'caught': {
+      // In the gears: chewed, stuck, open; then he vaults out (before it comes down on him), out from under the
+      // leaf and over the gap onto the other half; if that's up too, back over the leaf's foot
+      const l = e.leaves[e.trap];
+      face(b, ctx.feet, 2, dt);
+      if (b.t >= pick(b, EDGE.caught) || l.state === 'lowering') {
+        e.hopFrom = { ...b.pos };
+        const across = { x: b.pos.x, y: e.floorY, z: l.tip + l.dir * 2.5 };
+        e.hopTo = deckHere(e, across) ? across : { x: b.pos.x, y: e.floorY, z: l.hinge - l.dir * 2.2 };
+        clampTo(e, e.hopTo);
+        setMode(b, 'hop');
+        e.count = 1; // (a vault: a ring when he lands)
+        out.vaulted = { ...b.pos, y: e.floorY };
+      }
+      break;
+    }
+    case 'hop': {
+      // A leap: clear of a leaf going up, or out of the gears
+      const dist = Math.hypot(e.hopTo.x - e.hopFrom.x, e.hopTo.z - e.hopFrom.z);
+      const k = Math.min(1, b.t / hopTime(dist));
+      b.pos.x = e.hopFrom.x + (e.hopTo.x - e.hopFrom.x) * k;
+      b.pos.z = e.hopFrom.z + (e.hopTo.z - e.hopFrom.z) * k;
+      b.pos.y = e.hopFrom.y + (e.hopTo.y - e.hopFrom.y) * k + 4 * (1.4 + dist * 0.22) * k * (1 - k);
+      face(b, ctx.feet, EDGE.turnRate, dt);
+      if (k >= 1) {
+        b.pos.y = e.floorY;
+        if (e.count) ring();
         setMode(b, 'idle');
       }
       break;
@@ -545,6 +853,7 @@ export function stepEdge(b: Boss, dt: number, ctx: BossContext): EdgeOut {
     case 'dying':
       e.waves = [];
       e.rings = [];
+      if (b.pos.y < e.floorY) b.pos.y = Math.min(e.floorY, b.pos.y + dt * 3); // (up out of the gears)
       if (b.t >= EDGE.dyingTime) setMode(b, 'dead');
       break;
   }

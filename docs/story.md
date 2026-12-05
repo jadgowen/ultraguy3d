@@ -155,6 +155,10 @@ before it's culled. Clear the road ahead, then hold the bridge while it crosses.
 *As built:* out of the depot, east across the rail yard (the trucks crawl over the rails while drones come in off
 the warehouse roofs), north up the alleys (sentries on the roofs), west along the quay, then the bridge. Five
 barricades on the way. Round it: warehouse fronts, washing lines, smoking factory stacks, a river under the bridge.
+*The fight:* the bridge is a drawbridge, two leaves that meet mid-span, with a winch on the rail at each hinge. Shoot a
+winch while EDGE is mid-attack on its leaf and up it heaves: he's thrown down it into the gears at its foot, chewed
+and open, until he vaults out over the gap. On guard, he leaps clear; and it won't go up with you on it. The first
+time, both leaves rise with him riding one, and he leaps down as they come down, lands, and salutes.
 
 **Act 1 ends:** you come home to find the workshop gone, cleanly cut out of the world. Rivet's voice on the radio:
 he made it out, in the Hauler.
