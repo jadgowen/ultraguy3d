@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { damageBoss } from '../src/game/boss';
 import { type Box, type Vec3, v3 } from '../src/game/collision';
 import { MINE, RAMMER, SENTRY, createEnemy, damageEnemy, stepEnemy } from '../src/game/enemies';
-import { NORMAL, normalCentre } from '../src/game/normal';
+import { NORMAL, normalCentre, ringNode } from '../src/game/normal';
 import { type SimInput, Sim } from '../src/game/sim';
 import { TOOLS } from '../src/game/tools';
 import { TURN, applyTurn, holeBefore, quarterBox, shellBoxes } from '../src/game/turn';
@@ -178,7 +178,8 @@ describe('NORMAL', () => {
     let ev = run(sim, 0.1);
     expect(ev.find((e) => e.type === 'bossIntro')).toMatchObject({ name: 'NORMAL' });
     expect(ev.some((e) => e.type === 'restored' && e.group === 'seal')).toBe(true);
-    ev = run(sim, NORMAL.introTime);
+    ev = run(sim, sim.cinema ? NORMAL.cine.end : NORMAL.introTime);
+    expect(sim.boss!.mode).not.toBe('intro');
     return sim;
   }
 
@@ -250,7 +251,7 @@ describe('NORMAL', () => {
     expect(damageBoss(b, 2, 'buster', normalCentre(b))).toBe('deflected');
   });
 
-  it('its dive: up to the ceiling, over you, down head first (on you, if you stay put), then stuck and open', () => {
+  it('its dive: up to the ceiling, over you, down head first (on you, if you stay put), then stuck (and still armoured)', () => {
     const sim = fight();
     const b = sim.boss!;
     force(sim, 'dive');
@@ -267,7 +268,7 @@ describe('NORMAL', () => {
     expect(Math.hypot(b.pos.x - sim.player.pos.x, b.pos.z - sim.player.pos.z)).toBeLessThan(NORMAL.diveRadius);
     expect(b.mode).toBe('stuck');
     expect(b.normal!.waves.length).toBe(1); // the floor ripples out from it
-    expect(damageBoss(b, 2, 'buster', normalCentre(b))).toBe('hit');
+    expect(damageBoss(b, 2, 'buster', normalCentre(b))).toBe('deflected');
     run(sim, NORMAL.stuck[0]);
     expect(b.mode).not.toBe('stuck');
   });
@@ -358,6 +359,196 @@ describe('NORMAL', () => {
     const sim = fight();
     const ev = run(sim, 14);
     expect(ev.some((e) => e.type === 'normalAim')).toBe(true);
+  });
+
+  /** Shoots at a point and waits for the shot to get there. */
+  function shootAt(sim: Sim, at: Vec3, after = 0.5) {
+    aimAt(sim, at);
+    return run(sim, after, { firePressed: true });
+  }
+  /** Breaks well `i`'s ring: three shots at its node. */
+  function breakRing(sim: Sim, i: number) {
+    const w = sim.boss!.normal!.wells[i];
+    const ev = [];
+    for (let k = 0; k < NORMAL.ringHp && w.ring.state === 'lock'; k++) {
+      // Hold it still while the shot gets there (it orbits)
+      const a = w.ring.a;
+      aimAt(sim, ringNode(w));
+      ev.push(...run(sim, DT, { firePressed: true }));
+      for (let j = 0; j < 60 && w.ring.hp === NORMAL.ringHp - k && w.ring.state === 'lock'; j++) {
+        w.ring.a = a;
+        ev.push(...run(sim, DT));
+      }
+      run(sim, 0.2);
+    }
+    return ev;
+  }
+
+  it('the first time in, a cinematic: you in from the door facing it, its rings flung out to lock the wells', () => {
+    const sim = mission();
+    sim.player.pos = v3(0, 0, ARENA.centre.z + 3);
+    run(sim, 0.1);
+    expect(sim.cinema).toBe(true);
+    expect(sim.player.pos.z).toBeCloseTo(ARENA.centre.z + 4.5);
+    const b = sim.boss!;
+    expect(b.normal!.wells.every((w) => w.ring.state === 'home')).toBe(true);
+    const ev = run(sim, NORMAL.cine.end);
+    expect(ev.filter((e) => e.type === 'ringLocked').length).toBe(2);
+    expect(sim.cinema).toBe(false);
+    // A retry goes straight in
+    sim.hurt(100, null, true);
+    run(sim, 2.5);
+    sim.player.pos = v3(0, 0, ARENA.centre.z + 3);
+    run(sim, 0.1);
+    expect(sim.cinema).toBe(false);
+    run(sim, NORMAL.introTime);
+    expect(b !== sim.boss && sim.boss!.normal!.wells.every((w) => w.ring.state === 'lock')).toBe(true);
+  });
+
+  it('its wells: in the middle of each side wall, where a turn of the room leaves them', () => {
+    const sim = fight();
+    const n = sim.boss!.normal!;
+    expect(n.wells.map((w) => Math.sign(w.pos.x - ARENA.centre.x))).toEqual([-1, 1]);
+    for (const w of n.wells) {
+      expect(w.pos.y).toBe(ARENA.centre.y);
+      expect(w.pos.z).toBe(ARENA.centre.z);
+      expect(Math.abs(w.pos.x - ARENA.centre.x)).toBeGreaterThan(ARENA.half - 0.1);
+    }
+    // Every switch in its room turns it about X: the side walls stay side walls
+    for (const sw of MISSION6.switches!.filter((k) => k.room === 'arena')) {
+      expect(sw.axis).toBe('x');
+      // Clear of the spike bank round the well, however the room's turned (it swings round the wall's middle)
+      expect(Math.hypot(sw.pos.y - ARENA.centre.y, sw.pos.z - ARENA.centre.z)).toBeGreaterThan(NORMAL.bank * Math.SQRT2 + 0.5);
+    }
+  });
+
+  it('three shots break a ring off its well: the well is primed; left alone, the ring locks it again', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    const w = b.normal!.wells[0];
+    force(sim, 'idle');
+    b.t = -100;
+    const ev = breakRing(sim, 0);
+    expect(ev.filter((e) => e.type === 'ringHit').length).toBe(NORMAL.ringHp - 1);
+    expect(ev.some((e) => e.type === 'ringBroken')).toBe(true);
+    expect(w.primed).toBeGreaterThan(NORMAL.prime - 1);
+    expect(w.ring.state).toBe('home');
+    const later = run(sim, NORMAL.prime + NORMAL.ringFly + 0.2);
+    expect(later.some((e) => e.type === 'wellLapsed')).toBe(true);
+    expect(later.some((e) => e.type === 'ringLocked')).toBe(true);
+    expect(w.ring.state).toBe('lock');
+    expect(w.ring.hp).toBe(NORMAL.ringHp);
+  });
+
+  it('shoot the primed well and it pulls NORMAL onto its spikes: impaled, pinned with its core open, then it drops off and turns the room', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    force(sim, 'idle');
+    b.t = -100;
+    breakRing(sim, 1);
+    const w = b.normal!.wells[1];
+    const hp = b.hp;
+    let ev = shootAt(sim, w.pos, 0.3);
+    expect(ev.find((e) => e.type === 'wellPull')).toMatchObject({ braced: false });
+    ev.push(...run(sim, NORMAL.pullTime + 0.1));
+    expect(ev.find((e) => e.type === 'normalImpaled')).toMatchObject({ damage: NORMAL.impale });
+    expect(b.hp).toBe(hp - NORMAL.impale);
+    expect(b.mode).toBe('pinned');
+    // On the wall, its middle out from it
+    const c = normalCentre(b);
+    expect(Math.abs(c.x - w.pos.x)).toBeCloseTo(NORMAL.pinOut);
+    expect(c.y).toBeCloseTo(w.pos.y);
+    // Open: shots get in. And the room won't turn while it's up there
+    b.invuln = 0;
+    expect(damageBoss(b, 2, 'buster', c)).toBe('hit');
+    const arena = sim.rooms.find((r) => r.spec.id === 'arena')!;
+    expect(sim.turnable(arena)).toBe(false);
+    ev = run(sim, NORMAL.pinned[0]);
+    expect(ev.some((e) => e.type === 'normalFreed')).toBe(true);
+    expect(b.mode).toBe('reorient');
+    expect(b.pos.y).toBeCloseTo(0);
+    // Its ring goes back out to the well after a while
+    ev = run(sim, NORMAL.relock[0] + NORMAL.ringFly + 0.5);
+    expect(w.ring.state === 'lock' || ev.some((e) => e.type === 'ringLocked')).toBe(true);
+  });
+
+  it('pulled off the ceiling mid-dive too, or out of the floor after one', () => {
+    for (const when of ['hanging', 'stuck'] as const) {
+      const sim = fight();
+      const b = sim.boss!;
+      force(sim, 'idle');
+      b.t = -100;
+      breakRing(sim, 0);
+      force(sim, 'dive');
+      if (when === 'hanging') run(sim, NORMAL.diveRise + 0.3);
+      else {
+        for (let i = 0; i < 600 && !b.normal!.fall; i++) run(sim, DT);
+        sim.player.pos = { ...sim.player.pos, x: sim.player.pos.x + 4 };
+        for (let i = 0; i < 600 && b.mode !== 'stuck'; i++) run(sim, DT);
+        expect(b.mode).toBe('stuck');
+      }
+      const w = b.normal!.wells[0];
+      const ev = shootAt(sim, w.pos, 0.2);
+      ev.push(...run(sim, NORMAL.pullTime + 0.4));
+      expect(ev.some((e) => e.type === 'normalImpaled')).toBe(true);
+      expect(b.normal!.inverted).toBe(false);
+    }
+  });
+
+  it('from half health, a primed well and it braces: a pull then only spends the well; it goes for a dive or a turn instead', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    b.hp = NORMAL.hp / 2;
+    b.normal!.phased = true;
+    force(sim, 'idle');
+    b.t = -100;
+    const ev = breakRing(sim, 0);
+    ev.push(...run(sim, 0.05));
+    expect(ev.some((e) => e.type === 'normalBraced')).toBe(true);
+    expect(b.mode).toBe('fortify');
+    const w = b.normal!.wells[0];
+    const hp = b.hp;
+    const pull = shootAt(sim, w.pos, 0.3);
+    expect(pull.find((e) => e.type === 'wellPull')).toMatchObject({ braced: true });
+    expect(w.primed).toBe(0);
+    expect(b.hp).toBe(hp);
+    // Primed again, the brace done: what it does next is a dive or a turn of the room
+    w.primed = NORMAL.prime;
+    w.braced = true;
+    run(sim, NORMAL.brace + NORMAL.idleTime[1] + 0.1);
+    expect(['dive', 'reorient']).toContain(b.last);
+  });
+
+  it('from half health, its ring comes home and is thrown at you before it goes back out', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    b.hp = NORMAL.hp / 2;
+    b.normal!.phased = true;
+    force(sim, 'idle');
+    b.t = -100;
+    const w = b.normal!.wells[0];
+    w.ring.state = 'home';
+    w.ring.t = 5;
+    w.ring.wait = 0;
+    const hp = sim.hp + sim.shell;
+    const ev = run(sim, NORMAL.throwTime * 2 + NORMAL.ringFly + 0.2);
+    expect(ev.some((e) => e.type === 'gyroThrown')).toBe(true);
+    expect(sim.hp + sim.shell).toBe(hp - NORMAL.throwDamage);
+    expect(ev.some((e) => e.type === 'ringLocked')).toBe(true);
+  });
+
+  it('the spikes can finish it', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    force(sim, 'idle');
+    b.t = -100;
+    breakRing(sim, 0);
+    b.hp = 3;
+    let ev = shootAt(sim, b.normal!.wells[0].pos, 0.2);
+    ev.push(...run(sim, NORMAL.pullTime + 0.1));
+    expect(ev.some((e) => e.type === 'bossDefeated')).toBe(true);
+    ev = run(sim, NORMAL.dyingTime + 0.5);
+    expect(ev.find((e) => e.type === 'toolGot')).toMatchObject({ id: 'gravityBoots' });
   });
 
   it('beaten, it gives the Gravity Boots', () => {

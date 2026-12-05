@@ -10,7 +10,7 @@
 // mark, and the floor rippling out from where it lands.
 import * as THREE from 'three';
 import type { Boss } from '../game/boss';
-import { NORMAL, normalTurnWall } from '../game/normal';
+import { NORMAL, normalCentre, normalTurnWall } from '../game/normal';
 
 const VIOLET = '#b080ff';
 const YELLOW = '#ffe060';
@@ -194,9 +194,10 @@ export class NormalMesh {
     }
 
     this.body.traverse((o) => { o.castShadow = (o as THREE.Mesh).isMesh && (o as THREE.Mesh).material !== this.glow; });
-    this.light = new THREE.PointLight(VIOLET, 5, 9);
-    this.light.position.y = 1.4;
-    this.root.add(this.body, this.light);
+    // (Its light stays in the scene, dark when it's not there: never hidden)
+    this.light = new THREE.PointLight(VIOLET, 0, 9);
+    scene.add(this.light);
+    this.root.add(this.body);
     this.root.visible = false;
     scene.add(this.root);
 
@@ -350,13 +351,29 @@ export class NormalMesh {
     this.beam.visible = false;
     this.diveMark.visible = false;
     this.crater.visible = false;
-    if (!b || !n || b.mode === 'dormant' || b.mode === 'dead') {
+    if (!b || !n || b.mode === 'dead') {
       this.root.visible = false;
+      this.light.intensity = 0;
       return;
     }
     this.root.visible = true;
     this.root.position.set(b.pos.x, b.pos.y, b.pos.z);
-    this.root.rotation.y = b.yaw;
+    const held = b.mode === 'pulled' || b.mode === 'pinned';
+    const well = held ? n.wells[n.pin] : null;
+    if (well) {
+      // Laid along its pull, base to the wall; tumbling on the way
+      const up = new THREE.Vector3(well.normal.x, well.normal.y, well.normal.z);
+      const lie = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
+      const stand = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, b.yaw, 0));
+      const k = b.mode === 'pulled' ? Math.min(1, b.t / NORMAL.pullTime) : 1;
+      this.root.quaternion.copy(stand).slerp(lie, k);
+      if (b.mode === 'pulled') this.root.rotateOnWorldAxis(up, b.t * 14);
+    } else this.root.rotation.set(0, b.yaw, 0);
+    // Its rings: on it when they're home (the room's dressing draws them away from it)
+    n.wells.forEach((w, i) => {
+      const r = this.rings[i];
+      if (r) r.visible = w.ring.state === 'home' && w.ring.t >= NORMAL.ringFly;
+    });
 
     this.kick = Math.max(0, this.kick - dt * 4);
     this.slam = Math.max(0, this.slam - dt * 3);
@@ -441,6 +458,30 @@ export class NormalMesh {
         want.y = 0.4 + Math.sin(time * 40) * 0.03;
         want.rx = 0.2;
         break;
+      case 'fortify':
+        // Braced: crouched, fins dug in, clamps shut, all of it gold
+        want.squash = 0.84;
+        want.spread = -0.95;
+        want.y = -0.12;
+        want.spin = 0.2;
+        want.ringTilt = 0;
+        want.rz = Math.sin(time * 40) * 0.015;
+        rate = 20;
+        break;
+      case 'pulled':
+        want.spread = 1.4;
+        want.spin = 10;
+        rate = 20;
+        break;
+      case 'pinned':
+        // On the spikes, writhing, core open
+        want.open = 1;
+        want.spread = -0.4 + Math.sin(time * 9) * 0.5;
+        want.rx = Math.sin(time * 7) * 0.08;
+        want.rz = Math.sin(time * 11) * 0.06;
+        want.squash = 0.92;
+        rate = 18;
+        break;
       case 'dazed':
         // Toppled over, rings loose, core open
         want.rz = Math.PI / 2 - 0.08 + Math.sin(time * 6) * 0.08;
@@ -484,7 +525,7 @@ export class NormalMesh {
     });
 
     // Colours: hit flash, open core, wind-ups
-    const open = m === 'dazed' || m === 'stuck';
+    const open = m === 'dazed' || m === 'pinned';
     const blink = Math.floor(time * 8) % 2 === 0;
     this.hull.emissive.set(b.flash > 0 ? '#ffffff' : this.flash > 0 ? '#5a3a9a' : '#000000');
     this.hull.emissiveIntensity = b.flash > 0 ? 1 : this.flash;
@@ -492,15 +533,18 @@ export class NormalMesh {
     this.core.rotation.y = time * (open ? 4 : 1);
     this.core.scale.setScalar(open ? 1.15 + Math.sin(time * 14) * 0.12 : 0.9);
     const hot = m === 'reorient' || m === 'phase' || (b.charge > 0 && m !== 'dive');
-    this.glow.color.set(this.flash > 0.5 ? '#ffffff' : hot && blink && b.charge > 0.7 ? YELLOW : VIOLET);
+    this.glow.color.set(this.flash > 0.5 ? '#ffffff' : m === 'fortify' ? YELLOW : hot && blink && b.charge > 0.7 ? YELLOW : VIOLET);
     this.eyeMat.color.set(m === 'dazed' ? (blink ? '#806020' : YELLOW) : hot ? '#fff6c0' : YELLOW);
     this.tip.scale.setScalar(1 + (m === 'volley' || m === 'rain' ? b.charge * 0.8 : 0) + this.kick * 0.8);
     this.joints.forEach((j, i) => j.scale.setScalar(1 + Math.max(0, Math.sin(time * 6 - i * 0.9)) * 0.25));
-    this.light.color.set(open ? YELLOW : VIOLET);
-    this.light.intensity = open ? 7 : 4 + b.charge * 4 + this.flash * 8;
-    this.light.position.y = m === 'stuck' ? NORMAL.height - 1.2 : 1.4;
+    this.light.color.set(open || m === 'fortify' ? YELLOW : VIOLET);
+    this.light.intensity = b.mode === 'dormant' ? 2 : open ? 7 : 4 + b.charge * 4 + this.flash * 8;
+    {
+      const c = normalCentre(b);
+      this.light.position.set(c.x, m === 'stuck' ? b.pos.y + NORMAL.height - 1.2 : c.y - 0.2, c.z);
+    }
 
-    if (m === 'intro') {
+    if (m === 'intro' && !n.cinematic) {
       const k = Math.min(1, b.t / 0.9);
       this.root.scale.setScalar(k);
       this.root.position.y += (1 - k) * -1.5;
