@@ -83,9 +83,10 @@ export const SWITCHES: SwitchSpec[] = [
   sw(ROOM_D, { x: 3, y: 1.5, z: -ROOM_D.half + 0.05 }, { x: 0, y: 0, z: 1 }, 'z', 1),
   sw(ROOM_D, { x: E(ROOM_D), y: 1, z: 2 }, { x: -1, y: 0, z: 0 }, 'x', -1),
   sw(ROOM_D, { x: W(ROOM_D), y: 1, z: -2 }, { x: 1, y: 0, z: 0 }, 'z', -1),
-  // NORMAL's room: one each way, on the side walls (they stay side walls: it only turns about X)
-  sw(ARENA, { x: W(ARENA), y: 1.5, z: 0 }, { x: 1, y: 0, z: 0 }, 'x', -1),
-  sw(ARENA, { x: E(ARENA), y: 1.5, z: 0 }, { x: -1, y: 0, z: 0 }, 'x', 1),
+  // NORMAL's room: one each way, on the side walls (they stay side walls: it only turns about X), out past
+  // the spike bank round the gravity well in the middle of each (a turn swings them round it, never into it)
+  sw(ARENA, { x: W(ARENA), y: -3.5, z: 3 }, { x: 1, y: 0, z: 0 }, 'x', -1),
+  sw(ARENA, { x: E(ARENA), y: -3.5, z: -3 }, { x: -1, y: 0, z: 0 }, 'x', 1),
 ];
 
 

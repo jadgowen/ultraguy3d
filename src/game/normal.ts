@@ -1,19 +1,28 @@
 // NORMAL, CULL's sixth lieutenant (docs/story.md): the fortress's keeper, which decides which way is up. It
 // fights in a room that turns (src/game/turn.ts), and it's all arrow: a surface normal, standing straight up
-// off its own little hex of floor. Shots glance off it while it's sure of its footing. Two ways in:
+// off its own little hex of floor. Shots glance off it while it's sure of its footing: what hurts it is its
+// own room.
+//  - The gravity wells: one in the middle of each side wall, set in a bank of spikes. It locks them with its
+//    two gyro rings (flung off its middle when the fight starts), each orbiting its well. Shoot a ring's
+//    node three times and it breaks: the ring goes home to it and the well's primed for a while. Shoot the
+//    primed well and it pulls: NORMAL's ripped off its feet, across the room, and onto the spikes, back
+//    first. Impaled: hurt badly, pinned to the wall with its core open (shots get in now), then it drops off
+//    and turns the room in a fury. Its ring goes back out to lock the well again.
+//  - From half health it's wise to it: when a well's primed it braces (clamps itself to the floor; a pull
+//    then only spends the well), and it only does what commits it: a dive, or a turn of the room. Catch it
+//    then. And its rings come home the hard way: it throws each at you first, out and back.
 //  - It turns the room itself (reorient): it points its head at a wall, the wall lights up, and its rings
 //    spin up. Shoot a switch first and the room turns the other way under it, mid-thought: it's thrown off
 //    its feet, dazed and open. Let it finish and it lands ready, and fires straight away.
 //  - It dives: up to the ceiling, hangs there over you (a switch now and it falls, dazed), then drops head
-//    first. Out of the way! It lands in the floor, stuck, base up, core open, and the floor ripples out
-//    from it (jump that).
+//    first. Out of the way! It lands in the floor, stuck, base up (armoured: but a pull rips it out), and the
+//    floor ripples out from it (jump that).
 // Its other attacks:
 //  - volley: a fan of arrows, straight at you.
 //  - rain: it fires up into the ceiling, and arrows come down on marks around you. Keep moving.
 //  - spikes: a line of them, running along the floor from it to you. Step sideways.
-// A switch shot while it's just standing there turns the room all the same, but it rides it, on its feet
-// (and it does wipe the floor of its spikes). At half health it flares up and turns the room straight away,
-// then attacks faster: three lines of spikes, more arrows, a quicker turn.
+// The first time, a cinematic (its intro, `cinematic`): its dark room lights up, the spike banks grind out
+// of the walls, and it flings its rings to lock the wells.
 // Pure logic; boss.ts calls in here (types only from there).
 import type { Boss, BossContext, BossMode, BossSpawn } from './boss';
 import type { Box, Vec3 } from './collision';
@@ -22,7 +31,7 @@ import { type RoomSpec, type Turn, quarterDir, quarterPoint } from './turn';
 import type { Wave } from './vertex';
 
 export const NORMAL = {
-  hp: 24,
+  hp: 30,
   centreY: 1.6,
   radius: 1.0,
   height: 3.4,
@@ -75,7 +84,65 @@ export const NORMAL = {
   phaseTime: 1.4,
   contactDamage: 4,
   dyingTime: 2.6,
+  /** The wells: a spike bank this far from the middle of the wall each side; its spikes this long. */
+  bank: 2.6,
+  bankSpike: 0.9,
+  /** A ring's node takes this many hits; the ring orbits its well this far out, this fast. */
+  ringHp: 3,
+  ringRadius: 1.8,
+  ringSpin: 1.3,
+  nodeRadius: 0.55,
+  wellRadius: 1.0,
+  /** A ring flies home, or back out to its well, in this long. Primed, a well waits this long for you. */
+  ringFly: 0.7,
+  prime: 8,
+  /** After a pull, its ring goes back out after this long. */
+  relock: [6, 4.5],
+  /** Thrown (from half health): out to where you were and back, each way this long; it hurts this much. */
+  throwTime: 0.85,
+  throwRadius: 1.1,
+  throwDamage: 4,
+  /** The pull: across the room in this long; impaled, this much off it, pinned this long. */
+  pullTime: 0.65,
+  impale: 7,
+  pinned: [3.2, 2.6],
+  /** Its base on the wall, its middle this far out from it. */
+  pinOut: 1.6,
+  /** Braced against a pull (from half health), this long. */
+  brace: 2.4,
+  /** Its intro, the first time: lights from `lights`, the spike banks out `spikes`, its rings flung at
+   *  `fling` and locked on by `lock`, pointing at you from `point`; the last 1.5 s hand back. */
+  cine: { end: 11.5, lights: [0.4, 2.2], spikes: [2.6, 3.4], fling: 4.8, lock: 6.2, point: 7.6 },
 };
+
+/** One of its gyro rings: locking its well, gone home to it, thrown at you, or on its way back out. */
+export interface GyroRing {
+  state: 'lock' | 'home' | 'throw' | 'out';
+  hp: number;
+  /** Where it is (its node, locking; its middle otherwise). */
+  pos: Vec3;
+  /** Where it flew from (for the flight), round its well (radians), seconds into what it's doing. */
+  from: Vec3;
+  a: number;
+  t: number;
+  /** Seconds till it goes back out (home). */
+  wait: number;
+  /** Where it's thrown at; it's caught you this throw. */
+  aim: Vec3;
+  hit: boolean;
+}
+
+/** A gravity well, in the middle of a side wall. */
+export interface Well {
+  pos: Vec3;
+  /** Into the room. */
+  normal: Vec3;
+  /** Seconds it's still primed (its ring broken). */
+  primed: number;
+  /** It's braced against this priming already (from half health: once each). */
+  braced: boolean;
+  ring: GyroRing;
+}
 
 export interface Spike {
   pos: Vec3;
@@ -115,6 +182,13 @@ export interface NormalState {
   /** Knocked down mid-turn or mid-dive (the last daze was your doing at the right moment). */
   thrown: boolean;
   fired: boolean;
+  wells: Well[];
+  /** The well it's being pulled to, or pinned on. */
+  pin: number;
+  /** Where its pull started (its feet). */
+  pullFrom: Vec3;
+  /** The first time: its intro's the cinematic. */
+  cinematic: boolean;
 }
 
 export interface NormalOut {
@@ -138,9 +212,19 @@ export interface NormalOut {
   dropped: boolean;
   /** It flared up (half health). */
   phased: boolean;
+  /** Rings: locked on their wells; thrown; a throw caught you; a well's prime ran out (the ring's going back). */
+  locked: number[];
+  thrownRing: number | null;
+  ringHit: boolean;
+  lapsed: number[];
+  /** It hit the spikes: where, and how much. It dropped off the wall. It braced. */
+  impaled: { at: Vec3; damage: number } | null;
+  freed: Vec3 | null;
+  braced: boolean;
 }
 
-const half = (b: Boss) => b.hp <= NORMAL.hp / 2;
+export const normalHalf = (b: Boss) => b.hp <= NORMAL.hp / 2;
+const half = normalHalf;
 const pick = <T,>(b: Boss, pair: readonly T[]) => pair[half(b) ? 1 : 0];
 
 function setMode(b: Boss, mode: BossMode): void {
@@ -167,6 +251,13 @@ export function createNormal(spawn: BossSpawn): NormalState {
     phased: false,
     thrown: false,
     fired: false,
+    wells: [-1, 1].map((side) => {
+      const pos = { x: room.centre.x + side * (room.half - 0.05), y: room.centre.y, z: room.centre.z };
+      return { pos, normal: { x: -side, y: 0, z: 0 }, primed: 0, braced: false, ring: { state: 'home', hp: NORMAL.ringHp, pos: { ...spawn.pos }, from: { ...spawn.pos }, a: side > 0 ? 0 : Math.PI, t: 0, wait: 0, aim: { ...spawn.pos }, hit: false } } as Well;
+    }),
+    pin: -1,
+    pullFrom: { ...spawn.pos },
+    cinematic: false,
   };
 }
 
@@ -175,6 +266,12 @@ const floorY = (r: RoomSpec) => r.centre.y - r.half;
 const ceilingY = (r: RoomSpec) => r.centre.y + r.half;
 
 export function normalCentre(b: Boss): Vec3 {
+  const n = b.normal;
+  if (n && (b.mode === 'pulled' || b.mode === 'pinned')) {
+    // Laid along its pull: its base where b.pos is, its middle toward the room
+    const w = n.wells[n.pin];
+    if (w) return { x: b.pos.x + w.normal.x * NORMAL.pinOut, y: b.pos.y, z: b.pos.z + w.normal.z * NORMAL.pinOut };
+  }
   if (b.mode === 'dazed') {
     // Toppled over sideways (to its left, its -x): its middle's along the floor from its base
     return { x: b.pos.x - Math.cos(b.yaw) * 1.3, y: b.pos.y + 0.95, z: b.pos.z + Math.sin(b.yaw) * 1.3 };
@@ -184,7 +281,51 @@ export function normalCentre(b: Boss): Vec3 {
 /** Shots reach it (and glance off, unless it's open). */
 export const normalTangible = (b: Boss) => b.mode !== 'dormant' && b.mode !== 'intro' && b.mode !== 'dying' && b.mode !== 'dead';
 /** Off its feet (dazed), or stuck in the floor after a dive: it can be hurt. */
-export const normalOpen = (b: Boss) => b.mode === 'dazed' || b.mode === 'stuck';
+/** Off its feet (dazed), or pinned on the spikes: shots get in. */
+export const normalOpen = (b: Boss) => b.mode === 'dazed' || b.mode === 'pinned';
+/** It's being pulled or is pinned: nothing else happens to it (the room won't turn). */
+export const normalHeld = (b: Boss) => b.mode === 'pulled' || b.mode === 'pinned';
+/** Where a ring's node is, locking its well. */
+export const ringNode = (w: Well): Vec3 => ({ x: w.pos.x + w.normal.x * 0.3, y: w.pos.y + Math.sin(w.ring.a) * NORMAL.ringRadius, z: w.pos.z + Math.cos(w.ring.a) * NORMAL.ringRadius });
+
+/** A shot caught a ring's node: one hit off it; the last breaks it, and its well's primed. */
+export function hitRing(b: Boss, i: number): 'hit' | 'broke' | 'ignored' {
+  const w = b.normal?.wells[i];
+  if (!w || w.ring.state !== 'lock' || b.mode === 'dying' || b.mode === 'dead') return 'ignored';
+  w.ring.hp--;
+  if (w.ring.hp > 0) return 'hit';
+  w.ring.state = 'home';
+  w.ring.from = { ...w.ring.pos };
+  w.ring.t = 0;
+  w.ring.wait = NORMAL.prime;
+  w.primed = NORMAL.prime;
+  w.braced = false;
+  return 'broke';
+}
+
+/**
+ * The primed well shot: it pulls. NORMAL's ripped off its feet toward it ('pulled'), unless it's braced (the
+ * well's spent) or busy being pulled already.
+ */
+export function pullWell(b: Boss, i: number): 'pulled' | 'braced' | 'ignored' {
+  const n = b.normal;
+  const w = n?.wells[i];
+  if (!n || !w || w.primed <= 0 || normalHeld(b) || b.mode === 'dying' || b.mode === 'dead' || b.mode === 'dormant' || b.mode === 'intro') return 'ignored';
+  w.primed = 0;
+  w.ring.wait = Math.max(w.ring.wait, 0.5);
+  if (b.mode === 'fortify') {
+    w.ring.wait = Math.min(w.ring.wait, 1.5);
+    return 'braced';
+  }
+  n.pin = i;
+  n.pullFrom = { ...b.pos };
+  n.spikes = [];
+  n.drops = [];
+  n.turnTo = null;
+  n.fall = 0;
+  setMode(b, 'pulled');
+  return 'pulled';
+}
 /** Mid-turn or mid-dive: a turn of the room now throws it. */
 export const normalCommitted = (b: Boss) => b.mode === 'reorient' || b.mode === 'dive' || b.mode === 'stuck';
 
@@ -194,7 +335,7 @@ export function normalTurnWall(n: NormalState): Vec3 | null {
 }
 
 export function normalTouches(b: Boss, box: Box): boolean {
-  if (!normalTangible(b) || b.mode === 'dazed') return false;
+  if (!normalTangible(b) || b.mode === 'dazed' || normalHeld(b)) return false;
   const n = b.normal!;
   const lo = n.inverted ? b.pos.y - NORMAL.height : b.pos.y;
   const hi = n.inverted ? b.pos.y : b.pos.y + (b.mode === 'stuck' ? 2.2 : NORMAL.height);
@@ -322,14 +463,92 @@ function chooseNext(b: Boss, rng: () => number): void {
     setMode(b, 'reorient');
     return;
   }
-  const pool = (['volley', 'rain', 'strike', 'dive'] as BossMode[]).filter((m) => m !== b.last);
+  // From half health, with a well primed, it only does what it can't be pulled out of... it thinks
+  const wary = half(b) && n.wells.some((w) => w.primed > 0);
+  const pool = (wary ? ['dive', 'reorient'] : ['volley', 'rain', 'strike', 'dive']).filter((m) => m !== b.last) as BossMode[];
+  if (wary && pool[0] === 'reorient') n.since = 0;
   setMode(b, pool[Math.floor(rng() * pool.length)]);
+}
+
+const lerp3 = (a: Vec3, z: Vec3, k: number): Vec3 => ({ x: a.x + (z.x - a.x) * k, y: a.y + (z.y - a.y) * k, z: a.z + (z.z - a.z) * k });
+
+/** Its rings: locking their wells (orbiting), flying home to it, thrown at you, going back out. */
+function stepRings(b: Boss, dt: number, ctx: BossContext, out: NormalOut): void {
+  const n = b.normal!;
+  const fighting = b.mode !== 'dormant' && b.mode !== 'dying' && b.mode !== 'dead';
+  const waist = (): Vec3 => {
+    const c = normalCentre(b);
+    return { x: c.x, y: c.y - 0.05, z: c.z };
+  };
+  n.wells.forEach((w, i) => {
+    const g = w.ring;
+    g.t += dt;
+    if (w.primed > 0) {
+      w.primed = Math.max(0, w.primed - dt);
+      if (w.primed === 0 && g.state === 'home') {
+        out.lapsed.push(i);
+        g.wait = Math.min(g.wait, 0);
+      }
+    }
+    switch (g.state) {
+      case 'lock':
+        g.a += NORMAL.ringSpin * dt * (i === 0 ? 1 : -1);
+        g.pos = ringNode(w);
+        break;
+      case 'home': {
+        g.pos = g.t < NORMAL.ringFly ? lerp3(g.from, waist(), g.t / NORMAL.ringFly) : waist();
+        // In its intro it flings them out when it's ready; in the fight, once the wait's up (and the
+        // well's not primed, and it's not on the spikes)
+        const intro = b.mode === 'intro';
+        const go = intro ? !n.cinematic || b.t >= NORMAL.cine.fling + i * 0.25 : fighting && w.primed <= 0 && !normalHeld(b);
+        if (!intro) g.wait -= dt;
+        if (go && (intro || g.wait <= 0) && g.t >= NORMAL.ringFly) {
+          g.from = { ...g.pos };
+          g.t = 0;
+          g.hit = false;
+          if (!intro && half(b) && n.phased) {
+            g.state = 'throw';
+            g.aim = { ...ctx.chest };
+            out.thrownRing = i;
+          } else g.state = 'out';
+        }
+        break;
+      }
+      case 'throw': {
+        // Out to where you were, and back
+        const k = g.t / NORMAL.throwTime;
+        g.pos = k < 1 ? lerp3(g.from, g.aim, Math.sin((k * Math.PI) / 2)) : lerp3(g.aim, waist(), Math.min(1, (k - 1) * (k - 1)));
+        if (!g.hit && Math.hypot(ctx.chest.x - g.pos.x, ctx.chest.z - g.pos.z) < NORMAL.throwRadius && Math.abs(ctx.chest.y - g.pos.y) < 1.1) {
+          g.hit = true;
+          out.ringHit = true;
+        }
+        if (k >= 2) {
+          g.from = { ...g.pos };
+          g.t = 0;
+          g.state = 'out';
+        }
+        break;
+      }
+      case 'out': {
+        const fly = b.mode === 'intro' && n.cinematic ? NORMAL.cine.lock - NORMAL.cine.fling : NORMAL.ringFly;
+        const to = ringNode(w);
+        g.pos = lerp3(g.from, to, Math.min(1, g.t / fly));
+        if (g.t >= fly) {
+          g.state = 'lock';
+          g.hp = NORMAL.ringHp;
+          g.t = 0;
+          out.locked.push(i);
+        }
+        break;
+      }
+    }
+  });
 }
 
 export function stepNormal(b: Boss, dt: number, ctx: BossContext): NormalOut {
   const n = b.normal!;
   const r = n.room;
-  const out: NormalOut = { shots: [], marks: [], rose: [], landed: null, reorient: false, turn: false, rain: null, fell: [], dived: false, dropped: false, phased: false };
+  const out: NormalOut = { shots: [], marks: [], rose: [], landed: null, reorient: false, turn: false, rain: null, fell: [], dived: false, dropped: false, phased: false, locked: [], thrownRing: null, ringHit: false, lapsed: [], impaled: null, freed: null, braced: false };
   const facePlayer = () => {
     b.yaw = Math.atan2(-(ctx.feet.x - b.pos.x), -(ctx.feet.z - b.pos.z));
   };
@@ -378,11 +597,30 @@ export function stepNormal(b: Boss, dt: number, ctx: BossContext): NormalOut {
     }
   }
 
+  stepRings(b, dt, ctx, out);
+  // From half health: a well primed while it's standing about, and it braces
+  const unbraced = n.wells.filter((w) => w.primed > 0 && !w.braced);
+  if (half(b) && n.phased && unbraced.length && (b.mode === 'idle' || b.mode === 'volley' || b.mode === 'rain' || b.mode === 'strike')) {
+    for (const w of unbraced) w.braced = true;
+    setMode(b, 'fortify');
+    out.braced = true;
+  }
+
   switch (b.mode) {
     case 'dormant':
     case 'dead':
       break;
     case 'intro':
+      if (n.cinematic) {
+        facePlayer();
+        b.fade = 1;
+        b.introFill = Math.max(0, Math.min(1, (b.t - NORMAL.cine.point) / (NORMAL.cine.end - 1.5 - NORMAL.cine.point)));
+        if (b.t >= NORMAL.cine.end) {
+          n.cinematic = false;
+          idle();
+        }
+        break;
+      }
       facePlayer();
       b.fade = Math.min(1, b.t / 0.8);
       b.introFill = Math.max(0, Math.min(1, (b.t - 0.4) / (NORMAL.introTime - 0.4)));
@@ -515,6 +753,47 @@ export function stepNormal(b: Boss, dt: number, ctx: BossContext): NormalOut {
         setMode(b, 'reorient');
       }
       break;
+    case 'fortify':
+      // Braced: clamped to the floor, facing you
+      facePlayer();
+      b.charge = Math.min(1, b.t / 0.3);
+      if (b.t >= NORMAL.brace) idle();
+      break;
+    case 'pulled': {
+      // Ripped off its feet, across the room to the well
+      const w = n.wells[n.pin];
+      const base = { ...w.pos };
+      const k = Math.min(1, b.t / NORMAL.pullTime);
+      const e = k * k;
+      const from = n.pullFrom;
+      b.pos = { x: from.x + (base.x - from.x) * e, y: from.y + (base.y - from.y) * e, z: from.z + (base.z - from.z) * e };
+      n.inverted = false;
+      if (k >= 1) {
+        b.pos = base;
+        const dmg = Math.min(b.hp, NORMAL.impale);
+        b.hp -= dmg;
+        b.flash = 0.3;
+        out.impaled = { at: normalCentre(b), damage: dmg };
+        w.ring.wait = Math.max(w.ring.wait, pick(b, NORMAL.relock));
+        if (b.hp <= 0) setMode(b, 'dying');
+        else setMode(b, 'pinned');
+      }
+      break;
+    }
+    case 'pinned': {
+      // On the spikes, core open; then it tears itself off, drops, and turns the room on you
+      const w = n.wells[n.pin];
+      b.yaw = Math.atan2(-w.normal.x, -w.normal.z);
+      if (b.t >= pick(b, NORMAL.pinned)) {
+        b.pos = onFloor(r, { x: w.pos.x + w.normal.x * NORMAL.pinOut, y: 0, z: w.pos.z });
+        out.freed = { ...b.pos };
+        n.pin = -1;
+        n.target = { ...b.pos };
+        n.since = 0;
+        setMode(b, 'reorient');
+      }
+      break;
+    }
     case 'dazed':
       // On its back, rings tumbling: now it can be hurt
       if (b.t >= NORMAL.dazed) {
@@ -523,6 +802,12 @@ export function stepNormal(b: Boss, dt: number, ctx: BossContext): NormalOut {
       }
       break;
     case 'dying':
+      if (n.pin >= 0) {
+        // It came off the spikes beaten: down it goes
+        const w = n.wells[n.pin];
+        b.pos = onFloor(r, { x: w.pos.x + w.normal.x * NORMAL.pinOut, y: 0, z: w.pos.z });
+        n.pin = -1;
+      }
       n.spikes = [];
       n.waves = [];
       n.drops = [];

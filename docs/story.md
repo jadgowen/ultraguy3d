@@ -202,6 +202,10 @@ hit switches; walls become floors. Get to the centre.
 *As built:* the drop ship can't get close, so first the outer works: islands in the sky a double jump apart, gun
 posts, a Ray Line gap. Then four rooms, each turned a different way, the last with a switch that turns it the wrong
 way. Then NORMAL's. Below, a sea of cloud; out in the dusk, more of its rooms, turning.
+*The fight:* its room is a gimbal chamber with a gravity well in each side wall, set in a bank of spikes, each
+locked by one of its gyro rings. Shoot a ring's node to break it and prime the well; shoot the well and it drags
+NORMAL onto the spikes, pinned and open. From half health it braces when a well's primed, so catch it diving or
+turning the room.
 
 **7. NEAR PLANE** (the edge of the world). **An escape.** The world's edge is collapsing toward you, and CLIP
 keeps phasing through walls to cut you off. Run, climb, grapple; don't stop.

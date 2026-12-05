@@ -11,7 +11,7 @@ import { SPOTTER, stepSpotter } from './spotter';
 import { LINE, type LinePull, lineTarget } from './line';
 import { type Boss, VOLT, bossCentre, bossDef, bossRadius, bossTouches, boltHits, createBoss, damageBoss, startIntro, stepBoss, tangible } from './boss';
 import { FOG, fogFound, fogHidden, lightLantern } from './fog';
-import { NORMAL, normalCentre, normalTurnWall, normalTurned, spikeHits } from './normal';
+import { NORMAL, hitRing, normalCentre, normalHeld, normalTurnWall, normalTurned, pullWell, spikeHits } from './normal';
 import { type Grip, gripStep } from './boots';
 import { COLLAPSE, type CollapseState, clipBox, createCollapse, pastFront, resetCollapse, stepCollapse } from './collapse';
 import { type ClipDashState, createClipDash, ghosted, phasing, stepClipDash, tryClipDash } from './clipdash';
@@ -279,6 +279,18 @@ export type SimEvent =
   | { type: 'normalDive'; at: Vec3 }
   | { type: 'normalDrop'; at: Vec3 }
   | { type: 'normalPhase'; at: Vec3 }
+  /** NORMAL's rings and wells: a ring's node hit, and broken (its well's primed); a ring locked back on;
+   *  one thrown at you (gyroThrown); a well's prime ran out. A well pulled it (or it was braced); it hit the spikes; it
+   *  came off them. It braced. */
+  | { type: 'ringHit'; at: Vec3; left: number }
+  | { type: 'ringBroken'; at: Vec3; well: Vec3 }
+  | { type: 'ringLocked'; at: Vec3 }
+  | { type: 'gyroThrown'; at: Vec3 }
+  | { type: 'wellLapsed'; at: Vec3 }
+  | { type: 'wellPull'; from: Vec3; to: Vec3; braced: boolean }
+  | { type: 'normalImpaled'; at: Vec3; damage: number }
+  | { type: 'normalFreed'; at: Vec3 }
+  | { type: 'normalBraced'; at: Vec3 }
   /** A seeker mine blew up. */
   | { type: 'mineBoom'; at: Vec3 }
   /** The Gravity Boots took hold (climbing a wall, or hanging from a ceiling). */
@@ -501,6 +513,8 @@ export class Sim {
 
   /** Can this room be turned now? */
   turnable(r: RoomState): boolean {
+    const b = this.boss;
+    if (b?.normal && b.normal.room.id === r.spec.id && normalHeld(b)) return false; // it's being pulled, or on the spikes
     return !r.turning && r.cool <= 0 && !this.solved(r);
   }
 
@@ -670,7 +684,7 @@ export class Sim {
    *  time into its tower), FACE's (the first time into its dome), FOG's (the first time into its grove). */
   get cinema(): boolean {
     const b = this.boss;
-    return !!b && b.mode === 'intro' && (!!b.cull?.cinematic || !!b.vertex?.cinematic || !!b.face?.cinematic || !!b.fog?.cinematic || !!b.mesh?.cinematic || !!b.clip?.cinematic);
+    return !!b && b.mode === 'intro' && (!!b.cull?.cinematic || !!b.vertex?.cinematic || !!b.face?.cinematic || !!b.fog?.cinematic || !!b.mesh?.cinematic || !!b.clip?.cinematic || !!b.normal?.cinematic);
   }
   /** VERTEX's cinematic has played (a retry goes straight to the fight). */
   private vertexSeen = false;
@@ -682,6 +696,8 @@ export class Sim {
   private meshSeen = false;
   /** CLIP's cinematic has played. */
   private clipSeen = false;
+  /** NORMAL's cinematic has played. */
+  private normalSeen = false;
 
   /** CULL's arena, each step: the hall breaking (the cinematic), then the floor changing under you. */
   private stepArena(dt: number): void {
@@ -945,6 +961,23 @@ export class Sim {
         this.emit({ type: 'copyPopped', at: copyCentre(k), left: copiesLeft(b!) });
         return true;
       } });
+    }
+    const nw = b?.normal;
+    if (nw && b && b.mode !== 'dormant' && b.mode !== 'dying' && b.mode !== 'dead') {
+      nw.wells.forEach((w, i) => {
+        out.push({ pos: w.ring.pos, radius: NORMAL.nodeRadius, alive: w.ring.state === 'lock' && !this.cinema, key: w.ring, hit: () => {
+          const r = hitRing(b, i);
+          if (r === 'hit') this.emit({ type: 'ringHit', at: { ...w.ring.pos }, left: w.ring.hp });
+          if (r === 'broke') this.emit({ type: 'ringBroken', at: { ...w.ring.pos }, well: { ...w.pos } });
+          return r === 'broke';
+        } });
+        out.push({ pos: w.pos, radius: NORMAL.wellRadius, alive: w.primed > 0 && !this.carry, key: w, hit: () => {
+          const from = normalCentre(b);
+          const r = pullWell(b, i);
+          if (r !== 'ignored') this.emit({ type: 'wellPull', from, to: { ...w.pos }, braced: r === 'braced' });
+          return r === 'pulled';
+        } });
+      });
     }
     for (const pod of b?.face?.pods ?? []) out.push({ pos: pod.pos, radius: pod.anchor ? FACE.anchorRadius : FACE.pods.radius, alive: pod.alive, key: pod, hit: () => this.hitPod(pod) });
     const f = b?.fog;
@@ -1983,6 +2016,17 @@ export class Sim {
             p.yaw = Math.atan2(dx / l, dz / l);
           }
         }
+        if (b.normal) {
+          b.normal.cinematic = !this.normalSeen; // the first time: its room lights up, its rings lock the wells
+          this.normalSeen = true;
+          if (b.normal.cinematic) {
+            // In from the door, facing it
+            const c = b.normal.room.centre;
+            p.pos = { x: c.x, y: c.y - b.normal.room.half, z: c.z + 4.5 };
+            p.vel = { x: 0, y: 0, z: 0 };
+            p.yaw = 0;
+          }
+        }
         if (b.clip) {
           b.clip.cinematic = !this.clipSeen; // the first time: it renders in, copies itself, snaps back
           this.clipSeen = true;
@@ -2119,6 +2163,21 @@ export class Sim {
         if (no.dived) this.emit({ type: 'normalDive', at: { ...b.pos } });
         if (no.dropped) this.emit({ type: 'normalDrop', at: normalCentre(b) });
         if (no.phased) this.emit({ type: 'normalPhase', at: normalCentre(b) });
+        for (const i of no.locked) this.emit({ type: 'ringLocked', at: { ...b.normal.wells[i].ring.pos } });
+        if (no.thrownRing !== null) this.emit({ type: 'gyroThrown', at: normalCentre(b) });
+        if (no.ringHit) this.hurt(NORMAL.throwDamage, normalCentre(b));
+        for (const i of no.lapsed) this.emit({ type: 'wellLapsed', at: { ...b.normal.wells[i].pos } });
+        if (no.impaled) {
+          this.emit({ type: 'normalImpaled', at: no.impaled.at, damage: no.impaled.damage });
+          if (b.mode === 'dying') {
+            // The spikes finished it
+            this.enemyShots = [];
+            this.emit({ type: 'bossDefeated', at: no.impaled.at, name: bossDef(b).name, boss: b.kind });
+            if (this.boltDrops) this.emit({ type: 'boltsGot', n: BOLTS.boss, at: no.impaled.at });
+          }
+        }
+        if (no.freed) this.emit({ type: 'normalFreed', at: no.freed });
+        if (no.braced) this.emit({ type: 'normalBraced', at: { ...b.pos } });
         if (no.landed) {
           this.emit({ type: 'normalSlam', at: no.landed.at });
           if (no.landed.hit) this.hurt(NORMAL.diveDamage, no.landed.at);
