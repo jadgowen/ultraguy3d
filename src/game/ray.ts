@@ -3,19 +3,27 @@
 //  - Before the fight (dormant) it watches the canyon from the tower's rim, its gaze running along the
 //    level's `gaze` route and holding where it's marked to. Locked on, the beam snaps to you and follows
 //    you; a moment later it fires. Break the line (get something solid between you) before it does.
-//  - On the tower top, a duel:
+//  - Its roof is a solar crown: four mirrors on gimbals stand on it, always turned to face it (they feed
+//    it sunlight). Two sandstone pillars stand in the middle.
+//  - On the roof, a duel:
 //    - hunt: its beam sweeps back and forth across where you are, closing in. Out in the open it finds
-//      you quickly; behind a pillar, it can't.
+//      you quickly; behind a pillar, it can't. Behind a mirror it still can: it sees you in it.
 //    - lock: the beam turns red and follows you, but only so fast: run across its line and you can
 //      outrun it. Then it stops dead and flashes white (it's committed), and fires straight down the line
-//      where it stopped: step off the line, or get a pillar between you. Its shot breaks the pillar.
-//    - vent: having fired, it overheats: its iris wide open, steam from its vents. The time to hit it.
-//      (Shots land while it's aiming, too, if you dare stay in its line.)
+//      where it stopped: step off the line, or get a pillar between you (its shot breaks the pillar)...
+//    - ...or a mirror: the shot goes straight back up into its lens. It's hurt, blinded and open for a
+//      few seconds (hit it!), then it leaps to another perch. The mirror's scorched black a while: it
+//      bounces nothing, and hides you like a wall.
+//    - vent: having fired, it overheats: its iris wide open, steam from its vents. Shots land.
 //    - flares: hide behind cover too long and it lobs flares where you are (a ring marks each); they
 //      burst a moment later. Move.
 //    - too close: its lens flares white and it blasts everything round it, then leaps to another
 //      perch. It leaps after a couple of shots, too.
-//    - at half health it draws itself up taller, and fires in bursts of three.
+//    - at half health it draws itself up taller, fires in bursts of three, and now and then it turns the
+//      bright mirrors on you: they focus the sun into a burning spot that chases you over the roof. Lead
+//      it onto RAY and it burns its own feet (hurt, dazed, open).
+//  - The first time onto the roof, a cinematic: its mirrors swing up one by one and pour the sun into
+//    its lens; it turns from the canyon, its beam finds you, and it fires one past your head.
 // Pure logic; boss.ts calls in here (types only from there, so no import loop).
 import type { Boss, BossContext, BossMode, BossSpawn } from './boss';
 import type { Box, Vec3 } from './collision';
@@ -23,7 +31,7 @@ import type { EnemyShot } from './enemies';
 import type { PathPoint } from './level';
 
 export const RAY = {
-  hp: 20,
+  hp: 32,
   /** Its body, from the feet: the lens is up top. */
   eyeHeight: 2.3,
   centreY: 1.5,
@@ -78,15 +86,40 @@ export const RAY = {
   phaseTime: 1.6,
   contactDamage: 3,
   dyingTime: 2.6,
+  /** Its mirrors: half their width (a box round the panel), how tall; a shot bounced back into its lens
+   *  does this much, blinds it this long [normal, half health]; the mirror's scorched this long after. */
+  mirror: { half: 0.75, height: 2.9, reflect: 5, blind: [3.6, 3.0], scorch: 10 },
+  /** The sun, focused (half health): this long after drawing itself up, then this long between; the
+   *  mirrors swing round (rise), then the spot burns for `time`, chasing you at `speed`; inside `radius`,
+   *  `damage` every `tick`. Led onto RAY, it burns it (`self`), dazed `selfBlind`. */
+  focus: { first: 3, every: 13, rise: 1.1, time: 7, speed: 4.2, radius: 1.3, tick: 0.5, damage: 2, self: 5, selfBlind: 2.8, need: 2 },
+  /** Where the sun is (from the roof: the world's light comes from there). */
+  sun: { x: 0.494, y: 0.824, z: 0.275 },
+  /** The first time onto the roof (seconds): each mirror swings up; the sun pours into its lens; it
+   *  turns from the canyon to you; locks on; fires past your head; you're handed back at `end`. */
+  cine: { end: 11.5, mirrors: [0.8, 1.3, 1.8, 2.3], drink: [2.6, 5.4], turn: [5.6, 6.6], fire: 9.6 },
 };
 
-/** What the sim answers about the line from `a` to `b`: clear, or what's in the way (and whether it breaks). */
-export type Sight = { clear: true } | { clear: false; at: Vec3; group?: string };
+/** What the sim answers about the line from `a` to `b`: clear, or what's in the way (and whether it breaks,
+ *  or which of RAY's mirrors it is). */
+export type Sight = { clear: true } | { clear: false; at: Vec3; group?: string; mirror?: number };
 
 export interface RayFlare {
   from: Vec3;
   to: Vec3;
   t: number;
+}
+
+/** One of the mirrors on its roof: where it stands (on the roof), and how long it's still scorched. */
+export interface RayMirror {
+  pos: Vec3;
+  scorch: number;
+}
+
+/** The sun, focused by its mirrors onto a spot on the roof that chases you. */
+export interface RayFocus {
+  spot: Vec3;
+  tick: number;
 }
 
 export interface RayState {
@@ -121,6 +154,25 @@ export interface RayState {
   flares: RayFlare[];
   /** Drawn up taller (half health). */
   raged: boolean;
+  mirrors: RayMirror[];
+  /** The mirror it sees you in right now (-1: none), and where its line meets it. */
+  glass: number;
+  glassAt: Vec3 | null;
+  /** What blinded it (while it's dazed): its own shot, off a mirror, or the sun at its feet. */
+  blindBy: 'mirror' | 'sun';
+  /** How long it's dazed for this time. */
+  blindTime: number;
+  focus: RayFocus | null;
+  /** Seconds till it next focuses the sun (half health). */
+  focusWait: number;
+  /** The roof's bounds (the spot stays on it). */
+  roof: { min: Vec3; max: Vec3 };
+  /** Its cinematic is playing (the first time onto the roof). */
+  cinematic: boolean;
+  /** In its cinematic: it's fired its shot past you. */
+  cineFired: boolean;
+  /** Seconds before it can spot you (just handed back after its cinematic or intro). */
+  grace: number;
 }
 
 export interface RayOut {
@@ -141,6 +193,16 @@ export interface RayOut {
   /** Its lens flared, blasting round it; it drew itself up (half health). */
   pulsed: Vec3 | null;
   phased: Vec3 | null;
+  /** Its shot came back off a mirror into its lens: where it hit the mirror, and the lens. */
+  reflected: { at: Vec3; eye: Vec3; mirror: number } | null;
+  /** It turned the mirrors on you (the sun, focused); the spot burned (where: is it on you?); it ended. */
+  focused: boolean;
+  burn: Vec3 | null;
+  focusEnded: boolean;
+  /** The spot reached its own feet. */
+  selfBurn: Vec3 | null;
+  /** A mirror's bright again (no longer scorched). */
+  cleared: Vec3[];
 }
 
 const half = (b: Boss) => !!b.ray?.raged;
@@ -154,16 +216,44 @@ function setMode(b: Boss, mode: BossMode): void {
   b.t = 0;
 }
 
-/** Its perches: where it starts (on the rim), and the roof's far corners. */
+/** The roof's bounds, from its cells (their middles). */
+function roofOf(spawn: BossSpawn): { min: Vec3; max: Vec3 } {
+  const a = spawn.arena.length ? spawn.arena : [spawn.pos];
+  return {
+    min: { x: Math.min(...a.map((p) => p.x)), y: spawn.pos.y, z: Math.min(...a.map((p) => p.z)) },
+    max: { x: Math.max(...a.map((p) => p.x)), y: spawn.pos.y, z: Math.max(...a.map((p) => p.z)) },
+  };
+}
+
+/** The roof cell nearest a point. */
+function cellNear(spawn: BossSpawn, q: { x: number; z: number }): Vec3 {
+  const a = spawn.arena.length ? spawn.arena : [spawn.pos];
+  return { ...a.reduce((m, p) => (Math.hypot(p.x - q.x, p.z - q.z) < Math.hypot(m.x - q.x, m.z - q.z) ? p : m), a[0]) };
+}
+
+/** Its perches: where it starts (on the south rim), and the middle of each of the roof's other edges. */
 function perchesOf(spawn: BossSpawn): Vec3[] {
-  const a = spawn.arena;
-  if (!a.length) return [{ ...spawn.pos }];
-  const by = (f: (p: Vec3) => number) => a.reduce((m, p) => (f(p) > f(m) ? p : m), a[0]);
+  if (!spawn.arena.length) return [{ ...spawn.pos }];
+  const r = roofOf(spawn);
+  const cx = (r.min.x + r.max.x) / 2, cz = (r.min.z + r.max.z) / 2;
   const out = [{ ...spawn.pos }];
-  for (const p of [by((q) => -q.x - q.z), by((q) => q.x - q.z), by((q) => q.x + q.z), by((q) => -q.x + q.z)]) {
-    if (out.every((o) => dist(o, p) > 3)) out.push({ ...p });
+  for (const q of [{ x: cx + 1, z: r.min.z }, { x: r.max.x, z: cz + 1 }, { x: r.min.x, z: cz - 1 }]) {
+    const p = cellNear(spawn, q);
+    if (out.every((o) => dist(o, p) > 3)) out.push(p);
   }
   return out;
+}
+
+/** Where its mirrors stand: one in from each corner of the roof. */
+export function rayMirrorSpots(spawn: BossSpawn): Vec3[] {
+  if (!spawn.arena.length) return [];
+  const r = roofOf(spawn);
+  return [
+    { x: r.min.x + 2, z: r.min.z + 2 },
+    { x: r.max.x - 2, z: r.min.z + 2 },
+    { x: r.min.x + 2, z: r.max.z - 2 },
+    { x: r.max.x - 2, z: r.max.z - 2 },
+  ].map((q) => ({ x: q.x, y: spawn.pos.y, z: q.z }));
 }
 
 export function createRay(spawn: BossSpawn, route: PathPoint[] = []): RayState {
@@ -189,16 +279,35 @@ export function createRay(spawn: BossSpawn, route: PathPoint[] = []): RayState {
     burstLeft: 0,
     flares: [],
     raged: false,
+    mirrors: rayMirrorSpots(spawn).map((pos) => ({ pos, scorch: 0 })),
+    glass: -1,
+    glassAt: null,
+    blindBy: 'mirror',
+    blindTime: 0,
+    focus: null,
+    focusWait: 0,
+    roof: roofOf(spawn),
+    cinematic: false,
+    cineFired: false,
+    grace: 0,
   };
 }
 
 export const rayEye = (b: Boss): Vec3 => ({ x: b.pos.x, y: b.pos.y + RAY.eyeHeight, z: b.pos.z });
 export const rayCentre = (b: Boss): Vec3 => ({ x: b.pos.x, y: b.pos.y + RAY.centreY, z: b.pos.z });
-export const rayTangible = (b: Boss) => b.mode === 'idle' || b.mode === 'pulse' || b.mode === 'phase';
-/** Its iris is open (shots hurt it): while it aims, and while it vents after firing. */
-export const rayOpen = (b: Boss) => b.mode === 'idle' && b.ray!.look !== 'sweep';
-/** Is it watching at all (not mid-hop, waking, or dead)? */
+export const rayTangible = (b: Boss) => b.mode === 'idle' || b.mode === 'pulse' || b.mode === 'phase' || b.mode === 'dazed' || b.mode === 'focus';
+/** Its iris is open (shots hurt it): while it aims, while it vents after firing, and blinded. */
+export const rayOpen = (b: Boss) => (b.mode === 'idle' && b.ray!.look !== 'sweep') || b.mode === 'dazed';
+/** Is it watching at all (not mid-hop, waking, blinded, focusing the sun, or dead)? */
 export const rayWatching = (b: Boss) => b.mode === 'dormant' || b.mode === 'idle';
+/** A mirror bounces its shots back (it isn't scorched). */
+export const mirrorBright = (m: RayMirror) => m.scorch <= 0;
+/** A mirror's middle (its panel), and the box round it (solid: you can't walk through it). */
+export const mirrorCentre = (m: RayMirror): Vec3 => ({ x: m.pos.x, y: m.pos.y + 1.75, z: m.pos.z });
+export function mirrorBox(m: RayMirror): Box {
+  const h = RAY.mirror.half;
+  return { min: { x: m.pos.x - h, y: m.pos.y, z: m.pos.z - h }, max: { x: m.pos.x + h, y: m.pos.y + RAY.mirror.height, z: m.pos.z + h } };
+}
 
 export function rayTouches(b: Boss, box: Box): boolean {
   if (b.mode === 'dying' || b.mode === 'dead' || b.mode === 'dormant') return false;
@@ -207,9 +316,10 @@ export function rayTouches(b: Boss, box: Box): boolean {
   return box.min.y < b.pos.y + RAY.height && box.max.y > b.pos.y && Math.hypot(cx - b.pos.x, cz - b.pos.z) < RAY.radius;
 }
 
-/** Caught in a flare's burst, or its lens's blast? */
+/** Caught in a flare's burst, or its lens's blast, or the sun's spot? */
 export const flareHits = (at: Vec3, feet: Vec3): boolean => flat(at, feet) < RAY.flareRadius && Math.abs(feet.y - at.y) < 2;
 export const pulseHits = (at: Vec3, feet: Vec3): boolean => flat(at, feet) < RAY.pulseRadius && Math.abs(feet.y - at.y) < 3;
+export const sunHits = (at: Vec3, feet: Vec3): boolean => flat(at, feet) < RAY.focus.radius && Math.abs(feet.y - at.y) < 1.5;
 
 /** Moves `p` toward `to` by up to `step`; true once it's there. */
 function approach(p: Vec3, to: Vec3, step: number): boolean {
@@ -317,8 +427,27 @@ function huntTarget(b: Boss, r: RayState, ctx: BossContext): Vec3 {
   return { x: ctx.feet.x + (-dz / d) * w, y: ctx.feet.y, z: ctx.feet.z + (dx / d) * w };
 }
 
-/** The shot down the line where it stopped: does it catch you, or what does it hit? */
-function fire(b: Boss, r: RayState, ctx: BossContext): NonNullable<RayOut['snipe']> {
+/** Its shot came back off mirror `i`, into its own lens: hurt, blinded (or beaten). */
+function reflect(b: Boss, r: RayState, i: number, at: Vec3, out: RayOut): void {
+  const m = RAY.mirror;
+  r.mirrors[i].scorch = m.scorch;
+  out.reflected = { at: { ...at }, eye: rayEye(b), mirror: i };
+  b.hp = Math.max(0, b.hp - m.reflect);
+  b.flash = 0.25;
+  b.invuln = 0;
+  r.burstLeft = 0;
+  r.look = 'sweep';
+  if (b.hp <= 0) {
+    setMode(b, 'dying');
+    return;
+  }
+  r.blindBy = 'mirror';
+  r.blindTime = pick(b, m.blind);
+  setMode(b, 'dazed');
+}
+
+/** The shot down the line where it stopped: does it catch you, come back off a mirror, or what does it hit? */
+function fire(b: Boss, r: RayState, ctx: BossContext, out: RayOut): NonNullable<RayOut['snipe']> {
   const eye = rayEye(b);
   const d = { x: r.gaze.x - eye.x, y: r.gaze.y - eye.y, z: r.gaze.z - eye.z };
   const len = Math.hypot(d.x, d.y, d.z) || 1;
@@ -331,15 +460,25 @@ function fire(b: Boss, r: RayState, ctx: BossContext): NonNullable<RayOut['snipe
   const along = c.x * dir.x + c.y * dir.y + c.z * dir.z;
   const off = Math.hypot(c.x - dir.x * along, c.y - dir.y * along, c.z - dir.z * along);
   if (along > 0 && along < reach + 0.3 && off < RAY.hitRadius) return { from: eye, to: { ...ctx.chest }, hit: true };
+  if (!s.clear && s.mirror !== undefined && r.mirrors[s.mirror] && mirrorBright(r.mirrors[s.mirror])) reflect(b, r, s.mirror, s.at, out);
   return { from: eye, to: end, hit: false, ...(!s.clear && s.group ? { group: s.group } : {}) };
+}
+
+/** What it can see of you: straight on, or in one of its mirrors (a scorched one hides you). */
+function looking(r: RayState, eye: Vec3, ctx: BossContext): boolean {
+  const s = sightOf(ctx)(eye, ctx.chest);
+  const glass = !s.clear && s.mirror !== undefined && r.mirrors[s.mirror] && mirrorBright(r.mirrors[s.mirror]) ? s.mirror : -1;
+  r.glass = glass;
+  r.glassAt = glass >= 0 && !s.clear ? { ...s.at } : null;
+  return s.clear || glass >= 0;
 }
 
 /** In the fight: hunt, lock, commit, fire, vent. */
 function duel(b: Boss, r: RayState, dt: number, ctx: BossContext, out: RayOut): void {
   const eye = rayEye(b);
-  const sight = sightOf(ctx);
-  const seen = sight(eye, ctx.chest).clear;
+  const seen = looking(r, eye, ctx);
   r.lookT += dt;
+  r.grace = Math.max(0, r.grace - dt);
   switch (r.look) {
     case 'sweep':
       // Hunting: back and forth across where you are
@@ -355,7 +494,7 @@ function duel(b: Boss, r: RayState, dt: number, ctx: BossContext, out: RayOut): 
         r.target.y = t.y;
         r.target.z += (t.z - r.target.z) * Math.min(1, dt * 3);
       }
-      if (seen && inBeam(r, eye, ctx)) {
+      if (seen && r.grace <= 0 && inBeam(r, eye, ctx)) {
         r.look = 'lock';
         r.lookT = 0;
         r.lost = 0;
@@ -402,7 +541,8 @@ function duel(b: Boss, r: RayState, dt: number, ctx: BossContext, out: RayOut): 
     }
     case 'aim':
       if (r.lookT < pick(b, RAY.commit)) break;
-      out.snipe = fire(b, r, ctx);
+      out.snipe = fire(b, r, ctx, out);
+      if (out.reflected) break; // (blinded: the burst's over)
       r.burstLeft--;
       if (r.burstLeft > 0) {
         // The next of the burst: a quick re-aim
@@ -429,7 +569,10 @@ function duel(b: Boss, r: RayState, dt: number, ctx: BossContext, out: RayOut): 
 
 /** Off to another perch: the furthest from you, mostly. */
 function hop(b: Boss, r: RayState, ctx: BossContext, out: RayOut): void {
-  if (r.perches.length < 2) return;
+  if (r.perches.length < 2) {
+    setMode(b, 'idle');
+    return;
+  }
   const others = r.perches.map((p, i) => ({ p, i })).filter((o) => o.i !== r.perch);
   others.sort((x, y) => flat(y.p, ctx.feet) - flat(x.p, ctx.feet));
   const next = others[ctx.rng() < 0.7 ? 0 : others.length - 1];
@@ -442,10 +585,81 @@ function hop(b: Boss, r: RayState, ctx: BossContext, out: RayOut): void {
   out.hopped = true;
 }
 
+/** Where the sun's spot can be: on the roof. */
+function onRoof(r: RayState, p: Vec3): Vec3 {
+  return { x: Math.max(r.roof.min.x - 0.6, Math.min(r.roof.max.x + 0.6, p.x)), y: r.roof.min.y, z: Math.max(r.roof.min.z - 0.6, Math.min(r.roof.max.z + 0.6, p.z)) };
+}
+
+/** Where its gaze goes while it drinks the sun: up at it. */
+const sunward = (b: Boss): Vec3 => ({ x: b.pos.x + RAY.sun.x * 10, y: b.pos.y + RAY.eyeHeight + RAY.sun.y * 10, z: b.pos.z + RAY.sun.z * 10 });
+
+/** The first time onto the roof: watching the canyon, the sun poured into it, turning to you, a shot past you. */
+function cinematic(b: Boss, r: RayState, dt: number, ctx: BossContext, out: RayOut): void {
+  const C = RAY.cine;
+  const t = b.t;
+  b.introFill = Math.max(0, Math.min(1, (t - C.turn[1]) / (C.fire - C.turn[1])));
+  if (t < C.turn[0]) {
+    // Its back to you, watching the canyon
+    r.look = 'sweep';
+    sweepRoute(r, dt);
+  } else if (t < C.turn[1]) {
+    // It turns, its beam swinging over the roof to you
+    r.look = 'sweep';
+    const k = Math.min(1, dt * 5);
+    r.gaze.x += (ctx.chest.x - r.gaze.x) * k;
+    r.gaze.y += (ctx.chest.y - r.gaze.y) * k;
+    r.gaze.z += (ctx.chest.z - r.gaze.z) * k;
+  } else if (t < C.fire) {
+    // Locked on: the reticle closing on you; it stops dead just before
+    if (r.look === 'sweep') {
+      r.look = 'lock';
+      r.lookT = 0;
+      out.spotted = true;
+    }
+    r.lookT += dt;
+    if (t < C.fire - 0.45) r.gaze = { ...ctx.chest };
+    else if (r.look === 'lock') {
+      r.look = 'aim';
+      r.lookT = 0;
+      out.committed = true;
+      // ...a little over your shoulder
+      const eye = rayEye(b);
+      const dx = ctx.chest.x - eye.x, dz = ctx.chest.z - eye.z;
+      const d = Math.hypot(dx, dz) || 1;
+      r.gaze = { x: ctx.chest.x - (dz / d) * 1.4, y: ctx.chest.y + 0.9, z: ctx.chest.z + (dx / d) * 1.4 };
+    }
+  } else if (!r.cineFired) {
+    r.cineFired = true;
+    const eye = rayEye(b);
+    const d = { x: r.gaze.x - eye.x, y: r.gaze.y - eye.y, z: r.gaze.z - eye.z };
+    const len = Math.hypot(d.x, d.y, d.z) || 1;
+    out.snipe = { from: eye, to: { x: eye.x + (d.x / len) * 40, y: eye.y + (d.y / len) * 40, z: eye.z + (d.z / len) * 40 }, hit: false };
+    r.look = 'cool';
+    r.lookT = 0;
+  } else r.lookT += dt;
+  if (t >= C.end) {
+    setMode(b, 'idle');
+    r.cinematic = false;
+    r.look = 'sweep';
+    r.lookT = 0;
+    r.shots = 0;
+    r.holdT = 0.5;
+    r.grace = 1.2; // (a moment to get your bearings)
+    // It looks away from you, out over the roof, and hunts from there
+    r.gaze = { x: (r.roof.min.x + r.roof.max.x) / 2, y: r.roof.min.y, z: (r.roof.min.z + r.roof.max.z) / 2 };
+    r.target = huntTarget(b, r, ctx);
+  }
+}
+
 export function stepRay(b: Boss, dt: number, ctx: BossContext): RayOut {
   const r = b.ray!;
-  const out: RayOut = { spotted: false, lost: false, committed: false, snipe: null, shots: [], hopped: false, lobbed: null, bursts: [], pulsed: null, phased: null };
+  const out: RayOut = {
+    spotted: false, lost: false, committed: false, snipe: null, shots: [], hopped: false, lobbed: null, bursts: [], pulsed: null, phased: null,
+    reflected: null, focused: false, burn: null, focusEnded: false, selfBurn: null, cleared: [],
+  };
   if (rayWatching(b) || b.mode === 'intro') b.yaw = Math.atan2(-(r.gaze.x - b.pos.x), -(r.gaze.z - b.pos.z));
+  r.glass = -1;
+  r.glassAt = null;
   // Flares fly on, whatever it's doing
   for (let i = r.flares.length - 1; i >= 0; i--) {
     const f = r.flares[i];
@@ -455,6 +669,14 @@ export function stepRay(b: Boss, dt: number, ctx: BossContext): RayOut {
       r.flares.splice(i, 1);
     }
   }
+  // Scorched mirrors come bright again
+  if (b.mode !== 'dormant') {
+    for (const m of r.mirrors) {
+      if (m.scorch <= 0) continue;
+      m.scorch -= dt;
+      if (m.scorch <= 0) out.cleared.push(mirrorCentre(m));
+    }
+  }
   switch (b.mode) {
     case 'dead':
       break;
@@ -462,6 +684,10 @@ export function stepRay(b: Boss, dt: number, ctx: BossContext): RayOut {
       watch(b, r, dt, ctx, out);
       break;
     case 'intro':
+      if (r.cinematic) {
+        cinematic(b, r, dt, ctx, out);
+        break;
+      }
       // It turns round to look at you, and stops watching the canyon
       r.look = 'sweep';
       r.gaze = { ...ctx.chest };
@@ -472,24 +698,91 @@ export function stepRay(b: Boss, dt: number, ctx: BossContext): RayOut {
         r.shots = 0;
         r.holdT = 0.5;
         r.lookT = 0;
+        r.grace = 0.8;
       }
       break;
     case 'idle':
       if (!r.raged && b.hp <= RAY.hp / 2 && (r.look === 'sweep' || r.look === 'cool')) {
         r.raged = true;
         r.look = 'sweep';
+        r.focusWait = RAY.focus.first;
         setMode(b, 'phase');
         break;
       }
       duel(b, r, dt, ctx, out);
+      if (b.mode !== 'idle') break; // (blinded by its own shot)
       // Too close: it flares (only between shots, so it doesn't steal your opening)
       r.closeT = flat(ctx.feet, b.pos) < RAY.close && Math.abs(ctx.feet.y - b.pos.y) < 2.5 ? r.closeT + dt : 0;
       if (r.look === 'sweep' && r.closeT >= RAY.closeTime) {
         setMode(b, 'pulse');
         break;
       }
+      // Half health: now and then it turns the bright mirrors on you
+      if (r.raged && r.look === 'sweep') {
+        r.focusWait -= dt;
+        if (r.focusWait <= 0 && r.mirrors.filter(mirrorBright).length >= RAY.focus.need) {
+          const lit = r.mirrors.filter(mirrorBright);
+          const mid = lit.reduce((a, m) => ({ x: a.x + m.pos.x / lit.length, y: m.pos.y, z: a.z + m.pos.z / lit.length }), { x: 0, y: 0, z: 0 });
+          r.focus = { spot: onRoof(r, mid), tick: 0 };
+          r.flares = [];
+          r.gaze = sunward(b);
+          setMode(b, 'focus');
+          out.focused = true;
+          break;
+        }
+      }
       if (r.look === 'sweep' && r.shots >= pick(b, RAY.shotsPerPerch)) hop(b, r, ctx, out);
       break;
+    case 'focus': {
+      // Drinking the sun, its mirrors turned on you: the spot chases you over the roof
+      const F = RAY.focus;
+      const f = r.focus!;
+      r.gaze = sunward(b);
+      if (b.t >= F.rise) {
+        approach(f.spot, onRoof(r, ctx.feet), F.speed * dt);
+        f.tick -= dt;
+        if (f.tick <= 0) {
+          f.tick = F.tick;
+          out.burn = { ...f.spot };
+        }
+        if (flat(f.spot, b.pos) < RAY.radius + 0.5) {
+          // Led onto its own feet
+          out.selfBurn = { ...f.spot };
+          r.focus = null;
+          b.hp = Math.max(0, b.hp - F.self);
+          b.flash = 0.25;
+          b.invuln = 0;
+          if (b.hp <= 0) {
+            setMode(b, 'dying');
+            break;
+          }
+          r.blindBy = 'sun';
+          r.blindTime = F.selfBlind;
+          r.focusWait = F.every;
+          setMode(b, 'dazed');
+          break;
+        }
+      }
+      if (b.t >= F.rise + F.time) {
+        r.focus = null;
+        r.focusWait = F.every;
+        out.focusEnded = true;
+        setMode(b, 'idle');
+        r.look = 'sweep';
+        r.lookT = 0;
+        r.target = huntTarget(b, r, ctx);
+        r.holdT = 0.3;
+      }
+      break;
+    }
+    case 'dazed': {
+      // Blinded: its head hanging, its lens smoking; then it shakes it off and leaps away
+      const fwd = { x: -Math.sin(b.yaw), z: -Math.cos(b.yaw) };
+      r.gaze = { x: b.pos.x + fwd.x * 2, y: b.pos.y, z: b.pos.z + fwd.z * 2 };
+      r.look = 'sweep';
+      if (b.t >= r.blindTime) hop(b, r, ctx, out);
+      break;
+    }
     case 'pulse':
       // Its lens flares white, then blasts round it; then it leaps away
       r.gaze = { ...ctx.chest };
@@ -528,6 +821,7 @@ export function stepRay(b: Boss, dt: number, ctx: BossContext): RayOut {
     case 'dying':
       r.look = 'sweep';
       r.flares = [];
+      r.focus = null;
       if (b.t >= RAY.dyingTime) setMode(b, 'dead');
       break;
   }

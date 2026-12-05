@@ -10,7 +10,8 @@
 //  - The plaza under the tower, swept by RAY's own gaze (the `gaze` route, 1-6). It can't see straight
 //    down: the ground right round the tower is safe.
 //  - Round the back and up the ledges on the tower's north face (a spotter on the rim sweeps them), onto
-//    the roof, and RAY. The pillars on the roof are cover; its shots break them.
+//    the roof, and RAY. The roof's a solar crown: four mirrors that feed it sunlight (its shots come back
+//    off them) and two pillars (cover; its shots break them).
 // Lines: MISSION4 in src/story/script.ts.
 import { type BlockSpec, type GridLevelSource, buildGridLevel } from '../game/gridLevel';
 import type { Level } from '../game/level';
@@ -137,10 +138,10 @@ export const MISSION4_SOURCE: GridLevelSource = {
     '##.....gfedba....####', // ledges up the tower's north face
     '##.....gfedbayC..####',
     '##.....KTTTTT.yy.####', // the roof: RAY's
-    '##.....TcTTcT....####',
+    '##.....TTTTTT....####', // its mirrors stand one in from each corner (src/game/ray.ts)
+    '##.....TTTTcT....####', // two pillars, one each side
+    '##.....TcTTTT....####',
     '##.....TTTTTT....####',
-    '##.....TTcTTT....####',
-    '##.....TcTTcT....####',
     '##.....TTRTTT....####', // its perch, on the rim
     '##.......n...P...####', // right under it: it can't see straight down
     '##ttttttttttttttt####',

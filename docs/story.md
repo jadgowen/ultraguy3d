@@ -182,6 +182,9 @@ cover and climb the tower's outside, staying out of the line.
 (seen by one, RAY fires down its beam, and the alarm wakes the machines nearby). The market, the rail yard, the
 bridge (RAY shoots it out from under you: down into the gorge and up its far side), the old town, the plaza under
 RAY's own gaze, and the climb up the tower's back.
+*The fight:* the roof is a solar crown: four mirrors that feed RAY the sun. They don't hide you (it sees you in
+them), so let it fire into one: its own shot comes back into its lens. From half health it turns the mirrors on
+you, a spot of focused sun chasing you over the roof; lead it under RAY and it burns its own feet.
 
 ### Act 3: WHAT YOU CAN'T SEE
 

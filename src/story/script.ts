@@ -263,8 +263,18 @@ export const MISSION4: Record<string, Line[]> = {
     Y('I SEE EVERYTHING I LOOK AT. AND I LOOK AT EVERYTHING.'),
     Y('HOLD STILL.'),
   ],
+  plan: [
+    R("See those mirrors? They're all turned to face it. They feed it the sun."),
+    R("Get one between you and it, and let it shoot. Whatever hits those goes straight back up at it!"),
+    J("It can see you in them, man. So let it look."),
+  ],
+  retry: [R("The mirrors! Get one between you and it, and let it take its shot.")],
+  reflected: [R("Ha! Right back in its eye! Hit it now, while it can't see!"), J("Look at it, man. It's seeing stars.")],
+  scorched: [R("That mirror's scorched black. Nothing bounces off it till it cools, and it can't see you through it either. Find a bright one.")],
+  focus: [Y('THEN I WILL USE THE SUN.'), R("It's turned the mirrors on YOU! Keep moving. Lead that spot right under it!")],
+  selfBurn: [J("It burned its own feet, man!"), R("Now! Hit it while it's hopping about!")],
   half: [Y('YOU KEEP MOVING OUT OF MY LINE. STOP THAT.')],
-  hint: [R("Its lens is shut tight! Make it fire, dodge, then hit it while it's venting. When the beam stops and flashes, get off the line!")],
+  hint: [R("Its lens is shut tight! Make it fire into a mirror, or dodge and hit it while it's venting. When the beam stops and flashes, it's about to shoot!")],
   won: [Y('...I DID NOT... SEE THAT... COMING.'), R("Grab its beam! I bet I can make a line out of that.")],
 };
 

@@ -6,7 +6,7 @@ import { BLADE, type BladeState, createBlade, inCut, parrying, stepBlade, trySwe
 import { CONVOY, type Convoy, createConvoy, damageConvoy, holding, pointAt, stepConvoy, vehicleBoxes, vehicleCentres } from './convoy';
 import { EDGE, edgeCentre as edgeCentreOf, lungeHits, ringCatches, slamHits, slashHits, waveCatches } from './edge';
 import { FACE, type Pod, createFace, popPod } from './face';
-import { RAY, type Sight, flareHits, pulseHits, rayEye } from './ray';
+import { RAY, type Sight, flareHits, mirrorBox, pulseHits, rayEye, rayMirrorSpots, sunHits } from './ray';
 import { SPOTTER, stepSpotter } from './spotter';
 import { LINE, type LinePull, lineTarget } from './line';
 import { type Boss, VOLT, bossCentre, bossDef, bossRadius, bossTouches, boltHits, createBoss, damageBoss, startIntro, stepBoss, tangible } from './boss';
@@ -49,6 +49,8 @@ export const DECK = 'deck';
 export const HOLD_WAVES = { every: 3.2, first: 1.5, maxAlive: 5 };
 /** Groups starting with this are cover on RAY's roof: its shots break them, and a retry brings them back. */
 export const COVER = 'cover';
+/** RAY's mirrors on its roof (solid; its shots come back off them): `mirror0`, `mirror1`... */
+export const MIRROR = 'mirror';
 /** Mission 4's bridge: RAY shoots it out from under you (its groups start with this). */
 export const SPAN = 'span';
 /** How long RAY takes to aim at the bridge, once you're on it. */
@@ -206,6 +208,14 @@ export type SimEvent =
   | { type: 'rayBurst'; at: Vec3 }
   | { type: 'rayPulse'; at: Vec3 }
   | { type: 'rayPhase'; at: Vec3 }
+  /** RAY: its shot came back off a mirror into its lens; it turned its mirrors on you (the sun, focused);
+   *  the spot burned (on you or not); the focus ended; the spot reached its own feet; a mirror's bright again. */
+  | { type: 'rayReflected'; at: Vec3; eye: Vec3; damage: number }
+  | { type: 'rayFocus'; at: Vec3 }
+  | { type: 'sunBurn'; at: Vec3; hit: boolean }
+  | { type: 'rayFocusEnd' }
+  | { type: 'raySelfBurn'; at: Vec3; damage: number }
+  | { type: 'mirrorBright'; at: Vec3 }
   | { type: 'pipBeep'; at: Vec3; urgent: boolean }
   | { type: 'fogRise'; at: Vec3 }
   | { type: 'fogLunge'; at: Vec3 }
@@ -482,6 +492,8 @@ export class Sim {
       this.rooms.push(createRoom(spec, own, level.switches ?? []));
     }
     this.collapse = level.collapse ? createCollapse(level.collapse) : null;
+    // RAY's mirrors stand on its roof, whatever it's doing
+    if (level.boss?.kind === 'ray') this.mirrorBlocks = rayMirrorSpots(level.boss).map((pos, i) => ({ kind: 'block' as const, ...mirrorBox({ pos, scorch: 0 }), group: `${MIRROR}${i}` }));
     if (isVoidLevel(level.blocks)) {
       this.arena = createVoid(level.blocks);
       for (const t of this.arena.tiles) this.arenaTiles.set(t.block, t);
@@ -674,6 +686,8 @@ export class Sim {
       const b = doorSolid(d);
       if (b) this.solidsNow.push(b);
     }
+    // RAY's mirrors
+    this.solidsNow.push(...this.mirrorBlocks);
     // The world's edge: nothing south of it
     const c = this.collapse;
     if (c?.on) this.solidsNow = this.solidsNow.map((b) => clipBox(c, b)).filter((b): b is Box => !!b);
@@ -684,7 +698,7 @@ export class Sim {
    *  time into its tower), FACE's (the first time into its dome), FOG's (the first time into its grove). */
   get cinema(): boolean {
     const b = this.boss;
-    return !!b && b.mode === 'intro' && (!!b.cull?.cinematic || !!b.vertex?.cinematic || !!b.face?.cinematic || !!b.fog?.cinematic || !!b.mesh?.cinematic || !!b.clip?.cinematic || !!b.normal?.cinematic);
+    return !!b && b.mode === 'intro' && (!!b.cull?.cinematic || !!b.vertex?.cinematic || !!b.face?.cinematic || !!b.fog?.cinematic || !!b.mesh?.cinematic || !!b.clip?.cinematic || !!b.normal?.cinematic || !!b.ray?.cinematic);
   }
   /** VERTEX's cinematic has played (a retry goes straight to the fight). */
   private vertexSeen = false;
@@ -698,6 +712,10 @@ export class Sim {
   private clipSeen = false;
   /** NORMAL's cinematic has played. */
   private normalSeen = false;
+  /** RAY's cinematic has played. */
+  private raySeen = false;
+  /** RAY's mirrors, as solids (they're always there). */
+  private mirrorBlocks: Block[] = [];
 
   /** CULL's arena, each step: the hall breaking (the cinematic), then the floor changing under you. */
   private stepArena(dt: number): void {
@@ -1625,6 +1643,7 @@ export class Sim {
     if (!hit) return { clear: true };
     const at = { x: a.x + dir.x * best, y: a.y + dir.y * best, z: a.z + dir.z * best };
     const g = (hit as Block).group;
+    if (g?.startsWith(MIRROR)) return { clear: false, at, mirror: Number(g.slice(MIRROR.length)) };
     return g?.startsWith(COVER) ? { clear: false, at, group: g } : { clear: false, at };
   }
 
@@ -2016,6 +2035,17 @@ export class Sim {
             p.yaw = Math.atan2(dx / l, dz / l);
           }
         }
+        if (b.ray) {
+          b.ray.cinematic = !this.raySeen; // the first time: its mirrors pour the sun into it; it turns on you
+          this.raySeen = true;
+          if (b.ray.cinematic) {
+            // Just up over the north edge, facing it across the roof
+            const r = b.ray.roof;
+            p.pos = { x: (r.min.x + r.max.x) / 2, y: r.min.y, z: r.min.z + 1.2 };
+            p.vel = { x: 0, y: 0, z: 0 };
+            p.yaw = Math.PI;
+          }
+        }
         if (b.normal) {
           b.normal.cinematic = !this.normalSeen; // the first time: its room lights up, its rings lock the wells
           this.normalSeen = true;
@@ -2138,6 +2168,22 @@ export class Sim {
           this.emit({ type: 'snipe', from: ro.snipe.from, to: ro.snipe.to, hit: ro.snipe.hit });
           if (ro.snipe.hit) this.hurt(RAY.snipeDamage, ro.snipe.from);
           if (ro.snipe.group) this.cullGroup(ro.snipe.group, 'broken', ro.snipe.to);
+        }
+        if (ro.reflected) this.emit({ type: 'rayReflected', at: ro.reflected.at, eye: ro.reflected.eye, damage: RAY.mirror.reflect });
+        if (ro.focused) this.emit({ type: 'rayFocus', at: rayEye(b) });
+        if (ro.burn) {
+          const hit = sunHits(ro.burn, p.pos);
+          this.emit({ type: 'sunBurn', at: ro.burn, hit });
+          if (hit) this.hurt(RAY.focus.damage, ro.burn);
+        }
+        if (ro.focusEnded) this.emit({ type: 'rayFocusEnd' });
+        if (ro.selfBurn) this.emit({ type: 'raySelfBurn', at: ro.selfBurn, damage: RAY.focus.self });
+        for (const at of ro.cleared) this.emit({ type: 'mirrorBright', at });
+        if ((ro.reflected || ro.selfBurn) && b.mode === 'dying') {
+          // Its own light finished it
+          this.enemyShots = [];
+          this.emit({ type: 'bossDefeated', at: rayEye(b), name: bossDef(b).name, boss: b.kind });
+          if (this.boltDrops) this.emit({ type: 'boltsGot', n: BOLTS.boss, at: rayEye(b) });
         }
       }
       const fo = out.fog;
