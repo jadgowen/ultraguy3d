@@ -20,11 +20,13 @@ import { BombMeshes } from './render/enemyModels';
 import { Debris } from './render/debris';
 import { CoreMeshes, FaceMesh } from './render/face';
 import { AnchorMeshes, RayMesh } from './render/ray';
+import { RAY, createRay, rayMirrorSpots } from './game/ray';
 import { FogMesh } from './render/fog';
 import { GroveDressing } from './render/grove';
 import { FOG } from './game/fog';
 import { NormalMesh } from './render/normal';
 import { ChamberDressing } from './render/chamber';
+import { CrownDressing } from './render/crown';
 import { NORMAL } from './game/normal';
 import { RoomMeshes } from './render/turn';
 import { ClipMesh, EdgeFront, MAGENTA as CLIP_MAGENTA, MINT as CLIP_MINT } from './render/clip';
@@ -263,6 +265,7 @@ let fogMesh!: FogMesh;
 let normalMesh!: NormalMesh;
 /** Mission 6: NORMAL's room, dressed (its wells and spike banks, its rings away from it, the edge lights). */
 let chamber: ChamberDressing | null = null;
+let crown: CrownDressing | null = null;
 let roomMeshes!: RoomMeshes;
 let clipMesh!: ClipMesh;
 let edgeFront!: EdgeFront;
@@ -400,12 +403,16 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   faceLocked = 0;
   coreMeshes = new CoreMeshes(root, sim.cores);
   new SpikeMeshes(root, info.level.spikes ?? []);
-  rayMesh = new RayMesh(root);
+  rayMesh = new RayMesh(root, info.level.boss?.kind === 'ray');
   anchorMeshes = new AnchorMeshes(root, info.level.anchors ?? []);
   fogMesh = new FogMesh(root);
   grove = info.level.boss?.kind === 'fog' ? new GroveDressing(root, info.level.boss.lanterns ?? [], info.level.boss.pos.y) : null;
   normalMesh = new NormalMesh(root);
   chamber = info.level.boss?.kind === 'normal' && info.level.boss.room ? new ChamberDressing(root, info.level.boss.room) : null;
+  if (info.level.boss?.kind === 'ray') {
+    const r = createRay(info.level.boss);
+    crown = new CrownDressing(root, rayMirrorSpots(info.level.boss), r.roof, r.perches);
+  } else crown = null;
   roomMeshes = new RoomMeshes(root, sim.rooms);
   clipMesh = new ClipMesh(root);
   edgeFront = new EdgeFront(root);
@@ -1223,11 +1230,11 @@ function present(): void {
         // FACE, the first time: quiet till its shell seals
         // FOG, the first time: quiet till it sinks back under
         // MESH, the first time: quiet till it's woven whole
-        sound.music(chapter === 'mission9' ? (sim.cinema ? 'cullrise' : 'finalboss') : (chapter === 'mission1' || chapter === 'mission3' || chapter === 'mission5' || chapter === 'mission6' || chapter === 'mission7' || chapter === 'mission8') && sim.cinema ? null : 'boss');
+        sound.music(chapter === 'mission9' ? (sim.cinema ? 'cullrise' : 'finalboss') : (chapter === 'mission1' || chapter === 'mission3' || chapter === 'mission4' || chapter === 'mission5' || chapter === 'mission6' || chapter === 'mission7' || chapter === 'mission8') && sim.cinema ? null : 'boss');
         if (chapter === 'mission1' && !sim.cinema) dialogue.radio(MISSION1.again, true);
         if (chapter === 'mission2') dialogue.radio(MISSION2.intro);
         if (chapter === 'mission3' && !sim.cinema) dialogue.radio(MISSION3.retry, true);
-        if (chapter === 'mission4') dialogue.radio(MISSION4.intro);
+        if (chapter === 'mission4' && !sim.cinema) dialogue.radio(MISSION4.retry, true);
         if (chapter === 'mission5' && !sim.cinema) dialogue.radio(MISSION5.retry, true);
         if (chapter === 'mission6' && !sim.cinema) dialogue.radio(MISSION6.retry, true);
         if (chapter === 'mission7' && !sim.cinema) dialogue.radio(MISSION7.retry, true);
@@ -2021,6 +2028,59 @@ function present(): void {
         if (Math.hypot(c.x - ev.at.x, c.z - ev.at.z) < 6) shake = Math.max(shake, 0.25);
         break;
       }
+      case 'rayReflected':
+        // Its own shot, back off a mirror into its lens
+        crown?.reflect(ev.at, ev.eye);
+        particles.burst(ev.at, ['#ffffff', '#e8f0f8', '#ffcf3a'], 24, 8, 0.08, 0.4, 1);
+        particles.burst(ev.eye, ['#ffffff', '#ffcf3a', '#ff8a3a'], 30, 7, 0.1, 0.5, 2);
+        sound.play('glitch', { volume: 0.9, rate: 1.4, at: ev.at, listener: ear });
+        sound.play('weakHit', { volume: 1, rate: 0.7, at: ev.eye, listener: ear });
+        sound.play('explode', { volume: 0.6, rate: 1.4, at: ev.eye, listener: ear });
+        hud.say(`-${ev.damage}`, 0.9);
+        hitStop = Math.max(hitStop, 0.12);
+        shake = Math.max(shake, 0.45);
+        rumble(input.padDevice, 260, 0.6, 0.6);
+        if (!said.has('reflected')) {
+          said.add('reflected');
+          dialogue.radio(MISSION4.reflected, true);
+        } else if (!said.has('scorched')) {
+          said.add('scorched');
+          dialogue.radio(MISSION4.scorched, true);
+        }
+        break;
+      case 'rayFocus':
+        sound.play('chargeShot', { volume: 1, rate: 0.35, at: ev.at, listener: ear });
+        sound.play('wind', { volume: 0.6, rate: 1.6 });
+        hud.say('THE SUN!', 1.4);
+        shake = Math.max(shake, 0.2);
+        if (!said.has('focus')) {
+          said.add('focus');
+          dialogue.radio(MISSION4.focus, true);
+        }
+        break;
+      case 'sunBurn':
+        sound.play('zap', { volume: ev.hit ? 0.8 : 0.25, rate: 1.8, at: ev.at, listener: ear });
+        particles.burst(ev.at, ['#fff4c8', '#ffcf3a', '#ff8a3a'], ev.hit ? 14 : 5, 4, 0.07, 0.4, -2);
+        break;
+      case 'rayFocusEnd':
+        sound.play('select', { volume: 0.6, rate: 0.5 });
+        break;
+      case 'raySelfBurn':
+        particles.burst(ev.at, ['#ffffff', '#ffcf3a', '#ff4a10'], 36, 8, 0.1, 0.6, 2);
+        sound.synth('erupt', { volume: 1, at: ev.at, listener: ear });
+        sound.play('weakHit', { volume: 1, rate: 0.6, at: ev.at, listener: ear });
+        hud.say(`-${ev.damage}`, 0.9);
+        hitStop = Math.max(hitStop, 0.1);
+        shake = Math.max(shake, 0.4);
+        if (!said.has('selfBurn')) {
+          said.add('selfBurn');
+          dialogue.radio(MISSION4.selfBurn, true);
+        }
+        break;
+      case 'mirrorBright':
+        sound.play('select', { volume: 0.5, rate: 2.2, at: ev.at, listener: ear });
+        particles.burst(ev.at, ['#ffffff', '#e8f0f8'], 8, 3, 0.06, 0.4, 0);
+        break;
       case 'rayPulse':
       case 'rayPhase':
         particles.burst(ev.at, ['#ffffff', '#ffcf3a'], ev.type === 'rayPulse' ? 30 : 20, 9, 0.08, 0.4, 0);
@@ -2388,7 +2448,7 @@ function setNear(n: number): void {
  * crossfades into the next. `t`: seconds into it. Null once it's handing back (the last stretch).
  */
 /** How long the cinematic that's playing runs. */
-const cineEnd = (): number => (sim.boss?.vertex ? VERTEX.cine.end : sim.boss?.face ? FACE.cine.end : sim.boss?.fog ? FOG.cine.end : sim.boss?.mesh ? MESH.cine.end : sim.boss?.clip ? CLIP.cine.end : sim.boss?.normal ? NORMAL.cine.end : VOID.cine.end);
+const cineEnd = (): number => (sim.boss?.vertex ? VERTEX.cine.end : sim.boss?.face ? FACE.cine.end : sim.boss?.fog ? FOG.cine.end : sim.boss?.mesh ? MESH.cine.end : sim.boss?.clip ? CLIP.cine.end : sim.boss?.normal ? NORMAL.cine.end : sim.boss?.ray ? RAY.cine.end : VOID.cine.end);
 
 function cineShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null {
   const b = sim.boss!;
@@ -2398,6 +2458,7 @@ function cineShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null
   if (b.mesh) return meshShot(t);
   if (b.clip) return clipShot(t);
   if (b.normal) return normalShot(t);
+  if (b.ray) return rayShot(t);
   const c = bossCentre(b);
   const cull = new THREE.Vector3(c.x, c.y, c.z);
   const hall = new THREE.Vector3(b.spawn.x, VOID.top + 4, b.spawn.z);
@@ -2750,6 +2811,52 @@ function normalShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | nu
       // In close on its head, pointing at you
       const e = ease(k(C.point - 0.2, C.end - 1.5));
       return { pos: head.clone().addScaledVector(toYou, 3.4 - e * 0.6).addScaledVector(side, 0.9).setY(head.y - 0.2), look: head.clone().setY(head.y + 0.1) };
+    }],
+  ]);
+}
+
+/**
+ * RAY's cinematic, filmed: high in the roof's corner, its back to you, the mirrors swinging up one by one; in
+ * close on its head as the sun pours into its lens off them; over your shoulder as it turns and its beam comes
+ * across the roof to you; in on its lens as it fires one past your head; then back to you.
+ */
+function rayShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null {
+  const b = sim.boss!;
+  const r = b.ray!;
+  const C = RAY.cine;
+  if (t >= C.end - 1.5) return null;
+  const top = r.roof.min.y;
+  const mid = new THREE.Vector3((r.roof.min.x + r.roof.max.x) / 2, top, (r.roof.min.z + r.roof.max.z) / 2);
+  const p = sim.player.pos;
+  const it = new THREE.Vector3(b.pos.x, b.pos.y, b.pos.z);
+  const head = it.clone().setY(b.pos.y + RAY.eyeHeight);
+  const toYou = new THREE.Vector3(p.x - it.x, 0, p.z - it.z).normalize();
+  const side = new THREE.Vector3(-toYou.z, 0, toYou.x);
+  const k = (a: number, z: number) => Math.min(1, Math.max(0, (t - a) / (z - a)));
+  const ease = (x: number) => x * x * (3 - 2 * x);
+  return crossfade(t, [
+    [0, () => {
+      // High off the roof's north-east corner: the crown, its back to you, the mirrors coming up
+      const e = ease(k(0, C.drink[0]));
+      return { pos: new THREE.Vector3(r.roof.max.x + 2.5 - e * 1.5, top + 6.5 - e * 1.5, r.roof.min.z - 2.5 + e * 1), look: mid.clone().lerp(it, 0.45).setY(top + 1) };
+    }],
+    [C.drink[0] - 0.2, () => {
+      // Off its face, low, out over the edge: the sun pouring off the mirrors into its lens, its corona opening
+      const e = ease(k(C.drink[0] - 0.2, C.turn[0]));
+      const fwd = new THREE.Vector3(-Math.sin(b.yaw), 0, -Math.cos(b.yaw));
+      const across = new THREE.Vector3(-fwd.z, 0, fwd.x);
+      return { pos: head.clone().addScaledVector(fwd, 2.6 - e * 0.6).addScaledVector(across, 1.8 - e * 0.4).setY(head.y - 0.7 + e * 0.3), look: head.clone().addScaledVector(fwd, 0.3) };
+    }],
+    [C.turn[0], () => {
+      // Over your shoulder, low: it turns, its beam comes across the roof to you
+      const e = ease(k(C.turn[0], C.fire - 1.1));
+      const back = toYou.clone();
+      return { pos: new THREE.Vector3(p.x, p.y + 1.5 - e * 0.2, p.z).addScaledVector(back, 2.2 + e * 0.4).addScaledVector(side, 0.9), look: head.clone().setY(head.y - 0.4) };
+    }],
+    [C.fire - 1.1, () => {
+      // In on its lens as it fires one past you
+      const e = ease(k(C.fire - 1.1, C.end - 1.5));
+      return { pos: head.clone().addScaledVector(toYou, 3.6 - e * 0.8).addScaledVector(side, -1.1).setY(head.y - 0.1), look: head };
     }],
   ]);
 }
@@ -3171,6 +3278,7 @@ function frame(now: number): void {
   for (const [g, until] of shaking) storyMeshes.jiggle(g, sim.time < until ? 0.18 : 0);
   normalMesh.sync(sim.boss, sim.time);
   chamber?.sync(sim.boss, sim.time);
+  crown?.sync(sim.boss, sim.time, dt, camera);
   roomMeshes.sync(sim.rooms, (r) => sim.turnable(r), (r) => sim.turnProgress(r), sim.time);
   fogMesh.sync(sim.boss, sim.time, playing ? dt : 0, camera.position);
   grove?.sync(sim.boss?.fog ?? null, sim.time, dt);
@@ -3408,7 +3516,36 @@ function frame(now: number): void {
   }
   if (chapter === 'mission4') {
     const b = sim.boss;
-    if (b && b.hp <= 10 && b.mode !== 'dying' && b.mode !== 'dead' && !said.has('half')) {
+    if (b?.ray && sim.cinema) {
+      // RAY's cinematic: the mirrors swinging up, the sun poured in; a line as it turns, as it locks on, as it fires
+      const C = RAY.cine;
+      [C.turn[0] + 0.3, C.turn[1] + 0.9, C.fire - 0.9].forEach((at, i) => {
+        if (b.t >= at && !said.has(`ycine${i}`)) {
+          said.add(`ycine${i}`);
+          dialogue.radio([MISSION4.intro[i]], true);
+        }
+      });
+      C.mirrors.forEach((at, i) => {
+        if (b.t >= at && !said.has(`ycineM${i}`)) {
+          said.add(`ycineM${i}`);
+          sound.play('door', { volume: 0.4, rate: 1.5 + i * 0.1 });
+          sound.play('select', { volume: 0.35, rate: 2 + i * 0.15 });
+        }
+      });
+      if (b.t >= C.drink[0] && !said.has('ycineSun')) {
+        said.add('ycineSun');
+        sound.play('chargeShot', { volume: 0.9, rate: 0.3 });
+        sound.play('wind', { volume: 0.5, rate: 1.3 });
+      }
+      if (b.t >= C.fire && !said.has('ycineMusic')) {
+        said.add('ycineMusic');
+        sound.music('boss');
+      }
+    } else if (said.has('ycine0') && !said.has('ycineEnd')) {
+      said.add('ycineEnd');
+      dialogue.radio(MISSION4.plan, true);
+    }
+    if (b && b.hp <= RAY.hp / 2 && b.mode !== 'dying' && b.mode !== 'dead' && !said.has('half')) {
       said.add('half');
       dialogue.radio(MISSION4.half);
     }

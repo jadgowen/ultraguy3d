@@ -6,7 +6,7 @@ import { v3 } from '../src/game/collision';
 import { DRONE, MINE, createEnemy, damageEnemy } from '../src/game/enemies';
 import { LINE } from '../src/game/line';
 import { RAY, rayEye, rayOpen } from '../src/game/ray';
-import { COVER, SPAN, SPAN_AIM, type SimInput, Sim } from '../src/game/sim';
+import { COVER, MIRROR, SPAN, SPAN_AIM, type SimInput, Sim } from '../src/game/sim';
 import { SPOTTER } from '../src/game/spotter';
 import { HAULER } from '../src/levels/hauler';
 import { MISSION4, MISSION4_SOURCE, GORGE, TOWER_TOP } from '../src/levels/mission4';
@@ -34,11 +34,13 @@ function run(sim: Sim, seconds: number, input: Partial<SimInput> = {}) {
   return events;
 }
 
-/** Awake on its roof, past the intro, you standing on the roof too. */
+/** Awake on its roof, past its cinematic, you standing on the roof too. */
 function fight() {
   const sim = mission();
   sim.player.pos = v3(17, TOWER_TOP, 7);
-  run(sim, RAY.introTime + 0.3);
+  run(sim, 0.05);
+  expect(sim.cinema).toBe(true);
+  run(sim, RAY.cine.end + 0.3);
   expect(sim.boss!.mode).toBe('idle');
   return sim;
 }
@@ -122,7 +124,7 @@ describe('RAY', () => {
 
   it('hunts you down in the open, locks on, stops dead, and fires down the line', () => {
     const sim = fight();
-    sim.player.pos = v3(23, TOWER_TOP, 12); // in the open, off its line to the pillars
+    sim.player.pos = v3(21, TOWER_TOP, 11); // in the open, off its line to the pillars and mirrors
     const hp = sim.hp;
     const ev = run(sim, 4);
     const kinds = ev.map((e) => e.type);
@@ -135,12 +137,12 @@ describe('RAY', () => {
 
   it('step off the line once it has stopped dead, and the shot misses', () => {
     const sim = fight();
-    sim.player.pos = v3(23, TOWER_TOP, 12);
+    sim.player.pos = v3(21, TOWER_TOP, 11);
     const hp = sim.hp;
     let ev: ReturnType<typeof run> = [];
     for (let i = 0; i < 400 && !ev.some((e) => e.type === 'rayAim'); i++) ev = run(sim, DT);
     expect(sim.boss!.ray!.look).toBe('aim');
-    sim.player.pos = v3(21, TOWER_TOP, 12); // two steps aside
+    sim.player.pos = v3(19, TOWER_TOP, 11); // two steps aside
     ev = run(sim, RAY.commit[0] + 0.1);
     expect(ev.find((e) => e.type === 'snipe')).toMatchObject({ hit: false });
     expect(sim.hp).toBe(hp);
@@ -170,12 +172,12 @@ describe('RAY', () => {
     const sim = fight();
     const b = sim.boss!;
     b.pos = { ...b.spawn };
-    sim.player.pos = v3(21.5, TOWER_TOP, 11);
+    sim.player.pos = v3(21, TOWER_TOP, 14); // the line through you runs on into a pillar
     let ev: ReturnType<typeof run> = [];
     for (let i = 0; i < 600 && !ev.some((e) => e.type === 'rayAim'); i++) ev = run(sim, DT);
     expect(sim.boss!.ray!.look).toBe('aim');
-    // Out of the line, behind a pillar
-    sim.player.pos = v3(19.5, TOWER_TOP, 11);
+    // Out of the line, behind that pillar
+    sim.player.pos = v3(25, TOWER_TOP, 9.5);
     expect(sim.sight(rayEye(b), sim.chest()).clear).toBe(false);
     const hp = sim.hp;
     ev = run(sim, RAY.commit[0] + 0.1);
@@ -189,7 +191,7 @@ describe('RAY', () => {
     const sim = fight();
     const b = sim.boss!;
     b.pos = { ...b.spawn };
-    sim.player.pos = v3(17, TOWER_TOP, 13); // behind a pillar
+    sim.player.pos = v3(25, TOWER_TOP, 9.5); // behind a pillar
     const hp = sim.hp;
     const ev = run(sim, RAY.hideLimit[0] + RAY.flareTime + 0.6);
     expect(ev.some((e) => e.type === 'rayFlares')).toBe(true);
@@ -233,7 +235,8 @@ describe('RAY', () => {
     expect(b.mode).toBe('phase');
     expect(damageBoss(b, 1, 'buster', b.pos)).toBe('guarded');
     run(sim, RAY.phaseTime);
-    sim.player.pos = v3(23, TOWER_TOP, 12);
+    b.ray!.focusWait = 99; // (not the sun yet)
+    sim.player.pos = v3(21, TOWER_TOP, 11);
     ev = run(sim, 6);
     expect(ev.some((e) => e.type === 'rayPhase')).toBe(false); // (once only)
     const shots = ev.filter((e) => e.type === 'snipe');
@@ -248,6 +251,181 @@ describe('RAY', () => {
     damageBoss(b, 1, 'buster', b.pos);
     const ev = run(sim, RAY.dyingTime + 0.5);
     expect(ev.find((e) => e.type === 'toolGot')).toMatchObject({ id: 'rayLine' });
+  });
+});
+
+/** Runs till it fires (or gives up after `max` seconds). */
+function tillShot(sim: Sim, max = 6) {
+  const all: ReturnType<typeof run> = [];
+  for (let i = 0; i < Math.round(max / DT) && !all.some((e) => e.type === 'snipe'); i++) all.push(...run(sim, DT));
+  return all;
+}
+
+/** Behind its south-west mirror, from where it starts: it sees you in the mirror. */
+const BEHIND_MIRROR = () => v3(15.3, TOWER_TOP, 14);
+
+describe("RAY's mirrors", () => {
+  it('four stand on its roof, one in from each corner, solid; it has four perches, one on each edge', () => {
+    const sim = fight();
+    const r = sim.boss!.ray!;
+    expect(r.mirrors).toHaveLength(4);
+    expect(r.perches).toHaveLength(4);
+    for (const m of r.mirrors) {
+      expect(m.pos.y).toBeCloseTo(TOWER_TOP);
+      expect(r.perches.every((p) => Math.hypot(p.x - m.pos.x, p.z - m.pos.z) > 2.5)).toBe(true);
+      // Solid: its lens can't see through one (it sees you in it, though), and you can't walk through
+      const s = sim.sight(rayEye(sim.boss!), { x: m.pos.x, y: m.pos.y + 1.2, z: m.pos.z });
+      expect(s.clear).toBe(false);
+      expect(sim.solids.some((b) => (b as { group?: string }).group?.startsWith(MIRROR) && m.pos.x > b.min.x && m.pos.x < b.max.x && m.pos.z > b.min.z && m.pos.z < b.max.z)).toBe(true);
+    }
+  });
+
+  it("behind a bright mirror it still sees you; its shot comes back off it into its lens: hurt, blinded, open", () => {
+    const sim = fight();
+    const b = sim.boss!;
+    sim.player.pos = BEHIND_MIRROR();
+    expect(sim.sight(rayEye(b), sim.chest())).toMatchObject({ clear: false, mirror: 2 });
+    const hp = sim.hp;
+    const ev = tillShot(sim);
+    expect(ev.some((e) => e.type === 'spotted')).toBe(true);
+    expect(ev.find((e) => e.type === 'snipe')).toMatchObject({ hit: false });
+    expect(ev.find((e) => e.type === 'rayReflected')).toMatchObject({ damage: RAY.mirror.reflect });
+    expect(sim.hp).toBe(hp);
+    expect(b.hp).toBe(RAY.hp - RAY.mirror.reflect);
+    expect(b.mode).toBe('dazed');
+    expect(rayOpen(b)).toBe(true);
+    run(sim, RAY.mirror.blind[0] / 2);
+    expect(damageBoss(b, 1, 'buster', b.pos)).toBe('hit');
+    // Then it shakes it off and leaps to another perch
+    const ev2 = run(sim, RAY.mirror.blind[0] / 2 + 0.1);
+    expect(ev2.some((e) => e.type === 'rayHop')).toBe(true);
+  });
+
+  it('the mirror is scorched a while: it hides you (no bouncing), and it lobs flares; then it comes bright again', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    const r = b.ray!;
+    r.mirrors[2].scorch = RAY.mirror.scorch;
+    sim.player.pos = BEHIND_MIRROR();
+    expect(sim.sight(rayEye(b), sim.chest())).toMatchObject({ clear: false, mirror: 2 });
+    const ev = run(sim, RAY.hideLimit[0] + RAY.flareTime + 0.3);
+    expect(ev.some((e) => e.type === 'spotted')).toBe(false);
+    expect(ev.some((e) => e.type === 'rayFlares')).toBe(true);
+    sim.player.pos = v3(25, TOWER_TOP, 9.5); // (behind a pillar, out of the way)
+    const ev2 = run(sim, RAY.mirror.scorch);
+    expect(ev2.some((e) => e.type === 'mirrorBright')).toBe(true);
+    expect(r.mirrors[2].scorch).toBeLessThanOrEqual(0);
+  });
+
+  it('a mirror behind you does nothing for you: the shot finds you first', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    // Between it and the mirror (in the open, the mirror at your back)
+    sim.player.pos = v3(17.8, TOWER_TOP, 16);
+    expect(sim.sight(rayEye(b), sim.chest()).clear).toBe(true);
+    const hp = sim.hp;
+    const ev = tillShot(sim);
+    expect(ev.find((e) => e.type === 'snipe')).toMatchObject({ hit: true });
+    expect(ev.some((e) => e.type === 'rayReflected')).toBe(false);
+    expect(sim.hp).toBe(hp - RAY.snipeDamage);
+  });
+
+  it('its own shot off a mirror can finish it', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    b.hp = RAY.mirror.reflect;
+    sim.player.pos = BEHIND_MIRROR();
+    const ev = [...tillShot(sim), ...run(sim, RAY.dyingTime + 0.5)];
+    expect(ev.some((e) => e.type === 'bossDefeated')).toBe(true);
+    expect(ev.find((e) => e.type === 'toolGot')).toMatchObject({ id: 'rayLine' });
+  });
+});
+
+describe('the sun, focused', () => {
+  /** At half health, drawn up, about to turn its mirrors on you. */
+  function halfway() {
+    const sim = fight();
+    const b = sim.boss!;
+    b.hp = RAY.hp / 2;
+    run(sim, 0.05);
+    expect(b.mode).toBe('phase');
+    run(sim, RAY.phaseTime + 0.05);
+    sim.player.pos = v3(25, TOWER_TOP, 9.5); // out of its sight, so it doesn't start shooting
+    return sim;
+  }
+
+  it('at half health it turns its bright mirrors on you: a spot of sun chases you and burns', () => {
+    const sim = halfway();
+    const b = sim.boss!;
+    let ev = run(sim, RAY.focus.first + 0.2);
+    expect(ev.some((e) => e.type === 'rayFocus')).toBe(true);
+    expect(b.mode).toBe('focus');
+    expect(damageBoss(b, 1, 'buster', b.pos)).toBe('guarded'); // (its lens to the sun)
+    const hp = sim.hp;
+    ev = run(sim, RAY.focus.rise + 3);
+    const burns = ev.filter((e) => e.type === 'sunBurn');
+    expect(burns.length).toBeGreaterThan(3);
+    expect(burns.some((e) => 'hit' in e && e.hit)).toBe(true);
+    expect(sim.hp).toBeLessThan(hp);
+    // ...and it ends, and it hunts again
+    ev = run(sim, RAY.focus.time);
+    expect(ev.some((e) => e.type === 'rayFocusEnd')).toBe(true);
+    expect(b.mode === 'idle' || b.mode === 'hop').toBe(true);
+  });
+
+  it('lead the spot onto it and it burns its own feet: hurt, dazed, open', () => {
+    const sim = halfway();
+    const b = sim.boss!;
+    run(sim, RAY.focus.first + RAY.focus.rise + 0.5);
+    expect(b.mode).toBe('focus');
+    // Stand just past it: the spot comes straight through it to you
+    const f = b.ray!.focus!;
+    const dx = b.pos.x - f.spot.x, dz = b.pos.z - f.spot.z, d = Math.hypot(dx, dz);
+    sim.player.pos = v3(b.pos.x + (dx / d) * 1.6, TOWER_TOP, b.pos.z + (dz / d) * 1.6);
+    const hp = b.hp;
+    const ev = run(sim, 4);
+    expect(ev.find((e) => e.type === 'raySelfBurn')).toMatchObject({ damage: RAY.focus.self });
+    expect(b.hp).toBe(hp - RAY.focus.self);
+    expect(['dazed', 'hop', 'idle']).toContain(b.mode);
+  });
+
+  it('it needs two bright mirrors to do it', () => {
+    const sim = halfway();
+    const b = sim.boss!;
+    for (const m of b.ray!.mirrors.slice(1)) m.scorch = 99;
+    const ev = run(sim, RAY.focus.first + 0.5);
+    expect(ev.some((e) => e.type === 'rayFocus')).toBe(false);
+  });
+});
+
+describe("RAY's cinematic", () => {
+  it('the first time onto the roof: you face it from the north edge; it turns, locks on and fires one past you', () => {
+    const sim = mission();
+    sim.player.pos = v3(17, TOWER_TOP, 7);
+    run(sim, 0.05);
+    expect(sim.cinema).toBe(true);
+    expect(sim.player.pos.z).toBeLessThan(9);
+    expect(sim.player.yaw).toBeCloseTo(Math.PI);
+    const hp = sim.hp;
+    const ev = run(sim, RAY.cine.end);
+    expect(ev.some((e) => e.type === 'spotted')).toBe(true);
+    expect(ev.find((e) => e.type === 'snipe')).toMatchObject({ hit: false });
+    expect(sim.hp).toBe(hp);
+    expect(sim.cinema).toBe(false);
+    expect(sim.boss!.mode).toBe('idle');
+    // No shooting it in the meantime
+    expect(sim.boss!.hp).toBe(RAY.hp);
+  });
+
+  it('a retry goes straight to the fight', () => {
+    const sim = fight();
+    sim.hurt(999, sim.player.pos);
+    let cinema: boolean | null = null;
+    for (let i = 0; i < Math.round(8 / DT) && cinema === null; i++) {
+      sim.step(idle, DT);
+      if (sim.drain().some((e) => e.type === 'bossIntro')) cinema = sim.cinema;
+    }
+    expect(cinema).toBe(false);
   });
 });
 

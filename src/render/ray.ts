@@ -1,14 +1,17 @@
-// RAY, drawn: a tall sniper on three long jointed legs, in sandstone and brass. A hexagonal hull with a
-// coolant tank on its back (its coils glow hotter as it fires), a telescopic neck, and for a head a great
-// telescope: a ribbed tube, a flared hood, a lens behind an iris of brass blades (shut, shots glance off;
-// open, it's aiming or venting: hit it), rangefinder arms, and vents on its sides that open and steam
-// after a shot. Its legs find their footing as it braces to aim, draws itself up at half health, tucks
-// in for a leap, and buckle when it's beaten.
+// RAY, drawn: a tall solar sniper on three long jointed legs, in sandstone and brass. Its hull is an
+// observatory drum with a dome on top, coolant rings round it that glow hotter as it fires, and on its back a
+// great silvered dish (a sun collector) that blazes when it drinks the sun. A telescopic neck; for a head, a
+// long telescope: a ribbed tube, a flared hood, a lens behind an iris of brass blades (shut, shots glance
+// off; open, it's aiming or venting: hit it), and round the hood a corona of twelve mirror petals, folded
+// forward like a bud while it hunts, fanned out like a sunflower when it aims or drinks the sun. Rangefinder
+// arms, antennae, vents on its sides that open and steam after a shot. Blinded by its own shot, its lens is
+// cracked and smoking and its head hangs; burned by the sun at its feet, its legs glow. Its legs find their
+// footing as it braces to aim, draws itself up at half health, tucks in for a leap, and buckle when it's beaten.
 // Its gaze is a beam you can see: a pale shaft from the lens to where it's looking (and a spot of light
 // where it lands) that turns red as it locks on (a reticle closing on you), and stops dead, flashing
-// white, when it commits. Its shot is a flash of white along the line. Its flares: glowing canisters
-// lobbed in an arc, a ring where each will land. Also the Ray Line (your grapple: a yellow line from
-// your hand to the anchor) and the anchors themselves (spinning rings of light).
+// white, when it commits. Behind a mirror, the beam stops on the mirror. Its shot is a flash of white along
+// the line. Its flares: glowing canisters lobbed in an arc, a ring where each will land. Also the Ray Line
+// (your grapple: a yellow line from your hand to the anchor) and the anchors themselves (spinning rings of light).
 import * as THREE from 'three';
 import type { Boss } from '../game/boss';
 import type { Vec3 } from '../game/collision';
@@ -18,6 +21,7 @@ import { RAY, rayOpen } from '../game/ray';
 const GOLD = '#ffcf3a';
 const UP = new THREE.Vector3(0, 1, 0);
 const BLADES = 7;
+const PETALS = 12;
 const PUFFS = 10;
 const FLARES = 3;
 /** Its legs: thigh and shin, and how far out from the middle its feet stand. */
@@ -106,6 +110,32 @@ function reticleTexture(): THREE.CanvasTexture {
   return new THREE.CanvasTexture(c);
 }
 
+/** Cracks across its lens (its own shot, come back). */
+function crackTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  g.strokeStyle = 'rgba(255,255,255,0.95)';
+  g.lineCap = 'round';
+  const crack = (x: number, y: number, a: number, len: number, w: number, depth: number): void => {
+    if (depth > 3 || len < 6) return;
+    const x2 = x + Math.cos(a) * len, y2 = y + Math.sin(a) * len;
+    g.lineWidth = w;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x2, y2);
+    g.stroke();
+    crack(x2, y2, a + 0.5, len * 0.6, w * 0.7, depth + 1);
+    crack(x2, y2, a - 0.45, len * 0.55, w * 0.7, depth + 1);
+  };
+  for (let i = 0; i < 7; i++) crack(70, 58, (i / 7) * Math.PI * 2 + 0.3, 30, 3, 0);
+  g.lineWidth = 2;
+  g.beginPath();
+  g.arc(70, 58, 12, 0, Math.PI * 2);
+  g.stroke();
+  return new THREE.CanvasTexture(c);
+}
+
 export class RayMesh {
   private readonly root = new THREE.Group();
   private readonly hull = new THREE.Group();
@@ -118,6 +148,16 @@ export class RayMesh {
   private readonly brassMat = new THREE.MeshStandardMaterial({ color: '#b08a3a', metalness: 0.85, roughness: 0.3 });
   private readonly lens: THREE.Mesh;
   private readonly blades: THREE.Group[] = [];
+  /** The corona: mirror petals round the hood, each on a hinge. */
+  private readonly petals: THREE.Group[] = [];
+  private readonly petalMat = new THREE.MeshStandardMaterial({ color: '#e8f0f8', metalness: 1, roughness: 0.06, emissive: GOLD, emissiveIntensity: 0, side: THREE.DoubleSide });
+  private readonly dishMat = new THREE.MeshStandardMaterial({ color: '#e8eef4', metalness: 1, roughness: 0.08, emissive: GOLD, emissiveIntensity: 0, side: THREE.DoubleSide });
+  private readonly crack: THREE.Mesh;
+  private readonly crackMat: THREE.MeshBasicMaterial;
+  private readonly legGlow = new THREE.MeshStandardMaterial({ color: '#b08a3a', metalness: 0.85, roughness: 0.3, emissive: '#ff4a10', emissiveIntensity: 0 });
+  private corona = 0;
+  private sunGlow = 0;
+  private smokeT = 0;
   private readonly vents: THREE.Group[] = [];
   private readonly legs: Leg[] = [];
   private readonly beam = shaft('#fff2b0', 0.22);
@@ -152,47 +192,72 @@ export class RayMesh {
   private heat = 0;
   private readonly lensWorld = new THREE.Vector3();
 
-  constructor(scene: THREE.Object3D) {
+  /** `lit`: RAY's in this level (its light goes in the scene; elsewhere there's no light at all). */
+  constructor(scene: THREE.Object3D, lit = false) {
     const sand = this.sandMat, brass = this.brassMat;
     const dark = new THREE.MeshStandardMaterial({ color: '#3a3026', metalness: 0.5, roughness: 0.6 });
     const glow = new THREE.MeshBasicMaterial({ color: GOLD });
 
-    // The hull: a hexagonal drum, brass-banded, a coolant tank on its back
-    const drum = part(this.hull, new THREE.CylinderGeometry(0.42, 0.34, 0.55, 6), sand, 0, 0.1, 0);
-    drum.rotation.y = Math.PI / 6;
-    for (const [y, r] of [[0.38, 0.44], [-0.18, 0.36]] as const) part(this.hull, new THREE.CylinderGeometry(r, r, 0.06, 6), brass, 0, y, 0).rotation.y = Math.PI / 6;
+    // The hull: an observatory drum, brass-banded, coolant rings round it, a dome on top with a slit
+    const drum = part(this.hull, new THREE.CylinderGeometry(0.44, 0.36, 0.55, 8), sand, 0, 0.1, 0);
+    drum.rotation.y = Math.PI / 8;
+    for (const [y, r] of [[0.38, 0.46], [-0.18, 0.38]] as const) part(this.hull, new THREE.CylinderGeometry(r, r, 0.06, 8), brass, 0, y, 0).rotation.y = Math.PI / 8;
+    const dome = part(this.hull, new THREE.SphereGeometry(0.42, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), sand, 0, 0.4, 0);
+    dome.scale.y = 0.55;
+    part(this.hull, new THREE.BoxGeometry(0.1, 0.24, 0.62), dark, 0, 0.5, 0.05, false); // the slit the neck rises out of
     part(this.hull, new THREE.CylinderGeometry(0.26, 0.2, 0.18, 12), dark, 0, -0.27, 0); // where the legs meet
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      part(this.hull, new THREE.SphereGeometry(0.03, 6, 4), brass, Math.sin(a) * 0.4, 0.3, Math.cos(a) * 0.4, false);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      part(this.hull, new THREE.SphereGeometry(0.03, 6, 4), brass, Math.sin(a) * 0.42, 0.3, Math.cos(a) * 0.42, false);
     }
-    const tank = part(this.hull, new THREE.CylinderGeometry(0.17, 0.17, 0.6, 12), brass, 0, 0.15, 0.42);
-    tank.rotation.z = Math.PI / 2;
-    for (const x of [-0.18, 0, 0.18]) {
-      const coil = part(this.hull, new THREE.TorusGeometry(0.18, 0.025, 6, 16), this.coilMat, x, 0.15, 0.42, false);
-      coil.rotation.y = Math.PI / 2;
+    for (const y of [-0.02, 0.1, 0.22]) part(this.hull, new THREE.TorusGeometry(0.43 - y * 0.15, 0.022, 6, 24), this.coilMat, 0, y, 0, false).rotation.x = Math.PI / 2;
+    // The dish on its back: a silvered sun collector, a collector rod at its focus
+    const dishPts: THREE.Vector2[] = [];
+    for (let k = 0; k <= 10; k++) {
+      const x = 0.05 + (k / 10) * 0.7;
+      dishPts.push(new THREE.Vector2(x, x * x * 0.55));
     }
+    const dish = new THREE.Group();
+    dish.position.set(0, 0.55, 0.42);
+    dish.rotation.x = -0.75; // tipped back, up at the sky
+    part(dish, new THREE.LatheGeometry(dishPts, 24), this.dishMat);
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2;
+      const rib = part(dish, new THREE.BoxGeometry(0.025, 0.02, 0.7), brass, Math.sin(a) * 0.4, 0.1, Math.cos(a) * 0.4, false);
+      rib.rotation.y = a;
+      rib.rotation.x = -0.3;
+      rib.position.set(Math.sin(a) * 0.38, 0.1, Math.cos(a) * 0.38);
+    }
+    part(dish, new THREE.CylinderGeometry(0.02, 0.02, 0.4, 6), brass, 0, 0.2, 0, false);
+    part(dish, new THREE.SphereGeometry(0.06, 10, 8), glow, 0, 0.42, 0, false);
+    part(dish, new THREE.CylinderGeometry(0.08, 0.1, 0.12, 10), dark, 0, 0, 0);
+    this.hull.add(dish);
     // The telescopic neck: an outer sleeve on the hull, an inner one sliding up out of it
     this.neck = part(this.hull, new THREE.CylinderGeometry(0.13, 0.15, 1, 10), brass);
     this.neckIn = part(this.hull, new THREE.CylinderGeometry(0.09, 0.09, 1, 10), sand);
     this.root.add(this.hull);
 
-    // Three long legs, one behind and two in front
+    // Three long legs, one behind and two in front: a hydraulic ram along each thigh, a gold ring at each knee
     for (const a of [Math.PI, Math.PI / 3, -Math.PI / 3]) {
       const out = new THREE.Vector3(Math.sin(a), 0, Math.cos(a));
       const thigh = new THREE.Group();
       part(thigh, new THREE.CylinderGeometry(0.07, 0.1, 1, 8).translate(0, 0.5, 0), sand);
-      part(thigh, new THREE.BoxGeometry(0.05, 0.7, 0.16).translate(0, 0.5, 0), brass, 0.07, 0, 0);
+      part(thigh, new THREE.CylinderGeometry(0.035, 0.035, 0.75, 6).translate(0, 0.45, 0), this.legGlow, 0.1, 0, 0);
+      part(thigh, new THREE.CylinderGeometry(0.05, 0.05, 0.3, 6).translate(0, 0.2, 0), dark, 0.1, 0, 0, false);
       const shin = new THREE.Group();
-      part(shin, new THREE.CylinderGeometry(0.075, 0.04, 1, 8).translate(0, 0.5, 0), brass);
-      part(shin, new THREE.CylinderGeometry(0.09, 0.09, 0.35, 8).translate(0, 0.2, 0), sand); // a sleeve near the knee
+      part(shin, new THREE.CylinderGeometry(0.075, 0.04, 1, 8).translate(0, 0.5, 0), this.legGlow);
+      part(shin, new THREE.CylinderGeometry(0.1, 0.085, 0.42, 8).translate(0, 0.22, 0), sand); // an armour sleeve near the knee
+      part(shin, new THREE.BoxGeometry(0.04, 0.3, 0.16).translate(0, 0.6, 0), brass, 0, 0, 0.07, false); // a fin down the front
       const knee = part(this.root, new THREE.SphereGeometry(0.11, 10, 8), dark);
+      part(knee, new THREE.TorusGeometry(0.13, 0.025, 6, 16), glow, 0, 0, 0, false).rotation.x = Math.PI / 2;
       const foot = new THREE.Group();
       const claw = part(foot, new THREE.ConeGeometry(0.09, 0.28, 6), dark, 0, 0.1, 0);
       claw.rotation.x = Math.PI;
-      for (const s of [-1, 1]) {
-        const toe = part(foot, new THREE.ConeGeometry(0.035, 0.22, 4), brass, 0, 0.03, 0);
-        toe.rotation.set(Math.PI / 2 + 0.3, 0, s * 0.6);
+      for (let k = 0; k < 3; k++) {
+        const toe = part(foot, new THREE.ConeGeometry(0.035, 0.26, 4), this.legGlow, 0, 0.03, 0);
+        const ta = (k / 3) * Math.PI * 2;
+        toe.rotation.set(Math.PI / 2 + 0.35, ta, 0, 'YXZ');
+        toe.position.set(Math.sin(ta) * 0.08, 0.02, Math.cos(ta) * 0.08);
       }
       part(this.root, new THREE.SphereGeometry(0.09, 8, 6), brass).name = 'hip';
       this.root.add(thigh, shin, foot);
@@ -227,6 +292,26 @@ export class RayMesh {
       this.head.add(pivot);
       this.blades.push(pivot);
     }
+    // The corona: mirror petals round the hood, on hinges (folded forward like a bud; fanned out to aim)
+    const petalGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-0.07, 0, 0, 0.07, 0, 0, 0.13, 0.42, 0, -0.07, 0, 0, 0.13, 0.42, 0, -0.13, 0.42, 0], 3));
+    petalGeo.computeVertexNormals();
+    for (let i = 0; i < PETALS; i++) {
+      const hinge = new THREE.Group();
+      hinge.position.z = -0.78;
+      hinge.rotation.z = (i / PETALS) * Math.PI * 2;
+      const leaf = new THREE.Group();
+      leaf.position.y = 0.4;
+      part(leaf, petalGeo, this.petalMat, 0, 0, 0, false);
+      part(leaf, new THREE.BoxGeometry(0.02, 0.42, 0.02).translate(0, 0.21, -0.01), brass, 0, 0, 0, false); // its spine
+      hinge.add(leaf);
+      this.head.add(hinge);
+      this.petals.push(leaf);
+    }
+    // Cracks across the lens (shown when its own shot comes back)
+    this.crackMat = new THREE.MeshBasicMaterial({ map: crackTexture(), transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+    this.crack = part(this.head, new THREE.CircleGeometry(0.3, 24), this.crackMat, 0, 0, -0.64, false);
+    this.crack.rotation.y = Math.PI;
+    this.crack.visible = false;
     // Rangefinder arms either side, each with a small glowing eye
     for (const s of [-1, 1]) {
       const arm = part(this.head, new THREE.BoxGeometry(0.4, 0.06, 0.12), brass, s * 0.42, 0.12, -0.1);
@@ -249,7 +334,8 @@ export class RayMesh {
       part(this.head, new THREE.CylinderGeometry(0.012, 0.012, h, 4), dark, x, 0.3 + h / 2, 0.3, false);
       part(this.head, new THREE.SphereGeometry(0.03, 6, 4), glow, x, 0.3 + h, 0.3, false);
     }
-    this.root.add(this.head, this.light);
+    this.root.add(this.head);
+    if (lit) scene.add(this.light);
     this.root.visible = false;
 
     this.spot = new THREE.Mesh(
@@ -402,8 +488,13 @@ export class RayMesh {
     this.reticle.visible = false;
     if (!b || !r || b.mode === 'dead') {
       this.root.visible = this.beam.visible = this.spot.visible = this.blast.visible = false;
+      this.light.intensity = 0; // (kept in the scene: see the lights rule in README)
       return;
     }
+    const C = RAY.cine;
+    const cine = b.mode === 'intro' && r.cinematic;
+    const drinking = (cine && b.t >= C.drink[0] && b.t < C.drink[1] + 0.3) || (b.mode === 'focus');
+    const dazed = b.mode === 'dazed';
     this.root.visible = b.mode !== 'dying' || b.t < 1 || Math.floor(time * 12) % 2 === 0;
     this.root.position.set(b.pos.x, b.pos.y, b.pos.z);
     this.root.rotation.y = b.yaw;
@@ -426,12 +517,19 @@ export class RayMesh {
       tuck = Math.sin(k * Math.PI);
       lift = 0;
     }
-    if (b.mode === 'intro') wantY = 1.4 + Math.sin(Math.min(1, b.t / 0.8) * Math.PI) * 0.25;
+    if (b.mode === 'intro' && !cine) wantY = 1.4 + Math.sin(Math.min(1, b.t / 0.8) * Math.PI) * 0.25;
+    if (drinking) wantY = (r.raged ? 1.6 : 1.4) + 0.15; // up on its toes, to the sun
+    if (dazed) {
+      // Staggering: low, legs splayed, swaying
+      wantY = 1.05 + Math.sin(time * 5) * 0.06;
+      wantReach = 2.0;
+    }
     const ease = 1 - Math.exp(-dt * (b.mode === 'phase' || b.mode === 'pulse' ? 14 : 8));
     this.hullY += (wantY - this.hullY) * ease;
     this.reach += (wantReach - this.reach) * ease;
     this.stance(lift, tuck);
-    this.hull.rotation.z = b.mode === 'dying' ? Math.min(0.25, b.t * 0.15) : 0;
+    this.hull.rotation.z = b.mode === 'dying' ? Math.min(0.25, b.t * 0.15) : dazed ? Math.sin(time * 3.2) * 0.12 : 0;
+    this.hull.rotation.x = dazed ? Math.sin(time * 2.1) * 0.06 : 0;
 
     // The head tips to look where the gaze is (from its lens)
     this.root.updateMatrixWorld(true);
@@ -439,14 +537,15 @@ export class RayMesh {
     const flat = Math.hypot(r.gaze.x - e.x, r.gaze.z - e.z);
     let pitch = Math.atan2(r.gaze.y - e.y, flat);
     if (b.mode === 'dying') pitch = -Math.min(0.9, b.t * 0.6);
-    this.head.rotation.x += (pitch - this.head.rotation.x) * (b.mode === 'dying' ? 0.1 : 0.5);
-    this.head.rotation.z = b.mode === 'dying' ? Math.min(0.4, b.t * 0.25) : 0;
+    if (dazed) pitch = -0.7 + Math.sin(time * 4) * 0.15;
+    this.head.rotation.x += (pitch - this.head.rotation.x) * (b.mode === 'dying' || dazed ? 0.1 : 0.5);
+    this.head.rotation.z = b.mode === 'dying' ? Math.min(0.4, b.t * 0.25) : dazed ? Math.sin(time * 6) * 0.25 : 0;
     this.head.updateMatrixWorld(true);
     this.lens.getWorldPosition(this.lensWorld);
     this.lensWorld.add(new THREE.Vector3(0, 0, -0.12).applyQuaternion(this.head.getWorldQuaternion(new THREE.Quaternion())));
 
     // Its iris: open while it aims and vents; its vents and coils with the heat of a shot
-    const open = rayOpen(b) || (b.mode === 'dormant' && r.look !== 'sweep');
+    const open = rayOpen(b) || (b.mode === 'dormant' && r.look !== 'sweep') || (cine && r.look !== 'sweep') || drinking;
     const flare = b.mode === 'pulse' || (b.mode === 'phase' && b.t > 0.6);
     this.iris += ((open || flare ? 1 : 0) - this.iris) * (1 - Math.exp(-dt * 14));
     this.blades.forEach((p, i) => {
@@ -473,11 +572,35 @@ export class RayMesh {
         }
       }
     }
-    const lensGlow = flare ? 4 : open ? 2.2 + Math.sin(time * 30) * 0.4 : 0.35;
-    this.lensMat.emissive.set(flare ? '#ffffff' : GOLD);
+    // The corona: fanned out to aim or drink the sun, folded to hunt; the dish and petals blaze with the sun
+    const fan = drinking || b.mode === 'phase' || b.mode === 'pulse' ? 1 : open && !dazed ? 0.75 : dazed ? 0.35 : 0;
+    this.corona += (fan - this.corona) * (1 - Math.exp(-dt * 8));
+    this.petals.forEach((p, i) => {
+      // Folded: tipped forward (a bud round the lens); fanned: flat out, a sun round its eye
+      p.rotation.x = -1.15 + this.corona * 1.05 + (dazed ? Math.sin(time * 9 + i) * 0.12 : 0);
+    });
+    this.sunGlow += ((drinking ? 1 : 0) - this.sunGlow) * (1 - Math.exp(-dt * 4));
+    this.petalMat.emissiveIntensity = this.sunGlow * 1.6 + (open ? 0.15 : 0);
+    this.dishMat.emissiveIntensity = this.sunGlow * 2.2 + 0.05;
+    // Blinded by its own shot: a cracked, smoking lens; burned by the sun: its legs glowing
+    const cracked = dazed && r.blindBy === 'mirror';
+    this.crack.visible = cracked;
+    this.crackMat.opacity = cracked ? 0.85 : 0;
+    const burnt = dazed && r.blindBy === 'sun' ? Math.max(0, 1 - b.t / r.blindTime) : 0;
+    this.legGlow.emissiveIntensity = burnt * 2.5;
+    if (dazed) {
+      this.smokeT -= dt;
+      if (this.smokeT <= 0) {
+        this.smokeT = 0.09;
+        const at = cracked ? this.lensWorld.clone() : this.root.position.clone().add(new THREE.Vector3((Math.random() - 0.5) * 2, 0.2, (Math.random() - 0.5) * 2));
+        this.puff(at, new THREE.Vector3((Math.random() - 0.5) * 0.6, 1.2 + Math.random(), (Math.random() - 0.5) * 0.6));
+      }
+    }
+    const lensGlow = flare ? 4 : drinking ? 5 : cracked ? 0.6 + Math.random() * 1.2 : open ? 2.2 + Math.sin(time * 30) * 0.4 : 0.35;
+    this.lensMat.emissive.set(flare || drinking ? '#ffffff' : cracked ? '#ff8a3a' : GOLD);
     this.lensMat.emissiveIntensity = lensGlow;
-    this.light.position.copy(this.head.position).add(new THREE.Vector3(0, 0, -0.9));
-    this.light.intensity = flare ? 14 : open ? 8 : 0.8;
+    this.light.position.copy(this.lensWorld);
+    this.light.intensity = !this.root.visible ? 0 : flare ? 14 : drinking ? 10 : open ? 8 : 0.8;
 
     // Hit flash
     const hit = b.flash > 0;
@@ -508,7 +631,7 @@ export class RayMesh {
     });
     this.flareMarkMat.opacity = 0.45 + 0.4 * Math.abs(Math.sin(time * 14));
 
-    const watching = (b.mode === 'dormant' || b.mode === 'idle') && r.look !== 'cool';
+    const watching = (b.mode === 'dormant' || b.mode === 'idle' || cine) && r.look !== 'cool' && !(cine && b.t >= C.drink[0] && b.t < C.turn[0]);
     if (!watching) {
       this.beam.visible = this.spot.visible = false;
       return;
@@ -525,7 +648,8 @@ export class RayMesh {
     const start = { x: lw.x, y: lw.y, z: lw.z };
     // Locked on, it stops just short of you (or it would fill your view)
     let end = r.gaze;
-    if (lock) {
+    if (lock && r.glassAt) end = r.glassAt; // it sees you in a mirror: the beam stops on it
+    else if (lock) {
       const d = Math.hypot(r.gaze.x - start.x, r.gaze.y - start.y, r.gaze.z - start.z) || 1;
       const k2 = Math.max(0, (d - 1.6) / d);
       end = { x: start.x + (r.gaze.x - start.x) * k2, y: start.y + (r.gaze.y - start.y) * k2, z: start.z + (r.gaze.z - start.z) * k2 };
@@ -536,7 +660,7 @@ export class RayMesh {
     this.spot.scale.setScalar(RAY.spot * 0.8);
     (this.spot.material as THREE.MeshBasicMaterial).color.set('#fff2b0');
     // The reticle closing on you (in the fight)
-    if (lock && b.mode === 'idle') {
+    if (lock && (b.mode === 'idle' || cine)) {
       this.reticle.visible = true;
       this.reticle.position.set(r.gaze.x, r.gaze.y, r.gaze.z);
       this.reticle.lookAt(start.x, start.y, start.z);
