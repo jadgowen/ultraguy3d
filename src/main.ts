@@ -6,7 +6,6 @@ import { Dialogue } from './dialogue';
 import { Portraits } from './render/portraits';
 import { BOOM, placeBoom } from './game/camera';
 import { applyLook, eyeHeight, inWater } from './game/player';
-import { CHARGE } from './game/shots';
 import { CLEAR_TIME, DEATH_TIME, SHELL, SPAN_AIM, Sim, VERTEX_FLOOR, VICTORY_TIME } from './game/sim';
 import { WEAPONS, WHEEL, type WeaponId } from './game/weapons';
 import { DEFAULT_THEME, type Level } from './game/level';
@@ -123,12 +122,12 @@ const slashArc = new SlashArc(scene); // the Edge Blade's cut, in either view
 function abilityKeys(): Partial<Record<AbilityId, string>> {
   if (input.padActive) {
     const kind = padKindOf(input.padDevice?.id);
-    const pad = (a: 'fire' | 'blade' | 'line' | 'slide') => (settings.pad[a][0] ? padName(settings.pad[a][0], kind) : '');
-    return { blaster: pad('fire'), blade: pad('blade'), line: pad('line'), dash: pad('slide') };
+    const pad = (a: 'fire' | 'blast' | 'blade' | 'line' | 'slide') => (settings.pad[a][0] ? padName(settings.pad[a][0], kind) : '');
+    return { blaster: pad('fire'), blast: pad('blast'), blade: pad('blade'), line: pad('line'), dash: pad('slide') };
   }
   if (input.touch.used || touchDevice) return {}; // (the buttons are on the screen)
   const first = (k: string) => k.split(' / ')[0];
-  return { blaster: 'LMB', blade: first(keysFor(settings.keys, 'blade')), line: first(keysFor(settings.keys, 'line')), dash: first(keysFor(settings.keys, 'slide')) };
+  return { blaster: 'LMB', blast: 'RMB', blade: first(keysFor(settings.keys, 'blade')), line: first(keysFor(settings.keys, 'line')), dash: first(keysFor(settings.keys, 'slide')) };
 }
 
 /** In a stage (the action slots show): playing, or paused over it. */
@@ -646,7 +645,7 @@ function stepFit(dt: number): void {
 function toolHow(id: ToolId): string {
   if (id === 'rayLine') return `${keysFor(settings.keys, 'line')}, middle mouse or pad LB at a glowing anchor`;
   if (id === 'clipDash') return `in mid-air, press slide (${keysFor(settings.keys, 'slide')}, pad ${padName(settings.pad.slide[0] ?? 'B', padKindOf(input.padDevice?.id))}): a dash that shots and glitch walls go through`;
-  if (id === 'edgeBlade') return `${keysFor(settings.keys, 'blade')}, right mouse or pad RB: tap to swing · hold to lunge · swing mid-slide: a sword dash that sends shots back`;
+  if (id === 'edgeBlade') return `${keysFor(settings.keys, 'blade')}, a mouse side button or pad RB: tap to swing · hold to lunge · swing mid-slide: a sword dash that sends shots back`;
   return TOOLS[id].how;
 }
 
@@ -1122,7 +1121,7 @@ function present(): void {
       case 'fire':
         arm.fire(chargeShot?.level ?? 0);
         if (!charged) hero.fire();
-        if (!charged && sim.arsenal.equipped === 'buster') sound.play('shoot', { volume: 0.5 });
+        if (!charged && sim.arsenal.equipped === 'buster') sound.play('shoot', { volume: 0.32, rate: 1.15 + Math.random() * 0.15 + sim.heat * 0.2 });
         if (sim.arsenal.equipped === 'bubble') sound.play('bubble', { volume: 0.6 });
         break;
       case 'chargeShot':
@@ -1131,7 +1130,15 @@ function present(): void {
         sound.play('chargeShot', { volume: ev.level === 2 ? 1 : 0.7, rate: ev.level === 2 ? 0.9 : 1.15 });
         shake = Math.max(shake, ev.level === 2 ? 0.15 : 0);
         break;
-      case 'charged': sound.play('select', { volume: 0.35, rate: ev.level === 2 ? 1.5 : 1.2 }); break;
+      case 'overheat':
+        // Too hot: a hiss and a clunk; it vents
+        sound.play('glitch', { volume: 0.5, rate: 0.6 });
+        sound.play('punchBlock', { volume: 0.5, rate: 0.7 });
+        particles.burst(sim.muzzle(), ['#ff6a1a', '#ffffff', '#888888'], 10, 2, 0.05, 0.5, -2);
+        break;
+      case 'vented': sound.play('select', { volume: 0.3, rate: 1.4 }); break;
+      case 'blastReady': sound.play('ready', { volume: 0.35, rate: 1.3 }); break;
+      case 'blastWait': sound.play('punchBlock', { volume: 0.25, rate: 1.6 }); break;
       case 'jump': sound.play('jump', { volume: 0.35 }); break;
       case 'airJump':
         hero.airJump();
@@ -2290,7 +2297,7 @@ function present(): void {
         }
         break;
       case 'edgeBroke':
-        // A full charge knocks his guard aside
+        // An Ultra Blast knocks his guard aside
         particles.burst(ev.at, ['#ffffff', '#ffd23f', '#ff5a6a'], 22, 8, 0.07, 0.4, 2);
         sound.synth('clang', { volume: 1, at: ev.at, listener: ear });
         edgeMesh.broke();
@@ -3036,6 +3043,7 @@ function placeCamera(dt: number): void {
 // Presses are held until a step uses them: at high refresh rates some frames run no step.
 let pendingJump = false;
 let pendingFire = false;
+let pendingBlast = false;
 let pendingSlide = false;
 let pendingUse = false;
 let pendingMelee = false;
@@ -3188,6 +3196,7 @@ function frame(now: number): void {
     }
     pendingJump ||= f.jumpPressed;
     pendingFire ||= f.firePressed && !wheelOpen;
+    pendingBlast ||= f.blastPressed && !wheelOpen;
     pendingSlide ||= f.slidePressed;
     pendingUse ||= f.usePressed;
     pendingMelee ||= f.meleePressed;
@@ -3210,15 +3219,15 @@ function frame(now: number): void {
     // Held while he beams in (and while Rivet fits him); a weakness hit freezes the action for a moment.
     if ((beamT !== null && beamHolds(beamT)) || fit) {
       acc = 0;
-      pendingJump = pendingFire = pendingSlide = pendingUse = pendingMelee = pendingLine = false;
+      pendingJump = pendingFire = pendingBlast = pendingSlide = pendingUse = pendingMelee = pendingLine = false;
     } else if (hitStop > 0) hitStop -= dt;
     else acc += wheelOpen ? dt * WHEEL_SLOW : dt;
     while (acc >= STEP) {
       sim.step(
-        { moveX: f.moveX, moveZ: f.moveZ, jumpHeld: f.jumpHeld, jumpPressed: pendingJump, firePressed: pendingFire, fireHeld: f.fireHeld && !wheelOpen, slidePressed: pendingSlide, usePressed: pendingUse, meleePressed: pendingMelee, meleeHeld: f.meleeHeld, linePressed: pendingLine },
+        { moveX: f.moveX, moveZ: f.moveZ, jumpHeld: f.jumpHeld, jumpPressed: pendingJump, firePressed: pendingFire, blastPressed: pendingBlast, fireHeld: f.fireHeld && !wheelOpen, slidePressed: pendingSlide, usePressed: pendingUse, meleePressed: pendingMelee, meleeHeld: f.meleeHeld, linePressed: pendingLine },
         STEP,
       );
-      pendingJump = pendingFire = pendingSlide = pendingUse = pendingMelee = pendingLine = false;
+      pendingJump = pendingFire = pendingBlast = pendingSlide = pendingUse = pendingMelee = pendingLine = false;
       acc -= STEP;
     }
     if (debug.input) debug.input = { ...debug.input, jumpPressed: false, firePressed: false, usePressed: false };
@@ -3254,7 +3263,7 @@ function frame(now: number): void {
   hud.setShell(sim.tools.has('aegisShell') ? sim.shell : null);
   hud.setWeapon(sim.arsenal);
   hud.setAbilities(
-    inStageNow() ? abilityViews({ tools: sim.tools, equipped: sim.arsenal.equipped, charge: sim.charge, chargeLevel: sim.chargeLevel, blade: sim.blade, lineWait: sim.lineWait, lining: !!sim.line, dashUsed: sim.clipDash.used, grounded: sim.player.grounded }) : [],
+    inStageNow() ? abilityViews({ tools: sim.tools, equipped: sim.arsenal.equipped, heat: sim.heat, overheated: sim.overheated, blastWait: sim.blastWait, blastCooldown: sim.blastCooldown, blade: sim.blade, lineWait: sim.lineWait, lining: !!sim.line, dashUsed: sim.clipDash.used, grounded: sim.player.grounded }) : [],
     abilityKeys(),
   );
   const b = sim.boss;
@@ -3291,9 +3300,8 @@ function frame(now: number): void {
     setNear(BOOM.near);
     finishing.place(camera);
   }
-  // The charge: the hum rises, and the arm flashes faster the fuller it gets.
-  sound.charge(playing && sim.dying === 0 && sim.charge > 0 ? sim.charge : null, CHARGE.half, CHARGE.full);
-  arm.setCharge(sim.chargeLevel, sim.charge, sim.time, playing ? dt : 0);
+  // The blaster's heat, on its barrel
+  arm.setHeat(sim.heat, sim.overheated, sim.time, playing ? dt : 0);
   const p = sim.player;
   arm.setBlade(hasBlade, sim.blade);
   arm.update(playing ? dt : 0, Math.hypot(p.vel.x, p.vel.z), p.grounded);
@@ -3321,8 +3329,8 @@ function frame(now: number): void {
     grounded: p.grounded || !!fit, // (standing for Rivet, whatever the paused sim last said)
     vy: fit ? 0 : p.vel.y,
     sliding: p.slide > 0,
-    chargeLevel: sim.chargeLevel,
-    charge: sim.charge,
+    chargeLevel: 0,
+    charge: 0,
     downFor: sim.dying > 0 ? DEATH_TIME - sim.dying : 0,
     shown: blinkOn,
     time: sim.time,
@@ -3349,7 +3357,7 @@ function frame(now: number): void {
     heroSwirl.root.position.copy(hero.muzzleWorld(heroMuzzle));
     heroSwirl.root.rotation.set(p.pitch, p.yaw, 0, 'YXZ');
   }
-  heroSwirl.update(playing ? dt : 0, swirlOn ? sim.charge : 0, sim.chargeLevel, sim.time);
+  heroSwirl.update(playing ? dt : 0, 0, 0, sim.time);
   enemyShotMeshes.sync(sim.enemyShots.filter((s) => !s.look || s.look === 'pellet'));
   orbMeshes.sync(sim.enemyShots.filter((s) => s.look === 'orb'));
   bubbleMeshes.sync(sim.enemyShots.filter((s) => s.look === 'bubble'));

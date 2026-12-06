@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { v3 } from '../src/game/collision';
-import { type Boss, HIT_INVULN, VOLT, WEAKNESS_DAMAGE, boltHits, createBoss, damageBoss, startIntro, stepBoss, tangible } from '../src/game/boss';
+import { type Boss, BOSS_TOUGHNESS, VOLT, WEAKNESS_DAMAGE, boltHits, createBoss, damageBoss, startIntro, stepBoss, tangible } from '../src/game/boss';
 
 const DT = 1 / 120;
 const arena = Array.from({ length: 7 }, (_, r) => Array.from({ length: 7 }, (_, c) => v3(c * 2, 0, r * 2))).flat();
@@ -66,29 +66,28 @@ describe('Volt', () => {
     expect(boltHits(s, v3(feet.x + VOLT.strikeRadius + 0.5, 0, feet.z))).toBe(false);
   });
 
-  it('glances shots off for a moment after each hit', () => {
+  it('every hit lands (no glancing off after a hit), each scaled by BOSS_TOUGHNESS', () => {
     const b = volt();
     until(b, 'idle');
     expect(damageBoss(b, 1, 'buster')).toBe('hit');
-    expect(damageBoss(b, 1, 'buster')).toBe('deflected');
-    expect(b.hp).toBe(VOLT.hp - 1);
+    expect(damageBoss(b, 1, 'buster')).toBe('hit');
+    expect(b.hp).toBeCloseTo(VOLT.hp - 2 * BOSS_TOUGHNESS);
+    expect(b.invuln).toBe(0);
   });
 
   it('takes 1 from other boss weapons and WEAKNESS_DAMAGE from his weakness, the Saw Blade', () => {
     const b = volt();
     until(b, 'idle');
     expect(damageBoss(b, 2, 'spark')).toBe('hit');
-    expect(b.hp).toBe(VOLT.hp - 1);
-    b.invuln = 0;
+    expect(b.hp).toBeCloseTo(VOLT.hp - BOSS_TOUGHNESS);
     expect(damageBoss(b, 2, 'saw')).toBe('weak');
-    expect(b.hp).toBe(VOLT.hp - 1 - WEAKNESS_DAMAGE);
-    expect(b.invuln).toBeGreaterThan(HIT_INVULN);
+    expect(b.hp).toBeCloseTo(VOLT.hp - (1 + WEAKNESS_DAMAGE) * BOSS_TOUGHNESS);
   });
 
   it('goes down at zero, then is gone after his explosion', () => {
     const b = volt();
     until(b, 'idle');
-    b.hp = 1;
+    b.hp = BOSS_TOUGHNESS;
     expect(damageBoss(b, 1, 'buster')).toBe('killed');
     expect(tangible(b)).toBe(false);
     until(b, 'dead');

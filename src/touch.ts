@@ -1,9 +1,9 @@
 // Phone and tablet controls, like the 2D game's arena layout: a floating stick under the left thumb
-// (appears where you touch), drag anywhere on the right to look, and FIRE (hold to charge; drag on
-// it to aim), JUMP, SLIDE, WPN and pause buttons. TouchState is plain logic (unit tested);
+// (appears where you touch), drag anywhere on the right to look, and FIRE (hold: automatic; drag on
+// it to aim), BLAST (the Ultra Blast), JUMP, SLIDE, WPN and pause buttons. TouchState is plain logic (unit tested);
 // mountTouch() wires up the DOM.
 
-export type TouchButton = 'fire' | 'jump' | 'slide' | 'weapon' | 'pause' | 'blade' | 'line';
+export type TouchButton = 'fire' | 'blast' | 'jump' | 'slide' | 'weapon' | 'pause' | 'blade' | 'line';
 
 /** The stick for a thumb at (dx, dy) from where it landed: each axis -1..1, length capped at 1, small dead zone. */
 export function stickAxes(dx: number, dy: number, r: number): { x: number; y: number } {
@@ -68,6 +68,7 @@ export function mountTouch(root: HTMLElement, state: TouchState): void {
     <div class="zone look"></div>
     <div class="stick"><div class="knob"></div></div>
     <button class="tb fire" data-b="fire">FIRE</button>
+    <button class="tb blast" data-b="blast">BLAST</button>
     <button class="tb jump" data-b="jump">JUMP</button>
     <button class="tb slide" data-b="slide">SLIDE</button>
     <button class="tb weapon" data-b="weapon">WPN</button>

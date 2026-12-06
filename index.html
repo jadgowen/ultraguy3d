@@ -154,11 +154,13 @@
       .ab .meter { width: 50px; height: 5px; background: rgba(255, 255, 255, 0.12); transform: skewX(-10deg); visibility: hidden; }
       .ab.charging .meter { visibility: visible; }
       .ab .meter > div { height: 100%; width: calc(var(--charge) * 100%); background: var(--tint); box-shadow: 0 0 6px var(--tint); }
-      .ab.blaster[data-level="0"] .meter > div { background: #8fd0ff; }
-      .ab.blaster[data-level="1"] .meter > div { background: #3a9cff; }
-      .ab.blaster[data-level="2"] .meter > div { animation: fullCharge 0.15s steps(2) infinite; }
-      .ab.blaster[data-level="1"] .face, .ab.blaster[data-level="2"] .face { border-color: #7fd0ff; box-shadow: 0 0 10px rgba(95, 180, 255, 0.6); }
-      @keyframes fullCharge { from { background: #ffffff; } to { background: #7fffd4; } }
+      .ab.blast { --tint: #9fdcff; }
+      .ab.blaster[data-level="0"] .meter > div { background: #ffd23f; box-shadow: 0 0 6px #ffd23f; }
+      .ab.blaster[data-level="1"] .meter > div { background: #ff7a1a; box-shadow: 0 0 6px #ff7a1a; }
+      .ab.blaster[data-level="2"] .meter > div { background: #ff2a2a; animation: overheat 0.25s steps(2) infinite; }
+      .ab.blaster[data-level="2"] .face { border-color: #ff4a3a; box-shadow: 0 0 10px rgba(255, 60, 40, 0.7); }
+      .ab.blaster[data-level="2"] svg { stroke: #ff6a4a; }
+      @keyframes overheat { 50% { opacity: 0.35; } }
       .ab .key { font-size: 10px; letter-spacing: 1px; padding: 1px 5px; border: 1px solid rgba(255, 255, 255, 0.35); border-radius: 3px;
         background: rgba(0, 0, 0, 0.35); color: rgba(255, 255, 255, 0.85); min-width: 12px; text-align: center; }
       .ab .key:empty { display: none; }
@@ -264,6 +266,7 @@
         border: 2px solid #ffffff88; background: #1a244088; touch-action: none; padding: 0; }
       #touch .tb.held { background: #2a6fdbcc; border-color: #fff; }
       #touch .fire { right: calc(28px + env(safe-area-inset-right)); bottom: 40px; width: 96px; height: 96px; border-color: #ffd23f; color: #ffd23f; font-size: 16px; }
+      #touch .blast { right: calc(40px + env(safe-area-inset-right)); bottom: 222px; width: 62px; height: 62px; font-size: 11px; border-color: #7fd0ff; color: #7fd0ff; }
       #touch .jump { right: calc(136px + env(safe-area-inset-right)); bottom: 24px; width: 76px; height: 76px; }
       #touch .slide { right: calc(142px + env(safe-area-inset-right)); bottom: 112px; width: 58px; height: 58px; font-size: 11px; }
       #touch .weapon { right: calc(44px + env(safe-area-inset-right)); bottom: 150px; width: 58px; height: 58px; font-size: 12px; }

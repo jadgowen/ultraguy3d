@@ -24,18 +24,18 @@ RESTART STAGE (or CHAPTER), STAGE SELECT (or TITLE SCREEN in the story). E (Y on
 someone or uses something in reach; in a conversation any press moves it on.
 
 Keyboard and mouse (the default keys; change them in OPTIONS > CONTROLS): WASD move, mouse look (click to lock the pointer; drag to look where it won't lock), Space jump (hold for
-higher), click or J fire (hold to charge the Ultra Gun, let go to fire), Shift or C slide, Q / E or the mouse
+higher), click or J fire (hold for automatic fire; it heats up and overheats), right click or F the Ultra Blast (on a cooldown), a mouse side button or R the Edge Blade, Shift or C slide, Q / E or the mouse
 wheel or 1-9 switch weapons, hold Tab for the weapon wheel (time slows; move the mouse toward a weapon and let
 go), V first / third person, X swap shoulders (third person), M sound on/off, Esc pause.
 
 Game pads (any the browser maps to the standard layout: Xbox, PlayStation, Switch Pro...): left stick
-move, right stick look, A jump, RT or X fire (hold to charge), B or L3 slide, LB / RB weapons (RB swings the Edge Blade and LB fires the Ray Line once you have them; hold LT for
+move, right stick look, A jump, RT fire (hold for automatic fire), X the Ultra Blast, B or L3 slide, LB / RB weapons (RB swings the Edge Blade and LB fires the Ray Line once you have them; hold LT for
 the wheel and point the right stick), Back first / third person, R3 swap shoulders, Start pause. In the
 menus: D-pad or left stick, A, B, Start. Aim assist and rumble as on phones; CONTROLLER LOOK SPEED in
 OPTIONS. (Browsers don't count a pad press as a click for starting sound: click or press a key once.)
 
 Phones and tablets: a stick appears under your left thumb wherever you touch; drag anywhere on the right to
-look; FIRE (hold to charge, drag on it to aim), JUMP (again in the air to double jump), SLIDE, WPN (next weapon)
+look; FIRE (hold for automatic fire, drag on it to aim), BLAST (the Ultra Blast), JUMP (again in the air to double jump), SLIDE, WPN (next weapon)
 and II (pause). Aim assist bends shots a few degrees toward an enemy near the crosshair and slows looking
 over one. The game goes fullscreen and asks for landscape when you start.
 
@@ -43,7 +43,7 @@ over one. The game goes fullscreen and asks for landscape when you start.
 - `src/game/`: pure game logic, no Three.js, so Vitest can run it in Node.
   - `collision.ts`: box collision (axis by axis, in sub-steps so nothing tunnels), ray-vs-box, segment-vs-sphere.
   - `player.ts`: movement with a platformer feel: snappy run, air control, variable jump height, coyote time, jump buffer, and the slide (low and fast; fits through 1 m gaps, won't stand up under one). All numbers in `TUNING`.
-  - `shots.ts`: visible pellets, three on screen at once, aimed from the arm toward whatever is under the crosshair; the charge shot (`CHARGE`: half charge 2 damage, full charge 4 and blasts through what it destroys).
+  - `shots.ts`: the laser rifle's bolts (`SHOT`: fired automatically while fire is held, half a point each, 75 m/s), its heat (`HEAT`), and the Ultra Blast (`BLAST`: 4 damage, blasts through what it destroys, on a 3 s cooldown), all aimed from the arm toward whatever is under the crosshair.
   - `enemies.ts`: drones (hover, eye glows, then fire a slow pink shot) and hoppers (chase on foot, hop, won't walk off ledges, bounce off after hitting you). All numbers in `DRONE` / `HOPPER`.
   - `pickups.ts`: health capsules, placed or dropped by enemies (small +4, big +10).
   - `sim.ts`: the whole game state and one fixed step: damage, blinking invulnerability, knockback, pits, checkpoints, death and respawn. Reports events (`fire`, `hurt`, `enemyKilled`...) for main.ts to show.
@@ -439,3 +439,9 @@ Mistakes (uneven rows, unknown characters, no spawn) throw with the row and colu
     - **His model:** a long crimson scarf with gold edges is wound at his collar, with two tails that stream out behind him as he moves and leaps. His blade's flat carries the grid of the world's edge, glowing red. New poses: thrown back and scrabbling on a rising leaf, gripping the deck's edge in the gears, and tucked for a leap. His light now stays in the scene.
     - **A cinematic, the first time over (11.5 s, letterboxed):** you're put on the south span facing up the bridge. Both leaves rise with him riding the north one, his blade on his shoulder, while he talks down at you. He leaps as they come down, lands with a ring, and salutes as the music comes in. Then Rivet works out the plan. A retry skips it, with a line from each of them.
     - **Fixed:** a retry now always rebuilds the solids after the boss is reset.
+75. **The Ultra Gun becomes a laser rifle** (step 1 of `docs/boss-polish.md`; src/game/shots.ts, src/game/sim.ts, src/game/boss.ts, src/keys.ts, src/input.ts, src/touch.ts, src/game/abilities.ts, src/hud.ts, src/render/blasts.ts, src/render/viewmodel.ts, src/main.ts):
+    - **Automatic fire:** hold fire and the blaster fires single laser bolts, about 11 a second, each streaking along its flight. A tap still fires one. Bolts do half a point each and fly at 75 m/s (a plain shot was 34). The three-on-screen limit is gone.
+    - **Heat:** each bolt heats the barrel. After about 1.8 s of fire it overheats with a hiss and a burst of steam: locked out until it has vented (about 1.7 s), with a click when it's back. Let go before that and it cools after a moment. The arm glows orange as it heats and blinks red overheated, and the blaster's slot shows a heat meter (yellow, orange, blinking red, the slot red while it vents).
+    - **The Ultra Blast:** the old full charge, now on its own button: right click (F on the keyboard, X on a pad, BLAST on phones). 4 damage, 55 m/s, through what it destroys, and it does everything a full charge did (EDGE's guard, MESH's rip, VERTEX knocked out of the air). Then a 3 s cooldown, shown in a new slot with the seconds left; a press too soon gives a dull knock, and a chime says it's back. It fires whatever weapon is in hand. CHARGE COIL now brings it back half as fast again. The hold-to-charge, the half charge and the charge hum are gone.
+    - **No invulnerability after a hit:** every hit lands on enemies and bosses. Bosses take 0.4 of what your weapons do (`BOSS_TOUGHNESS`, as if they had 2.5 times the health), so their fights aren't over in a burst; damage from their arenas (gears, spikes, mirrors, its own reflected shots) is unchanged.
+    - **Controls:** the Edge Blade moves off right click to the mouse side buttons (and keeps R). Old saved bindings get the Ultra Blast's button, taken off FIRE. The controls screen, the how-to lines and Rivet's hints say so.

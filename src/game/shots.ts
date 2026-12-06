@@ -1,32 +1,47 @@
-// Arm-cannon shots: visible pellets that fly, not instant hits. Pure logic.
+// Arm-cannon shots: laser bolts that fly (fast, but not instant hits), and the Ultra Blast. Pure logic.
+//  - Bolts: hold fire and the blaster fires them automatically, one every SHOT.cooldown. Each one heats it;
+//    at full heat it overheats and locks out till it's cooled right down (HEAT).
+//  - The Ultra Blast: its own button (right mouse), a big slow-ish bolt that blasts through what it kills,
+//    on a cooldown (BLAST). It's what a full charge was.
 import { type Box, type Vec3, length, normalize, rayVsBox, segmentVsSphere } from './collision';
 
 export const SHOT = {
-  speed: 34, // m/s
-  life: 1.1, // seconds before it fizzles
-  maxOnScreen: 3, // the classic three-pellet limit
-  cooldown: 0.11,
-  radius: 0.12,
-  damage: 1,
+  speed: 75, // m/s
+  life: 0.9, // seconds before it fizzles
+  maxOnScreen: 40,
+  /** Seconds between bolts while fire is held. */
+  cooldown: 0.09,
+  radius: 0.1,
+  /** A bolt's damage (an old tapped shot did 1). */
+  damage: 0.5,
   aimRange: 80,
 };
 
-/** Hold fire to charge the Ultra Gun: a bigger shot at half charge, a huge one at full. */
-export const CHARGE = {
-  half: 0.5, // seconds held for a half charge
-  full: 1.4, // and for a full one
-  /** By charge level (0 = plain shot): damage, size, speed. */
-  damage: [1, 2, 4],
-  radius: [SHOT.radius, 0.22, 0.38],
-  speed: [SHOT.speed, 30, 26],
+/** The blaster's heat: each bolt adds some; it cools when you stop; full, it overheats and locks out. */
+export const HEAT = {
+  perBolt: 0.05, // 20 bolts (1.8 s held) from cold to overheated
+  /** Cooling, per second, once you've stopped firing a moment. */
+  cool: 0.8,
+  coolDelay: 0.2,
+  /** Overheated: it cools at this rate, and can't fire till it's all the way down. */
+  vent: 0.6,
 };
 
-/** 0 plain, 1 half charge, 2 full charge. */
-export type ChargeLevel = 0 | 1 | 2;
+/** The Ultra Blast: its own button, on a cooldown. */
+export const BLAST = {
+  cooldown: 3,
+  damage: 4,
+};
 
-export function chargeLevel(held: number): ChargeLevel {
-  return held >= CHARGE.full ? 2 : held >= CHARGE.half ? 1 : 0;
-}
+/** By level: 0 a bolt, 2 the Ultra Blast (1: unused now; it was a half charge). Damage, size, speed. */
+export const CHARGE = {
+  damage: [SHOT.damage, 2, BLAST.damage],
+  radius: [SHOT.radius, 0.22, 0.38],
+  speed: [SHOT.speed, 60, 55],
+};
+
+/** 0 a bolt, 2 the Ultra Blast. */
+export type ChargeLevel = 0 | 1 | 2;
 
 export interface Shot {
   pos: Vec3;

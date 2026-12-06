@@ -1,6 +1,7 @@
 // Mission 7: NEAR PLANE. The world's edge collapsing behind you, CLIP's walls (and the ways past them),
 // CLIP on its crumbling island, and the Clip Dash you get for beating it.
 import { describe, expect, it } from 'vitest';
+import { SHOT } from '../src/game/shots';
 import { type Boss, damageBoss } from '../src/game/boss';
 import { CLIP, type ClipCopy, clipCentre, clipTangible, copiesLeft, copyCentre, popCopy } from '../src/game/clip';
 import { CLIP_DASH, createClipDash, stepClipDash, tryClipDash } from '../src/game/clipdash';
@@ -233,6 +234,8 @@ describe('CLIP', () => {
       }
     };
     freeze();
+    run(sim, SHOT.cooldown + DT); // (the rifle's ready again)
+    freeze();
     aimAt(sim, copyCentre(k));
     const ev = run(sim, DT, { firePressed: true, fireHeld: true });
     for (let i = 0; i < 60 && k.alive; i++) {
@@ -384,7 +387,7 @@ describe('CLIP', () => {
       expect(b.mode).toBe('dazed');
     }
     b.invuln = 0;
-    b.hp = 1;
+    b.hp = 0.1;
     expect(damageBoss(b, 1, 'buster', clipCentre(b))).toBe('killed');
   });
 
@@ -514,7 +517,7 @@ describe('CLIP', () => {
     const b = sim.boss!;
     b.mode = 'idle';
     b.clip!.splits = CLIP.splits.length;
-    b.hp = 1;
+    b.hp = 0.1;
     b.invuln = 0;
     damageBoss(b, 1, 'buster', clipCentre(b));
     const ev = run(sim, CLIP.dyingTime + 0.5);

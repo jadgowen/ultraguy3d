@@ -556,7 +556,7 @@ describe('NORMAL', () => {
     const b = sim.boss!;
     b.mode = 'dazed';
     b.t = 0;
-    b.hp = 1;
+    b.hp = 0.1;
     damageBoss(b, 1, 'buster', normalCentre(b));
     const ev = run(sim, NORMAL.dyingTime + 0.5);
     expect(ev.find((e) => e.type === 'toolGot')).toMatchObject({ id: 'gravityBoots' });

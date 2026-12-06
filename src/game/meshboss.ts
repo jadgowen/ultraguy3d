@@ -263,7 +263,7 @@ export function meshHurt(b: Boss, dmg: number): number {
   if (m.form === 'bare') return dmg;
   const d = Math.min(dmg, m.wear[m.form]);
   m.wear[m.form] -= d;
-  if (m.wear[m.form] <= 0) {
+  if (m.wear[m.form] <= 1e-6) {
     // It tears open: the shard hangs out on its stitches
     setMode(b, 'crack');
     m.hop = null;

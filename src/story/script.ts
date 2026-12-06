@@ -38,7 +38,7 @@ export const CRAWL = [
 export const HINTS: Record<string, [string, string]> = {
   start: ['LOOK AROUND', 'mouse or right stick · move with WASD or the left stick'],
   jump: ['JUMP', 'Space or A · hold for higher'],
-  shoot: ['FIRE', 'click, J or RT · hold to charge, let go to blast'],
+  shoot: ['FIRE', 'click, J or RT · hold for automatic fire · right click, F or X: the Ultra Blast'],
   slide: ['SLIDE', 'Shift, C or B · under low gaps'],
 };
 
@@ -149,7 +149,7 @@ export const MISSION1: Record<string, Line[]> = {
   /** Tried again: straight in. */
   again: [V('BACK AGAIN? BOING.')],
   crack: [V('WATCH THIS.'), R("The floor's going! Get up on the ledge!")],
-  shell: [R("Your shots are bouncing off its shell! Wait for it to open up... or charge a full shot and knock it out of the air!")],
+  shell: [R("Your shots are bouncing off its shell! Wait for it to open up... or hit it with an Ultra Blast and knock it out of the air!")],
   open: [R("It's open! Hit that bright bit in the middle!")],
   aim: [R("It's lining up a shot! See the red line? That's where it's going. Get off it!")],
   knocked: [V('HEY. RUDE.'), R("You knocked it clean out of the air! It's open, get it!")],
@@ -195,7 +195,7 @@ export const MISSION2: Record<string, Line[]> = {
   evaded: [E('I SAW THAT COMING.'), R("He jumped clear! Wait till he's mid-swing, he can't stop himself then.")],
   onLeaf: [R("Not while you're standing on that half! Get off it first, or you're going up with it.")],
   resting: [R('That winch is still winding back. Give it a few seconds.')],
-  hint: [R("His guard's turning your shots! Hit him while he's open after a swing, or hold fire for a full charge and knock that sword aside!")],
+  hint: [R("His guard's turning your shots! Hit him while he's open after a swing, or hit him with an Ultra Blast and knock that sword aside!")],
   won: [E('...A CLEAN CUT. WELL FOUGHT.'), R("He dropped his sword! Grab it and let's go home. Jared's making hot dogs.")],
   lost: [R("We're hit! We're... we're done for. Back up, let's try that again.")],
 };
@@ -522,7 +522,7 @@ export const MISSION8: Record<string, Line[]> = {
   ],
   // After the cinematic, and on a retry
   plan: [R("It's not wearing them, it IS them: points and edges, held in shape by those six pieces. Break whatever shape it's in, then Ray Line the piece right out of it!")],
-  retry: [M('YOU AGAIN. WE HAVE SEWN OURSELVES BACK.'), R("Break its shape, then rip the piece out. Ray Line, or a full charge.")],
+  retry: [M('YOU AGAIN. WE HAVE SEWN OURSELVES BACK.'), R("Break its shape, then rip the piece out. Ray Line, or an Ultra Blast.")],
   vertex: [V('BOING. (it hops like VERTEX: jump the shockwave, then hit it while it\'s stuck!)')],
   edge: [E('EN GARDE. (it draws its line first: step off it, and it staggers at the end)')],
   face: [F('NOTHING GETS IN. (except through the gap in its shell, when it turns to fire)')],
@@ -691,7 +691,7 @@ export const HAULER = {
     [R("Mind the cables. And the walls. And the floor, sometimes. She's still settling.")],
     [R("Every act, we land somewhere new. Today: the beach! Don't track sand in.")],
     [R('CULL deletes what nobody looks at. So we look after it. All of it. Every bolt.')],
-    [R('The Edge Blade! Press R or the right mouse button to swing. Three in a row and the last one really bites.')],
+    [R('The Edge Blade! Press R or a mouse side button to swing. Three in a row and the last one really bites.')],
     [R("Hold the blade button, then let go: you'll lunge. Swing just as a shot reaches you and it goes right back where it came from.")],
     [R("EDGE was a show-off. But he knew his business. That blade'll cut through anything CULL can build.")],
   ] as Line[][],

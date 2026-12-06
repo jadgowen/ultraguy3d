@@ -1,11 +1,10 @@
 // What the HUD's ability slots show (Overwatch-style, bottom right): for each of his actions, whether
-// it's ready, how far back it is if not (the sweep fills back up), seconds left, and a charge (the
-// Ultra Blaster's, the Edge Blade's lunge). Pure: the sim's state in, what to draw out.
+// it's ready, how far back it is if not (the sweep fills back up), seconds left, and a meter (the blaster's
+// heat, the Edge Blade's lunge). Pure: the sim's state in, what to draw out.
 import { BLADE, type BladeState } from './blade';
-import { CHARGE } from './shots';
 import { LINE } from './line';
 
-export type AbilityId = 'blaster' | 'blade' | 'line' | 'dash';
+export type AbilityId = 'blaster' | 'blast' | 'blade' | 'line' | 'dash';
 
 export interface AbilityView {
   id: AbilityId;
@@ -14,18 +13,21 @@ export interface AbilityView {
   fill: number;
   /** Seconds left to wait, or null when there's no count worth showing. */
   wait: number | null;
-  /** A charge building, 0..1 (0: none). */
+  /** A meter, 0..1 (0: none): the blaster's heat, the lunge's charge. */
   charge: number;
-  /** The Ultra Blaster's charge level (0, 1, 2), for its colour. */
+  /** For the meter's colour: the blaster's heat, 0 cool, 1 hot, 2 overheated. */
   level: number;
 }
 
 export interface AbilityState {
   tools: ReadonlySet<string>;
-  /** The weapon in hand: only the Ultra Blaster charges. */
+  /** The weapon in hand: the heat shows while it's the Ultra Gun. */
   equipped: string;
-  charge: number;
-  chargeLevel: number;
+  heat: number;
+  overheated: boolean;
+  /** The Ultra Blast: seconds till it's back, out of how long. */
+  blastWait: number;
+  blastCooldown: number;
   blade: BladeState;
   lineWait: number;
   /** On the Ray Line right now. */
@@ -34,19 +36,30 @@ export interface AbilityState {
   grounded: boolean;
 }
 
-/** Charging shows from this much held (a tap is just a shot). */
-const SHOWS = 0.15;
+/** The heat meter shows from this warm. */
+const SHOWS = 0.05;
+/** And it's hot from here (the meter goes orange). */
+const HOT = 0.7;
 
 export function abilityViews(s: AbilityState): AbilityView[] {
   const out: AbilityView[] = [];
   const buster = s.equipped === 'buster';
+  // The blaster: its heat as the meter; overheated, it's out (the sweep fills back as it vents)
   out.push({
     id: 'blaster',
-    ready: true,
-    fill: 1,
+    ready: !s.overheated,
+    fill: s.overheated ? 1 - s.heat : 1,
     wait: null,
-    charge: buster && s.charge >= SHOWS ? Math.min(1, s.charge / CHARGE.full) : 0,
-    level: buster ? s.chargeLevel : 0,
+    charge: buster && (s.heat >= SHOWS || s.overheated) ? Math.min(1, s.heat) : 0,
+    level: s.overheated ? 2 : s.heat >= HOT ? 1 : 0,
+  });
+  out.push({
+    id: 'blast',
+    ready: s.blastWait === 0,
+    fill: s.blastWait > 0 ? 1 - s.blastWait / s.blastCooldown : 1,
+    wait: s.blastWait > 0 ? s.blastWait : null,
+    charge: 0,
+    level: 0,
   });
   if (s.tools.has('edgeBlade')) {
     const b = s.blade;

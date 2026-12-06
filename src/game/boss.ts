@@ -1,7 +1,7 @@
 // Bosses: what they share (health, weaknesses, the intro, dying) and VOLT's fight. TIDE's is in tide.ts.
 //
-// Weaknesses follow the 2D game: each boss takes WEAKNESS_DAMAGE from one weapon (with a longer flash
-// after), and 1 from any other boss weapon. The Ultra Gun does its usual (charge shots more).
+// Weaknesses follow the 2D game: each boss takes WEAKNESS_DAMAGE from one weapon, and 1 from any other boss
+// weapon. The Ultra Gun does its usual (a bolt, or the Ultra Blast). All of it times BOSS_TOUGHNESS.
 //
 // VOLT, the Tesla Knight from the 2D game, now in 3D:
 //  - warp: fades out (can't be hit) and reappears somewhere else in the room, away from you
@@ -77,8 +77,12 @@ export const BOSS_DEFS: Record<BossKind, BossDef> = {
 };
 
 export const WEAKNESS_DAMAGE = 4;
-export const HIT_INVULN = 0.55; // shots glance off this long after a hit
-export const WEAK_INVULN = 0.73; // and a little longer after a weakness hit
+/**
+ * Bosses take this share of what your weapons do. They used to shrug off shots for a moment after each hit;
+ * now every bolt lands, so this is them having 2.5x the health against your weapons. What their arenas do
+ * to them (the gears, the spikes, their own shots sent back) isn't scaled: that takes it straight off.
+ */
+export const BOSS_TOUGHNESS = 0.4;
 
 export const VOLT = {
   hp: 28,
@@ -271,7 +275,8 @@ export function startIntro(b: Boss): void {
 
 /**
  * A hit from the player's `weapon`. The Ultra Gun does `amount` (more when charged); its weakness
- * does WEAKNESS_DAMAGE; any other boss weapon does 1. Shots glance off while he's flashing.
+ * does WEAKNESS_DAMAGE; any other boss weapon does 1; all of it times BOSS_TOUGHNESS. Every hit lands (no
+ * glancing off after one), unless the boss's own mechanics say otherwise (b.invuln).
  */
 export function damageBoss(
   b: Boss,
@@ -306,9 +311,9 @@ export function damageBoss(
   if (b.clip && b.hp <= clipFloor(b)) return 'deflected'; // down to its next split: it's about to
   const weak = weapon === bossDef(b).weakness;
   const dmg0 = weak ? WEAKNESS_DAMAGE : weapon === 'buster' ? amount : 1;
-  const dmg = b.mesh ? meshHurt(b, dmg0) : b.clip ? clipHurt(b, dmg0) : dmg0;
-  b.hp = Math.max(0, b.hp - dmg);
-  b.invuln = weak ? WEAK_INVULN : HIT_INVULN;
+  const dmg1 = dmg0 * BOSS_TOUGHNESS;
+  const dmg = b.mesh ? meshHurt(b, dmg1) : b.clip ? clipHurt(b, dmg1) : dmg1;
+  b.hp = Math.max(0, Math.round((b.hp - dmg) * 1000) / 1000); // (a fraction a bolt: kept tidy)
   b.flash = weak ? 0.25 : 0.12;
   if (b.cull) cullHit(b); // caught mid-strike
   if (b.hp > 0) return weak ? 'weak' : 'hit';

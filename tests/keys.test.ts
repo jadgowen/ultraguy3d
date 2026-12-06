@@ -15,8 +15,9 @@ describe('key bindings', () => {
 
   it("a key bound somewhere new leaves where it was, and says where from", () => {
     const k = defaultKeys();
-    expect(bind(k, 'blade', 0, 'KeyF')).toBe('fire');
+    expect(bind(k, 'blade', 0, 'KeyF')).toBe('blast');
     expect(k.blade).toEqual(['KeyF']);
+    expect(k.blast).toEqual([]);
     expect(k.fire).toEqual(['KeyJ']);
     expect(actionOf(k, 'KeyR')).toBe(null); // R isn't on anything now
   });
@@ -44,6 +45,17 @@ describe('key bindings', () => {
     expect(k.blade).toEqual(['KeyR']);
   });
 
+  it("an old save (F and pad X on FIRE) gets the Ultra Blast's own button, taken off FIRE", async () => {
+    const { cleanPad } = await import('../src/keys');
+    const k = cleanKeys({ fire: ['KeyJ', 'KeyF'], jump: ['Space'] });
+    expect(k.fire).toEqual(['KeyJ']);
+    expect(k.blast).toEqual(['KeyF']);
+    const p = cleanPad({ fire: ['RT', 'X'], jump: ['A'] });
+    expect(p.fire).toEqual(['RT']);
+    expect(p.blast).toEqual(['X']);
+    expect(cleanKeys({ fire: ['KeyJ'], blast: [] }).blast).toEqual([]); // cleared on purpose: stays cleared
+  });
+
   it('names keys the way players know them', () => {
     expect(keyName('KeyW')).toBe('W');
     expect(keyName('ShiftLeft')).toBe('L SHIFT');
@@ -63,7 +75,8 @@ describe('pad bindings', () => {
     expect(p.jump).toEqual(['RB']);
     expect(p.blade).toEqual([]);
     expect(bindPad(p, 'fire', 0, 'START')).toBe(null); // START always pauses
-    expect(p.fire).toEqual(['RT', 'X']);
+    expect(p.fire).toEqual(['RT']);
+    expect(p.blast).toEqual(['X']);
     expect(cleanPad({ jump: ['NOPE', 'Y'] }).jump).toEqual(['Y']);
     expect(cleanPad({ jump: ['NOPE', 'Y'] }).use).toEqual([]); // Y went to jump first
     expect(padKindOf('DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)')).toBe('playstation');

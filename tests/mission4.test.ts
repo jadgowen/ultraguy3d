@@ -1,7 +1,7 @@
 // Mission 4: RAY's gaze (it sweeps, locks on, fires; cover and its blind spot under the tower), the fight
 // on the tower top (its lens, its perches, cover it breaks) and the Ray Line.
 import { describe, expect, it } from 'vitest';
-import { createBoss, damageBoss, stepBoss } from '../src/game/boss';
+import { BOSS_TOUGHNESS, createBoss, damageBoss, stepBoss } from '../src/game/boss';
 import { v3 } from '../src/game/collision';
 import { DRONE, MINE, createEnemy, damageEnemy } from '../src/game/enemies';
 import { LINE } from '../src/game/line';
@@ -119,7 +119,7 @@ describe('RAY', () => {
     b.ray!.look = 'cool';
     expect(rayOpen(b)).toBe(true);
     expect(damageBoss(b, 1, 'buster', b.pos)).toBe('hit');
-    expect(b.hp).toBe(RAY.hp - 1);
+    expect(b.hp).toBeCloseTo(RAY.hp - BOSS_TOUGHNESS);
   });
 
   it('hunts you down in the open, locks on, stops dead, and fires down the line', () => {
@@ -246,7 +246,7 @@ describe('RAY', () => {
   it('beaten, it gives the Ray Line', () => {
     const sim = fight();
     const b = sim.boss!;
-    b.hp = 1;
+    b.hp = 0.1;
     b.ray!.look = 'lock';
     damageBoss(b, 1, 'buster', b.pos);
     const ev = run(sim, RAY.dyingTime + 0.5);

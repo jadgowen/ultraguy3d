@@ -99,6 +99,7 @@ class Arc {
 /** Each action's slot: its icon (24 x 24, stroked) and name. */
 const ABILITY: Record<AbilityId, { name: string; icon: string }> = {
   blaster: { name: 'ULTRA BLASTER', icon: '<rect x="3" y="9" width="11" height="7" rx="2"/><path d="M14 10.5h4v4h-4"/><circle cx="20.5" cy="12.5" r="1.6"/>' },
+  blast: { name: 'ULTRA BLAST', icon: '<circle cx="12" cy="12" r="4"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>' },
   blade: { name: 'EDGE BLADE', icon: '<path d="M5 19 19 5"/><path d="M4 16l4 4"/><path d="M15 5h4v4"/>' },
   line: { name: 'RAY LINE', icon: '<path d="M4 20 14 10"/><path d="M14 10c0-4 6-4 6 0s-4 4-4 2"/>' },
   dash: { name: 'CLIP DASH', icon: '<path d="M5 6l6 6-6 6"/><path d="M12 6l6 6-6 6"/>' },

@@ -11,6 +11,8 @@ export interface FrameInput {
   jumpPressed: boolean;
   fireHeld: boolean;
   firePressed: boolean;
+  /** The Ultra Blast's button went down. */
+  blastPressed: boolean;
   lookX: number;
   lookY: number;
   /** Q/E and the mouse wheel: weapons to step through (-1 back, +1 forward). */
@@ -54,6 +56,7 @@ export class Input {
   private viewLatch = false;
   private shoulderLatch = false;
   private fireLatch = false;
+  private blastLatch = false;
   private useLatch = false;
   private meleeLatch = false;
   private lineLatch = false;
@@ -100,6 +103,7 @@ export class Input {
       const act = actionOf(this.bindings(), e.code);
       if (act === 'jump') this.jumpLatch = true;
       if (act === 'fire') this.fireLatch = true;
+      if (act === 'blast') this.blastLatch = true;
       if (act === 'slide') this.slideLatch = true;
       if (act === 'mute') this.muteLatch = true;
       if (act === 'view') this.viewLatch = true;
@@ -126,7 +130,10 @@ export class Input {
         e.preventDefault();
         this.lineLatch = true;
       }
-      if (e.button === 2 && this.active) {
+      // Right mouse: the Ultra Blast. The thumb buttons: the Edge Blade (as R does)
+      if (e.button === 2 && this.active) this.blastLatch = true;
+      if ((e.button === 3 || e.button === 4) && this.active) {
+        e.preventDefault();
         this.rightDown = true;
         this.meleeLatch = true;
       }
@@ -136,7 +143,7 @@ export class Input {
     });
     addEventListener('mouseup', (e) => {
       if (e.button === 0) this.mouseDown = false;
-      if (e.button === 2) this.rightDown = false;
+      if (e.button === 3 || e.button === 4) this.rightDown = false;
     });
     addEventListener('mousemove', (e) => {
       if (e.movementX || e.movementY) this.padActive = false;
@@ -198,6 +205,7 @@ export class Input {
       jumpPressed: this.jumpLatch || tp('jump') || pa('jump'),
       fireHeld: this.mouseDown || this.held('fire') || this.touch.isHeld('fire') || ph('fire'),
       firePressed: this.fireLatch || tp('fire') || pa('fire'),
+      blastPressed: this.blastLatch || tp('blast') || pa('blast'),
       lookX: this.lookX,
       lookY: this.lookY,
       weaponStep: this.weaponStep + (tp('weapon') && !this.useAvailable ? 1 : 0) + (pa('nextWeapon') ? 1 : 0) - (pa('prevWeapon') ? 1 : 0) + (pa('blade') && !this.bladeOnPad ? 1 : 0) - (pa('line') && !this.lineOnPad ? 1 : 0),
@@ -218,7 +226,7 @@ export class Input {
       meleePressed: this.meleeLatch || tp('blade') || (pa('blade') && this.bladeOnPad),
       meleeHeld: this.rightDown || this.held('blade') || this.touch.isHeld('blade') || (ph('blade') && this.bladeOnPad),
     };
-    this.jumpLatch = this.fireLatch = this.useLatch = this.meleeLatch = this.lineLatch = this.slideLatch = this.muteLatch = this.viewLatch = this.shoulderLatch = false;
+    this.jumpLatch = this.fireLatch = this.blastLatch = this.useLatch = this.meleeLatch = this.lineLatch = this.slideLatch = this.muteLatch = this.viewLatch = this.shoulderLatch = false;
     this.lookX = this.lookY = 0;
     this.weaponStep = 0;
     this.weaponKey = null;

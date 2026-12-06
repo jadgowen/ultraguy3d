@@ -1,7 +1,7 @@
 // Mission 3: the reef's shield cores (salvaged, or taken by FACE's collectors), FACE's shell (panels that
 // break and regrow, gaps to shoot the core through, volleys, pulses) and the Aegis Shell.
 import { describe, expect, it } from 'vitest';
-import { createBoss, damageBoss, stepBoss } from '../src/game/boss';
+import { BOSS_TOUGHNESS, createBoss, damageBoss, stepBoss } from '../src/game/boss';
 import { v3, type Vec3 } from '../src/game/collision';
 import { createEnemy } from '../src/game/enemies';
 import { FACE, domePower, livePods, panelAt, panelBuilt, panelWorld } from '../src/game/face';
@@ -208,7 +208,7 @@ describe('FACE', () => {
     const at = { x: f.home.x, y: f.home.y, z: f.home.z + FACE.shell };
     panelAt(f, { x: 0, y: 0, z: 1 })!.regrow = 5;
     expect(damageBoss(b, 1, 'buster', at, { x: 0, y: 0, z: -1 })).toBe('hit');
-    expect(b.hp).toBe(27);
+    expect(b.hp).toBeCloseTo(28 - BOSS_TOUGHNESS);
     b.invuln = 0;
     // Going sideways across the gap: misses the core
     expect(damageBoss(b, 1, 'buster', at, { x: 1, y: 0, z: 0 })).toBe('deflected');
@@ -254,7 +254,7 @@ describe('FACE', () => {
     const sim = mission();
     const b = sim.boss!;
     b.mode = 'idle';
-    b.hp = 1;
+    b.hp = 0.1;
     for (const p of b.face!.panels) p.regrow = 50;
     sim.player.pos = v3(b.face!.home.x, b.pos.y, b.face!.home.z + 8);
     damageBoss(b, 1, 'buster', { ...b.face!.home, z: b.face!.home.z + FACE.shell }, { x: 0, y: 0, z: -1 });
@@ -410,7 +410,7 @@ describe('FACE fortifies', () => {
     b.invuln = 0;
     const hp = b.hp;
     expect(damageBoss(b, 1, 'buster', { x: f.home.x + FACE.shell, y: f.home.y - FACE.sag, z: f.home.z }, { x: -1, y: 0, z: 0 })).toBe('hit');
-    expect(b.hp).toBe(hp - 1);
+    expect(b.hp).toBeCloseTo(hp - BOSS_TOUGHNESS);
     // ...and only once a mark
     run(sim, FACE.exposedTime + 0.5);
     expect(f.fortifies).toBe(1);

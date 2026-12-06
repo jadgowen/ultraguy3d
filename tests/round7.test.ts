@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type Boss, createBoss, damageBoss, startIntro, stepBoss, tangible, bossTouches } from '../src/game/boss';
+import { BOSS_TOUGHNESS, type Boss, WEAKNESS_DAMAGE, createBoss, damageBoss, startIntro, stepBoss, tangible, bossTouches } from '../src/game/boss';
 import { BUBBLE, createBubble, splashed, stepBubble } from '../src/game/bubble';
 import { type Box, bodyBox, v3 } from '../src/game/collision';
 import { PLAYER_BODY, type PlayerInput, TUNING, createPlayer, stepPlayer } from '../src/game/player';
@@ -157,7 +157,7 @@ describe('Tide', () => {
     for (let i = 0; i < 120; i++) stepBoss(b, DT, { feet: v3(0, 0.4, 0), chest: v3(0, 1.5, 0), rng: () => 0.5 });
     expect(tangible(b)).toBe(true);
     expect(damageBoss(b, 2, 'spark')).toBe('weak');
-    expect(b.hp).toBe(28 - 4);
+    expect(b.hp).toBeCloseTo(28 - WEAKNESS_DAMAGE * BOSS_TOUGHNESS);
   });
 
   it('beating him wins the Bubble Bomb, and the stage then reports it is done', () => {
@@ -171,7 +171,7 @@ describe('Tide', () => {
     let seen: string[] = [];
     for (let i = 0; i < 120 * 30 && !seen.includes('bossDefeated'); i++) {
       if (tangible(b)) {
-        b.hp = 1;
+        b.hp = 0.1;
         b.invuln = 0;
         const c = b.pos, e = sim.eye();
         sim.player.yaw = Math.atan2(-(c.x - e.x), -(c.z - e.z));

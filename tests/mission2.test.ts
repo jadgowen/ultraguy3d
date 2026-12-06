@@ -2,7 +2,7 @@
 // waves come), EDGE's duel (his guard and its openings, combo, lunge, waves, slam) and the Edge Blade.
 import { describe, expect, it } from 'vitest';
 import { v3 } from '../src/game/collision';
-import { createBoss, damageBoss, stepBoss } from '../src/game/boss';
+import { BOSS_TOUGHNESS, createBoss, damageBoss, stepBoss } from '../src/game/boss';
 import { BLADE, createBlade, inCut, stepBlade, trySweep } from '../src/game/blade';
 import { CONVOY, createConvoy, holding, pointAt, roadLength, stepConvoy } from '../src/game/convoy';
 import { EDGE, edgeGuards, edgeOpen, hopTime, lungeHits, onLeaf, ringCatches, waveCatches } from '../src/game/edge';
@@ -208,7 +208,7 @@ describe('EDGE', () => {
     const hp = b.hp;
     expect(damageBoss(b, 4, 'buster', front)).toBe('hit');
     expect(b.mode).toBe('dazed');
-    expect(b.hp).toBe(hp - 4);
+    expect(b.hp).toBeCloseTo(hp - 4 * BOSS_TOUGHNESS);
     expect(edgeGuards(b, front)).toBe(false);
     // Mid-leap he can't be knocked out of it
     const c = awake();
@@ -330,7 +330,7 @@ describe('EDGE', () => {
     run(sim, EDGE.cine.end + 0.5);
     const b = sim.boss!;
     expect(b.mode).not.toBe('dormant');
-    b.hp = 1;
+    b.hp = 0.1;
     b.invuln = 0;
     expect(damageBoss(b, 2, 'buster')).toBe('killed');
     const ev = run(sim, EDGE.dyingTime + 0.5);
@@ -760,7 +760,7 @@ describe("EDGE's drawbridge", () => {
     park(sim, 'idle', 8);
     shootWinch(sim, 1);
     expect(sim.boss!.edge!.leaves[1].state).not.toBe('down');
-    sim.hurt(999, sim.player.pos);
+    sim.hurt(999, sim.player.pos, true);
     let cinema: boolean | null = null;
     for (let i = 0; i < Math.round(8 / DT) && cinema === null; i++) {
       sim.step(idle, DT);
