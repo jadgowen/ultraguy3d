@@ -17,7 +17,7 @@ export interface UpgradeDef {
 }
 
 export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
-  chargeCoil: { name: 'CHARGE COIL', blurb: 'The Ultra Gun charges half as fast again.', price: 30, needs: null, colour: '#9fd8ff' },
+  chargeCoil: { name: 'CHARGE COIL', blurb: 'The Ultra Blast comes back half as fast again.', price: 30, needs: null, colour: '#9fd8ff' },
   springCoils: { name: 'SPRING COILS', blurb: 'A higher double jump.', price: 30, needs: 'springBoots', colour: '#c8f040' },
   aegisCells: { name: 'AEGIS CELLS', blurb: 'The shell starts refilling sooner, and refills twice as fast.', price: 45, needs: 'aegisShell', colour: '#5fe0ff' },
   longLine: { name: 'LONG LINE', blurb: 'The Ray Line reaches half as far again.', price: 40, needs: 'rayLine', colour: '#ffcf3a' },

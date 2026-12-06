@@ -520,8 +520,9 @@ export class Menus {
         <div class="bind-status"></div>
         <div class="keys">
           <b>MOUSE</b><span>look (drag to look if the pointer won't lock)</span>
-          <b>LEFT CLICK</b><span>fire; hold to charge, let go to blast</span>
-          <b>RIGHT CLICK</b><span>the Edge Blade: swing; hold, then let go, to lunge</span>
+          <b>LEFT CLICK</b><span>fire; hold for automatic fire (it heats up: let it cool, or it overheats)</span>
+          <b>RIGHT CLICK</b><span>the Ultra Blast (then a few seconds to come back)</span>
+          <b>SIDE BUTTONS</b><span>the Edge Blade: swing; hold, then let go, to lunge</span>
           <b>MIDDLE CLICK</b><span>the Ray Line: at a glowing anchor (the crosshair turns gold)</span>
           <b>WHEEL / 1-9</b><span>switch weapon</span>
           <b>ESC</b><span>pause</span>
@@ -542,7 +543,8 @@ export class Menus {
         <div class="keys">
           <b>LEFT THUMB</b><span>move (the stick appears where you touch)</span>
           <b>RIGHT THUMB</b><span>drag to look</span>
-          <b>FIRE</b><span>hold to charge; drag on it to aim</span>
+          <b>FIRE</b><span>hold for automatic fire; drag on it to aim</span>
+          <b>BLAST</b><span>the Ultra Blast (then a few seconds to come back)</span>
           <b>JUMP / SLIDE / WPN</b><span>jump (again in the air), slide, switch weapon (or talk, near someone)</span>
           <b>CUT / LINE</b><span>the Edge Blade and the Ray Line, once you have them</span>
         </div>

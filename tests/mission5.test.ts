@@ -1,7 +1,7 @@
 // Mission 5: FOG's marsh. Pip beeping from inside FOG; FOG hidden in its pond (rings on the water, flushed
 // out by a shot near it), rising and lunging on its own, and the Scan Visor.
 import { describe, expect, it } from 'vitest';
-import { damageBoss, tangible } from '../src/game/boss';
+import { BOSS_TOUGHNESS, damageBoss, tangible } from '../src/game/boss';
 import { v3 } from '../src/game/collision';
 import { FOG, fogCentre, fogFound, fogHidden } from '../src/game/fog';
 import { type SimInput, Sim } from '../src/game/sim';
@@ -230,7 +230,7 @@ describe('FOG', () => {
     expect(b.hp).toBe(FOG.hp);
     expect(b.mode).toBe('dazed');
     expect(damageBoss(b, 3, 'buster', fogCentre(b))).toBe('hit');
-    expect(b.hp).toBe(FOG.hp - 3);
+    expect(b.hp).toBeCloseTo(FOG.hp - 3 * BOSS_TOUGHNESS);
     // It sinks back in after a while
     run(sim, FOG.flushed + FOG.sinkTime + 0.1);
     expect(fogHidden(b)).toBe(true);
@@ -388,7 +388,7 @@ describe('FOG', () => {
     const sim = fight();
     const b = sim.boss!;
     damageBoss(b, 1, 'buster', fogCentre(b));
-    b.hp = 1;
+    b.hp = 0.1;
     b.invuln = 0;
     damageBoss(b, 1, 'buster', fogCentre(b));
     const ev = run(sim, FOG.dyingTime + 0.5);

@@ -31,7 +31,7 @@ import { PLAYER_BODY, type PlayerState, TUNING, type Tuning, bodyOf, createPlaye
 import { type WatchState, createWatch, seesBox, stepWatch } from './culling';
 import { BUBBLE, type BubbleBomb, createBubble, splashed, stepBubble } from './bubble';
 import { type SparkRing, RING, createRing, ringMayHit, ringTouches, stepRing, throwRing } from './ring';
-import { CHARGE, type ChargeLevel, type Hittable, SHOT, type Shot, aimFromMuzzle, assistTarget, chargeLevel, createShot, stepShot } from './shots';
+import { BLAST, CHARGE, type ChargeLevel, HEAT, type Hittable, SHOT, type Shot, aimFromMuzzle, assistTarget, createShot, stepShot } from './shots';
 import { type Arsenal, MAX_ENERGY, type WeaponId, createArsenal, cycled, energyOf, neediest, spend } from './weapons';
 
 export const MAX_HP = 28;
@@ -88,9 +88,11 @@ export interface SimInput {
   jumpHeld: boolean;
   jumpPressed: boolean;
   firePressed: boolean;
+  /** The Ultra Blast's button went down. */
+  blastPressed?: boolean;
   /** The use button: talk to, or use, what's in front of him. */
   usePressed?: boolean;
-  /** Fire is held down (charges the Ultra Gun). */
+  /** Fire is held down (the blaster fires automatically). */
   fireHeld?: boolean;
   /** True only on the step the slide key went down. */
   slidePressed?: boolean;
@@ -161,8 +163,12 @@ export type SimEvent =
   | { type: 'ringThrown' }
   | { type: 'ringGone'; at: Vec3 }
   | { type: 'blocked'; at: Vec3 }
-  | { type: 'charged'; level: ChargeLevel }
   | { type: 'chargeShot'; level: ChargeLevel }
+  /** The blaster: overheated (locked out), and cooled back down; the Ultra Blast ready again, or not yet. */
+  | { type: 'overheat' }
+  | { type: 'vented' }
+  | { type: 'blastReady' }
+  | { type: 'blastWait' }
   | { type: 'slide' }
   | { type: 'splash'; at: Vec3 }
   | { type: 'bubbleBurst'; at: Vec3 }
@@ -416,9 +422,13 @@ export class Sim {
   finished = false;
   /** Aim assist (phones): radians off the crosshair a target can be and still pull your shots. 0 = off. */
   aimAssist = 0;
-  /** Seconds the Ultra Gun has been charging (fire held since the last press). */
-  charge = 0;
-  private charging = false;
+  /** The blaster's heat, 0..1; overheated (locked out till it's cooled all the way). */
+  heat = 0;
+  overheated = false;
+  /** Seconds since the last bolt (it starts cooling a moment after). */
+  private sinceBolt = 0;
+  /** Seconds till the Ultra Blast can fire again. */
+  blastWait = 0;
   private healTimer = 0;
   private cleared = false;
   private solidsNow: Box[] = [];
@@ -923,8 +933,9 @@ export class Sim {
     this.collectorTimer = COLLECTORS.first;
     this.ring = null;
     this.bubbles = [];
-    this.charging = false;
-    this.charge = 0;
+    this.heat = 0;
+    this.overheated = false;
+    this.blastWait = 0;
     this.shots = [];
     this.enemyShots = [];
     this.cleared = false;
@@ -966,8 +977,6 @@ export class Sim {
     const a = this.arsenal;
     if (!a.owned.includes(id) || a.equipped === id) return;
     a.equipped = id;
-    this.charging = false;
-    this.charge = 0;
     if (this.ring) this.emit({ type: 'ringGone', at: { ...this.ring.pos } });
     this.ring = null;
     this.emit({ type: 'weaponSwitched', id });
@@ -1413,7 +1422,7 @@ export class Sim {
     return { x: cam.x + look.x * k, y: cam.y + look.y * k, z: cam.z + look.z * k };
   }
 
-  private muzzle(): Vec3 {
+  muzzle(): Vec3 {
     const { yaw, pitch } = this.player;
     if (this.thirdPerson) {
       // His arm cannon: from his right shoulder, reaching along the aim.
@@ -1431,8 +1440,14 @@ export class Sim {
     return { x: eye.x + o.x * cy + z1 * sy, y: eye.y + y1, z: eye.z - o.x * sy + z1 * cy };
   }
 
-  get chargeLevel(): ChargeLevel {
-    return this.charging ? chargeLevel(this.charge) : 0;
+  /** The Ultra Blast's cooldown, 0..1 (1: ready). */
+  get blastReady(): number {
+    return 1 - this.blastWait / this.blastCooldown;
+  }
+
+  /** The Ultra Blast's cooldown (shorter with the Charge Coil). */
+  get blastCooldown(): number {
+    return BLAST.cooldown / (this.upgrades.has('chargeCoil') ? UPGRADE.chargeRate : 1);
   }
 
   /** The top of the water at this spot (or the spot's own height if it's dry). */
@@ -1456,39 +1471,59 @@ export class Sim {
   private fire(level: ChargeLevel = 0): void {
     if (this.arsenal.equipped === 'spark') return this.fireSpark();
     if (this.arsenal.equipped === 'bubble') return this.fireBubble();
-    // Charged shots don't wait: letting go always fires.
-    if (level === 0 && (this.fireCooldown > 0 || this.shots.length >= SHOT.maxOnScreen)) return;
+    // The Ultra Blast doesn't wait for the bolts
+    if (level === 0 && (this.fireCooldown > 0 || this.overheated || this.shots.length >= SHOT.maxOnScreen)) return;
     const from = this.aimFrom();
     const look = this.aim();
     let m = this.muzzle();
     // Hugging a wall? The muzzle may be inside it: fire from the head instead.
     if (this.solids.some((s) => m.x > s.min.x && m.x < s.max.x && m.y > s.min.y && m.y < s.max.y && m.z > s.min.z && m.z < s.max.z)) m = this.eye();
     this.shots.push(createShot(m, aimFromMuzzle(from, look, m, this.solids, this.hittables(true)), level));
-    this.fireCooldown = SHOT.cooldown;
     this.emit({ type: 'fire' });
-    if (level > 0) this.emit({ type: 'chargeShot', level });
+    if (level > 0) {
+      this.emit({ type: 'chargeShot', level });
+      return;
+    }
+    this.fireCooldown = SHOT.cooldown;
+    // Each bolt heats it; full, it overheats
+    this.heat = Math.min(1, this.heat + HEAT.perBolt);
+    this.sinceBolt = 0;
+    if (this.heat >= 1) {
+      this.overheated = true;
+      this.emit({ type: 'overheat' });
+    }
   }
 
-  /** Fire pressed, held and let go: a plain shot on the press, a charged one on release. */
+  /** The blaster cools (a moment after the last bolt); overheated, it vents all the way down first. The Ultra Blast comes back. */
+  private stepHeat(dt: number): void {
+    this.sinceBolt += dt;
+    if (this.overheated) {
+      this.heat = Math.max(0, this.heat - HEAT.vent * dt);
+      if (this.heat === 0) {
+        this.overheated = false;
+        this.emit({ type: 'vented' });
+      }
+    } else if (this.sinceBolt > HEAT.coolDelay) this.heat = Math.max(0, this.heat - HEAT.cool * dt);
+    if (this.blastWait > 0) {
+      this.blastWait = Math.max(0, this.blastWait - dt);
+      if (this.blastWait === 0) this.emit({ type: 'blastReady' });
+    }
+  }
+
+  /** Fire held: the blaster fires bolts automatically (other weapons, a press at a time). The Ultra Blast's own button. */
   private handleFire(input: SimInput, dt: number): void {
-    if (input.firePressed) {
-      this.fire();
-      this.charge = 0;
-      this.charging = this.arsenal.equipped === 'buster';
-      return;
+    this.stepHeat(dt);
+    if (input.blastPressed) {
+      if (this.blastWait > 0) this.emit({ type: 'blastWait' });
+      else {
+        const was = this.arsenal.equipped;
+        this.arsenal.equipped = 'buster'; // (whatever's in hand: the blast is the Ultra Gun's)
+        this.fire(2);
+        this.arsenal.equipped = was;
+        this.blastWait = this.blastCooldown;
+      }
     }
-    if (!this.charging) return;
-    if (input.fireHeld) {
-      const before = chargeLevel(this.charge);
-      this.charge += dt * (this.upgrades.has('chargeCoil') ? UPGRADE.chargeRate : 1);
-      const now = chargeLevel(this.charge);
-      if (now > before) this.emit({ type: 'charged', level: now });
-      return;
-    }
-    const level = chargeLevel(this.charge);
-    this.charging = false;
-    this.charge = 0;
-    if (level > 0) this.fire(level);
+    if (this.arsenal.equipped === 'buster' ? input.firePressed || input.fireHeld : input.firePressed) this.fire();
   }
 
   private fireBubble(): void {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { type Box, v3 } from '../src/game/collision';
 import type { Level } from '../src/game/level';
 import { type PlayerInput, TUNING, canStand, createPlayer, stepPlayer } from '../src/game/player';
-import { CHARGE } from '../src/game/shots';
+import { BLAST, HEAT, SHOT } from '../src/game/shots';
 import { Sim, type SimInput } from '../src/game/sim';
 import { STAGE1 } from '../src/levels/stage1';
 
@@ -15,62 +15,102 @@ function room(enemies: Level['enemies'] = []): Level {
   return { name: 'T', blocks: [{ kind: 'floor', ...floor }], spawn: v3(), spawnYaw: 0, killY: -10, checkpoints: [], enemies, pickups: [], doors: [], water: [], goal: null, boss: null };
 }
 
-describe('charge shot', () => {
-  /** Presses fire, holds it `seconds`, lets go. Returns the shots fired. */
-  function chargeAndRelease(sim: Sim, seconds: number) {
+describe('the laser rifle', () => {
+  /** Holds fire for `seconds`; returns the events. */
+  function hold(sim: Sim, seconds: number) {
+    const ev = [];
     sim.step({ ...idle, firePressed: true, fireHeld: true }, DT);
-    for (let i = 0; i * DT < seconds; i++) sim.step({ ...idle, fireHeld: true }, DT);
-    const before = sim.shots.length;
-    sim.step(idle, DT);
-    return sim.shots.slice(before);
+    ev.push(...sim.drain());
+    for (let i = 0; i * DT < seconds; i++) {
+      sim.step({ ...idle, fireHeld: true }, DT);
+      ev.push(...sim.drain());
+    }
+    return ev;
   }
 
-  it('a tap fires one plain shot and nothing on release', () => {
+  it('a tap fires one bolt', () => {
     const sim = new Sim(room());
     sim.step({ ...idle, firePressed: true }, DT);
     sim.step(idle, DT);
     expect(sim.shots.map((s) => s.level)).toEqual([0]);
   });
 
-  it('half and full charge fire bigger shots on release', () => {
-    const half = new Sim(room());
-    expect(chargeAndRelease(half, CHARGE.half + 0.05).map((s) => s.level)).toEqual([1]);
-    const full = new Sim(room());
-    expect(chargeAndRelease(full, CHARGE.full + 0.05).map((s) => s.level)).toEqual([2]);
-  });
-
-  it('reports reaching each charge level once', () => {
+  it('holding fire fires bolts automatically, one per cooldown', () => {
     const sim = new Sim(room());
-    sim.step({ ...idle, firePressed: true, fireHeld: true }, DT);
-    const seen: number[] = [];
-    for (let i = 0; i * DT < CHARGE.full + 0.1; i++) {
-      sim.step({ ...idle, fireHeld: true }, DT);
-      for (const e of sim.drain()) if (e.type === 'charged') seen.push(e.level);
-    }
-    expect(seen).toEqual([1, 2]);
+    const ev = hold(sim, 0.5);
+    const bolts = ev.filter((e) => e.type === 'fire').length;
+    expect(bolts).toBeGreaterThanOrEqual(Math.floor(0.5 / SHOT.cooldown));
+    expect(bolts).toBeLessThanOrEqual(Math.ceil(0.5 / SHOT.cooldown) + 1);
+    expect(sim.shots.every((s) => s.level === 0)).toBe(true);
+    expect(sim.heat).toBeGreaterThan(0);
   });
 
-  it('does not charge other weapons', () => {
+  it('heats up, overheats and locks out, then vents and fires again', () => {
+    const sim = new Sim(room());
+    const ev = hold(sim, (1 / HEAT.perBolt + 2) * SHOT.cooldown);
+    expect(ev.filter((e) => e.type === 'overheat')).toHaveLength(1);
+    expect(sim.overheated).toBe(true);
+    const n = sim.shots.length;
+    hold(sim, 0.3);
+    expect(sim.shots.length).toBeLessThanOrEqual(n); // locked out
+    let vented = false;
+    for (let i = 0; i * DT < 1 / HEAT.vent + 0.1 && !vented; i++) {
+      sim.step(idle, DT);
+      vented = sim.drain().some((e) => e.type === 'vented');
+    }
+    expect(vented).toBe(true);
+    expect(sim.overheated).toBe(false);
+    expect(hold(sim, 0).some((e) => e.type === 'fire')).toBe(true);
+  });
+
+  it('cools down when you let go', () => {
+    const sim = new Sim(room());
+    hold(sim, 0.5);
+    const h = sim.heat;
+    for (let i = 0; i * DT < HEAT.coolDelay + 0.2; i++) sim.step(idle, DT);
+    expect(sim.heat).toBeLessThan(h);
+  });
+
+  it('the Ultra Blast fires on its own button, then waits out its cooldown', () => {
+    const sim = new Sim(room());
+    sim.step({ ...idle, blastPressed: true }, DT);
+    expect(sim.shots.map((s) => s.level)).toEqual([2]);
+    expect(sim.drain().some((e) => e.type === 'chargeShot')).toBe(true);
+    expect(sim.blastCooldown).toBe(BLAST.cooldown);
+    sim.step({ ...idle, blastPressed: true }, DT);
+    expect(sim.shots).toHaveLength(1);
+    expect(sim.drain().some((e) => e.type === 'blastWait')).toBe(true);
+    let ready = false;
+    for (let i = 0; i * DT < BLAST.cooldown + 0.1 && !ready; i++) {
+      sim.step(idle, DT);
+      ready = sim.drain().some((e) => e.type === 'blastReady');
+    }
+    expect(ready).toBe(true);
+    sim.step({ ...idle, blastPressed: true }, DT);
+    expect(sim.shots.filter((s) => s.level === 2).length).toBeGreaterThanOrEqual(1);
+    expect(sim.blastReady).toBe(0);
+  });
+
+  it('the Ultra Blast works with any weapon in hand; other weapons do not fire automatically', () => {
     const sim = new Sim(room(), Math.random, ['spark']);
     sim.equip('spark');
-    sim.step({ ...idle, firePressed: true, fireHeld: true }, DT);
-    for (let i = 0; i < 240; i++) sim.step({ ...idle, fireHeld: true }, DT);
-    expect(sim.chargeLevel).toBe(0);
+    sim.step({ ...idle, blastPressed: true }, DT);
+    expect(sim.shots.map((s) => s.level)).toEqual([2]);
+    sim.drain();
+    hold(sim, 1);
+    expect(sim.heat).toBe(0);
   });
 
-  it('a full charge blasts through an enemy it destroys and hits the one behind', () => {
+  it('the Ultra Blast tears through an enemy it destroys and hits the one behind', () => {
     const sim = new Sim(room([{ kind: 'drone', pos: v3(0, 1.4, -5) }, { kind: 'drone', pos: v3(0, 1.4, -9) }]));
     for (const e of sim.enemies) {
-      e.hp = 4;
+      e.hp = BLAST.damage;
       e.phase = 0; // drift side to side together, so they stay lined up
     }
-    sim.step({ ...idle, firePressed: true, fireHeld: true }, DT);
-    for (let i = 0; i * DT < CHARGE.full + 0.05; i++) sim.step({ ...idle, fireHeld: true }, DT);
-    sim.shots.length = 0; // drop the plain shot from the press: only the charged one
     const d = sim.enemies[0].pos, eye = sim.eye();
     sim.player.yaw = Math.atan2(-(d.x - eye.x), -(d.z - eye.z));
     sim.player.pitch = Math.atan2(d.y - eye.y, Math.hypot(d.x - eye.x, d.z - eye.z));
-    sim.step(idle, DT);
+    sim.step({ ...idle, blastPressed: true }, DT);
     for (let i = 0; i < 120; i++) sim.step(idle, DT);
     expect(sim.enemies.filter((e) => e.alive)).toHaveLength(0);
   });

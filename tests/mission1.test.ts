@@ -2,7 +2,7 @@
 // slams and shockwaves, the floor giving way), ending with the Spring Boots.
 import { describe, expect, it } from 'vitest';
 import { v3 } from '../src/game/collision';
-import { bossTouches, createBoss, damageBoss, stepBoss } from '../src/game/boss';
+import { BOSS_TOUGHNESS, bossTouches, createBoss, damageBoss, stepBoss } from '../src/game/boss';
 import { type SimInput, Sim, VERTEX_FLOOR } from '../src/game/sim';
 import { VERTEX, vertexCentre, vertexOpen, vertexPhase, waveHits } from '../src/game/vertex';
 import { CHASE, MISSION1, MISSION1_SOURCE, TALL_TOP, TOWER_HALL } from '../src/levels/mission1';
@@ -239,7 +239,7 @@ describe('VERTEX', () => {
     b.invuln = 0;
     const hp = b.hp;
     expect(damageBoss(b, 1, 'buster', vertexCentre(b))).toBe('hit');
-    expect(b.hp).toBe(hp - 1);
+    expect(b.hp).toBeCloseTo(hp - BOSS_TOUGHNESS);
     // Open, it can be walked right up to
     const c = vertexCentre(b);
     expect(bossTouches(b, { min: v3(c.x - 0.3, c.y - 0.9, c.z - 0.3), max: v3(c.x + 0.3, c.y + 0.9, c.z + 0.3) })).toBe(false);
@@ -281,7 +281,7 @@ describe('VERTEX', () => {
     b.invuln = 0;
     const hp = b.hp;
     expect(damageBoss(b, 4, 'buster', vertexCentre(b))).toBe('hit');
-    expect(b.hp).toBe(hp - 4);
+    expect(b.hp).toBeCloseTo(hp - 4 * BOSS_TOUGHNESS);
     expect(b.mode).toBe('dive');
     const outs = until(() => b.pos.y <= v.floorY + 0.001 && b.t > 0.5);
     expect(outs.some((o) => o.opened)).toBe(true);
@@ -360,7 +360,7 @@ describe('VERTEX', () => {
     enterTower(sim);
     run(sim, VERTEX.cine.end + 0.2); // (through its cinematic)
     const b = sim.boss!;
-    b.hp = 1;
+    b.hp = 0.1;
     b.invuln = 0;
     b.mode = 'stuck'; // (open)
     expect(damageBoss(b, 2, 'buster')).toBe('killed');

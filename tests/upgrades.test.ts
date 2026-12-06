@@ -5,7 +5,7 @@ import { v3 } from '../src/game/collision';
 import { LINE } from '../src/game/line';
 import type { Level } from '../src/game/level';
 import { TUNING } from '../src/game/player';
-import { CHARGE } from '../src/game/shots';
+import { BLAST } from '../src/game/shots';
 import { MAX_HP, SHELL, type SimInput, Sim } from '../src/game/sim';
 import { BOLTS, UPGRADE, UPGRADES, type UpgradeId, canBuy, plated, rollBolts } from '../src/game/upgrades';
 import { HAULER } from '../src/levels/hauler';
@@ -98,19 +98,20 @@ describe("Rivet's bench", () => {
 });
 
 describe('the upgrades', () => {
-  it('CHARGE COIL: full charge sooner', () => {
+  it('CHARGE COIL: the Ultra Blast comes back sooner', () => {
     const time = (ups: UpgradeId[]) => {
       const s = sim(ups);
-      s.step({ ...idle, firePressed: true, fireHeld: true }, DT);
+      s.step({ ...idle, blastPressed: true }, DT);
+      s.drain();
       let t = 0;
-      while (s.chargeLevel < 2 && t < 3) {
-        s.step({ ...idle, fireHeld: true }, DT);
+      while (!s.drain().some((e) => e.type === 'blastReady') && t < 5) {
+        s.step(idle, DT);
         t += DT;
       }
       return t;
     };
-    expect(time([])).toBeCloseTo(CHARGE.full, 1);
-    expect(time(['chargeCoil'])).toBeCloseTo(CHARGE.full / UPGRADE.chargeRate, 1);
+    expect(time([])).toBeCloseTo(BLAST.cooldown, 1);
+    expect(time(['chargeCoil'])).toBeCloseTo(BLAST.cooldown / UPGRADE.chargeRate, 1);
   });
 
   it('SPRING COILS: a higher double jump (with the Spring Boots)', () => {

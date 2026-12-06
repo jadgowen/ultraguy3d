@@ -66,7 +66,7 @@ describe('aim assist', () => {
       const d = sim.enemies[0];
       d.phase = 0; // starts its side-to-side drift from the middle, where it spawned
       const e = sim.eye();
-      sim.player.yaw = Math.atan2(-(d.pos.x - e.x), -(d.pos.z - e.z)) + 0.06; // about 3.4 degrees off
+      sim.player.yaw = Math.atan2(-(d.pos.x - e.x), -(d.pos.z - e.z)) - 0.06; // about 3.4 degrees off (on the side it drifts away from)
       sim.step({ ...idle, firePressed: true }, DT);
       for (let i = 0; i < 60; i++) sim.step(idle, DT);
       return sim.enemies[0].hp;

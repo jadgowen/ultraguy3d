@@ -1,7 +1,6 @@
-// The Ultra Gun's look: motes of light drawn in to the muzzle as it charges, swirling faster and
-// brighter the fuller it gets, and the shots themselves: a yellow pellet with a short tail, a blue
-// half-charge shot with a ring round it, and a full charge, big and blue, its rings spinning, sparks
-// circling it, a long tail behind.
+// The Ultra Gun's look: the shots themselves: a laser bolt (a hot yellow streak along its flight, a short
+// glow behind it), and the Ultra Blast, big and blue, its rings spinning, sparks circling it, a long tail
+// behind. (And a swirl of motes drawn into a muzzle, from when it charged: unused for now.)
 import * as THREE from 'three';
 import type { Vec3 } from '../game/collision';
 import { CHARGE, SHOT } from '../game/shots';
@@ -28,6 +27,8 @@ const additive = { blending: THREE.AdditiveBlending, depthWrite: false, transpar
 
 /** Charging shows from this much held (a tap is just a shot). */
 export const CHARGE_SHOWS = 0.15;
+/** A swirl's full (seconds held). */
+const SWIRL_FULL = 1.4;
 
 export interface Mote {
   /** Distance from the muzzle, angle round the barrel, and how far off the barrel's plane. */
@@ -128,7 +129,7 @@ export class ChargeSwirl {
     const on = held >= CHARGE_SHOWS;
     this.root.visible = on;
     if (!on) return;
-    const fill = Math.min(1, (held - CHARGE_SHOWS) / (CHARGE.full - CHARGE_SHOWS));
+    const fill = Math.min(1, (held - CHARGE_SHOWS) / (SWIRL_FULL - CHARGE_SHOWS));
     this.motes.step(dt, fill);
     const pos = this.positions, col = this.colours;
     for (let i = 0; i < this.motes.count; i++) {
@@ -163,7 +164,7 @@ export class ChargeSwirl {
 
 /** Each charge level's look: sizes are metres; `trail` sprites spaced `gap` apart; rings and sparks round it. */
 export const BLAST_LOOK = [
-  { halo: 0.8, pulse: 0.12, trail: 3, gap: 0.2, rings: 0, sparks: 0, ringR: 0, sparkR: 0 },
+  { halo: 0.55, pulse: 0.1, trail: 2, gap: 0.35, rings: 0, sparks: 0, ringR: 0, sparkR: 0 },
   { halo: 1.6, pulse: 0.14, trail: 5, gap: 0.26, rings: 1, sparks: 3, ringR: 0.34, sparkR: 0.36 },
   { halo: 3.0, pulse: 0.16, trail: 7, gap: 0.4, rings: 2, sparks: 6, ringR: 0.6, sparkR: 0.62 },
 ] as const;
@@ -191,6 +192,8 @@ interface BlastSlot {
 type FlyingShot = { pos: Vec3; vel: Vec3; level: number; life: number };
 
 const Z = new THREE.Vector3(0, 0, 1);
+/** A laser bolt's streak, metres. */
+const BOLT_LENGTH = 0.9;
 
 /** The player's shots, one reusable set of meshes per slot, dressed for the shot's charge level. */
 export class BlastMeshes {
@@ -250,12 +253,23 @@ export class BlastMeshes {
       slot.root.position.set(s.pos.x, s.pos.y, s.pos.z);
       const phase = time + i * 0.37;
       const pulse = 1 + Math.sin(phase * (level ? 26 : 48)) * look.pulse;
-      slot.core.scale.setScalar(CHARGE.radius[level] * (level ? 0.85 : 1) * pulse);
       slot.halo.scale.setScalar(look.halo * pulse);
       slot.halo.material.rotation = phase * 3;
       // The tail: back along the flight, shrinking, never back past the muzzle
       this.dir.set(s.vel.x, s.vel.y, s.vel.z).normalize();
       const travelled = (SHOT.life - s.life) * Math.hypot(s.vel.x, s.vel.y, s.vel.z);
+      if (level === 0) {
+        // A bolt: a streak along its flight (no longer than it's flown), its back end trailing
+        const r = CHARGE.radius[0] * 0.7;
+        const len = Math.min(BOLT_LENGTH, travelled + 0.05);
+        slot.core.quaternion.setFromUnitVectors(Z, this.dir);
+        slot.core.scale.set(r, r, len / 2);
+        slot.core.position.copy(this.dir).multiplyScalar(-len / 2 + r);
+      } else {
+        slot.core.quaternion.identity();
+        slot.core.position.set(0, 0, 0);
+        slot.core.scale.setScalar(CHARGE.radius[level] * 0.85 * pulse);
+      }
       const shown = trailShown(level, travelled);
       slot.trail.forEach((t, k) => {
         t.visible = k < shown;

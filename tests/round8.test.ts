@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { SHOT } from '../src/game/shots';
 import { BOOM, placeBoom } from '../src/game/camera';
 import { type Box, v3 } from '../src/game/collision';
 import type { Level } from '../src/game/level';
@@ -103,7 +104,7 @@ describe('third-person aiming', () => {
 
   it('hits what is under the crosshair, though the shot leaves his arm, not the camera', () => {
     const sim = new Sim(room(), () => 0.99);
-    expect(shootFromShoulder(sim)).toBe(2);
+    expect(shootFromShoulder(sim)).toBe(3 - SHOT.damage);
   });
 
   it('fires from his right arm', () => {

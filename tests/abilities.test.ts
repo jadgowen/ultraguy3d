@@ -1,16 +1,17 @@
 // The action slots (Overwatch-style): the Edge Blade's rest shows and fills back up; the Ultra Blaster's
-// charge builds; the Ray Line and the Clip Dash show when they can't be used.
+// heat builds and the Ultra Blast's cooldown sweeps; the Ray Line and the Clip Dash show when they can't be used.
 import { describe, expect, it } from 'vitest';
 import { type AbilityState, abilityViews } from '../src/game/abilities';
 import { BLADE, createBlade, stepBlade } from '../src/game/blade';
-import { CHARGE } from '../src/game/shots';
 
 const DT = 1 / 120;
 const state = (over: Partial<AbilityState> = {}): AbilityState => ({
   tools: new Set(['edgeBlade', 'rayLine', 'clipDash']),
   equipped: 'buster',
-  charge: 0,
-  chargeLevel: 0,
+  heat: 0,
+  overheated: false,
+  blastWait: 0,
+  blastCooldown: 3,
   blade: createBlade(),
   lineWait: 0,
   lining: false,
@@ -22,8 +23,8 @@ const view = (s: AbilityState, id: string) => abilityViews(s).find((v) => v.id =
 
 describe('the action slots', () => {
   it('shows only what he has: the Ultra Blaster always, the tools once won', () => {
-    expect(abilityViews(state({ tools: new Set() })).map((v) => v.id)).toEqual(['blaster']);
-    expect(abilityViews(state()).map((v) => v.id)).toEqual(['blaster', 'blade', 'line', 'dash']);
+    expect(abilityViews(state({ tools: new Set() })).map((v) => v.id)).toEqual(['blaster', 'blast']);
+    expect(abilityViews(state()).map((v) => v.id)).toEqual(['blaster', 'blast', 'blade', 'line', 'dash']);
   });
 
   it("the Edge Blade's rest: empty after a string, filling back up, with the seconds left, then ready", () => {
@@ -44,11 +45,21 @@ describe('the action slots', () => {
     expect(v.wait).toBeNull();
   });
 
-  it("the Ultra Blaster's charge builds to full, and only on the Ultra Blaster", () => {
-    expect(view(state({ charge: 0.1 }), 'blaster').charge).toBe(0); // a tap
-    expect(view(state({ charge: CHARGE.half, chargeLevel: 1 }), 'blaster').charge).toBeCloseTo(CHARGE.half / CHARGE.full, 5);
-    expect(view(state({ charge: CHARGE.full + 1, chargeLevel: 2 }), 'blaster')).toMatchObject({ charge: 1, level: 2 });
-    expect(view(state({ charge: 1, chargeLevel: 1, equipped: 'spark' }), 'blaster').charge).toBe(0);
+  it("the Ultra Blaster's heat: shows as it warms, hot near the top, out while it vents; only on the Ultra Blaster", () => {
+    expect(view(state({ heat: 0.01 }), 'blaster').charge).toBe(0);
+    expect(view(state({ heat: 0.4 }), 'blaster')).toMatchObject({ ready: true, charge: 0.4, level: 0 });
+    expect(view(state({ heat: 0.8 }), 'blaster').level).toBe(1);
+    expect(view(state({ heat: 0.75, overheated: true }), 'blaster')).toMatchObject({ ready: false, level: 2 });
+    expect(view(state({ heat: 0.75, overheated: true }), 'blaster').fill).toBeCloseTo(0.25);
+    expect(view(state({ heat: 0.5, equipped: 'spark' }), 'blaster').charge).toBe(0);
+  });
+
+  it("the Ultra Blast's cooldown: sweeps back with the seconds left, then ready", () => {
+    expect(view(state(), 'blast')).toMatchObject({ ready: true, fill: 1, wait: null });
+    const v = view(state({ blastWait: 2.25 }), 'blast');
+    expect(v.ready).toBe(false);
+    expect(v.fill).toBeCloseTo(0.25);
+    expect(v.wait).toBe(2.25);
   });
 
   it('the Clip Dash: spent in the air until you land; the Ray Line: not while you ride it', () => {

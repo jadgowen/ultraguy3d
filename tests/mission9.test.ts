@@ -2,7 +2,7 @@
 // looking; solid only while it's doing something (shooting, striking, caught) or held in Pip's net, which
 // Pip throws once it's locked on while you kept your eyes off CULL; beaten, it's the end.
 import { describe, expect, it } from 'vitest';
-import { damageBoss } from '../src/game/boss';
+import { BOSS_TOUGHNESS, damageBoss } from '../src/game/boss';
 import { type Box, type Vec3, v3 } from '../src/game/collision';
 import { CULL, cullCentre, cullShown, cullTangible } from '../src/game/cull';
 import { DROPPED, FIELD_MIDDLE, TILE_GROUP, VOID, WALL_GROUP, tileSolid } from '../src/game/cullArena';
@@ -187,7 +187,7 @@ describe('CULL', () => {
     b.invuln = 0;
     const hp = b.hp;
     expect(damageBoss(b, 2, 'buster', cullCentre(b))).toBe('hit');
-    expect(b.hp).toBe(hp - 2);
+    expect(b.hp).toBeCloseTo(hp - 2 * BOSS_TOUGHNESS);
     // Then it tears free, and Pip's net needs a moment
     const after = run(sim, CULL.netTime[0], {}, () => { sim.invuln = 10; });
     expect(after.some((e) => e.type === 'cullFree')).toBe(true);
@@ -350,7 +350,7 @@ describe('CULL', () => {
     const b = sim.boss!;
     b.mode = 'dazed';
     b.t = 0;
-    b.hp = 1;
+    b.hp = 0.1;
     b.invuln = 0;
     damageBoss(b, 1, 'buster', cullCentre(b));
     const ev = run(sim, CULL.dyingTime + 0.5);

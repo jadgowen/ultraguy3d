@@ -32,7 +32,7 @@ describe('shots', () => {
   it('fizzle out after their lifetime', () => {
     const hit = fly(createShot(v3(0, 0, 0), v3(0, 0, 1)), [], []);
     expect(hit?.kind).toBe('expired');
-    expect(hit!.point.z).toBeCloseTo(SHOT.speed * SHOT.life, 0);
+    expect(Math.abs(hit!.point.z - SHOT.speed * SHOT.life)).toBeLessThan(SHOT.speed / 60); // (to a step)
   });
 
   it('aim from the arm toward what the crosshair is on', () => {

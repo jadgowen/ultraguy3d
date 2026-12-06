@@ -8,7 +8,7 @@ import { ChargeSwirl } from './blasts';
 import { PlasmaBlade } from './plasma';
 
 export const VIEW_LAYER = 1;
-const CHARGE_GLOW = new THREE.Color('#5fb4ff');
+const HEAT_GLOW = new THREE.Color('#ff6a1a');
 
 const REST = new THREE.Vector3(0.21, -0.2, -0.44);
 
@@ -131,13 +131,13 @@ export class ArmCannon {
   }
 
   /** Charging: the barrel glows, then flashes, faster at full charge (like the 2D game); light swirls in. */
-  setCharge(level: number, held: number, time: number, dt = 0): void {
-    this.swirl.update(dt, held, level, time);
+  /** The blaster's heat: the barrel glows orange to red as it heats; overheated, it blinks red while it vents. */
+  setHeat(heat: number, overheated: boolean, time: number, dt = 0): void {
+    this.swirl.update(dt, 0, 0, time);
     const glow = this.barrelMat.emissive;
-    if (held < 0.15) glow.set('#000000');
-    else if (level === 0) glow.set('#000000').lerp(CHARGE_GLOW, Math.min(1, held / 0.5) * 0.5);
-    else if (level === 1) glow.set(Math.floor(time * 10) % 2 ? '#5fb4ff' : '#1a4a8a');
-    else glow.set(['#ffffff', '#7fffd4', '#ffd23f'][Math.floor(time * 20) % 3]);
+    if (overheated) glow.set(Math.floor(time * 8) % 2 ? '#ff2a10' : '#601000');
+    else if (heat < 0.25) glow.set('#000000');
+    else glow.set('#000000').lerp(HEAT_GLOW, ((heat - 0.25) / 0.75) * 0.9);
   }
 
   /** A shot: the cannon kicks and flashes; a charged one flashes blue, bigger, and throws a ring off. */

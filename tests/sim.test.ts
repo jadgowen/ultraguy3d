@@ -87,8 +87,11 @@ describe('Sim', () => {
 
   it('shooting an enemy enough destroys it and can drop a capsule', () => {
     const sim = new Sim(room([{ kind: 'drone', pos: v3(0, 1.6, -6) }]), () => 0); // rng 0: always drops
-    sim.player.pitch = 0;
-    for (let shot = 0; shot < 6 && sim.enemiesLeft > 0; shot++) {
+    for (let shot = 0; shot < 12 && sim.enemiesLeft > 0; shot++) {
+      // A bolt a time, aimed (the drone drifts; one bolt goes where you point)
+      const d = sim.enemies[0].pos, eye = sim.eye();
+      sim.player.yaw = Math.atan2(-(d.x - eye.x), -(d.z - eye.z));
+      sim.player.pitch = Math.atan2(d.y - eye.y, Math.hypot(d.x - eye.x, d.z - eye.z));
       sim.step({ ...idle, firePressed: true }, DT);
       run(sim, 0.3);
     }
@@ -108,7 +111,7 @@ describe('Sim', () => {
     const b = sim.boss!;
     b.mode = 'idle';
     b.fade = 1;
-    b.hp = 1;
+    b.hp = 0.1;
     // Stand in front of him and shoot
     sim.player.pos = { x: b.pos.x, y: 0, z: b.pos.z + 6 };
     sim.player.yaw = 0;
