@@ -146,13 +146,27 @@ function walkway(z0: number, z1: number, wide?: [number, number]): Block[] {
 
 const shellZ = (r: RoomSpec, side: 'north' | 'south') => (side === 'north' ? r.centre.z - r.half - SHELL : r.centre.z + r.half + SHELL);
 
+/** Under an island (or the pad), the rock it was torn up with, narrowing to a point. */
+function underside(b: Box): Block[] {
+  const out: Block[] = [];
+  let { x: x0, z: z0 } = b.min, { x: x1, z: z1 } = b.max, y = b.min.y;
+  for (const drop of [1.4, 1.8, 2.4]) {
+    const inX = Math.min(0.9, (x1 - x0) / 5), inZ = Math.min(0.9, (z1 - z0) / 5);
+    x0 += inX; x1 -= inX; z0 += inZ; z1 -= inZ;
+    out.push(block('block', box(x0, y - drop, z0, x1, y, z1), { look: 'rock' }));
+    y -= drop;
+  }
+  return out;
+}
+
 const blocks: Block[] = [
   // Where the drop ship left you, as close as it dared: a broken pad, out past the fortress
-  block('floor', box(-6, -1, 62, 6, 0, 76)),
-  // The outer works: islands hanging in the sky, a jump (and a double jump) apart
-  ...ISLANDS.map((b) => block('floor', b)),
-  block('block', box(4, 2.5, 41.5, 5.5, 3.5, 43)), // a gun post's footing
-  block('platform', BUOY),
+  block('floor', box(-6, -1, 62, 6, 0, 76), { look: 'concrete' }),
+  ...underside(box(-6, -1, 62, 6, 0, 76)),
+  // The outer works: islands hanging in the sky, a jump (and a double jump) apart, rock torn out of the ground
+  ...ISLANDS.flatMap((b) => [block('floor', b, { look: 'rock' }), ...underside(b)]),
+  block('block', box(4, 2.5, 41.5, 5.5, 3.5, 43), { look: 'rust' }), // a gun post's footing
+  block('platform', BUOY, { look: 'rust' }),
   // The landing pad
   block('floor', box(-8, -1, 0, 8, 0, 14)),
   // Side ledges off the pad, with sentries on them

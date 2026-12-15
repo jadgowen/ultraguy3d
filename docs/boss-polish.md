@@ -642,6 +642,39 @@ were plain blocks.
 
 ---
 
+## RAY's tower inside (Mission 4: the offices, the server floor, the atrium): ☑
+
+**Round 99:** the floors above the lobby were the grey tiles and grey concrete blocks throughout.
+- **☑ The offices:** carpet tiles; the cubicles' partitions fabric on aluminium; the meeting tables wood.
+- **☑ The server floor:** the racks are racks: dark units, vents, rows of lights glowing green, amber, a red one.
+- **☑ The atrium:** paving; the trees' trunks bark and their canopies leaves; the benches wood; the beds clipped hedges.
+- Bark's a shade lighter everywhere (it read black indoors).
+- **To judge:** whether the offices are too dark now (the carpet's a deep blue-grey).
+
+---
+
+## RAY's tower, the top (Mission 4: the balcony, the gutted floor, RAY's roof): ☑
+
+**Round 100:** the last three floors, the same grey tiles and blocks.
+- **☑ The balcony:** carpet, like the offices.
+- **☑ The gutted floor:** bare concrete (cracked, stained, rebar showing); the girders standing round its open
+  sides red-primer steel; the planks over the split planks; the rubble rock; the crane outside steel.
+- **☑ RAY's roof:** paving; the mezzanine, its steps and the dais marble; the pillars marble; the gantries steel;
+  the planters clipped hedges. (RAY, its mirrors and its dial keep their own looks.)
+
+---
+
+## Mission 6's outer works (the islands before NORMAL's fortress): ☑
+
+**Round 101:** "islands hanging in the sky" were flat tiled slabs.
+- **☑ The islands:** rock, each with the rock it was torn up with hanging under it, narrowing to a point.
+- **☑ The drop ship's pad:** cracked concrete, with rock under it too.
+- **☑ The buoy and the gun post's footing:** rusted steel.
+- Left alone on purpose: the landing pad, walkways and rooms (NORMAL's violet fortress), Mission 9 (the
+  camera's own view, untextured by design), EDGE's foundry and FACE's dome (dressed already).
+
+---
+
 ## Next
 
 <!-- Add notes here as you play. -->

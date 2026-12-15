@@ -166,9 +166,14 @@ export const stairTop = (s: Stair) => ({ x: s.c + 3, z: s.r + 10 });
 /** Where you go in at the bottom (on the floor below). */
 export const stairFoot = (s: Stair) => ({ x: s.c + 1, z: s.r + 10 });
 
-const low = (top = 1.3): CellSpec => [slab, { kind: 'block', bottom: 0, top }];
-const tall = (top: number): CellSpec => [slab, { kind: 'block', bottom: 0, top }];
-const pillar = (group?: string): CellSpec => [slab, { kind: 'block', bottom: 0, top: FULL, ...(group ? { group } : {}) }];
+const low = (top = 1.3, look?: BlockSpec['look'], floor: BlockSpec = slab): CellSpec => [floor, { kind: 'block', bottom: 0, top, ...(look ? { look } : {}) }];
+const tall = (top: number, look?: BlockSpec['look'], floor: BlockSpec = slab): CellSpec => [floor, { kind: 'block', bottom: 0, top, ...(look ? { look } : {}) }];
+/** The floors' own floors: carpet in the offices, a raised floor's tiles by the servers (the default), paving in the atrium. */
+const carpet: BlockSpec = { ...slab, look: 'carpet' };
+const paved: BlockSpec = { ...slab, look: 'paving' };
+/** The gutted floor's slab, its finish gone. */
+const bare: BlockSpec = { ...slab, look: 'concrete' };
+const pillar = (group?: string, look?: BlockSpec['look'], floor: BlockSpec = slab): CellSpec => [floor, { kind: 'block', bottom: 0, top: FULL, ...(group ? { group } : {}), ...(look ? { look } : {}) }];
 
 // RAY's spotters: `look` is where the middle of its sweep points (0: north, PI/2: west, PI: south).
 const spotter = (look: number, arc: number, reach: number, height: number, aim?: number) => ({ enemy: 'spotter', look, arc, reach, height, ...(aim !== undefined ? { aim } : {}) });
@@ -252,20 +257,21 @@ function ground(): Floor {
 /** 1: the offices. */
 function offices(): Floor {
   const f = new Floor(1, 40, 'lvl1');
-  shell(f, { n: windows, s: windows, w: windows, e: windows });
+  shell(f, { n: windows, s: windows, w: windows, e: windows }, [carpet]);
   stairsIn(f, STAIRS.ne);
-  // Cubicles: rows of low partitions, west half
+  // Cubicles: rows of low partitions (fabric on aluminium), west half
+  const partition = low(1.3, 'fabric', carpet);
   for (const z of [12, 16, 20, 24, 28, 32]) {
-    if (z >= 20) f.fill(9, z, 14, z, low()); // (clear of the stairwell, north-west)
-    f.fill(17, z, 22, z, low());
-    for (const x of z >= 20 ? [9, 14, 17, 22] : [17, 22]) f.fill(x, z, x, z + 2, low());
+    if (z >= 20) f.fill(9, z, 14, z, partition); // (clear of the stairwell, north-west)
+    f.fill(17, z, 22, z, partition);
+    for (const x of z >= 20 ? [9, 14, 17, 22] : [17, 22]) f.fill(x, z, x, z + 2, partition);
   }
   // Meeting rooms, east: walls to the ceiling, a door each
   for (const z0 of [25, 31]) {
     f.fill(26, z0, 34, z0, [wallTo(FULL)]);
     f.fill(26, z0, 26, z0 + 5, [wallTo(FULL)]);
-    f.fill(26, z0 + 2, 26, z0 + 3, [slab]);
-    f.fill(29, z0 + 2, 31, z0 + 3, low(0.8)); // the table
+    f.fill(26, z0 + 2, 26, z0 + 3, [carpet]);
+    f.fill(29, z0 + 2, 31, z0 + 3, low(0.8, 'wood', carpet)); // the table
   }
   stairsUp(f, STAIRS.nw);
   f.put(20, 18, { enemy: 'sentry' });
@@ -289,8 +295,8 @@ function servers(): Floor {
   stairsIn(f, STAIRS.nw);
   // Racks: long rows north to south, a way across the middle
   for (const x of [16, 19, 22, 25, 28, 31]) {
-    f.fill(x, 9, x, 18, tall(2.3));
-    f.fill(x, 22, x, 33, tall(2.3));
+    f.fill(x, 9, x, 18, tall(2.3, 'rack'));
+    f.fill(x, 22, x, 33, tall(2.3, 'rack'));
   }
   // Cooling units along the west wall
   for (const z of [22, 27]) f.fill(7, z, 8, z + 2, tall(1.6));
@@ -315,16 +321,16 @@ export const ATRIUM = { x0: 14, x1: 29, z0: 13, z1: 29 };
 /** 3: the atrium's garden. */
 function atrium(): Floor {
   const f = new Floor(3, 40, 'lvl3');
-  shell(f, { n: windows, s: windows, w: windows, e: windows });
+  shell(f, { n: windows, s: windows, w: windows, e: windows }, [paved]);
   stairsIn(f, STAIRS.sw);
-  // Trees (a trunk, a canopy you can stand on), benches, beds
+  // Trees (a trunk, a canopy of leaves you can stand on), benches, beds
   for (const [x, z] of [[17, 16], [26, 15], [21, 21], [16, 26], [27, 25]]) {
-    f.fill(x, z, x, z, [slab, { kind: 'block', bottom: 0, top: 3.2 }]);
-    f.fill(x - 1, z - 1, x + 1, z + 1, [slab, { kind: 'platform', bottom: 3.2, top: 3.7 }]);
-    f.fill(x, z, x, z, [slab, { kind: 'block', bottom: 0, top: 3.7 }]);
+    f.fill(x, z, x, z, [paved, { kind: 'block', bottom: 0, top: 3.2, look: 'bark' }]);
+    f.fill(x - 1, z - 1, x + 1, z + 1, [paved, { kind: 'platform', bottom: 3.2, top: 3.7, look: 'leaves' }]);
+    f.fill(x, z, x, z, [paved, { kind: 'block', bottom: 0, top: 3.7, look: 'bark' }]);
   }
-  for (const [x, z, w, d] of [[19, 13, 3, 0], [23, 28, 3, 0], [13, 20, 0, 2], [30, 21, 0, 2]]) f.fill(x, z, x + w, z + d, low(0.6));
-  for (const [x, z] of [[11, 14], [32, 32]]) f.fill(x, z, x + 2, z + 1, low(1.0));
+  for (const [x, z, w, d] of [[19, 13, 3, 0], [23, 28, 3, 0], [13, 20, 0, 2], [30, 21, 0, 2]]) f.fill(x, z, x + w, z + d, low(0.6, 'wood', paved));
+  for (const [x, z] of [[11, 14], [32, 32]]) f.fill(x, z, x + 2, z + 1, low(1.0, 'leaves', paved)); // (hedges)
   stairsUp(f, STAIRS.ne);
   f.put(19, 24, { enemy: 'hopper', alarm: true });
   f.put(25, 19, { enemy: 'hopper', alarm: true });
@@ -341,7 +347,7 @@ function atrium(): Floor {
 /** 4: the balcony round the atrium. */
 function balcony(): Floor {
   const f = new Floor(4, 40, 'lvl4');
-  shell(f, { n: windows, s: windows, w: windows, e: windows });
+  shell(f, { n: windows, s: windows, w: windows, e: windows }, [carpet]);
   const A = ATRIUM;
   // The hole, a rail round it
   f.fill(A.x0 - 1, A.z0 - 1, A.x1 + 1, A.z1 + 1, [wallTo(1.1)]);
@@ -368,20 +374,20 @@ function balcony(): Floor {
 function gutted(): Floor {
   const f = new Floor(5, 48, 'lvl5');
   // No walls south or east: open to the sky; girders stand where they were
-  shell(f, { n: windows, w: windows, s: null, e: null });
-  for (let x = TOWER.x0; x <= TOWER.x1; x += 5) f.fill(x, TOWER.z1, x, TOWER.z1, pillar());
-  for (let z = TOWER.z0; z <= TOWER.z1; z += 5) f.fill(TOWER.x1, z, TOWER.x1, z, pillar());
+  shell(f, { n: windows, w: windows, s: null, e: null }, [bare]);
+  for (let x = TOWER.x0; x <= TOWER.x1; x += 5) f.fill(x, TOWER.z1, x, TOWER.z1, pillar(undefined, 'girder', bare));
+  for (let z = TOWER.z0; z <= TOWER.z1; z += 5) f.fill(TOWER.x1, z, TOWER.x1, z, pillar(undefined, 'girder', bare));
   stairsIn(f, STAIRS.sw);
   // The floor's split, wall to wall, the slab fallen in: planks across the middle of the gap you have to
   // watch (or a double jump); a hole beside it; a gap to jump on the south side; rubble
   f.fill(17, TOWER.z0 + 1, 21, TOWER.z1, []);
-  f.fill(17, 22, 21, 23, [{ kind: 'platform', bottom: -0.3, top: 0, watched: true }]);
+  f.fill(17, 22, 21, 23, [{ kind: 'platform', bottom: -0.3, top: 0, watched: true, look: 'planks' }]);
   f.fill(22, 12, 28, 18, []);
   f.fill(26, 29, 27, TOWER.z1, []);
-  for (const [x, z, h] of [[14, 30, 1.2], [24, 23, 0.8], [31, 18, 1.4], [12, 22, 1.0]]) f.fill(x, z, x + 1, z + 1, low(h));
+  for (const [x, z, h] of [[14, 30, 1.2], [24, 23, 0.8], [31, 18, 1.4], [12, 22, 1.0]]) f.fill(x, z, x + 1, z + 1, low(h, 'rock', bare)); // rubble
   stairsUp(f, STAIRS.se);
   // A crane outside, a spotter on its jib, sweeping the south side
-  f.fill(41, 42, 42, 43, [{ kind: 'block', bottom: -40, top: 9, group: 'crane' }]);
+  f.fill(41, 42, 42, 43, [{ kind: 'block', bottom: -40, top: 9, group: 'crane', look: 'girder' }]);
   f.put(41, 42, spotter(1.15, 0.3, 20, 1.2, 0));
   f.put(23, 30, { enemy: 'drone', height: 3 });
   f.put(30, 33, { enemy: 'hopper', alarm: true });
@@ -407,28 +413,29 @@ export const DAIS = { x0: 16, x1: 27, z0: 18, z1: 28 };
 function top(): Floor {
   const f = new Floor(6, 40, 'lvl6');
   // Open to the sky: a parapet round the edge, a column at each corner
-  shell(f, { n: [wallTo(1.0)], s: [wallTo(1.0)], w: [wallTo(1.0)], e: [wallTo(1.0)] });
+  shell(f, { n: [wallTo(1.0)], s: [wallTo(1.0)], w: [wallTo(1.0)], e: [wallTo(1.0)] }, [paved]);
   for (const [x, z] of [[TOWER.x0, TOWER.z0], [TOWER.x1, TOWER.z0], [TOWER.x0, TOWER.z1], [TOWER.x1, TOWER.z1]]) f.fill(x, z, x, z, [wallTo(4)]);
   stairsIn(f, STAIRS.se, [wallTo(1.0)]);
+  const stone = (top: number): BlockSpec => ({ kind: 'floor', bottom: -SLAB, top, look: 'marble' });
   // The mezzanine, a rail along its front, and steps down off it at each end
   const M = MEZZANINE;
-  f.fill(M.x0, M.z0, M.x1, M.z1, [{ kind: 'floor', bottom: -SLAB, top: M.top }]);
+  f.fill(M.x0, M.z0, M.x1, M.z1, [stone(M.top)]);
   f.fill(M.x0, TOWER.z0, M.x1, TOWER.z0, [wallTo(M.wall)]);
-  f.fill(M.x0, M.z1, M.x1, M.z1, [{ kind: 'floor', bottom: -SLAB, top: M.top }, { kind: 'wall', bottom: M.top, top: M.top + 0.8 }]);
+  f.fill(M.x0, M.z1, M.x1, M.z1, [stone(M.top), { kind: 'wall', bottom: M.top, top: M.top + 0.8 }]);
   for (const x of [M.x0, M.x1 - 1]) {
-    f.fill(x, M.z1, x + 1, M.z1, [{ kind: 'floor', bottom: -SLAB, top: M.top }]);
-    for (let i = 0; i < 8; i++) f.fill(x, M.z1 + 1 + i, x + 1, M.z1 + 1 + i, [{ kind: 'floor', bottom: -SLAB, top: M.top - (i + 1) * STEP }]);
+    f.fill(x, M.z1, x + 1, M.z1, [stone(M.top)]);
+    for (let i = 0; i < 8; i++) f.fill(x, M.z1 + 1 + i, x + 1, M.z1 + 1 + i, [stone(M.top - (i + 1) * STEP)]);
   }
   // The dais: stepped, four steps up all round
   const D = DAIS;
-  for (let i = 0; i < 4; i++) f.fill(D.x0 + i, D.z0 + i, D.x1 - i, D.z1 - i, [{ kind: 'floor', bottom: -SLAB, top: (i + 1) * STEP }]);
+  for (let i = 0; i < 4; i++) f.fill(D.x0 + i, D.z0 + i, D.x1 - i, D.z1 - i, [stone((i + 1) * STEP)]);
   // Gantries (it leaps onto them; you can't get up)
-  f.fill(7, 20, 9, 24, [{ kind: 'block', bottom: -SLAB, top: 2.6 }]);
-  f.fill(34, 13, 36, 17, [{ kind: 'block', bottom: -SLAB, top: 2.6 }]);
+  f.fill(7, 20, 9, 24, [{ kind: 'block', bottom: -SLAB, top: 2.6, look: 'girder' }]);
+  f.fill(34, 13, 36, 17, [{ kind: 'block', bottom: -SLAB, top: 2.6, look: 'girder' }]);
   // Pillars (its shots break them) and planters
   let g = 0;
-  for (const [x, z] of [[13, 19], [29, 19], [22, 30], [9, 31], [25, 15], [20, 34]]) f.fill(x, z, x + 1, z + 1, [slab, { kind: 'block', bottom: 0, top: 2.6, group: `${COVER}${g++}` }]);
-  for (const [x, z, w, d] of [[12, 27, 2, 0], [29, 27, 2, 0], [11, 34, 3, 0], [24, 36, 3, 0], [7, 14, 0, 2]]) f.fill(x, z, x + w, z + d, low(1.1));
+  for (const [x, z] of [[13, 19], [29, 19], [22, 30], [9, 31], [25, 15], [20, 34]]) f.fill(x, z, x + 1, z + 1, [paved, { kind: 'block', bottom: 0, top: 2.6, group: `${COVER}${g++}`, look: 'marble' }]);
+  for (const [x, z, w, d] of [[12, 27, 2, 0], [29, 27, 2, 0], [11, 34, 3, 0], [24, 36, 3, 0], [7, 14, 0, 2]]) f.fill(x, z, x + w, z + d, low(1.1, 'leaves', paved)); // (hedges)
   // RAY: on its mezzanine to start, then the dais, the gantries, the south parapet's middle
   f.put(21, 11, { perch: 0 }); // (at the rail, to see down over it)
   f.put(21, 22, { perch: 1 });

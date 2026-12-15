@@ -32,7 +32,7 @@ export interface Block extends Box {
   /** Not drawn (something else draws it: DEPTH's tower). */
   unseen?: boolean;
   /** Drawn as this natural surface, not its kind's tiles (src/render/world.ts naturalTexture). */
-  look?: 'coral' | 'rock' | 'rust' | 'asphalt' | 'paving' | 'marble' | 'gravel' | 'boxcar' | 'girder' | 'planks' | 'mud' | 'bark' | 'reeds' | 'cobbles';
+  look?: 'coral' | 'rock' | 'rust' | 'asphalt' | 'paving' | 'marble' | 'gravel' | 'boxcar' | 'girder' | 'planks' | 'mud' | 'bark' | 'reeds' | 'cobbles' | 'carpet' | 'fabric' | 'wood' | 'rack' | 'leaves' | 'concrete';
 }
 
 /** A point on a route (RAY's gaze). `hold`: it stops here a while. */
