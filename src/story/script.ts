@@ -524,11 +524,13 @@ export const DEPTHWORKS: Record<string, Line[]> = {
     R("The crates are in there. And something else. Something tall."),
   ],
   /** Its intro, the first time (a retry: `retry`). */
+  /** Its cinematic, a line to a beat: stacking; its eye on you; it sorts you. (A retry: `retry`.) */
   intro: [
-    D('YOU ARE... OUT OF ORDER.'),
+    D('SOMETHING... IS OUT OF ORDER.'),
     D('EVERYTHING HAS A PLACE. NEAR. FAR. FRONT. BACK. I DECIDE WHICH.'),
-    R("It's DEPTH! Nothing you've got will scratch those plates. But Pip says it opens up on top after it's had a go at you. And the chutes keep dropping cubes..."),
+    D('YOU. ARE. TOO. CLOSE.'),
   ],
+  plan: [R("It's DEPTH! Nothing you've got will scratch those plates. But Pip says it opens up on top after it's had a go at you. And the chutes keep dropping cubes...")],
   retry: [R("It's armour everywhere but the hatch on top. When the hatch glows, get a cube to fall on it: viewport on the ceiling right over it, the other on the floor.")],
   opened: [R("The hatch is OPEN! The gold one! Viewport on the ceiling right over it, the other one on the floor, and drop a cube in!")],
   clang: [R("It bounced off! It has to land on the open hatch. And from high up: it has to come down HARD.")],

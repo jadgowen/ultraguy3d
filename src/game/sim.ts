@@ -390,6 +390,11 @@ export type SimEvent =
   | { type: 'depthFlush'; at: Vec3 }
   | { type: 'depthHit'; at: Vec3; left: number }
   | { type: 'depthClang'; at: Vec3; slow: boolean }
+  /** DEPTH's cinematic: a plate stacked, its armour shut, its eye open, you sorted. */
+  | { type: 'depthPlate'; at: Vec3; i: number }
+  | { type: 'depthLid'; at: Vec3 }
+  | { type: 'depthEye'; at: Vec3 }
+  | { type: 'depthSorted'; at: Vec3 }
   | { type: 'tileZapped'; at: Vec3 }
   | { type: 'tileZapHit'; at: Vec3 }
   | { type: 'meshCamped'; at: Vec3 }
@@ -761,7 +766,7 @@ export class Sim {
    *  time into its tower), FACE's (the first time into its dome), FOG's (the first time into its grove). */
   get cinema(): boolean {
     const b = this.boss;
-    return !!b && b.mode === 'intro' && (!!b.cull?.cinematic || !!b.vertex?.cinematic || !!b.face?.cinematic || !!b.fog?.cinematic || !!b.mesh?.cinematic || !!b.clip?.cinematic || !!b.normal?.cinematic || !!b.ray?.cinematic || !!b.edge?.cinematic);
+    return !!b && b.mode === 'intro' && (!!b.cull?.cinematic || !!b.vertex?.cinematic || !!b.face?.cinematic || !!b.fog?.cinematic || !!b.mesh?.cinematic || !!b.clip?.cinematic || !!b.normal?.cinematic || !!b.ray?.cinematic || !!b.edge?.cinematic || !!b.depth?.cinematic);
   }
   /** VERTEX's cinematic has played (a retry goes straight to the fight). */
   private vertexSeen = false;
@@ -771,6 +776,8 @@ export class Sim {
   private fogSeen = false;
   /** MESH's cinematic has played. */
   private meshSeen = false;
+  /** DEPTH's cinematic has played. */
+  private depthSeen = false;
   /** CLIP's cinematic has played. */
   private clipSeen = false;
   /** NORMAL's cinematic has played. */
@@ -2254,6 +2261,16 @@ export class Sim {
             p.yaw = Math.atan2(dx / l, dz / l);
           }
         }
+        if (b.depth) {
+          b.depth.cinematic = !this.depthSeen; // the first time: it stacks itself up out of the floor
+          this.depthSeen = true;
+          if (b.depth.cinematic) {
+            // In from the door, facing it
+            p.pos = { x: b.pos.x + 3, y: b.depth.floorY, z: b.pos.z + 11 };
+            p.vel = { x: 0, y: 0, z: 0 };
+            p.yaw = Math.atan2(3, 11);
+          }
+        }
         if (b.ray) {
           b.ray.cinematic = !this.raySeen; // the first time: its mirrors pour the sun into it; it turns on you
           this.raySeen = true;
@@ -2479,6 +2496,10 @@ export class Sim {
         for (const at of dpo.fell) this.emit({ type: 'depthColumn', at });
         if (dpo.opened) this.emit({ type: 'depthOpened', at: top, hatch: b.depth.hatch });
         if (dpo.shut) this.emit({ type: 'depthShut', at: top });
+        if (dpo.plate !== null) this.emit({ type: 'depthPlate', at: { x: b.pos.x, y: b.pos.y + (dpo.plate + 0.5) * ((DEPTH.height - 0.9) / DEPTH.plates), z: b.pos.z }, i: dpo.plate });
+        if (dpo.lid) this.emit({ type: 'depthLid', at: top });
+        if (dpo.eye) this.emit({ type: 'depthEye', at: { x: b.pos.x, y: b.pos.y + DEPTH.centreY, z: b.pos.z } });
+        if (dpo.sorted) this.emit({ type: 'depthSorted', at: dpo.sorted });
         if (dpo.flush) {
           this.emit({ type: 'depthFlush', at: top });
           this.clearViewports();

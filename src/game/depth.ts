@@ -44,7 +44,22 @@ export const DEPTH = {
   /** A smashed cube's chute drops another after this long. */
   chute: 2.5,
   dyingTime: 3.2,
+  /** The first time in, a cinematic: its plates rise out of the floor one by one and stack, black first, pale
+   *  last; its armour closes over the top; its eye opens and goes round to you; it sorts you (a column of
+   *  light, just beside you); then it's yours. Seconds: */
+  cine: { end: 11.5, stackFrom: 1.2, stackEvery: 0.45, rise: 0.6, lidAt: 5.2, lid: 0.7, eyeAt: 6.4, sortAt: 8.2, sortOff: 2.6 },
+  plates: 8,
 };
+
+/** The cinematic: how far plate `i` (0: the foot) has risen into place (0: under the floor; 1: in place). */
+export function plateIn(t: number, i: number): number {
+  const c = DEPTH.cine;
+  return Math.min(1, Math.max(0, (t - (c.stackFrom + i * c.stackEvery)) / c.rise));
+}
+/** The cinematic: how far its armour's closed over the top (0: off to the sides; 1: shut). */
+export const lidIn = (t: number) => Math.min(1, Math.max(0, (t - DEPTH.cine.lidAt) / DEPTH.cine.lid));
+/** The cinematic: how far its eye's open. */
+export const eyeIn = (t: number) => Math.min(1, Math.max(0, (t - DEPTH.cine.eyeAt) / 0.6));
 
 export interface DepthMark {
   pos: Vec3;
@@ -65,6 +80,8 @@ export interface DepthState {
   fired: number;
   /** Where its eye looks (it turns round the tower to follow you). */
   eyeYaw: number;
+  /** Its intro is the cinematic (the first time in). */
+  cinematic: boolean;
 }
 
 export interface DepthOut {
@@ -77,6 +94,11 @@ export interface DepthOut {
   opened: boolean;
   shut: boolean;
   flush: boolean;
+  /** The cinematic: a plate stacked (its index), the armour shut, the eye open, you sorted (where). */
+  plate: number | null;
+  lid: boolean;
+  eye: boolean;
+  sorted: Vec3 | null;
 }
 
 /** The quarters' middles, as offsets from its middle (north is -z). */
@@ -96,7 +118,7 @@ function setMode(b: Boss, mode: BossMode): void {
 }
 
 export function createDepth(spawn: BossSpawn): DepthState {
-  return { floorY: spawn.pos.y, hatch: 0, attacks: 0, rings: [], marks: [], fired: 0, eyeYaw: 0 };
+  return { floorY: spawn.pos.y, hatch: 0, attacks: 0, rings: [], marks: [], fired: 0, eyeYaw: 0, cinematic: false };
 }
 
 export const depthCentre = (b: Boss): Vec3 => ({ x: b.pos.x, y: b.pos.y + DEPTH.centreY, z: b.pos.z });
@@ -152,11 +174,12 @@ export function markHits(m: DepthMark, feet: Vec3): boolean {
 
 export function stepDepth(b: Boss, dt: number, ctx: BossContext): DepthOut {
   const d = b.depth!;
-  const out: DepthOut = { windup: false, ring: false, marked: null, fell: [], opened: false, shut: false, flush: false };
-  // Its eye follows you round the tower
+  const out: DepthOut = { windup: false, ring: false, marked: null, fell: [], opened: false, shut: false, flush: false, plate: null, lid: false, eye: false, sorted: null };
+  // Its eye follows you round the tower (in the cinematic, not till it's open)
   const want = Math.atan2(-(ctx.feet.x - b.pos.x), -(ctx.feet.z - b.pos.z));
   const dy = Math.atan2(Math.sin(want - d.eyeYaw), Math.cos(want - d.eyeYaw));
-  d.eyeYaw += Math.max(-dt * 1.6, Math.min(dt * 1.6, dy));
+  const turning = !(b.mode === 'intro' && d.cinematic && b.t < DEPTH.cine.eyeAt);
+  if (turning) d.eyeYaw += Math.max(-dt * 1.6, Math.min(dt * 1.6, dy));
   b.yaw = d.eyeYaw;
   // Rings and columns run whatever it's doing
   for (let i = d.rings.length - 1; i >= 0; i--) {
@@ -189,6 +212,10 @@ export function stepDepth(b: Boss, dt: number, ctx: BossContext): DepthOut {
     case 'dead':
       break;
     case 'intro':
+      if (d.cinematic) {
+        cinematic(b, dt, ctx, out);
+        break;
+      }
       b.fade = Math.min(1, b.t / 1);
       b.introFill = Math.max(0, Math.min(1, (b.t - 0.5) / (DEPTH.introTime - 0.5)));
       if (b.t >= DEPTH.introTime) setMode(b, 'idle');
@@ -253,4 +280,27 @@ export function stepDepth(b: Boss, dt: number, ctx: BossContext): DepthOut {
       setMode(b, 'idle');
   }
   return out;
+}
+
+/** The cinematic's beats (see DEPTH.cine). */
+function cinematic(b: Boss, dt: number, ctx: BossContext, out: DepthOut): void {
+  const c = DEPTH.cine, d = b.depth!, t = b.t;
+  const now = (at: number) => t - dt < at && t >= at;
+  b.fade = 1;
+  for (let i = 0; i < DEPTH.plates; i++) if (now(c.stackFrom + i * c.stackEvery + c.rise)) out.plate = i;
+  b.introFill = plateIn(t, DEPTH.plates - 1);
+  if (now(c.lidAt + c.lid)) out.lid = true;
+  if (now(c.eyeAt)) out.eye = true;
+  if (now(c.sortAt)) {
+    // A column, just beside you (it's measuring you up)
+    const dx = ctx.feet.x - b.pos.x, dz = ctx.feet.z - b.pos.z, l = Math.hypot(dx, dz) || 1;
+    const at = { x: ctx.feet.x - (dz / l) * c.sortOff, y: ctx.feet.y, z: ctx.feet.z + (dx / l) * c.sortOff };
+    d.marks.push({ pos: at, warn: 0.6, show: 0, hit: true });
+    out.sorted = at;
+  }
+  if (t >= c.end) {
+    d.cinematic = false;
+    d.marks = [];
+    setMode(b, 'idle');
+  }
 }

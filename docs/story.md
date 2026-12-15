@@ -245,7 +245,7 @@ out of a pillar's far face); a cube dropped through the ceiling onto a plate up 
 *The fight:* DEPTH is a tower of turning plates, pale at the top to black at the foot, one eye going round it.
 Nothing hurts it. It sends rings across the floor and columns of light down where you stand; after each, a hatch
 opens in one quarter of its top. Chutes in the corners drop cubes: drop one through a ceiling viewport onto the
-open hatch. Four hits; the hatch moves round after each; from half health it flushes your viewports ("Z-FIGHT").
+open hatch. Four hits; the hatch moves round after each; from half health it flushes your viewports ("Z-FIGHT"). The first time in, it stacks itself up out of the floor, plate by plate, shuts its armour, opens its eye, and sorts you: a column of light, just beside you.
 
 ### Act 4: THE BACKFACE
 

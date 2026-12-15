@@ -306,7 +306,7 @@ export function buildWorld(root: THREE.Object3D, scene: THREE.Scene, level: Leve
   const edgeMat = new THREE.LineBasicMaterial({ color: '#d8dcff', transparent: true, opacity: 0.4 });
   const clip = level.collapse ? [COLLAPSE_PLANE] : null;
   // The Depth Works (Mission 8): pale gridded screen panels the Viewport Gun takes, and glass
-  const screenMat = level.blocks.some((b) => b.screen) ? new THREE.MeshStandardMaterial({ map: screenTexture(), emissive: '#ffffff', emissiveMap: screenTexture(), emissiveIntensity: 0.18, roughness: 0.7 }) : null;
+  const screenMat = level.blocks.some((b) => b.screen) ? new THREE.MeshStandardMaterial({ map: screenTexture(), emissive: '#ffffff', emissiveMap: screenTexture(), emissiveIntensity: 0.32, roughness: 0.7 }) : null;
   const glassMat = level.blocks.some((b) => b.glass)
     ? new THREE.MeshStandardMaterial({ color: '#a8e0ff', transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0.3, depthWrite: false, side: THREE.DoubleSide })
     : null;

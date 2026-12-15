@@ -215,15 +215,47 @@ describe('the Viewport Gun in the Depth Works', () => {
 });
 
 describe('DEPTH', () => {
-  function hall(): Sim {
+  /** Through the door (it locks); its intro (the cinematic, the first time: run it through unless `watch`). */
+  function hall(watch = false): Sim {
     const sim = mission();
     sim.player.pos = v3(4.75, HALL.y, HALL.z0 + 1.5);
     sim.player.yaw = 0;
-    run(sim, 1.2, { moveZ: 1 });
-    const ev = run(sim, DEPTH.introTime + 0.5);
+    let ev = run(sim, 1.2, { moveZ: 1 });
+    ev = [...ev, ...run(sim, 0.6)];
     expect(ev.some((e) => e.type === 'bossIntro')).toBe(true);
+    if (!watch) run(sim, DEPTH.cine.end + 0.1);
     return sim;
   }
+
+  it('the first time in, a cinematic: it stacks itself up out of the floor, shuts its armour, opens its eye, and sorts you', () => {
+    const sim = hall(true);
+    expect(sim.cinema).toBe(true);
+    const b = sim.boss!;
+    const hp = sim.hp + sim.shell;
+    const ev = run(sim, DEPTH.cine.end + 0.1);
+    expect(ev.filter((e) => e.type === 'depthPlate').map((e) => (e as { i: number }).i)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+    const order = ev.map((e) => e.type).filter((t) => t === 'depthLid' || t === 'depthEye' || t === 'depthSorted');
+    expect(order).toEqual(['depthLid', 'depthEye', 'depthSorted']);
+    // The column was beside you, and nothing hurt you
+    expect(sim.hp + sim.shell).toBe(hp);
+    expect(sim.cinema).toBe(false);
+    expect(b.mode).not.toBe('intro');
+    expect(Math.hypot(sim.player.pos.x - b.pos.x, sim.player.pos.z - b.pos.z)).toBeGreaterThan(8);
+  });
+
+  it('tried again: no cinematic', () => {
+    const sim = hall();
+    sim.shell = 0;
+    sim.hp = 1;
+    sim.invuln = 0;
+    sim.hurt(50, null, true);
+    run(sim, 4);
+    sim.player.pos = v3(4.75, HALL.y, HALL.z0 + 1.5);
+    sim.player.yaw = 0;
+    const ev = [...run(sim, 1.2, { moveZ: 1 }), ...run(sim, 0.6)];
+    expect(ev.some((e) => e.type === 'bossIntro')).toBe(true);
+    expect(sim.cinema).toBe(false);
+  });
 
   /** A cube dropped through a viewport on the ceiling over its open hatch. */
   function drop(sim: Sim): SimEvent[] {

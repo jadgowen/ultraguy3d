@@ -452,7 +452,15 @@ in its own sim and scene; the HUD (src/flightHud.ts). See docs/story.md, 9.
 - ☑ Drawn (src/render/depth.ts): live views through the viewports, cubes, plates, chutes, DEPTH and its attacks.
 - ☑ Story: CLIP's last line, the Hauler's table and Rivet's welcome back, the chamber hints, DEPTH's lines; MESH,
   the flight and CULL renumbered 9 to 11.
+- ☑ **Round 86:** DEPTH's cinematic, the first time in (11.5 s): over your shoulder at a square seam of light in
+  the empty floor; its eight plates rise out of it one by one and stack, black first, pale last; its armour slides
+  in over the top; its eye opens and goes round to you; a column of light comes down just beside you (it's
+  measuring you up). Three lines from it, a beat each; Rivet's plan after. A retry stacks it quickly, no cinematic.
+- ☑ **Round 86:** the views through the viewports were darker than the world (drawn into a target, they missed the
+  screen's tone mapping and sRGB): now they match. The Depth Works are a shade lighter, and the panels glow more.
 - ☐ Play it through by hand: the fling and the drop by feel, and whether the cubes are easy to carry and aim.
+- ☐ Still thin: no on-screen sign of which viewports are up; its death (the plates just slide off); the gun isn't
+  shown broken on the Hauler before it; no trophy for DEPTH on the wall.
 
 ---
 

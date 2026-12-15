@@ -40,6 +40,7 @@ import { MESH_COLOURS, MeshBossMesh } from './render/meshboss';
 import { CubeMeshes, DepthMesh, ViewportMeshes } from './render/depth';
 import { CHUTES as DEPTH_CHUTES, HALL as DEPTH_HALL } from './levels/depthworks';
 import { VIEWPORT } from './game/viewport';
+import { DEPTH } from './game/depth';
 import { WorkshopDressing } from './render/workshop';
 import { FORMS as FORMS_ORDER, MESH } from './game/meshboss';
 import { ARENA as WORKSHOP, HIGH as BACKFACE_HIGH, CASES as WORKSHOP_CASES, GALLERY, HALL, PILLARS as WORKSHOP_COLUMNS, TROPHY_BOARD } from './levels/mission8';
@@ -1305,9 +1306,8 @@ function present(): void {
         // FACE, the first time: quiet till its shell seals
         // FOG, the first time: quiet till it sinks back under
         // MESH, the first time: quiet till it's woven whole
-        sound.music(chapter === 'mission9' ? (sim.cinema ? 'cullrise' : 'finalboss') : (chapter === 'mission1' || chapter === 'mission2' || chapter === 'mission3' || chapter === 'mission4' || chapter === 'mission5' || chapter === 'mission6' || chapter === 'mission7' || chapter === 'mission8') && sim.cinema ? null : 'boss');
-        if (chapter === 'depthworks') dialogue.radio(said.has('depthIntro') ? DEPTHWORKS.retry : DEPTHWORKS.intro, true);
-        said.add('depthIntro');
+        sound.music(chapter === 'mission9' ? (sim.cinema ? 'cullrise' : 'finalboss') : (chapter === 'mission1' || chapter === 'mission2' || chapter === 'mission3' || chapter === 'mission4' || chapter === 'mission5' || chapter === 'mission6' || chapter === 'mission7' || chapter === 'depthworks' || chapter === 'mission8') && sim.cinema ? null : 'boss');
+        if (chapter === 'depthworks' && !sim.cinema) dialogue.radio(DEPTHWORKS.retry, true);
         if (chapter === 'mission1' && !sim.cinema) dialogue.radio(MISSION1.again, true);
         if (chapter === 'mission2' && !sim.cinema) dialogue.radio(MISSION2.retry, true);
         if (chapter === 'mission3' && !sim.cinema) dialogue.radio(MISSION3.retry, true);
@@ -1871,6 +1871,24 @@ function present(): void {
           said.add('depthHalf');
           dialogue.radio(DEPTHWORKS.half, true);
         }
+        break;
+      case 'depthPlate':
+        // The cinematic: a plate up out of the floor into its place
+        sound.play('door', { volume: 0.55, rate: 0.6 + ev.i * 0.08, at: ev.at, listener: ear });
+        particles.burst(ev.at, ['#9adfff', '#ffffff'], 8, 3, 0.05, 0.35, 0);
+        shake = Math.max(shake, 0.08);
+        break;
+      case 'depthLid':
+        sound.play('punchBlock', { volume: 0.8, rate: 0.6, at: ev.at, listener: ear });
+        sound.synth('clang', { volume: 0.6 });
+        shake = Math.max(shake, 0.2);
+        break;
+      case 'depthEye':
+        sound.play('chargeShot', { volume: 0.5, rate: 0.7 });
+        particles.burst(ev.at, ['#dff6ff', '#ffffff'], 14, 3, 0.06, 0.4, 0);
+        break;
+      case 'depthSorted':
+        sound.play('glitch', { volume: 0.5, rate: 1.7, at: ev.at, listener: ear });
         break;
       case 'depthClang':
         sound.play(ev.slow ? 'land' : 'punchBlock', { volume: 0.7, at: ev.at, listener: ear, facing: sim.player.yaw });
@@ -2779,7 +2797,7 @@ function setNear(n: number): void {
  * crossfades into the next. `t`: seconds into it. Null once it's handing back (the last stretch).
  */
 /** How long the cinematic that's playing runs. */
-const cineEnd = (): number => (sim.boss?.vertex ? VERTEX.cine.end : sim.boss?.face ? FACE.cine.end : sim.boss?.fog ? FOG.cine.end : sim.boss?.mesh ? MESH.cine.end : sim.boss?.clip ? CLIP.cine.end : sim.boss?.normal ? NORMAL.cine.end : sim.boss?.ray ? RAY.cine.end : sim.boss?.edge ? EDGE.cine.end : VOID.cine.end);
+const cineEnd = (): number => (sim.boss?.vertex ? VERTEX.cine.end : sim.boss?.face ? FACE.cine.end : sim.boss?.fog ? FOG.cine.end : sim.boss?.mesh ? MESH.cine.end : sim.boss?.clip ? CLIP.cine.end : sim.boss?.normal ? NORMAL.cine.end : sim.boss?.ray ? RAY.cine.end : sim.boss?.edge ? EDGE.cine.end : sim.boss?.depth ? DEPTH.cine.end : VOID.cine.end);
 
 function cineShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null {
   const b = sim.boss!;
@@ -2791,6 +2809,7 @@ function cineShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null
   if (b.normal) return normalShot(t);
   if (b.ray) return rayShot(t);
   if (b.edge) return edgeShot(t);
+  if (b.depth) return depthShot(t);
   const c = bossCentre(b);
   const cull = new THREE.Vector3(c.x, c.y, c.z);
   const hall = new THREE.Vector3(b.spawn.x, VOID.top + 4, b.spawn.z);
@@ -3000,6 +3019,61 @@ function fogShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null 
  * trophies are torn off on their threads and fly in; circling close as it's woven out of them; out in front
  * as it tries on their shapes; in close from your side as it settles and talks; then back to you.
  */
+/**
+ * DEPTH's cinematic, filmed: over your shoulder at the empty seam in the floor; low at its foot, looking up as
+ * the plates stack, rising with them; high over the top as its armour closes; in close on its eye as it opens;
+ * from behind you as it sorts you (the column beside you); then back to you.
+ */
+function depthShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null {
+  const b = sim.boss!;
+  const c = DEPTH.cine;
+  if (t >= c.end - 1.5) return null;
+  const you = cine!;
+  const p = sim.player.pos;
+  const base = new THREE.Vector3(b.pos.x, b.pos.y, b.pos.z);
+  const eye = base.clone().setY(b.pos.y + DEPTH.centreY);
+  const top = base.clone().setY(b.pos.y + DEPTH.height);
+  const fwd = new THREE.Vector3(-Math.sin(you.yaw), 0, -Math.cos(you.yaw));
+  const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+  const toYou = new THREE.Vector3(p.x - base.x, 0, p.z - base.z).normalize();
+  const side = new THREE.Vector3(-toYou.z, 0, toYou.x);
+  const k = (a: number, z: number) => Math.min(1, Math.max(0, (t - a) / (z - a)));
+  const ease = (x: number) => x * x * (3 - 2 * x);
+  const stacked = c.stackFrom + (DEPTH.plates - 1) * c.stackEvery + c.rise;
+  return crossfade(t, [
+    [0, () => {
+      // Over your shoulder: the seam of light in the floor, and nothing on it
+      const e = ease(k(0, c.stackFrom + 0.6));
+      const pos = new THREE.Vector3(p.x, p.y + 2.2, p.z).addScaledVector(fwd, -1.4 + e * 1.2).addScaledVector(right, 0.8);
+      return { pos, look: base.clone().setY(b.pos.y + 0.5 + e * 1.5) };
+    }],
+    [c.stackFrom + 0.4, () => {
+      // Low by its foot, looking up as it stacks, rising with it
+      const e = ease(k(c.stackFrom + 0.4, stacked));
+      const pos = base.clone().addScaledVector(toYou, 6).addScaledVector(side, 3.5 - e * 2).setY(b.pos.y + 0.6 + e * 3);
+      return { pos, look: base.clone().setY(b.pos.y + 1 + e * (DEPTH.height - 2)) };
+    }],
+    [c.lidAt - 0.3, () => {
+      // High over the top: the armour closing
+      const e = ease(k(c.lidAt - 0.3, c.eyeAt));
+      const pos = top.clone().addScaledVector(toYou, 4.5 - e).addScaledVector(side, -2 + e).add(new THREE.Vector3(0, 4 - e, 0));
+      return { pos, look: top };
+    }],
+    [c.eyeAt - 0.2, () => {
+      // In close on its eye as it opens and finds you
+      const e = ease(k(c.eyeAt - 0.2, c.sortAt));
+      const dir = toYou.clone().addScaledVector(side, 0.35 - e * 0.35).normalize();
+      return { pos: eye.clone().addScaledVector(dir, DEPTH.half * 1.5 + 5.5 - e * 1.5).add(new THREE.Vector3(0, 0.4, 0)), look: eye };
+    }],
+    [c.sortAt - 0.4, () => {
+      // Behind you and up: the column beside you, the tower over you both
+      const e = ease(k(c.sortAt - 0.4, c.end - 1.5));
+      const pos = new THREE.Vector3(p.x, p.y + 3.5 + e, p.z).addScaledVector(toYou, 4.5 + e).addScaledVector(side, 1.5);
+      return { pos, look: new THREE.Vector3(p.x, p.y + 1, p.z).lerp(eye, 0.45) };
+    }],
+  ]);
+}
+
 function meshShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null {
   const b = sim.boss!;
   const m = b.mesh!;
@@ -3982,6 +4056,26 @@ function frame(now: number): void {
     } else if (fighting && b.hp <= CULL.lastPhase && !said.has('last')) {
       said.add('last');
       dialogue.radio(MISSION9.last, true);
+    }
+  }
+  if (chapter === 'depthworks' && sim.boss?.depth) {
+    const b = sim.boss;
+    if (sim.cinema) {
+      // DEPTH's cinematic: a line to each beat; the music once it's sorted you
+      const c = DEPTH.cine;
+      [0.6, c.eyeAt + 0.3, c.sortAt + 0.4].forEach((at, i) => {
+        if (b.t >= at && !said.has(`dcine${i}`)) {
+          said.add(`dcine${i}`);
+          dialogue.radio([DEPTHWORKS.intro[i]], true);
+        }
+      });
+      if (b.t >= c.sortAt && !said.has('dcineMusic')) {
+        said.add('dcineMusic');
+        sound.music('boss');
+      }
+    } else if (said.has('dcine0') && !said.has('dcineEnd')) {
+      said.add('dcineEnd');
+      dialogue.radio(DEPTHWORKS.plan, true);
     }
   }
   if (chapter === 'mission8' && sim.boss?.mesh) {

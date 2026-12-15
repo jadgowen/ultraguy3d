@@ -10,7 +10,7 @@
 //   its marks and their columns of light.
 import * as THREE from 'three';
 import type { Boss } from '../game/boss';
-import { DEPTH, QUARTERS, hatchOpen } from '../game/depth';
+import { DEPTH, QUARTERS, eyeIn, hatchOpen, lidIn, plateIn } from '../game/depth';
 import type { Vec3 } from '../game/collision';
 import { CUBE, type Cube, type PlateSpec, VIEWPORT, type Viewport, type ViewportState } from '../game/viewport';
 
@@ -42,6 +42,9 @@ const VIEW_SHADER = {
       // A faint scan, and the tint toward the frame
       float scan = 0.96 + 0.04 * sin(gl_FragCoord.y * 1.4 + time * 30.0);
       gl_FragColor = vec4(mix(tint * 0.5, c * scan, on), 1.0);
+      // (The view was drawn into a target, so without the screen's tone mapping or its sRGB: both here)
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
     }`,
 };
 
@@ -281,13 +284,22 @@ export class DepthMesh {
   private readonly columnMat = new THREE.MeshBasicMaterial({ color: '#dff6ff', transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false });
   private readonly world = new THREE.Group();
   private readonly spin: number[] = [];
+  /** Where it stands before it's stacked: a square seam of light in the floor. */
+  private readonly slot: THREE.Mesh;
+  private readonly ph: number;
   private shake = 0;
 
   constructor(scene: THREE.Object3D) {
     scene.add(this.root, this.world);
     this.root.visible = false;
     // The plates: eight, pale at the top to black at the foot
-    const n = 8, gap = 0.08, ph = (DEPTH.height - 0.9) / n;
+    const n = DEPTH.plates, gap = 0.08, ph = (DEPTH.height - 0.9) / n;
+    this.ph = ph;
+    // (A four-sided ring, turned to square up: its corners at half x the square root of two)
+    this.slot = new THREE.Mesh(new THREE.RingGeometry(DEPTH.half * 1.36, DEPTH.half * 1.5, 4, 1, Math.PI / 4), this.seamMat);
+    this.slot.rotation.x = -Math.PI / 2;
+    this.slot.position.y = 0.03;
+    this.root.add(this.slot);
     for (let i = 0; i < n; i++) {
       const k = i / (n - 1);
       const grey = new THREE.Color().setScalar(0.04 + 0.62 * k);
@@ -317,7 +329,7 @@ export class DepthMesh {
     this.eye.position.z = -DEPTH.half * 1.5 - 0.26;
     this.eye.rotation.y = Math.PI;
     const pupil = new THREE.Mesh(new THREE.CircleGeometry(0.18, 16), new THREE.MeshBasicMaterial({ color: '#05080c' }));
-    pupil.position.z = -0.01;
+    pupil.position.z = 0.01; // (in front of the eye's face: the eye's turned round to look out)
     this.eye.add(pupil);
     this.eyeRing.add(housing, this.eye);
     this.eyeRing.position.y = DEPTH.centreY;
@@ -352,6 +364,13 @@ export class DepthMesh {
     }
     this.root.position.set(b.pos.x, b.pos.y, b.pos.z);
     const intro = b.mode === 'intro' ? b.introFill : b.mode === 'dormant' ? 0 : 1;
+    // Stacking (the cinematic, or quickly on a retry): plates up out of the floor, the armour in, the eye open
+    const cine = b.mode === 'intro' && d.cinematic;
+    const rise = (i: number) => (cine ? plateIn(b.t, i) : Math.min(1, Math.max(0, intro * DEPTH.plates - i)));
+    const lid = cine ? lidIn(b.t) : intro;
+    const eyeOpen = cine ? eyeIn(b.t) : intro;
+    this.slot.visible = b.mode === 'dormant' || b.mode === 'intro';
+    this.slot.scale.setScalar(1 + 0.04 * Math.sin(time * 3));
     const dying = b.mode === 'dying' ? Math.min(1, b.t / DEPTH.dyingTime) : 0;
     if (b.mode === 'dazed' && b.t < 0.05) this.shake = 1;
     this.shake = Math.max(0, this.shake - dt * 1.2);
@@ -360,19 +379,21 @@ export class DepthMesh {
     this.plates.forEach((m, i) => {
       m.rotation.y += this.spin[i] * speed * dt;
       const wob = this.shake * 0.25 * Math.sin(time * 30 + i);
-      m.position.x = wob + (1 - intro) * (i % 2 ? 1 : -1) * 2;
+      m.position.x = wob;
+      const k = rise(i), up = i * this.ph + this.ph / 2;
+      m.position.y = up - (1 - k * k * (3 - 2 * k)) * (up + this.ph);
       const fall = Math.max(0, dying * 8 - (7 - i));
       m.position.z = fall * 2.5 * (i % 2 ? 1 : -1);
       m.rotation.z = fall * 0.6;
-      m.visible = fall < 1.2 || dying < 1;
+      m.visible = k > 0 && (fall < 1.2 || dying < 1);
     });
-    for (const s of this.seams) s.visible = dying < 0.4;
+    this.seams.forEach((s, i) => (s.visible = dying < 0.4 && rise(i + 1) >= 1));
     this.seamMat.opacity = 0.35 + 0.4 * b.charge + 0.15 * Math.sin(time * 6) + (b.flash > 0 ? 0.5 : 0);
     // The eye: round to you; shut when dazed or dying
     this.eyeRing.rotation.y = b.yaw;
     this.eyeMat.color.set(b.mode === 'dazed' || b.mode === 'dying' ? '#304050' : b.charge > 0.5 ? '#ffffff' : '#bfe8ff');
-    this.eye.scale.set(1, b.mode === 'dazed' ? 0.2 : 1, 1);
-    this.eyeRing.visible = dying < 0.5;
+    this.eye.scale.set(1, b.mode === 'dazed' ? 0.2 : Math.max(0.02, eyeOpen), 1);
+    this.eyeRing.visible = dying < 0.5 && (cine ? b.t >= DEPTH.cine.lidAt : intro > 0.5);
     // The hatch: its quarter marked, slid open while it's open
     const open = hatchOpen(b);
     this.quarters.forEach((m, i) => {
@@ -382,8 +403,9 @@ export class DepthMesh {
       mat.emissiveIntensity = hatch ? (open ? 0.6 : 0.15 + 0.1 * Math.sin(time * 4)) : 0;
       const q = QUARTERS[i];
       const slide = hatch && open ? Math.min(1, b.t * 3) : 0;
-      m.position.set(q.x * (1 + slide * 1.6), DEPTH.height - 0.25 + slide * 0.1, q.z * (1 + slide * 1.6));
-      m.visible = dying < 0.8;
+      const out = slide * 1.6 + (1 - lid) * 2.4;
+      m.position.set(q.x * (1 + out), DEPTH.height - 0.25 + slide * 0.1 + (1 - lid) * 1.6, q.z * (1 + out));
+      m.visible = dying < 0.8 && lid > 0;
     });
     const hq = QUARTERS[d.hatch];
     this.hatchGlow.position.x = hq.x;

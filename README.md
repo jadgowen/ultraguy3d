@@ -503,3 +503,6 @@ Mistakes (uneven rows, unknown characters, no spawn) throw with the row and colu
     - **The Depth Works,** after CLIP: five chambers (past glass, up a ledge, fetch a cube, a fling, a drop).
     - **DEPTH,** a new lieutenant: a tower that can't be shot; drop cubes through the ceiling onto its open hatch, four times. Rings, columns of light, and Z-FIGHT.
     - MESH, the flight and CULL are now Missions 9, 10 and 11; a save past MESH skips it.
+86. **DEPTH's cinematic, and brighter viewports** (a portal mission in `docs/boss-polish.md`; src/game/depth.ts, src/game/sim.ts, src/render/depth.ts, src/render/world.ts, src/levels/depthworks.ts, src/main.ts, src/story/script.ts):
+    - **The first time in:** its plates rise out of the floor and stack, its armour closes, its eye opens and finds you, and a column of light sorts you (11.5 s, five shots, three lines). A retry skips it.
+    - **The views through the viewports** now get the screen's tone mapping and colour, so they match the world; the Depth Works are a shade lighter.
