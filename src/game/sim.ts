@@ -395,6 +395,10 @@ export type SimEvent =
   | { type: 'depthLid'; at: Vec3 }
   | { type: 'depthEye'; at: Vec3 }
   | { type: 'depthSorted'; at: Vec3 }
+  /** DEPTH broken: its armour burst off, a plate thrown off, the last of it down. */
+  | { type: 'depthBurst'; at: Vec3 }
+  | { type: 'depthShed'; at: Vec3; i: number }
+  | { type: 'depthDown'; at: Vec3 }
   | { type: 'tileZapped'; at: Vec3 }
   | { type: 'tileZapHit'; at: Vec3 }
   | { type: 'meshCamped'; at: Vec3 }
@@ -2500,6 +2504,12 @@ export class Sim {
         if (dpo.lid) this.emit({ type: 'depthLid', at: top });
         if (dpo.eye) this.emit({ type: 'depthEye', at: { x: b.pos.x, y: b.pos.y + DEPTH.centreY, z: b.pos.z } });
         if (dpo.sorted) this.emit({ type: 'depthSorted', at: dpo.sorted });
+        if (dpo.burst) this.emit({ type: 'depthBurst', at: top });
+        if (dpo.shed !== null) this.emit({ type: 'depthShed', at: { x: b.pos.x, y: b.pos.y + (dpo.shed + 0.5) * ((DEPTH.height - 0.9) / DEPTH.plates), z: b.pos.z }, i: dpo.shed });
+        if (dpo.down) {
+          this.emit({ type: 'depthDown', at: { x: b.pos.x, y: b.pos.y, z: b.pos.z } });
+          this.cullGroup('depthTower', 'hidden'); // (nothing left standing there)
+        }
         if (dpo.flush) {
           this.emit({ type: 'depthFlush', at: top });
           this.clearViewports();

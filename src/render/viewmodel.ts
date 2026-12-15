@@ -44,6 +44,14 @@ export class ArmCannon {
   /** The vents: dim while the blade rests between strings, a flare when it's ready. */
   private readonly ventMat: THREE.MeshStandardMaterial;
   private readyFlash = 0;
+  /** Broken (CLIP's glitch got into it, after Mission 7): smoke curling off the muzzle, and now and then a spark. */
+  private broken = false;
+  private readonly smoke: { mesh: THREE.Mesh; age: number; life: number; drift: THREE.Vector3 }[] = [];
+  private readonly smokeMat = new THREE.MeshBasicMaterial({ color: '#9a9aa4', transparent: true, opacity: 0, depthWrite: false });
+  private smokeWait = 0;
+  private readonly spark: THREE.Mesh;
+  private sparkTime = 0;
+  private sparkWait = 1;
 
   constructor(camera: THREE.Camera) {
     const blue = (this.blue = new THREE.MeshStandardMaterial({ color: '#f28c28', roughness: 0.45, metalness: 0.25 }));
@@ -112,12 +120,33 @@ export class ArmCannon {
     this.plasma.root.rotation.x = -Math.PI / 2; // out of the muzzle
     this.gun.add(this.edge, this.plasma.root);
 
+    // The smoke: a few puffs, used over and over; the spark: a flicker of hot light at the mouth
+    const puff = new THREE.SphereGeometry(0.03, 8, 6);
+    for (let i = 0; i < 14; i++) {
+      const mesh = new THREE.Mesh(puff, this.smokeMat.clone());
+      mesh.visible = false;
+      this.gun.add(mesh);
+      this.smoke.push({ mesh, age: 0, life: 0, drift: new THREE.Vector3() });
+    }
+    this.spark = new THREE.Mesh(
+      new THREE.SphereGeometry(0.035, 8, 6),
+      new THREE.MeshBasicMaterial({ color: '#ffb040', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
+    );
+    this.spark.position.copy(this.muzzle.position);
+    this.spark.visible = false;
+    this.gun.add(this.spark);
+
     this.root.add(this.gun);
     this.root.position.copy(REST);
     this.root.scale.setScalar(0.62);
     this.root.rotation.y = 0.06; // angled in a little toward the crosshair
     this.root.traverse((o) => o.layers.set(VIEW_LAYER));
     camera.add(this.root);
+  }
+
+  /** It's broken (smoking) or not. */
+  setBroken(on: boolean): void {
+    this.broken = on;
   }
 
   muzzleWorld(target: THREE.Vector3): THREE.Vector3 {
@@ -219,6 +248,8 @@ export class ArmCannon {
     this.ventMat.emissiveIntensity = this.readyFlash > 0 ? 2.2 : b && b.cool > 0 ? 0.05 + 0.35 * rest : 0.6;
     this.plasma.update(dt, on, heat, performance.now() / 1000);
 
+    this.stepSmoke(dt);
+
     this.flash.visible = this.flashTime > 0;
     this.flash.scale.setScalar(this.flashSize * (1 + (this.flashLength - this.flashTime) * 12));
     this.burstTime = Math.max(0, this.burstTime - dt);
@@ -229,5 +260,42 @@ export class ArmCannon {
       this.burst.position.z = this.muzzle.position.z - t * 0.25;
       (this.burst.material as THREE.MeshBasicMaterial).opacity = this.burstTime / 0.3;
     }
+  }
+
+  /** Broken: a puff off the muzzle every so often, rising, swelling and thinning; a spark now and then. */
+  private stepSmoke(dt: number): void {
+    this.smokeWait -= dt;
+    if (this.broken && this.smokeWait <= 0) {
+      this.smokeWait = 0.12 + Math.random() * 0.12;
+      const p = this.smoke.find((q) => !q.mesh.visible);
+      if (p) {
+        p.age = 0;
+        p.life = 1.4 + Math.random() * 0.8;
+        p.drift.set((Math.random() - 0.5) * 0.04, 0.09 + Math.random() * 0.05, 0.03 + Math.random() * 0.03);
+        p.mesh.position.set(this.muzzle.position.x + (Math.random() - 0.5) * 0.03, this.muzzle.position.y + 0.03, this.muzzle.position.z + 0.02);
+        p.mesh.visible = true;
+      }
+    }
+    for (const p of this.smoke) {
+      if (!p.mesh.visible) continue;
+      p.age += dt;
+      const t = p.age / p.life;
+      if (t >= 1) {
+        p.mesh.visible = false;
+        continue;
+      }
+      p.mesh.position.addScaledVector(p.drift, dt);
+      p.drift.x += Math.sin(p.age * 3 + p.life * 7) * dt * 0.03; // (it curls)
+      p.mesh.scale.setScalar(0.6 + t * 2.4);
+      (p.mesh.material as THREE.MeshBasicMaterial).opacity = 0.32 * Math.min(1, t * 6) * (1 - t);
+    }
+    this.sparkWait -= dt;
+    this.sparkTime = Math.max(0, this.sparkTime - dt);
+    if (this.broken && this.sparkWait <= 0) {
+      this.sparkWait = 1.2 + Math.random() * 2.2;
+      this.sparkTime = 0.09;
+    }
+    this.spark.visible = this.sparkTime > 0;
+    if (this.spark.visible) this.spark.scale.setScalar(0.5 + Math.random());
   }
 }

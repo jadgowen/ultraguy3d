@@ -226,7 +226,7 @@ export class Menus {
   /** The Hauler's table, after the ending: every mission, to play again (the same grid as the stage select). */
   showMissions(): void {
     const el = this.screens.get('missions')!;
-    el.innerHTML = '<h2>PLAY AGAIN</h2><div class="grid"></div><div class="buttons"></div>';
+    el.innerHTML = '<h2>PLAY AGAIN</h2><div class="grid missions"></div><div class="buttons"></div>';
     const grid = el.querySelector('.grid')!;
     MISSIONS.forEach((m, i) => {
       const b = this.button('', () => this.on.pickMission(m.id), 'tile');

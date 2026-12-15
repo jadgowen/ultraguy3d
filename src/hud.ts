@@ -120,6 +120,7 @@ export class Hud {
   private readonly fps = document.getElementById('fps')!;
   private readonly score = document.getElementById('score')!;
   private readonly boltsEl = document.getElementById('bolts')!;
+  private readonly portsEl = document.getElementById('ports')!;
   /** Seconds the bolt counter stays up after a change. */
   private boltsFor = 0;
   private boltsShown = -1;
@@ -361,6 +362,19 @@ export class Hud {
     this.boltsFor = Math.max(0, this.boltsFor - dt);
     this.boltsEl.classList.toggle('on', always || this.boltsFor > 0);
     this.boltsEl.classList.toggle('pop', this.boltsFor > 2.6);
+  }
+
+  /**
+   * The Viewport Gun's viewports: which are up (green, magenta), and whether what you're aiming at would take
+   * one. null hides them (no Viewport Gun).
+   */
+  setPorts(ports: { up: [boolean, boolean]; can: boolean } | null): void {
+    this.portsEl.classList.toggle('on', ports !== null);
+    if (!ports) return;
+    const [g, m] = this.portsEl.children;
+    g.classList.toggle('up', ports.up[0]);
+    m.classList.toggle('up', ports.up[1]);
+    this.portsEl.classList.toggle('can', ports.can);
   }
 
   /** The counter's corner, for something else (CULL's sweep's clock). */

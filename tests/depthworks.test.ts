@@ -286,6 +286,7 @@ describe('DEPTH', () => {
   it('a cube through the ceiling onto its open hatch is a hit; the hatch moves on; four and it breaks', () => {
     const sim = hall();
     const b = sim.boss!;
+    let last: SimEvent[] = [];
     for (let i = 0; i < DEPTH.hp; i++) {
       // Wait for it to attack and open up
       for (let k = 0; k < 40 && !hatchOpen(b); k++) run(sim, 0.25, {}, () => { sim.invuln = 100; });
@@ -295,7 +296,17 @@ describe('DEPTH', () => {
       expect(ev.some((e) => e.type === 'depthHit')).toBe(true);
       if (b.hp > 0) expect(b.depth!.hatch).toBe((was + 1) % 4);
       else expect(ev.some((e) => e.type === 'bossDefeated')).toBe(true);
+      last = ev;
     }
+    // Broken, it comes apart: its armour bursts off, its plates are thrown off from the top, and it's down; the
+    // tower's no longer there to stand on
+    const ev = [...last, ...run(sim, DEPTH.dyingTime + 0.2)];
+    expect(ev.findIndex((e) => e.type === 'depthBurst')).toBeLessThan(ev.findIndex((e) => e.type === 'depthShed'));
+    expect(ev.filter((e) => e.type === 'depthShed').map((e) => (e as { i: number }).i)).toEqual([7, 6, 5, 4, 3, 2, 1, 0]);
+    expect(ev.some((e) => e.type === 'depthDown')).toBe(true);
+    expect(b.mode).toBe('dead');
+    const p = { x: b.pos.x, y: b.pos.y + DEPTH.height + 1, z: b.pos.z };
+    expect(sim.solids.some((k) => p.x > k.min.x && p.x < k.max.x && p.z > k.min.z && p.z < k.max.z && k.min.y < b.pos.y + 1 && k.max.y > b.pos.y + 1)).toBe(false);
   });
 
   it('its rings across the floor catch you if you stand there; from half health it flushes your viewports', () => {

@@ -43,7 +43,10 @@ export const DEPTH = {
   reel: 1.8,
   /** A smashed cube's chute drops another after this long. */
   chute: 2.5,
-  dyingTime: 3.2,
+  /** Broken: it shudders, its eye going out; its armour bursts off; its plates are thrown off one by one from
+   *  the top, each falling a while; a last crash. */
+  death: { shudder: 0.9, shedEvery: 0.3, fall: 1.1 },
+  dyingTime: 4.2,
   /** The first time in, a cinematic: its plates rise out of the floor one by one and stack, black first, pale
    *  last; its armour closes over the top; its eye opens and goes round to you; it sorts you (a column of
    *  light, just beside you); then it's yours. Seconds: */
@@ -56,6 +59,11 @@ export function plateIn(t: number, i: number): number {
   const c = DEPTH.cine;
   return Math.min(1, Math.max(0, (t - (c.stackFrom + i * c.stackEvery)) / c.rise));
 }
+/** Broken: when plate `i` (0: the foot) is thrown off (the top one first). */
+export const shedAt = (i: number) => DEPTH.death.shudder + (DEPTH.plates - 1 - i) * DEPTH.death.shedEvery;
+/** Broken: how far plate `i` has fallen (0: still on; 1: down). */
+export const shed = (t: number, i: number) => Math.min(1, Math.max(0, (t - shedAt(i)) / DEPTH.death.fall));
+
 /** The cinematic: how far its armour's closed over the top (0: off to the sides; 1: shut). */
 export const lidIn = (t: number) => Math.min(1, Math.max(0, (t - DEPTH.cine.lidAt) / DEPTH.cine.lid));
 /** The cinematic: how far its eye's open. */
@@ -99,6 +107,10 @@ export interface DepthOut {
   lid: boolean;
   eye: boolean;
   sorted: Vec3 | null;
+  /** Broken: its armour burst off; a plate thrown off (its index); the last of it down. */
+  burst: boolean;
+  shed: number | null;
+  down: boolean;
 }
 
 /** The quarters' middles, as offsets from its middle (north is -z). */
@@ -174,7 +186,7 @@ export function markHits(m: DepthMark, feet: Vec3): boolean {
 
 export function stepDepth(b: Boss, dt: number, ctx: BossContext): DepthOut {
   const d = b.depth!;
-  const out: DepthOut = { windup: false, ring: false, marked: null, fell: [], opened: false, shut: false, flush: false, plate: null, lid: false, eye: false, sorted: null };
+  const out: DepthOut = { windup: false, ring: false, marked: null, fell: [], opened: false, shut: false, flush: false, plate: null, lid: false, eye: false, sorted: null, burst: false, shed: null, down: false };
   // Its eye follows you round the tower (in the cinematic, not till it's open)
   const want = Math.atan2(-(ctx.feet.x - b.pos.x), -(ctx.feet.z - b.pos.z));
   const dy = Math.atan2(Math.sin(want - d.eyeYaw), Math.cos(want - d.eyeYaw));
@@ -271,11 +283,16 @@ export function stepDepth(b: Boss, dt: number, ctx: BossContext): DepthOut {
       // Hit: reeling, then on
       if (b.t >= DEPTH.reel) setMode(b, 'idle');
       break;
-    case 'dying':
+    case 'dying': {
       d.rings = [];
       d.marks = [];
+      const now = (at: number) => b.t - dt < at && b.t >= at;
+      if (now(DEPTH.death.shudder)) out.burst = true;
+      for (let i = 0; i < DEPTH.plates; i++) if (now(shedAt(i))) out.shed = i;
+      if (now(shedAt(0) + DEPTH.death.fall)) out.down = true;
       if (b.t >= DEPTH.dyingTime) setMode(b, 'dead');
       break;
+    }
     default:
       setMode(b, 'idle');
   }

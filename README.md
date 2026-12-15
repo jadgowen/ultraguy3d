@@ -506,3 +506,8 @@ Mistakes (uneven rows, unknown characters, no spawn) throw with the row and colu
 86. **DEPTH's cinematic, and brighter viewports** (a portal mission in `docs/boss-polish.md`; src/game/depth.ts, src/game/sim.ts, src/render/depth.ts, src/render/world.ts, src/levels/depthworks.ts, src/main.ts, src/story/script.ts):
     - **The first time in:** its plates rise out of the floor and stack, its armour closes, its eye opens and finds you, and a column of light sorts you (11.5 s, five shots, three lines). A retry skips it.
     - **The views through the viewports** now get the screen's tone mapping and colour, so they match the world; the Depth Works are a shade lighter.
+87. **DEPTH, finished off** (`docs/boss-polish.md`; src/game/depth.ts, src/game/sim.ts, src/render/depth.ts, src/render/viewmodel.ts, src/hud.ts, src/menu.ts, index.html, src/main.ts):
+    - **A viewports sign** under the reticle: green and magenta, filled while each is up, brighter when you're aimed at a panel that would take one.
+    - **Its death:** a shudder, the armour bursting off, the plates thrown off top first to lie on the floor, a last crash; its block goes.
+    - **The smoking gun:** from CLIP's end till the Depth Works, the Ultra Gun smokes and sparks.
+    - **Housekeeping:** the plan's mission numbers; PLAY AGAIN's eleven missions four to a row, the last row centred.

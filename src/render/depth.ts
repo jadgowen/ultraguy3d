@@ -10,7 +10,7 @@
 //   its marks and their columns of light.
 import * as THREE from 'three';
 import type { Boss } from '../game/boss';
-import { DEPTH, QUARTERS, eyeIn, hatchOpen, lidIn, plateIn } from '../game/depth';
+import { DEPTH, QUARTERS, eyeIn, hatchOpen, lidIn, plateIn, shed } from '../game/depth';
 import type { Vec3 } from '../game/collision';
 import { CUBE, type Cube, type PlateSpec, VIEWPORT, type Viewport, type ViewportState } from '../game/viewport';
 
@@ -356,7 +356,7 @@ export class DepthMesh {
   sync(b: Boss | null, time: number, dt: number): void {
     const d = b?.depth;
     const on = !!b && !!d && b.mode !== 'dormant' && b.mode !== 'dead';
-    this.root.visible = !!b && !!d && b.mode !== 'dead';
+    this.root.visible = !!b && !!d; // (beaten, its plates lie where they fell)
     if (!b || !d) {
       this.light.intensity = 0;
       this.world.visible = false;
@@ -371,29 +371,39 @@ export class DepthMesh {
     const eyeOpen = cine ? eyeIn(b.t) : intro;
     this.slot.visible = b.mode === 'dormant' || b.mode === 'intro';
     this.slot.scale.setScalar(1 + 0.04 * Math.sin(time * 3));
-    const dying = b.mode === 'dying' ? Math.min(1, b.t / DEPTH.dyingTime) : 0;
+    // Broken: seconds into it (beaten and done: long past); the shudder first, then the armour, then the plates
+    const dt0 = b.mode === 'dying' ? b.t : b.mode === 'dead' ? 99 : -1;
+    const shudder = dt0 >= 0 && dt0 < DEPTH.death.shudder ? dt0 / DEPTH.death.shudder : 0;
+    const burst = dt0 < 0 ? 0 : Math.min(1, Math.max(0, (dt0 - DEPTH.death.shudder) / 1.0));
+    if (shudder > 0) this.shake = Math.max(this.shake, 0.6 + shudder * 0.6);
     if (b.mode === 'dazed' && b.t < 0.05) this.shake = 1;
     this.shake = Math.max(0, this.shake - dt * 1.2);
     const speed = on ? (b.mode === 'stuck' ? 0.3 : b.mode === 'dazed' ? 2.5 : 1 + b.charge * 2) : 0.05;
-    // The plates: turning; in the intro sliding into line; dazed, knocked askew; dying, sliding off one by one
+    // The plates: turning; stacking up in the intro; dazed, knocked askew; broken, thrown off from the top one by
+    // one, tumbling out across the floor, where they lie
     this.plates.forEach((m, i) => {
-      m.rotation.y += this.spin[i] * speed * dt;
+      const f = dt0 < 0 ? 0 : shed(dt0, i);
+      if (f <= 0) m.rotation.y += this.spin[i] * speed * dt;
       const wob = this.shake * 0.25 * Math.sin(time * 30 + i);
-      m.position.x = wob;
       const k = rise(i), up = i * this.ph + this.ph / 2;
-      m.position.y = up - (1 - k * k * (3 - 2 * k)) * (up + this.ph);
-      const fall = Math.max(0, dying * 8 - (7 - i));
-      m.position.z = fall * 2.5 * (i % 2 ? 1 : -1);
-      m.rotation.z = fall * 0.6;
-      m.visible = k > 0 && (fall < 1.2 || dying < 1);
+      const a = i * 2.4 + 0.7, reach = 3 + i * 0.9;
+      const land = this.ph * 0.45 + i * 0.015;
+      m.position.x = wob * (1 - f) + Math.sin(a) * reach * f;
+      m.position.z = Math.cos(a) * reach * f;
+      m.position.y = f > 0 ? Math.max(land, up + (3 + i * 0.2) * f - (up + 3 + i * 0.2 - land) * f * f) : up - (1 - k * k * (3 - 2 * k)) * (up + this.ph);
+      m.rotation.x = f * (0.25 + (i % 3) * 0.08) * (f < 1 ? 1 + Math.sin(f * 9) * 0.3 : 1);
+      m.rotation.z = f * (i % 2 ? 0.2 : -0.2);
+      m.visible = k > 0;
     });
-    this.seams.forEach((s, i) => (s.visible = dying < 0.4 && rise(i + 1) >= 1));
-    this.seamMat.opacity = 0.35 + 0.4 * b.charge + 0.15 * Math.sin(time * 6) + (b.flash > 0 ? 0.5 : 0);
+    this.seams.forEach((s, i) => (s.visible = dt0 < 0 ? rise(i + 1) >= 1 : shed(dt0, i + 1) <= 0));
+    this.seamMat.opacity = 0.35 + 0.4 * b.charge + 0.15 * Math.sin(time * 6) + (b.flash > 0 ? 0.5 : 0) + shudder * (0.4 + 0.4 * Math.sin(time * 40));
     // The eye: round to you; shut when dazed or dying
     this.eyeRing.rotation.y = b.yaw;
-    this.eyeMat.color.set(b.mode === 'dazed' || b.mode === 'dying' ? '#304050' : b.charge > 0.5 ? '#ffffff' : '#bfe8ff');
+    // (Broken: it flickers out)
+    const flicker = shudder > 0 && Math.sin(time * 47) > shudder * 1.6 - 0.8;
+    this.eyeMat.color.set(flicker ? '#bfe8ff' : b.mode === 'dazed' || b.mode === 'dying' || b.mode === 'dead' ? '#304050' : b.charge > 0.5 ? '#ffffff' : '#bfe8ff');
     this.eye.scale.set(1, b.mode === 'dazed' ? 0.2 : Math.max(0.02, eyeOpen), 1);
-    this.eyeRing.visible = dying < 0.5 && (cine ? b.t >= DEPTH.cine.lidAt : intro > 0.5);
+    this.eyeRing.visible = shed(Math.max(0, dt0), 5) <= 0 && (cine ? b.t >= DEPTH.cine.lidAt : intro > 0.5);
     // The hatch: its quarter marked, slid open while it's open
     const open = hatchOpen(b);
     this.quarters.forEach((m, i) => {
@@ -403,9 +413,12 @@ export class DepthMesh {
       mat.emissiveIntensity = hatch ? (open ? 0.6 : 0.15 + 0.1 * Math.sin(time * 4)) : 0;
       const q = QUARTERS[i];
       const slide = hatch && open ? Math.min(1, b.t * 3) : 0;
-      const out = slide * 1.6 + (1 - lid) * 2.4;
-      m.position.set(q.x * (1 + out), DEPTH.height - 0.25 + slide * 0.1 + (1 - lid) * 1.6, q.z * (1 + out));
-      m.visible = dying < 0.8 && lid > 0;
+      const out = slide * 1.6 + (1 - lid) * 2.4 + burst * 3.2;
+      // (Broken, it bursts off: up and out, spinning, to land by the foot)
+      const arc = burst > 0 ? Math.max(0.25 - DEPTH.height + 0.25, 5 * burst - (5 + DEPTH.height) * burst * burst) : 0;
+      m.position.set(q.x * (1 + out), DEPTH.height - 0.25 + slide * 0.1 + (1 - lid) * 1.6 + arc, q.z * (1 + out));
+      m.rotation.set(burst * Math.PI * (i % 2 ? 1 : -1), 0, 0); // (it lands face down)
+      m.visible = lid > 0;
     });
     const hq = QUARTERS[d.hatch];
     this.hatchGlow.position.x = hq.x;

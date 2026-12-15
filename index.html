@@ -66,7 +66,7 @@
       body::before { top: 0; }
       body::after { bottom: 0; }
       body.cinema::before, body.cinema::after { height: 11vh; }
-      body.cinema #gauge, body.cinema #crosshair, body.cinema #abilities, body.cinema #score, body.cinema #bolts, body.cinema #boss .pip,
+      body.cinema #gauge, body.cinema #ports, body.cinema #crosshair, body.cinema #abilities, body.cinema #score, body.cinema #bolts, body.cinema #boss .pip,
       body.cinema #ready, body.cinema #banner, body.cinema #use, body.cinema #fps { visibility: hidden; }
       body.cinema #boss { bottom: calc(11vh + 14px); }
       body.cinema #dialogue { z-index: 6; }
@@ -116,6 +116,15 @@
       #bolts { right: 16px; top: 54px; color: #e8c060; opacity: 0; transition: opacity 0.4s; }
       #bolts.on { opacity: 1; }
       #bolts.pop { color: #fff6c0; }
+      /* The Viewport Gun's two viewports, under the reticle: an outline each, filled while it's up; brighter
+         while what you're aiming at would take one */
+      #ports { left: 50%; top: calc(50% + 30px); transform: translateX(-50%); display: none; gap: 10px; }
+      #ports.on { display: flex; }
+      #ports i { width: 10px; height: 15px; border-radius: 50%; border: 2px solid var(--c); opacity: 0.55; box-shadow: 0 0 0 1px #0006; }
+      #ports i.up { background: var(--c); opacity: 0.95; box-shadow: 0 0 8px var(--c); }
+      #ports.can i { opacity: 1; }
+      #ports i.g { --c: #4dff9a; }
+      #ports i.m { --c: #ff4de0; }
 
       #banner { left: 50%; top: 30%; transform: translateX(-50%); font-size: 32px; color: #ffd23f; opacity: 0; transition: opacity 0.2s; }
       #banner.show { opacity: 1; }
@@ -231,6 +240,9 @@
       #menu .shop button.buy:disabled { cursor: default; opacity: 0.55; }
       #menu .shop .item.short button.buy { color: #fff8; border-color: #fff4; }
       #menu .grid { display: grid; grid-template-columns: repeat(3, minmax(110px, 170px)); gap: 10px; }
+      /* Every mission to play again: four to a row, the last row centred */
+      #menu .grid.missions { display: flex; flex-wrap: wrap; justify-content: center; max-width: 640px; margin: 0 auto; }
+      #menu .grid.missions .tile { flex: 0 0 142px; box-sizing: border-box; }
       #menu .tile { --c: #5fb4ff; position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px;
         padding: 10px 6px; border: 2px solid var(--c); background: #0a1430cc; font-size: 12px; min-height: 96px; justify-content: center; }
       #menu .tile.empty { border-style: dashed; opacity: 0.25; }
@@ -354,6 +366,7 @@
     <div id="fps" class="hud"></div>
     <div id="score" class="hud"></div>
     <div id="bolts" class="hud"></div>
+    <div id="ports" class="hud"><i class="g"></i><i class="m"></i></div>
     <div id="banner" class="hud"></div>
     <div id="use" class="hud"></div>
     <div id="dialogue" class="hud"><img class="face" alt="" /><div class="who"></div><div class="text"></div></div>

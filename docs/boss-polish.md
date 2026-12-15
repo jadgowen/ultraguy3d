@@ -309,7 +309,7 @@ of every boss's health being raised. The Edge Blade moved to the mouse side butt
 
 ---
 
-## MESH (Mission 8): ◐
+## MESH (Mission 9): ◐
 
 **What's wrong**
 - The idea is good, but the arena needs much more detail and MESH itself isn't dangerous enough.
@@ -355,7 +355,7 @@ of every boss's health being raised. The Edge Blade moved to the mouse side butt
 
 ---
 
-## CULL (Mission 10): ◐
+## CULL (Mission 11): ◐
 
 **What's wrong**
 - A great, great fight. It just needs more reason to keep moving.
@@ -384,7 +384,7 @@ of every boss's health being raised. The Edge Blade moved to the mouse side butt
 
 ---
 
-## SKYBOX (Mission 9, the sortie): ◐
+## SKYBOX (Mission 10, the sortie): ◐
 
 **New (round 79):** an on-rails flight before CULL, a nod to the old rail shooters (src/flight/,
 src/render/flight/). The course, the UltraGlider, four machines (darts, kites, spinners, pylons) and SKYBOX,
@@ -459,8 +459,15 @@ in its own sim and scene; the HUD (src/flightHud.ts). See docs/story.md, 9.
 - ☑ **Round 86:** the views through the viewports were darker than the world (drawn into a target, they missed the
   screen's tone mapping and sRGB): now they match. The Depth Works are a shade lighter, and the panels glow more.
 - ☐ Play it through by hand: the fling and the drop by feel, and whether the cubes are easy to carry and aim.
-- ☐ Still thin: no on-screen sign of which viewports are up; its death (the plates just slide off); the gun isn't
-  shown broken on the Hauler before it; no trophy for DEPTH on the wall.
+- ☑ **Round 87:** a sign under the reticle for the Viewport Gun: a green and a magenta oval, filled while that
+  viewport's up, brighter while what you're aiming at would take one.
+- ☑ **Round 87:** its death: it shudders, its eye flickering out; its armour bursts off the top; its plates are
+  thrown off one by one from the top, tumbling out across the floor, where they lie; a last crash, and the tower's
+  block goes (nothing invisible left to walk into).
+- ☑ **Round 87:** the Ultra Gun smokes (and now and then sparks) from CLIP's end till the Depth Works, aboard
+  the Hauler too. (First person only: the third-person model doesn't show it.)
+- ☐ No trophy for DEPTH: the trophies are MESH's (it tears six off the workshop's wall and becomes each), so a
+  seventh means a DEPTH form for MESH too. Bigger than it looks; left for now.
 
 ---
 

@@ -5,7 +5,7 @@ import { type MusicName, Sound } from './audio';
 import { Dialogue } from './dialogue';
 import { Portraits } from './render/portraits';
 import { BOOM, placeBoom } from './game/camera';
-import { applyLook, eyeHeight, inWater } from './game/player';
+import { applyLook, eyeHeight, inWater, lookDir } from './game/player';
 import { CLEAR_TIME, DEATH_TIME, SHELL, Sim, VICTORY_TIME } from './game/sim';
 import { WEAPONS, WHEEL, type WeaponId } from './game/weapons';
 import { DEFAULT_THEME, type Level } from './game/level';
@@ -39,7 +39,7 @@ import { CLIP } from './game/clip';
 import { MESH_COLOURS, MeshBossMesh } from './render/meshboss';
 import { CubeMeshes, DepthMesh, ViewportMeshes } from './render/depth';
 import { CHUTES as DEPTH_CHUTES, HALL as DEPTH_HALL } from './levels/depthworks';
-import { VIEWPORT } from './game/viewport';
+import { VIEWPORT, aimViewport } from './game/viewport';
 import { DEPTH } from './game/depth';
 import { WorkshopDressing } from './render/workshop';
 import { FORMS as FORMS_ORDER, MESH } from './game/meshboss';
@@ -1356,6 +1356,14 @@ function present(): void {
           break;
         }
         hud.say(`${ev.name} DEFEATED`, 2.4);
+        if (ev.boss === 'depth') {
+          // DEPTH comes apart by itself (depthBurst, depthShed, depthDown): first it shudders, its eye going out
+          sound.music(null);
+          sound.play('glitch', { volume: 0.8, rate: 0.6 });
+          sound.synth('clang', { volume: 0.5 });
+          shake = 0.4;
+          break;
+        }
         // Rings of energy bursting outward, like the 2D game's boss explosions
         for (let i = 0; i < 4; i++) particles.burst(ev.at, ['#ffffff', '#f8e040', '#3a4fa0', '#9fd8ff'], 24, 4 + i * 3, 0.14, 2.2, 0);
         shake = 0.6;
@@ -1889,6 +1897,27 @@ function present(): void {
         break;
       case 'depthSorted':
         sound.play('glitch', { volume: 0.5, rate: 1.7, at: ev.at, listener: ear });
+        break;
+      case 'depthBurst':
+        // Broken: its armour bursts off the top
+        particles.burst(ev.at, ['#ffc040', '#ffffff', '#9adfff'], 40, 8, 0.14, 1.2, 1);
+        sound.play('explode', { volume: 0.8, rate: 0.9 });
+        shake = Math.max(shake, 0.6);
+        rumble(input.padDevice, 400, 0.7, 0.6);
+        break;
+      case 'depthShed':
+        // ...and a plate thrown off, top first, down the scale
+        particles.burst(ev.at, ['#9adfff', '#ffffff', '#5a6470'], 14, 5, 0.08, 0.6, 1);
+        sound.play('punchBlock', { volume: 0.7, rate: 1.3 - ev.i * 0.08, at: ev.at, listener: ear });
+        shake = Math.max(shake, 0.2);
+        break;
+      case 'depthDown':
+        // The last of it down: one great crash, a ring of dust across the floor
+        for (let i = 0; i < 3; i++) particles.burst({ ...ev.at, y: ev.at.y + 0.5 }, ['#ffffff', '#9adfff', '#8a929c'], 30, 4 + i * 4, 0.16, 1.6, 0);
+        sound.play('explode');
+        sound.play('crumble', { volume: 0.8, rate: 0.7 });
+        shake = Math.max(shake, 0.8);
+        rumble(input.padDevice, 700, 1, 0.8);
         break;
       case 'depthClang':
         sound.play(ev.slow ? 'land' : 'punchBlock', { volume: 0.7, at: ev.at, listener: ear, facing: sim.player.yaw });
@@ -3803,6 +3832,11 @@ function frame(now: number): void {
   hud.setPipLock(b?.cull && b.mode !== 'dormant' && b.mode !== 'intro' && b.mode !== 'dying' && b.mode !== 'dead' ? { lock: b.cull.lock, netted: b.mode === 'netted', ready: b.cull.cooldown <= 0 } : null);
   hud.setEnemies(sim.enemiesLeft, chapter ? 0 : sim.enemies.length); // the story doesn't count
   hud.setBolts(chapter ? save.bolts : null, chapter === 'hauler', dt);
+  if (sim.viewports) {
+    const v = sim.viewports;
+    const aim = aimViewport(sim.aimFrom(), lookDir(sim.player.yaw, sim.player.pitch), sim.solids, null);
+    hud.setPorts({ up: [!!v.ports[0], !!v.ports[1]], can: aim.ok });
+  } else hud.setPorts(null);
   const range = sim.range;
   if (range?.running) hud.setScore(`RANGE ${range.targets.length - targetsLeft(range)}/${range.targets.length} · ${range.t.toFixed(1)}s`);
   rangeMeshes?.sync(range, save.rangeBest, camera.position, dt);
@@ -3834,6 +3868,11 @@ function frame(now: number): void {
   }
   // The blaster's heat, on its barrel
   arm.setHeat(sim.heat, sim.overheated, sim.time, playing ? dt : 0);
+  // CLIP's last glitch got into the Ultra Gun: it smokes from CLIP's end till Rivet fits the Viewport Gun
+  arm.setBroken(
+    (chapter === 'mission7' && sim.boss?.mode === 'dead') ||
+      (chapter === 'hauler' && save.done.includes('mission7') && !save.done.includes('depthworks') && !save.done.includes('mission8')),
+  );
   const p = sim.player;
   arm.setBlade(hasBlade, sim.blade);
   arm.update(playing ? dt : 0, Math.hypot(p.vel.x, p.vel.z), p.grounded);
