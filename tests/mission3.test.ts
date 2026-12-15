@@ -5,7 +5,7 @@ import { BOSS_TOUGHNESS, createBoss, damageBoss, stepBoss } from '../src/game/bo
 import { v3, type Vec3 } from '../src/game/collision';
 import { createEnemy } from '../src/game/enemies';
 import { FACE, domePower, livePods, panelAt, panelBuilt, panelWorld } from '../src/game/face';
-import { COLLECTORS, SHELL, type SimInput, Sim } from '../src/game/sim';
+import { COLLECTORS, CORE, SHELL, type SimInput, Sim } from '../src/game/sim';
 import { CURRENT, DOME_FLOOR, DOME_ROWS, MISSION3, MISSION3_SOURCE, PIT_FLOOR, SURFACE, TOWER_TOP } from '../src/levels/mission3';
 import { MISSION3 as LINES, NOTES } from '../src/story/script';
 
@@ -106,7 +106,8 @@ describe('the way through', () => {
     run(sim, 0.55, { jumpHeld: true, moveZ: 1 }); // (not too far: it's only 4 m across)
     run(sim, 0.6);
     expect(sim.player.pos.y).toBeCloseTo(TOWER_TOP, 1);
-    expect(sim.coresGot).toBeGreaterThanOrEqual(1);
+    // Up there, by its core (to shoot it)
+    expect(sim.cores.some((c) => Math.hypot(c.pos.x - sim.player.pos.x, c.pos.z - sim.player.pos.z) < 4 && Math.abs(c.pos.y - TOWER_TOP) < 2.5)).toBe(true);
   });
 
   it('the current carries you west, toward the sinkhole; behind a rock, it does not', () => {
@@ -149,16 +150,42 @@ describe('the way through', () => {
 });
 
 describe('the shield cores', () => {
-  it('swimming up to one salvages it, and a death keeps what you got', () => {
+  it('touching one does nothing: they are not picked up', () => {
     const sim = mission();
     const c = sim.cores[0];
     sim.player.pos = v3(c.pos.x, c.pos.y - 0.9, c.pos.z);
-    const ev = run(sim, 0.1);
-    expect(ev.find((e) => e.type === 'coreGot')).toMatchObject({ got: 1, total: 7 });
-    expect(sim.coresGot).toBe(1);
+    run(sim, 0.3);
+    expect(c.state).toBe('here');
+  });
+
+  it(`shooting one ${CORE.hp} times breaks it (FACE can't have it), and a death keeps it broken`, () => {
+    const sim = mission();
+    const c = sim.cores.find((k) => Math.abs(k.pos.y - -0.1) < 0.01)!; // the high ledge's (out in the open)
+    // Stand off it, level with it, and fire at it
+    sim.player.pos = v3(c.pos.x, c.pos.y - 1.5, c.pos.z + 5);
+    sim.player.yaw = Math.PI; // facing -z
+    const all: { type: string }[] = [];
+    for (let i = 0; i < CORE.hp + 3 && c.state === 'here'; i++) {
+      sim.player.pos = v3(c.pos.x, c.pos.y - 1.5, c.pos.z + 5);
+      sim.player.vel = v3();
+      const look = { x: c.pos.x - sim.player.pos.x, z: c.pos.z - sim.player.pos.z };
+      sim.player.yaw = Math.atan2(-look.x, -look.z);
+      all.push(...run(sim, DT, { firePressed: true, fireHeld: true }), ...run(sim, 0.4));
+    }
+    expect(all.filter((e) => e.type === 'coreHit').length).toBeGreaterThanOrEqual(1);
+    expect(all.find((e) => e.type === 'coreBroken')).toMatchObject({ broken: 1, total: 7 });
+    expect(c.state).toBe('broken');
+    expect(sim.coresBroken).toBe(1);
     sim.hurt(99, null, true);
     run(sim, 3);
-    expect(sim.coresGot).toBe(1);
+    expect(sim.coresBroken).toBe(1);
+  });
+
+  it('they are optional: the way to FACE is open with every core still there', () => {
+    const sim = mission();
+    expect(sim.cores.every((c) => c.state === 'here')).toBe(true);
+    // Nothing locks on the cores (no door or trigger needs them)
+    expect(MISSION3.doors?.some((d) => JSON.stringify(d).includes('core')) ?? false).toBe(false);
   });
 
   it('collectors come from the deep while cores are left', () => {

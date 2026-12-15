@@ -8,6 +8,7 @@
 //  - Birds wheeling high over it, and dust drifting in the light round you.
 // Level.scenery says which (src/game/level.ts). Drawn with instancing: a handful of draw calls in all.
 import * as THREE from 'three';
+import { type ReefSpot, reefLife } from './reef';
 import { Box3 } from 'three';
 import type { Block, Level, SceneryPlan, Theme } from '../game/level';
 import { COLLAPSE_PLANE } from './world';
@@ -130,13 +131,16 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
   const tint = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.85 });
   const cloth = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9, side: THREE.DoubleSide });
   // A set of batches for each group (a deleted roof takes its windows with it); '' is everything else
-  const sets = new Map<string, { windows: Batch; trims: Batch; doors: Batch; coloured: Batch }>();
+  // (Evening: lit windows, warm, each its own shade)
+  const glowing = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+  const WARM = ['#ffd890', '#ffc070', '#ffe8b0', '#ffb860', '#f0e0ff'];
+  const sets = new Map<string, { windows: Batch; trims: Batch; doors: Batch; coloured: Batch; lit: Batch }>();
   const setFor = (g = '') => {
     let k = sets.get(g);
-    if (!k) sets.set(g, (k = { windows: new Batch(box, pane), trims: new Batch(box, stone), doors: new Batch(box, doorMat), coloured: new Batch(box, tint, true) }));
+    if (!k) sets.set(g, (k = { windows: new Batch(box, pane), trims: new Batch(box, stone), doors: new Batch(box, doorMat), coloured: new Batch(box, tint, true), lit: new Batch(box, glowing, true) }));
     return k;
   };
-  let windows: Batch, trims: Batch, doors: Batch, coloured: Batch;
+  let windows: Batch, trims: Batch, doors: Batch, coloured: Batch, lit: Batch;
   const o = new THREE.Object3D();
   /** Places `o` on a face: `across` along the wall, `up` from y, `out` from the wall, sized w x h x d. */
   const onFace = (f: Face, across: number, y: number, out: number, w: number, h: number, d: number, tilt = 0) => {
@@ -148,7 +152,7 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
 
   const FLOOR = 3.2;
   faces.forEach((f, i) => {
-    ({ windows, trims, doors, coloured } = setFor(f.group));
+    ({ windows, trims, doors, coloured, lit } = setFor(f.group));
     const shutter = pick(CLOTH);
     // Street level: a door, every few columns, with an awning over some of them
     if (!f.bare && i % 3 === 0 && rand() < 0.7) {
@@ -169,7 +173,8 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
       }
       if (rand() < 0.22) continue; // blank wall
       onFace(f, 0, y + 0.3, 0.03, 0.8, 1.2, 0.1);
-      windows.add(o);
+      if (plan.litWindows && rand() < plan.litWindows) lit.add(o, pick(WARM));
+      else windows.add(o);
       onFace(f, 0, y - 0.35, 0.1, 1.05, 0.12, 0.22); // the sill
       trims.add(o);
       if (rand() < 0.35) {
@@ -205,7 +210,7 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
       root.add(node);
       groupNodes.set(g, node);
     }
-    for (const b of [k.windows, k.trims, k.doors, k.coloured]) b.build(node);
+    for (const b of [k.windows, k.trims, k.doors, k.coloured, k.lit]) b.build(node);
   }
 
   // Wires across, wall to wall, high up, with washing and flags on them
@@ -564,6 +569,18 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
     if (streaks.length) streakGeo = pts(streaks.length, '#f0ffff', 0.2, 0.8);
   }
 
+  // The reef's life over every patch of sea floor that isn't too deep to see (not the trench's spikes)
+  let reef: { update(time: number): void } | null = null;
+  if (plan.reef) {
+    const spots: ReefSpot[] = [];
+    for (const w of level.water) {
+      const floor = groundAt((w.min.x + w.max.x) / 2, (w.min.z + w.max.z) / 2, w.min.y + 0.01);
+      if (floor === null || w.max.y - floor < 1 || Math.abs(floor - w.min.y) > 0.05 || w.max.y - floor > 9) continue;
+      spots.push({ min: { x: w.min.x, z: w.min.z }, max: { x: w.max.x, z: w.max.z }, floor, top: w.max.y });
+    }
+    reef = reefLife(root, spots, rand);
+  }
+
   // Cubes hanging far out, turning slowly: more rooms, out in the distance
   const cubes: { at: THREE.Vector3; size: number; axis: THREE.Vector3; speed: number; phase: number }[] = [];
   let cubeMesh: THREE.InstancedMesh | null = null;
@@ -661,6 +678,7 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
         });
         cubeMesh.instanceMatrix.needsUpdate = true;
       }
+      reef?.update(time);
       if (kelpMesh) {
         kelp.forEach((k, i) => {
           turn.makeRotationZ(Math.sin(time * 0.9 + k.phase) * 0.18);

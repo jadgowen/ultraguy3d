@@ -8,6 +8,8 @@ import type { Box, Vec3 } from '../game/collision';
 import type { WatchState } from '../game/culling';
 import { WORKSHOP_ROOM as SHOP_ROOM } from '../levels/workshop';
 import { shop } from './shop';
+import { ON_STREET, streetProp } from './downtown';
+import { shoreProp } from './shore';
 import { HAULER_HOLD } from '../levels/hauler';
 import { haulerHold } from './haulerInside';
 import { type PipRig, type RivetRig, animatePip, animateRivet, pip, rivet } from './characters';
@@ -54,8 +56,11 @@ export { pip, rivet } from './characters';
 
 // --- Props ---
 
-/** Black Jared's food truck: black, a yellow stripe, a serving hatch and a sign on both sides. Faces -Z. */
-export function truck(): THREE.Group {
+/**
+ * Black Jared's food truck: black, a yellow stripe, a serving hatch and a sign on both sides. Faces -Z.
+ * `lit`: at dusk, its headlights and tail lights on, beams out ahead, the hatch glowing.
+ */
+export function truck(lit = false): THREE.Group {
   const root = new THREE.Group();
   const black = mat('#1e1e24', { metalness: 0.5, roughness: 0.35 });
   add(root, new THREE.BoxGeometry(2.0, 2.1, 3.2), black, 0, 1.55, 0.5); // the kitchen
@@ -89,6 +94,29 @@ export function truck(): THREE.Group {
   bun.rotation.x = Math.PI / 2;
   const dog = add(root, new THREE.CapsuleGeometry(0.16, 1.6, 6, 12), mat('#c0402a'), 0, 3.08, 0.5);
   dog.rotation.x = Math.PI / 2;
+  // Its lights: round headlamps, tail lamps; at dusk, on, with beams and a light out ahead
+  for (const x of [-0.7, 0.7]) {
+    add(root, new THREE.CylinderGeometry(0.15, 0.15, 0.06, 14).rotateX(Math.PI / 2), lit ? glow('#fff4d0') : mat('#d8dce0', { metalness: 0.7 }), x, 0.85, -2.37);
+    add(root, new THREE.BoxGeometry(0.22, 0.3, 0.05), lit ? glow('#ff3a2a') : mat('#7a2020'), x * 1.2, 1.0, 2.12);
+  }
+  if (lit) {
+    const beamTex = signTexture(16, 128, (g, w, h) => {
+      const gr = g.createLinearGradient(0, 0, 0, h);
+      gr.addColorStop(0, 'rgba(255,244,208,0.55)');
+      gr.addColorStop(1, 'rgba(255,244,208,0)');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, w, h);
+    });
+    for (const x of [-0.7, 0.7]) {
+      const beam = add(root, new THREE.ConeGeometry(1.1, 7, 16, 1, true).translate(0, -3.5, 0).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: beamTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }), x, 0.85, -2.4);
+      beam.castShadow = false;
+      beam.rotation.x = 0.06;
+    }
+    const spot = new THREE.SpotLight('#fff0c8', 30, 22, 0.5, 0.6, 1.4);
+    spot.position.set(0, 0.9, -2.4);
+    spot.target.position.set(0, 0, -12);
+    root.add(spot, spot.target);
+  }
   return root;
 }
 
@@ -253,6 +281,13 @@ class HaulerRig {
     return this.t >= 0 && this.t < HaulerRig.FLY + HaulerRig.LAND;
   }
 
+  /** Where its belly is (in the world, into `out`), and its height over where it sets down. */
+  belly(out: THREE.Vector3): number {
+    this.body.updateWorldMatrix(true, false);
+    this.body.localToWorld(out.set(0, -1.5, 0));
+    return this.body.position.y;
+  }
+
   /** Already where it's going (skips the flight). */
   park(): void {
     this.t = HaulerRig.FLY + HaulerRig.LAND;
@@ -299,25 +334,105 @@ class HaulerRig {
   }
 }
 
-/** The QUIK MART's front: a lit sign, a striped awning, glass doors. Faces -Z, against the wall behind it. */
+/**
+ * The QUIK MART's front (Faces -Z, against the wall behind it, +Z): a lit sign over a striped awning; two
+ * shop windows either side of a glass door, the shelves inside painted behind the glass (goods, a fridge's
+ * glow, a till), OPEN in neon, posters; an ice chest and a newspaper rack outside, a mat at the door.
+ */
 function quikmart(): THREE.Group {
   const root = new THREE.Group();
   const tex = signTexture(256, 64, (g, w, h) => {
     g.fillStyle = '#1a3a8a';
     g.fillRect(0, 0, w, h);
-    signText(g, 'QUIK MART', w / 2, h / 2, 26, '#ffffff');
+    g.fillStyle = '#ffd23f';
+    g.fillRect(0, h - 8, w, 8);
+    signText(g, 'QUIK MART', w / 2, h / 2 - 2, 26, '#ffffff');
   });
-  add(root, new THREE.BoxGeometry(5, 1.1, 0.2), new THREE.MeshStandardMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.6 }), 0, 4.2, 0.9);
+  add(root, new THREE.BoxGeometry(5.4, 1.1, 0.2), new THREE.MeshStandardMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.6 }), 0, 4.3, 0.85);
   const stripes = signTexture(64, 8, (g, w, h) => {
     for (let i = 0; i < 8; i++) {
       g.fillStyle = i % 2 ? '#ffffff' : '#d83a3a';
       g.fillRect((i * w) / 8, 0, w / 8, h);
     }
   });
-  const awning = add(root, new THREE.BoxGeometry(5.6, 0.08, 1.4), new THREE.MeshStandardMaterial({ map: stripes }), 0, 3.3, 0.4);
-  awning.rotation.x = -0.25;
-  add(root, new THREE.BoxGeometry(4.4, 2.6, 0.1), mat('#9fd8ff', { metalness: 0.5, roughness: 0.1, emissive: '#305070', emissiveIntensity: 0.5 }), 0, 1.3, 0.95);
-  add(root, new THREE.BoxGeometry(0.1, 2.6, 0.14), mat('#ddd'), 0, 1.3, 0.92);
+  const awning = add(root, new THREE.BoxGeometry(6, 0.08, 1.5), new THREE.MeshStandardMaterial({ map: stripes }), 0, 3.4, 0.3);
+  awning.rotation.x = -0.28;
+  // The valance: a scalloped strip hanging off the awning's front
+  for (let i = 0; i < 12; i++) add(root, new THREE.CylinderGeometry(0.25, 0.25, 0.05, 10, 1, false, 0, Math.PI).rotateX(Math.PI / 2).rotateZ(Math.PI), new THREE.MeshStandardMaterial({ color: i % 2 ? '#ffffff' : '#d83a3a' }), -2.75 + i * 0.5, 3.18, -0.42);
+  // Inside, painted on the back of the windows: shelves of goods, a fridge glowing, the till
+  const inside = signTexture(256, 128, (g, w, h) => {
+    g.fillStyle = '#f4ecd8';
+    g.fillRect(0, 0, w, h);
+    g.fillStyle = '#cfe8ff';
+    g.fillRect(w * 0.72, 8, w * 0.26, h - 16); // a fridge
+    for (let y = 18; y < h - 10; y += 22) {
+      g.fillStyle = '#8a8f98';
+      g.fillRect(4, y + 14, w * 0.66, 3);
+      for (let x = 8; x < w * 0.66; x += 9) {
+        g.fillStyle = ['#d83a3a', '#ffd23f', '#2a7ac8', '#3aa860', '#ff8a3a', '#a85ad8'][(x * 7 + y) % 6];
+        g.fillRect(x, y + 2 + ((x * 3) % 5), 7, 12 - ((x * 3) % 5));
+      }
+      g.fillStyle = '#7ab8d8';
+      g.fillRect(w * 0.73, y + 14, w * 0.24, 2);
+      for (let x = w * 0.74; x < w * 0.96; x += 8) {
+        g.fillStyle = ['#ff4a4a', '#4aff8a', '#ffe04a'][Math.floor(x + y) % 3];
+        g.fillRect(x, y + 3, 5, 11);
+      }
+    }
+  });
+  const insideMat = new THREE.MeshStandardMaterial({ map: inside, emissive: '#ffffff', emissiveMap: inside, emissiveIntensity: 0.55 });
+  const glass = new THREE.MeshStandardMaterial({ color: '#bfe4ff', transparent: true, opacity: 0.25, metalness: 0.6, roughness: 0.05, depthWrite: false });
+  const frame = mat('#2a2e34', { metalness: 0.6, roughness: 0.4 });
+  for (const sx of [-1, 1]) {
+    const x = sx * 1.75;
+    add(root, new THREE.PlaneGeometry(2.1, 2.1), insideMat, x, 1.55, 0.97).rotation.y = Math.PI;
+    add(root, new THREE.PlaneGeometry(2.1, 2.1), glass, x, 1.55, 0.9).rotation.y = Math.PI;
+    add(root, new THREE.BoxGeometry(2.3, 0.5, 0.12), mat('#b8b0a0', { roughness: 0.9 }), x, 0.25, 0.92); // the stall riser
+    add(root, new THREE.BoxGeometry(2.3, 0.08, 0.2), frame, x, 2.64, 0.9);
+    add(root, new THREE.BoxGeometry(2.3, 0.08, 0.2), frame, x, 0.52, 0.9);
+  }
+  for (const x of [-2.85, -0.65, 0.65, 2.85]) add(root, new THREE.BoxGeometry(0.1, 2.7, 0.18), frame, x, 1.35, 0.9);
+  // The door: glass in a frame, a push bar, the inside behind it
+  add(root, new THREE.PlaneGeometry(1.2, 2.5), insideMat, 0, 1.25, 0.98).rotation.y = Math.PI;
+  add(root, new THREE.PlaneGeometry(1.2, 2.5), glass, 0, 1.25, 0.88).rotation.y = Math.PI;
+  add(root, new THREE.BoxGeometry(0.9, 0.05, 0.05), mat('#c8ccd4', { metalness: 0.9, roughness: 0.2 }), 0, 1.1, 0.83);
+  add(root, new THREE.BoxGeometry(1.3, 0.12, 0.2), frame, 0, 2.55, 0.9);
+  // OPEN, in neon, in the left window; posters in the right one
+  const open = signTexture(128, 48, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    g.strokeStyle = '#ff3a6a';
+    g.lineWidth = 4;
+    g.shadowColor = '#ff3a6a';
+    g.shadowBlur = 10;
+    g.strokeRect(6, 6, w - 12, h - 12);
+    signText(g, 'OPEN', w / 2, h / 2, 18, '#ff6a8a');
+  });
+  add(root, new THREE.PlaneGeometry(0.9, 0.34), new THREE.MeshBasicMaterial({ map: open, transparent: true, depthWrite: false }), -1.75, 2.1, 0.86).rotation.y = Math.PI;
+  const poster = signTexture(64, 96, (g, w, h) => {
+    g.fillStyle = '#ffd23f';
+    g.fillRect(0, 0, w, h);
+    signText(g, 'HOT', w / 2, 18, 12, '#d83a3a');
+    signText(g, 'DOGS', w / 2, 36, 12, '#d83a3a');
+    g.fillStyle = '#c8864a';
+    g.fillRect(12, 52, w - 24, 14);
+    g.fillStyle = '#d83a3a';
+    g.fillRect(16, 56, w - 32, 6);
+    signText(g, '2 FOR 1', w / 2, 82, 8, '#222');
+  });
+  add(root, new THREE.PlaneGeometry(0.5, 0.75), new THREE.MeshStandardMaterial({ map: poster }), 1.3, 1.6, 0.87).rotation.y = Math.PI;
+  // A mat at the door
+  const doormat = add(root, new THREE.BoxGeometry(1.3, 0.03, 0.7), mat('#5a3a2a', { roughness: 1 }), 0, 0.015, 0.4);
+  doormat.castShadow = false;
+  // An ice chest to one side, a newspaper rack to the other
+  add(root, new THREE.BoxGeometry(1.3, 1.0, 0.65), mat('#f0f4f8', { roughness: 0.4 }), 2.15, 0.5, 0.45);
+  const ice = signTexture(96, 32, (g, w, h) => {
+    g.fillStyle = '#2a7ac8';
+    g.fillRect(0, 0, w, h);
+    signText(g, 'ICE', w / 2, h / 2, 16, '#ffffff');
+  });
+  add(root, new THREE.PlaneGeometry(0.9, 0.3), new THREE.MeshStandardMaterial({ map: ice }), 2.15, 0.62, 0.12).rotation.y = Math.PI;
+  add(root, new THREE.BoxGeometry(0.8, 0.9, 0.45), mat('#3a3e44', { metalness: 0.5 }), -2.3, 0.45, 0.55);
+  for (let i = 0; i < 3; i++) add(root, new THREE.BoxGeometry(0.7, 0.04, 0.3), mat('#f4f0e4'), -2.3, 0.6 + i * 0.12, 0.42 - i * 0.04).rotation.x = -0.4;
   return root;
 }
 
@@ -616,6 +731,7 @@ export class StoryMeshes {
   private truckObj: THREE.Group | null = null;
   private hauler: HaulerRig | null = null;
   private truckPath: { from: Vec3; to: Vec3[]; t: number } | null = null;
+  private lampsFlickered = false;
   private readonly outlineMat = new THREE.LineBasicMaterial({ color: '#7fe8ff', transparent: true, opacity: 0, depthWrite: false });
   private outlines: THREE.LineSegments[] = [];
   private readonly outlinesOf = new Map<string, THREE.LineSegments[]>();
@@ -665,7 +781,7 @@ export class StoryMeshes {
       }
     }
     for (const p of level.props ?? []) {
-      if (p.id === 'truck') this.truckObj = place(truck(), p) as THREE.Group;
+      if (p.id === 'truck' || p.id === 'truck-lit') this.truckObj = place(truck(p.id === 'truck-lit'), p) as THREE.Group;
       else if (p.id === 'quikmart') this.props.push({ obj: place(quikmart(), p), pos: p.pos });
       else if (p.id === 'lamp') place(lamp(), p);
       else if (p.id === 'garage') place(garage(), p);
@@ -682,6 +798,27 @@ export class StoryMeshes {
       else if (p.id === 'hauler') {
         this.hauler = new HaulerRig();
         place(this.hauler.root, p);
+      }
+      else if (p.id === 'hauler-parked') {
+        // Set down already, past the edge of where you can go (Mission 3's beach): nine metres on behind it
+        const rig = new HaulerRig();
+        place(rig.root, p);
+        rig.root.position.x += Math.sin(p.yaw) * -9;
+        rig.root.position.z += Math.cos(p.yaw) * -9;
+        rig.root.position.y = 0;
+        rig.park();
+        this.hauler = rig;
+      }
+      else {
+        // Downtown's street furniture: hidden with the street it's on when that's culled
+        const obj = streetProp(p.id, p.pos) ?? shoreProp(p.id, p.pos);
+        if (obj) {
+          place(obj, p);
+          if (ON_STREET.has(p.id)) obj.position.y = 0;
+          this.props.push({ obj, pos: p.pos });
+          const update = obj.userData.update as ((t: number, dt: number) => void) | undefined;
+          if (update) this.shops.push((t, dt) => obj.visible && update(t, dt));
+        }
       }
     }
     for (const n of level.notes ?? []) this.notes.set(n.id, place(notePage(), n) as THREE.Group);
@@ -717,6 +854,12 @@ export class StoryMeshes {
   /** It's on its way (not knelt down yet). */
   get haulerMoving(): boolean {
     return this.hauler?.moving ?? false;
+  }
+
+  /** Where the Hauler's belly is in the world, and how high it is over where it's setting down (null if not out). */
+  haulerAt(out: THREE.Vector3): number | null {
+    if (!this.hauler || !this.hauler.root.visible) return null;
+    return this.hauler.belly(out);
   }
 
   /** How far the truck has to go still (0 when parked, or when there's no truck). */
@@ -809,6 +952,20 @@ export class StoryMeshes {
     for (const h of this.holos) h(t);
     for (const s of this.shops) s(t, v.dt);
     this.hauler?.update(v.dt, t);
+    // The street's lamps flicker as the Hauler's engines come over (its field, or just the power)
+    if (this.hauler?.moving) {
+      for (const p of this.props) {
+        const lamp = p.obj.userData.lamp as THREE.PointLight | undefined;
+        if (lamp) lamp.intensity = Math.random() < 0.12 ? 2 + Math.random() * 4 : 14;
+      }
+    } else if (this.lampsFlickered !== false) {
+      for (const p of this.props) {
+        const lamp = p.obj.userData.lamp as THREE.PointLight | undefined;
+        if (lamp) lamp.intensity = 14;
+      }
+      this.lampsFlickered = false;
+    }
+    if (this.hauler?.moving) this.lampsFlickered = true;
 
     // Watched ground: solid while seen, a flicker as it goes, then only a wireframe
     for (const [b, w] of this.watched) {

@@ -53,6 +53,8 @@ export const CLIP_WALL = 'clipwall';
 const NOWHERE: Box = { min: { x: 0, y: -1e6, z: 0 }, max: { x: 0, y: -1e6, z: 0 } };
 /** FACE's collectors (Mission 3): one this often, this many at a time, the first a little after you start. */
 export const COLLECTORS = { every: 9, first: 7, maxAlive: 2, within: 50 };
+/** Mission 3's shield cores: how many hits one takes to break, and how big it is to hit. */
+export const CORE = { hp: 3, radius: 0.75, flash: 0.15 };
 /** The Aegis Shell: armour over your health. Takes hits first; refills after `wait` without one. */
 export const SHELL = { max: 8, wait: 3, refill: 4 };
 export const PIT_DAMAGE = 7;
@@ -176,8 +178,9 @@ export type SimEvent =
   | { type: 'note'; id: string }
   /** Used something (talked to Rivet, the mission table...). */
   | { type: 'interact'; id: string }
-  /** Mission 3: salvaged a shield core; a collector got one first. */
-  | { type: 'coreGot'; at: Vec3; got: number; total: number }
+  /** Mission 3: a shield core shot (and how many hits it has left); shot to pieces; a collector got one first. */
+  | { type: 'coreHit'; at: Vec3; left: number }
+  | { type: 'coreBroken'; at: Vec3; broken: number; total: number }
   | { type: 'coreLost'; at: Vec3; lost: number }
   /** FACE: a panel took a hit, broke, or a pulse went out along the floor. */
   | { type: 'panelHit'; at: Vec3 }
@@ -509,8 +512,11 @@ export class Sim {
   /** The Ray Line, while it's pulling you. */
   line: LinePull | null = null;
   private lineCooldown = 0;
-  /** Mission 3's shield cores: still lying there, salvaged, or taken by FACE. (Kept through a retry.) */
-  readonly cores: { pos: Vec3; state: 'here' | 'got' | 'lost' }[];
+  /**
+   * Mission 3's shield cores: still lying there, shot to pieces (FACE can't have it), or taken by FACE. Breaking
+   * them is up to you: any left can be taken, and each one taken thickens its shell. (Kept through a retry.)
+   */
+  readonly cores: { pos: Vec3; state: 'here' | 'broken' | 'lost'; hp: number; flash: number }[];
   private collectorTimer: number = COLLECTORS.first;
   /** The Aegis Shell's armour, and seconds until it starts refilling. */
   shell = 0;
@@ -546,7 +552,7 @@ export class Sim {
     this.retune();
     this.range = level.range ? createRange(level.range) : null;
     this.notesTaken = new Set(opts.notes ?? []);
-    this.cores = (level.cores ?? []).map((pos) => ({ pos: { ...pos }, state: 'here' as const }));
+    this.cores = (level.cores ?? []).map((pos) => ({ pos: { ...pos }, state: 'here' as 'here' | 'broken' | 'lost', hp: CORE.hp, flash: 0 }));
     this.shell = this.tools.has('aegisShell') ? SHELL.max : 0;
     for (const b of level.blocks) if (b.watched) this.watch.set(b, createWatch());
     this.arsenal = createArsenal(weapons);
@@ -707,8 +713,11 @@ export class Sim {
     if (sw < switches) this.hitSwitch(sw, at);
     else if (sw < switches + targets) this.hitRangeTarget(sw - switches, false, at);
     else {
-      const extra = this.bossExtras()[sw - switches - targets];
-      if (extra) return extra.hit() ? 'killed' : 'other';
+      const extras = this.bossExtras();
+      const i = sw - switches - targets;
+      if (i < extras.length) return extras[i].hit() ? 'killed' : 'other';
+      const core = this.cores[i - extras.length];
+      if (core) return this.hitCore(core, damage, at) ? 'killed' : 'other';
     }
     return 'other';
   }
@@ -937,8 +946,8 @@ export class Sim {
     return this.lineCooldown;
   }
 
-  get coresGot(): number {
-    return this.cores.filter((c) => c.state === 'got').length;
+  get coresBroken(): number {
+    return this.cores.filter((c) => c.state === 'broken').length;
   }
 
   get coresLost(): number {
@@ -961,6 +970,8 @@ export class Sim {
     for (const t of this.range?.targets ?? []) list.push({ pos: t.pos, radius: RANGE.radius, alive: t.up });
     // The boss's extras after them (FACE's pods, FOG's lanterns)
     for (const x of this.bossExtras()) list.push({ pos: x.pos, radius: x.radius, alive: x.alive });
+    // Mission 3's shield cores last
+    for (const c of this.cores) list.push({ pos: c.pos, radius: CORE.radius, alive: c.state === 'here' });
     return list;
   }
 
@@ -1935,17 +1946,24 @@ export class Sim {
     return best ?? e.pos;
   }
 
-  /** Mission 3: salvaging the shield cores, before FACE's collectors take them. */
+  /** A shot (or a cut) at a shield core: it cracks, and after enough it's in pieces, no use to FACE. */
+  private hitCore(c: Sim['cores'][number], damage: number, at: Vec3): boolean {
+    if (c.state !== 'here') return false;
+    c.hp -= Math.max(1, damage);
+    c.flash = CORE.flash;
+    if (c.hp > 0) {
+      this.emit({ type: 'coreHit', at, left: c.hp });
+      return false;
+    }
+    c.state = 'broken';
+    this.emit({ type: 'coreBroken', at: { ...c.pos }, broken: this.coresBroken, total: this.cores.length });
+    return true;
+  }
+
+  /** Mission 3: the shield cores, shot to pieces or taken by FACE's collectors. */
   private updateCores(dt: number): void {
     if (!this.cores.length) return;
-    const chest = this.chest();
-    for (const c of this.cores) {
-      if (c.state !== 'here') continue;
-      if (Math.hypot(c.pos.x - chest.x, c.pos.y - chest.y, c.pos.z - chest.z) < 1.3) {
-        c.state = 'got';
-        this.emit({ type: 'coreGot', at: { ...c.pos }, got: this.coresGot, total: this.cores.length });
-      }
-    }
+    for (const c of this.cores) c.flash = Math.max(0, c.flash - dt);
     const left = this.cores.some((c) => c.state === 'here');
     for (const e of this.enemies) {
       if (!e.alive || e.kind !== 'collector') continue;
@@ -2011,6 +2029,7 @@ export class Sim {
       if (t.up) targets.push({ at: t.pos, radius: RANGE.radius, key: t, hit: () => this.hitRangeTarget(i, true, t.pos) });
     });
     for (const x of this.bossExtras()) if (x.alive) targets.push({ at: x.pos, radius: x.radius, key: x.key, hit: () => x.hit() });
+    for (const c of this.cores) if (c.state === 'here') targets.push({ at: c.pos, radius: CORE.radius, key: c, hit: (d) => this.hitCore(c, d, c.pos) });
     if (out.swing !== null) {
       this.emit({ type: 'swing', combo: out.swing });
       const dmg = BLADE.damage[out.swing];

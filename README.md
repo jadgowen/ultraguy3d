@@ -517,3 +517,19 @@ Mistakes (uneven rows, unknown characters, no spawn) throw with the row and colu
     - **SKYBOX's net:** a third phase. It unfolds into its net and turns; shoot the star that hops on it; it flares and rushes you, get in a corner.
     - **Smoother:** drawn between the sim's steps; shaders made before take-off; no per-frame allocation.
     - **Polish:** new and better models, engine trails, speed lines, the way along the top of the HUD.
+89. **The Prologue's street** (`docs/boss-polish.md`; src/levels/prologue.ts, src/render/downtown.ts, src/render/story.ts, src/render/world.ts, src/game/level.ts):
+    - **The city round it:** building fronts, wires and washing, the skyline, pigeons, morning dust.
+    - **Street furniture:** lampposts, hydrants, bins, shop signs, planters, scaffolding, a dumpster, a parked car to climb, shipping crates, the centre line, a crosswalk and a traffic light; culled with the street.
+    - **The eaten street:** its cut faces (the road's layers, the wireframe under), glitching pixels falling away, cables.
+    - **More:** manhole steam, a café table, a bus stop, a deeper QUIK MART front; a low morning sun (Theme.sun, Theme.ambient).
+90. **The homecoming at dusk** (`docs/boss-polish.md`; src/levels/homecoming.ts, src/render/downtown.ts, src/render/scenery.ts, src/game/level.ts):
+    - **Dusk:** lit windows (SceneryPlan.litWindows), a red sun behind the hole, violet sky light, the city round it.
+    - **The street:** lit lampposts with pools of light, a parked car to climb, shop signs, steam, furniture.
+    - **The cut:** the clean cut face with a line of light and rising motes; half the RIVET'S sign, half the tool chest, door slats and tools left on the street.
+    - **The Hauler coming in:** the lamps flicker, its jets kick up dust, a ring of dust as it sets down; the truck's lights on.
+91. **Mission 3's beach** (`docs/boss-polish.md`; src/levels/mission3.ts, src/render/shore.ts, src/render/world.ts, src/render/story.ts, src/game/level.ts, src/game/gridLevel.ts):
+    - **Sand and rock** in place of the tiles across the reef (Theme.surfaces), still pixel art.
+    - **The beach:** deeper, palms, an umbrella, crabs, boulders, driftwood, surf; behind a low bank of rock, more sand, dunes and the Hauler, set down.
+92. **FACE's shield cores, broken not collected** (src/game/sim.ts, src/render/face.ts, src/main.ts, src/story/script.ts): shoot a core three times to break it (it cracks and flashes as it goes); optional, but any you leave can be taken to thicken FACE's shell.
+93. **The reef** (`docs/boss-polish.md`; src/render/reef.ts, src/render/world.ts, src/render/scenery.ts, src/levels/mission3.ts): coral, rock and rusted-hull looks for the pillars, ledge, stepping-stones, tower and wreck; coral, anemones, starfish, urchins, schools of fish and shafts of light on the sea floor.
+94. **RAY's street and lobby** (`docs/boss-polish.md`; src/levels/mission4.ts, src/render/downtown.ts, src/render/world.ts, src/game/gridLevel.ts): real parked cars (solid their shape), asphalt and paving, lamps and street furniture, a lit LUMEN TOWER canopy over the doors; a marble lobby with planted trees.

@@ -76,7 +76,10 @@ describe('the Prologue', () => {
     for (const id of ids) expect(LINES[id] || HINTS[id] || id === 'arrive').toBeTruthy();
     expect(PROLOGUE.notes!.map((n) => n.id)).toEqual(['fronts']);
     expect(NOTES.fronts).toBeDefined();
-    expect(PROLOGUE.props!.map((p) => p.id).sort()).toEqual(['garage', 'quikmart']);
+    expect(PROLOGUE.props!.map((p) => p.id).filter((id) => id === 'garage' || id === 'quikmart' || id === 'truck').sort()).toEqual(['garage', 'quikmart']);
+    // ...and a furnished street: lamps, a car to climb, crates, the crosswalk
+    const furniture = new Set(PROLOGUE.props!.map((p) => p.id));
+    for (const id of ['lamppost', 'hydrant', 'bin', 'car', 'crate', 'dash', 'zebra', 'signal']) expect(furniture.has(id)).toBe(true);
     expect(PROLOGUE.blocks.some((b) => b.watched)).toBe(true);
     expect(PROLOGUE.blocks.filter((b) => b.group === 'street').length).toBeGreaterThan(5);
   });

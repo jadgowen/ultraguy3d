@@ -22,6 +22,10 @@ export interface BlockSpec {
   grip?: boolean;
   /** A glitch barrier: the Clip Dash goes through it. */
   glitch?: boolean;
+  /** Solid but not drawn (an edge to the stage that something else is drawn for). */
+  unseen?: boolean;
+  /** Drawn as this natural surface (coral, rock, rusted plate), not its kind's tiles. */
+  look?: 'coral' | 'rock' | 'rust' | 'asphalt' | 'paving' | 'marble';
 }
 
 /** A terrain cell: the boxes in its column. The first one is what you stand on. None is a pit. */
@@ -47,7 +51,7 @@ export type ThingSpec =
   | { on: string; interact: string; yaw?: number }
   | { on: string; note: string }
   | { on: string; npc: string; yaw?: number }
-  | { on: string; prop: string; yaw?: number }
+  | { on: string; prop: string; yaw?: number; /** Moved off the cell's centre this far (metres, x and z). */ shift?: [number, number] }
   /** Enemy waves fly in from here, this high. */
   | { on: string; spawner: true; height?: number }
   /** A shield core to salvage (Mission 3). */
@@ -158,7 +162,7 @@ export function buildGridLevel(src: GridLevelSource): Level {
       for (const spec of src.terrain[ch]) {
         // Watched ground comes in one piece per row, so it goes a piece at a time
         const group = spec.group?.endsWith('#') ? `${spec.group.slice(0, -1)}${r}` : spec.group;
-        const key = `${spec.kind}|${spec.bottom}|${spec.top}|${spec.watched ? `w${r}` : ''}|${group ?? ''}|${spec.breakable ?? ''}|${spec.grip ? 'g' : ''}|${spec.glitch ? 'x' : ''}`;
+        const key = `${spec.kind}|${spec.bottom}|${spec.top}|${spec.watched ? `w${r}` : ''}|${group ?? ''}|${spec.breakable ?? ''}|${spec.grip ? 'g' : ''}|${spec.glitch ? 'x' : ''}|${spec.unseen ? 'u' : ''}|${spec.look ?? ''}`;
         let entry = byKey.get(key);
         if (!entry) {
           entry = { spec: { ...spec, group }, mask: rows.map(() => Array<boolean>(width).fill(false)) };
@@ -181,6 +185,8 @@ export function buildGridLevel(src: GridLevelSource): Level {
         if (spec.group) block.group = spec.group;
         if (spec.grip) block.grip = true;
         if (spec.glitch) block.glitch = true;
+        if (spec.unseen) block.unseen = true;
+        if (spec.look) block.look = spec.look;
         if (spec.breakable) block.breakable = spec.breakable;
         blocks.push(block);
       }
@@ -257,7 +263,12 @@ export function buildGridLevel(src: GridLevelSource): Level {
     } else if ('npc' in spec) {
       npcs.push({ id: spec.npc, pos: centre(r, c, top), yaw: spec.yaw ?? 0 });
     } else if ('prop' in spec) {
-      props.push({ id: spec.prop, pos: centre(r, c, top), yaw: spec.yaw ?? 0 });
+      const pos = centre(r, c, top);
+      if (spec.shift) {
+        pos.x += spec.shift[0];
+        pos.z += spec.shift[1];
+      }
+      props.push({ id: spec.prop, pos, yaw: spec.yaw ?? 0 });
     } else if ('core' in spec) {
       cores.push(centre(r, c, top + 0.9));
     } else if ('gaze' in spec) {

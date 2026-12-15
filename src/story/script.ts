@@ -213,8 +213,9 @@ export const MISSION2: Record<string, Line[]> = {
 export const MISSION3: Record<string, Line[]> = {
   start: [
     R("Okay, I'm on the radio from the Hauler. The reef's right off the beach. Walk in, you'll sink. You're heavy."),
-    R("There are seven shield cores down there, from the old sea defences. Grab every one you can find."),
-    R("FACE is sending things to collect them. Every core it gets makes its shell thicker. Don't let it."),
+    R("There are seven shield cores down there, from the old sea defences. FACE is sending things to collect them."),
+    R("Every core it gets makes its shell thicker. So shoot them. Break one and it's no use to anybody."),
+    R("Or leave them, if you want FACE with a shell like a bank vault. Your call."),
   ],
   reef: [J('He can breathe under there, right? Rivet? He can breathe?'), R("He's a robot, Jared."), J('That is NOT a yes, man.')],
   deep: [R("That's the deep reef. Watch for the collectors: little blue fish things with a claw. They go straight for the cores.")],
@@ -229,7 +230,7 @@ export const MISSION3: Record<string, Line[]> = {
   trench: [R("A trench! Don't fall in. There's a bed of spikes down there. Old sea defences, I think.")],
   dome: [R("That's it. FACE's dome. Whatever's in there, it's been waiting for you.")],
   lost: [R("A collector got one! That's going to show up on FACE's shell.")],
-  all: [R("That's all seven! FACE has nothing. Go and knock on its door.")],
+  all: [R("That's all seven in pieces! FACE has nothing. Go and knock on its door.")],
   intro: [
     F('HALT. YOU ARE OUTSIDE.'),
     F('I HAVE DRAINED MY ROOM. WATER BENDS THINGS. NOTHING BENDS ME.'),
@@ -358,7 +359,6 @@ export const MISSION5: Record<string, Line[]> = {
   ],
 };
 
-/** Mission 3: a core salvaged (one at random). */
 /**
  * The first time you meet each of CULL's newer machines, Rivet radios a tip (once a save: Save.met keeps
  * `machine:<kind>`). src/main.ts says them when one has noticed you.
@@ -766,7 +766,8 @@ export const ENDING_CRAWL = [
   'THANK YOU FOR LOOKING.',
 ];
 
-export const CORE_GOT: Line[][] = [[R('Got one!')], [R("That's another! Keep going.")], [P('BWEE!')], [R('Nice. FACE is going to be so annoyed.')]];
+/** Mission 3: a shield core shot to pieces. */
+export const CORE_BROKEN: Line[][] = [[R('Smashed it!')], [R("That's another one FACE won't get.")], [P('BWEE!')], [R('Nice. FACE is going to be so annoyed.')]];
 
 /** The end of Act 1: home, to find the workshop gone (src/levels/homecoming.ts). */
 export const HOMECOMING = {
@@ -837,8 +838,8 @@ export const HAULER = {
   ] as Line[][],
   table: [
     { who: 'TABLE', text: 'ACT 2: SURFACES. MISSION 3: SURFACE TENSION. A sunken reef, just off this beach.' },
-    { who: 'TABLE', text: "Something called FACE is pulling the reef's shield cores out of the water. Get them first." },
-    R("Five cores. Every one FACE gets is another layer between you and it. Off you go, and don't track sand in when you're back!"),
+    { who: 'TABLE', text: "Something called FACE is pulling the reef's shield cores out of the water. Break them first." },
+    R("Seven cores. Shoot them to bits if you can. Every one FACE gets is another layer between you and it. Off you go, and don't track sand in when you're back!"),
   ] as Line[],
   wall3: [
     { who: 'WALL', text: "THE TROPHY WALL. VERTEX's spring, a chip off EDGE's blade, and one of FACE's hex panels, still faintly glowing." },

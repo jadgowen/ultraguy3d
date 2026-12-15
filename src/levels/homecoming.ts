@@ -4,7 +4,11 @@
 // Rivet's voice on the radio: he made it out, in the Hauler. The Hauler flies in over the rooftops and
 // sets down in the hole where the workshop stood; its ramp comes down (the 'ramp' group, hidden until then),
 // and walking aboard ends Act 1. Lines: HOMECOMING in src/story/script.ts.
+// Dusk on the street (the Prologue's, further up): the sun going down behind where the workshop was, lit
+// windows, the lamps on, a parked car, shop signs, wires; at the edge, the clean cut CULL left and what's
+// left of the workshop on the street (src/render/downtown.ts).
 import { type BlockSpec, type GridLevelSource, buildGridLevel } from '../game/gridLevel';
+import type { Level } from '../game/level';
 
 /** What CULL cut out: the workshop's walls and floor. */
 export const WORKSHOP_GROUP = 'workshop';
@@ -25,6 +29,9 @@ export const HOMECOMING_SOURCE: GridLevelSource = {
     platform: '#5a8a88', // the Hauler's ramp: Rivet's teal
     block: '#9a9ca4',
     water: '#2aa8c0',
+    // The sun going down behind the hole, low and red; the sky's light violet
+    sun: { colour: '#ff9058', intensity: 2.0, from: [-8, 9, -30] },
+    ambient: { sky: '#9080c8', ground: '#4a3040', intensity: 0.85 },
   },
   cell: 2,
   killY: -14,
@@ -42,16 +49,34 @@ export const HOMECOMING_SOURCE: GridLevelSource = {
     // The Hauler's ramp and its floor
     R: [{ kind: 'platform', bottom: -0.4, top: 0, group: RAMP_GROUP }],
     i: [{ kind: 'platform', bottom: -0.4, top: 0, group: RAMP_GROUP }],
+    // A parked car: its bonnet (K) and its cabin (c), to climb on
+    K: [...street, { kind: 'block', bottom: 0, top: 1.1 }],
+    c: [...street, { kind: 'block', bottom: 0, top: 1.1 }, { kind: 'block', bottom: 1.1, top: 1.9 }],
   },
   things: {
     S: { on: '.', spawn: true },
     C: { on: '.', checkpoint: true },
-    t: { on: '.', prop: 'truck' },
+    t: { on: '.', prop: 'truck-lit' }, // its lights on: it's getting dark
     H: { on: 'i', prop: 'hauler' },
     n: { on: 's', note: 'backs' },
     a: { on: '.', trigger: 'look' },
     e: { on: '.', trigger: 'edge' },
     b: { on: 'i', trigger: 'board' },
+    // The street's furniture (src/render/downtown.ts)
+    X: { on: '.', prop: 'cut' },
+    l: { on: 's', prop: 'lamppost-lit', yaw: Math.PI / 2 },
+    j: { on: 's', prop: 'lamppost-lit', yaw: -Math.PI / 2 },
+    m: { on: '.', prop: 'dash' },
+    k: { on: 'c', prop: 'car' },
+    Y: { on: 's', prop: 'hydrant', yaw: Math.PI / 2 },
+    B: { on: 's', prop: 'bin', yaw: -Math.PI / 2 },
+    N: { on: 's', prop: 'newsbox', yaw: -Math.PI / 2 },
+    M: { on: '.', prop: 'manhole' },
+    E: { on: 's', prop: 'blade:PIZZA:#d8402e', yaw: Math.PI / 2 },
+    I: { on: 's', prop: 'blade:TAILOR:#5a3ac0', yaw: -Math.PI / 2 },
+    O: { on: 's', prop: 'blade:HARDWARE:#2a6a5a', yaw: Math.PI / 2 },
+    U: { on: 's', prop: 'blade:CINEMA:#c8862a', yaw: -Math.PI / 2 },
+    p: { on: 's', prop: 'planter' },
   },
   rows: [
     '##%%%%%%%%%##', // where the workshop was
@@ -63,22 +88,26 @@ export const HOMECOMING_SOURCE: GridLevelSource = {
     '##%__RRR__%##', // its ramp
     '##%%%RRR%%%##', // the garage door
     '##seeeeeees##', // the edge
-    '##s.......s##',
+    '##p...X...p##', // the cut, and what's left on the street
     '##s...C...s##',
-    '##s.......s##',
-    '##s.......s##',
-    '##s.......s##',
+    '##l...m...j##',
+    '##E......Ks##', // a parked car
+    '##s...m..kI##',
     '##saaaaaaas##', // you can see it from here
-    '##s.......s##',
+    '##l...m...j##',
     '##s.......n##', // a developer note
-    '##s.......s##',
+    '##O...m...B##',
     '##s.t.....s##', // Black Jared's truck
-    '##s.......s##',
-    '##s.......s##',
-    '##s...S...s##',
+    '##Y...m.M.U##',
+    '##l.......j##',
+    '##s...S...N##',
     '##s.......s##',
     '#############',
   ],
 };
 
-export const HOMECOMING = buildGridLevel(HOMECOMING_SOURCE);
+export const HOMECOMING: Level = {
+  ...buildGridLevel(HOMECOMING_SOURCE),
+  // Fronts with their windows lit, wires and washing, the city round it, a few birds going home, warm dust
+  scenery: { seed: 21, wallsFrom: 10, trim: '#d8c0a8', wireEvery: 8, birds: 6, mesas: false, dust: '#ffb880', litWindows: 0.45 },
+};

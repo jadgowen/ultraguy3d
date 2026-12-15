@@ -6,7 +6,7 @@ import { Dialogue } from './dialogue';
 import { Portraits } from './render/portraits';
 import { BOOM, placeBoom } from './game/camera';
 import { applyLook, eyeHeight, inWater, lookDir } from './game/player';
-import { CLEAR_TIME, DEATH_TIME, SHELL, Sim, VICTORY_TIME } from './game/sim';
+import { CLEAR_TIME, CORE, DEATH_TIME, SHELL, Sim, VICTORY_TIME } from './game/sim';
 import { WEAPONS, WHEEL, type WeaponId } from './game/weapons';
 import { DEFAULT_THEME, type Level } from './game/level';
 import { Hud } from './hud';
@@ -64,7 +64,7 @@ import { StoryMeshes } from './render/story';
 import { type Scenery, buildScenery } from './render/scenery';
 import { COLLAPSE_PLANE, DoorMeshes, GoalMesh, buildWorld, disposeTree, mistSky, glitchFlicker, waterSeenFrom } from './render/world';
 import { chipWall } from './render/walls';
-import { ACT2_CRAWL, ACT3_CRAWL, ACT4_CRAWL, CORE_GOT, CRAWL, FIT, HAULER, HINTS, HOMECOMING, HUB, type Line, DEPTHWORKS, MISSION1, MISSION2, MISSION3, MISSION4, MISSION5, MISSION6, MISSION7, MISSION8, MISSION9, SORTIE, ENDING_CRAWL, MACHINES, NOTES, PROLOGUE } from './story/script';
+import { ACT2_CRAWL, ACT3_CRAWL, ACT4_CRAWL, CORE_BROKEN, CRAWL, FIT, HAULER, HINTS, HOMECOMING, HUB, type Line, DEPTHWORKS, MISSION1, MISSION2, MISSION3, MISSION4, MISSION5, MISSION6, MISSION7, MISSION8, MISSION9, SORTIE, ENDING_CRAWL, MACHINES, NOTES, PROLOGUE } from './story/script';
 import { RAMP_GROUP, WORKSHOP_GROUP } from './levels/homecoming';
 import { CHASE } from './levels/mission1';
 import { CROWN_LAYOUT, FLOOR_CULLS, SKYSCRAPER } from './levels/mission4';
@@ -227,6 +227,9 @@ let hauler: 'away' | 'coming' | 'here' = 'away';
 let toldNotYet = false;
 /** Seconds to the Hauler's engines' next roar. */
 let engine = 0;
+/** The Hauler's belly (where its dust comes from), and the time to its next puff. */
+const haulerBelly = new THREE.Vector3();
+let dustWait = 0;
 /** Just came through the workshop door (Rivet and Pip say hello). */
 let arriving: Chapter | null = null;
 /** This mission's been done before (played again from the Hauler's table): no welcome-back lines after. */
@@ -556,7 +559,7 @@ function beginChapter(): void {
     sim.startSweep();
   } else if (chapter === 'mission3') {
     dialogue.radio(MISSION3.start);
-    hud.note('MISSION 3', 'salvage the shield cores before FACE does', 4, '#5fe0ff');
+    hud.note('MISSION 3', 'break the shield cores before FACE takes them', 4, '#5fe0ff');
   } else if (chapter === 'mission4') {
     dialogue.radio(MISSION4.start);
     hud.note('MISSION 4', "reach RAY's tower without being seen", 4, '#ffcf3a');
@@ -2148,11 +2151,19 @@ function present(): void {
         shake = Math.max(shake, 0.2);
         rumble(input.padDevice, 300, 0.4, 0.3);
         break;
-      case 'coreGot':
-        particles.burst(ev.at, ['#5fe0ff', '#ffffff', '#bff4ff'], 24, 5, 0.08, 0.6, 0);
-        sound.play('pickup', { volume: 0.8, rate: 0.8 });
-        hud.say(`CORE ${ev.got}/${ev.total}`, 1.4);
-        dialogue.radio(sim.cores.every((c) => c.state !== 'here') && sim.coresLost === 0 ? MISSION3.all : CORE_GOT[Math.floor(Math.random() * CORE_GOT.length)]);
+      case 'coreHit':
+        particles.burst(ev.at, ['#5fe0ff', '#ffffff'], 8, 4, 0.06, 0.3, 0);
+        sound.play('deflect', { volume: 0.6, rate: 1.5 + (CORE.hp - ev.left) * 0.15, at: ev.at, listener: ear });
+        break;
+      case 'coreBroken':
+        // Shattered: crystal flying, a flash, a crack of glass
+        particles.burst(ev.at, ['#5fe0ff', '#ffffff', '#bff4ff', '#2a3a44'], 40, 7, 0.1, 0.9, 2);
+        impacts.spawn(ev.at, '#5fe0ff');
+        sound.play('crumble', { volume: 0.8, rate: 1.4, at: ev.at, listener: ear });
+        sound.play('glitch', { volume: 0.4, rate: 1.6 });
+        shake = Math.max(shake, 0.15);
+        hud.say(`CORE BROKEN ${ev.broken}/${ev.total}`, 1.4);
+        dialogue.radio(sim.cores.every((c) => c.state !== 'here') && sim.coresLost === 0 ? MISSION3.all : CORE_BROKEN[Math.floor(Math.random() * CORE_BROKEN.length)]);
         break;
       case 'coreLost':
         particles.burst(ev.at, ['#5fe0ff', '#1a2440', '#ffffff'], 16, 4, 0.08, 0.5, 0);
@@ -3889,7 +3900,7 @@ function frame(now: number): void {
   const ray = sim.boss?.ray;
   if (ray && sim.boss!.mode === 'dormant') hud.setScore(ray.look === 'lock' ? '◉ SPOTTED' : ray.look === 'cool' ? '◎ IT FIRED' : '○ UNSEEN');
   else if (ray) hud.setScore('');
-  if (sim.cores.length) hud.setScore(`CORES ${sim.coresGot}/${sim.cores.length}${sim.coresLost ? ` · FACE HAS ${sim.coresLost}` : ''}`);
+  if (sim.cores.length) hud.setScore(`CORES BROKEN ${sim.coresBroken}/${sim.cores.length}${sim.coresLost ? ` · FACE HAS ${sim.coresLost}` : ''}`);
   // The Edge Blade: on pads, RB swings it; on phones, a CUT button
   const hasBlade = sim.tools.has('edgeBlade');
   input.bladeOnPad = hasBlade;
@@ -4346,6 +4357,16 @@ function frame(now: number): void {
       sound.play('wind', { volume: 0.8, rate: 0.45 });
       sound.play('whoosh', { volume: 0.35, rate: 0.35 });
     }
+    // Its jets kick up the dust as it comes down low
+    const high = storyMeshes.haulerAt(haulerBelly);
+    if (high !== null && high < 9) {
+      dustWait -= dt;
+      if (dustWait <= 0) {
+        dustWait = 0.06;
+        const r = 2 + Math.random() * 5, a = Math.random() * Math.PI * 2;
+        particles.burst({ x: haulerBelly.x + Math.cos(a) * r, y: 0.2, z: haulerBelly.z + Math.sin(a) * r }, ['#8a7a6a', '#a89888', '#6a5a50', '#7fe8ff'], 6, 4 + (9 - high), 0.18, 0.9, -1);
+      }
+    }
   }
   if (chapter === 'homecoming' && hauler === 'coming' && !storyMeshes.haulerMoving) {
     // Set down, the engines cut: its ramp is there to walk up
@@ -4353,6 +4374,12 @@ function frame(now: number): void {
     sim.restoreGroup(RAMP_GROUP);
     sim.fired.delete('board');
     shake = Math.max(shake, 0.4);
+    // A ring of dust out from under it as it sets down
+    if (storyMeshes.haulerAt(haulerBelly) !== null)
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * Math.PI * 2;
+        particles.burst({ x: haulerBelly.x + Math.cos(a) * 6.5, y: 0.3, z: haulerBelly.z + Math.sin(a) * 6.5 }, ['#8a7a6a', '#a89888', '#6a5a50'], 5, 6, 0.25, 1.3, -0.5);
+      }
     sound.play('land', { volume: 1, rate: 0.5 });
     sound.play('door', { volume: 0.8 });
     dialogue.radio(HOMECOMING.ramp);

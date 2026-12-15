@@ -16,6 +16,7 @@ import type { Boss } from '../game/boss';
 import type { Box, Vec3 } from '../game/collision';
 import { FACE, type FaceState, faceCentre, panelBuilt, panelWorld } from '../game/face';
 import { VERTEX } from '../game/vertex';
+import { CORE } from '../game/sim';
 
 const CYAN = '#5fe0ff';
 const RINGS = 3;
@@ -508,40 +509,71 @@ export class FaceMesh {
  * down to nothing: hiding a light changes how many there are, and three.js then recompiles every lit
  * material at once (a stall of half a second or so, right as you grab one).
  */
+/**
+ * Mission 3's shield cores: a glowing hexagonal crystal in a dark frame, bobbing and turning. You shoot them to
+ * pieces (CORE.hp hits): each hit flashes it white and cracks it more (lines of light across it), dims it, and
+ * sets it shaking; broken or taken, it's gone (its light's off).
+ */
 export class CoreMeshes {
-  private readonly meshes: THREE.Group[] = [];
-  private readonly lights: THREE.PointLight[] = [];
+  private readonly cores: { g: THREE.Group; crystal: THREE.MeshStandardMaterial; cracks: THREE.LineSegments[]; light: THREE.PointLight }[] = [];
 
   constructor(scene: THREE.Object3D, cores: readonly { pos: Vec3 }[]) {
-    const glow = new THREE.MeshStandardMaterial({ color: CYAN, emissive: CYAN, emissiveIntensity: 1.2, metalness: 0.3, roughness: 0.2 });
     const frame = new THREE.MeshStandardMaterial({ color: '#2a3a44', metalness: 0.8, roughness: 0.3 });
-    for (const c of cores) {
+    const crackMat = new THREE.LineBasicMaterial({ color: '#ffffff' });
+    cores.forEach((c, n) => {
       const g = new THREE.Group();
+      const glow = new THREE.MeshStandardMaterial({ color: CYAN, emissive: CYAN, emissiveIntensity: 1.2, metalness: 0.3, roughness: 0.2 });
       const crystal = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.5, 6), glow);
       const top = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.08, 6), frame);
       top.position.y = 0.28;
       const bottom = top.clone();
       bottom.position.y = -0.28;
       g.add(crystal, top, bottom);
+      // Its cracks, one set for each hit it's taken (shown as it takes them): jagged lines over its faces
+      const cracks: THREE.LineSegments[] = [];
+      for (let k = 0; k < 3; k++) {
+        const pts: THREE.Vector3[] = [];
+        for (let f = 0; f < 3; f++) {
+          const a = ((k * 2 + f * 2 + n) / 6) * Math.PI * 2;
+          let y = 0.22, x = Math.cos(a) * 0.33, z = Math.sin(a) * 0.33;
+          for (let step = 0; step < 4; step++) {
+            const a2 = a + (((step + k) % 3) - 1) * 0.25;
+            const y2 = y - 0.11;
+            const p2 = new THREE.Vector3(Math.cos(a2) * 0.33, y2, Math.sin(a2) * 0.33);
+            pts.push(new THREE.Vector3(x, y, z), p2);
+            ({ x, y, z } = p2);
+          }
+        }
+        const line = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), crackMat);
+        line.visible = false;
+        g.add(line);
+        cracks.push(line);
+      }
       g.position.set(c.pos.x, c.pos.y, c.pos.z);
       const light = new THREE.PointLight(CYAN, 2.5, 6);
       light.position.copy(g.position);
       scene.add(g, light);
-      this.meshes.push(g);
-      this.lights.push(light);
-    }
+      this.cores.push({ g, crystal: glow, cracks, light });
+    });
   }
 
-  sync(cores: readonly { pos: Vec3; state: string }[], time: number): void {
+  sync(cores: readonly { pos: Vec3; state: string; hp?: number; flash?: number }[], time: number): void {
     cores.forEach((c, i) => {
-      const g = this.meshes[i];
-      if (!g) return;
+      const m = this.cores[i];
+      if (!m) return;
       const here = c.state === 'here';
-      g.visible = here;
-      g.position.y = c.pos.y + Math.sin(time * 2 + i) * 0.12;
-      g.rotation.y = time * 0.9 + i;
-      this.lights[i].intensity = here ? 2.5 : 0;
-      this.lights[i].position.copy(g.position);
+      m.g.visible = here;
+      const hp = c.hp ?? CORE.hp, flash = c.flash ?? 0;
+      const hurt = 1 - hp / CORE.hp;
+      const shake = hurt > 0 ? Math.sin(time * 40 + i) * 0.03 * hurt : 0;
+      m.g.position.set(c.pos.x + shake, c.pos.y + Math.sin(time * 2 + i) * 0.12, c.pos.z);
+      m.g.rotation.y = time * (0.9 + hurt * 1.5) + i;
+      m.cracks.forEach((line, k) => (line.visible = k < CORE.hp - hp));
+      // White when hit; dimmer and flickering the more it's cracked
+      m.crystal.emissive.set(flash > 0 ? '#ffffff' : CYAN);
+      m.crystal.emissiveIntensity = flash > 0 ? 2.4 : 1.2 - hurt * 0.5 + (hurt > 0 ? Math.sin(time * 17 + i) * 0.25 * hurt : 0);
+      m.light.intensity = here ? 2.5 * (1 - hurt * 0.4) + (flash > 0 ? 3 : 0) : 0;
+      m.light.position.copy(m.g.position);
     });
   }
 }

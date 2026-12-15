@@ -11,8 +11,9 @@
 //    into the reef wall whose floor steps up out of the sea, a dry landing over the waterline, and dry steps
 //    down the far side to the dome's door. It's pumped the dome dry: a hall of hex plates. Platforms in its corners,
 //    four pylons on the floor to hide behind, and walls its pods latch onto.
-// Seven shield cores lie about the reef ('core' things); FACE's collectors swim in from the deep (the
-// spawners) and take any you haven't got to. Each one they take adds two panels to FACE's shell.
+// Seven shield cores lie about the reef ('core' things). Breaking them is optional: shoot one (CORE.hp hits)
+// and it's in pieces; FACE's collectors swim in from the deep (the spawners) and take any you've left. Each
+// one they take adds two panels to FACE's shell.
 // Lines: MISSION3 in src/story/script.ts.
 import type { Box, Vec3 } from '../game/collision';
 import { type BlockSpec, type GridLevelSource, buildGridLevel } from '../game/gridLevel';
@@ -60,6 +61,7 @@ export const MISSION3_SOURCE: GridLevelSource = {
     platform: '#e86a8a', // coral
     block: '#e07050', // coral heads; the wreck
     water: '#2aa8c0',
+    surfaces: { floor: 'sand', wall: 'rock' }, // sand underfoot, the reef's rock (not tiles)
   },
   cell: 2,
   killY: -16,
@@ -71,11 +73,11 @@ export const MISSION3_SOURCE: GridLevelSource = {
     '.': [{ kind: 'floor', bottom: -3, top: 0 }], // the beach
     s: sea(-2), // the shallows
     r: sea(-6), // the deep reef
-    p: [{ kind: 'block', bottom: -8, top: -3 }, { kind: 'water', bottom: -3, top: SURFACE }], // coral pillars
-    P: [{ kind: 'block', bottom: -8, top: -1 }, { kind: 'water', bottom: -1, top: SURFACE }], // the high ledge
-    h: [...sea(-6), { kind: 'wall', bottom: -6, top: -2.5 }], // the wreck's hull
+    p: [{ kind: 'block', bottom: -8, top: -3, look: 'coral' }, { kind: 'water', bottom: -3, top: SURFACE }], // coral pillars
+    P: [{ kind: 'block', bottom: -8, top: -1, look: 'coral' }, { kind: 'water', bottom: -1, top: SURFACE }], // the high ledge
+    h: [...sea(-6), { kind: 'wall', bottom: -6, top: -2.5, look: 'rust' }], // the wreck's hull
     '~': [{ kind: 'floor', bottom: PIT_FLOOR - 2, top: PIT_FLOOR }, { kind: 'water', bottom: PIT_FLOOR, top: SURFACE }], // the trench: spikes at the bottom
-    '=': [{ kind: 'platform', bottom: -6.6, top: -6 }, { kind: 'water', bottom: -6, top: SURFACE }], // stepping-stones
+    '=': [{ kind: 'platform', bottom: -6.6, top: -6, look: 'coral' }, { kind: 'water', bottom: -6, top: SURFACE }], // stepping-stones (coral tables)
     d: [{ kind: 'floor', bottom: -8, top: -6 }, { kind: 'wall', bottom: -2, top: 6 }], // the dome's doorway (dry)
     // The tunnel to it: dry at the bottom by the door, steps up to a landing over the waterline, and down
     // the far side into the sea (sea-side digits are wet)
@@ -97,14 +99,28 @@ export const MISSION3_SOURCE: GridLevelSource = {
     _: [{ kind: 'floor', bottom: -10, top: -6 }],
     Y: [{ kind: 'block', bottom: -10, top: DOME_FLOOR + PYLON }],
     W: [{ kind: 'wall', bottom: -8, top: SEA_WALL_TOP }], // the old sea wall
-    B: [...sea(-6), { kind: 'block', bottom: -6, top: -4.8 }], // rubble in its breach
-    T: [{ kind: 'block', bottom: -8, top: TOWER_TOP }, { kind: 'water', bottom: TOWER_TOP, top: SURFACE }], // its tower
+    B: [...sea(-6), { kind: 'block', bottom: -6, top: -4.8, look: 'rock' }], // rubble in its breach
+    T: [{ kind: 'block', bottom: -8, top: TOWER_TOP, look: 'rock' }, { kind: 'water', bottom: TOWER_TOP, top: SURFACE }], // its tower
     q: sea(-6), // the current runs over these
     x: [{ kind: 'wall', bottom: -8, top: -2.5 }, { kind: 'water', bottom: -2.5, top: SURFACE }], // rocks in the current
     m: [...sea(-6), { kind: 'wall', bottom: -3, top: 6 }], // the tunnel: its roof
+    // The back of the beach: a low bank of rock (and over it, unseen, the stage's edge); past it, more sand
+    // and the Hauler (src/render/shore.ts)
+    '!': [{ kind: 'wall', bottom: -3, top: 1.2 }, { kind: 'wall', bottom: 1.2, top: 8, unseen: true }],
   },
   things: {
     S: { on: '.', spawn: true },
+    // The beach (src/render/shore.ts): palms, an umbrella, crabs, boulders, driftwood, the surf; past its back,
+    // the sand going on and the Hauler, set down
+    '(': { on: '.', prop: 'palm' },
+    ')': { on: '.', prop: 'umbrella' },
+    '*': { on: '.', prop: 'crabs' },
+    '+': { on: '.', prop: 'boulders' },
+    '-': { on: '.', prop: 'driftwood' },
+    '/': { on: '.', prop: 'foam:26' },
+    '&': { on: '!', prop: 'spit' },
+    '$': { on: '!', prop: 'hauler-parked', yaw: Math.PI },
+    '?': { on: '!', prop: 'boulders' },
     C: { on: 'r', checkpoint: true },
     M: { on: 'r', checkpoint: true },
     N: { on: 'r', checkpoint: true },
@@ -215,10 +231,13 @@ export const MISSION3_SOURCE: GridLevelSource = {
     '#sssssssssssss#',
     '#sssssssssssss#',
     '#vvvvvvvvvvvvv#',
-    '#.............#',
+    '#(...../.....(#', // the surf along the shoreline; palms at the ends
+    '#..*.......-..#',
     '#......S......#',
-    '#.............#',
-    '###############',
+    '#.+......)....#', // an umbrella
+    '#(.....*.....+#',
+    '#!?!!!&$!!!?!!#', // a low bank of rock; past it, the sand going on and the Hauler
+
   ],
 };
 
@@ -343,6 +362,7 @@ export const MISSION3: Level = {
     birds: 6,
     dust: '#d8fff8',
     kelp: '#3a8a4a',
+    reef: true,
     sea: { y: SURFACE, colour: '#2a98b8' },
   },
 };

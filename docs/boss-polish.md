@@ -493,6 +493,104 @@ in its own sim and scene; the HUD (src/flightHud.ts). See docs/story.md, 9.
 
 ---
 
+## The Prologue's street (Downtown, THE UNFOLDING): ◐
+
+**Round 89:** "the very first start area, heading to Rivet's, is very plain and outdated." It was bare brick
+walls and a grey tiled floor.
+- **☑ The city round it:** shop and flat fronts up both sides (windows, shutters, awnings, balconies), wires
+  and washing over the street, the skyline past the roofs, pigeons, morning dust (the same scenery as the
+  other city missions; the fronts go with the street when it's culled).
+- **☑ Street furniture** (src/render/downtown.ts): lampposts with banners, hydrants, bins, a newsbox, a bench,
+  planters by Rivet's door, scaffolding by the beam you slide under (SIDEWALK CLOSED), shop signs (DONUTS,
+  BOOKS, ARCADE, LAUNDRY), a dumpster in the alley; a parked car by the start you can climb on; the jump's
+  crates as wooden shipping crates; the centre line, a crosswalk and a traffic light at the cull line. All of
+  it south of the cull line is culled with the street.
+- **☑ The eaten street's edges:** both cut faces show the road's layers (asphalt, base, soil, stones, a pipe and
+  a cable cut through) and under them its unfinished wireframe, ragged and fading; pixels glitch along both
+  edges and some break off and fall; cables hang off, swaying.
+- **☑ More street:** steam out of two manholes, a café table under a striped umbrella by DONUTS, a bus stop
+  (glass, a bench, a lit FIZZ advert, the stop's sign).
+- **☑ The QUIK MART's front:** two shop windows and a glass door with the shop painted behind (shelves of goods,
+  a fridge's glow), OPEN in neon, a HOT DOGS poster, a scalloped awning, an ice chest, a newspaper rack, a mat.
+- **☑ Morning:** a stage can set its own sun and sky light (Theme.sun, Theme.ambient); the Prologue's is low
+  and gold from the east, over the roofs, so the street is half in their long shadows and the fronts catch it.
+- **To judge:** whether the street's too dark in the morning shadow (the sun's height is one number).
+
+---
+
+## The homecoming (the end of Act 1: the Hauler picks you up): ☑
+
+**Round 90:** "the area when Rivet comes to pick up Black Jared and UltraGuy is very plain." It was bare brick
+walls, a grey floor and an empty sky where the workshop had been.
+- **☑ Dusk on the street:** the city's fronts with their windows lit (a new scenery option, litWindows), wires
+  and washing, the skyline, birds going home, warm dust; the sun going down red behind where the workshop
+  was, the sky's light violet (Theme.sun, Theme.ambient).
+- **☑ The street furnished:** its lampposts on, each with a pool of light; a parked car to climb on, shop signs
+  (PIZZA, TAILOR, HARDWARE, CINEMA), hydrant, bin, newsbox, steam out of a manhole, planters at the edge.
+- **☑ The cut:** where CULL cut the workshop out, the street's cut face is clean as glass, a line of light
+  along it and a glow on the street, motes rising off it; on the street, what was left: half the RIVET'S
+  sign, half the red tool chest, slats of the garage door, tools.
+- **☑ The Hauler coming in:** the street's lamps flicker as it comes over; its jets kick up dust once it's low,
+  and a ring of dust blows out from under it as it sets down. Black Jared's truck has its lights on (headlamps
+  with beams and a light out ahead, tail lamps).
+
+---
+
+## Mission 3's beach (SURFACE TENSION's start): ◐
+
+**Round 91:** the plainest place left on a look round the chapters: a strip of tiled sand three metres deep,
+walled in like a pool, the reef's walls the same tiles as a building's.
+- **☑ Natural surfaces** (Theme.surfaces): sand underfoot and rock for the walls, in the tiles' pixel art (16
+  pixels a metre) but not tiles: grain, ripples, a shell; stones packed together, shaded, weed and barnacles.
+  For the whole reef (the seabed is sand, the reef walls and the old sea wall are rock).
+- **☑ The beach:** twice as deep; palms (wide, drooping fronds, swaying), a striped umbrella over a towel with
+  a bucket and spade, crabs scuttling, boulders, driftwood, the surf washing in and out along the shoreline.
+- **☑ Behind it:** a low bank of rock (the stage's edge over it is unseen, a new block flag) and past it the sand
+  going on, dunes with grass, palms, boulders; and the Hauler, set down on it, its back open toward the sea.
+- **To judge:** whether the rock reads too dark underwater. (The reef's coral: round 93.)
+
+---
+
+## FACE's shield cores, broken not collected (Mission 3): ☑
+
+**Round 92:** the cores aren't picked up any more: you shoot them (3 hits; the Edge Blade works too) and they're
+in pieces, no use to FACE. Optional: nothing needs them, but any left can be taken by the collectors, and each
+taken adds to FACE's shell. Each hit flashes the core white, cracks it (lines of light), dims it and sets it
+shaking; broken, it bursts in crystal with a crack of glass. HUD: CORES BROKEN n/7; Rivet's lines changed to
+match (the briefing says it's your call).
+- **To judge:** whether 3 hits is right (CORE.hp in src/game/sim.ts), and whether the bubble's splash should
+  count (it does: it's a hit like any other).
+
+---
+
+## The reef (Mission 3, SURFACE TENSION): ☑
+
+**Round 93:** the reef under the water was bare sand and tiles: the coral pillars, the high ledge and the
+stepping-stones over the trench were striped platform tiles, the wreck the reef's rock.
+- **☑ Looks of their own** (BlockSpec.look): coral (pink, pitted with polyps) for the pillars, the high ledge and
+  the stepping-stones (coral tables now); rock for the sea wall's tower and the rubble in its breach; rusted
+  hull plates (seams, rivets, rust running down) for the wreck. FACE's dome keeps its tiles.
+- **☑ Life on the sea floor** (SceneryPlan.reef, src/render/reef.ts): branching coral with bright tips, fan
+  coral swaying, brain coral, tube sponges, anemones (tentacles waving), starfish, urchins; schools of fish
+  circling, tails beating; shafts of light down from the surface. None of it solid. Not in the trench.
+- **To judge:** how busy it is (one patch of coral per 9 m² of floor), and the fish over the narrow rows.
+
+---
+
+## RAY's street and lobby (Mission 4, LINE OF SIGHT's start): ☑
+
+**Round 94:** the street up to RAY's tower was one tiled floor with grey boxes for cars; the lobby the same
+tiles, grey columns, grey boxes for planters.
+- **☑ The street:** an asphalt road with a centre line, paving either side and along the tower's front; the
+  cars are cars now (src/render/downtown.ts), solid the shape they're drawn (a bonnet to 1.1 m, the cabin to
+  1.9: the boxes were 1.4 all over), parked every which way; lamps down both pavements, a hydrant, bins, a
+  news box; a canopy over the lobby's doors, LUMEN TOWER lit along its front, a steel frame round the doorway.
+- **☑ The lobby:** marble (floor, columns, the reception desk); stone planters with a tree and ferns in each.
+- New: props can sit off their cell's centre (`shift`), and more block looks (asphalt, paving, marble).
+- **To judge:** whether hiding behind a car's bonnet (now lower) still works against the street's spotter.
+
+---
+
 ## Next
 
 <!-- Add notes here as you play. -->

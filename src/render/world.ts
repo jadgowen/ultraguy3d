@@ -147,10 +147,148 @@ function shade(css: string, k: number): string {
 }
 
 /** The textured materials for a theme's four kinds of block. */
+/** A small seeded random, so a texture's the same every time. */
+function texRand(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), a | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Natural surfaces, in the tiles' pixel art (16 pixels a metre, crisp): sand (grain, ripples, a shell or
+ * two) and rock (stones packed together, each shaded, cracks between, weed in the low ones). 32 pixels
+ * over two metres, so the pattern doesn't repeat every step.
+ */
+export function naturalTexture(kind: 'sand' | 'rock' | 'coral' | 'rust' | 'asphalt' | 'paving' | 'marble', base: string): THREE.Texture {
+  const s = 32;
+  const c = document.createElement('canvas');
+  c.width = c.height = s;
+  const g = c.getContext('2d')!;
+  const rand = texRand({ sand: 11, rock: 23, coral: 37, rust: 41, asphalt: 43, paving: 47, marble: 53 }[kind]);
+  const col = new THREE.Color(base);
+  const px = (x: number, y: number, k: number) => {
+    const cc = col.clone().offsetHSL(0, 0, k);
+    g.fillStyle = `#${cc.getHexString()}`;
+    g.fillRect(((x % s) + s) % s, ((y % s) + s) % s, 1, 1);
+  };
+  if (kind === 'sand') {
+    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) px(x, y, (rand() - 0.5) * 0.06 + (Math.sin((x + y * 0.5) * 0.55) > 0.82 ? -0.05 : 0));
+    for (let i = 0; i < 14; i++) px(Math.floor(rand() * s), Math.floor(rand() * s), rand() < 0.5 ? 0.12 : -0.1);
+    // A shell
+    const sx = 20, sy = 9;
+    for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, -1], [1, -1], [0, 1]]) px(sx + dx, sy + dy, 0.22);
+    px(sx, sy, 0.1);
+  } else if (kind === 'asphalt') {
+    // Asphalt: speckled grey, a crack or two, a patch of darker repair
+    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) px(x, y, (rand() - 0.5) * 0.035 + (rand() < 0.03 ? 0.06 : 0));
+    let cx = 22, cy = 3;
+    for (let i = 0; i < 7; i++) {
+      px(cx, cy, -0.07);
+      cx += rand() < 0.5 ? 1 : 0;
+      cy += 1;
+    }
+  } else if (kind === 'paving') {
+    // Paving slabs, half a metre (8 pixels), their joins, a few cracked or stained
+    for (let y = 0; y < s; y++)
+      for (let x = 0; x < s; x++) {
+        const joint = x % 8 === 0 || y % 8 === 0;
+        const slabK = Math.sin(Math.floor(x / 8) * 3.1 + Math.floor(y / 8) * 7.7) * 0.03;
+        px(x, y, joint ? -0.14 : slabK + (rand() - 0.5) * 0.04);
+      }
+    for (let i = 0; i < 5; i++) px(Math.floor(rand() * s), Math.floor(rand() * s), -0.08);
+  } else if (kind === 'marble') {
+    // Polished marble tiles, a metre each: pale, grey veins wandering across, a thin dark join
+    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) px(x, y, (x % 16 === 0 || y % 16 === 0) ? -0.12 : (rand() - 0.5) * 0.025);
+    for (let v = 0; v < 4; v++) {
+      let x = rand() * s, y = 0;
+      const drift = (rand() - 0.5) * 1.2;
+      for (; y < s; y++) {
+        px(Math.floor(x), y, -0.1 - rand() * 0.06);
+        x += drift + (rand() - 0.5) * 1.4;
+      }
+    }
+  } else if (kind === 'coral') {
+    // Porous coral: mottled, pitted all over with polyps (a dark hole, lit on its upper rim), a few lumps
+    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) px(x, y, (rand() - 0.5) * 0.08 + Math.sin(x * 0.7) * Math.sin(y * 0.6) * 0.04);
+    for (let i = 0; i < 46; i++) {
+      const x = Math.floor(rand() * s), y = Math.floor(rand() * s);
+      px(x, y, -0.22);
+      px(x, y - 1, 0.1);
+      if (rand() < 0.4) px(x + 1, y, -0.12);
+    }
+    for (let i = 0; i < 8; i++) {
+      const x = Math.floor(rand() * s), y = Math.floor(rand() * s);
+      for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) px(x + dx, y + dy, 0.14);
+    }
+  } else if (kind === 'rust') {
+    // Rusted hull plates: rows of plates, seams and rivets, rust streaks running down, pale crust
+    for (let y = 0; y < s; y++)
+      for (let x = 0; x < s; x++) {
+        const seam = y % 16 === 0 || (x + (Math.floor(y / 16) % 2) * 8) % 16 === 0;
+        px(x, y, seam ? -0.18 : (rand() - 0.5) * 0.07);
+      }
+    for (let y = 2; y < s; y += 16) for (let x = 3; x < s; x += 4) px(x, y, 0.16);
+    for (let i = 0; i < 9; i++) {
+      const x = Math.floor(rand() * s), y0 = Math.floor(rand() * s), len = 3 + Math.floor(rand() * 8);
+      for (let k = 0; k < len; k++) {
+        g.fillStyle = k % 3 ? '#8a3a1a' : '#a8501a';
+        g.fillRect(x, (y0 + k) % s, 1, 1);
+      }
+    }
+    for (let i = 0; i < 12; i++) {
+      g.fillStyle = i % 3 ? '#c8d0b8' : '#5a8a5a';
+      g.fillRect(Math.floor(rand() * s), Math.floor(rand() * s), 1, 1);
+    }
+  } else {
+    // Stones: each pixel goes to the nearest of a few centres (wrapping), shaded by it; edges dark
+    const n = 9;
+    const pts = Array.from({ length: n }, () => ({ x: rand() * s, y: rand() * s, k: (rand() - 0.5) * 0.12 }));
+    const near = (x: number, y: number) => {
+      let best = 0, d1 = 1e9, d2 = 1e9;
+      pts.forEach((p, i) => {
+        for (const ox of [-s, 0, s])
+          for (const oy of [-s, 0, s]) {
+            const d = (x - p.x - ox) ** 2 + (y - p.y - oy) ** 2;
+            if (d < d1) {
+              d2 = d1;
+              d1 = d;
+              best = i;
+            } else if (d < d2) d2 = d;
+          }
+      });
+      return { i: best, edge: Math.sqrt(d2) - Math.sqrt(d1) };
+    };
+    for (let y = 0; y < s; y++)
+      for (let x = 0; x < s; x++) {
+        const { i, edge } = near(x + 0.5, y + 0.5);
+        const lightTop = y < pts[i].y ? 0.04 : -0.02; // lit from above
+        px(x, y, edge < 1.1 ? -0.16 : pts[i].k + lightTop + (rand() - 0.5) * 0.04);
+      }
+    // A few spots of weed and barnacles
+    for (let i = 0; i < 10; i++) {
+      const x = Math.floor(rand() * s), y = Math.floor(rand() * s);
+      g.fillStyle = i % 2 ? '#4a7a4a' : '#d8d0c0';
+      g.fillRect(x, y, 1, 1);
+    }
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(0.5, 0.5);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestMipmapLinearFilter;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
 export function materials(t: Theme): Record<BlockKind, THREE.Material> {
   return {
-    floor: new THREE.MeshStandardMaterial({ map: tileTexture(t.floor, shade(t.floor, -0.35), shade(t.floor, 0.25), 'grid'), roughness: 0.9 }),
-    wall: new THREE.MeshStandardMaterial({ map: tileTexture(t.wall, shade(t.wall, -0.35), shade(t.wall, 0.25), 'brick'), roughness: 0.85 }),
+    floor: new THREE.MeshStandardMaterial({ map: t.surfaces?.floor ? naturalTexture(t.surfaces.floor, t.floor) : tileTexture(t.floor, shade(t.floor, -0.35), shade(t.floor, 0.25), 'grid'), roughness: 0.9 }),
+    wall: new THREE.MeshStandardMaterial({ map: t.surfaces?.wall ? naturalTexture(t.surfaces.wall, t.wall) : tileTexture(t.wall, shade(t.wall, -0.35), shade(t.wall, 0.25), 'brick'), roughness: 0.85 }),
     platform: new THREE.MeshStandardMaterial({ map: tileTexture(t.platform, shade(t.platform, -0.75), shade(t.platform, 0.3), 'hazard'), roughness: 0.7 }),
     block: new THREE.MeshStandardMaterial({ map: tileTexture(t.block, shade(t.block, -0.35), shade(t.block, 0.4), 'panel'), roughness: 0.6, metalness: 0.2 }),
   };
@@ -265,12 +403,12 @@ export function buildWorld(root: THREE.Object3D, scene: THREE.Scene, level: Leve
   root.add(sky);
   scene.fog = new THREE.Fog(theme.fog, theme.fogNear ?? 45, theme.fogFar ?? 140);
 
-  const hemi = new THREE.HemisphereLight('#cfe8ff', '#3a3550', 1.1);
+  const hemi = new THREE.HemisphereLight(theme.ambient?.sky ?? '#cfe8ff', theme.ambient?.ground ?? '#3a3550', theme.ambient?.intensity ?? 1.1);
   hemi.layers.enableAll();
   root.add(hemi);
 
-  const sun = new THREE.DirectionalLight('#fff4dc', 2.2);
-  const SUN_OFFSET = new THREE.Vector3(18, 30, 10);
+  const sun = new THREE.DirectionalLight(theme.sun?.colour ?? '#fff4dc', theme.sun?.intensity ?? 2.2);
+  const SUN_OFFSET = theme.sun ? new THREE.Vector3(...theme.sun.from) : new THREE.Vector3(18, 30, 10);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   const sc = sun.shadow.camera;
@@ -281,6 +419,16 @@ export function buildWorld(root: THREE.Object3D, scene: THREE.Scene, level: Leve
   root.add(sun, sun.target);
 
   const mats = materials(theme);
+  // Blocks with a look of their own (Mission 3's coral, its rock, the wreck's rusted plates): one material each
+  const looks = new Map<string, THREE.Material>();
+  const lookMat = (b: Block): THREE.Material => {
+    const own: Partial<Record<NonNullable<Block['look']>, string>> = { rock: theme.wall, rust: '#6a5a50', asphalt: '#4c4c54', paving: '#b8b0a0', marble: '#e6e2da' };
+    const colour = own[b.look!] ?? theme[b.kind];
+    const key = `${b.look}|${colour}`;
+    let m = looks.get(key);
+    if (!m) looks.set(key, (m = new THREE.MeshStandardMaterial({ map: naturalTexture(b.look!, colour), roughness: b.look === 'rust' ? 0.7 : b.look === 'marble' ? 0.25 : 0.85, metalness: b.look === 'rust' ? 0.25 : 0 })));
+    return m;
+  };
   resetWalls();
   // What the Gravity Boots hold to: violet climbing panels (their holds are added per block, below)
   const grip = gripMaterial();
@@ -313,7 +461,7 @@ export function buildWorld(root: THREE.Object3D, scene: THREE.Scene, level: Leve
   const glassEdge = new THREE.LineBasicMaterial({ color: '#cfefff', transparent: true, opacity: 0.55 });
   for (const block of level.blocks) {
     if (block.unseen) continue;
-    const mesh = blockMesh(block, block.glass && glassMat ? glassMat : block.screen && screenMat ? screenMat : block.glitch ? glitchMat : block.grip ? grip : block.breakable ? barricadeMaterial(block, clip) : mats[block.kind]);
+    const mesh = blockMesh(block, block.glass && glassMat ? glassMat : block.screen && screenMat ? screenMat : block.glitch ? glitchMat : block.grip ? grip : block.breakable ? barricadeMaterial(block, clip) : block.look ? lookMat(block) : mats[block.kind]);
     if (block.glass) {
       mesh.castShadow = false;
       mesh.renderOrder = 2;

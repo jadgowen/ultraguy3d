@@ -31,6 +31,8 @@ export interface Block extends Box {
   glass?: boolean;
   /** Not drawn (something else draws it: DEPTH's tower). */
   unseen?: boolean;
+  /** Drawn as this natural surface, not its kind's tiles (src/render/world.ts naturalTexture). */
+  look?: 'coral' | 'rock' | 'rust' | 'asphalt' | 'paving' | 'marble';
 }
 
 /** A point on a route (RAY's gaze). `hold`: it stops here a while. */
@@ -87,6 +89,12 @@ export interface Theme {
   water: string;
   /** The backface (Mission 8): flat grey, no textures, every edge drawn. */
   untextured?: boolean;
+  /** The sun, if not the usual high white noon: its colour, strength, and where it is from you (x, y, z). */
+  sun?: { colour: string; intensity: number; from: [number, number, number] };
+  /** Natural surfaces in place of the tiles: sand underfoot, rock for the walls (pixel art, like the tiles). */
+  surfaces?: { floor?: 'sand'; wall?: 'rock' };
+  /** The sky's and the ground's light, if not the usual. */
+  ambient?: { sky: string; ground: string; intensity: number };
 }
 
 export const DEFAULT_THEME: Theme = {
@@ -127,6 +135,8 @@ export interface SceneryPlan {
   debris?: number;
   /** The colour of the dust in the air. */
   dust?: string;
+  /** Evening: about this share of the windows are lit (warm), the rest dark. */
+  litWindows?: number;
   /** Reeds: the blocks this high are reed beds (stalks all over them), and tufts in the shallow water. */
   reeds?: { top: number; colour: string };
   /** The blocks this high are dead trees: bare branches out of their tops. */
@@ -141,6 +151,8 @@ export interface SceneryPlan {
   sea?: { y: number; colour: string };
   /** Kelp swaying up off the floor where the water's deep (this colour), and bubbles rising. */
   kelp?: string;
+  /** The reef's life on the sea floor: coral, anemones, starfish, schools of fish, shafts of light (src/render/reef.ts). */
+  reef?: boolean;
 }
 
 export interface Level {

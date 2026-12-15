@@ -177,20 +177,58 @@ const spotter = (look: number, arc: number, reach: number, height: number, aim?:
 function ground(): Floor {
   const f = new Floor(0, 64, 'lvl0');
   // The street, south of the tower (and the alleys round it); the towers either side of it, and across it
-  f.fill(TOWER.x0 - 2, 0, TOWER.x1 + 2, 61, [{ kind: 'floor', bottom: -14, top: 0 }]);
+  f.fill(TOWER.x0 - 2, 0, TOWER.x1 + 2, 61, [{ kind: 'floor', bottom: -14, top: 0, look: 'paving' }]);
+  // The road down the middle of it, asphalt (the pavements either side and along the tower's front, paving)
+  f.fill(6, TOWER.z1 + 3, 37, 61, [{ kind: 'floor', bottom: -14, top: 0, look: 'asphalt' }]);
   f.fill(0, 0, 3, 63, [{ kind: 'block', bottom: -14, top: 52, group: undefined }]);
   f.fill(40, 0, 45, 30, [{ kind: 'block', bottom: -14, top: 9, group: undefined }]); // across the alley: the spotter on its roof looks in at the offices
   f.fill(40, 31, 45, 63, [{ kind: 'block', bottom: -14, top: 7, group: undefined }]);
   f.fill(4, 62, 39, 63, [{ kind: 'block', bottom: -14, top: 20, group: undefined }]);
-  shell(f, { n: windows, w: windows, e: windows, s: [wallTo(FULL)] });
-  f.fill(19, TOWER.z1, 24, TOWER.z1, [slab]); // the lobby's doors
-  // Cars down the street (cover)
-  for (const [x, z] of [[10, 44], [30, 47], [16, 52], [27, 55], [9, 57]]) f.fill(x, z, x + 1, z + 3, low(1.4));
-  for (const [x, z] of [[20, 49], [34, 52]]) f.fill(x, z, x + 3, z + 1, low(1.4));
-  // The lobby: columns, a reception desk, planters
-  for (const x of [12, 19, 24, 31]) for (const z of [14, 22, 30]) if (!(x === 31 && z === 14)) f.fill(x, z, x, z, pillar());
-  f.fill(16, 26, 27, 26, low(1.1));
-  for (const [x, z] of [[9, 33], [33, 33], [9, 20]]) f.fill(x, z, x + 1, z + 1, low(0.9));
+  shell(f, { n: windows, w: windows, e: windows, s: [wallTo(FULL)] }, [{ ...slab, look: 'marble' }]);
+  f.fill(19, TOWER.z1, 24, TOWER.z1, [{ ...slab, look: 'marble' }]); // the lobby's doors
+  // Cars parked down the street (cover): solid the shape they're drawn (a bonnet to 1.1 m, the cabin to 1.9),
+  // the car itself a prop (src/render/downtown.ts). `nose`: which way the bonnet points.
+  const bonnet: CellSpec = [slab, { kind: 'block', bottom: 0, top: 1.1, unseen: true }];
+  const cabin: CellSpec = [slab, { kind: 'block', bottom: 0, top: 1.9, unseen: true }];
+  const car = (x: number, z: number, nose: 'n' | 's' | 'w' | 'e') => {
+    const along = nose === 'n' || nose === 's';
+    if (along) {
+      f.fill(x, z, x + 1, z + 1, nose === 'n' ? bonnet : cabin);
+      f.fill(x, z + 2, x + 1, z + 3, nose === 'n' ? cabin : bonnet);
+    } else {
+      f.fill(x, z, x + 1, z + 1, nose === 'w' ? bonnet : cabin);
+      f.fill(x + 2, z, x + 3, z + 1, nose === 'w' ? cabin : bonnet);
+    }
+    // (Its origin's its cabin's middle: the cell to the cabin's north-west, moved half a cell)
+    const yaw = { n: 0, s: Math.PI, w: Math.PI / 2, e: -Math.PI / 2 }[nose];
+    const [cx, cz] = { n: [x, z + 2], s: [x, z], w: [x + 2, z], e: [x, z] }[nose];
+    f.put(cx, cz, { prop: 'car', yaw, shift: [0.5, 0.5] });
+  };
+  car(10, 44, 'n');
+  car(30, 47, 's');
+  car(16, 52, 's');
+  car(27, 55, 'n');
+  car(9, 57, 'n');
+  car(20, 49, 'w');
+  car(34, 52, 'e');
+  // The street's furniture: lamps along both pavements, a hydrant, bins, a news box; the road's centre line
+  for (const z of [42, 50, 58]) f.put(4, z, { prop: 'lamppost', yaw: Math.PI / 2 });
+  for (const z of [46, 55]) f.put(39, z, { prop: 'lamppost', yaw: -Math.PI / 2 });
+  f.put(5, 48, { prop: 'hydrant', yaw: Math.PI / 2 });
+  f.put(38, 43, { prop: 'bin', yaw: -Math.PI / 2 });
+  f.put(5, 53, { prop: 'bin', yaw: Math.PI / 2 });
+  f.put(38, 58, { prop: 'newsbox', yaw: -Math.PI / 2 });
+  for (const z of [41, 44, 51, 57, 60]) f.put(21, z, { prop: 'dash', shift: [0.5, 0] });
+  // Over the doors, the tower's name
+  f.put(21, TOWER.z1 + 1, { prop: 'canopy:LUMEN TOWER', shift: [0.5, -0.5] });
+  // The lobby: marble; columns, a reception desk, planters (a tree in each)
+  const marble = (top: number, kind: BlockSpec['kind'] = 'block'): CellSpec => [{ ...slab, look: 'marble' }, { kind, bottom: 0, top, look: 'marble' }];
+  for (const x of [12, 19, 24, 31]) for (const z of [14, 22, 30]) if (!(x === 31 && z === 14)) f.fill(x, z, x, z, marble(FULL));
+  f.fill(16, 26, 27, 26, marble(1.1));
+  for (const [x, z] of [[9, 33], [33, 33], [9, 20]]) {
+    f.fill(x, z, x + 1, z + 1, [{ ...slab, look: 'marble' }, { kind: 'block', bottom: 0, top: 0.9, unseen: true }]);
+    f.put(x, z, { prop: 'tub', shift: [0.5, 0.5] });
+  }
   stairsUp(f, STAIRS.ne);
   // On the roof across the street, sweeping it; on the roof across the alley, looking in at the offices'
   // east windows (low, to see in under the lintels); asleep round the lobby
