@@ -465,3 +465,41 @@ Mistakes (uneven rows, unknown characters, no spawn) throw with the row and colu
     - **EDGE's new moves** (40 health): feints, a dash in when you stand off, a counter stance if you keep shooting his guard (shoot him in it and he goes through you), afterimage cuts across his lunges at half health, and a low wave off the last cut of a combo.
     - **A new 11 s cinematic:** up on the truck's roof, the leap down, the blade drawn out of the air, a hammer beside him, the salute.
     - The convoy, the escort, the bridge and the drawbridge are gone.
+79. **Mission 9: THE LONG WAY ROUND, a flight before CULL** (src/flight/course.ts, src/flight/flight.ts, src/flight/skybox.ts, src/render/flight/, src/flightHud.ts, src/levels/sortie.ts, src/main.ts, src/story/script.ts):
+    - **The UltraGlider:** Rivet builds it from the Hauler's spare parts to cross the void to the middle of the backface; Pip rides in the bubble behind you. An on-rails flight: you're carried along a course and steer anywhere in a box round it, banking into your turns.
+    - **Controls:** steer with WASD, the mouse or either stick (up is up; Invert Y flips it). Hold fire for the lasers (two wingtips, by turns, pulled a little toward a target near the reticle). The Ultra Blast (right click, F, pad X) is a homing bolt at whatever's in the orange diamond. Jump rolls: a barrel roll that knocks shots back at what fired them. Slide boosts and the Edge Blade's button brakes, off one meter.
+    - **The course** (about 3 minutes): the coast (sea, cliffs, lighthouses, rock arches, sea stacks), the backface (grey blocks, missing-texture checks, wireframe buildings, towers, walkways and gates in the lane), the void (slabs adrift, spinners, lit frames). Shield rings, HITS (130 is an ACE), hits paid out as bolts. Out of shield you crash and go again from the start of the leg.
+    - **The machines:** darts (formations: head on, across, diving, and from behind you, then pacing you ahead), kites (from behind, firing back in threes), spinners (hanging like mines) and pylons (guns on the towers and slabs).
+    - **SKYBOX:** a cube of painted sky ahead of you. Its tiles slide open on guns; it throws panels of sky. Break five and its face falls away: shoot its sun, and dodge its horizons, lines of light that come through where you are (crossed, under half health, with darts let out). Beaten, it unfolds into its net. A new speaker with its own headshot.
+    - **The story:** the Hauler's table offers it after MESH. CULL is now Mission 10. It's in the play-again grid between them.
+80. **FOG can't be held down by holding fire** (FOG in `docs/boss-polish.md`; src/game/fog.ts, src/game/boss.ts, src/game/sim.ts, src/render/fog.ts, src/main.ts, src/story/script.ts):
+    - **Stirred, then flushed:** a bolt near it in the mist only stirs it (a swirl where the shot found it). Three close together flush it out; it settles if you stop. A blast flushes it at once, and in a lantern's light (or with Pip fighting) one bolt does. Its flush radius is smaller (1.5 m, 3 in the light).
+    - **Gone elsewhere, and on guard:** when it sinks back in it comes up at least 7 m away in the pond and lurks there; for 4.5 s (3.5 from half health) shots pass straight through it: Pip's light and beeps go dim, its rings faint. A bright beep says it's back; its stalk to the next lunge starts then.
+    - **Longer openings:** 3.4 s up when flushed (was 2.6), 2 s after a lunge (was 1.5).
+    - Two new radio lines from Rivet: one the first time a shot stirs it, one the first time it goes on guard.
+81. **NORMAL's hall is far bigger** (NORMAL in `docs/boss-polish.md`; src/game/normal.ts, src/game/sim.ts, src/levels/mission6.ts, src/render/chamber.ts, src/render/normal.ts, src/main.ts, src/story/script.ts):
+    - **A 24 m cube** (was 14 m), with plinths for cover on every face that turns (ledges up on the walls) and four switches.
+    - **Four wells,** a low and a high one on each side wall, each locked by one of NORMAL's four rings. They turn with the hall: a turn swings each round its wall's middle.
+    - **Reach:** a well only pulls NORMAL within 14 m (a disc on the floor shows it, gold with NORMAL in it); out of reach it strains and stays primed. Prime one that reaches, or turn the hall to bring one down, and lead NORMAL to it (it keeps 5 to 10 m from you).
+    - 32 health, wells primed 10 s, its ring back 6 s after a pull.
+    - **The cinematic** (12 s plus the turns): the lights, the spikes, four rings flung out, the hall turned a quarter turn round you and back, then it points at you.
+    - New lines from Rivet on the reach, and an OUT OF REACH callout.
+82. **CLIP's island is far wider** (CLIP in `docs/boss-polish.md`; src/levels/mission7.ts, src/game/clip.ts, src/render/island.ts, src/render/clip.ts, src/main.ts, src/story/script.ts):
+    - **8 by 8 tiles** (was 6 by 6) with ten walls, and **three islets** off it (west, east, north), 5 m out: a running double jump, or the Ray Line from an anchor over each gap. They crumble first.
+    - It and its copies keep over tiles still there (a dash toward a gap stops at the edge).
+    - **Retuned:** 4, 5, then 6 copies, flying out faster; longer echoes; a longer dash; the slam-back shockwave reaches 22 m; it crumbles faster, down to a core of 24 tiles.
+    - **The cinematic** framed wider and higher to take in the island and islets, and a new line from Rivet about them.
+83. **MESH is far more dangerous, and its hall is dressed** (MESH in `docs/boss-polish.md`; src/game/meshboss.ts, src/game/sim.ts, src/levels/mission8.ts, src/render/workshop.ts, src/main.ts, src/story/script.ts):
+    - **Faster** changes and less time between attacks; VERTEX hops and EDGE lunges two or three times in a row; more shots from FACE and CLIP, more spikes from NORMAL, a quicker RAY.
+    - **A parting shot** from every shape it leaves (shockwave, a cut of spikes, a ring of orbs, a sun bolt, a spike under you, glitch shots).
+    - **Stand still** and a spike comes up under you; let it **stitch back up** and it throws off a shockwave.
+    - **CULL's gallery:** the hall is 6 m wider, with a raised walk down each side, a glass case and banner for each lieutenant on it (the current shape's case flares), glowing edges and a light over each.
+84. **CULL zaps the tiles round you** (CULL in `docs/boss-polish.md`; src/game/cullArena.ts, src/game/sim.ts, src/render/cullArena.ts, src/main.ts, src/story/script.ts):
+    - An amber selection box round a tile (yours first, then the nearest) fills in over 1.25 s, then a column of light burns whoever's on it (4 damage); the tile stays.
+    - 1, 2, then 3 at a time, more often phase by phase; never so many that there's no safe tile within 9 m of you, and never on a tile it's already culling.
+    - CULL's "SELECTED." and lines from Rivet the first time, and the first time one catches you.
+85. **A portal mission: Mission 8, DEPTH OF FIELD** (a portal mission in `docs/boss-polish.md`; src/game/viewport.ts, src/game/depth.ts, src/game/boss.ts, src/game/sim.ts, src/game/player.ts, src/levels/depthworks.ts, src/levels/index.ts, src/render/depth.ts, src/render/world.ts, src/main.ts, src/story/script.ts):
+    - **The Viewport Gun:** fire and the blast put up two viewports on pale screen panels; walk in one, out of the other, speed kept and turned; cubes to carry, plates and gates; glass the shot goes through.
+    - **The Depth Works,** after CLIP: five chambers (past glass, up a ledge, fetch a cube, a fling, a drop).
+    - **DEPTH,** a new lieutenant: a tower that can't be shot; drop cubes through the ceiling onto its open hatch, four times. Rings, columns of light, and Z-FIGHT.
+    - MESH, the flight and CULL are now Missions 9, 10 and 11; a save past MESH skips it.

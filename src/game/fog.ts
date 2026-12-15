@@ -4,8 +4,11 @@
 //    through the fog with each one.
 //  - It disturbs what it moves through: rings on the water where it is.
 //  - It spits mist at you from where it hides: see where the shot came from.
-// Shoot where it is (a shot that passes close to it is enough) and it's flushed out: it surfaces, dazed,
-// and can be hurt for a while. Leave it alone and it rises on its own (bubbles where it is, Pip beeping
+// Shoot where it is and keep shooting: a few bolts close to it stir it, and stirred enough it's flushed out
+// (a blast does it at once; in a lantern's light, or with Pip fighting, one bolt does). It surfaces, dazed,
+// and can be hurt for a while. When it sinks back in, it's gone somewhere else in the pond, and for a while
+// it's on guard: Pip's light goes dim and shots pass straight through it. When Pip's light comes back bright
+// (a beep), find it again. Leave it alone and it rises on its own (bubbles where it is, Pip beeping
 // fast), lunges out of the mist at you, and stays up a moment after: dodge, then hit it.
 // Its grove has lanterns on posts round the pond:
 //  - shoot one and it lights, and burns the mist off round it: FOG, in the light, shows as a dark shape,
@@ -29,8 +32,8 @@ export const FOG = {
   centreY: 1.5,
   radius: 1.1,
   height: 3.2,
-  /** Hidden, a shot this close to where it is flushes it out (in a lantern's light, this close). */
-  flushRadius: 1.8,
+  /** Hidden, a shot this close to where it is stirs it (in a lantern's light, this close). */
+  flushRadius: 1.5,
   litFlushRadius: 3,
   introTime: 2.6,
   /** How fast it drifts while hidden, [normal, half health]. */
@@ -51,8 +54,14 @@ export const FOG = {
   lungeSpeed: 15,
   lungeTime: 0.6,
   /** Up after a lunge (it can be hurt), and longer after being flushed out. */
-  dazed: 1.5,
-  flushed: 2.6,
+  dazed: 2,
+  flushed: 3.4,
+  /** Stirring it: this much shot damage (three bolts) flushes it; it settles at this much a second. */
+  stir: { need: 1.5, decay: 0.6 },
+  /** Sunk back in, it's on guard this long [normal, half health]: shots pass through it (Pip's light dim). */
+  wary: [4.5, 3.5],
+  /** And it's gone somewhere else: at least this far from where it sank. */
+  hop: 7,
   sinkTime: 0.5,
   /** Seconds between Pip's beeps: asleep, stalking, and about to strike. */
   beep: [2.0, 1.3, 0.35],
@@ -120,17 +129,25 @@ export interface FogState {
   /** The cinematic: where its rings start, and where it comes up. */
   cineFrom: Vec3;
   cineTo: Vec3;
+  /** Seconds left on guard after it sank (shots pass through it). */
+  wary: number;
+  /** How stirred it is (shot damage; FOG.stir.need flushes it). */
+  stir: number;
 }
 
 export interface FogOut {
-  /** Pip beeped from inside it. `urgent`: it's about to strike. */
-  beep: { at: Vec3; urgent: boolean } | null;
+  /** Pip beeped from inside it. `urgent`: it's about to strike. `dim`: it's on guard. */
+  beep: { at: Vec3; urgent: boolean; dim: boolean } | null;
   /** It started rising to strike. */
   rose: boolean;
   /** It lunged. */
   lunged: boolean;
   /** It sank back into the mist. */
   sank: boolean;
+  /** It sank after being up, and came up again somewhere else (where it went down), on guard. */
+  vanished: Vec3 | null;
+  /** Off guard again: shots reach it. */
+  ready: boolean;
   shots: EnemyShot[];
   /** It started snuffing a lantern (here); a lantern went out (here). */
   snuffing: Vec3 | null;
@@ -176,14 +193,16 @@ export function createFog(spawn: BossSpawn): FogState {
     cinematic: false,
     cineFrom: { ...spawn.pos },
     cineTo: { ...spawn.pos },
+    wary: 0,
+    stir: 0,
   };
 }
 
 export const fogCentre = (b: Boss): Vec3 => ({ x: b.pos.x, y: b.pos.y + FOG.centreY, z: b.pos.z });
 /** In the mist, out of sight (it can still be flushed out). */
 export const fogHidden = (b: Boss) => b.mode === 'idle' || b.mode === 'surface';
-/** Shots reach it: hidden (they flush it), or up (they hurt it). */
-export const fogTangible = (b: Boss) => fogHidden(b) || b.mode === 'lunge' || b.mode === 'dazed';
+/** Shots reach it: hidden (they stir it; not while it's on guard), or up (they hurt it). */
+export const fogTangible = (b: Boss) => (fogHidden(b) && !(b.fog!.wary > 0)) || b.mode === 'lunge' || b.mode === 'dazed';
 /** Up, and can be hurt. */
 export const fogOpen = (b: Boss) => b.mode === 'lunge' || b.mode === 'dazed';
 export const fogRadius = (b: Boss) => (fogHidden(b) ? (b.fog!.inLight ? FOG.litFlushRadius : FOG.flushRadius) : FOG.radius);
@@ -204,6 +223,21 @@ export function flushFog(b: Boss): void {
   f.target = -1;
   setMode(b, 'dazed');
   f.wasFlushed = true;
+  f.stir = 0;
+}
+
+/**
+ * A shot found it in the mist. A stray bolt only stirs it: it takes a few close together (or a blast) to flush
+ * it out, but in a lantern's light, or with Pip fighting, one does. True if it's flushed.
+ */
+export function stirFog(b: Boss, amount: number): boolean {
+  const f = b.fog!;
+  f.stir += Math.max(0, amount);
+  if (fogFound(b) || f.stir >= FOG.stir.need - 1e-6) {
+    flushFog(b);
+    return true;
+  }
+  return false;
 }
 
 /** A shot hit a lantern: it lights (if it isn't). True if it did. */
@@ -238,6 +272,18 @@ function nextWaypoint(b: Boss, feet: Vec3, rng: () => number): Vec3 {
   const pool = ring.length ? ring : b.arena;
   const p = pool[Math.floor(rng() * pool.length)] ?? b.spawn;
   return { x: p.x, y: f.surfaceY, z: p.z };
+}
+
+/** Sunk back in after being up: it comes up somewhere else in the pond, well away from where it went down. */
+function hop(b: Boss, feet: Vec3, rng: () => number): void {
+  const from = { ...b.pos };
+  const away = b.arena.filter((p) => dist(p, from) >= FOG.hop);
+  const ring = away.filter((p) => dist(p, feet) >= FOG.near && dist(p, feet) <= FOG.far + 3);
+  const pool = ring.length ? ring : away;
+  const p = pool.length
+    ? pool[Math.floor(rng() * pool.length)]
+    : b.arena.reduce((a, c) => (dist(c, from) > dist(a, from) ? c : a), b.arena[0] ?? b.spawn);
+  b.pos = { x: p.x, y: b.fog!.surfaceY, z: p.z };
 }
 
 /** Where to go next: often a lit lantern, to snuff it; otherwise round you. */
@@ -281,6 +327,7 @@ function rise(b: Boss, out: FogOut): void {
   const f = b.fog!;
   if (f.target >= 0) f.lanterns[f.target].snuff = 0;
   f.target = -1;
+  f.wary = 0;
   f.lunges = f.pipFights ? 2 : 1;
   setMode(b, 'surface');
   f.beepT = 0;
@@ -340,7 +387,7 @@ function cinematic(b: Boss, f: FogState, dt: number, ctx: BossContext, out: FogO
 
 export function stepFog(b: Boss, dt: number, ctx: BossContext): FogOut {
   const f = b.fog!;
-  const out: FogOut = { beep: null, rose: false, lunged: false, sank: false, shots: [], snuffing: null, snuffed: null, breath: false, whiteout: false, cleared: false, pipFights: false, risen: false };
+  const out: FogOut = { beep: null, rose: false, lunged: false, sank: false, vanished: null, ready: false, shots: [], snuffing: null, snuffed: null, breath: false, whiteout: false, cleared: false, pipFights: false, risen: false };
   const faceYou = () => {
     b.yaw = Math.atan2(-(ctx.feet.x - b.pos.x), -(ctx.feet.z - b.pos.z));
   };
@@ -352,7 +399,18 @@ export function stepFog(b: Boss, dt: number, ctx: BossContext): FogOut {
   f.beepT -= dt;
   if (b.mode !== 'dying' && b.mode !== 'dead' && f.beepT <= 0) {
     f.beepT = FOG.beep[b.mode === 'dormant' ? 0 : urgent ? 2 : 1] * (f.pipFights && !urgent ? 0.6 : 1);
-    out.beep = { at: fogCentre(b), urgent };
+    out.beep = { at: fogCentre(b), urgent, dim: f.wary > 0 };
+  }
+  // Settling, if it was stirred and left alone
+  f.stir = Math.max(0, f.stir - FOG.stir.decay * dt);
+  // On guard after sinking: then Pip's light comes back bright (a beep) and shots reach it again
+  if (f.wary > 0) {
+    f.wary -= dt;
+    if (f.wary <= 0) {
+      f.wary = 0;
+      f.beepT = 0;
+      out.ready = true;
+    }
   }
   // Down to a third: Pip fights back
   if (fighting && !f.pipFights && b.hp <= FOG.desperate) {
@@ -426,6 +484,8 @@ export function stepFog(b: Boss, dt: number, ctx: BossContext): FogOut {
           out.snuffed = { ...l.pos };
           plan(b, ctx.feet, ctx.rng);
         }
+      } else if (f.wary > 0) {
+        // On guard where it came up: lurking, so you have to find it again over there
       } else {
         const dx = f.waypoint.x - b.pos.x, dz = f.waypoint.z - b.pos.z;
         const d = Math.hypot(dx, dz);
@@ -450,6 +510,7 @@ export function stepFog(b: Boss, dt: number, ctx: BossContext): FogOut {
         out.shots = spit(b, ctx.chest);
       }
       const snuffing = f.target >= 0 && f.lanterns[f.target].snuff > 0;
+      if (f.wary > 0) b.t = 0; // (its stalk starts once it's off guard)
       if (b.t >= pick(b, FOG.stalk) && !snuffing && f.white <= 0 && f.breathing <= 0) rise(b, out);
       break;
     }
@@ -496,9 +557,15 @@ export function stepFog(b: Boss, dt: number, ctx: BossContext): FogOut {
     case 'sink':
       f.shown = Math.max(0, 1 - b.t / FOG.sinkTime);
       if (b.t >= FOG.sinkTime) {
+        // Gone, and somewhere else when it next shows: on guard for a while
+        out.vanished = { ...b.pos };
+        hop(b, ctx.feet, ctx.rng);
+        f.wary = pick(b, FOG.wary);
+        f.stir = 0;
+        f.ripples = [];
         setMode(b, 'idle');
         plan(b, ctx.feet, ctx.rng);
-        f.spitT = pick(b, FOG.spitEvery) * 0.6;
+        f.spitT = pick(b, FOG.spitEvery) * 0.6 + f.wary * 0.5;
         out.sank = true;
       }
       break;

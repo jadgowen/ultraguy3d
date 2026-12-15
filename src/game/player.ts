@@ -22,6 +22,10 @@ export const TUNING = {
   waterGravity: 0.5,
   waterMaxFall: 8,
   waterRun: 0.85,
+  /** Faster than you run, in the air, you keep it (steer, but only slow if you hold back): the Viewport Gun's
+   *  flings (Mission 8). Off elsewhere. And the air's drag on it then (m/s²). */
+  airKeep: false,
+  airDrag: 1.5,
 };
 export type Tuning = typeof TUNING;
 
@@ -69,6 +73,8 @@ export interface PlayerState {
   /** Seconds of a lunge left (the Edge Blade's charged swing): a fast, straight dash, air or ground. */
   dash: number;
   dashVel: { x: number; z: number };
+  /** Flung out of a viewport (Mission 8) and not down yet: the air keeps your speed (TUNING.airKeep). */
+  flung?: boolean;
 }
 
 export interface StepEvents {
@@ -183,6 +189,14 @@ export function stepPlayer(
   } else if (sliding) {
     p.vel.x = p.slideDir.x * t.slideSpeed;
     p.vel.z = p.slideDir.z * t.slideSpeed;
+  } else if (t.airKeep && p.flung && !p.grounded && !stunned && Math.hypot(p.vel.x, p.vel.z) > run + 0.01) {
+    // Flung: keep it, steer it, slow only by holding back (and a little drag)
+    const s = Math.hypot(p.vel.x, p.vel.z);
+    const nx = p.vel.x + wish.x * t.airAccel * dt, nz = p.vel.z + wish.z * t.airAccel * dt;
+    const want = Math.max(run, Math.min(Math.hypot(nx, nz), s - t.airDrag * dt));
+    const l = Math.hypot(nx, nz) || 1;
+    p.vel.x = (nx / l) * want;
+    p.vel.z = (nz / l) * want;
   } else if (gap <= rate) { p.vel.x = tx; p.vel.z = tz; }
   else { p.vel.x += (dx / gap) * rate; p.vel.z += (dz / gap) * rate; }
 
@@ -259,6 +273,7 @@ export function stepPlayer(
   if (p.grounded && !wasGrounded) {
     ev.landed = true;
     ev.landSpeed = fallSpeed;
+    p.flung = false;
   }
   return ev;
 }

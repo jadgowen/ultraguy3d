@@ -7,6 +7,7 @@ import type { RoomSpec, SwitchSpec } from './turn';
 import type { CollapseSpec } from './collapse';
 import type { SweepSpec } from './sweep';
 import type { RangeSpot } from './range';
+import type { PlateSpec } from './viewport';
 
 export type BlockKind = 'floor' | 'wall' | 'platform' | 'block';
 
@@ -24,6 +25,12 @@ export interface Block extends Box {
   room?: string;
   /** A glitch barrier (CLIP's walls): solid, but the Clip Dash goes through it. */
   glitch?: boolean;
+  /** A screen panel (Mission 8): the Viewport Gun's viewports go on it (src/game/viewport.ts). */
+  screen?: boolean;
+  /** Glass (Mission 8): solid to you, but you see through it, and the Viewport Gun's shots go through it. */
+  glass?: boolean;
+  /** Not drawn (something else draws it: DEPTH's tower). */
+  unseen?: boolean;
 }
 
 /** A point on a route (RAY's gaze). `hold`: it stops here a while. */
@@ -189,6 +196,12 @@ export interface Level {
   currents?: { box: Box; push: Vec3 }[];
   /** Spikes (the bottom of a pit): touch them and it's as if you fell. */
   spikes?: Box[];
+  /** The Viewport Gun's in your hand instead of the blaster (Mission 8): fire and the blast button put up its
+   *  two viewports. */
+  viewports?: boolean;
+  /** Cubes to carry about (their middles), and plates that open gates (src/game/viewport.ts). */
+  cubes?: Vec3[];
+  plates?: PlateSpec[];
 }
 
 const b = (kind: BlockKind, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Block => ({

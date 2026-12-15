@@ -1,0 +1,437 @@
+// The Depth Works, drawn (Mission 8; src/game/viewport.ts, src/game/depth.ts, src/levels/depthworks.ts).
+//   Viewports: a lit oval frame on the panel (green for fire, magenta for the blast), and once both are up, a
+//   live view through each: the world past the other one, rendered from a camera carried through it (into a
+//   half-size target, read back in screen space; no views within views).
+//   Cubes: Rivet's sorting cubes, dark with lit amber edges and a depth mark on each face. Plates: a pad with a
+//   ring of lights, lit when it's down. Chutes: square tubes in the hall's corners, the cubes drop out of them.
+//   DEPTH: a tower of square sorting plates in greys (pale at the top, black at the foot: a depth map), each
+//   turning its own way, a seam of light between each; one eye on a ring going round it; an armoured top in four
+//   quarters, the hatch quarter marked, sliding open and glowing gold when it's open. Its rings across the floor,
+//   its marks and their columns of light.
+import * as THREE from 'three';
+import type { Boss } from '../game/boss';
+import { DEPTH, QUARTERS, hatchOpen } from '../game/depth';
+import type { Vec3 } from '../game/collision';
+import { CUBE, type Cube, type PlateSpec, VIEWPORT, type Viewport, type ViewportState } from '../game/viewport';
+
+const v = (p: Vec3) => new THREE.Vector3(p.x, p.y, p.z);
+
+/** A port's frame as a matrix: its right, up and out, at its middle. */
+function frame(p: Viewport): THREE.Matrix4 {
+  return new THREE.Matrix4().makeBasis(v(p.right), v(p.up), v(p.n)).setPosition(p.at.x, p.at.y, p.at.z);
+}
+const TURN = new THREE.Matrix4().makeRotationY(Math.PI);
+
+/** An oval ring, w by h, `t` thick, in the XY plane. */
+function ovalRing(w: number, h: number, t: number): THREE.BufferGeometry {
+  const shape = new THREE.Shape();
+  shape.absellipse(0, 0, w, h, 0, Math.PI * 2, false, 0);
+  const hole = new THREE.Path();
+  hole.absellipse(0, 0, w - t, h - t, 0, Math.PI * 2, true, 0);
+  shape.holes.push(hole);
+  return new THREE.ShapeGeometry(shape, 48);
+}
+
+const VIEW_SHADER = {
+  vertex: /* glsl */ `void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragment: /* glsl */ `
+    uniform sampler2D map; uniform vec2 size; uniform float on; uniform vec3 tint; uniform float time;
+    void main() {
+      vec2 uv = gl_FragCoord.xy / size;
+      vec3 c = texture2D(map, uv).rgb;
+      // A faint scan, and the tint toward the frame
+      float scan = 0.96 + 0.04 * sin(gl_FragCoord.y * 1.4 + time * 30.0);
+      gl_FragColor = vec4(mix(tint * 0.5, c * scan, on), 1.0);
+    }`,
+};
+
+interface PortView {
+  frame: THREE.Group;
+  ring: THREE.Mesh;
+  glow: THREE.Mesh;
+  view: THREE.Mesh;
+  mat: THREE.ShaderMaterial;
+  target: THREE.WebGLRenderTarget;
+  last: Viewport | null;
+  pop: number;
+}
+
+/** The two viewports, and the views through them. */
+export class ViewportMeshes {
+  private readonly root = new THREE.Group();
+  private readonly ports: PortView[] = [];
+  private readonly cam = new THREE.PerspectiveCamera();
+  private readonly plane = new THREE.Plane();
+  private readonly size = new THREE.Vector2();
+  private readonly carried = new THREE.Matrix4();
+
+  constructor(scene: THREE.Object3D) {
+    scene.add(this.root);
+    for (const colour of VIEWPORT.colours) {
+      const c = new THREE.Color(colour);
+      const g = new THREE.Group();
+      const ring = new THREE.Mesh(ovalRing(1, 1, 0.12), new THREE.MeshBasicMaterial({ color: c, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+      ring.position.z = 0.02;
+      const glow = new THREE.Mesh(
+        ovalRing(1.18, 1.12, 0.3),
+        new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
+      );
+      glow.position.z = 0.015;
+      const target = new THREE.WebGLRenderTarget(4, 4, { depthBuffer: true });
+      target.texture.colorSpace = THREE.SRGBColorSpace;
+      const mat = new THREE.ShaderMaterial({
+        uniforms: { map: { value: target.texture }, size: { value: new THREE.Vector2(1, 1) }, on: { value: 0 }, tint: { value: c.clone() }, time: { value: 0 } },
+        vertexShader: VIEW_SHADER.vertex,
+        fragmentShader: VIEW_SHADER.fragment,
+        side: THREE.DoubleSide,
+      });
+      const shape = new THREE.Shape();
+      shape.absellipse(0, 0, 0.94, 0.94, 0, Math.PI * 2, false, 0);
+      const view = new THREE.Mesh(new THREE.ShapeGeometry(shape, 40), mat);
+      view.position.z = 0.012;
+      g.add(view, glow, ring);
+      g.visible = false;
+      this.root.add(g);
+      this.ports.push({ frame: g, ring, glow, view, mat, target, last: null, pop: 0 });
+    }
+  }
+
+  /** Moves the frames to where the viewports are (and pops a new one in). */
+  sync(state: ViewportState | null, time: number, dt: number): void {
+    this.root.visible = !!state;
+    if (!state) return;
+    state.ports.forEach((p, i) => {
+      const pv = this.ports[i];
+      pv.frame.visible = !!p;
+      if (!p) {
+        pv.last = null;
+        return;
+      }
+      if (p !== pv.last) {
+        pv.last = p;
+        pv.pop = 1;
+        pv.frame.matrixAutoUpdate = false;
+        pv.frame.matrix.copy(frame(p));
+        pv.frame.matrix.multiply(new THREE.Matrix4().makeScale(p.hw, p.hh, 1));
+        pv.frame.matrixWorldNeedsUpdate = true;
+      }
+      pv.pop = Math.max(0, pv.pop - dt * 3);
+      const s = 1 + pv.pop * 0.5;
+      pv.glow.scale.setScalar(s);
+      (pv.glow.material as THREE.MeshBasicMaterial).opacity = 0.3 + 0.08 * Math.sin(time * 5 + i * 2) + pv.pop * 0.5;
+      pv.mat.uniforms.time.value = time;
+    });
+  }
+
+  /** Renders the view through each (when both are up), before the frame itself is drawn. */
+  renderViews(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera, state: ViewportState | null): void {
+    const both = !!state && !!state.ports[0] && !!state.ports[1];
+    for (const pv of this.ports) pv.mat.uniforms.on.value = both ? 1 : 0;
+    if (!both || !state) return;
+    renderer.getDrawingBufferSize(this.size);
+    const w = Math.max(4, Math.floor(this.size.x / 2)), h = Math.max(4, Math.floor(this.size.y / 2));
+    for (const pv of this.ports) pv.view.visible = false;
+    const autoShadows = renderer.shadowMap.autoUpdate;
+    renderer.shadowMap.autoUpdate = false;
+    const planes = renderer.clippingPlanes;
+    const target = renderer.getRenderTarget();
+    camera.updateMatrixWorld();
+    for (let i = 0; i < 2; i++) {
+      const a = state.ports[i]!, b = state.ports[1 - i]!;
+      const pv = this.ports[i];
+      // Only if you can see its face at all
+      const toCam = camera.position.clone().sub(v(a.at));
+      if (toCam.dot(v(a.n)) <= 0) continue;
+      if (pv.target.width !== w || pv.target.height !== h) pv.target.setSize(w, h);
+      pv.mat.uniforms.size.value.set(this.size.x, this.size.y);
+      // In through a, out of b: carried through, turned about b's up
+      const m = frame(b).multiply(TURN).multiply(frame(a).invert());
+      this.cam.copy(camera, false);
+      this.cam.matrixAutoUpdate = true;
+      this.cam.matrixWorldAutoUpdate = true;
+      this.carried.multiplyMatrices(m, camera.matrixWorld).decompose(this.cam.position, this.cam.quaternion, this.cam.scale);
+      this.cam.updateMatrixWorld(true);
+      this.cam.projectionMatrix.copy(camera.projectionMatrix);
+      this.cam.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
+      this.cam.layers.set(0);
+      // Nothing behind b's face
+      this.plane.setFromNormalAndCoplanarPoint(v(b.n), v(b.at).addScaledVector(v(b.n), -0.02));
+      renderer.clippingPlanes = [this.plane];
+      renderer.setRenderTarget(pv.target);
+      renderer.clear();
+      renderer.render(scene, this.cam);
+    }
+    renderer.setRenderTarget(target);
+    renderer.clippingPlanes = planes;
+    renderer.shadowMap.autoUpdate = autoShadows;
+    for (const pv of this.ports) pv.view.visible = true;
+  }
+
+  dispose(): void {
+    for (const pv of this.ports) pv.target.dispose();
+  }
+}
+
+/** A face texture for the cubes: dark, a lit amber border, a depth mark in the middle. */
+function cubeTexture(emissive: boolean): THREE.CanvasTexture {
+  const n = 128;
+  const c = document.createElement('canvas');
+  c.width = c.height = n;
+  const g = c.getContext('2d')!;
+  g.fillStyle = emissive ? '#000000' : '#2a2e36';
+  g.fillRect(0, 0, n, n);
+  g.strokeStyle = emissive ? '#ffa030' : '#806040';
+  g.lineWidth = 10;
+  g.strokeRect(8, 8, n - 16, n - 16);
+  // The mark: three bars, near to far
+  g.fillStyle = emissive ? '#ffa030' : '#5a4630';
+  for (let i = 0; i < 3; i++) g.fillRect(40 + i * 6, 40 + i * 14, 48 - i * 12, 8);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/** The cubes, the plates and DEPTH's chutes. */
+export class CubeMeshes {
+  private readonly root = new THREE.Group();
+  private readonly cubes: THREE.Mesh[] = [];
+  private readonly mat: THREE.MeshStandardMaterial;
+  private readonly heldMat: THREE.MeshStandardMaterial;
+  private readonly plates: { pad: THREE.Mesh; ring: THREE.Mesh; mat: THREE.MeshBasicMaterial }[] = [];
+
+  constructor(scene: THREE.Object3D, cubes: readonly Cube[], plates: readonly PlateSpec[], chutes: readonly Vec3[], ceiling: number) {
+    scene.add(this.root);
+    this.mat = new THREE.MeshStandardMaterial({ map: cubeTexture(false), emissive: '#ffffff', emissiveMap: cubeTexture(true), emissiveIntensity: 0.9, roughness: 0.5, metalness: 0.4 });
+    this.heldMat = this.mat.clone();
+    this.heldMat.emissiveIntensity = 1.6;
+    const geo = new THREE.BoxGeometry(CUBE.half * 2, CUBE.half * 2, CUBE.half * 2);
+    for (let i = 0; i < cubes.length; i++) {
+      const m = new THREE.Mesh(geo, this.mat);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      this.root.add(m);
+      this.cubes.push(m);
+    }
+    for (const p of plates) {
+      const w = p.box.max.x - p.box.min.x, d = p.box.max.z - p.box.min.z;
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, d), new THREE.MeshStandardMaterial({ color: '#3a3f48', roughness: 0.6, metalness: 0.5 }));
+      pad.position.set((p.box.min.x + p.box.max.x) / 2, p.box.min.y + 0.03, (p.box.min.z + p.box.max.z) / 2);
+      pad.receiveShadow = true;
+      const mat = new THREE.MeshBasicMaterial({ color: '#ff9a3a', transparent: true, opacity: 0.4 });
+      const ring = new THREE.Mesh(new THREE.RingGeometry(Math.min(w, d) * 0.3, Math.min(w, d) * 0.42, 32), mat);
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(pad.position.x, p.box.min.y + 0.065, pad.position.z);
+      this.root.add(pad, ring);
+      this.plates.push({ pad, ring, mat });
+    }
+    // The chutes: a square tube from the ceiling down to just over the floor, a lit mouth
+    const tubeMat = new THREE.MeshStandardMaterial({ color: '#30353e', roughness: 0.5, metalness: 0.6, side: THREE.DoubleSide });
+    const mouthMat = new THREE.MeshBasicMaterial({ color: '#ff9a3a' });
+    for (const c of chutes) {
+      const top = ceiling, bottom = c.y + 0.6, h = top - bottom;
+      const g = new THREE.Group();
+      g.position.set(c.x, bottom + h / 2, c.z);
+      for (let k = 0; k < 4; k++) {
+        const side = new THREE.Mesh(new THREE.PlaneGeometry(1.3, h), tubeMat);
+        side.rotation.y = (k * Math.PI) / 2;
+        side.position.set(Math.sin((k * Math.PI) / 2) * 0.65, 0, Math.cos((k * Math.PI) / 2) * 0.65);
+        g.add(side);
+      }
+      const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.66, 0.05, 4, 4), mouthMat);
+      mouth.rotation.set(Math.PI / 2, 0, Math.PI / 4);
+      mouth.position.y = -h / 2;
+      mouth.scale.set(1.3, 1.3, 1);
+      g.add(mouth);
+      this.root.add(g);
+    }
+  }
+
+  sync(cubes: readonly Cube[], down: readonly boolean[], time: number): void {
+    cubes.forEach((c, i) => {
+      const m = this.cubes[i];
+      m.visible = c.away <= 0;
+      m.position.set(c.pos.x, c.pos.y, c.pos.z);
+      m.material = c.held ? this.heldMat : this.mat;
+    });
+    this.plates.forEach((p, i) => {
+      const on = !!down[i];
+      p.mat.opacity = on ? 0.9 : 0.3 + 0.1 * Math.sin(time * 3 + i);
+      p.mat.color.set(on ? '#7dffb0' : '#ff9a3a');
+    });
+  }
+}
+
+/** DEPTH: its tower, its eye, its hatch, its rings and columns. */
+export class DepthMesh {
+  private readonly root = new THREE.Group();
+  private readonly plates: THREE.Mesh[] = [];
+  private readonly seams: THREE.Mesh[] = [];
+  private readonly seamMat = new THREE.MeshBasicMaterial({ color: '#9adfff', transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false });
+  private readonly eyeRing = new THREE.Group();
+  private readonly eye: THREE.Mesh;
+  private readonly eyeMat = new THREE.MeshBasicMaterial({ color: '#dff6ff' });
+  private readonly quarters: THREE.Mesh[] = [];
+  private readonly hatchGlow: THREE.Mesh;
+  private readonly hatchMat = new THREE.MeshBasicMaterial({ color: '#ffc040', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+  private readonly light: THREE.PointLight;
+  private readonly rings: THREE.Mesh[] = [];
+  private readonly ringMat = new THREE.MeshBasicMaterial({ color: '#9adfff', transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  private readonly marks: THREE.Group[] = [];
+  private readonly markMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  private readonly columnMat = new THREE.MeshBasicMaterial({ color: '#dff6ff', transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false });
+  private readonly world = new THREE.Group();
+  private readonly spin: number[] = [];
+  private shake = 0;
+
+  constructor(scene: THREE.Object3D) {
+    scene.add(this.root, this.world);
+    this.root.visible = false;
+    // The plates: eight, pale at the top to black at the foot
+    const n = 8, gap = 0.08, ph = (DEPTH.height - 0.9) / n;
+    for (let i = 0; i < n; i++) {
+      const k = i / (n - 1);
+      const grey = new THREE.Color().setScalar(0.04 + 0.62 * k);
+      const w = DEPTH.half * 2 * (1 - 0.04 * ((i * 3) % 4));
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, ph - gap, w), new THREE.MeshStandardMaterial({ color: grey, roughness: 0.4, metalness: 0.5 }));
+      m.position.y = i * ph + ph / 2;
+      m.castShadow = true;
+      m.receiveShadow = true;
+      this.root.add(m);
+      this.plates.push(m);
+      this.spin.push((i % 2 ? 1 : -1) * (0.15 + 0.07 * i));
+      if (i > 0) {
+        const s = new THREE.Mesh(new THREE.BoxGeometry(DEPTH.half * 1.9, gap * 0.9, DEPTH.half * 1.9), this.seamMat);
+        s.position.y = i * ph;
+        this.root.add(s);
+        this.seams.push(s);
+      }
+    }
+    // The eye on its ring
+    const band = new THREE.Mesh(new THREE.TorusGeometry(DEPTH.half * 1.5, 0.08, 6, 48), new THREE.MeshStandardMaterial({ color: '#1a1e24', metalness: 0.8, roughness: 0.3 }));
+    band.rotation.x = Math.PI / 2;
+    this.eyeRing.add(band);
+    const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.8, 0.5, 20), new THREE.MeshStandardMaterial({ color: '#15181e', metalness: 0.7, roughness: 0.3 }));
+    housing.rotation.x = Math.PI / 2;
+    housing.position.z = -DEPTH.half * 1.5;
+    this.eye = new THREE.Mesh(new THREE.CircleGeometry(0.5, 24), this.eyeMat);
+    this.eye.position.z = -DEPTH.half * 1.5 - 0.26;
+    this.eye.rotation.y = Math.PI;
+    const pupil = new THREE.Mesh(new THREE.CircleGeometry(0.18, 16), new THREE.MeshBasicMaterial({ color: '#05080c' }));
+    pupil.position.z = -0.01;
+    this.eye.add(pupil);
+    this.eyeRing.add(housing, this.eye);
+    this.eyeRing.position.y = DEPTH.centreY;
+    this.root.add(this.eyeRing);
+    // The top: four armour quarters, the hatch's glow under
+    const top = DEPTH.height;
+    const armour = new THREE.MeshStandardMaterial({ color: '#c8ccd2', roughness: 0.35, metalness: 0.6 });
+    for (const q of QUARTERS) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(DEPTH.half - 0.08, 0.5, DEPTH.half - 0.08), armour.clone());
+      m.position.set(q.x, top - 0.25, q.z);
+      m.castShadow = true;
+      this.root.add(m);
+      this.quarters.push(m);
+    }
+    this.hatchGlow = new THREE.Mesh(new THREE.PlaneGeometry(DEPTH.half - 0.2, DEPTH.half - 0.2), this.hatchMat);
+    this.hatchGlow.rotation.x = -Math.PI / 2;
+    this.hatchGlow.position.y = top - 0.45;
+    this.root.add(this.hatchGlow);
+    this.light = new THREE.PointLight('#ffc040', 0, 14, 1.6);
+    this.light.position.y = top + 1;
+    this.root.add(this.light);
+  }
+
+  sync(b: Boss | null, time: number, dt: number): void {
+    const d = b?.depth;
+    const on = !!b && !!d && b.mode !== 'dormant' && b.mode !== 'dead';
+    this.root.visible = !!b && !!d && b.mode !== 'dead';
+    if (!b || !d) {
+      this.light.intensity = 0;
+      this.world.visible = false;
+      return;
+    }
+    this.root.position.set(b.pos.x, b.pos.y, b.pos.z);
+    const intro = b.mode === 'intro' ? b.introFill : b.mode === 'dormant' ? 0 : 1;
+    const dying = b.mode === 'dying' ? Math.min(1, b.t / DEPTH.dyingTime) : 0;
+    if (b.mode === 'dazed' && b.t < 0.05) this.shake = 1;
+    this.shake = Math.max(0, this.shake - dt * 1.2);
+    const speed = on ? (b.mode === 'stuck' ? 0.3 : b.mode === 'dazed' ? 2.5 : 1 + b.charge * 2) : 0.05;
+    // The plates: turning; in the intro sliding into line; dazed, knocked askew; dying, sliding off one by one
+    this.plates.forEach((m, i) => {
+      m.rotation.y += this.spin[i] * speed * dt;
+      const wob = this.shake * 0.25 * Math.sin(time * 30 + i);
+      m.position.x = wob + (1 - intro) * (i % 2 ? 1 : -1) * 2;
+      const fall = Math.max(0, dying * 8 - (7 - i));
+      m.position.z = fall * 2.5 * (i % 2 ? 1 : -1);
+      m.rotation.z = fall * 0.6;
+      m.visible = fall < 1.2 || dying < 1;
+    });
+    for (const s of this.seams) s.visible = dying < 0.4;
+    this.seamMat.opacity = 0.35 + 0.4 * b.charge + 0.15 * Math.sin(time * 6) + (b.flash > 0 ? 0.5 : 0);
+    // The eye: round to you; shut when dazed or dying
+    this.eyeRing.rotation.y = b.yaw;
+    this.eyeMat.color.set(b.mode === 'dazed' || b.mode === 'dying' ? '#304050' : b.charge > 0.5 ? '#ffffff' : '#bfe8ff');
+    this.eye.scale.set(1, b.mode === 'dazed' ? 0.2 : 1, 1);
+    this.eyeRing.visible = dying < 0.5;
+    // The hatch: its quarter marked, slid open while it's open
+    const open = hatchOpen(b);
+    this.quarters.forEach((m, i) => {
+      const mat = m.material as THREE.MeshStandardMaterial;
+      const hatch = i === d.hatch;
+      mat.emissive.set(hatch ? '#ffa020' : '#000000');
+      mat.emissiveIntensity = hatch ? (open ? 0.6 : 0.15 + 0.1 * Math.sin(time * 4)) : 0;
+      const q = QUARTERS[i];
+      const slide = hatch && open ? Math.min(1, b.t * 3) : 0;
+      m.position.set(q.x * (1 + slide * 1.6), DEPTH.height - 0.25 + slide * 0.1, q.z * (1 + slide * 1.6));
+      m.visible = dying < 0.8;
+    });
+    const hq = QUARTERS[d.hatch];
+    this.hatchGlow.position.x = hq.x;
+    this.hatchGlow.position.z = hq.z;
+    this.hatchMat.opacity = open ? 0.6 + 0.3 * Math.sin(time * 8) : 0;
+    this.light.intensity = open ? 3 : b.flash > 0 ? 4 : 0;
+    this.light.position.set(hq.x, DEPTH.height + 1, hq.z);
+    // Rings across the floor
+    this.world.visible = true;
+    while (this.rings.length < d.rings.length) {
+      const r = new THREE.Mesh(new THREE.RingGeometry(0.85, 1, 96), this.ringMat);
+      r.rotation.x = -Math.PI / 2;
+      this.world.add(r);
+      this.rings.push(r);
+    }
+    this.rings.forEach((r, i) => {
+      const w = d.rings[i];
+      r.visible = !!w;
+      if (!w) return;
+      r.position.set(w.centre.x, w.centre.y + 0.35, w.centre.z);
+      r.geometry.dispose();
+      r.geometry = new THREE.RingGeometry(Math.max(0, w.r - 0.35), w.r + 0.35, 96);
+    });
+    // Marks: a circle closing in, then a column of light
+    while (this.marks.length < d.marks.length) {
+      const g = new THREE.Group();
+      const circle = new THREE.Mesh(new THREE.RingGeometry(DEPTH.markRadius - 0.12, DEPTH.markRadius, 40), this.markMat);
+      circle.rotation.x = -Math.PI / 2;
+      const inner = new THREE.Mesh(new THREE.CircleGeometry(DEPTH.markRadius, 40), this.markMat);
+      inner.rotation.x = -Math.PI / 2;
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(DEPTH.markRadius, DEPTH.markRadius, 20, 24, 1, true), this.columnMat);
+      col.position.y = 10;
+      g.add(circle, inner, col);
+      this.world.add(g);
+      this.marks.push(g);
+    }
+    this.marks.forEach((g, i) => {
+      const m = d.marks[i];
+      g.visible = !!m;
+      if (!m) return;
+      g.position.set(m.pos.x, m.pos.y + 0.04, m.pos.z);
+      const [, inner, col] = g.children;
+      const k = 1 - Math.max(0, m.warn) / DEPTH.markWarn;
+      inner.scale.setScalar(Math.max(0.01, k));
+      inner.visible = m.warn > 0;
+      col.visible = m.warn <= 0;
+      const w = 0.4 + 0.6 * (m.show / DEPTH.markShow);
+      col.scale.set(w, 1, w);
+    });
+  }
+}

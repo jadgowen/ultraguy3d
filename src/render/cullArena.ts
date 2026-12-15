@@ -3,18 +3,23 @@
 // platform adrift), flickers them red before they go, dissolves them when they're culled (or tumbles them
 // into the dark, the ones that drop for good), and raises them when they come back. Plus the void itself,
 // once the walls are gone: a grid far below, a great ring of light round everything, pillars of light in the
-// distance, all turning slowly.
+// distance, all turning slowly. CULL's zaps: an amber selection box drawn round a tile, filling in from the
+// middle, its corners ticking in; then a column of light up off it.
 import * as THREE from 'three';
 import type { Block } from '../game/level';
 import { FIELD_MIDDLE, VOID, type VoidState, type VoidTile } from '../game/cullArena';
 
 const RED = new THREE.Color('#ff2a3a');
+const AMBER = '#ffb020';
 
 interface TileView {
   tile: VoidTile;
   mesh: THREE.Mesh;
   warn: THREE.Mesh;
   tip: THREE.Mesh;
+  zap: THREE.Group;
+  zapFill: THREE.Mesh;
+  zapBeam: THREE.Mesh;
   /** What it was last frame (solid?), and seconds into its fall or dissolve (-1: neither). */
   was: boolean;
   going: number;
@@ -27,6 +32,9 @@ export class VoidMeshes {
   private readonly warnMat = new THREE.MeshBasicMaterial({ color: RED, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
   private readonly keelMat = new THREE.MeshStandardMaterial({ color: '#2a2a34', roughness: 0.5, metalness: 0.6, flatShading: true });
   private readonly tipMat = new THREE.MeshBasicMaterial({ color: '#d8dcff' });
+  private readonly zapLineMat = new THREE.LineBasicMaterial({ color: AMBER, transparent: true, opacity: 1 });
+  private readonly zapFillMat = new THREE.MeshBasicMaterial({ color: AMBER, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  private readonly zapBeamMat = new THREE.MeshBasicMaterial({ color: '#ffe0a0', transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false });
   private readonly void = new THREE.Group();
   private readonly voidMats: { m: THREE.Material & { opacity: number }; base: number }[] = [];
   private readonly ring: THREE.Group;
@@ -49,9 +57,21 @@ export class VoidMeshes {
       tip.visible = false;
       const warn = new THREE.Mesh(new THREE.BoxGeometry(VOID.pitch + 0.12, 1.12, VOID.pitch + 0.12), this.warnMat);
       warn.visible = false;
-      m.add(keel, tip, warn);
+      // The zap: a selection box on top, its fill, the column of light
+      const zap = new THREE.Group();
+      const top = 0.5 + 0.04;
+      const frame = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(VOID.pitch - 0.1, 0.02, VOID.pitch - 0.1)), this.zapLineMat);
+      frame.position.y = top;
+      const zapFill = new THREE.Mesh(new THREE.PlaneGeometry(VOID.pitch - 0.2, VOID.pitch - 0.2), this.zapFillMat);
+      zapFill.rotation.x = -Math.PI / 2;
+      zapFill.position.y = top + 0.01;
+      const zapBeam = new THREE.Mesh(new THREE.BoxGeometry(VOID.pitch * 0.9, 7, VOID.pitch * 0.9), this.zapBeamMat);
+      zapBeam.position.y = top + 3.5;
+      zap.add(frame, zapFill, zapBeam);
+      zap.visible = false;
+      m.add(keel, tip, warn, zap);
       m.userData.keel = keel;
-      this.views.push({ tile: t, mesh: m, warn, tip, was: true, going: -1, fall: new THREE.Vector3(), spin: new THREE.Vector3() });
+      this.views.push({ tile: t, mesh: m, warn, tip, zap, zapFill, zapBeam, was: true, going: -1, fall: new THREE.Vector3(), spin: new THREE.Vector3() });
     });
 
     // The void: a grid far below, a great ring of light round it all, pillars in the distance
@@ -149,6 +169,7 @@ export class VoidMeshes {
           m.scale.set(s * (1 + (1 - k) * 0.2), k, s * (1 + (1 - k) * 0.2));
         }
         w.warn.visible = false;
+        w.zap.visible = false;
         continue;
       }
       w.going = -1;
@@ -172,6 +193,21 @@ export class VoidMeshes {
         m.position.x += (Math.random() - 0.5) * 0.06 * t.t;
         m.position.z += (Math.random() - 0.5) * 0.06 * t.t;
       } else w.warn.visible = false;
+      // Selected to be zapped: the box fills in, ticking faster; then the burn
+      w.zap.visible = t.zap >= 0;
+      if (t.zap >= 0) {
+        const k = Math.min(1, t.zap / VOID.zap.warn);
+        const burning = t.zap >= VOID.zap.warn;
+        w.zapFill.scale.setScalar(burning ? 1 : 0.05 + k * 0.95);
+        this.zapFillMat.opacity = burning ? 0.8 : 0.25 + 0.2 * Math.sin(time * (8 + k * 20));
+        this.zapLineMat.opacity = Math.sin(time * (10 + k * 30)) > -0.3 ? 1 : 0.3;
+        w.zapBeam.visible = burning;
+        if (burning) {
+          const b2 = (t.zap - VOID.zap.warn) / VOID.zap.burn;
+          w.zapBeam.scale.set(1 - b2 * 0.6, 0.3 + Math.min(1, b2 * 4) * 0.7, 1 - b2 * 0.6);
+          this.zapBeamMat.opacity = 0.8 * (1 - b2);
+        }
+      }
       w.tip.scale.setScalar(1 + Math.sin(time * 3 + t.bob) * 0.25);
     }
   }

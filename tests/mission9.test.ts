@@ -436,12 +436,60 @@ describe("CULL's arena", () => {
     const sim = broken(() => 0.1); // (so CULL picks yours)
     const b = sim.boss!;
     const t = onTile(sim, 2, 2);
-    const ev = run(sim, VOID.cullEvery[0] + VOID.warn[0] + 0.3, {}, () => { sim.invuln = 10; b.cull!.cooldown = 10; });
+    const ev = run(sim, VOID.cullEvery[0] + VOID.warn[0] + 0.3, {}, () => { sim.invuln = 10; b.cull!.cooldown = 10; sim.arena!.zapIn = 1000; });
     expect(ev.some((e) => e.type === 'tileWarn')).toBe(true);
     expect(ev.some((e) => e.type === 'tileGone')).toBe(true);
     expect(t.state === 'gone' || ev.some((e) => e.type === 'pit')).toBe(true);
     const back = run(sim, VOID.goneFor[0] + 1, {}, () => { sim.invuln = 10; b.cull!.cooldown = 10; });
     expect(back.some((e) => e.type === 'tileBack')).toBe(true);
+  });
+
+  it("it selects your tile and zaps it: a selection box that fills, then a burn that hurts you if you're still on it", () => {
+    for (const stay of [true, false]) {
+      const sim = broken();
+      const b = sim.boss!;
+      const t = onTile(sim, 3, 3);
+      const hold = () => { b.cull!.cooldown = 10; sim.arena!.cullIn = 1000; sim.enemyShots = []; };
+      sim.arena!.zapIn = VOID.zap.first;
+      const ev = run(sim, VOID.zap.first + 0.05, {}, () => { sim.invuln = 10; hold(); });
+      expect(ev.some((e) => e.type === 'tileZapMarked')).toBe(true);
+      expect(t.zap).toBeGreaterThanOrEqual(0); // (yours, first)
+      if (!stay) onTile(sim, 3, 4); // step off, onto one it didn't pick
+      const other = sim.arena!.tiles.find((k) => k.col === 3 && k.row === 4)!;
+      if (!stay) expect(other.zap).toBeLessThan(0);
+      sim.invuln = 0;
+      const hp = sim.hp + sim.shell;
+      const burn = run(sim, VOID.zap.warn + VOID.zap.burn, {}, hold);
+      expect(burn.some((e) => e.type === 'tileZapped')).toBe(true);
+      expect(burn.some((e) => e.type === 'tileZapHit')).toBe(stay);
+      expect(sim.hp + sim.shell < hp).toBe(stay);
+      expect(t.state).toBe('here'); // (it doesn't go anywhere)
+    }
+  });
+
+  it('more zaps at once as it weakens, but always a safe tile near you', () => {
+    const counts: number[] = [];
+    for (const hp of [CULL.hp, 25]) {
+      const sim = broken();
+      const b = sim.boss!;
+      b.hp = hp;
+      onTile(sim, 3, 3);
+      let most = 0;
+      for (let i = 0; i < 30 * 12; i++) {
+        run(sim, 1 / 12, {}, () => { sim.invuln = 10; b.cull!.cooldown = 10; });
+        const v = sim.arena!;
+        const p = sim.player.pos;
+        const marked = v.tiles.filter((k) => k.zap >= 0 && k.zap < 0.1).length;
+        most = Math.max(most, marked);
+        // Somewhere safe within reach, whatever's marked or going
+        const safe = v.tiles.filter((k) => !k.dropped && !k.ringed && k.state === 'here' && k.zap < 0 && Math.hypot(k.at.x - p.x, k.at.z - p.z) < VOID.zap.safeReach);
+        if (v.tiles.some((k) => k.zap >= 0)) expect(safe.length).toBeGreaterThan(0);
+        // Keep on solid ground for the test (put back on the middle if it dropped you)
+        if (p.y < VOID.top - 3) onTile(sim, 3, 3);
+      }
+      counts.push(most);
+    }
+    expect(counts[1]).toBeGreaterThan(counts[0]);
   });
 
   it('your tile carries you as it bobs', () => {
@@ -525,8 +573,9 @@ describe('the end', () => {
     expect(HAULER.table9 && HAULER.back9 && HAULER.wall9).toBeTruthy();
   });
 
-  it('afterwards, all nine missions can be played again, in order', () => {
-    expect(MISSIONS.map((m) => m.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `mission${n}`));
-    for (const m of MISSIONS) expect(CHAPTERS[m.id].level.boss).toBeTruthy();
+  it('afterwards, all eleven missions can be played again, in order (the Depth Works after CLIP, the flight before CULL)', () => {
+    expect(MISSIONS.map((m) => m.id)).toEqual([...[1, 2, 3, 4, 5, 6, 7].map((n) => `mission${n}`), 'depthworks', 'mission8', 'sortie', 'mission9']);
+    // (The flight's boss is SKYBOX, in the flight sim: src/flight/skybox.ts)
+    for (const m of MISSIONS) if (m.id !== 'sortie') expect(CHAPTERS[m.id].level.boss).toBeTruthy();
   });
 });

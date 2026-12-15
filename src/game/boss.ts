@@ -25,9 +25,10 @@ import type { RoomSpec } from './turn';
 import { MESH, type MeshOut, type MeshState, createMesh, meshCentre, meshHurt, meshTakes, meshTangible, meshTouches, stepMesh } from './meshboss';
 import { CULL, type CullOut, type CullState, createCull, cullCentre, cullHit, cullTangible, cullTouches, stepCull } from './cull';
 import { CLIP, type ClipOut, type ClipState, clipCentre, clipFloor, clipHurt, clipTangible, clipTouches, createClip, stepClip } from './clip';
-import { FOG, type FogOut, type FogState, createFog, flushFog, fogCentre, fogHidden, fogRadius, fogTangible, fogTouches, stepFog } from './fog';
+import { DEPTH, type DepthOut, type DepthState, createDepth, depthCentre, depthTangible, stepDepth } from './depth';
+import { FOG, type FogOut, type FogState, createFog, stirFog, fogCentre, fogHidden, fogRadius, fogTangible, fogTouches, stepFog } from './fog';
 
-export type BossKind = 'volt' | 'tide' | 'vertex' | 'edge' | 'face' | 'ray' | 'fog' | 'normal' | 'clip' | 'mesh' | 'cull';
+export type BossKind = 'volt' | 'tide' | 'vertex' | 'edge' | 'face' | 'ray' | 'fog' | 'normal' | 'clip' | 'depth' | 'mesh' | 'cull';
 
 export interface BossSpawn {
   kind: BossKind;
@@ -78,6 +79,8 @@ export const BOSS_DEFS: Record<BossKind, BossDef> = {
   fog: { name: 'FOG', reward: null, tool: 'scanVisor', weakness: null, hp: FOG.hp, contactDamage: FOG.contactDamage },
   normal: { name: 'NORMAL', reward: null, tool: 'gravityBoots', weakness: null, hp: NORMAL.hp, contactDamage: NORMAL.contactDamage },
   clip: { name: 'CLIP', reward: null, tool: 'clipDash', weakness: null, hp: CLIP.hp, contactDamage: CLIP.contactDamage },
+  // The one that sorts: what you take from it is the Ultra Gun's new focus (the gun works again)
+  depth: { name: 'DEPTH', reward: null, weakness: null, hp: DEPTH.hp, contactDamage: DEPTH.contactDamage },
   // The lieutenants' last stand: nothing to take from it but the way on
   mesh: { name: 'MESH', reward: null, weakness: null, hp: MESH.hp, contactDamage: MESH.contactDamage },
   // The end of it: nothing to take, only the ending
@@ -165,6 +168,8 @@ export interface Boss {
   normal: NormalState | null;
   /** Clip's island (null for the others). */
   clip: ClipState | null;
+  /** Depth's hatch (null for the others). */
+  depth: DepthState | null;
   /** Mesh's forms (null for the others). */
   mesh: MeshState | null;
   /** Cull's hiding (null for the others). */
@@ -204,6 +209,8 @@ export interface BossOut {
   normal: NormalOut | null;
   /** Clip: what happened this step. */
   clip: ClipOut | null;
+  /** Depth: what happened this step. */
+  depth: DepthOut | null;
   /** Mesh: what happened this step. */
   mesh: MeshOut | null;
   /** Cull: what happened this step. */
@@ -238,6 +245,7 @@ export function createBoss(spawn: BossSpawn, lost = 0, route: PathPoint[] = []):
     fog: spawn.kind === 'fog' ? createFog(spawn) : null,
     normal: spawn.kind === 'normal' ? createNormal(spawn) : null,
     clip: spawn.kind === 'clip' ? createClip(spawn) : null,
+    depth: spawn.kind === 'depth' ? createDepth(spawn) : null,
     mesh: spawn.kind === 'mesh' ? createMesh(spawn) : null,
     cull: spawn.kind === 'cull' ? createCull(spawn) : null,
   };
@@ -248,10 +256,10 @@ export function createBoss(spawn: BossSpawn, lost = 0, route: PathPoint[] = []):
 
 /** Where shots aim and hit: Volt's middle, Tide's head. */
 export const bossCentre = (b: Boss): Vec3 =>
-  b.tide ? tideCentre(b) : b.vertex ? vertexCentre(b) : b.edge ? edgeCentre(b) : b.face ? faceCentre(b) : b.ray ? rayCentre(b) : b.fog ? fogCentre(b) : b.normal ? normalCentre(b) : b.clip ? clipCentre(b) : b.mesh ? meshCentre(b) : b.cull ? cullCentre(b) : { x: b.pos.x, y: b.pos.y + VOLT.centreY, z: b.pos.z };
+  b.tide ? tideCentre(b) : b.vertex ? vertexCentre(b) : b.edge ? edgeCentre(b) : b.face ? faceCentre(b) : b.ray ? rayCentre(b) : b.fog ? fogCentre(b) : b.normal ? normalCentre(b) : b.clip ? clipCentre(b) : b.mesh ? meshCentre(b) : b.depth ? depthCentre(b) : b.cull ? cullCentre(b) : { x: b.pos.x, y: b.pos.y + VOLT.centreY, z: b.pos.z };
 
 /** Size of the part you shoot: Volt's middle, Tide's head. */
-export const bossRadius = (b: Boss): number => (b.tide ? TIDE.headRadius : b.vertex ? VERTEX.radius : b.edge ? EDGE.radius : b.face ? FACE.shell : b.ray ? RAY.radius : b.fog ? fogRadius(b) : b.normal ? NORMAL.radius : b.clip ? CLIP.radius : b.mesh ? MESH.radius : b.cull ? CULL.radius : VOLT.radius);
+export const bossRadius = (b: Boss): number => (b.tide ? TIDE.headRadius : b.vertex ? VERTEX.radius : b.edge ? EDGE.radius : b.face ? FACE.shell : b.ray ? RAY.radius : b.fog ? fogRadius(b) : b.normal ? NORMAL.radius : b.clip ? CLIP.radius : b.mesh ? MESH.radius : b.depth ? DEPTH.half : b.cull ? CULL.radius : VOLT.radius);
 
 /** Can be touched and shot (not warping or under water, not in the intro, not dead). */
 export function tangible(b: Boss): boolean {
@@ -264,6 +272,7 @@ export function tangible(b: Boss): boolean {
   if (b.normal) return normalTangible(b);
   if (b.clip) return clipTangible(b);
   if (b.mesh) return meshTangible(b);
+  if (b.depth) return depthTangible(b);
   if (b.cull) return cullTangible(b);
   return b.mode === 'idle' || b.mode === 'orbs' || b.mode === 'strike';
 }
@@ -293,17 +302,17 @@ export function damageBoss(
   weapon: WeaponId,
   at?: Vec3,
   dir?: Vec3,
-): 'hit' | 'weak' | 'deflected' | 'guarded' | 'panel' | 'broke' | 'flushed' | 'ripped' | 'killed' | 'ignored' {
+): 'hit' | 'weak' | 'deflected' | 'guarded' | 'panel' | 'broke' | 'stirred' | 'flushed' | 'ripped' | 'killed' | 'ignored' {
   if (!tangible(b)) return 'ignored';
+  if (b.depth) return 'deflected'; // (nothing you have hurts it: only a cube dropped on its hatch, depthImpact)
   if (b.mesh) {
     // Shut but where its lieutenant was open; torn open, a full charge rips its shard out
     const r = meshTakes(b, amount, at);
     if (r !== 'take') return r;
   }
   if (b.fog && fogHidden(b)) {
-    // Found it in the mist: no damage, but up it comes
-    flushFog(b);
-    return 'flushed';
+    // Found it in the mist: no damage, but it's stirred, and stirred enough, up it comes
+    return stirFog(b, amount) ? 'flushed' : 'stirred';
   }
   if (b.edge && at && edgeGuards(b, at) && !edgeBreak(b, amount)) return 'guarded'; // (a full charge knocks his guard aside)
   if (b.ray && !rayOpen(b)) return 'guarded'; // its lens is shut
@@ -343,6 +352,7 @@ export function bossTouches(b: Boss, playerBox: Box): boolean {
   if (b.normal) return normalTouches(b, playerBox);
   if (b.clip) return clipTouches(b, playerBox);
   if (b.mesh) return meshTouches(b, playerBox);
+  if (b.depth) return false; // (its tower's a block: you stand against it)
   if (b.cull) return cullTouches(b, playerBox);
   if (!tangible(b)) return false;
   const cx = Math.max(playerBox.min.x, Math.min(b.pos.x, playerBox.max.x));
@@ -391,7 +401,7 @@ function fan(b: Boss, chest: Vec3): EnemyShot[] {
 }
 
 export function stepBoss(b: Boss, dt: number, ctx: BossContext): BossOut {
-  const out: BossOut = { shots: [], bolts: [], marked: false, vertex: null, edge: null, face: null, ray: null, fog: null, normal: null, clip: null, mesh: null, cull: null };
+  const out: BossOut = { shots: [], bolts: [], marked: false, vertex: null, edge: null, face: null, ray: null, fog: null, normal: null, clip: null, depth: null, mesh: null, cull: null };
   b.t += dt;
   b.invuln = Math.max(0, b.invuln - dt);
   b.flash = Math.max(0, b.flash - dt);
@@ -430,6 +440,10 @@ export function stepBoss(b: Boss, dt: number, ctx: BossContext): BossOut {
   if (b.clip) {
     out.clip = stepClip(b, dt, ctx);
     out.shots = out.clip.shots;
+    return out;
+  }
+  if (b.depth) {
+    out.depth = stepDepth(b, dt, ctx);
     return out;
   }
   if (b.mesh) {

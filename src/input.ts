@@ -22,6 +22,8 @@ export interface FrameInput {
   /** Tab held: the weapon wheel is open. */
   wheelHeld: boolean;
   slidePressed: boolean;
+  /** The slide's button held (the UltraGlider's boost). */
+  slideHeld: boolean;
   /** M: sound on/off. */
   mutePressed: boolean;
   /** Finger drag to look (separate from the mouse: it turns at its own speed). */
@@ -212,6 +214,7 @@ export class Input {
       weaponKey: this.weaponKey,
       wheelHeld: this.held('wheel') || ph('wheel'),
       slidePressed: this.slideLatch || tp('slide') || pa('slide'),
+      slideHeld: this.held('slide') || this.touch.isHeld('slide') || ph('slide'),
       mutePressed: this.muteLatch,
       touchLookX: t.lookX,
       touchLookY: t.lookY,

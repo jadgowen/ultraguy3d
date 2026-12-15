@@ -1,7 +1,9 @@
-// Mission 5: FOG's marsh. Pip beeping from inside FOG; FOG hidden in its pond (rings on the water, flushed
-// out by a shot near it), rising and lunging on its own, and the Scan Visor.
+// Mission 5: FOG's marsh. Pip beeping from inside FOG; FOG hidden in its pond (rings on the water, stirred by
+// shots near it and flushed out by enough of them), on guard somewhere else after it sinks, rising and lunging
+// on its own, and the Scan Visor.
 import { describe, expect, it } from 'vitest';
 import { BOSS_TOUGHNESS, damageBoss, tangible } from '../src/game/boss';
+import { BLAST, SHOT } from '../src/game/shots';
 import { v3 } from '../src/game/collision';
 import { FOG, fogCentre, fogFound, fogHidden } from '../src/game/fog';
 import { type SimInput, Sim } from '../src/game/sim';
@@ -236,6 +238,57 @@ describe('FOG', () => {
     expect(fogHidden(b)).toBe(true);
   });
 
+  it('a stray bolt only stirs it: it takes a few close together (it settles if you stop), or one blast', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    const c = fogCentre(b);
+    expect(damageBoss(b, SHOT.damage, 'buster', c)).toBe('stirred');
+    expect(damageBoss(b, SHOT.damage, 'buster', c)).toBe('stirred');
+    expect(b.mode).toBe('idle');
+    expect(damageBoss(b, SHOT.damage, 'buster', c)).toBe('flushed');
+    expect(b.mode).toBe('dazed');
+    expect(b.hp).toBe(FOG.hp);
+    // Two bolts, a pause, a third: it settled in between
+    const sim2 = fight();
+    const b2 = sim2.boss!;
+    damageBoss(b2, SHOT.damage, 'buster', fogCentre(b2));
+    damageBoss(b2, SHOT.damage, 'buster', fogCentre(b2));
+    run(sim2, 1.5);
+    expect(damageBoss(b2, SHOT.damage, 'buster', fogCentre(b2))).toBe('stirred');
+    // A blast does it at once
+    const sim3 = fight();
+    const b3 = sim3.boss!;
+    expect(damageBoss(b3, BLAST.damage, 'buster', fogCentre(b3))).toBe('flushed');
+  });
+
+  it("sunk back in, it's gone somewhere else, and on guard a while (shots pass through it, Pip's light dim)", () => {
+    const sim = fight();
+    const b = sim.boss!;
+    const f = b.fog!;
+    damageBoss(b, BLAST.damage, 'buster', fogCentre(b));
+    const was = { ...b.pos };
+    let ev = run(sim, FOG.flushed + FOG.sinkTime + 0.05);
+    expect(fogHidden(b)).toBe(true);
+    expect(ev.some((e) => e.type === 'fogWary')).toBe(true);
+    expect(Math.hypot(b.pos.x - was.x, b.pos.z - was.z)).toBeGreaterThanOrEqual(FOG.hop - 0.01);
+    expect(f.wary).toBeGreaterThan(0);
+    expect(tangible(b)).toBe(false);
+    expect(damageBoss(b, BLAST.damage, 'buster', fogCentre(b))).toBe('ignored');
+    // It lurks there while it is (no drifting back); its beeps are dim; and it doesn't rise to strike
+    const at = { ...b.pos };
+    ev = run(sim, FOG.wary[0] - 0.2);
+    expect(b.pos).toEqual(at);
+    expect(ev.filter((e) => e.type === 'pipBeep').every((e) => e.type === 'pipBeep' && e.dim)).toBe(true);
+    expect(ev.some((e) => e.type === 'fogRise')).toBe(false);
+    ev = run(sim, 0.3);
+    expect(ev.some((e) => e.type === 'fogReady')).toBe(true);
+    expect(ev.some((e) => e.type === 'pipBeep' && !e.dim)).toBe(true);
+    expect(tangible(b)).toBe(true);
+    // ...and its stalk starts from there
+    ev = run(sim, FOG.stalk[0] - 0.3);
+    expect(ev.some((e) => e.type === 'fogRise')).toBe(false);
+  });
+
   it('flushing it with a real shot: the sim says so', () => {
     const sim = fight();
     const b = sim.boss!;
@@ -245,7 +298,8 @@ describe('FOG', () => {
     const e = sim.eye();
     sim.player.yaw = Math.atan2(-(c.x - e.x), -(c.z - e.z));
     sim.player.pitch = Math.atan2(c.y - e.y, Math.hypot(c.x - e.x, c.z - e.z));
-    const ev = run(sim, 0.6, { firePressed: true });
+    const ev = run(sim, 0.6, { firePressed: true, fireHeld: true });
+    expect(ev.some((x) => x.type === 'fogStirred')).toBe(true);
     expect(ev.some((x) => x.type === 'fogFlushed')).toBe(true);
   });
 
@@ -282,7 +336,7 @@ describe('FOG', () => {
     sim.player.yaw = Math.atan2(-(c.x - e.x), -(c.z - e.z)) + 0.1;
     sim.player.pitch = Math.atan2(c.y - e.y, Math.hypot(c.x - e.x, c.z - e.z));
     expect(sim.onTarget(0.2)).toBe(false);
-    damageBoss(b, 1, 'buster', c); // flushed: now it's fair game
+    damageBoss(b, BLAST.damage, 'buster', c); // flushed: now it's fair game
     expect(sim.onTarget(0.2)).toBe(true);
   });
 
@@ -309,8 +363,8 @@ describe('FOG', () => {
     expect(f.inLight).toBe(true);
     expect(f.shown).toBeCloseTo(FOG.silhouette);
     expect(fogFound(b)).toBe(true);
-    // A shot 2.5 m off still flushes it
-    expect(damageBoss(b, 1, 'buster', { ...fogCentre(b), x: fogCentre(b).x + 2.5 })).toBe('flushed');
+    // One bolt 2.5 m off flushes it (in the light, it needn't be stirred)
+    expect(damageBoss(b, SHOT.damage, 'buster', { ...fogCentre(b), x: fogCentre(b).x + 2.5 })).toBe('flushed');
   });
 
   it('it goes and snuffs a lit lantern, holding still while it does: flush it then and the lantern stays lit', () => {
@@ -387,7 +441,7 @@ describe('FOG', () => {
   it('beaten, it gives the Scan Visor (and Pip back)', () => {
     const sim = fight();
     const b = sim.boss!;
-    damageBoss(b, 1, 'buster', fogCentre(b));
+    damageBoss(b, BLAST.damage, 'buster', fogCentre(b));
     b.hp = 0.1;
     b.invuln = 0;
     damageBoss(b, 1, 'buster', fogCentre(b));

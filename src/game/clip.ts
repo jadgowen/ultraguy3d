@@ -1,6 +1,6 @@
 // CLIP, CULL's seventh lieutenant (docs/story.md): a glitch at the edge of the world. It's a little bit
 // outside everything, so walls don't stop it, and neither does cover. It fights on a crumbling island at the
-// world's edge, among a few walls it ignores.
+// world's edge, a wide one with islets off it, among walls it ignores. It stays over what's left of it.
 //  - phase: it flickers out (shots go straight through it) and drifts through whatever's in the way to
 //    somewhere else on the island
 //  - burst: solid again, it winds up, then fires a string of glitch shots that go through walls. Move.
@@ -45,14 +45,14 @@ export const CLIP = {
   /** Dash: wind-up, then a straight streak; then it's stalled this long. */
   dashWind: [0.8, 0.65, 0.55],
   dashSpeed: 20,
-  dashTime: 0.6,
+  dashTime: 0.75,
   stall: [1.7, 1.4, 1.2],
   /** Echo: where you've been, sampled this often, this many kept; markers go off `warn` after it's
    *  laid them, `gap` apart, this wide. */
   trailEvery: 0.15,
-  trailKeep: 20,
+  trailKeep: 24,
   echoWind: 0.5,
-  echoCount: [12, 16, 20],
+  echoCount: [14, 18, 22],
   echoWarn: 0.9,
   echoGap: 0.11,
   echoRadius: 1.3,
@@ -62,12 +62,12 @@ export const CLIP = {
   gridOut: 1.2,
   /** Split: at these health marks (one each), this many copies; it rises this high to watch. */
   splits: [27, 18, 9],
-  copies: [3, 4, 5],
+  copies: [4, 5, 6],
   splitTime: 1.1,
   rise: 3.2,
   copy: {
     radius: 0.75,
-    speed: 14,
+    speed: 22,
     drift: 3,
     aim: [0.8, 0.65, 0.5],
     shotSpeed: 11,
@@ -81,13 +81,13 @@ export const CLIP = {
   mergeTime: 0.9,
   mergeDrop: 0.45,
   merged: [4.5, 4, 3.5],
-  shockSpeed: 10,
-  shockReach: 14,
+  shockSpeed: 12,
+  shockReach: 22,
   shockDamage: 3,
   /** The island: a tile shakes this often, for this long, then falls; never fewer than `keep` left. */
-  crumbleEvery: [5, 4.2, 3.6],
+  crumbleEvery: [4, 3.4, 2.8],
   crumbleWarn: 1.4,
-  keep: 14,
+  keep: 24,
   /** A tile is this big (its middle to its edge). */
   tileHalf: 1.5,
   contactDamage: 4,
@@ -148,7 +148,7 @@ export interface ClipState {
   dashDir: { x: number; z: number };
   fired: number;
   crumbleT: number;
-  /** The island's edges (it stays over it), and its middle (on the floor). */
+  /** The island's edges (all of it, the islets too), and its middle (on the floor: where it spawns). */
   min: { x: number; z: number };
   max: { x: number; z: number };
   home: Vec3;
@@ -208,7 +208,6 @@ export function createClip(spawn: BossSpawn): ClipState {
   const h = CLIP.tileHalf;
   const xs = spawn.arena.map((p) => p.x), zs = spawn.arena.map((p) => p.z);
   const x0 = Math.min(...xs), z0 = Math.min(...zs);
-  const mid = { x: (Math.min(...xs) + Math.max(...xs)) / 2, z: (Math.min(...zs) + Math.max(...zs)) / 2 };
   return {
     tiles: spawn.arena.map((p, i) => ({
       group: `${TILE}${i}`,
@@ -225,7 +224,7 @@ export function createClip(spawn: BossSpawn): ClipState {
     crumbleT: CLIP.crumbleEvery[0],
     min: { x: Math.min(...xs) - h + 0.8, z: Math.min(...zs) - h + 0.8 },
     max: { x: Math.max(...xs) + h - 0.8, z: Math.max(...zs) + h - 0.8 },
-    home: { x: mid.x, y: spawn.pos.y, z: mid.z },
+    home: { ...spawn.pos },
     floorY: spawn.pos.y,
     splits: 0,
     copies: [],
@@ -276,8 +275,22 @@ export function onIsland(b: Boss, p: Vec3): boolean {
 
 const standing = (c: ClipState) => c.tiles.filter((t) => t.state !== 'gone');
 
+/** A point kept over the island: inside its edges, and over a tile still there (the nearest, if it's over a gap). */
 function keepIn(c: ClipState, p: Vec3): Vec3 {
-  return { x: Math.max(c.min.x, Math.min(c.max.x, p.x)), y: c.floorY, z: Math.max(c.min.z, Math.min(c.max.z, p.z)) };
+  const q = { x: Math.max(c.min.x, Math.min(c.max.x, p.x)), y: c.floorY, z: Math.max(c.min.z, Math.min(c.max.z, p.z)) };
+  const h = CLIP.tileHalf, m = h - 0.4;
+  let best: ClipTile | null = null, d = Infinity;
+  for (const t of c.tiles) {
+    if (t.state === 'gone') continue;
+    if (Math.abs(q.x - t.centre.x) <= h && Math.abs(q.z - t.centre.z) <= h) return q;
+    const k = Math.hypot(q.x - t.centre.x, q.z - t.centre.z);
+    if (k < d) {
+      d = k;
+      best = t;
+    }
+  }
+  if (!best) return q;
+  return { x: Math.max(best.centre.x - m, Math.min(best.centre.x + m, q.x)), y: c.floorY, z: Math.max(best.centre.z - m, Math.min(best.centre.z + m, q.z)) };
 }
 
 /** Somewhere to drift to: a tile still there, well away from you and from where it is. */
@@ -315,7 +328,7 @@ function copySpots(c: ClipState, n: number, feet: Vec3, rng: () => number): Vec3
 function nextToFall(c: ClipState, feet: Vec3, rng: () => number): ClipTile | null {
   const here = c.tiles.filter((t) => t.state === 'here');
   if (here.length <= CLIP.keep) return null;
-  const mid = { x: (c.min.x + c.max.x) / 2, z: (c.min.z + c.max.z) / 2 };
+  const mid = c.home; // (the islets are the outermost: they go first)
   const ring = (t: ClipTile) => Math.round(Math.max(Math.abs(t.centre.x - mid.x), Math.abs(t.centre.z - mid.z)) / (CLIP.tileHalf * 2));
   const free = here.filter((t) => t.warn <= 0 && t.out <= 0 && Math.hypot(t.centre.x - feet.x, t.centre.z - feet.z) > CLIP.tileHalf * 1.8);
   const outer = Math.max(-1, ...free.map(ring));

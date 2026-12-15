@@ -5,7 +5,8 @@
 // through ahead of you and leaves a glitch wall across the way: slide under the first, swing over the
 // second on the Ray Line, go round the third along the ledges. A striped cliff to climb on the Gravity
 // Boots between, then a gap too wide to jump with a striped ceiling over it to hang from. At the end, the last bit of anything: a landing, and CLIP's island, which crumbles a
-// tile at a time while you fight it. Built in code (not a text map). Lines: MISSION7 in src/story/script.ts.
+// tile at a time while you fight it: a wide one (8 by 8 tiles) with walls about it, and three islets off it
+// (west, east and north), each a running double jump away, with a Ray Line anchor over each gap. Built in code (not a text map). Lines: MISSION7 in src/story/script.ts.
 import type { Box, Vec3 } from '../game/collision';
 import type { EnemySpawn } from '../game/enemies';
 import type { Block, BlockKind, Checkpoint, Level, Trigger } from '../game/level';
@@ -26,8 +27,11 @@ export const HIGH = 6;
 export const EDGE_END = -190;
 /** Where it starts: south of the town square. */
 export const EDGE_START = 200;
-/** The island: 6 by 6 tiles, its south edge here. */
-const ISLAND = { cols: 6, rows: 6, x0: -9, z0: -199 };
+/** The island: 8 by 8 tiles, its south edge here; its middle. */
+const ISLAND = { cols: 8, rows: 8, x0: -12, z0: -199 };
+export const ISLAND_MID: Vec3 = { x: 0, y: HIGH, z: ISLAND.z0 - ISLAND.rows * CLIP.tileHalf };
+/** The gap between the island and each islet. */
+export const ISLET_GAP = 5;
 
 /** CLIP's walls: glitch barriers, hidden until their trigger. */
 export const WALLS = {
@@ -47,22 +51,53 @@ export const PILLAR = box(-3, -25, 39, 3, 6, 47);
 /** The striped ceiling over the gap you can't jump (hang from it and go hand over hand). */
 export const CEILING = box(-3, HIGH + 3.1, -130, 3, HIGH + 3.6, -111);
 
-/** The island's tiles' middles (on top), in order: tile0, tile1... */
+/** The island's tiles' middles (on top), in order: tile0, tile1... (the island's, then the islets'). */
 export const TILES: Vec3[] = [];
 const tiles: Block[] = [];
 const h = CLIP.tileHalf;
+/** A tile (its own cull group), and a wall on it to hide behind (CLIP doesn't care; its copies' shots do), along x or z. */
+function tile(x: number, z: number, wall?: 'x' | 'z'): void {
+  const i = TILES.length;
+  const centre = { x, y: HIGH, z };
+  TILES.push(centre);
+  tiles.push(deck(x - h, x + h, z - h, z + h, HIGH, 'floor'));
+  tiles[tiles.length - 1].group = `${TILE}${i}`;
+  if (wall === 'x') tiles.push(block('block', box(x - 1.2, HIGH, z - 0.25, x + 1.2, HIGH + 2.2, z + 0.25), { group: `${TILE}${i}` }));
+  if (wall === 'z') tiles.push(block('block', box(x - 0.25, HIGH, z - 1.2, x + 0.25, HIGH + 2.2, z + 1.2), { group: `${TILE}${i}` }));
+}
+/** The island's walls: [column, row, along]: a ring of them, some across, some along. */
+const ISLAND_WALLS: [number, number, 'x' | 'z'][] = [
+  [1, 1, 'x'], [6, 1, 'x'], [1, 6, 'x'], [6, 6, 'x'],
+  [3, 2, 'z'], [4, 5, 'z'], [2, 4, 'x'], [5, 3, 'x'],
+  // (off the lanes out to the islets: rows 3 and 4 west and east, columns 3 and 4 north)
+  [0, 5, 'z'], [7, 2, 'z'],
+];
 for (let r = 0; r < ISLAND.rows; r++) {
   for (let c = 0; c < ISLAND.cols; c++) {
-    const i = TILES.length;
-    const centre = { x: ISLAND.x0 + h + c * 2 * h, y: HIGH, z: ISLAND.z0 - h - r * 2 * h };
-    TILES.push(centre);
-    tiles.push(deck(centre.x - h, centre.x + h, centre.z - h, centre.z + h, HIGH, 'floor'));
-    tiles[tiles.length - 1].group = `${TILE}${i}`;
-    // A few walls to hide behind (CLIP doesn't care): on the corners of the middle ring
-    const ring = (r === 1 || r === 4) && (c === 1 || c === 4);
-    if (ring) tiles.push(block('block', box(centre.x - 1.2, HIGH, centre.z - 0.25, centre.x + 1.2, HIGH + 2.2, centre.z + 0.25), { group: `${TILE}${i}` }));
+    const wall = ISLAND_WALLS.find(([wc, wr]) => wc === c && wr === r)?.[2];
+    tile(ISLAND.x0 + h + c * 2 * h, ISLAND.z0 - h - r * 2 * h, wall);
   }
 }
+/** The islets: 2 by 2 tiles, `ISLET_GAP` off the island's west, east and north edges (a wall on each). */
+const edgeW = ISLAND.x0, edgeE = ISLAND.x0 + ISLAND.cols * 2 * h, edgeN = ISLAND.z0 - ISLAND.rows * 2 * h;
+export const ISLETS: { x: number; z: number }[] = [
+  { x: edgeW - ISLET_GAP - 2 * h, z: ISLAND_MID.z },
+  { x: edgeE + ISLET_GAP + 2 * h, z: ISLAND_MID.z },
+  { x: 0, z: edgeN - ISLET_GAP - 2 * h },
+];
+ISLETS.forEach((m, k) => {
+  for (const dx of [-h, h]) for (const dz of [-h, h]) {
+    // The wall's on the tile furthest out
+    const far = k === 0 ? dx < 0 && dz < 0 : k === 1 ? dx > 0 && dz > 0 : dz < 0 && dx > 0;
+    tile(m.x + dx, m.z + dz, far ? (k === 2 ? 'x' : 'z') : undefined);
+  }
+});
+/** Anchors over the gaps to the islets, for the Ray Line. */
+export const ISLET_ANCHORS: Vec3[] = [
+  { x: edgeW - ISLET_GAP / 2, y: HIGH + 5.5, z: ISLAND_MID.z },
+  { x: edgeE + ISLET_GAP / 2, y: HIGH + 5.5, z: ISLAND_MID.z },
+  { x: 0, y: HIGH + 5.5, z: edgeN - ISLET_GAP / 2 },
+];
 
 /** A house: from `bottom` (the street, or deep down) to its roof. */
 const house = (x0: number, x1: number, z0: number, z1: number, top: number, bottom = -1) => block('block', box(x0, bottom, z0, x1, top, z1));
@@ -209,9 +244,9 @@ export const MISSION7: Level = {
   doors: [],
   water: [],
   goal: null,
-  boss: { kind: 'clip', pos: { x: 0, y: HIGH, z: -210 }, arena: TILES },
+  boss: { kind: 'clip', pos: { ...ISLAND_MID }, arena: TILES },
   collapse: { start: EDGE_START, end: EDGE_END, trigger: 'edge' },
-  anchors: [RAVINE_ANCHOR, SWING_ANCHOR],
+  anchors: [RAVINE_ANCHOR, SWING_ANCHOR, ...ISLET_ANCHORS],
   triggers: [
     trigger('edge', area(-5, 5, 160, 168, 0)),
     trigger('roofs', area(-5, 5, 110, 118, 0)),

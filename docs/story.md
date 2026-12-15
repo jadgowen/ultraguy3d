@@ -208,8 +208,10 @@ beeps in a marsh where you can barely see, and fight what's in the fog without P
 *As built:* the dead trees in the shallows; a drowned village on stilts (a gunner up on a roof); a maze of reeds
 taller than you; the lantern water (deep and wide: posts, a jetty with a Ray Line anchor over it, or swim it past
 the mines); the old boardwalk over the deep water; FOG's grove: a hollow of dead trees round a wide pond, with
-tussocks, six standing stones and six lanterns on posts. FOG is invisible in the mist until a shot finds it; Pip,
-caged in its chest, beeps and blinks to give it away. Lit lanterns burn the mist off and show it as a dark shape,
+tussocks, six standing stones and six lanterns on posts. FOG is invisible in the mist; Pip, caged in its chest,
+beeps and blinks to give it away. A few shots close together flush it out (one blast does it, and one bolt in a
+lantern's light); when it sinks again it comes up somewhere else in the pond, on guard for a few seconds (Pip's
+light dim, shots passing through it). Lit lanterns burn the mist off and show it as a dark shape,
 and it comes to snuff them (holding still while it does). From half health it breathes whiteouts, and at a third
 Pip fights back from inside it, its light staying on.
 
@@ -219,9 +221,10 @@ hit switches; walls become floors. Get to the centre.
 *As built:* the drop ship can't get close, so first the outer works: islands in the sky a double jump apart, gun
 posts, a Ray Line gap. Then four rooms, each turned a different way, the last with a switch that turns it the wrong
 way. Then NORMAL's. Below, a sea of cloud; out in the dusk, more of its rooms, turning.
-*The fight:* its room is a gimbal chamber with a gravity well in each side wall, set in a bank of spikes, each
-locked by one of its gyro rings. Shoot a ring's node to break it and prime the well; shoot the well and it drags
-NORMAL onto the spikes, pinned and open. From half health it braces when a well's primed, so catch it diving or
+*The fight:* its room is a gimbal hall, a 24 m cube with plinths for cover, and four gravity wells, a low and a
+high one in each side wall, each set in a bank of spikes and locked by one of its gyro rings. Shoot a ring's node
+to break it and prime the well; shoot the well and it drags NORMAL onto the spikes, pinned and open, if it's in the
+well's reach. The wells turn with the hall, so a turn brings a high well down to where it can reach. From half health it braces when a well's primed, so catch it diving or
 turning the room.
 
 **7. NEAR PLANE** (the edge of the world). **An escape.** The world's edge is collapsing toward you, and CLIP
@@ -230,11 +233,23 @@ keeps phasing through walls to cut you off. Run, climb, grapple; don't stop.
 *As built:* it starts in the last town before the edge: out of the square as the edge sets off up the street
 behind you, up a fallen house's front, over the rooftops, Ray Line over a ravine; then the causeway, the cliff,
 the swing, a hanging crossing under a striped ceiling, CLIP's walls, and its island.
-*The fight:* CLIP flickers through walls and fires through them. It plays back the path you just ran as markers that go off behind you. From half health it blinks a checkerboard of the island out of the world. At three quarters, half and a quarter health it splits: it waits in a selection box while its copies fight. Pop them all and they slam back together, leaving it dazed. The first time, it renders in a slice at a time, copies itself all round you, and snaps back.
+*The fight:* on a wide island (8 by 8 tiles, walls about it) with three islets off it, a running double jump or a Ray Line swing away. CLIP flickers through walls and fires through them. It plays back the path you just ran as markers that go off behind you. From half health it blinks a checkerboard of the island out of the world. At three quarters, half and a quarter health it splits: it waits in a selection box while its copies fight. Pop them all and they slam back together, leaving it dazed. The first time, it renders in a slice at a time, copies itself all round you, and snaps back.
+
+**8. DEPTH OF FIELD** (the Depth Works). **A puzzle.** CLIP's last glitch got into the Ultra Gun's focus, and only
+the Depth Works make focus crystals. Rivet lends you his prototype **Viewport Gun**: fire puts up a green viewport,
+the blast a magenta one, on pale screen panels only. Walk in one, out of the other, with your speed.
+*Boss: DEPTH, the one that sorts. You get: the Ultra Gun back.*
+*As built:* five chambers. Past glass (the shot goes through, you don't); up a ledge (in through the floor, out of
+the wall); a cube fetched from behind glass to a plate; a fling across a chasm (off a perch into a floor viewport,
+out of a pillar's far face); a cube dropped through the ceiling onto a plate up on a pillar.
+*The fight:* DEPTH is a tower of turning plates, pale at the top to black at the foot, one eye going round it.
+Nothing hurts it. It sends rings across the floor and columns of light down where you stand; after each, a hatch
+opens in one quarter of its top. Chutes in the corners drop cubes: drop one through a ceiling viewport onto the
+open hatch. Four hits; the hatch moves round after each; from half health it flushes your viewports ("Z-FIGHT").
 
 ### Act 4: THE BACKFACE
 
-**8. BEHIND EVERYTHING.** Through a crack at the world's edge, into **the backface**: the unfinished inside-out
+**9. BEHIND EVERYTHING.** Through a crack at the world's edge, into **the backface**: the unfinished inside-out
 back of the world, where the Creator never finished. Unlit, untextured, upside-down copies of every place you've
 been. Every tool together, and the lieutenants' last stands, rebuilt and remixed.
 *As built:* a dash through the crack, then the echoes, one after another: VERTEX's (watched planks), RAY's (a
@@ -245,9 +260,28 @@ each lieutenant (VERTEX, EDGE, FACE, RAY, NORMAL, CLIP), taken from Rivet's trop
 whichever it likes and fights like them, shut to you except where they were open. Break the shape it's in and
 it tears open with that shard hanging out: rip it out with the Ray Line (or a full charge) and that lieutenant
 is gone from it for good, back on the wall. Stripped bare, it pulls the workshop's floor up at you in rows.
+At full threat: it hops and lunges more than once, and every shape it leaves takes a parting shot at you;
+stand still and it spikes the spot, and stitching itself back up throws off a shockwave. The hall has CULL's
+gallery down each side, raised, with a case and a banner for each lieutenant (the one it's being flares).
 The first time in, a cinematic: it's woven out of the trophies on the wall in front of you.
 
-**9. CULL.** At the centre of the backface, inside the camera's own view.
+**10. THE LONG WAY ROUND** (the sortie). The middle of the backface is across the void, and there's nothing to
+walk on, so Rivet builds the **UltraGlider** out of the Hauler's spare parts: orange, a mint canopy, a delta wing
+with its tips bent down. Pip rides in the bubble behind you. An on-rails flight, a nod to the old rail
+shooters the way the first UltraGuy game nodded to the old games:
+- *The coast,* the last of the finished world: sea, cliffs, rock arches and sea stacks, darts head on, across
+  and from behind. *The backface:* grey blocks, missing-texture checks, buildings that are only their edges,
+  towers, walkways and gates in the lane, guns on the towers, kites. *The void:* slabs adrift, spinners sown
+  like mines, lit frames across the lane.
+- Lasers (hold fire), the Ultra Blast as a homing bolt, a barrel roll that knocks shots back, boost and brake,
+  a shield that rings top back up, HITS counted (130 is an ACE). Hits become bolts.
+- *Boss: SKYBOX,* the box the sky is painted on. A cube 26 m on a side, day outside and night inside, keeping
+  ahead of you. Its near face is nine tiles of one picture: the outer ones slide open on guns (shoot them open)
+  and it flings panels of sky. Break five and the face falls away: inside is its sun, drawing horizons at you
+  (lines of light across the lane, through where you are). Beaten, it unfolds flat into its net and comes
+  apart, and behind the sky is the middle of everything.
+
+**11. CULL.** At the centre of the backface, inside the camera's own view.
 - CULL **exists only where you aren't looking**. Look straight at it and it's gone; it attacks from the edges of
   the screen and from behind.
 - You fight it with what you've learned: third person to see past yourself, Pip watching your back, the Scan
@@ -255,6 +289,8 @@ The first time in, a cinematic: it's woven out of the trophies on the wall in fr
 - **The last phase:** you stop looking for it and let it come.
 - *As built:* the first time you walk into its hall, CULL culls it around you in a cinematic. The walls go, and
   the floor breaks into platforms over the void that drift, slide and vanish, ending as a turning ring.
+  Through it all CULL selects tiles round you, yours first: an amber box that fills in, then a burn off the tile.
+  More at once as it weakens, but always a safe tile within reach.
 - *As built:* Pip watches your back. Keep your eyes off CULL and Pip locks on, then throws a net that pulls it into
   the world: held, solid, seen. That's when you turn round and hit it.
 - *As built:* the near plane's planks; the depth buffer (every tool once more: dash through a glitch wall, climb to

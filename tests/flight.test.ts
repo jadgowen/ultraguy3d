@@ -1,0 +1,372 @@
+import { describe, expect, it } from 'vitest';
+import { BOSS_D, BOX, LEGS, RINGS, RING_RADIUS, SOLIDS, WAVES, railPoint, railX } from '../src/flight/course';
+import { CRAFT, FLIGHT_STEP, type FlightEvent, type FlightInput, FlightSim, GLIDER, NO_INPUT } from '../src/flight/flight';
+import { SKYBOX, createSkybox, hitCore, hitTile, stepSkybox, tileAt, tileOn } from '../src/flight/skybox';
+
+const DT = FLIGHT_STEP;
+
+function seeded(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function run(sim: FlightSim, seconds: number, input: Partial<FlightInput> = {}): FlightEvent[] {
+  const out: FlightEvent[] = [];
+  for (let i = 0; i < Math.round(seconds / DT); i++) {
+    sim.step({ ...NO_INPUT, ...input }, DT);
+    out.push(...sim.drain());
+  }
+  return out;
+}
+
+/** Is (ox, oy) at d clear of every solid (by r)? */
+function clear(d: number, ox: number, oy: number, r = 1.2): boolean {
+  const p = railPoint(d, ox, oy);
+  return !SOLIDS.some((s) => p.x > s.min.x - r && p.x < s.max.x + r && p.y > s.min.y - r && p.y < s.max.y + r && p.z > s.min.z - r && p.z < s.max.z + r);
+}
+
+/** A clear spot in the box at d, nearest (x, y). */
+function opening(d: number, x: number, y: number): { x: number; y: number } | null {
+  let best: { x: number; y: number } | null = null;
+  let bestD = Infinity;
+  for (let ox = -BOX.x + 1; ox <= BOX.x - 1; ox += 1)
+    for (let oy = BOX.yLo + 1; oy <= BOX.yHi - 1; oy += 1) {
+      if (!clear(d, ox, oy, 1.6)) continue;
+      const k = Math.hypot(ox - x, oy - y);
+      if (k < bestD) [bestD, best] = [k, { x: ox, y: oy }];
+    }
+  return best;
+}
+
+/** A pilot: steers for the clear way through what's coming, toward rings, and shoots everything. */
+function pilot(sim: FlightSim, opts: { fire?: boolean; roll?: boolean } = {}): FlightInput {
+  const g = sim.glider;
+  let goal = { x: 0, y: 12 };
+  // What's coming in the next 70 m
+  const coming = SOLIDS.filter((s) => -s.max.z > g.d - 2 && -s.max.z < g.d + 70).sort((a, b) => -a.max.z - -b.max.z);
+  if (coming.length) {
+    const s = coming[0];
+    const d = (-s.min.z + -s.max.z) / 2;
+    goal = opening(d, g.x, g.y) ?? goal;
+  } else {
+    const ring = RINGS.find((r) => r.d > g.d && r.d < g.d + 120);
+    if (ring) goal = { x: ring.ox, y: ring.oy };
+  }
+  // In SKYBOX's core: off the horizons
+  const b = sim.boss;
+  if (b && b.lines.some((l) => !l.past)) {
+    const l = b.lines.find((x) => !x.past)!;
+    if (l.axis === 'h') goal = { x: g.x, y: l.at > 13 ? l.at - 7 : l.at + 7 };
+    else goal = { x: l.at > 0 ? l.at - 9 : l.at + 9, y: g.y };
+  }
+  const steer = (v: number, k: number) => Math.max(-1, Math.min(1, v * k));
+  return {
+    ...NO_INPUT,
+    steerX: steer(goal.x - g.x - g.vx * 0.15, 0.35),
+    steerY: steer(goal.y - g.y - g.vy * 0.15, 0.35),
+    fireHeld: opts.fire ?? true,
+    blastPressed: sim.lockOn() !== null,
+    rollPressed: !!opts.roll && sim.shots.some((s) => !s.turned && Math.hypot(s.pos.x - sim.gliderPos().x, s.pos.y - sim.gliderPos().y, s.pos.z - sim.gliderPos().z) < 6),
+  };
+}
+
+describe('the course', () => {
+  it('has four legs, in order, ending at SKYBOX', () => {
+    expect(LEGS.map((l) => l.id)).toEqual(['coast', 'backface', 'void', 'skybox']);
+    expect(LEGS[3].d).toBe(BOSS_D);
+    for (let i = 1; i < LEGS.length; i++) expect(LEGS[i].d).toBeGreaterThan(LEGS[i - 1].d);
+  });
+
+  it('the rail swings, gently, and runs straight for the boss', () => {
+    let most = 0;
+    for (let d = 0; d < BOSS_D; d += 5) most = Math.max(most, Math.abs(railX(d + 1) - railX(d)));
+    expect(most).toBeLessThan(0.3);
+    expect(railX(BOSS_D + 300)).toBe(0);
+  });
+
+  it('there is always a way through: every solid leaves a gap in the box', () => {
+    for (const s of SOLIDS) {
+      const d = (-s.min.z + -s.max.z) / 2;
+      expect(opening(d, 0, 12), `at ${d}`).not.toBeNull();
+    }
+  });
+
+  it('every ring is in the box and clear of the solids', () => {
+    for (const r of RINGS) {
+      expect(Math.abs(r.ox) + RING_RADIUS * 0.5).toBeLessThanOrEqual(BOX.x);
+      expect(r.oy).toBeGreaterThanOrEqual(BOX.yLo);
+      expect(r.oy).toBeLessThanOrEqual(BOX.yHi);
+      expect(clear(r.d, r.ox, r.oy, 1.2), `ring at ${r.d}`).toBe(true);
+    }
+  });
+
+  it('no machine is put inside a solid', () => {
+    for (const w of WAVES.filter((x) => x.pattern === 'fixed')) {
+      const n = w.n ?? 1;
+      for (let i = 0; i < n; i++) {
+        const ox = (w.ox ?? 0) + (i - (n - 1) / 2) * (w.spread ?? 5);
+        expect(clear(w.d, ox, w.oy ?? 12, 0), `${w.kind} at ${w.d}`).toBe(true);
+      }
+    }
+  });
+});
+
+describe('the UltraGlider', () => {
+  it('flies along the rail, steered round its box and never out of it', () => {
+    const sim = new FlightSim(seeded(1));
+    sim.invulnerable = true;
+    run(sim, 3, { steerX: 1, steerY: 1 });
+    expect(sim.glider.x).toBe(BOX.x);
+    expect(sim.glider.y).toBe(BOX.yHi);
+    expect(sim.glider.d).toBeGreaterThan(GLIDER.speed * 2.8);
+    run(sim, 3, { steerX: -1, steerY: -1 });
+    expect(sim.glider.x).toBe(-BOX.x);
+    expect(sim.glider.y).toBe(BOX.yLo);
+  });
+
+  it('boosts and brakes off a meter that fills back up', () => {
+    const sim = new FlightSim(seeded(1));
+    sim.invulnerable = true;
+    const ev = run(sim, 1.5, { boostHeld: true });
+    expect(ev.some((e) => e.type === 'boost')).toBe(true);
+    expect(sim.glider.speed).toBeGreaterThan(GLIDER.speed + 10);
+    expect(sim.glider.meter).toBeLessThan(0.4);
+    const dry = run(sim, 1, { boostHeld: true });
+    expect(sim.glider.spent).toBe(true);
+    expect(dry.filter((e) => e.type === 'boost').length).toBe(0);
+    run(sim, 0.5, { boostHeld: true });
+    expect(sim.glider.speed).toBeLessThan(GLIDER.speed + 2); // nothing left to boost on
+    run(sim, 5);
+    expect(sim.glider.meter).toBeGreaterThan(0.9);
+    run(sim, 1.5, { brakeHeld: true });
+    expect(sim.glider.speed).toBeLessThan(GLIDER.speed - 8);
+  });
+
+  it('its lasers knock a dart out of the sky ahead', () => {
+    const sim = new FlightSim(seeded(2));
+    sim.invulnerable = true;
+    const ev = run(sim, 6, { fireHeld: true });
+    expect(ev.filter((e) => e.type === 'fire').length).toBeGreaterThan(50);
+    expect(ev.some((e) => e.type === 'craftKilled' && e.kind === 'dart')).toBe(true);
+    expect(sim.hits).toBeGreaterThan(0);
+  });
+
+  it('the Ultra Blast locks on, homes in and bursts', () => {
+    const sim = new FlightSim(seeded(2));
+    sim.invulnerable = true;
+    for (let i = 0; i < 120 * 8 && !sim.lockOn(); i++) sim.step(NO_INPUT, DT);
+    sim.drain();
+    expect(sim.lockOn()).not.toBeNull();
+    const ev = run(sim, 2, { blastPressed: true });
+    expect(ev.filter((e) => e.type === 'blast').length).toBe(1); // (it has to cool)
+    expect(ev.some((e) => e.type === 'boom')).toBe(true);
+    expect(ev.some((e) => e.type === 'craftKilled')).toBe(true);
+  });
+
+  it('a roll knocks a shot back at what fired it', () => {
+    const sim = new FlightSim(seeded(3));
+    const at = sim.gliderPos();
+    sim.shots.push({ pos: { x: at.x, y: at.y, z: at.z - 8 }, vel: { x: 0, y: 0, z: 58 }, life: 3, turned: false });
+    const ev = run(sim, 0.3, { rollPressed: true });
+    expect(ev.some((e) => e.type === 'roll')).toBe(true);
+    expect(ev.some((e) => e.type === 'deflect')).toBe(true);
+    expect(ev.some((e) => e.type === 'hurt')).toBe(false);
+    expect(sim.shots[0]?.turned).toBe(true);
+  });
+
+  it("without a roll, the shot hurts, and there's a moment before the next can", () => {
+    const sim = new FlightSim(seeded(3));
+    sim.glider.invuln = 0;
+    const at = sim.gliderPos();
+    sim.shots.push({ pos: { x: at.x, y: at.y, z: at.z - 8 }, vel: { x: 0, y: 0, z: 58 }, life: 3, turned: false });
+    sim.shots.push({ pos: { x: at.x, y: at.y, z: at.z - 12 }, vel: { x: 0, y: 0, z: 58 }, life: 3, turned: false });
+    const ev = run(sim, 0.3);
+    expect(ev.filter((e) => e.type === 'hurt').length).toBe(1);
+    expect(sim.glider.shield).toBe(GLIDER.shield - GLIDER.damage.shot);
+  });
+
+  it('flying into a rock scrapes the shield and throws you off it', () => {
+    const sim = new FlightSim(seeded(4));
+    sim.crafts = [];
+    // Straight at the first arch's left leg
+    const leg = SOLIDS[0];
+    sim.glider.d = -leg.max.z - 20;
+    sim.glider.x = (leg.min.x + leg.max.x) / 2 - railX(sim.glider.d);
+    sim.glider.y = 8;
+    sim.glider.invuln = 0;
+    const ev = run(sim, 1.2);
+    expect(ev.some((e) => e.type === 'scrape')).toBe(true);
+    expect(sim.glider.shield).toBeLessThan(GLIDER.shield);
+    expect(sim.glider.d).toBeGreaterThan(-leg.min.z); // past it, not stuck in it
+  });
+
+  it('a ring puts shield back', () => {
+    const sim = new FlightSim(seeded(5));
+    sim.invulnerable = true;
+    sim.glider.shield = 50;
+    const r = RINGS[0];
+    sim.glider.d = r.d - 10;
+    sim.glider.x = r.ox;
+    sim.glider.y = r.oy;
+    const ev = run(sim, 0.6);
+    expect(ev.some((e) => e.type === 'ring')).toBe(true);
+    expect(sim.glider.shield).toBe(50 + GLIDER.ring);
+  });
+
+  it('out of shield, it crashes and flies again from the start of its leg', () => {
+    const sim = new FlightSim(seeded(6));
+    sim.glider.d = LEGS[1].d + 300;
+    sim.leg = 1;
+    sim.glider.shield = 5;
+    sim.glider.invuln = 0;
+    const at = sim.gliderPos();
+    sim.shots.push({ pos: { x: at.x, y: at.y, z: at.z - 6 }, vel: { x: 0, y: 0, z: 58 }, life: 3, turned: false });
+    const ev = run(sim, GLIDER.crash + 0.5);
+    expect(ev.some((e) => e.type === 'crashed')).toBe(true);
+    expect(ev.some((e) => e.type === 'respawned')).toBe(true);
+    expect(sim.glider.shield).toBe(GLIDER.shield);
+    expect(sim.glider.d).toBeLessThan(LEGS[1].d + 30);
+  });
+});
+
+describe('the machines', () => {
+  it('darts from behind come past you, then pace you, firing back', () => {
+    const sim = new FlightSim(seeded(7));
+    sim.invulnerable = true;
+    sim.glider.d = 800;
+    sim.startFrom(0);
+    sim.glider.d = 810;
+    const ev = run(sim, 4);
+    expect(ev.some((e) => e.type === 'chaser')).toBe(true);
+    const chasers = sim.crafts.filter((c) => c.pattern === 'chase');
+    expect(chasers.length).toBeGreaterThan(0);
+    for (const c of chasers) expect(c.d).toBeGreaterThan(sim.glider.d);
+    const later = run(sim, 4);
+    expect(later.some((e) => e.type === 'enemyFire')).toBe(true);
+  });
+
+  it('every kind has health and a size', () => {
+    for (const k of ['dart', 'kite', 'spinner', 'pylon', 'panel'] as const) {
+      expect(CRAFT[k].hp).toBeGreaterThan(0);
+      expect(CRAFT[k].radius).toBeGreaterThan(1);
+    }
+  });
+});
+
+describe('SKYBOX', () => {
+  const hooks = (you = { d: 0, x: 0, y: 12, speed: 34 }) => {
+    const ev: string[] = [];
+    let shots = 0;
+    return {
+      ev,
+      shots: () => shots,
+      h: { rand: seeded(9), you, shoot: () => shots++, panel: () => {}, darts: () => {}, emit: (e: { type: string }) => ev.push(e.type) },
+    };
+  };
+
+  it('comes in from far off and settles ahead of you', () => {
+    const s = createSkybox();
+    const { h, ev } = hooks();
+    for (let i = 0; i < 120 * 6; i++) stepSkybox(s, h, DT);
+    expect(ev).toContain('skyboxIntro');
+    expect(s.phase).toBe('tiles');
+    expect(s.d).toBeCloseTo(SKYBOX.ahead[1], 0);
+  });
+
+  it('opens its tiles two at a time; shut, they take nothing; open, they fire and break', () => {
+    const s = createSkybox();
+    s.phase = 'tiles';
+    const { h, ev, shots } = hooks();
+    expect(hitTile(s, 0, 99, h)).toBe(false); // shut
+    for (let i = 0; i < 120 * 2.5; i++) stepSkybox(s, h, DT);
+    const open = s.tiles.map((t, i) => (t.state === 'open' ? i : -1)).filter((i) => i >= 0);
+    expect(open.length).toBe(2);
+    expect(open).not.toContain(4);
+    expect(shots()).toBeGreaterThan(0);
+    expect(hitTile(s, open[0], SKYBOX.tileHp, h)).toBe(true);
+    expect(ev).toContain('tileBroken');
+  });
+
+  it('five broken, the face falls away; then the sun, and down', () => {
+    const s = createSkybox();
+    s.phase = 'tiles';
+    const { h, ev } = hooks();
+    for (const i of [0, 1, 2, 3, 5]) {
+      s.tiles[i].open = 1;
+      s.tiles[i].state = 'open';
+      hitTile(s, i, 99, h);
+    }
+    expect(s.phase).toBe('turn');
+    expect(ev).toContain('faceFalls');
+    for (let i = 0; i < 120 * (SKYBOX.turn + 0.1); i++) stepSkybox(s, h, DT);
+    expect(s.phase).toBe('core');
+    hitCore(s, SKYBOX.coreHp / 2, h);
+    expect(ev).toContain('skyboxHalf');
+    hitCore(s, SKYBOX.coreHp, h);
+    expect(s.phase).toBe('dying');
+    for (let i = 0; i < 120 * (SKYBOX.dying + 0.1); i++) stepSkybox(s, h, DT);
+    expect(ev).toContain('skyboxGone');
+  });
+
+  it("its horizons come through where you are: on the line it hurts, off it it doesn't", () => {
+    const s = createSkybox(SKYBOX.ahead[1]);
+    s.phase = 'core';
+    const you = { d: 0, x: 0, y: 12, speed: 34 };
+    const { h } = hooks(you);
+    s.lineWait = 0;
+    let hurt = 0;
+    for (let i = 0; i < 120 * 2.2; i++) hurt += stepSkybox(s, h, DT);
+    expect(hurt).toBe(SKYBOX.line.damage);
+    const s2 = createSkybox(SKYBOX.ahead[1]);
+    s2.phase = 'core';
+    const { h: h2 } = hooks(you);
+    s2.lineWait = 0;
+    stepSkybox(s2, h2, DT);
+    you.x = 9; // off it, whichever way it's drawn
+    you.y = 20;
+    hurt = 0;
+    for (let i = 0; i < 120 * 1.2; i++) hurt += stepSkybox(s2, h2, DT);
+    expect(hurt).toBe(0);
+  });
+
+  it('its tiles are where its face is', () => {
+    const s = createSkybox();
+    s.ox = 3;
+    s.oy = 14;
+    for (let i = 0; i < 9; i++) {
+      const t = tileAt(s, i);
+      expect(tileOn(s, t.ox, t.oy)).toBe(i);
+    }
+  });
+});
+
+describe('the whole way', () => {
+  it('a pilot flying the way (and shooting) gets to SKYBOX, beats it, and the way is open', () => {
+    const sim = new FlightSim(seeded(11));
+    const ev: FlightEvent[] = [];
+    let crashes = 0;
+    for (let i = 0; i < 120 * 60 * 6 && !sim.won; i++) {
+      sim.step(pilot(sim, { roll: true }), DT);
+      for (const e of sim.drain()) {
+        ev.push(e);
+        if (e.type === 'crashed') crashes++;
+      }
+    }
+    const legs = ev.filter((e) => e.type === 'leg').map((e) => (e as { id: string }).id);
+    expect(legs).toEqual(['backface', 'void', 'skybox']);
+    expect(ev.some((e) => e.type === 'skyboxIntro')).toBe(true);
+    expect(sim.won).toBe(true);
+    expect(crashes).toBeLessThan(3);
+    expect(sim.hits).toBeGreaterThan(60);
+    // About three minutes to the boss
+    const to = BOSS_D / GLIDER.speed;
+    expect(to).toBeGreaterThan(140);
+    expect(to).toBeLessThan(200);
+  });
+});

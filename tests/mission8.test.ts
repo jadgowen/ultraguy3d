@@ -9,7 +9,7 @@ import { FORMS, MESH, type MeshForm, type MeshShape, meshCentre, meshShard, mesh
 import { type SimInput, Sim } from '../src/game/sim';
 import { ALL_TOOLS } from '../src/game/tools';
 import { quarterBox } from '../src/game/turn';
-import { ARENA, CRACK, GAP_ANCHOR, MISSION8, PILLARS, ROOM, ROOM_SOLUTION, TROPHIES, doorway } from '../src/levels/mission8';
+import { ARENA, CASES, CRACK, GALLERY, GAP_ANCHOR, HALL, MISSION8, PILLARS, ROOM, ROOM_SOLUTION, TROPHIES, doorway } from '../src/levels/mission8';
 import { DIVE_WALL, ECHO_BARS, HIGH, POOL } from '../src/levels/mission8';
 import { CHAPTERS } from '../src/levels/index';
 import { ACT4_CRAWL, HAULER, MISSION8 as LINES, NOTES } from '../src/story/script';
@@ -262,6 +262,8 @@ describe('MESH', () => {
     const hp = b.hp;
     const ev = run(sim, MESH.torn + 0.1);
     expect(ev.some((e) => e.type === 'meshStitched' && e.form === 'edge')).toBe(true);
+    // ...and throws a shockwave off as it does
+    expect(ev.some((e) => e.type === 'meshLand')).toBe(true);
     expect(b.mesh!.shards).toContain('edge');
     expect(b.hp).toBe(hp + MESH.restitch);
   });
@@ -281,13 +283,13 @@ describe('MESH', () => {
     expect(shifts(['vertex', 'clip'])).toBeLessThan(shifts([...FORMS]));
   });
 
-  it("as VERTEX: hops to you, its landing's shockwave catches you on the ground; then it's stuck open", () => {
+  it("as VERTEX: hops to you, two in a row, each landing's shockwave catches you on the ground; then it's stuck open", () => {
     const sim = fight();
     const b = shaped(sim, 'vertex', 'hop');
     sim.invuln = 0;
     const hp = sim.hp + sim.shell;
-    const ev = run(sim, MESH.hopWind[0] + MESH.hopTime + 0.4);
-    expect(ev.some((e) => e.type === 'meshLand')).toBe(true);
+    const ev = run(sim, MESH.hopWind[0] + MESH.hopTime + (MESH.hops[0] - 1) * (MESH.rehop + MESH.hopTime) + 0.3);
+    expect(ev.filter((e) => e.type === 'meshLand').length).toBe(MESH.hops[0]);
     expect(sim.hp + sim.shell).toBeLessThan(hp);
     expect(b.mode).toBe('stuck');
   });
@@ -299,10 +301,81 @@ describe('MESH', () => {
     expect(b.mode).toBe('dash');
     const line = b.mesh!.line!;
     expect(line.to.z).toBeGreaterThan(b.pos.z + 4); // on through you, at +z
-    const ev = run(sim, MESH.lineWarn[0] + 1);
-    expect(ev.some((e) => e.type === 'meshLunge')).toBe(true);
-    expect(b.pos.z).toBeGreaterThan(-180);
+    sim.invuln = 1000;
+    const ev = run(sim, MESH.lineWarn[0] + 1 + (MESH.lunges[0] - 1) * (MESH.relunge + 1));
+    // It goes down the line, then draws another back through you and goes again
+    expect(ev.filter((e) => e.type === 'meshLunge').length).toBe(MESH.lunges[0]);
+    expect(ev.filter((e) => e.type === 'meshLine').length).toBe(MESH.lunges[0] - 1); // (the first was drawn before)
     expect(['stuck', 'idle']).toContain(b.mode);
+  });
+
+  it("CULL's gallery down each side: out of MESH's way, a step up at each end, a case on it for each lieutenant", () => {
+    expect(CASES.length).toBe(FORMS.length);
+    const sim = fight();
+    const m = sim.boss!.mesh!;
+    expect(HALL.x1 - HALL.x0).toBe(ARENA.x1 - ARENA.x0 + 2 * GALLERY.depth);
+    for (const c of CASES) {
+      expect(Math.abs(c.x)).toBeGreaterThan(m.max.x + 1);
+      expect(c.z).toBeGreaterThan(GALLERY.z0);
+      expect(c.z).toBeLessThan(GALLERY.z1);
+    }
+    // Up the step and onto the gallery, from the hall's floor
+    sim.boss!.mode = 'stuck';
+    sim.boss!.t = -1000;
+    sim.invuln = 1000;
+    sim.player.pos = v3(ARENA.x1 + 1.2, HIGH, GALLERY.z1 + 2.8);
+    sim.player.yaw = 0; // facing -z, toward the trophy wall
+    run(sim, 0.4, { moveZ: 1 });
+    run(sim, DT, { moveZ: 1, jumpPressed: true, jumpHeld: true });
+    run(sim, 0.5, { moveZ: 1, jumpHeld: true });
+    run(sim, DT, { moveZ: 1, jumpPressed: true, jumpHeld: true });
+    run(sim, 1.0, { moveZ: 1, jumpHeld: true });
+    expect(sim.player.pos.y).toBeCloseTo(HIGH + GALLERY.height, 1);
+  });
+
+  it('as it leaves a shape, that one takes a parting shot', () => {
+    const shifting = (form: MeshForm) => {
+      const sim = fight();
+      const b = shaped(sim, form);
+      b.mesh!.formT = 0;
+      b.mode = 'idle';
+      b.t = 0;
+      sim.invuln = 1000;
+      const ev = run(sim, DT * 2);
+      return { sim, b, ev };
+    };
+    let r = shifting('face');
+    expect(r.ev.find((e) => e.type === 'meshParting')).toMatchObject({ form: 'face' });
+    expect(r.sim.enemyShots.length).toBeGreaterThanOrEqual(MESH.ringShots);
+    r = shifting('vertex');
+    expect(r.b.mesh!.waves.length).toBe(1);
+    r = shifting('edge');
+    expect(r.ev.filter((e) => e.type === 'spikeMarked').length).toBe(MESH.cutSpikes);
+    r = shifting('normal');
+    const at = r.b.mesh!.spikes.at(-1)!.pos;
+    expect(Math.hypot(at.x - r.sim.player.pos.x, at.z - r.sim.player.pos.z)).toBeLessThan(0.01);
+  });
+
+  it('stand still too long and a spike comes up under you; keep moving and it never does', () => {
+    for (const moving of [false, true]) {
+      const sim = fight();
+      const b = shaped(sim, 'face');
+      const still = () => {
+        b.mode = 'stuck';
+        b.t = 0;
+        b.mesh!.openFor = 1000;
+        b.mesh!.formT = 1000;
+      };
+      still();
+      sim.invuln = 1000;
+      let camped = 0;
+      for (let i = 0; i < 40; i++) {
+        if (moving) sim.player.pos = { ...sim.player.pos, x: (i % 2 ? -1 : 1) * 4 };
+        camped += run(sim, 0.1).filter((e) => e.type === 'meshCamped').length;
+      }
+      if (moving) expect(camped).toBe(0);
+      else expect(camped).toBeGreaterThan(0);
+    }
   });
 
   it('as RAY: a column between you takes the shot; in the open it finds you', () => {
@@ -400,4 +473,5 @@ describe('the backface', () => {
     expect(MISSION8.theme?.untextured).toBe(true);
     expect(ARENA.x1 - ARENA.x0).toBeGreaterThan(20);
   });
+
 });

@@ -9,9 +9,11 @@ import { MISSION4 } from './mission4';
 import { MISSION5 } from './mission5';
 import { MISSION6 } from './mission6';
 import { MISSION7 } from './mission7';
+import { MISSION8_DEPTH } from './depthworks';
 import { MISSION8 } from './mission8';
 import { MISSION9 } from './mission9';
 import { HOMECOMING } from './homecoming';
+import { SORTIE_LEVEL } from './sortie';
 import { HAULER } from './hauler';
 import { PROLOGUE } from './prologue';
 import { STAGE1 } from './stage1';
@@ -36,7 +38,7 @@ export const STAGES: StageInfo[] = [
 ];
 
 /** The story, in order (docs/story.md). */
-export type Chapter = 'prologue' | 'hub' | 'mission1' | 'mission2' | 'homecoming' | 'hauler' | 'mission3' | 'mission4' | 'mission5' | 'mission6' | 'mission7' | 'mission8' | 'mission9';
+export type Chapter = 'prologue' | 'hub' | 'mission1' | 'mission2' | 'homecoming' | 'hauler' | 'mission3' | 'mission4' | 'mission5' | 'mission6' | 'mission7' | 'depthworks' | 'mission8' | 'sortie' | 'mission9';
 
 export interface StoryStage {
   id: Chapter;
@@ -56,11 +58,13 @@ export const CHAPTERS: Record<Chapter, StoryStage> = {
   mission5: { id: 'mission5', level: MISSION5, music: 'marsh' },
   mission6: { id: 'mission6', level: MISSION6, music: 'fortress' },
   mission7: { id: 'mission7', level: MISSION7, music: 'edge' },
+  depthworks: { id: 'depthworks', level: MISSION8_DEPTH, music: 'fortress' },
   mission8: { id: 'mission8', level: MISSION8, music: 'backface' },
+  sortie: { id: 'sortie', level: SORTIE_LEVEL, music: 'edge' },
   mission9: { id: 'mission9', level: MISSION9, music: 'backface' },
 };
 
-/** The nine missions, for playing again from the Hauler's table once CULL is beaten (a 3x3 grid, in order). */
+/** The eleven missions, for playing again from the Hauler's table once CULL is beaten (in order; the flight's tenth). */
 export const MISSIONS: { id: Chapter; boss: string; colour: string }[] = [
   { id: 'mission1', boss: 'VERTEX', colour: '#c8f040' },
   { id: 'mission2', boss: 'EDGE', colour: '#ff5a6a' },
@@ -69,6 +73,8 @@ export const MISSIONS: { id: Chapter; boss: string; colour: string }[] = [
   { id: 'mission5', boss: 'FOG', colour: '#b8f0d8' },
   { id: 'mission6', boss: 'NORMAL', colour: '#b080ff' },
   { id: 'mission7', boss: 'CLIP', colour: '#40ffd0' },
+  { id: 'depthworks', boss: 'DEPTH', colour: '#9adfff' },
   { id: 'mission8', boss: 'MESH', colour: '#d8dcff' },
+  { id: 'sortie', boss: 'SKYBOX', colour: '#8cc8ff' },
   { id: 'mission9', boss: 'CULL', colour: '#ffffff' },
 ];

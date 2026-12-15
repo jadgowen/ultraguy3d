@@ -169,6 +169,35 @@ export function disposeTree(root: THREE.Object3D): void {
   });
 }
 
+/** A screen panel's face: pale, a fine grid, each half metre a square with a lit edge (it tiles every metre). */
+function screenTexture(): THREE.CanvasTexture {
+  const n = 128;
+  const c = document.createElement('canvas');
+  c.width = c.height = n;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#c9cec8';
+  g.fillRect(0, 0, n, n);
+  for (const [x, y] of [[0, 0], [n / 2, 0], [0, n / 2], [n / 2, n / 2]]) {
+    g.fillStyle = (x + y) % n === 0 ? '#d6dbd4' : '#cfd4cd';
+    g.fillRect(x + 2, y + 2, n / 2 - 4, n / 2 - 4);
+  }
+  g.strokeStyle = '#9aa29a';
+  g.lineWidth = 2;
+  for (const v of [1, n / 2]) {
+    g.beginPath();
+    g.moveTo(v, 0);
+    g.lineTo(v, n);
+    g.moveTo(0, v);
+    g.lineTo(n, v);
+    g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
 /** A box whose UVs come from world position, so tiles line up across neighbouring blocks. */
 function blockMesh(block: Block, material: THREE.Material): THREE.Mesh {
   const w = block.max.x - block.min.x, h = block.max.y - block.min.y, d = block.max.z - block.min.z;
@@ -276,8 +305,20 @@ export function buildWorld(root: THREE.Object3D, scene: THREE.Scene, level: Leve
   }
   const edgeMat = new THREE.LineBasicMaterial({ color: '#d8dcff', transparent: true, opacity: 0.4 });
   const clip = level.collapse ? [COLLAPSE_PLANE] : null;
+  // The Depth Works (Mission 8): pale gridded screen panels the Viewport Gun takes, and glass
+  const screenMat = level.blocks.some((b) => b.screen) ? new THREE.MeshStandardMaterial({ map: screenTexture(), emissive: '#ffffff', emissiveMap: screenTexture(), emissiveIntensity: 0.18, roughness: 0.7 }) : null;
+  const glassMat = level.blocks.some((b) => b.glass)
+    ? new THREE.MeshStandardMaterial({ color: '#a8e0ff', transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0.3, depthWrite: false, side: THREE.DoubleSide })
+    : null;
+  const glassEdge = new THREE.LineBasicMaterial({ color: '#cfefff', transparent: true, opacity: 0.55 });
   for (const block of level.blocks) {
-    const mesh = blockMesh(block, block.glitch ? glitchMat : block.grip ? grip : block.breakable ? barricadeMaterial(block, clip) : mats[block.kind]);
+    if (block.unseen) continue;
+    const mesh = blockMesh(block, block.glass && glassMat ? glassMat : block.screen && screenMat ? screenMat : block.glitch ? glitchMat : block.grip ? grip : block.breakable ? barricadeMaterial(block, clip) : mats[block.kind]);
+    if (block.glass) {
+      mesh.castShadow = false;
+      mesh.renderOrder = 2;
+      mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), glassEdge));
+    }
     if (block.glitch) {
       mesh.castShadow = false;
       mesh.add(hexWall(block, clip));

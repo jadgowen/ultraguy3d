@@ -13,7 +13,7 @@ import { LINE, clearLine } from '../src/game/line';
 import { type PlayerInput, SLIDE_BODY, createPlayer, stepPlayer } from '../src/game/player';
 import { CLIP_WALL, type SimInput, Sim } from '../src/game/sim';
 import { ALL_TOOLS, TOOLS } from '../src/game/tools';
-import { CEILING, EDGE_END, EDGE_START, MISSION7, PILLAR, RAVINE_ANCHOR, SWING_ANCHOR, TILES, WALLS } from '../src/levels/mission7';
+import { CEILING, EDGE_END, EDGE_START, ISLAND_MID, ISLETS, ISLET_ANCHORS, ISLET_GAP, MISSION7, PILLAR, RAVINE_ANCHOR, SWING_ANCHOR, TILES, WALLS } from '../src/levels/mission7';
 import { CHAPTERS } from '../src/levels/index';
 import { FIT, HAULER, MISSION7 as LINES, NOTES } from '../src/story/script';
 
@@ -236,6 +236,11 @@ describe('CLIP', () => {
     freeze();
     run(sim, SHOT.cooldown + DT); // (the rifle's ready again)
     freeze();
+    // A clear shot: stand a few metres off it, toward the island's middle (there are walls about now)
+    const mid = sim.boss!.clip!.home;
+    const dx = mid.x - k.pos.x, dz = mid.z - k.pos.z, l = Math.hypot(dx, dz) || 1;
+    sim.player.pos = { x: k.pos.x + (dx / l) * 2.5, y: k.pos.y, z: k.pos.z + (dz / l) * 2.5 };
+    sim.player.vel = { x: 0, y: 0, z: 0 };
     aimAt(sim, copyCentre(k));
     const ev = run(sim, DT, { firePressed: true, fireHeld: true });
     for (let i = 0; i < 60 && k.alive; i++) {
@@ -312,7 +317,7 @@ describe('CLIP', () => {
     expect(split && 'to' in split && split.to.length).toBe(CLIP.copies[0]);
     expect(b.mode).toBe('split');
     expect(clipTangible(b)).toBe(false);
-    run(sim, 1);
+    run(sim, 1.6);
     expect(b.pos.y).toBeGreaterThan(b.clip!.floorY + CLIP.rise - 0.3);
     expect(b.clip!.copies.every((k) => k.act !== 'fly')).toBe(true);
   });
@@ -327,7 +332,7 @@ describe('CLIP', () => {
     expect(b.mode).toBe('split');
     const popped = [];
     for (const k of [...b.clip!.copies]) popped.push(...shoot(sim, k).filter((e) => e.type === 'copyPopped'));
-    expect(popped.map((e) => 'left' in e && e.left)).toEqual([2, 1, 0]);
+    expect(popped.map((e) => 'left' in e && e.left)).toEqual(Array.from({ length: CLIP.copies[0] }, (_, i) => CLIP.copies[0] - 1 - i));
     expect(b.hp).toBe(CLIP.splits[0]); // the copies take nothing off it
     const ev = run(sim, CLIP.mergeDrop + 0.05);
     expect(ev.some((e) => e.type === 'clipMerged')).toBe(true);
@@ -430,7 +435,7 @@ describe('CLIP', () => {
     c.splits = 2;
     b.hp = CLIP.splits[1];
     // You on one half, the other half going
-    const safe = c.tiles[14], doomed = c.tiles[15];
+    const safe = c.tiles[16], doomed = c.tiles[17]; // (row 2: no walls on them)
     expect(safe.parity).not.toBe(doomed.parity);
     sim.player.pos = { ...safe.centre };
     b.mode = 'grid';
@@ -455,7 +460,7 @@ describe('CLIP', () => {
     const b = sim.boss!;
     const c = b.clip!;
     still(b);
-    const doomed = c.tiles[14];
+    const doomed = c.tiles[16];
     sim.player.pos = { ...doomed.centre };
     b.mode = 'grid';
     b.t = 0;
@@ -491,15 +496,55 @@ describe('CLIP', () => {
     const sim = fight();
     const b = sim.boss!;
     sim.hp = 1e6; // (it's busy out there)
-    const ev = run(sim, 200);
+    const ev = run(sim, 260);
     const fell = ev.filter((e) => e.type === 'culled' && e.group.startsWith('tile'));
     expect(fell.length).toBe(TILES.length - CLIP.keep);
     expect(ev.filter((e) => e.type === 'tileShake').length).toBe(fell.length);
     const left = b.clip!.tiles.filter((t) => t.state === 'here');
     expect(left.length).toBe(CLIP.keep);
     // The core's what's left: the middle tiles
-    const mid = v3(0, 0, -208);
-    for (const t of left) expect(Math.hypot(t.centre.x - mid.x, t.centre.z - mid.z)).toBeLessThan(6.5);
+    const mid = ISLAND_MID;
+    for (const t of left) expect(Math.hypot(t.centre.x - mid.x, t.centre.z - mid.z)).toBeLessThan(11);
+  });
+
+  it('a wide island (8 by 8 tiles, walls about it) and three islets off it, a running double jump away, an anchor over each gap', () => {
+    expect(TILES.length).toBe(64 + 12);
+    const walls = MISSION7.blocks.filter((k) => k.kind === 'block' && k.group?.startsWith('tile'));
+    expect(walls.length).toBeGreaterThanOrEqual(12);
+    for (const [i, m] of ISLETS.entries()) {
+      const a = ISLET_ANCHORS[i];
+      // The anchor's over the gap, between the island and the islet
+      expect(Math.min(Math.abs(a.x - m.x), Math.abs(a.z - m.z))).toBeLessThan(0.01);
+      expect(Math.hypot(a.x - m.x, a.z - m.z)).toBeCloseTo(3 + ISLET_GAP / 2);
+    }
+    expect(MISSION7.anchors).toEqual(expect.arrayContaining(ISLET_ANCHORS));
+    // Run west off the island's edge, jump, double jump: you land on the west islet
+    const sim = fight();
+    still(sim.boss!);
+    sim.player.pos = v3(-6, TILES[0].y, ISLAND_MID.z);
+    sim.player.yaw = Math.PI / 2; // facing west
+    for (let i = 0; i < 240 && sim.player.pos.x > -11.4; i++) run(sim, DT, { moveZ: 1 });
+    run(sim, DT, { moveZ: 1, jumpPressed: true, jumpHeld: true });
+    run(sim, 0.32, { moveZ: 1, jumpHeld: true });
+    run(sim, DT, { moveZ: 1, jumpPressed: true, jumpHeld: true });
+    run(sim, 0.9, { moveZ: 1, jumpHeld: true });
+    expect(sim.player.pos.x).toBeLessThan(-17);
+    expect(sim.player.pos.y).toBeCloseTo(TILES[0].y, 1);
+  });
+
+  it('it stays over what is left of the island: a dash toward a gap stops at the edge', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    const c = b.clip!;
+    b.pos = { x: -10.5, y: c.floorY, z: ISLAND_MID.z };
+    sim.player.pos = v3(10, c.floorY, ISLAND_MID.z + 9);
+    b.mode = 'dash';
+    b.t = 0;
+    c.dashDir = { x: -1, z: 0 };
+    b.t = CLIP.dashWind[0] + 0.01;
+    run(sim, CLIP.dashTime * 0.4);
+    // Over a tile, not the gap
+    expect(c.tiles.some((t) => t.state !== 'gone' && Math.abs(b.pos.x - t.centre.x) <= CLIP.tileHalf && Math.abs(b.pos.z - t.centre.z) <= CLIP.tileHalf)).toBe(true);
   });
 
   it('a fresh go gives the island back', () => {

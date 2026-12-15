@@ -10,7 +10,8 @@
 import type { Box, Vec3 } from '../game/collision';
 import type { EnemySpawn } from '../game/enemies';
 import type { Block, BlockKind, Checkpoint, Level } from '../game/level';
-import { type RoomSpec, SEAL, type SwitchSpec, type Turn, holeBefore, shellBoxes } from '../game/turn';
+import { NORMAL } from '../game/normal';
+import { type RoomSpec, SEAL, type SwitchSpec, type Turn, holeBefore, quarterBox, shellBoxes } from '../game/turn';
 
 /** The rooms' walls are this thick. */
 export const SHELL = 1;
@@ -39,7 +40,8 @@ export const ROOM_C: RoomSpec = { id: 'c', centre: { x: 0, y: 5, z: -58 }, half:
 export const ROOM_D: RoomSpec = { id: 'd', centre: { x: 0, y: 5, z: -80 }, half: 5, solvedBy: 'outD' };
 /** NORMAL's room, and how much further on it is than it was before room D (everything round it moved too). */
 const ON = -24;
-export const ARENA: RoomSpec = { id: 'arena', centre: { x: 0, y: 7, z: -82 + ON }, half: 7 };
+/** Its gimbal hall: a 24 m cube (its south wall where the old, smaller room's was). */
+export const ARENA: RoomSpec = { id: 'arena', centre: { x: 0, y: 12, z: -87 + ON }, half: 12 };
 
 /** The outer works: islands in the sky before the landing pad, and the Ray Line's anchor over the gap. */
 export const ISLANDS: Box[] = [
@@ -83,11 +85,32 @@ export const SWITCHES: SwitchSpec[] = [
   sw(ROOM_D, { x: 3, y: 1.5, z: -ROOM_D.half + 0.05 }, { x: 0, y: 0, z: 1 }, 'z', 1),
   sw(ROOM_D, { x: E(ROOM_D), y: 1, z: 2 }, { x: -1, y: 0, z: 0 }, 'x', -1),
   sw(ROOM_D, { x: W(ROOM_D), y: 1, z: -2 }, { x: 1, y: 0, z: 0 }, 'z', -1),
-  // NORMAL's room: one each way, on the side walls (they stay side walls: it only turns about X), out past
-  // the spike bank round the gravity well in the middle of each (a turn swings them round it, never into it)
-  sw(ARENA, { x: W(ARENA), y: -3.5, z: 3 }, { x: 1, y: 0, z: 0 }, 'x', -1),
-  sw(ARENA, { x: E(ARENA), y: -3.5, z: -3 }, { x: -1, y: 0, z: 0 }, 'x', 1),
+  // NORMAL's hall: two each side wall, one each way (they stay side walls: it only turns about X), on the
+  // diagonals between the wells' spike banks (a turn swings them round, from diagonal to diagonal, never into
+  // a bank). Low to start with, so you can reach them; a turn sends one of each pair high.
+  sw(ARENA, { x: W(ARENA), y: -6, z: 6 }, { x: 1, y: 0, z: 0 }, 'x', -1),
+  sw(ARENA, { x: W(ARENA), y: -6, z: -6 }, { x: 1, y: 0, z: 0 }, 'x', 1),
+  sw(ARENA, { x: E(ARENA), y: -6, z: -6 }, { x: -1, y: 0, z: 0 }, 'x', 1),
+  sw(ARENA, { x: E(ARENA), y: -6, z: 6 }, { x: -1, y: 0, z: 0 }, 'x', -1),
 ];
+
+/**
+ * Cover in NORMAL's hall: two plinths on the floor, either side of the middle, and the same on every face a
+ * turn brings down (the north wall, the ceiling, the south wall), so whichever is the floor, it's the same.
+ * Up on the walls they're ledges.
+ */
+export function hallCover(r: RoomSpec): Box[] {
+  const c = r.centre, k = NORMAL.cover, y0 = c.y - r.half;
+  const out: Box[] = [];
+  for (const side of [-1, 1]) {
+    let b = box(c.x + side * k.x - k.half, y0, c.z - k.half, c.x + side * k.x + k.half, y0 + k.height, c.z + k.half);
+    for (let q = 0; q < 4; q++) {
+      out.push(b);
+      b = quarterBox(b, c, 'x', 1);
+    }
+  }
+  return out;
+}
 
 
 function roomBlocks(r: RoomSpec, exit: Box | null): Block[] {
@@ -146,6 +169,7 @@ const blocks: Block[] = [
   ...roomBlocks(ROOM_D, holeBefore(doorway(ROOM_D, 'north'), ROOM_D.centre, SOLUTIONS.d)),
   ...walkway(shellZ(ARENA, 'south'), shellZ(ROOM_D, 'north')),
   ...roomBlocks(ARENA, null),
+  ...hallCover(ARENA).map((b) => block('block', b, { room: ARENA.id })),
   // NORMAL's door, shut behind you when the fight starts (hidden till then)
   block('wall', doorway(ARENA, 'south'), { room: ARENA.id, group: SEAL }),
 ];
@@ -220,7 +244,7 @@ export const MISSION6: Level = {
   doors: [],
   water: [],
   goal: null,
-  boss: { kind: 'normal', pos: { x: 0, y: 0, z: -86 + ON }, arena: [], room: ARENA },
+  boss: { kind: 'normal', pos: { x: 0, y: 0, z: ARENA.centre.z - 4 }, arena: [], room: ARENA },
   rooms: [ROOM_A, ROOM_B, ROOM_C, ROOM_D, ARENA],
   anchors: [OUTER_ANCHOR],
   switches: SWITCHES,

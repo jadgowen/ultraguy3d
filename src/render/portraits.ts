@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import type { Speaker } from '../story/script';
 import { ClipMesh } from './clip';
+import { DepthMesh } from './depth';
 import { CullMesh } from './cull';
 import { EdgeMesh } from './edge';
 import { FaceMesh } from './face';
@@ -12,6 +13,7 @@ import { FogMesh } from './fog';
 import { MeshBossMesh } from './meshboss';
 import { NormalMesh } from './normal';
 import { RayMesh } from './ray';
+import { SkyboxMesh } from './flight/skybox';
 import { pip, rivet, truck } from './story';
 import { VertexMesh } from './vertex';
 import { disposeTree } from './world';
@@ -19,7 +21,7 @@ import { disposeTree } from './world';
 /** Each speaker's colour (the card's): the rim light, and the drawn icons. */
 export const SPEAKER_COLOUR: Record<Exclude<Speaker, ''>, string> = {
   RIVET: '#ff6a5a', PIP: '#9af0e0', JARED: '#ffd23f', CULL: '#ffffff', VERTEX: '#c8f040', EDGE: '#ff5a6a',
-  FACE: '#5fe0ff', RAY: '#ffcf3a', FOG: '#b8c8d8', NORMAL: '#8ab8ff', CLIP: '#40ffd0', MESH: '#ff9a40',
+  FACE: '#5fe0ff', RAY: '#ffcf3a', FOG: '#b8c8d8', NORMAL: '#8ab8ff', CLIP: '#40ffd0', DEPTH: '#9adfff', MESH: '#ff9a40', SKYBOX: '#8cc8ff',
   NOTE: '#ffd23f', TABLE: '#7fe8ff', WALL: '#c9a060',
 };
 
@@ -53,8 +55,10 @@ const SHOTS: Partial<Record<Speaker, Shot>> = {
   FOG: { build: (s) => bossRoot(new FogMesh(s)) },
   NORMAL: { build: (s) => bossRoot(new NormalMesh(s)), top: 0.85, turn: 0.6 },
   CLIP: { build: (s) => bossRoot(new ClipMesh(s)) },
+  DEPTH: { build: (s) => bossRoot(new DepthMesh(s)), top: 0.4, turn: 0.4 },
   MESH: { build: (s) => bossRoot(new MeshBossMesh(s)), top: 0.6 },
   CULL: { build: (s) => bossRoot(new CullMesh(s)) },
+  SKYBOX: { build: (s) => bossRoot(new SkyboxMesh(s)), turn: 0.6 },
 };
 
 /** What's showing of it: every visible mesh, in the world. */

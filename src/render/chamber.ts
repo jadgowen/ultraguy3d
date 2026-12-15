@@ -1,16 +1,18 @@
-// NORMAL's room, dressed (Mission 6): its gimbal chamber.
-//  - The gravity wells, one in the middle of each side wall: a dark housing, an iris that swirls violet, and
-//    burns gold and white when it's primed; round it, a bank of steel spikes pointing into the room, inside a
-//    yellow hazard frame. (In its cinematic the spikes grind out of the wall.)
+// NORMAL's room, dressed (Mission 6): its gimbal hall.
+//  - The gravity wells, two on each side wall: a dark housing, an iris that swirls violet, and burns gold and
+//    white when it's primed; round it, a bank of steel spikes pointing into the room, inside a yellow hazard
+//    frame. (In its cinematic the spikes grind out of the wall.) They go where the sim has them: a turn of
+//    the hall swings them round the wall's middle.
+//  - A primed well's reach, on the floor: a disc where NORMAL has to be for a pull to take it (gold when it is).
 //  - Its gyro rings away from it: locking a well, a big ring turning round it with a bright node on it and a
 //    lamp for each hit it can still take; flying home, out, or thrown at you, a ring spinning edge on.
 //  - The pull: a beam of swirling light from the well to NORMAL as it's dragged across.
 //  - Light strips along the room's twelve edges (in its cinematic they come on one at a time).
-// The room only turns about X, so the side walls stay side walls and everything here is symmetric under a
-// turn: it's drawn in the world, not on the room's pivot.
+// The room only turns about X, so the side walls stay side walls: it's drawn in the world, not on the room's
+// pivot, the wells placed each frame where the sim has them (it turns them with the room).
 import * as THREE from 'three';
 import type { Boss } from '../game/boss';
-import { NORMAL, ringNode } from '../game/normal';
+import { NORMAL, inReach, ringNode, wellSpots } from '../game/normal';
 import type { RoomSpec } from '../game/turn';
 
 const VIOLET = '#b080ff';
@@ -18,6 +20,7 @@ const GOLD = '#ffe060';
 
 interface WellRig {
   side: number;
+  /** Where it starts (before the sim has it). */
   pos: THREE.Vector3;
   iris: THREE.MeshBasicMaterial;
   swirl: THREE.Mesh;
@@ -25,6 +28,10 @@ interface WellRig {
   /** Each spike's place on the wall (in the bank's own frame). */
   spots: THREE.Vector2[];
   bank: THREE.Group;
+  /** Its reach on the floor, while it's primed. */
+  reach: THREE.Group;
+  reachMat: THREE.MeshBasicMaterial;
+  rimMat: THREE.MeshBasicMaterial;
 }
 
 interface RingRig {
@@ -44,19 +51,22 @@ export class ChamberDressing {
   private readonly dummy = new THREE.Object3D();
   private readonly lampOn = new THREE.MeshBasicMaterial({ color: GOLD });
   private readonly lampOff = new THREE.MeshBasicMaterial({ color: '#3a2a50' });
+  private readonly room: RoomSpec;
 
   constructor(scene: THREE.Object3D, room: RoomSpec) {
+    this.room = room;
     const c = room.centre, h = room.half;
     const steel = new THREE.MeshStandardMaterial({ color: '#c8c0dc', metalness: 0.85, roughness: 0.25, flatShading: true });
     const housing = new THREE.MeshStandardMaterial({ color: '#1c1430', metalness: 0.7, roughness: 0.4 });
     const spikeGeo = new THREE.ConeGeometry(0.16, NORMAL.bankSpike, 4);
     spikeGeo.rotateX(Math.PI / 2); // along +z (into the room)
     spikeGeo.translate(0, 0, NORMAL.bankSpike / 2);
-    for (const side of [-1, 1]) {
-      const pos = new THREE.Vector3(c.x + side * (h - 0.02), c.y, c.z);
+    for (const spot of wellSpots(room)) {
+      const side = spot.side;
+      const pos = new THREE.Vector3(c.x + side * (h - 0.02), spot.pos.y, spot.pos.z);
       const bank = new THREE.Group();
       bank.position.copy(pos);
-      bank.lookAt(c.x, c.y, c.z); // its +z into the room
+      bank.lookAt(pos.x - side, pos.y, pos.z); // its +z into the room
       // The housing and iris
       const ring = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.2, 8, 32), housing);
       ring.position.z = 0.1;
@@ -82,11 +92,21 @@ export class ChamberDressing {
       const plate = new THREE.Mesh(new THREE.PlaneGeometry(r * 2 + 0.6, r * 2 + 0.6), housing);
       plate.position.z = 0.02;
       bank.add(plate, frame, spikes, ring, disc, swirl);
-      scene.add(bank);
-      this.wells.push({ side, pos, iris, swirl, spikes, spots, bank });
+      // Its reach on the floor: a faint disc and a bright rim
+      const reach = new THREE.Group();
+      const reachMat = new THREE.MeshBasicMaterial({ color: VIOLET, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide });
+      const rimMat = new THREE.MeshBasicMaterial({ color: VIOLET, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide });
+      const fill = new THREE.Mesh(new THREE.CircleGeometry(1, 48), reachMat);
+      const rim = new THREE.Mesh(new THREE.RingGeometry(0.975, 1, 96), rimMat);
+      fill.rotation.x = rim.rotation.x = -Math.PI / 2;
+      rim.position.y = 0.01;
+      reach.add(fill, rim);
+      reach.visible = false;
+      scene.add(bank, reach);
+      this.wells.push({ side, pos, iris, swirl, spikes, spots, bank, reach, reachMat, rimMat });
     }
     // Its rings, away from it
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < this.wells.length; i++) {
       const g = new THREE.Group();
       const mat = new THREE.MeshBasicMaterial({ color: VIOLET });
       const torus = new THREE.Mesh(new THREE.TorusGeometry(NORMAL.ringRadius, 0.06, 8, 64), mat);
@@ -142,8 +162,13 @@ export class ChamberDressing {
     });
     // The spikes: grinding out of the wall in its cinematic
     const out = cine ? Math.max(0.02, Math.min(1, (t - C.spikes[0]) / (C.spikes[1] - C.spikes[0]))) : 1;
+    const floor = this.room.centre.y - this.room.half;
     this.wells.forEach((w, i) => {
       const well = n?.wells[i];
+      // Where the sim has it (a turn swings it round the wall's middle)
+      const at = well ? new THREE.Vector3(well.pos.x, well.pos.y, well.pos.z) : w.pos;
+      w.bank.position.copy(at);
+      w.bank.lookAt(at.x - w.side, at.y, at.z);
       w.spots.forEach((p, k) => {
         this.dummy.position.set(p.x, p.y, out < 1 ? (Math.random() - 0.5) * 0.02 : 0);
         this.dummy.scale.set(1, 1, out);
@@ -156,6 +181,19 @@ export class ChamberDressing {
       w.iris.color.set(primed || pull ? (Math.floor(time * 10) % 2 ? '#ffffff' : GOLD) : VIOLET);
       w.swirl.rotation.z = time * (primed || pull ? 9 : 1.2) * (i ? -1 : 1);
       w.swirl.scale.setScalar(primed ? 1 + Math.sin(time * 12) * 0.08 : 1);
+      // Primed: its reach, on the floor at NORMAL's middle height (gold with NORMAL in it)
+      const dy = at.y - (floor + NORMAL.centreY);
+      const rad = Math.sqrt(Math.max(0, NORMAL.wellReach * NORMAL.wellReach - dy * dy));
+      w.reach.visible = primed && rad > 0.5 && !!b && b.mode !== 'dying' && b.mode !== 'dead';
+      if (w.reach.visible) {
+        const inside = inReach(b!, well!);
+        w.reach.position.set(at.x, floor + 0.04, at.z);
+        w.reach.scale.setScalar(rad);
+        w.reachMat.color.set(inside ? GOLD : VIOLET);
+        w.rimMat.color.set(inside ? GOLD : VIOLET);
+        w.reachMat.opacity = (inside ? 0.24 : 0.14) + Math.sin(time * 6) * 0.04;
+        w.rimMat.opacity = inside ? 1 : 0.8;
+      }
     });
     // Its rings
     this.rings.forEach((r, i) => {
@@ -168,7 +206,7 @@ export class ChamberDressing {
       }
       r.g.visible = true;
       if (g.state === 'lock') {
-        const at = this.wells[i].pos;
+        const at = w.pos;
         r.g.position.set(at.x + w.normal.x * 0.3, at.y, at.z);
         r.g.rotation.set(0, Math.PI / 2, 0);
         r.torus.rotation.set(0, 0, -g.a + Math.PI / 2);
@@ -192,7 +230,8 @@ export class ChamberDressing {
     // The pull
     this.beam.visible = false;
     if (n && b && (b.mode === 'pulled' || (b.mode === 'pinned' && b.t < 0.25)) && n.pin >= 0) {
-      const from = this.wells[n.pin].pos;
+      const wp = n.wells[n.pin].pos;
+      const from = new THREE.Vector3(wp.x, wp.y, wp.z);
       const to = new THREE.Vector3(b.pos.x, b.pos.y + (b.mode === 'pulled' ? 1 : 0), b.pos.z);
       const d = to.clone().sub(from);
       const len = d.length();

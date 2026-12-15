@@ -15,6 +15,10 @@
 // back on Rivet's trophy wall). Too slow, and it stitches itself back up. The fewer it has, the faster it
 // changes. With none left it's bare: a raw wireframe with no shape of its own, open all the time, that throws
 // its loose points at you and sends the workshop's floor up in rows across the room at you (jump them).
+// At full threat (round 83): VERTEX hops two or three times running, EDGE lunges again back through you, FACE
+// and CLIP fire more, NORMAL marks more. Every time it changes shape, the one it's leaving takes a parting shot
+// (a shockwave, a cut of spikes, a ring of orbs, a sun bolt, a spike under you, glitch shots). Stand still too
+// long and a spike comes up under you; let it stitch itself back up and it throws a shockwave off.
 // The first time in, a cinematic: it's woven out of the trophies on the wall in front of you.
 // Pure logic; boss.ts calls in here (types only from there).
 import type { Boss, BossContext, BossMode, BossSpawn } from './boss';
@@ -39,9 +43,9 @@ export const MESH = {
   height: 3.2,
   introTime: 2.6,
   /** How long it keeps a shape (with all six .. with one left), and the shimmer as it changes. */
-  formTime: [11, 6],
-  shift: 0.7,
-  idleTime: [1.0, 0.55],
+  formTime: [8, 4.5],
+  shift: 0.6,
+  idleTime: [0.7, 0.4],
   walk: 2.5,
   /** Stuck open after an attack (all six .. one left). */
   open: [1.7, 1.15],
@@ -52,6 +56,9 @@ export const MESH = {
   ripPower: 4,
   /** VERTEX: a hop to where you are, and the shockwave when it lands. */
   hopWind: [0.55, 0.4],
+  /** Hops in a row (the later ones wind up only this long). */
+  hops: [2, 3],
+  rehop: 0.25,
   hopTime: 0.9,
   hopHeight: 4.5,
   waveSpeed: [10, 12.5],
@@ -62,21 +69,24 @@ export const MESH = {
   lungeSpeed: 22,
   lungeLength: 14,
   lungeDamage: 5,
+  /** Lunges in a row: after the first, a new line back through you (wound up only this long). */
+  lunges: [2, 3],
+  relunge: 0.45,
   /** FACE: the gap in its shell (half its width, radians), how fast it turns, the shots out through it. */
   gapHalf: 0.55,
   gapTurn: 1.1,
   aimTurn: 3.2,
-  faceShots: [3, 4],
-  faceEvery: 0.28,
-  faceSpeed: 11,
+  faceShots: [5, 7],
+  faceEvery: 0.2,
+  faceSpeed: 13,
   faceDamage: 3,
   /** RAY: the beam finds you, follows you (a little behind), then it fires. */
-  aimTime: [1.4, 1.05],
+  aimTime: [1.2, 0.85],
   aimFollow: 4,
   snipeDamage: 6,
   /** NORMAL: spike marks under you, then the dive. */
-  spikeMarks: [3, 4],
-  spikeEvery: [0.55, 0.42],
+  spikeMarks: [4, 6],
+  spikeEvery: [0.45, 0.34],
   spikeWarn: [0.95, 0.8],
   spikeUp: 0.5,
   spikeRadius: 1.5,
@@ -89,8 +99,8 @@ export const MESH = {
   diveRadius: 2.2,
   diveDamage: 5,
   /** CLIP: flickered out this long, then a burst of glitch shots. */
-  phaseTime: 1.2,
-  burstCount: [4, 6],
+  phaseTime: 1.0,
+  burstCount: [6, 9],
   burstEvery: [0.16, 0.12],
   burstSpeed: 12,
   burstDamage: 3,
@@ -109,6 +119,18 @@ export const MESH = {
   rowDamage: 4,
   bareWalk: 5,
   contactDamage: 4,
+  /** Parting shots, as it leaves a shape: FACE's ring of orbs, RAY's sun bolt, CLIP's glitch shots, EDGE's cut
+   *  (spikes in a line toward you, this far apart). */
+  ringShots: 10,
+  boltSpeed: 20,
+  boltDamage: 4,
+  partingGlitch: 3,
+  cutSpikes: 3,
+  cutEvery: 2.2,
+  /** Standing still: within this of where you stood for this long (all six .. one left) and a spike comes up
+   *  under you. */
+  campRadius: 2.5,
+  campTime: [2.4, 1.6],
   dyingTime: 3.2,
   /** The cinematic: the trophies torn off the wall one after another, flying in; the weave; the shapes it
    *  flicks through; then it settles and talks. The last 1.5 s hand back to you. */
@@ -147,6 +169,8 @@ export interface MeshState {
   /** NORMAL: where it'll come down. */
   dive: Vec3 | null;
   rows: MeshRow[];
+  /** Where you've been standing, and how long. */
+  camp: { at: Vec3; t: number } | null;
   marks: number;
   fired: number;
   target: Vec3;
@@ -166,6 +190,11 @@ export interface MeshOut {
   shifted: MeshShape | null;
   landed: Vec3 | null;
   marked: boolean;
+  /** Every spike marked this step (the last of them is the one `marked` means). */
+  markedAt: Vec3[];
+  /** It took a parting shot as it left this shape; a spike came up under you for standing still. */
+  parting: MeshForm | null;
+  camped: boolean;
   rose: Vec3[];
   snipe: { from: Vec3; to: Vec3; hit: boolean } | null;
   phased: boolean;
@@ -215,6 +244,7 @@ export function createMesh(spawn: BossSpawn): MeshState {
     gap: 0,
     dive: null,
     rows: [],
+    camp: null,
     marks: 0,
     fired: 0,
     target: { ...spawn.pos },
@@ -389,6 +419,53 @@ function sweep(b: Boss, ctx: BossContext): void {
   }
 }
 
+/** A spike mark (it comes up after the warning). */
+function mark(m: MeshState, at: Vec3, out: MeshOut): void {
+  m.spikes.push({ pos: { ...at }, warn: pick(m, MESH.spikeWarn), up: 0, hit: false });
+  out.marked = true;
+  out.markedAt.push({ ...at });
+}
+
+/** As it leaves a shape: that lieutenant's parting shot. */
+function parting(b: Boss, from: MeshShape, ctx: BossContext, out: MeshOut): void {
+  const m = b.mesh!;
+  if (from === 'bare') return;
+  out.parting = from;
+  const c = meshCentre(b);
+  switch (from) {
+    case 'vertex':
+      m.waves.push({ centre: { ...b.pos }, r: MESH.radius, speed: pick(m, MESH.waveSpeed), hit: false });
+      break;
+    case 'edge': {
+      // A cut along the floor toward you
+      const dx = ctx.feet.x - b.pos.x, dz = ctx.feet.z - b.pos.z, l = Math.hypot(dx, dz) || 1;
+      for (let i = 1; i <= MESH.cutSpikes; i++) {
+        const k = Math.min(l, i * MESH.cutEvery);
+        mark(m, keepIn(m, { x: b.pos.x + (dx / l) * k, y: 0, z: b.pos.z + (dz / l) * k }), out);
+      }
+      break;
+    }
+    case 'face':
+      for (let i = 0; i < MESH.ringShots; i++) {
+        const a = (i / MESH.ringShots) * Math.PI * 2;
+        out.shots.push(shot(c, { x: c.x + Math.sin(a), y: c.y, z: c.z + Math.cos(a) }, MESH.faceSpeed, MESH.faceDamage, 'orb'));
+      }
+      break;
+    case 'ray':
+      out.shots.push(shot(c, ctx.chest, MESH.boltSpeed, MESH.boltDamage, 'orb'));
+      break;
+    case 'normal':
+      mark(m, ctx.feet, out);
+      break;
+    case 'clip':
+      for (let i = 0; i < MESH.partingGlitch; i++) {
+        const aim = { x: ctx.chest.x + (ctx.rng() - 0.5) * 1.2, y: ctx.chest.y, z: ctx.chest.z + (ctx.rng() - 0.5) * 1.2 };
+        out.shots.push(shot(c, aim, MESH.burstSpeed, MESH.burstDamage, 'glitch', true));
+      }
+      break;
+  }
+}
+
 /** Its next shape: another of the shards it has (not the one it's in, if it has another). */
 function nextShape(m: MeshState, rng: () => number): MeshShape {
   if (!m.shards.length) return 'bare';
@@ -429,7 +506,7 @@ export function cineShape(t: number): MeshForm | null {
 export function stepMesh(b: Boss, dt: number, ctx: BossContext): MeshOut {
   const m = b.mesh!;
   const out: MeshOut = {
-    shots: [], shifted: null, landed: null, marked: false, rose: [], snipe: null, phased: false, surfaced: false,
+    shots: [], shifted: null, landed: null, marked: false, markedAt: [], parting: null, camped: false, rose: [], snipe: null, phased: false, surfaced: false,
     lined: false, lunged: false, dived: null, tore: null, stitched: null, rowUp: null, trophy: -1, woven: false,
   };
   const facePlayer = () => {
@@ -474,6 +551,17 @@ export function stepMesh(b: Boss, dt: number, ctx: BossContext): MeshOut {
   }
   const fighting = b.mode !== 'dormant' && b.mode !== 'intro' && b.mode !== 'dying' && b.mode !== 'dead' && b.mode !== 'crack';
   if (fighting) m.formT -= dt;
+  // Standing still: a spike comes up under you (not while it's marking you anyway)
+  if (fighting && b.mode !== 'strike' && b.mode !== 'dive') {
+    const at = ctx.feet;
+    if (!m.camp || Math.hypot(at.x - m.camp.at.x, at.z - m.camp.at.z) > MESH.campRadius || Math.abs(at.y - m.camp.at.y) > 1) m.camp = { at: { ...at }, t: 0 };
+    m.camp.t += dt;
+    if (m.camp.t >= pace(m, MESH.campTime)) {
+      mark(m, at, out);
+      out.camped = true;
+      m.camp = { at: { ...at }, t: 0 };
+    }
+  } else m.camp = null;
 
   /** After an attack: stuck open (the lieutenant's old opening). */
   const opening = () => {
@@ -512,6 +600,7 @@ export function stepMesh(b: Boss, dt: number, ctx: BossContext): MeshOut {
         b.pos.z = p.z;
       }
       if (m.formT <= 0 && m.form !== 'bare' && m.shards.length > 1) {
+        parting(b, m.form, ctx, out);
         const next = nextShape(m, ctx.rng);
         m.form = next;
         m.formT = pace(m, MESH.formTime);
@@ -553,6 +642,9 @@ export function stepMesh(b: Boss, dt: number, ctx: BossContext): MeshOut {
         m.wear[m.form] = MESH.restitch;
         b.hp += MESH.restitch;
         out.stitched = m.form;
+        // ...and throws a shockwave off as it does (too slow)
+        m.waves.push({ centre: { ...b.pos }, r: MESH.radius, speed: pick(m, MESH.waveSpeed), hit: false });
+        out.landed = { ...b.pos };
         setMode(b, 'dazed');
       } else if (b.t < dt * 1.5 && m.form !== 'bare') out.tore = m.form;
       break;
@@ -575,7 +667,12 @@ export function stepMesh(b: Boss, dt: number, ctx: BossContext): MeshOut {
         b.charge = 0;
         m.waves.push({ centre: { ...b.pos }, r: MESH.radius, speed: pick(m, MESH.waveSpeed), hit: false });
         out.landed = { ...b.pos };
-        opening();
+        m.fired++;
+        if (m.fired < pick(m, MESH.hops)) {
+          // Again, at once
+          setMode(b, 'hop');
+          b.t = wind - MESH.rehop;
+        } else opening();
       }
       break;
     }
@@ -594,6 +691,16 @@ export function stepMesh(b: Boss, dt: number, ctx: BossContext): MeshOut {
       const k = Math.min(1, ((b.t - warn) * MESH.lungeSpeed) / len);
       b.pos = { x: l.from.x + (l.to.x - l.from.x) * k, y: m.floorY, z: l.from.z + (l.to.z - l.from.z) * k };
       if (k >= 1) {
+        m.fired++;
+        if (m.fired < pick(m, MESH.lunges)) {
+          // A new line, back through you, and down it again
+          const dx = ctx.feet.x - b.pos.x, dz = ctx.feet.z - b.pos.z, l2 = Math.hypot(dx, dz) || 1;
+          m.line = { from: { ...b.pos }, to: keepIn(m, { x: b.pos.x + (dx / l2) * MESH.lungeLength, y: 0, z: b.pos.z + (dz / l2) * MESH.lungeLength }) };
+          setMode(b, 'dash');
+          b.t = warn - MESH.relunge;
+          out.lined = true;
+          break;
+        }
         m.line = null;
         b.charge = 0;
         opening();
@@ -640,9 +747,8 @@ export function stepMesh(b: Boss, dt: number, ctx: BossContext): MeshOut {
       facePlayer();
       const marks = pick(m, MESH.spikeMarks), every = pick(m, MESH.spikeEvery);
       if (m.marks < marks && b.t >= 0.3 + m.marks * every) {
-        m.spikes.push({ pos: { x: ctx.feet.x, y: m.floorY, z: ctx.feet.z }, warn: pick(m, MESH.spikeWarn), up: 0, hit: false });
+        mark(m, { x: ctx.feet.x, y: m.floorY, z: ctx.feet.z }, out);
         m.marks++;
-        out.marked = true;
       }
       if (m.marks >= marks && b.t >= 0.3 + (marks - 1) * every + 0.4) {
         m.dive = null;

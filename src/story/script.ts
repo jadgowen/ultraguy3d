@@ -2,7 +2,7 @@
 // and change (docs/story.md has the story they tell). Who says what, when: the triggers are named in
 // the level maps (src/levels/prologue.ts, workshop.ts).
 
-export type Speaker = 'RIVET' | 'PIP' | 'JARED' | 'CULL' | 'VERTEX' | 'EDGE' | 'FACE' | 'RAY' | 'FOG' | 'NORMAL' | 'CLIP' | 'MESH' | 'NOTE' | 'TABLE' | 'WALL' | '';
+export type Speaker = 'RIVET' | 'PIP' | 'JARED' | 'CULL' | 'VERTEX' | 'EDGE' | 'FACE' | 'RAY' | 'FOG' | 'NORMAL' | 'CLIP' | 'DEPTH' | 'MESH' | 'SKYBOX' | 'NOTE' | 'TABLE' | 'WALL' | '';
 
 export interface Line {
   who: Speaker;
@@ -23,6 +23,8 @@ const G = (text: string): Line => ({ who: 'FOG', text });
 const N = (text: string): Line => ({ who: 'NORMAL', text });
 const K = (text: string): Line => ({ who: 'CLIP', text });
 const M = (text: string): Line => ({ who: 'MESH', text });
+const D = (text: string): Line => ({ who: 'DEPTH', text });
+const X = (text: string): Line => ({ who: 'SKYBOX', text });
 
 /** The opening, typed out on black before the Prologue. */
 export const CRAWL = [
@@ -338,7 +340,14 @@ export const MISSION5: Record<string, Line[]> = {
     P('BWEE! BWEE! BWEEEEE!'),
     R("That's Pip, fighting it from the inside! Its light's staying on, so you can always see where FOG is. It's desperate now: it'll lunge twice!"),
   ],
-  hint: [R("It's gone under! Watch the water for ripples, and listen for Pip. Shoot where it is and you'll flush it out!")],
+  hint: [R("It's gone under! Watch the water for ripples, and listen for Pip. Shoot where it is, and keep shooting: a few close ones and you'll flush it out!")],
+  // A shot found it in the mist, but not enough of them (yet)
+  stirred: [R("That stirred it! Keep it up and it'll come out. Or catch it near a lit lantern: in the light, one shot does it.")],
+  // Sunk back in: gone elsewhere, on guard (shots pass through it), Pip's light dim
+  wary: [
+    R("It's moved! Somewhere else in the pond. And Pip's light's gone dim: it's on guard, shots go straight through it."),
+    R("Wait for Pip's light to come back bright, then find it again."),
+  ],
   flushed: [R("There it is! Hit it before it sinks back in!")],
   lunge: [R('Bubbles! It\'s coming up! Get out of the way, then let it have it!')],
   half: [G('STOP LOOKING FOR ME. NOBODY LOOKS THIS FAR.')],
@@ -394,14 +403,17 @@ export const MISSION6: Record<string, Line[]> = {
   /** Its cinematic, a line to a beat: the lights; its rings flung to the wells; pointing at you. (A retry: `retry`.) */
   intro: [
     N('YOU HAVE BEEN STANDING THE WRONG WAY UP.'),
-    N('MY RINGS HOLD THE WELLS. THE WELLS HOLD THE SPIKES. NOTHING HOLDS ME.'),
+    N('MY RINGS HOLD THE WELLS. THE WELLS HOLD THE SPIKES. NOTHING HOLDS ME. AND I DECIDE WHERE THEY ARE.'),
     N('I AM HERE TO CORRECT YOU.'),
   ],
   plan: [
-    R("Shots bounce right off it! But look at the walls: a well each side, ringed with spikes, and its rings are locking them."),
-    R("Break a ring, then shoot that well. I bet it pulls whatever's nearest the middle of the room. Like a big arrow."),
+    R("Shots bounce right off it! But look at the walls: two wells a side, ringed with spikes, and its rings are locking them."),
+    R("Break a ring, then shoot that well, and it should yank NORMAL onto the spikes. If it's close enough: they can't pull far."),
+    R("The low ones reach most of the floor. The high ones won't reach anything... unless you turn the room and bring one down."),
   ],
-  retry: [R("Same plan: break a ring, shoot the well, and let the room do the hitting.")],
+  retry: [R("Same plan: break a ring on a low well, get NORMAL over by it, shoot the well, and let the room do the hitting.")],
+  // A primed well shot with NORMAL out of its reach
+  far: [R("Too far! It can't pull it from there. Get NORMAL closer to that wall, it follows you. Or turn the room and bring the well down to it.")],
   aim: [R("It's pointing at a wall: it's going to turn the room! Shoot a switch before it does, and turn it on IT!")],
   stuck: [R("It's stuck head first in the floor! Armoured, though... unless something pulled it out.")],
   hint: [R("Nothing gets through while it's on its feet. Shoot the glowing node on one of its rings, three times!")],
@@ -452,7 +464,10 @@ export const MISSION7: Record<string, Line[]> = {
     R("Round it! There's a ledge on the right! Up, along, and back down!"),
   ],
   hang: [R("That gap's too wide to jump! But look up: striped ceiling. Jump, grab on, hold jump, and go hand over hand. FAST!")],
-  island: [R("That island's the last bit of anything. The edge has stopped, but the island's crumbling. Don't be on a bit when it goes.")],
+  island: [
+    R("That island's the last bit of anything. The edge has stopped, but the island's crumbling. Don't be on a bit when it goes."),
+    R("There are little islets off it, too. A running double jump gets you over, or the Ray Line: there's a light over each gap. They'll go first, mind."),
+  ],
   caught: [R("The edge caught you! I've got you back at the last checkpoint. Go, go, go!")],
   /** Its cinematic, a line to a beat: rendered in; split; snapped back together. (A retry: `retry`.) */
   intro: [
@@ -481,6 +496,56 @@ export const MISSION7: Record<string, Line[]> = {
   won: [
     K('...out of... b-bounds...'),
     R("It's coming apart! Grab what's left of it: that flicker's how it went through walls. It's yours now."),
+    R("...Hang on. Your Ultra Gun's smoking. Did its last glitch get INTO it? Bring it home. Carefully."),
+  ],
+};
+
+/** Mission 8: the Depth Works, with the Viewport Gun (src/levels/depthworks.ts), and DEPTH. */
+export const DEPTHWORKS: Record<string, Line[]> = {
+  start: [
+    R("The Depth Works. This is where CULL's machines get sorted: nearest at the front, farthest at the back. The focus crystals are at the very back."),
+    R("Till you've got one, your Ultra Gun shoots everything into the wrong place. So: the Viewport Gun. Fire makes the green one, the blast makes the magenta one."),
+    R("They only go on the pale panels. Walk in one, out the other. Try those two walls."),
+  ],
+  glass: [R("Glass all the way across. You can't get through it, but a viewport shot can. Put one on the far wall, and one on this side.")],
+  ledge: [R("Way too high to jump. But there's a pale patch of floor, and a pale wall up on the ledge. In through the floor, out of the wall. Don't think about it too hard.")],
+  fetch: [
+    R("A sorting cube, behind the glass. And a plate this side: that's what opens the far door."),
+    R("Go over, get it (the use button picks it up and puts it down), and bring it back through with you."),
+  ],
+  fling: [
+    R("That's too far to jump. Even for you. But what goes in fast comes out fast."),
+    R("The magenta one on that pillar's far face: from the little glass balcony, you can see it. The green one on the floor at the foot of the steps. Then up, and drop in."),
+  ],
+  flung: [R("WHEEEE! Sorry. That was me. Nice flying.")],
+  drop: [R("That plate's up on a pillar, and it wants a cube. Pale ceiling right over it, though. And a pale bit of floor by the cube...")],
+  hall: [
+    P('bweep... (it has gone very quiet)'),
+    R("The crates are in there. And something else. Something tall."),
+  ],
+  /** Its intro, the first time (a retry: `retry`). */
+  intro: [
+    D('YOU ARE... OUT OF ORDER.'),
+    D('EVERYTHING HAS A PLACE. NEAR. FAR. FRONT. BACK. I DECIDE WHICH.'),
+    R("It's DEPTH! Nothing you've got will scratch those plates. But Pip says it opens up on top after it's had a go at you. And the chutes keep dropping cubes..."),
+  ],
+  retry: [R("It's armour everywhere but the hatch on top. When the hatch glows, get a cube to fall on it: viewport on the ceiling right over it, the other on the floor.")],
+  opened: [R("The hatch is OPEN! The gold one! Viewport on the ceiling right over it, the other one on the floor, and drop a cube in!")],
+  clang: [R("It bounced off! It has to land on the open hatch. And from high up: it has to come down HARD.")],
+  hit: [
+    D('THAT... WAS NOT... IN FRONT OF ME.'),
+    R("It felt that! But look: the hatch has moved round. Move your ceiling one to go with it."),
+  ],
+  half: [D('YOU ARE IN THE WRONG... ORDER.')],
+  flush: [
+    D('Z-FIGHT.'),
+    R("It wiped your viewports! Both of them! Put them back up!"),
+  ],
+  ring: [R("Rings, along the floor! Jump them!")],
+  marked: [R("It's marking where you stand. Keep moving!")],
+  won: [
+    D('...EVERYTHING... AT THE SAME... DISTANCE...'),
+    R("It's down! And look what's rolled out of it: a focus crystal. A good one! Bring it home and your Ultra Gun works again."),
   ],
 };
 
@@ -534,14 +599,18 @@ export const MISSION8: Record<string, Line[]> = {
   // After the cinematic, and on a retry
   plan: [R("It's not wearing them, it IS them: points and edges, held in shape by those six pieces. Break whatever shape it's in, then Ray Line the piece right out of it!")],
   retry: [M('YOU AGAIN. WE HAVE SEWN OURSELVES BACK.'), R("Break its shape, then rip the piece out. Ray Line, or an Ultra Blast.")],
-  vertex: [V('BOING. (it hops like VERTEX: jump the shockwave, then hit it while it\'s stuck!)')],
-  edge: [E('EN GARDE. (it draws its line first: step off it, and it staggers at the end)')],
+  vertex: [V('BOING. BOING. (it hops like VERTEX, more than once: jump each shockwave, then hit it while it\'s stuck!)')],
+  edge: [E('EN GARDE. AND AGAIN. (it draws its line first, then another back through you: step off them, and it staggers at the end)')],
   face: [F('NOTHING GETS IN. (except through the gap in its shell, when it turns to fire)')],
   ray: [Y('I SEE YOU. (get behind a column before it fires: its iris opens after)')],
   normal: [N('DOWN IS WHERE I SAY. (keep moving: then it dives at you, and sticks in the floor)')],
   clip: [K("c-can't hide from this one. (its shots go through the columns: dodge, then hit it while it lags)")],
   tore: [R("It's torn open! That's the piece, hanging out! Ray Line it, NOW!")],
-  stitched: [R("Too slow! It sewed itself back up. Break it again!")],
+  stitched: [R("Too slow! It sewed itself back up, and that shockwave was it showing off. Break it again!")],
+  /** It changes shape, and the one it's leaving takes a parting shot (the first time). */
+  parting: [R("Watch it when it changes! Whatever it's leaving gets one last go at you on the way out.")],
+  /** A spike under you for standing still (the first time). */
+  camped: [R("It's marking where you stand! Don't plant your feet in there: up on the galleries, round the columns, anywhere, just keep moving.")],
   ripped: [R("Got it! That's one of them out of it for good. It goes back on the wall, where it belongs.")],
   bare: [
     M('NOTHING. WE ARE NOTHING NOW. THEN WE WILL BE THE FLOOR.'),
@@ -598,6 +667,10 @@ export const MISSION9: Record<string, Line[]> = {
   again: [C('STILL LOOKING.')],
   /** The floor, as it gets worse. */
   shuffle: [R("The rows are moving! Watch where you land!")],
+  /** The first zap: a selection box round your tile. */
+  zap: [C('SELECTED.'), R("That box round your tile: that's CULL selecting it! Get off before it fills in!")],
+  /** The first time a zap catches you. */
+  zapHit: [R("Don't stand in its selection! When the box comes up round you, MOVE: there's always a tile near you it hasn't picked.")],
   ring: [
     C('ENOUGH. THERE IS ONLY THIS LEFT.'),
     R("It's culled everything but a ring! Get on it and ride it round. Pip, stay with him!"),
@@ -630,6 +703,42 @@ export const MISSION9: Record<string, Line[]> = {
 };
 
 /** The ending: the Creator's last note, then the credits, typed out on black. */
+/**
+ * The sortie (between MESH and CULL): THE LONG WAY ROUND. The middle of the backface is across the void,
+ * with nothing to walk on, so Rivet built the UltraGlider out of the Hauler's spare parts. Pip rides along
+ * in the bubble behind you. Keys: the course's cues (src/flight/course.ts CUES), then SKYBOX's fight.
+ */
+export const SORTIE: Record<string, Line[]> = {
+  start: [
+    R("Bay doors open! The UltraGlider's all yours. Steer with the stick, hold fire for the lasers, and the Ultra Blast homes in on whatever's in the diamond."),
+    R("Roll with jump: shots bounce right off you. Somebody told me that once, a long time ago. Never forgot it."),
+    P('BWEE! (from the bubble behind you: it has its seatbelt on)'),
+  ],
+  launch: [R("Along the coast first: the last of the world that's finished. Then it's backface, then nothing at all.")],
+  arches: [R('Arches! Through the middle, or over the top. Not into the side. I just painted that.')],
+  behind: [P('BWEE BWEE! (behind! behind!)'), R("Darts on your tail! Let them past, then shoot them. Or roll if they shoot first.")],
+  kite: [R("That's a kite. It gets in front and fires back three at a time. Roll through it, or don't be there.")],
+  backface: [R("There's the edge. Past here nobody painted anything. Mind the grey. And the pink checks: that's where a texture didn't load.")],
+  pylons: [R('Guns on the towers! They follow you. Keep moving and they never catch up.')],
+  gate: [R('A gate. Find the hole. There is a hole, the walls just think there isn\'t.')],
+  spinners: [R('Spinners! They just hang there. Shoot a gap, or go round.')],
+  void: [R('And now: nothing. Real nothing. No floor, no sky, just bits of world drifting about. Watch the slabs.')],
+  deep: [P('bwee... (it is holding on very tight)'), R("Nearly there, Pip. Nearly.")],
+  ahead: [R("Something's coming up ahead. Something big. It's... is that the sky?")],
+  intro: [
+    X("TURN BACK. Nobody looks behind the sky. That is the whole point of the sky."),
+    X("I AM EVERY HORIZON YOU EVER SAW. YOU WILL NOT GO PAST THE HORIZON."),
+  ],
+  tiles: [R("Its face is tiles! When one slides open, there's a gun behind it. Shoot the gun while it's open. Shut, they bounce your shots.")],
+  falls: [X('NO. NO, MY FACE.'), R("The face is off! There's a sun in there. Shoot the sun!")],
+  core: [R("Those lines it draws are horizons. They come straight for you. Don't be on one when it gets there.")],
+  half: [X('IF I CANNOT BE THE SKY, NOTHING WILL BE.'), R("Crossed lines now! Up AND across. Get in a corner of them.")],
+  crash: [R("Easy, easy! I've got another one ready. Go again from the start of that bit.")],
+  ace: [R("That's a lot of hits! I'm putting it on the wall. An ACE, they used to call that.")],
+  down: [X('...oh. There is something behind me. There always was.')],
+  won: [R("It's open! Behind the sky... there it is. The middle of everything. CULL's in there."), R("Bring her home. We'll go in together, on foot, when you're ready."), P('BWEE!')],
+};
+
 export const ENDING_CRAWL = [
   'CULL DID NOT EXPLODE.',
   'IT WAS SEEN, ALL OF IT, FOR THE FIRST TIME,',
@@ -766,8 +875,18 @@ export const HAULER = {
     { who: 'WALL', text: "THE TROPHY WALL. VERTEX's spring, EDGE's chip, FACE's panel, RAY's lens, FOG's mist, NORMAL's arrow," },
     { who: 'WALL', text: "and a flicker of CLIP, in a jar. It's never quite where you look. One space to go." },
   ] as Line[],
+  tableDepth: [
+    { who: 'TABLE', text: "MISSION 8: DEPTH OF FIELD. The Depth Works, where CULL's machines are sorted. And where focus crystals come from." },
+    R("CLIP's glitch is in your Ultra Gun's focus. It still fires, but everything lands in the wrong place. I need a new focus, and only the Depth Works make them."),
+    R("Till then, take this. My Viewport Gun! Prototype. Two holes in the world, one in, one out. Don't put your head through one first. Or do. It's fine. Probably."),
+    P('bwee! (it has read the manual; there is no manual)'),
+  ] as Line[],
+  backDepth: [
+    R("A focus crystal! A proper one! In it goes... and there. Your Ultra Gun's back. Try not to let anything glitch into it this time."),
+    R("I'll keep the Viewport Gun on the bench. In case the world ever needs a hole in it."),
+  ] as Line[],
   table8: [
-    { who: 'TABLE', text: 'MISSION 8: BEHIND EVERYTHING. The crack at the edge of the world, and whatever is behind it.' },
+    { who: 'TABLE', text: 'MISSION 9: BEHIND EVERYTHING. The crack at the edge of the world, and whatever is behind it.' },
     R("I'll park the Hauler right at the edge. You go in. Every tool you've got, you'll need. I've a feeling."),
     P('bwee! (it bumps your arm: good luck)'),
   ] as Line[],
@@ -779,8 +898,18 @@ export const HAULER = {
     { who: 'WALL', text: 'THE TROPHY WALL. A spring, a chip, a panel, a lens, the mist, an arrow, a flicker,' },
     { who: 'WALL', text: "and a grey stitch off MESH, holding them all together. One space left: the middle one." },
   ] as Line[],
+  tableSortie: [
+    { who: 'TABLE', text: 'MISSION 10: THE LONG WAY ROUND. The middle of the backface is across the void. There is nothing to walk on.' },
+    R("So I built you something to fly. The UltraGlider! Out of the Hauler's spare parts. Mostly spare. Don't pull the orange lever."),
+    R("Pip's going with you. There's a bubble behind the seat. It's the right size for Pip, nearly."),
+    P('BWEE! (it is already in the bubble)'),
+  ] as Line[],
+  backSortie: [
+    R("You flew it! And you brought it back in one piece. Two pieces. I can fix two pieces."),
+    R("The way to CULL's open. Whenever you're ready: the table."),
+  ] as Line[],
   table9: [
-    { who: 'TABLE', text: 'MISSION 9: CULL. The centre of the backface, inside the camera\'s own view.' },
+    { who: 'TABLE', text: 'MISSION 11: CULL. The centre of the backface, inside the camera\'s own view.' },
     R("This is the last one. Whatever happens, come back. The Hauler's not the same without you clanking about."),
     P('BWEE! (it is coming with you; it has decided)'),
   ] as Line[],
@@ -800,7 +929,7 @@ export const HAULER = {
     { who: 'RIVET', text: "One of each, mind. I'm a mechanic, not a miracle." },
   ] as Line[],
   tableDone: [
-    { who: 'TABLE', text: 'MISSION 9: CULL. Done. Nothing is deleted any more.' },
+    { who: 'TABLE', text: 'MISSION 11: CULL. Done. Nothing is deleted any more.' },
     { who: 'TABLE', text: 'NEXT: finish the backs of things. Every mission is still out there, to play again: pick one.' },
   ] as Line[],
   wall: [

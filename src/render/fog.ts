@@ -96,6 +96,8 @@ export class FogMesh {
   private readonly beacon: THREE.Sprite;
   private readonly rings: THREE.Mesh[] = [];
   private blink = 9;
+  /** The last beep was on guard: Pip's light dim. */
+  private dim = false;
   private urgent = false;
 
   constructor(scene: THREE.Object3D) {
@@ -171,9 +173,10 @@ export class FogMesh {
   }
 
   /** Pip beeped: its light blinks. */
-  beep(urgent: boolean): void {
+  beep(urgent: boolean, dim = false): void {
     this.blink = 0;
     this.urgent = urgent;
+    this.dim = dim;
   }
 
   sync(b: Boss | null, time: number, dt: number, eye: Vec3): void {
@@ -193,7 +196,7 @@ export class FogMesh {
       const k = r.age / FOG.rippleLife;
       ring.position.set(r.pos.x, r.pos.y + 0.03, r.pos.z);
       ring.scale.setScalar(0.3 + k * 1.8);
-      (ring.material as THREE.MeshBasicMaterial).opacity = 0.55 * (1 - k);
+      (ring.material as THREE.MeshBasicMaterial).opacity = (f.wary > 0 ? 0.3 : 0.55) * (1 - k);
     });
     // Its body, as much of it as is up (in a lantern's light, a dark shape)
     const shown = f.shown;
@@ -235,7 +238,9 @@ export class FogMesh {
     animatePip(this.pipRig, time, dt, { talking: on || fights });
     this.pipRig.root.rotation.z = fights ? Math.sin(time * 18) * 0.25 : 0; // struggling
     this.pipRig.spark.scale.y = on || fights ? 1.4 : 0.6;
-    this.pipLight.intensity = this.root.visible ? (on ? 4 : fights ? 2.5 : 0.6) * shown : 0;
+    // On guard (after it sank): dim, so you know shots won't reach it
+    const dim = f.wary > 0 && this.dim;
+    this.pipLight.intensity = this.root.visible ? (on ? (dim ? 1.2 : 4) : fights ? 2.5 : 0.6) * shown : 0;
     this.pipLight.position.set(b.pos.x, this.root.position.y + FOG.centreY + 0.15, b.pos.z);
     this.beacon.visible = on || fights;
     if (this.beacon.visible) {
@@ -246,7 +251,7 @@ export class FogMesh {
       const size = b.mode === 'dormant' ? Math.max(1.5, d * 0.06) : f.white > 0 ? Math.max(1.8, d * 0.06) : fights ? Math.max(1.1, d * 0.03) : 0.9;
       this.beacon.position.set(c.x, c.y, c.z);
       this.beacon.scale.setScalar(size * Math.max(0.2, pulse));
-      this.beacon.material.opacity = b.mode === 'dormant' || f.white > 0 ? 0.9 : fights ? 0.7 : 0.6;
+      this.beacon.material.opacity = (b.mode === 'dormant' || f.white > 0 ? 0.9 : fights ? 0.7 : 0.6) * (f.wary > 0 ? 0.35 : 1);
     }
   }
 }

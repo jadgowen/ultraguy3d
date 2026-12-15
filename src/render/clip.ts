@@ -331,7 +331,7 @@ export class ClipMesh {
       const t = boss.t;
       const out = Math.max(0, Math.min(1, (t - C.splitAt) / 0.6));
       const back = Math.max(0, Math.min(1, (t - (C.mergeAt - 0.35)) / 0.35));
-      const r = 5.5 * (out * out * (3 - 2 * out)) * (1 - back * back);
+      const r = 7 * (out * out * (3 - 2 * out)) * (1 - back * back);
       const on = t >= C.splitAt && t < C.mergeAt;
       const toYou = Math.atan2(look.x - boss.pos.x, look.z - boss.pos.z);
       this.copies.forEach((f, i) => {

@@ -2,11 +2,17 @@
 // fights in a room that turns (src/game/turn.ts), and it's all arrow: a surface normal, standing straight up
 // off its own little hex of floor. Shots glance off it while it's sure of its footing: what hurts it is its
 // own room.
-//  - The gravity wells: one in the middle of each side wall, set in a bank of spikes. It locks them with its
-//    two gyro rings (flung off its middle when the fight starts), each orbiting its well. Shoot a ring's
+//  - Its gimbal hall is big (a 24 m cube). The gravity wells: two on each side wall, one high and one low,
+//    each set in a bank of spikes. They turn with the room (it only turns about X, so they stay on the side
+//    walls, but a turn swings each one round: low, to the side, high, to the side). A well only reaches so
+//    far (`wellReach`): a low one reaches most of its half of the floor, one to the side only the corner
+//    under it, a high one nothing. So prime one that can reach it (or turn the room to bring it down), and
+//    lure NORMAL over (it keeps coming at you). Cover on the floor: plinths, which turn with the room too.
+//  - It locks the wells with its four gyro rings (flung off its middle when the fight starts), each orbiting
+//    its well. Shoot a ring's
 //    node three times and it breaks: the ring goes home to it and the well's primed for a while. Shoot the
-//    primed well and it pulls: NORMAL's ripped off its feet, across the room, and onto the spikes, back
-//    first. Impaled: hurt badly, pinned to the wall with its core open (shots get in now), then it drops off
+//    primed well and it pulls, if NORMAL's in its reach: it's ripped off its feet, across the room, and onto
+//    the spikes, back first (out of reach, the well strains at it and stays primed). Impaled: hurt badly, pinned to the wall with its core open (shots get in now), then it drops off
 //    and turns the room in a fury. Its ring goes back out to lock the well again.
 //  - From half health it's wise to it: when a well's primed it braces (clamps itself to the floor; a pull
 //    then only spends the well), and it only does what commits it: a dive, or a turn of the room. Catch it
@@ -21,17 +27,18 @@
 //  - volley: a fan of arrows, straight at you.
 //  - rain: it fires up into the ceiling, and arrows come down on marks around you. Keep moving.
 //  - spikes: a line of them, running along the floor from it to you. Step sideways.
-// The first time, a cinematic (its intro, `cinematic`): its dark room lights up, the spike banks grind out
-// of the walls, and it flings its rings to lock the wells.
+// The first time, a cinematic (its intro, `cinematic`): its dark hall lights up, the spike banks grind out
+// of the walls, it flings its four rings to lock the wells, then it turns the hall a quarter turn round you
+// and back, to show you how the wells go round with it, and points at you.
 // Pure logic; boss.ts calls in here (types only from there).
 import type { Boss, BossContext, BossMode, BossSpawn } from './boss';
 import type { Box, Vec3 } from './collision';
 import { ENEMY_SHOT, type EnemyShot } from './enemies';
-import { type RoomSpec, type Turn, quarterDir, quarterPoint } from './turn';
+import { type RoomSpec, type Turn, quarterDir, quarterPoint, rotatePoint, type TurnAxis } from './turn';
 import type { Wave } from './vertex';
 
 export const NORMAL = {
-  hp: 30,
+  hp: 32,
   centreY: 1.6,
   radius: 1.0,
   height: 3.4,
@@ -73,7 +80,7 @@ export const NORMAL = {
   stuck: [2.6, 2.1],
   /** The floor ripples out from where it lands. */
   waveSpeed: [9, 11],
-  waveReach: 14,
+  waveReach: 18,
   waveDamage: 4,
   /** Reorient: points at a wall, then turns the room so that wall's the floor. Every few attacks. */
   turnWind: [1.8, 1.3],
@@ -84,7 +91,11 @@ export const NORMAL = {
   phaseTime: 1.4,
   contactDamage: 4,
   dyingTime: 2.6,
-  /** The wells: a spike bank this far from the middle of the wall each side; its spikes this long. */
+  /** The wells: two on each side wall, at these [up, along z] offsets from the wall's middle (a turn swings
+   *  them round it). A spike bank this far round each; its spikes this long. */
+  wellSpots: [[-7.5, 0], [7.5, 0]] as const,
+  /** How far a well reaches: NORMAL's middle has to be this close for a pull to take it. */
+  wellReach: 14,
   bank: 2.6,
   bankSpike: 0.9,
   /** A ring's node takes this many hits; the ring orbits its well this far out, this fast. */
@@ -95,7 +106,7 @@ export const NORMAL = {
   wellRadius: 1.0,
   /** A ring flies home, or back out to its well, in this long. Primed, a well waits this long for you. */
   ringFly: 0.7,
-  prime: 8,
+  prime: 10,
   /** After a pull, its ring goes back out after this long. */
   relock: [6, 4.5],
   /** Thrown (from half health): out to where you were and back, each way this long; it hurts this much. */
@@ -110,9 +121,13 @@ export const NORMAL = {
   pinOut: 1.6,
   /** Braced against a pull (from half health), this long. */
   brace: 2.4,
+  /** It keeps this far from you, [near, far], as it moves round (so you can lead it to a well). */
+  lure: [5, 10],
+  /** Cover: a plinth on each turning face, this far either side of the middle (x), this big (half), this high. */
+  cover: { x: 6.5, half: 1.5, height: 1.4 },
   /** Its intro, the first time: lights from `lights`, the spike banks out `spikes`, its rings flung at
    *  `fling` and locked on by `lock`, pointing at you from `point`; the last 1.5 s hand back. */
-  cine: { end: 11.5, lights: [0.4, 2.2], spikes: [2.6, 3.4], fling: 4.8, lock: 6.2, point: 7.6 },
+  cine: { end: 12, lights: [0.4, 2.2], spikes: [2.6, 3.4], fling: 4.6, lock: 6.0, turn: 6.9, back: 7.8, point: 8.8 },
 };
 
 /** One of its gyro rings: locking its well, gone home to it, thrown at you, or on its way back out. */
@@ -132,7 +147,7 @@ export interface GyroRing {
   hit: boolean;
 }
 
-/** A gravity well, in the middle of a side wall. */
+/** A gravity well, on a side wall (where it is now: a turn swings it round the wall's middle). */
 export interface Well {
   pos: Vec3;
   /** Into the room. */
@@ -221,6 +236,8 @@ export interface NormalOut {
   impaled: { at: Vec3; damage: number } | null;
   freed: Vec3 | null;
   braced: boolean;
+  /** Its cinematic: it turns the hall a quarter turn now (1), and back (-1) (0: neither). The sim does it. */
+  cineTurn: 0 | 1 | -1;
 }
 
 export const normalHalf = (b: Boss) => b.hp <= NORMAL.hp / 2;
@@ -251,14 +268,45 @@ export function createNormal(spawn: BossSpawn): NormalState {
     phased: false,
     thrown: false,
     fired: false,
-    wells: [-1, 1].map((side) => {
-      const pos = { x: room.centre.x + side * (room.half - 0.05), y: room.centre.y, z: room.centre.z };
-      return { pos, normal: { x: -side, y: 0, z: 0 }, primed: 0, braced: false, ring: { state: 'home', hp: NORMAL.ringHp, pos: { ...spawn.pos }, from: { ...spawn.pos }, a: side > 0 ? 0 : Math.PI, t: 0, wait: 0, aim: { ...spawn.pos }, hit: false } } as Well;
-    }),
+    wells: wellSpots(room).map(({ pos, side }, i) => ({
+      pos,
+      normal: { x: -side, y: 0, z: 0 },
+      primed: 0,
+      braced: false,
+      ring: { state: 'home', hp: NORMAL.ringHp, pos: { ...spawn.pos }, from: { ...spawn.pos }, a: (i * Math.PI) / 2, t: 0, wait: 0, aim: { ...spawn.pos }, hit: false },
+    }) as Well),
     pin: -1,
     pullFrom: { ...spawn.pos },
     cinematic: false,
   };
+}
+
+/** Where the wells are before the room's turned: west wall low, west high, east low, east high. */
+export function wellSpots(room: RoomSpec): { pos: Vec3; side: number }[] {
+  const c = room.centre;
+  return [-1, 1].flatMap((side) =>
+    NORMAL.wellSpots.map(([up, along]) => ({ side, pos: { x: c.x + side * (room.half - 0.05), y: c.y + up, z: c.z + along } })),
+  );
+}
+
+/** The wells part way through a turn of the room (from where they were when it started). */
+export function wellsTurning(n: NormalState, from: readonly Vec3[], axis: TurnAxis, angle: number): void {
+  n.wells.forEach((w, i) => {
+    if (from[i]) w.pos = rotatePoint(from[i], n.room.centre, axis, angle);
+  });
+}
+
+/** The wells once a turn's done (snapped). */
+export function wellsTurned(n: NormalState, from: readonly Vec3[], t: Turn): void {
+  n.wells.forEach((w, i) => {
+    if (from[i]) w.pos = quarterPoint(from[i], n.room.centre, t.axis, t.dir);
+  });
+}
+
+/** Is NORMAL in this well's reach? */
+export function inReach(b: Boss, w: Well): boolean {
+  const c = normalCentre(b);
+  return Math.hypot(c.x - w.pos.x, c.y - w.pos.y, c.z - w.pos.z) <= NORMAL.wellReach;
 }
 
 /** The room's floor (whichever face is down now, it's at the same height: it's a cube). */
@@ -304,13 +352,14 @@ export function hitRing(b: Boss, i: number): 'hit' | 'broke' | 'ignored' {
 }
 
 /**
- * The primed well shot: it pulls. NORMAL's ripped off its feet toward it ('pulled'), unless it's braced (the
- * well's spent) or busy being pulled already.
+ * The primed well shot: it pulls. NORMAL's ripped off its feet toward it ('pulled'), unless it's out of the
+ * well's reach (it strains at it and stays primed: 'far'), braced (the well's spent), or busy being pulled.
  */
-export function pullWell(b: Boss, i: number): 'pulled' | 'braced' | 'ignored' {
+export function pullWell(b: Boss, i: number): 'pulled' | 'braced' | 'far' | 'ignored' {
   const n = b.normal;
   const w = n?.wells[i];
   if (!n || !w || w.primed <= 0 || normalHeld(b) || b.mode === 'dying' || b.mode === 'dead' || b.mode === 'dormant' || b.mode === 'intro') return 'ignored';
+  if (!inReach(b, w)) return 'far';
   w.primed = 0;
   w.ring.wait = Math.max(w.ring.wait, 0.5);
   if (b.mode === 'fortify') {
@@ -390,11 +439,21 @@ export function normalTurned(b: Boss, t: Turn, byYou: boolean): void {
   setMode(b, 'idle');
 }
 
+/** On one of the floor's plinths? */
+function onCover(r: RoomSpec, p: Vec3): boolean {
+  const k = NORMAL.cover;
+  return Math.abs(p.z - r.centre.z) < k.half + 0.8 && Math.abs(Math.abs(p.x - r.centre.x) - k.x) < k.half + 0.8;
+}
+
+/** Somewhere to move to: round you, not too close and not too far (it comes at you: lead it), off the plinths. */
 function wanderTarget(b: Boss, feet: Vec3, rng: () => number): Vec3 {
   const r = b.normal!.room;
-  for (let i = 0; i < 8; i++) {
-    const p = onFloor(r, { x: r.centre.x + (rng() * 2 - 1) * r.half, y: 0, z: r.centre.z + (rng() * 2 - 1) * r.half }, 1.5);
-    if (Math.hypot(p.x - feet.x, p.z - feet.z) > 4) return p;
+  const [near, far] = NORMAL.lure;
+  for (let i = 0; i < 12; i++) {
+    const a = rng() * Math.PI * 2, d = near + rng() * (far - near);
+    const p = onFloor(r, { x: feet.x + Math.cos(a) * d, y: 0, z: feet.z + Math.sin(a) * d }, 1.5);
+    const k = Math.hypot(p.x - feet.x, p.z - feet.z);
+    if (k >= near - 0.5 && !onCover(r, p)) return p;
   }
   return onFloor(r, r.centre);
 }
@@ -492,7 +551,7 @@ function stepRings(b: Boss, dt: number, ctx: BossContext, out: NormalOut): void 
     }
     switch (g.state) {
       case 'lock':
-        g.a += NORMAL.ringSpin * dt * (i === 0 ? 1 : -1);
+        g.a += NORMAL.ringSpin * dt * (i % 2 === 0 ? 1 : -1);
         g.pos = ringNode(w);
         break;
       case 'home': {
@@ -500,7 +559,7 @@ function stepRings(b: Boss, dt: number, ctx: BossContext, out: NormalOut): void 
         // In its intro it flings them out when it's ready; in the fight, once the wait's up (and the
         // well's not primed, and it's not on the spikes)
         const intro = b.mode === 'intro';
-        const go = intro ? !n.cinematic || b.t >= NORMAL.cine.fling + i * 0.25 : fighting && w.primed <= 0 && !normalHeld(b);
+        const go = intro ? !n.cinematic || b.t >= NORMAL.cine.fling + i * 0.18 : fighting && w.primed <= 0 && !normalHeld(b);
         if (!intro) g.wait -= dt;
         if (go && (intro || g.wait <= 0) && g.t >= NORMAL.ringFly) {
           g.from = { ...g.pos };
@@ -548,7 +607,7 @@ function stepRings(b: Boss, dt: number, ctx: BossContext, out: NormalOut): void 
 export function stepNormal(b: Boss, dt: number, ctx: BossContext): NormalOut {
   const n = b.normal!;
   const r = n.room;
-  const out: NormalOut = { shots: [], marks: [], rose: [], landed: null, reorient: false, turn: false, rain: null, fell: [], dived: false, dropped: false, phased: false, locked: [], thrownRing: null, ringHit: false, lapsed: [], impaled: null, freed: null, braced: false };
+  const out: NormalOut = { shots: [], marks: [], rose: [], landed: null, reorient: false, turn: false, rain: null, fell: [], dived: false, dropped: false, phased: false, locked: [], thrownRing: null, ringHit: false, lapsed: [], impaled: null, freed: null, braced: false, cineTurn: 0 };
   const facePlayer = () => {
     b.yaw = Math.atan2(-(ctx.feet.x - b.pos.x), -(ctx.feet.z - b.pos.z));
   };
@@ -614,6 +673,9 @@ export function stepNormal(b: Boss, dt: number, ctx: BossContext): NormalOut {
       if (n.cinematic) {
         facePlayer();
         b.fade = 1;
+        // (Its clock stops while the hall turns: it's going round with it)
+        if (b.t - dt < NORMAL.cine.turn && b.t >= NORMAL.cine.turn) out.cineTurn = 1;
+        if (b.t - dt < NORMAL.cine.back && b.t >= NORMAL.cine.back) out.cineTurn = -1;
         b.introFill = Math.max(0, Math.min(1, (b.t - NORMAL.cine.point) / (NORMAL.cine.end - 1.5 - NORMAL.cine.point)));
         if (b.t >= NORMAL.cine.end) {
           n.cinematic = false;
@@ -774,7 +836,7 @@ export function stepNormal(b: Boss, dt: number, ctx: BossContext): NormalOut {
         b.hp -= dmg;
         b.flash = 0.3;
         out.impaled = { at: normalCentre(b), damage: dmg };
-        w.ring.wait = Math.max(w.ring.wait, pick(b, NORMAL.relock));
+        w.ring.wait = pick(b, NORMAL.relock); // (from now: not the rest of the prime)
         if (b.hp <= 0) setMode(b, 'dying');
         else setMode(b, 'pinned');
       }

@@ -1,7 +1,7 @@
 // NORMAL, drawn: a surface normal come to life. It stands on its own little hex of floor (hovering a hand's
 // width off the real one), and out of the middle of that rises its arrow: a segmented shaft with light in the
 // joints, three fins for arms, and a big four-sided arrowhead for a head, a slit of an eye on its face and a
-// glowing tip. Two gyro rings turn round its middle (its sense of which way is up). Its core sits at the foot
+// glowing tip. Four gyro rings turn round its middle (its sense of which way is up). Its core sits at the foot
 // of the shaft, behind three clamps that only open when it's off its feet or stuck: that's when it glows.
 // Poses: it leans back for a volley and kicks forward as it fires; points its head at the ceiling for its
 // rain; hops and stamps for its spikes; flips over to the ceiling for its dive, hangs head down, and lands
@@ -178,8 +178,8 @@ export class NormalMesh {
     this.head.add(collar, collarGlow, arrow, arrowEdge, eye, brow, this.tip);
     this.body.add(this.head);
 
-    // Gyro rings round its middle
-    for (let i = 0; i < 2; i++) {
+    // Gyro rings round its middle (four: one for each of its hall's wells)
+    for (let i = 0; i < 4; i++) {
       const g = new THREE.Group();
       g.position.y = 1.55;
       const ring = new THREE.Mesh(new THREE.TorusGeometry(1.05 + i * 0.16, 0.025, 6, 64), this.glow);
@@ -518,6 +518,8 @@ export class NormalMesh {
     this.ringAngle += p.spin * dt;
     this.rings[0].rotation.set(p.ringTilt, this.ringAngle, 0);
     this.rings[1].rotation.set(-p.ringTilt * 0.7, -this.ringAngle * 1.3, p.ringTilt * 0.5);
+    this.rings[2].rotation.set(p.ringTilt * 0.5 + Math.PI / 2, this.ringAngle * 0.8, -p.ringTilt * 0.4);
+    this.rings[3].rotation.set(-p.ringTilt * 0.4, -this.ringAngle * 0.7, Math.PI / 2 + p.ringTilt * 0.6);
     this.head.rotation.y = m === 'reorient' ? Math.sin(time * 20) * 0.04 * b.charge : 0;
     this.thrusters.forEach((t, i) => {
       t.visible = m !== 'stuck' && m !== 'dazed';

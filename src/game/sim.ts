@@ -11,14 +11,14 @@ import { SPOTTER, stepSpotter } from './spotter';
 import { LINE, type LinePull, lineTarget } from './line';
 import { type Boss, VOLT, bossCentre, bossDef, bossRadius, bossTouches, boltHits, createBoss, damageBoss, startIntro, stepBoss, tangible } from './boss';
 import { FOG, fogFound, fogHidden, lightLantern } from './fog';
-import { NORMAL, hitRing, normalCentre, normalHeld, normalTurnWall, normalTurned, pullWell, spikeHits } from './normal';
+import { NORMAL, hitRing, normalCentre, normalHeld, normalTurnWall, normalTurned, pullWell, spikeHits, wellsTurned, wellsTurning } from './normal';
 import { type Grip, gripStep } from './boots';
 import { COLLAPSE, type CollapseState, clipBox, createCollapse, pastFront, resetCollapse, stepCollapse } from './collapse';
 import { type ClipDashState, createClipDash, ghosted, phasing, stepClipDash, tryClipDash } from './clipdash';
 import { CLIP, TILE, copiesLeft, copyCentre, onIsland, popCopy } from './clip';
 import { MESH, type MeshForm, type MeshShape, meshRip, meshRowHits, meshShard, meshSpikeHits, meshTorn } from './meshboss';
 import { CULL, strikeReaches } from './cull';
-import { type VoidOut, type VoidPhase, type VoidState, type VoidTile, breakAtOnce, createVoid, emptyVoidOut, inVoid, isVoidLevel, resetHall, stepBreak, stepVoid, tileSolid, tileUnder } from './cullArena';
+import { VOID, type VoidOut, type VoidPhase, type VoidState, type VoidTile, breakAtOnce, createVoid, emptyVoidOut, inVoid, isVoidLevel, resetHall, stepBreak, stepVoid, tileSolid, tileUnder, zapHits } from './cullArena';
 import { type RoomState, SEAL, TURN, type Turn, applyTurn, createRoom, insideRoom, quarterPoint, resetRoom, rotatePoint, startTurn, turnEase } from './turn';
 import { type Box, type Vec3, bodyBox, boxesOverlap, moveAndCollide, rayVsBox, v3 } from './collision';
 import { type Door, createDoor, doorSolid, stepDoor } from './doors';
@@ -27,12 +27,14 @@ import type { Block, Checkpoint, Level } from './level';
 import { type Pickup, healAmount, placedPickup, rollDrop, stepPickup, touchesPlayer } from './pickups';
 import { RANGE, type RangeState, createRange, hitRange, startRange, stepRange, targetsLeft } from './range';
 import { BOLTS, UPGRADE, type UpgradeId, boltValue, plated, rollBolts } from './upgrades';
-import { PLAYER_BODY, type PlayerState, TUNING, type Tuning, bodyOf, createPlayer, eyeHeight, lookDir, stepPlayer } from './player';
+import { PLAYER_BODY, type PlayerState, TUNING, type Tuning, bodyOf, createPlayer, eyeHeight, lookDir, stepPlayer, wishDir } from './player';
 import { type WatchState, createWatch, seesBox, stepWatch } from './culling';
 import { BUBBLE, type BubbleBomb, createBubble, splashed, stepBubble } from './bubble';
 import { type SparkRing, RING, createRing, ringMayHit, ringTouches, stepRing, throwRing } from './ring';
 import { BLAST, CHARGE, type ChargeLevel, HEAT, type Hittable, SHOT, type Shot, aimFromMuzzle, assistTarget, createShot, stepShot } from './shots';
 import { type Arsenal, MAX_ENERGY, type WeaponId, createArsenal, cycled, energyOf, neediest, spend } from './weapons';
+import { DEPTH, depthImpact, depthTop, markHits, ringHits } from './depth';
+import { CUBE, type Cube, type PortId, VIEWPORT, type Viewport, type ViewportState, aimViewport, createCube, createViewports, cubeBox, onPlate, setViewport, stepCube, throughViewport } from './viewport';
 
 export const MAX_HP = 28;
 
@@ -214,11 +216,15 @@ export type SimEvent =
   | { type: 'rayFocusEnd' }
   | { type: 'raySelfBurn'; at: Vec3; damage: number }
   | { type: 'mirrorBright'; at: Vec3 }
-  | { type: 'pipBeep'; at: Vec3; urgent: boolean }
+  | { type: 'pipBeep'; at: Vec3; urgent: boolean; dim: boolean }
   | { type: 'fogRise'; at: Vec3 }
   | { type: 'fogLunge'; at: Vec3 }
   | { type: 'fogSink'; at: Vec3 }
   | { type: 'fogFlushed'; at: Vec3 }
+  /** FOG: a shot found it in the mist but didn't flush it (yet); it went on guard (sunk, gone elsewhere); it's off guard. */
+  | { type: 'fogStirred'; at: Vec3 }
+  | { type: 'fogWary'; at: Vec3 }
+  | { type: 'fogReady'; at: Vec3 }
   /** FOG: a lantern lit (how many are now); it started snuffing one; one went out; a whiteout (it breathed
    *  in; the mist closed in; it lifted); Pip started fighting back; the cinematic: it rose in front of you. */
   | { type: 'lanternLit'; at: Vec3; lit: number }
@@ -311,6 +317,8 @@ export type SimEvent =
   | { type: 'gyroThrown'; at: Vec3 }
   | { type: 'wellLapsed'; at: Vec3 }
   | { type: 'wellPull'; from: Vec3; to: Vec3; braced: boolean }
+  /** NORMAL: a primed well shot with it out of reach: it strains at it, and stays primed. */
+  | { type: 'wellFar'; from: Vec3; to: Vec3 }
   | { type: 'normalImpaled'; at: Vec3; damage: number }
   | { type: 'normalFreed'; at: Vec3 }
   | { type: 'normalBraced'; at: Vec3 }
@@ -355,6 +363,36 @@ export type SimEvent =
   | { type: 'meshTrophy'; at: Vec3; i: number }
   | { type: 'meshWoven'; at: Vec3 }
   | { type: 'meshLand'; at: Vec3 }
+  | { type: 'meshParting'; at: Vec3; form: MeshForm }
+  | { type: 'tileZapMarked'; at: Vec3 }
+  /** The Viewport Gun: a viewport put up (or a shot that didn't take), you or a cube through one. */
+  | { type: 'viewportPlaced'; id: PortId; port: Viewport }
+  | { type: 'viewportFizzle'; id: PortId; at: Vec3 | null }
+  | { type: 'viewportThrough'; from: PortId; at: Vec3; speed: number }
+  | { type: 'viewportsCleared' }
+  | { type: 'cubeGrab'; at: Vec3 }
+  | { type: 'cubeDrop'; at: Vec3 }
+  | { type: 'cubeThrough'; at: Vec3 }
+  | { type: 'cubeLand'; at: Vec3; speed: number }
+  | { type: 'cubeLost'; at: Vec3 }
+  | { type: 'plateDown'; at: Vec3; gate: string }
+  | { type: 'plateUp'; at: Vec3; gate: string }
+  /** A new cube out of a chute (DEPTH's hall). */
+  | { type: 'cubeChute'; at: Vec3 }
+  /** DEPTH: winding up, a ring out, a spot marked, a column down on it, its hatch open or shut, your viewports
+   *  flushed; a cube on its open hatch (a hit), or off its armour. */
+  | { type: 'depthWindup'; at: Vec3 }
+  | { type: 'depthRing'; at: Vec3 }
+  | { type: 'depthMarked'; at: Vec3 }
+  | { type: 'depthColumn'; at: Vec3 }
+  | { type: 'depthOpened'; at: Vec3; hatch: number }
+  | { type: 'depthShut'; at: Vec3 }
+  | { type: 'depthFlush'; at: Vec3 }
+  | { type: 'depthHit'; at: Vec3; left: number }
+  | { type: 'depthClang'; at: Vec3; slow: boolean }
+  | { type: 'tileZapped'; at: Vec3 }
+  | { type: 'tileZapHit'; at: Vec3 }
+  | { type: 'meshCamped'; at: Vec3 }
   | { type: 'meshSnipe'; from: Vec3; to: Vec3; hit: boolean }
   /** CULL: looked at and gone; back (behind you); winding up a volley or a strike; caught mid-strike; Pip's beep; its strike. */
   | { type: 'cullGone'; at: Vec3 }
@@ -447,6 +485,12 @@ export class Sim {
   readonly away = new Set<string>();
   /** What the use button would use right now (null: nothing in reach). */
   useTarget: string | null = null;
+  /** The Viewport Gun's viewports (Mission 8; null: you've the blaster), cubes, and which plates are down. */
+  viewports: ViewportState | null = null;
+  cubes: Cube[] = [];
+  plateDown: boolean[] = [];
+  /** Plates that latch, once pressed: their gates stay open. */
+  private latched = new Set<number>();
   /** CULL's sweep, on a level deleted behind you on the clock (Mission 2). */
   sweep: SweepState | null = null;
   /** Barricades' health, by group. */
@@ -466,7 +510,7 @@ export class Sim {
   /** Turning rooms (Mission 6): their boxes, switches and turns so far. */
   readonly rooms: RoomState[] = [];
   /** A room turning now with you (and NORMAL) inside: where you were when it started. */
-  private carry: { room: RoomState; chest: Vec3 | null; boss: Vec3 | null; byYou: boolean } | null = null;
+  private carry: { room: RoomState; chest: Vec3 | null; boss: Vec3 | null; wells: Vec3[] | null; byYou: boolean } | null = null;
   /** What the Gravity Boots are doing (null: nothing). */
   grip: Grip = null;
   /** The world's edge, on a level where it collapses (Mission 7). */
@@ -506,6 +550,7 @@ export class Sim {
     }
     this.collapse = level.collapse ? createCollapse(level.collapse) : null;
     this.sweep = level.sweep ? createSweep(level.sweep) : null;
+    if (level.viewports) this.viewports = createViewports();
     // RAY's mirrors stand on its roof, whatever it's doing
     if (level.boss?.kind === 'ray') this.mirrorBlocks = rayMirrorSpots(level.boss).map((pos, i) => ({ kind: 'block' as const, ...mirrorBox({ pos, scorch: 0 }), group: `${MIRROR}${i}` }));
     if (isVoidLevel(level.blocks)) {
@@ -558,6 +603,8 @@ export class Sim {
       room: r,
       chest: insideRoom(r.spec, chest, 1) ? chest : null,
       boss: b?.normal && b.normal.room.id === r.spec.id ? { ...b.pos } : null,
+      // Its wells turn with the room (round the side walls' middles)
+      wells: b?.normal && b.normal.room.id === r.spec.id ? b.normal.wells.map((w) => ({ ...w.pos })) : null,
       byYou,
     };
     if (this.carry.chest) {
@@ -590,6 +637,7 @@ export class Sim {
         const q = rotatePoint(from, r.spec.centre, t.axis, angle);
         this.boss.pos = { x: q.x, y: q.y - up, z: q.z };
       }
+      if (c?.wells && this.boss?.normal) wellsTurning(this.boss.normal, c.wells, t.axis, angle);
       if (t.t < TURN.time) continue;
       // Done: the boxes where the turn leaves them
       r.turning = null;
@@ -603,6 +651,7 @@ export class Sim {
         this.player.grounded = false;
         this.unstick(r);
       }
+      if (c?.wells && this.boss?.normal) wellsTurned(this.boss.normal, c.wells, t);
       if (c?.boss && this.boss?.normal) {
         this.boss.pos = { ...c.boss };
         normalTurned(this.boss, t, c.byYou);
@@ -761,6 +810,16 @@ export class Sim {
     if (out.shifted) this.emit({ type: 'tileShift', at: out.shifted });
     if (out.cracked) this.emit({ type: 'floorCracked', at: { ...p.pos } });
     if (out.ringed) this.emit({ type: 'ringFormed', at: { ...p.pos } });
+    for (const at of out.zapMarked) this.emit({ type: 'tileZapMarked', at });
+    for (const at of out.zapped) this.emit({ type: 'tileZapped', at });
+    // A zap's burn: it has you if you're on it
+    for (const t of v.tiles) {
+      if (t.zap >= 0 && zapHits(t, p.pos)) {
+        t.zapHit = true;
+        this.emit({ type: 'tileZapHit', at: { ...p.pos } });
+        this.hurt(VOID.zap.damage, null);
+      }
+    }
     if (out.changed && !out.walls.length) this.updateSolids();
   }
 
@@ -810,6 +869,16 @@ export class Sim {
     this.pieces = [];
     this.pickups = this.level.pickups.map((p) => placedPickup(p.pos, p.big));
     this.doors = this.level.doors.map(createDoor);
+    // The Viewport Gun's cubes, back where they started; gates shut but the ones latched open
+    this.cubes = (this.level.cubes ?? []).map(createCube);
+    if (this.viewports) this.viewports.ports = [null, null];
+    this.plateDown = (this.level.plates ?? []).map(() => false);
+    (this.level.plates ?? []).forEach((pl, i) => {
+      if (this.latched.has(i)) {
+        this.plateDown[i] = true;
+        if (!this.culled.has(pl.gate)) this.cullGroup(pl.gate, 'hidden');
+      } else if (this.culled.has(pl.gate)) this.restoreGroup(pl.gate);
+    });
     // A fresh go at RAY gets its roof's cover back
     for (const g of [...this.culled]) {
       if (!g.startsWith(COVER)) continue;
@@ -949,7 +1018,8 @@ export class Sim {
         out.push({ pos: w.pos, radius: NORMAL.wellRadius, alive: w.primed > 0 && !this.carry, key: w, hit: () => {
           const from = normalCentre(b);
           const r = pullWell(b, i);
-          if (r !== 'ignored') this.emit({ type: 'wellPull', from, to: { ...w.pos }, braced: r === 'braced' });
+          if (r === 'far') this.emit({ type: 'wellFar', from, to: { ...w.pos } });
+          else if (r !== 'ignored') this.emit({ type: 'wellPull', from, to: { ...w.pos }, braced: r === 'braced' });
           return r === 'pulled';
         } });
       });
@@ -1001,6 +1071,7 @@ export class Sim {
       this.emit({ type: 'guarded', at, dir, power: damage });
     }
     if (r === 'deflected') this.emit({ type: 'deflected', at, dir, power: damage });
+    if (r === 'stirred') this.emit({ type: 'fogStirred', at: { ...at } });
     if (r === 'flushed') this.emit({ type: 'fogFlushed', at: bossCentre(b) });
     if (r === 'ripped' && b.mesh) this.emit({ type: 'meshRipped', at: meshShard(b), form: b.mesh.ripped.at(-1)!, left: b.mesh.shards.length, line: false });
     if (r === 'hit' || r === 'weak') this.emit({ type: 'bossHit', at, weak: r === 'weak' });
@@ -1045,6 +1116,7 @@ export class Sim {
     p.yaw = cp.yaw;
     p.pitch = 0;
     p.stun = 0;
+    for (const c of this.cubes) c.held = false;
     if (this.collapse?.on) {
       resetCollapse(this.collapse, cp.spawn.z);
       this.updateSolids();
@@ -1296,6 +1368,7 @@ export class Sim {
       if (!best || d < best.d) best = { id: it.id, d };
     }
     this.useTarget = best?.id ?? null;
+    if (input.usePressed && this.cubes.length && this.useCube()) return;
     if (input.usePressed && this.useTarget) this.emit({ type: 'interact', id: this.useTarget });
   }
 
@@ -1429,6 +1502,10 @@ export class Sim {
 
   /** Fire held: the blaster fires bolts automatically (other weapons, a press at a time). The Ultra Blast's own button. */
   private handleFire(input: SimInput, dt: number): void {
+    if (this.viewports) {
+      this.handleViewportGun(input, dt);
+      return;
+    }
     this.stepHeat(dt);
     if (input.blastPressed) {
       if (this.blastWait > 0) this.emit({ type: 'blastWait' });
@@ -1441,6 +1518,165 @@ export class Sim {
       }
     }
     if (this.arsenal.equipped === 'buster' ? input.firePressed || input.fireHeld : input.firePressed) this.fire();
+  }
+
+  /** The Viewport Gun: fire for the green one, the blast button for the magenta one. */
+  private handleViewportGun(input: SimInput, dt: number): void {
+    const v = this.viewports!;
+    v.cooldown = Math.max(0, v.cooldown - dt);
+    const ids: PortId[] = [];
+    if (input.firePressed) ids.push(0);
+    if (input.blastPressed) ids.push(1);
+    for (const id of ids) {
+      if (v.cooldown > 0) break;
+      v.cooldown = VIEWPORT.cooldown;
+      const r = aimViewport(this.aimFrom(), lookDir(this.player.yaw, this.player.pitch), this.solids, v.ports[id === 0 ? 1 : 0]);
+      if (r.ok) {
+        setViewport(v, id, r.port);
+        this.emit({ type: 'viewportPlaced', id, port: r.port });
+      } else this.emit({ type: 'viewportFizzle', id, at: r.at });
+    }
+  }
+
+  /** Both viewports gone (DEPTH flushes them). */
+  clearViewports(): void {
+    if (!this.viewports || (!this.viewports.ports[0] && !this.viewports.ports[1])) return;
+    this.viewports.ports = [null, null];
+    this.emit({ type: 'viewportsCleared' });
+  }
+
+  /** The cube you're carrying, if any. */
+  get heldCube(): Cube | null {
+    return this.cubes.find((c) => c.held) ?? null;
+  }
+
+  /** Where a carried cube goes: out in front of your eye. */
+  private holdPoint(): Vec3 {
+    const look = lookDir(this.player.yaw, Math.max(-0.6, Math.min(0.5, this.player.pitch)));
+    const e = this.eye();
+    return { x: e.x + look.x * CUBE.carry, y: e.y - 0.25 + look.y * CUBE.carry, z: e.z + look.z * CUBE.carry };
+  }
+
+  /** The use button with cubes about: put down the one you have, or pick up the one in front of you. */
+  private useCube(): boolean {
+    const held = this.heldCube;
+    if (held) {
+      held.held = false;
+      this.emit({ type: 'cubeDrop', at: { ...held.pos } });
+      return true;
+    }
+    const e = this.eye();
+    const look = lookDir(this.player.yaw, this.player.pitch);
+    let best: Cube | null = null, bd = Infinity;
+    for (const c of this.cubes) {
+      if (c.away > 0) continue;
+      const dx = c.pos.x - e.x, dy = c.pos.y - e.y, dz = c.pos.z - e.z;
+      const d = Math.hypot(dx, dy, dz);
+      if (d > CUBE.reach + CUBE.half || (d > 0.5 && (dx * look.x + dy * look.y + dz * look.z) / d < 0.75)) continue;
+      if (d < bd) {
+        bd = d;
+        best = c;
+      }
+    }
+    if (!best) return false;
+    best.held = true;
+    this.emit({ type: 'cubeGrab', at: { ...best.pos } });
+    return true;
+  }
+
+  /** You, into a viewport (after you've moved: pressed against one, landed on one, or standing on one). */
+  private throughViewports(input: SimInput, ev: { landed: boolean; landSpeed: number }, dt: number): void {
+    const p = this.player;
+    const wish = wishDir(p.yaw, input.moveX, input.moveZ);
+    const run = this.tuning.runSpeed;
+    const vel = {
+      x: Math.abs(p.vel.x) > 0.01 ? p.vel.x : wish.x * run,
+      y: ev.landed ? -ev.landSpeed : p.vel.y,
+      z: Math.abs(p.vel.z) > 0.01 ? p.vel.z : wish.z * run,
+    };
+    const t = throughViewport(this.viewports!, p.pos, bodyOf(p), vel, dt, p.grounded && !ev.landed, p.yaw);
+    if (!t) return;
+    p.pos = t.pos;
+    p.vel = t.vel;
+    if (t.face !== null) p.yaw = t.face;
+    else p.yaw += t.turn;
+    p.grounded = false;
+    p.flung = true;
+    p.slide = 0;
+    p.dash = 0;
+    this.fallTop = p.pos.y;
+    const held = this.heldCube;
+    if (held) held.pos = { ...this.eye() };
+    this.emit({ type: 'viewportThrough', from: t.from, at: { ...p.pos }, speed: Math.hypot(t.vel.x, t.vel.y, t.vel.z) });
+  }
+
+  /** The cubes (carried, falling, through viewports), and the plates they and you hold down. */
+  private stepCubes(dt: number): void {
+    const v = this.viewports ?? createViewports();
+    for (const c of this.cubes) {
+      if (c.away > 0) {
+        c.away -= dt;
+        if (c.away <= 0) {
+          c.away = 0;
+          c.pos = { ...c.home };
+          c.vel = { x: 0, y: 0, z: 0 };
+          c.grounded = false;
+          this.emit({ type: 'cubeChute', at: { ...c.home } });
+        }
+        continue;
+      }
+      const others = this.cubes.filter((k) => k !== c && !k.held && k.away <= 0).map(cubeBox);
+      const falling = -c.vel.y;
+      const was = c.grounded;
+      const t = stepCube(c, dt, others.length ? [...this.solids, ...others] : this.solids, v, c.held ? this.holdPoint() : null);
+      if (t) this.emit({ type: 'cubeThrough', at: { ...c.pos } });
+      if (!was && c.grounded && falling > 4) this.emit({ type: 'cubeLand', at: { ...c.pos }, speed: falling });
+      // Down on DEPTH's top: on its open hatch, it's a hit (and the cube's smashed); on its armour, it's thrown off
+      const b = this.boss;
+      if (!was && c.grounded && b?.depth) {
+        const at = { ...c.pos, y: c.pos.y - CUBE.half };
+        const r = depthImpact(b, at, falling);
+        if (r === 'hit') {
+          this.emit({ type: 'depthHit', at, left: b.hp });
+          c.away = DEPTH.chute;
+          c.pos = { ...c.home, y: c.home.y - 100 };
+          if (b.hp <= 0) {
+            this.enemyShots = [];
+            this.emit({ type: 'bossDefeated', at, name: bossDef(b).name, boss: b.kind });
+          }
+        } else if (r === 'shut' || r === 'slow') {
+          const dx = c.pos.x - b.pos.x, dz = c.pos.z - b.pos.z, l = Math.hypot(dx, dz) || 1;
+          if (r === 'shut') c.vel = { x: (dx / l) * 6, y: 5, z: (dz / l) * 6 };
+          this.emit({ type: 'depthClang', at, slow: r === 'slow' });
+        }
+      }
+      if (c.pos.y < this.level.killY && c.away <= 0) {
+        this.emit({ type: 'cubeLost', at: { ...c.pos } });
+        c.held = false;
+        c.pos = { ...c.home };
+        c.vel = { x: 0, y: 0, z: 0 };
+      }
+    }
+    const plates = this.level.plates ?? [];
+    plates.forEach((pl, i) => {
+      const p = this.player;
+      const down = (!pl.cubeOnly && p.grounded && onPlate(pl, p.pos)) || this.cubes.some((c) => !c.held && c.away <= 0 && onPlate(pl, { ...c.pos, y: c.pos.y - CUBE.half }));
+      const at = { x: (pl.box.min.x + pl.box.max.x) / 2, y: pl.box.max.y, z: (pl.box.min.z + pl.box.max.z) / 2 };
+      if (down && !this.plateDown[i]) {
+        this.plateDown[i] = true;
+        if (pl.latch) this.latched.add(i);
+        this.cullGroup(pl.gate, 'hidden');
+        this.emit({ type: 'plateDown', at, gate: pl.gate });
+      } else if (!down && this.plateDown[i] && !pl.latch) {
+        // Not on top of you (or a cube): it waits till the way's clear
+        const gate = this.level.blocks.filter((b) => b.group === pl.gate);
+        const inIt = gate.some((g) => boxesOverlap(bodyBox(p.pos, bodyOf(p)), g) || this.cubes.some((c) => boxesOverlap(cubeBox(c), g)));
+        if (inIt) return;
+        this.plateDown[i] = false;
+        this.restoreGroup(pl.gate);
+        this.emit({ type: 'plateUp', at, gate: pl.gate });
+      }
+    });
   }
 
   private fireBubble(): void {
@@ -1528,6 +1764,7 @@ export class Sim {
 
   private retune(): void {
     this.tuning = this.upgrades.has('springCoils') && this.tools.has('springBoots') ? { ...TUNING, airJumpSpeed: UPGRADE.airJumpSpeed } : TUNING;
+    if (this.level.viewports) this.tuning = { ...this.tuning, airKeep: true }; // (the Viewport Gun's flings)
   }
 
   /** How far the Ray Line reaches (further with the Long Line). */
@@ -1891,8 +2128,10 @@ export class Sim {
     const still = { jumped: false, airJumped: false, landed: false, landSpeed: 0, slid: false, splash: null };
     // The Clip Dash: slide in mid-air. Glitch barriers aren't there for you while it lasts.
     if (!carried && !this.line && this.tools.has('clipDash') && tryClipDash(this.clipDash, p, input)) this.emit({ type: 'clipDash', at: { ...p.pos } });
-    const mine = phasing(this.clipDash) && this.glitchNow.length ? solids.filter((b) => !(b as Block).glitch) : solids;
+    let mine = phasing(this.clipDash) && this.glitchNow.length ? solids.filter((b) => !(b as Block).glitch) : solids;
+    if (this.cubes.length) mine = [...mine, ...this.cubes.filter((c) => !c.held && c.away <= 0).map(cubeBox)];
     const ev = carried ? still : this.line ? this.pullLine(input, dt) : stepPlayer(p, input, dt, mine, this.tuning, this.level.water);
+    if (this.viewports && !carried && !this.line) this.throughViewports(input, ev, dt);
     stepClipDash(this.clipDash, p, dt, this.glitchNow);
     // A current (Mission 3) carries you along while you're in it, in the water
     if (!carried && !this.line && p.inWater && this.level.currents) {
@@ -1964,6 +2203,7 @@ export class Sim {
     }
 
     this.handleFire(input, dt);
+    if (this.cubes.length) this.stepCubes(dt);
 
     // Player shots
     const targets = this.hittables();
@@ -2042,7 +2282,7 @@ export class Sim {
           if (b.normal.cinematic) {
             // In from the door, facing it
             const c = b.normal.room.centre;
-            p.pos = { x: c.x, y: c.y - b.normal.room.half, z: c.z + 4.5 };
+            p.pos = { x: c.x, y: c.y - b.normal.room.half, z: c.z + 8 };
             p.vel = { x: 0, y: 0, z: 0 };
             p.yaw = 0;
           }
@@ -2077,7 +2317,7 @@ export class Sim {
       const wasDying = b.mode === 'dying';
       // NORMAL holds still while its room turns (it's going round with it)
       const held = !!this.carry?.boss;
-      const out = held ? { shots: [], bolts: [], marked: false, vertex: null, edge: null, face: null, ray: null, fog: null, normal: null, clip: null, mesh: null, cull: null } : stepBoss(b, dt, { feet: p.pos, chest: this.chest(), rng: this.rng, sight: (x, y) => this.sight(x, y), eye: this.eye(), look: lookDir(p.yaw, p.pitch) });
+      const out = held ? { shots: [], bolts: [], marked: false, vertex: null, edge: null, face: null, ray: null, fog: null, normal: null, clip: null, depth: null, mesh: null, cull: null } : stepBoss(b, dt, { feet: p.pos, chest: this.chest(), rng: this.rng, sight: (x, y) => this.sight(x, y), eye: this.eye(), look: lookDir(p.yaw, p.pitch) });
       for (const s of out.shots) {
         this.enemyShots.push(s);
         this.emit({ type: 'enemyFire', at: { ...s.pos } });
@@ -2164,10 +2404,12 @@ export class Sim {
       }
       const fo = out.fog;
       if (fo) {
-        if (fo.beep) this.emit({ type: 'pipBeep', at: fo.beep.at, urgent: fo.beep.urgent });
+        if (fo.beep) this.emit({ type: 'pipBeep', at: fo.beep.at, urgent: fo.beep.urgent, dim: fo.beep.dim });
         if (fo.rose) this.emit({ type: 'fogRise', at: { ...b.pos } });
         if (fo.lunged) this.emit({ type: 'fogLunge', at: { ...b.pos } });
-        if (fo.sank) this.emit({ type: 'fogSink', at: { ...b.pos } });
+        if (fo.sank) this.emit({ type: 'fogSink', at: fo.vanished ?? { ...b.pos } });
+        if (fo.vanished) this.emit({ type: 'fogWary', at: { ...b.pos } });
+        if (fo.ready) this.emit({ type: 'fogReady', at: bossCentre(b) });
         if (fo.snuffing) this.emit({ type: 'lanternSnuffing', at: fo.snuffing });
         if (fo.snuffed) this.emit({ type: 'lanternOut', at: fo.snuffed });
         if (fo.breath) this.emit({ type: 'fogBreath', at: bossCentre(b) });
@@ -2204,6 +2446,12 @@ export class Sim {
           this.emit({ type: 'normalSlam', at: no.landed.at });
           if (no.landed.hit) this.hurt(NORMAL.diveDamage, no.landed.at);
         }
+        if (no.cineTurn) {
+          // Its cinematic: it turns the hall a quarter turn round you and back, to show you the wells going round
+          const hall = this.rooms.find((k) => k.spec.id === b.normal!.room.id);
+          const s = hall?.switches[0]?.spec;
+          if (hall && s) this.turnRoom(hall, { axis: s.axis, dir: (s.dir * no.cineTurn) as 1 | -1 }, false);
+        }
         const room = no.reorient || no.turn ? this.rooms.find((k) => k.spec.id === b.normal!.room.id) : undefined;
         if (no.reorient && room) {
           // It picks a way to turn its room (one of the switches' turns), and points at the wall that'll be the floor
@@ -2220,6 +2468,32 @@ export class Sim {
           // It turns its own room: it's ready for it (no daze), and lands firing
           const t = b.normal.turnTo;
           if (!this.turnRoom(room, t, false)) b.normal.turnTo = null;
+        }
+      }
+      const dpo = out.depth;
+      if (dpo && b.depth) {
+        const top = { x: b.pos.x, y: depthTop(b), z: b.pos.z };
+        if (dpo.windup) this.emit({ type: 'depthWindup', at: top });
+        if (dpo.ring) this.emit({ type: 'depthRing', at: { ...b.pos } });
+        if (dpo.marked) this.emit({ type: 'depthMarked', at: dpo.marked });
+        for (const at of dpo.fell) this.emit({ type: 'depthColumn', at });
+        if (dpo.opened) this.emit({ type: 'depthOpened', at: top, hatch: b.depth.hatch });
+        if (dpo.shut) this.emit({ type: 'depthShut', at: top });
+        if (dpo.flush) {
+          this.emit({ type: 'depthFlush', at: top });
+          this.clearViewports();
+        }
+        for (const w of b.depth.rings) {
+          if (ringHits(w, p.pos)) {
+            w.hit = true;
+            this.hurt(DEPTH.ringDamage, w.centre);
+          }
+        }
+        for (const m of b.depth.marks) {
+          if (markHits(m, p.pos)) {
+            m.hit = true;
+            this.hurt(DEPTH.markDamage, null);
+          }
         }
       }
       const mo = out.mesh;
@@ -2245,7 +2519,9 @@ export class Sim {
           }
         }
         if (mo.landed) this.emit({ type: 'meshLand', at: mo.landed });
-        if (mo.marked) this.emit({ type: 'spikeMarked', at: { ...b.mesh.spikes[b.mesh.spikes.length - 1].pos } });
+        for (const at of mo.markedAt) this.emit({ type: 'spikeMarked', at });
+        if (mo.parting) this.emit({ type: 'meshParting', at: bossCentre(b), form: mo.parting });
+        if (mo.camped) this.emit({ type: 'meshCamped', at: { ...p.pos } });
         for (const at of mo.rose) this.emit({ type: 'spikes', at });
         if (mo.phased) this.emit({ type: 'clipFlicker', at: bossCentre(b), out: true });
         if (mo.surfaced) this.emit({ type: 'clipFlicker', at: bossCentre(b), out: false });

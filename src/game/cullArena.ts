@@ -12,6 +12,10 @@
 //              blinking across to the other end, and more of them go at once.
 //      ring    (its last phase): everything is culled but a ring of tiles round the middle one, which turns,
 //              carrying you round, and the two tiles in from the deck (so you can get back on).
+//  - And through all of it, CULL selects tiles round you (yours first) and zaps them: a selection box drawn
+//    round the tile that fills over a second or so, then a column of light that hurts whoever's on it. They
+//    don't go anywhere; you just mustn't be on them. More at once, more often, phase by phase; it always
+//    leaves a tile within reach that's safe to get to.
 //  - Whatever you're standing on carries you with it.
 // Pure logic: the sim steps it, mission9.ts builds its blocks from the layout here.
 import type { Box, Vec3 } from './collision';
@@ -53,6 +57,10 @@ export const VOID = {
   ringForm: 2.2,
   /** Bobbing: how far, by phase. */
   bob: [0.35, 0.6, 0.3],
+  /** Zaps: how often and how many at once (by phase), the first one's wait, the selection's fill (the
+   *  warning), the burn (what hurts), the damage; it picks from tiles this near you, and always leaves at
+   *  least one safe tile (here, not marked, not about to go) within `safeReach` of you. */
+  zap: { every: [5.5, 4.2, 3.4], count: [1, 2, 3], first: 3, warn: 1.25, burn: 0.35, damage: 4, reach: 12, safeReach: 9 },
 } as const;
 
 export const TILE_GROUP = 'voidTile:';
@@ -176,6 +184,9 @@ export interface VoidTile {
   ringAt: number;
   /** Bob: its own phase. */
   bob: number;
+  /** Selected to be zapped: seconds since (-1: not); whether the burn's caught you this time. */
+  zap: number;
+  zapHit: boolean;
 }
 
 export interface VoidState {
@@ -192,6 +203,8 @@ export interface VoidState {
   ringT: number;
   /** A line about to slide: which, which way, seconds of warning left. */
   shift: { tiles: VoidTile[]; dir: { x: number; z: number }; warn: number } | null;
+  /** Seconds to the next zap. */
+  zapIn: number;
   time: number;
 }
 
@@ -211,6 +224,9 @@ export interface VoidOut {
   ringed: boolean;
   /** The solid set changed (a tile went or came back). */
   changed: boolean;
+  /** Tiles selected to be zapped; tiles zapped (the burn starts). */
+  zapMarked: Vec3[];
+  zapped: Vec3[];
 }
 
 const ease = (k: number) => (k <= 0 ? 0 : k >= 1 ? 1 : k * k * (3 - 2 * k));
@@ -228,11 +244,11 @@ export function createVoid(blocks: readonly Block[]): VoidState {
     const c = hallCentre(col, row);
     tiles.push({
       block: b, group: b.group, col, row, at: { x: c.x, y: VOID.top, z: c.z }, size: VOID.pitch, slide: null,
-      state: 'here', t: 0, goneFor: 0, dropped: false, ringed: false, ringAt: -1, bob: hash(col, row, 2) * Math.PI * 2,
+      state: 'here', t: 0, goneFor: 0, dropped: false, ringed: false, ringAt: -1, bob: hash(col, row, 2) * Math.PI * 2, zap: -1, zapHit: false,
     });
   }
   const walls = blocks.filter((b) => b.group?.startsWith(WALL_GROUP)).map((b) => b.group!);
-  const v: VoidState = { tiles, walls, broken: false, phase: 'drift', cullIn: VOID.cullEvery[0], shiftIn: VOID.shiftEvery, ring: 0, ringT: 0, shift: null, time: 0 };
+  const v: VoidState = { tiles, walls, broken: false, phase: 'drift', cullIn: VOID.cullEvery[0], shiftIn: VOID.shiftEvery, ring: 0, ringT: 0, shift: null, zapIn: VOID.zap.first, time: 0 };
   for (const t of tiles) place(t);
   return v;
 }
@@ -263,7 +279,7 @@ export function resetHall(v: VoidState): void {
   for (const t of v.tiles) {
     [t.col, t.row] = t.group.slice(TILE_GROUP.length).split(',').map(Number);
     const c = hallCentre(t.col, t.row);
-    Object.assign(t, { at: { x: c.x, y: VOID.top, z: c.z }, size: VOID.pitch, slide: null, state: 'here', t: 0, dropped: false, ringed: false, ringAt: -1 });
+    Object.assign(t, { at: { x: c.x, y: VOID.top, z: c.z }, size: VOID.pitch, slide: null, state: 'here', t: 0, dropped: false, ringed: false, ringAt: -1, zap: -1, zapHit: false });
     place(t);
   }
 }
@@ -277,7 +293,10 @@ export function breakAtOnce(v: VoidState): void {
   v.ring = 0;
   v.ringT = 0;
   v.shift = null;
+  v.zapIn = VOID.zap.first;
   for (const t of v.tiles) {
+    t.zap = -1;
+    t.zapHit = false;
     const [col, row] = t.group.slice(TILE_GROUP.length).split(',').map(Number);
     t.col = col;
     t.row = row;
@@ -330,6 +349,38 @@ export function stepBreak(v: VoidState, t: number, dt: number, out: VoidOut): vo
     place(k);
   }
   if (t >= c.breakTo) v.broken = true;
+}
+
+/** A tile that's safe to be on (here, not marked, not about to go). */
+const safe = (t: VoidTile) => !t.dropped && !t.ringed && t.state === 'here' && t.zap < 0;
+const dist = (t: VoidTile, feet: Vec3) => Math.hypot(t.at.x - feet.x, t.at.z - feet.z);
+
+/**
+ * The tiles to zap: yours first, then the nearest others, as many as the phase says; but never so many that
+ * there's no safe tile left within reach of you (not counting yours).
+ */
+export function pickZaps(v: VoidState, phase: number, feet: Vec3, standing: VoidTile | null): VoidTile[] {
+  const z = VOID.zap;
+  const pool = v.tiles.filter((t) => safe(t) && !t.slide && !v.shift?.tiles.includes(t) && dist(t, feet) < z.reach).sort((a, b) => dist(a, feet) - dist(b, feet));
+  if (standing && pool.includes(standing)) {
+    pool.splice(pool.indexOf(standing), 1);
+    pool.unshift(standing);
+  }
+  const picks: VoidTile[] = [];
+  const refuge = (t: VoidTile) => safe(t) && t !== standing && dist(t, feet) < z.safeReach;
+  for (const t of pool) {
+    if (picks.length >= z.count[phase]) break;
+    const left = v.tiles.filter((k) => refuge(k) && k !== t && !picks.includes(k)).length;
+    if (left < 1) continue;
+    picks.push(t);
+  }
+  return picks;
+}
+
+/** The zap's burn has you: you're on the tile (or just over it) while it burns. */
+export function zapHits(t: VoidTile, feet: Vec3): boolean {
+  const h = t.size / 2;
+  return !t.zapHit && t.zap >= VOID.zap.warn && Math.abs(feet.x - t.at.x) <= h && Math.abs(feet.z - t.at.z) <= h && feet.y > t.at.y - 0.2 && feet.y < t.at.y + 1.6;
 }
 
 /** Ring slots: angles round the middle. */
@@ -387,7 +438,7 @@ export function stepVoid(v: VoidState, dt: number, phase: VoidPhase, ctx: { feet
   // Culls: a few at a time, mostly behind you; now and then the one you're on
   if ((v.cullIn -= dt) <= 0) {
     v.cullIn = VOID.cullEvery[p];
-    const can = here.filter((t) => t.state === 'here' && !t.slide && !(v.shift?.tiles.includes(t)) && !(phase === 'ring' && t.ringAt < 0));
+    const can = here.filter((t) => t.state === 'here' && t.zap < 0 && !t.slide && !(v.shift?.tiles.includes(t)) && !(phase === 'ring' && t.ringAt < 0));
     const unseen = (t: VoidTile) => (t.at.x - ctx.feet.x) * ctx.look.x + (t.at.z - ctx.feet.z) * ctx.look.z < 0;
     const near = (t: VoidTile) => Math.hypot(t.at.x - ctx.feet.x, t.at.z - ctx.feet.z) < 14;
     const pool = can.filter((t) => unseen(t) && near(t) && t !== ctx.standing);
@@ -401,6 +452,26 @@ export function stepVoid(v: VoidState, dt: number, phase: VoidPhase, ctx: { feet
       t.goneFor = VOID.goneFor[p];
       out.warned.push({ ...t.at });
     }
+  }
+  // Zaps: selected round you (yours first), then burned
+  if ((v.zapIn -= dt) <= 0) {
+    v.zapIn = VOID.zap.every[p];
+    for (const t of pickZaps(v, p, ctx.feet, ctx.standing)) {
+      t.zap = 0;
+      t.zapHit = false;
+      out.zapMarked.push({ ...t.at });
+    }
+  }
+  for (const t of v.tiles) {
+    if (t.zap < 0) continue;
+    if (t.dropped || t.ringed || t.state === 'gone') {
+      t.zap = -1;
+      continue;
+    }
+    const was = t.zap;
+    t.zap += dt;
+    if (was < VOID.zap.warn && t.zap >= VOID.zap.warn) out.zapped.push({ ...t.at });
+    if (t.zap >= VOID.zap.warn + VOID.zap.burn) t.zap = -1;
   }
   // Each tile's state
   for (const t of v.tiles) {
@@ -433,7 +504,11 @@ function formRing(v: VoidState, out: VoidOut): void {
   v.ring = 0;
   v.ringT = 0;
   const live = v.tiles.filter((t) => !t.dropped);
-  for (const t of live) t.slide = null;
+  for (const t of live) {
+    t.slide = null;
+    t.zap = -1;
+  }
+  v.zapIn = Math.max(v.zapIn, VOID.ringForm + 0.5);
   const keep = (t: VoidTile) => t.col === mid && (t.row === mid || t.row >= VOID.rows - 2);
   // The eight nearest the ring's slots join it
   const free = live.filter((t) => !keep(t));
@@ -529,4 +604,4 @@ export function inVoid(feet: Vec3): boolean {
   return feet.x > HALL.x0 + 0.5 && feet.x < HALL.x1 - 0.5 && feet.z < HALL.z1 - 1.5 && feet.z > FIELD.z0 - 2 && Math.abs(feet.y - VOID.top) < 3;
 }
 
-export const emptyVoidOut = (): VoidOut => ({ walls: [], warned: [], gone: [], back: [], dropped: [], shifted: null, cracked: false, ringed: false, changed: false });
+export const emptyVoidOut = (): VoidOut => ({ walls: [], warned: [], gone: [], back: [], dropped: [], shifted: null, cracked: false, ringed: false, changed: false, zapMarked: [], zapped: [] });

@@ -67,6 +67,16 @@ export const PILLARS: [number, number][] = [[-6, -140 + ON], [6, -140 + ON], [-6
  *  order of FORMS (src/game/meshboss.ts). MESH is woven out of them, and what you rip out of it goes back. */
 export const TROPHY_BOARD = box(-9, HIGH + 1.4, ARENA.z0, 9, HIGH + 5.6, ARENA.z0 + 0.3);
 export const TROPHIES: Vec3[] = [-7.5, -4.5, -1.5, 1.5, 4.5, 7.5].map((x) => ({ x, y: HIGH + 3.5, z: ARENA.z0 + 0.75 }));
+/** CULL's gallery: a raised walk down each side of the hall (out of MESH's way, not out of its reach), up a
+ *  step at each end, and a display case on it for each lieutenant (FORMS order: VERTEX, EDGE, FACE down the
+ *  west side from the trophy wall; RAY, NORMAL, CLIP down the east). */
+export const GALLERY = { depth: 3, height: 2.2, z0: ARENA.z0 + 3, z1: ARENA.z1 - 5, step: 1.1 };
+/** The hall's walls, galleries and all. */
+export const HALL = { x0: ARENA.x0 - GALLERY.depth, x1: ARENA.x1 + GALLERY.depth };
+export const CASES: Vec3[] = [-1, 1].flatMap((side) =>
+  [6, 12, 18].map((dz) => ({ x: side * (ARENA.x1 + 2), y: HIGH + GALLERY.height, z: ARENA.z0 + dz })),
+);
+const CASE = { half: 0.6, height: 1.1 };
 
 /** Upside-down copies of places you've been, hanging over the way (too high to reach: just to see). */
 function hanging(x: number, z: number, w: number, d: number, h: number, top = 42): Block[] {
@@ -111,14 +121,21 @@ const blocks: Block[] = [
   block('wall', LAST_WALL, { glitch: true }),
   deck(-4, 4, -132 + ON, -124.4 + ON, HIGH, 'floor'),
   // The workshop's backface
-  deck(ARENA.x0, ARENA.x1, ARENA.z0, ARENA.z1, HIGH, 'floor'),
-  block('wall', box(ARENA.x0 - 1, HIGH, ARENA.z0 - 1, ARENA.x0, WALL_TOP, ARENA.z1)),
-  block('wall', box(ARENA.x1, HIGH, ARENA.z0 - 1, ARENA.x1 + 1, WALL_TOP, ARENA.z1)),
-  block('wall', box(ARENA.x0, HIGH, ARENA.z0 - 1, ARENA.x1, WALL_TOP, ARENA.z0)),
-  block('wall', box(ARENA.x0 - 1, HIGH, ARENA.z1 - 1, ARENA_DOOR.min.x, WALL_TOP, ARENA.z1)),
-  block('wall', box(ARENA_DOOR.max.x, HIGH, ARENA.z1 - 1, ARENA.x1 + 1, WALL_TOP, ARENA.z1)),
+  deck(HALL.x0, HALL.x1, ARENA.z0, ARENA.z1, HIGH, 'floor'),
+  block('wall', box(HALL.x0 - 1, HIGH, ARENA.z0 - 1, HALL.x0, WALL_TOP, ARENA.z1)),
+  block('wall', box(HALL.x1, HIGH, ARENA.z0 - 1, HALL.x1 + 1, WALL_TOP, ARENA.z1)),
+  block('wall', box(HALL.x0, HIGH, ARENA.z0 - 1, HALL.x1, WALL_TOP, ARENA.z0)),
+  block('wall', box(HALL.x0 - 1, HIGH, ARENA.z1 - 1, ARENA_DOOR.min.x, WALL_TOP, ARENA.z1)),
+  block('wall', box(ARENA_DOOR.max.x, HIGH, ARENA.z1 - 1, HALL.x1 + 1, WALL_TOP, ARENA.z1)),
   block('wall', box(ARENA_DOOR.min.x, ARENA_DOOR.max.y, ARENA.z1 - 1, ARENA_DOOR.max.x, WALL_TOP, ARENA.z1)),
-  block('wall', box(ARENA.x0 - 1, WALL_TOP, ARENA.z0 - 1, ARENA.x1 + 1, WALL_TOP + 1, ARENA.z1)),
+  block('wall', box(HALL.x0 - 1, WALL_TOP, ARENA.z0 - 1, HALL.x1 + 1, WALL_TOP + 1, ARENA.z1)),
+  // CULL's gallery down each side, a step up at each end, and its cases
+  ...[[HALL.x0, ARENA.x0], [ARENA.x1, HALL.x1]].flatMap(([x0, x1]) => [
+    block('block', box(x0, HIGH, GALLERY.z0, x1, HIGH + GALLERY.height, GALLERY.z1)),
+    block('block', box(x0, HIGH, GALLERY.z0 - 2, x1, HIGH + GALLERY.step, GALLERY.z0)),
+    block('block', box(x0, HIGH, GALLERY.z1, x1, HIGH + GALLERY.step, GALLERY.z1 + 2)),
+  ]),
+  ...CASES.map((c) => block('block', box(c.x - CASE.half, c.y, c.z - CASE.half, c.x + CASE.half, c.y + CASE.height, c.z + CASE.half))),
   ...PILLARS.map(([x, z]) => block('block', box(x - 0.75, HIGH, z - 0.75, x + 0.75, HIGH + 4, z + 0.75))),
   // ...and its furniture, upside down on the ceiling (Rivet's bench, the mission table); the trophy wall, the far wall
   block('block', box(-9, WALL_TOP - 1.2, -147 + ON, -5, WALL_TOP, -145 + ON)),

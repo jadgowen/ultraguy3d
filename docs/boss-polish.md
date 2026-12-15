@@ -132,7 +132,7 @@ of every boss's health being raised. The Edge Blade moved to the mouse side butt
 
 ---
 
-## FOG (Mission 5): ☐
+## FOG (Mission 5): ◐
 
 **What's wrong**
 - Holding primary fire knocks FOG out of the mist again and again: every shot flushes it, so it never gets to do
@@ -147,6 +147,19 @@ of every boss's health being raised. The Edge Blade moved to the mouse side butt
   it needs a charged shot or a lit lantern nearby.
 - **Keep:** lanterns burning off the mist, it snuffing them, the whiteouts, Pip fighting back.
 - **Tune** the flushed and dazed times so each opening is worth taking, not just frequent.
+
+**Done (round 80)**
+- **On guard after it sinks:** 4.5 s (3.5 from half health) where shots pass straight through it. The tell is
+  Pip's light and beeps going dim and its rings fainter; a bright beep says it's back. Its stalk to the next lunge
+  only starts then.
+- **It moves when it sinks:** it comes up at least 7 m away, somewhere in the pond round you, and lurks there
+  (no drifting) while it's on guard.
+- **A stray shot isn't enough:** a bolt only stirs it (a swirl where it hit). Three close together flush it; it
+  settles if you stop. A blast does it at once, and in a lantern's light (or with Pip fighting) one bolt does. The
+  flush radius is down from 1.8 to 1.5 m.
+- **Longer openings:** flushed 3.4 s (was 2.6), after a lunge 2 s (was 1.5).
+- **Still to do:** your playtest. Things to judge: the on-guard time, whether the dim tell reads in the fog, the
+  three-bolt flush, and whether it should hop to a lantern or a standing stone instead of anywhere in the pond.
 
 ---
 
@@ -222,7 +235,7 @@ of every boss's health being raised. The Edge Blade moved to the mouse side butt
 
 ---
 
-## NORMAL (Mission 6): ☐
+## NORMAL (Mission 6): ◐
 
 **What's wrong**
 - The gimbal chamber is too small. Flipping him to make him vulnerable is interesting and fun, but inside the tiny
@@ -240,9 +253,28 @@ of every boss's health being raised. The Edge Blade moved to the mouse side butt
   to an attack, or while they're primed).
 - **The cinematic gets redone** for the new arena.
 
+**Done (round 81): the wells, in a far larger hall** (the flippable platforms aren't in)
+- **The hall:** a 24 m cube (was 14 m), turning about X as before. Plinths on the floor for cover, and the same on
+  every face a turn brings down, so whichever way up, the floor has two (up on the walls, they're ledges). Four
+  switches, two a side wall, one each way.
+- **Four wells,** two on each side wall, one low and one high, each in its spike bank, with a ring locking each
+  (NORMAL has four now). **They turn with the hall:** a turn swings each round its wall's middle, low to the side
+  to high to the side.
+- **Reach:** a well only pulls NORMAL if it's within 14 m. A low well reaches most of its half of the floor, one
+  to the side only the corner under it, a high one nothing. Shot out of reach, it strains (OUT OF REACH) and stays
+  primed. A primed well shows its reach as a disc on the floor, gold when NORMAL's in it. So: prime a well that
+  can reach, or turn the hall to bring one down, and lead NORMAL to it (it keeps 5 to 10 m from you now).
+- **Tuning:** 32 health (was 30), wells primed 10 s (was 8), its ring back 6 s after a pull (from the pull, not the
+  rest of the prime), its floor wave reaches 18 m.
+- **The cinematic (12 s, plus the turns):** the lights, the spikes, four rings flung to the wells, then it turns
+  the hall a quarter turn round you and back (shot from inside, the walls and wells going round), and points.
+- **Still to do:** your playtest. Things to judge: the hall's size, the 14 m reach and whether the disc reads,
+  how often it turns the hall, and the long fall when a turn carries you up from a far corner (up to about 20 m
+  now). The flippable platforms from the plan could go on top if the wells aren't enough.
+
 ---
 
-## CLIP (Mission 7): ☐
+## CLIP (Mission 7): ◐
 
 **What's wrong**
 - The island is too small. Boss arenas across the game have stayed very small, and it's limiting.
@@ -258,9 +290,26 @@ of every boss's health being raised. The Edge Blade moved to the mouse side butt
   Dash. The edge of the world still crumbling in.
 - **The cinematic gets reframed** for the larger island.
 
+**Done (round 82)**
+- **A wider island:** 8 by 8 tiles, 24 m across (was 6 by 6, 18 m), with ten walls about it (was four).
+- **Three islets** off it, west, east and north, 2 by 2 tiles each, 5 m out: a running double jump, or a Ray Line
+  anchor over each gap. (Not the Clip Dash: you only get it for beating CLIP.) They're the outermost ring, so they
+  crumble first. The walls on the island's edges stay off the lanes out to them.
+- **It stays over the island:** it and its copies keep to tiles still there (a dash toward a gap stops at the edge).
+- **Retuned for the space:** copies 4, 5, then 6 (were 3, 4, 5), flying out faster; the echo 14, 18, then 22
+  markers (were 12, 16, 20) from a longer trail; its dash runs further (0.75 s); the slam-back shockwave goes 22 m
+  at 12 m/s (was 14 m at 10); the island crumbles a tile every 4, 3.4, then 2.8 s down to a core of 24 tiles (was
+  14). The checkerboard covers the islets too.
+- **The cinematic:** the opening shot is higher and further back, and the wide shot of its copies round you is up
+  high enough to take in the whole island and the islets; its ring of copies is wider. The debris drifts out past
+  the islets.
+- A new line from Rivet about the islets.
+- **Still to do:** your playtest. Things to judge: the 5 m gaps, whether the islets are worth going to (copies end
+  up on them, and their walls are cover), six copies at the end, and how fast it crumbles now.
+
 ---
 
-## MESH (Mission 8): ☐
+## MESH (Mission 8): ◐
 
 **What's wrong**
 - The idea is good, but the arena needs much more detail and MESH itself isn't dangerous enough.
@@ -278,9 +327,35 @@ of every boss's health being raised. The Edge Blade moved to the mouse side butt
   - punish standing still or ripping too slowly.
 - **Keep:** breaking its shape, then ripping the shard out with the Ray Line; the trophy wall; the bare rows.
 
+**Done (round 83)**
+- **Faster:** it keeps a shape 8 s down to 4.5 s (was 11 to 6), changes in 0.6 s (was 0.7), and waits 0.7 s down
+  to 0.4 s between attacks (was 1 to 0.55). Its open windows after an attack are as they were.
+- **Each shape at full threat:**
+  - VERTEX hops two, then three, times in a row, a shockwave from every landing;
+  - EDGE lunges two, then three, times: after each, a new line back through you on a short wind-up;
+  - FACE fires 5, then 7, shots (was 3, 4), faster;
+  - RAY aims for 1.2 s down to 0.85 s (was 1.4 to 1.05);
+  - NORMAL marks 4, then 6, spikes (was 3, 4), quicker;
+  - CLIP phases faster and bursts 6, then 9, glitch shots (was 4, 6).
+- **Overlapping attacks:** as it leaves a shape, that one takes a parting shot: VERTEX a shockwave, EDGE a cut
+  of three spikes along the floor to you, FACE a ring of ten orbs, RAY a fast sun bolt, NORMAL a spike under
+  you, CLIP three glitch shots through anything. Rivet warns you the first time.
+- **Punished for standing still:** stay within 2.5 m of a spot for 2.4 s (1.6 s late on) and a spike comes up
+  under you (galleries too), with a MOVE! callout and a line from Rivet. **And for ripping too slowly:**
+  stitching itself back up throws off a shockwave.
+- **The hall:** 6 m wider, with **CULL's gallery** down each side: a raised walk (2.2 m, a 1.1 m step up at each
+  end) that MESH can't get onto, out of reach of its rows and shockwaves but not its shots or the standing-still
+  spikes. On it, a glass case for each lieutenant with a token inside (VERTEX's ball, EDGE's blade, FACE's hex,
+  RAY's lens, NORMAL's arrow, CLIP's slices) and a banner in their colour with their glyph on the wall over it;
+  the case of the shape MESH is in flares, and dims once its shard is back on the trophy wall. The galleries'
+  edges glow, and a cool light hangs over each.
+- **Still to do:** your playtest. Things to judge: whether the galleries are too safe a place to wait (only its
+  shots and the spikes reach you there), the parting shots on top of the faster changes, and whether the
+  standing-still spike fires too often while you're aiming the Ray Line at a torn shard.
+
 ---
 
-## CULL (Mission 9): ☐
+## CULL (Mission 10): ◐
 
 **What's wrong**
 - A great, great fight. It just needs more reason to keep moving.
@@ -291,6 +366,93 @@ of every boss's health being raised. The Edge Blade moved to the mouse side butt
   - more of them as the fight goes on, so you're always moving.
 - **Check** how they combine with the floor changing under you, so there's always somewhere safe to get to.
 - Keep everything else.
+
+**Done (round 84)**
+- **Zaps:** CULL selects tiles round you and zaps them. An amber selection box comes up round each (red stays
+  CULL's cull), filling in from the middle over 1.25 s, its edges blinking faster; then a column of light comes
+  up off it for 0.35 s, and if you're on it (or just over it) that's 4 damage. The tile itself goes nowhere.
+- **Yours first,** then the nearest others within 12 m.
+- **More as the fight goes on:** 1 every 5.5 s while the tiles drift, 2 every 4.2 s once they shuffle, 3 every
+  3.4 s on the ring (the first comes 3 s in; none while the ring's forming).
+- **Always somewhere safe:** it never selects so many that no tile is left within 9 m of you that's there, not
+  selected and not about to be culled. A tile it's culling can't be selected and a selected one can't be culled,
+  so the two never stack on one tile. The near row and the way in still never get culled.
+- CULL says "SELECTED." the first time, Rivet explains it, and he has a line the first time one catches you.
+- **Still to do:** your playtest. Things to judge: the 1.25 s fill (enough to see and step off?), three at once
+  on the ring (where there are only eleven tiles), and whether the zaps and Pip's net (keep your eyes off CULL)
+  pull you in too many directions at once.
+
+---
+
+## SKYBOX (Mission 9, the sortie): ◐
+
+**New (round 79):** an on-rails flight before CULL, a nod to the old rail shooters (src/flight/,
+src/render/flight/). The course, the UltraGlider, four machines (darts, kites, spinners, pylons) and SKYBOX,
+in its own sim and scene; the HUD (src/flightHud.ts). See docs/story.md, 9.
+- **Still to do:** your playtest. Its balance is a guess: a pilot bot that never misses gets through in about
+  3 minutes with no crashes and 125 damage taken (out of 100 shield plus the rings), 130 hits. Things to judge:
+  the steering's feel (keys, mouse, pad), the reticle, how readable the darts are at range, SKYBOX's health
+  (25 in tiles plus a 50 sun), the horizons' speed. No music of its own yet (the shooter track, then the boss).
+  Phones fly it with the stick, FIRE, BLAST, JUMP (roll), SLIDE (boost) and CUT (brake).
+
+---
+
+## A portal mission (Mission 8: the Viewport Gun and DEPTH): ☑
+
+**Your idea**
+- A puzzle level, a nod to the old portal puzzle games: thinking your way through instead of shooting. Either a
+  new mission or one replacing a level.
+- **The gimmick:** UltraGuy's blaster is damaged in the boss fight before it. Rivet can't fix it without a
+  missing part, but he hands over a portal gun (our own design and name) to get through the area and find it.
+- **The boss:** stationary. You beat it by dropping things on it through portals.
+
+**Decided (round 85)**
+- **Where:** a new Mission 8, after CLIP. MESH becomes Mission 9, the flight 10, CULL 11. A save that's already
+  past MESH skips it.
+- **The gimmick:** CLIP's last glitch burst corrupts the Ultra Gun's focus as it dies. Rivet can't make a new one,
+  but CULL keeps spares at the Depth Works, where its lieutenants are sorted. Until then he lends you his
+  prototype, the **Viewport Gun**.
+- **The Viewport Gun:**
+  - Fire puts up the green viewport and the blast button the magenta one: framed screens that show the other
+    side. Walk into one and you come out of the other.
+  - They only go on pale, gridded **screen panels**: not on dark metal, glass or anything that moves. On a wall
+    a viewport is 1.2 by 2 m; on a floor or ceiling, 1.6 m square. It's nudged to fit the panel, and refused if
+    it can't fit.
+  - **Momentum is kept,** turned to point out of the exit (fall into a floor viewport fast and you fly out of a
+    wall one). Your view turns with you.
+  - **Cubes:** pick one up with the use button and put it down with it again. They go through viewports too.
+  - **Plates** on the floor, held down by you or a cube, open **gates**.
+  - The Edge Blade, Ray Line, boots and Clip Dash still work. Only the blaster is out.
+- **The way in, five chambers:** wall to wall past glass; up to a ledge; a cube behind glass, fetched to a plate;
+  a fling across a chasm (drop into a floor viewport at the bottom of a shaft); a cube dropped through a ceiling
+  viewport onto a plate.
+- **DEPTH,** a new lieutenant, named for the depth buffer: a tower of sorting plates in a pit in the middle of a
+  round hall, with one great eye. It can't be shot. Its armoured top has one hatch.
+  - **Beating it:** chutes in the walls drop cubes. Put one viewport on the floor where a cube will land (or carry
+    one to it) and the other on the ceiling panels over DEPTH. A cube falling onto its open hatch is a hit. Four
+    hits.
+  - **Fighting back:** a sorting sweep, a plane of light across the hall that you jump. After an attack its
+    hatch opens a while. After each hit, the hatch moves round to another quarter of its top, so the ceiling
+    viewport has to move too. From half health it **flushes** your viewports ("Z-FIGHT").
+  - At the end it breaks open, the focus drops out, and the Ultra Gun works again. No new tool; Rivet takes his
+    gun back.
+
+**Built (round 85)**
+- ☑ The Viewport Gun (src/game/viewport.ts): placing, nudging and refusing; through with your speed turned and
+  kept (in the air you keep a fling's speed till you land); a wall viewport near its panel's foot settles onto it
+  so you can walk in; glass lets the shot through, not you.
+- ☑ Cubes, plates (a plate is a flat marking, not a step a cube would snag on; the last one takes only a cube
+  and stays down), gates.
+- ☑ The Depth Works (src/levels/depthworks.ts): the arrival and the five chambers. The fling room changed in the
+  building: steps up to a 12 m perch, a glass wall along the lip under it, and the exit on the far face of a pillar
+  standing out in the chasm, shot from a glassed-in balcony beside it (from anywhere else you can't see that face).
+- ☑ DEPTH (src/game/depth.ts): four hits through its hatch; rings across the floor and columns of light where you
+  stand, by turns; the hatch opens after each; Z-FIGHT every other attack from half health. It's square, in a
+  square hall (36 m), not round; no pit.
+- ☑ Drawn (src/render/depth.ts): live views through the viewports, cubes, plates, chutes, DEPTH and its attacks.
+- ☑ Story: CLIP's last line, the Hauler's table and Rivet's welcome back, the chamber hints, DEPTH's lines; MESH,
+  the flight and CULL renumbered 9 to 11.
+- ☐ Play it through by hand: the fling and the drop by feel, and whether the cubes are easy to carry and aim.
 
 ---
 

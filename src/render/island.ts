@@ -118,7 +118,7 @@ export class IslandDressing {
     this.debris.frustumCulled = false;
     for (let i = 0; i < DEBRIS; i++) {
       this.spin.push({
-        r: 14 + Math.random() * 22,
+        r: 30 + Math.random() * 26, // (out past the islets)
         a: Math.random() * Math.PI * 2,
         y: floorY - 18 + Math.random() * 26,
         s: (Math.random() < 0.5 ? -1 : 1) * (0.02 + Math.random() * 0.05),
