@@ -88,9 +88,10 @@ export interface SkyLook {
 }
 
 /** Each leg's sky. */
-export const LOOKS: Record<'coast' | 'backface' | 'void' | 'skybox', SkyLook> = {
+export const LOOKS: Record<'coast' | 'backface' | 'pipeline' | 'void' | 'skybox', SkyLook> = {
   coast: { top: '#2f7fe0', bottom: '#cfeeff', fog: '#b4defa', near: 140, far: 480, stars: 0, sun: '#fff0d0', sunI: 2.2, sky: '#bfe6ff', ground: '#2a6a8a' },
   backface: { top: '#4a4e5e', bottom: '#a4a6b0', fog: '#8e909c', near: 90, far: 400, stars: 0, sun: '#e8e8f0', sunI: 1.3, sky: '#c0c2cc', ground: '#4a4c54' },
+  pipeline: { top: '#06080e', bottom: '#0c1220', fog: '#070a12', near: 60, far: 260, stars: 0, sun: '#b0f4ff', sunI: 1.1, sky: '#3a6a80', ground: '#141826' },
   void: { top: '#040210', bottom: '#2a0e44', fog: '#12061e', near: 120, far: 470, stars: 1, sun: '#c8b0ff', sunI: 1.4, sky: '#6a50a0', ground: '#100818' },
   skybox: { top: '#060418', bottom: '#3a1450', fog: '#160a26', near: 150, far: 480, stars: 1, sun: '#ffe0b0', sunI: 1.8, sky: '#7a60b0', ground: '#100818' },
 };
@@ -98,20 +99,22 @@ export const LOOKS: Record<'coast' | 'backface' | 'void' | 'skybox', SkyLook> = 
 const ca = new THREE.Color(), cb = new THREE.Color();
 const mix = (a: string, b: string, k: number, out: THREE.Color) => out.copy(ca.set(a)).lerp(cb.set(b), k);
 
-/** The sky between two looks. */
-export function blendLook(a: SkyLook, b: SkyLook, k: number): { top: THREE.Color; bottom: THREE.Color; fog: THREE.Color; near: number; far: number; stars: number; sun: THREE.Color; sunI: number; sky: THREE.Color; ground: THREE.Color } {
-  return {
-    top: mix(a.top, b.top, k, new THREE.Color()),
-    bottom: mix(a.bottom, b.bottom, k, new THREE.Color()),
-    fog: mix(a.fog, b.fog, k, new THREE.Color()),
-    near: a.near + (b.near - a.near) * k,
-    far: a.far + (b.far - a.far) * k,
-    stars: a.stars + (b.stars - a.stars) * k,
-    sun: mix(a.sun, b.sun, k, new THREE.Color()),
-    sunI: a.sunI + (b.sunI - a.sunI) * k,
-    sky: mix(a.sky, b.sky, k, new THREE.Color()),
-    ground: mix(a.ground, b.ground, k, new THREE.Color()),
-  };
+const blended = { top: new THREE.Color(), bottom: new THREE.Color(), fog: new THREE.Color(), near: 0, far: 0, stars: 0, sun: new THREE.Color(), sunI: 0, sky: new THREE.Color(), ground: new THREE.Color() };
+
+/** The sky between two looks (the same object every time: use it before the next call). */
+export function blendLook(a: SkyLook, b: SkyLook, k: number): typeof blended {
+  const o = blended;
+  mix(a.top, b.top, k, o.top);
+  mix(a.bottom, b.bottom, k, o.bottom);
+  mix(a.fog, b.fog, k, o.fog);
+  o.near = a.near + (b.near - a.near) * k;
+  o.far = a.far + (b.far - a.far) * k;
+  o.stars = a.stars + (b.stars - a.stars) * k;
+  mix(a.sun, b.sun, k, o.sun);
+  o.sunI = a.sunI + (b.sunI - a.sunI) * k;
+  mix(a.sky, b.sky, k, o.sky);
+  mix(a.ground, b.ground, k, o.ground);
+  return o;
 }
 
 /** The dome: a gradient, top to horizon, and stars that come out in the void. Follows the camera. */

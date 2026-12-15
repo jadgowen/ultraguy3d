@@ -12,7 +12,7 @@ import { DEFAULT_THEME, type Level } from './game/level';
 import { Hud } from './hud';
 import { type FrameInput, Input } from './input';
 import { CHAPTERS, type Chapter, STAGES, type StageInfo } from './levels';
-import { LEGS } from './flight/course';
+import { BOSS_D, LEGS } from './flight/course';
 import { FLIGHT_STEP, type FlightEvent, FlightSim, GLIDER } from './flight/flight';
 import { FlightView } from './render/flight/view';
 import { FlightHud } from './flightHud';
@@ -3482,6 +3482,9 @@ function switchWeapons(f: FrameInput): void {
 function setFlight(on: boolean): void {
   if (on && !flight) {
     flight = { sim: new FlightSim(), view: new FlightView(), acc: 0, roll: false, blast: false, wonAt: null, crashes: 0 };
+    // Every shader made now, before take-off: nothing stutters the first time it shows
+    flight.view.warm(renderer, camera);
+    flightHud.setLegs(LEGS.filter((l) => l.d < BOSS_D).map((l) => ({ name: l.name, at: l.d / BOSS_D })).concat([{ name: 'SKYBOX', at: 1 }]));
   } else if (!on && flight) {
     flight.view.dispose();
     flight = null;
@@ -3558,9 +3561,11 @@ function flightFrame(dt: number): void {
   }
   const g = fs.glider;
   flightHud.set({ shield: g.shield, max: GLIDER.shield, meter: g.meter, spent: g.spent, hits: fs.hits, ace: fs.ace, blastReady: g.blastWait <= 0 });
+  flightHud.progress(g.d / BOSS_D, fs.chain, playing ? dt : 0);
   const bar = fs.bossBar();
   hud.setBoss(bar ? { name: 'SKYBOX', ...bar } : null);
-  fl.view.frame(fs, playing ? dt : 0, fs.time, camera);
+  // (Drawn where things will be by now, between the sim's steps: smooth whatever the screen's rate)
+  fl.view.frame(fs, playing ? dt : 0, fs.time, camera, playing && !talking ? fl.acc : 0);
   renderer.clear();
   camera.layers.set(0);
   renderer.render(fl.view.scene, camera);
@@ -3624,6 +3629,41 @@ function flightEvent(e: FlightEvent): void {
       break;
     case 'coreOpen': if (!said.has('skyCore')) { said.add('skyCore'); say(SORTIE.core); } break;
     case 'horizon': sound.play('zap', { volume: 0.6, rate: 0.55 }); break;
+    case 'chain': sound.play('pickup', { volume: 0.35, rate: 0.9 + Math.min(12, e.n) * 0.08 }); break;
+    case 'chainEnd':
+      flightHud.chainDone(e.n, e.bonus);
+      sound.play('checkpoint', { volume: 0.45, rate: 1.4 });
+      break;
+    case 'stripClear':
+      hud.say(`STRIP! +${e.bonus}`, 1.2);
+      sound.play('checkpoint', { volume: 0.6, rate: 1.2 });
+      break;
+    case 'seeker':
+      sound.play('select', { volume: 0.5, rate: 1.8, at: e.at, listener: camera.position });
+      if (!said.has('seeker')) {
+        said.add('seeker');
+        say(SORTIE.seeker);
+      }
+      break;
+    case 'swatted': sound.play('deflect', { volume: 0.8, rate: 0.8 }); break;
+    case 'launch': sound.play('door', { volume: 0.5, rate: 1.4, at: e.at, listener: camera.position }); break;
+    case 'sunOut':
+      sound.play('explode', { volume: 1, rate: 0.7 });
+      sound.play('glitch', { volume: 0.8, rate: 0.6 });
+      say(SORTIE.sunOut, true);
+      break;
+    case 'netOpen': if (!said.has('skyNet')) { said.add('skyNet'); say(SORTIE.net); } break;
+    case 'starHop': sound.play('select', { volume: 0.25, rate: 2.2 }); break;
+    case 'netWind':
+      sound.play('chargeShot', { volume: 0.6, rate: 0.6 });
+      if (!said.has('netWind')) { said.add('netWind'); say(SORTIE.netWind); }
+      break;
+    case 'netRush': sound.play('whoosh', { volume: 1, rate: 0.5 }); break;
+    case 'netPast':
+      sound.play(e.hit ? 'crumble' : 'whoosh', { volume: 0.9, rate: e.hit ? 0.8 : 0.8 });
+      if (e.hit && !said.has('netHit')) { said.add('netHit'); say(SORTIE.netHit); }
+      break;
+    case 'netHalf': say(SORTIE.netHalf, true); break;
     case 'horizonHit': sound.play('glitch', { volume: 0.7 }); break;
     case 'skyboxHalf': say(SORTIE.half, true); break;
     case 'skyboxDown':

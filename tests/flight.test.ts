@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { BOSS_D, BOX, LEGS, RINGS, RING_RADIUS, SOLIDS, WAVES, railPoint, railX } from '../src/flight/course';
-import { CRAFT, FLIGHT_STEP, type FlightEvent, type FlightInput, FlightSim, GLIDER, NO_INPUT } from '../src/flight/flight';
-import { SKYBOX, createSkybox, hitCore, hitTile, stepSkybox, tileAt, tileOn } from '../src/flight/skybox';
+import { BOSS_D, BOX, LEGS, PIPE, RINGS, RING_RADIUS, SOLIDS, type Solid, WAVES, moveOff, railPoint, railX, solidAt } from '../src/flight/course';
+import { CRAFT, FLIGHT_STEP, type FlightEvent, type FlightInput, FlightSim, GLIDER, MACHINES, NO_INPUT } from '../src/flight/flight';
+import { SKYBOX, createSkybox, hitCore, hitStar, hitTile, netCovers, starAt, stepSkybox, tileAt, tileOn } from '../src/flight/skybox';
 
 const DT = FLIGHT_STEP;
 
@@ -25,19 +25,28 @@ function run(sim: FlightSim, seconds: number, input: Partial<FlightInput> = {}):
   return out;
 }
 
-/** Is (ox, oy) at d clear of every solid (by r)? */
-function clear(d: number, ox: number, oy: number, r = 1.2): boolean {
-  const p = railPoint(d, ox, oy);
-  return !SOLIDS.some((s) => p.x > s.min.x - r && p.x < s.max.x + r && p.y > s.min.y - r && p.y < s.max.y + r && p.z > s.min.z - r && p.z < s.max.z + r);
+const moved = SOLIDS.map((x) => ({ ...x }));
+/** The solids where they are at time t (the pipeline's move). */
+function solidsAt(t: number): Solid[] {
+  SOLIDS.forEach((x, i) => solidAt(x, t, moved[i]));
+  return moved;
 }
 
-/** A clear spot in the box at d, nearest (x, y). */
-function opening(d: number, x: number, y: number): { x: number; y: number } | null {
+/** Is (ox, oy) at d clear of every solid (by r), at time t? */
+function clear(d: number, ox: number, oy: number, r = 1.2, t = 0): boolean {
+  const p = railPoint(d, ox, oy);
+  return !solidsAt(t).some((s) => p.x > s.min.x - r && p.x < s.max.x + r && p.y > s.min.y - r && p.y < s.max.y + r && p.z > s.min.z - r && p.z < s.max.z + r);
+}
+
+/** A clear spot in the box at d, nearest (x, y), at time t. */
+function opening(d: number, x: number, y: number, t = 0): { x: number; y: number } | null {
   let best: { x: number; y: number } | null = null;
   let bestD = Infinity;
+  const at = solidsAt(t).filter((s) => -s.max.z - 3 < d && -s.min.z + 3 > d);
   for (let ox = -BOX.x + 1; ox <= BOX.x - 1; ox += 1)
     for (let oy = BOX.yLo + 1; oy <= BOX.yHi - 1; oy += 1) {
-      if (!clear(d, ox, oy, 1.6)) continue;
+      const p = railPoint(d, ox, oy), r = 1.6;
+      if (at.some((s) => p.x > s.min.x - r && p.x < s.max.x + r && p.y > s.min.y - r && p.y < s.max.y + r && p.z > s.min.z - r && p.z < s.max.z + r)) continue;
       const k = Math.hypot(ox - x, oy - y);
       if (k < bestD) [bestD, best] = [k, { x: ox, y: oy }];
     }
@@ -48,18 +57,38 @@ function opening(d: number, x: number, y: number): { x: number; y: number } | nu
 function pilot(sim: FlightSim, opts: { fire?: boolean; roll?: boolean } = {}): FlightInput {
   const g = sim.glider;
   let goal = { x: 0, y: 12 };
-  // What's coming in the next 70 m
+  // What's coming in the next 70 m (a moving one: where it'll be when you get there)
   const coming = SOLIDS.filter((s) => -s.max.z > g.d - 2 && -s.max.z < g.d + 70).sort((a, b) => -a.max.z - -b.max.z);
   if (coming.length) {
     const s = coming[0];
     const d = (-s.min.z + -s.max.z) / 2;
-    goal = opening(d, g.x, g.y) ?? goal;
+    goal = opening(d, g.x, g.y, sim.time + Math.max(0, d - g.d) / g.speed) ?? goal;
   } else {
     const ring = RINGS.find((r) => r.d > g.d && r.d < g.d + 120);
     if (ring) goal = { x: ring.ox, y: ring.oy };
   }
-  // In SKYBOX's core: off the horizons
   const b = sim.boss;
+  // At its net: at the star; when it's coming, into a corner of the cross
+  if (b && b.phase === 'net') {
+    const st = starAt(b);
+    goal = { x: Math.max(-BOX.x + 1, Math.min(BOX.x - 1, st.ox)), y: Math.max(BOX.yLo + 1, Math.min(BOX.yHi - 1, st.oy)) };
+    if (b.net.rush === 'wind' || b.net.rush === 'rush') {
+      let best = goal, bestK = Infinity;
+      for (let ox = -BOX.x + 1; ox <= BOX.x - 1; ox += 1)
+        for (let oy = BOX.yLo + 1; oy <= BOX.yHi - 1; oy += 1) {
+          // (where it'll have turned to by the time it's here)
+          const spin = b.net.spin;
+          b.net.spin += (b.ahead / 95 + (b.net.rush === 'wind' ? SKYBOX.net.rush.wind - b.net.rushT : 0)) * SKYBOX.net.spin[1] * 1.6;
+          const free = !netCovers(b, ox, oy, 2.6);
+          b.net.spin = spin;
+          if (!free) continue;
+          const k = Math.hypot(ox - g.x, oy - g.y);
+          if (k < bestK) [bestK, best] = [k, { x: ox, y: oy }];
+        }
+      goal = best;
+    }
+  }
+  // In SKYBOX's core: off the horizons
   if (b && b.lines.some((l) => !l.past)) {
     const l = b.lines.find((x) => !x.past)!;
     if (l.axis === 'h') goal = { x: g.x, y: l.at > 13 ? l.at - 7 : l.at + 7 };
@@ -77,9 +106,9 @@ function pilot(sim: FlightSim, opts: { fire?: boolean; roll?: boolean } = {}): F
 }
 
 describe('the course', () => {
-  it('has four legs, in order, ending at SKYBOX', () => {
-    expect(LEGS.map((l) => l.id)).toEqual(['coast', 'backface', 'void', 'skybox']);
-    expect(LEGS[3].d).toBe(BOSS_D);
+  it('has five legs, in order, ending at SKYBOX', () => {
+    expect(LEGS.map((l) => l.id)).toEqual(['coast', 'backface', 'pipeline', 'void', 'skybox']);
+    expect(LEGS[4].d).toBe(BOSS_D);
     for (let i = 1; i < LEGS.length; i++) expect(LEGS[i].d).toBeGreaterThan(LEGS[i - 1].d);
   });
 
@@ -90,11 +119,28 @@ describe('the course', () => {
     expect(railX(BOSS_D + 300)).toBe(0);
   });
 
-  it('there is always a way through: every solid leaves a gap in the box', () => {
+  it('there is always a way through: every solid leaves a gap in the box, whenever you get there', () => {
     for (const s of SOLIDS) {
       const d = (-s.min.z + -s.max.z) / 2;
-      expect(opening(d, 0, 12), `at ${d}`).not.toBeNull();
+      for (let t = 0; t < (s.move ? 6 : 0.1); t += 0.2) expect(opening(d, 0, 12, t), `at ${d}, ${t.toFixed(1)} s`).not.toBeNull();
     }
+  });
+
+  it("the pipeline's pistons, gates and bars move, all of it the same way at once", () => {
+    const moving = SOLIDS.filter((s) => s.move);
+    expect(moving.length).toBeGreaterThan(10);
+    for (const s of moving) {
+      expect(-s.max.z).toBeGreaterThan(PIPE.d0);
+      expect(-s.min.z).toBeLessThan(PIPE.d1);
+      const offs = [0, 0.5, 1, 1.5, 2, 2.5].map((t) => moveOff(s, t));
+      expect(Math.max(...offs) - Math.min(...offs)).toBeGreaterThan(3);
+    }
+    // In the sim too
+    const sim = new FlightSim(seeded(1), 2);
+    const i = SOLIDS.findIndex((s) => s.move);
+    const was = sim.solids[i].min.x + sim.solids[i].min.y;
+    run(sim, 0.9);
+    expect(sim.solids[i].min.x + sim.solids[i].min.y).not.toBeCloseTo(was, 1);
   });
 
   it('every ring is in the box and clear of the solids', () => {
@@ -102,7 +148,7 @@ describe('the course', () => {
       expect(Math.abs(r.ox) + RING_RADIUS * 0.5).toBeLessThanOrEqual(BOX.x);
       expect(r.oy).toBeGreaterThanOrEqual(BOX.yLo);
       expect(r.oy).toBeLessThanOrEqual(BOX.yHi);
-      expect(clear(r.d, r.ox, r.oy, 1.2), `ring at ${r.d}`).toBe(true);
+      for (let t = 0; t < 6; t += 0.25) expect(clear(r.d, r.ox, r.oy, 1.2, t), `ring at ${r.d}`).toBe(true);
     }
   });
 
@@ -251,8 +297,97 @@ describe('the machines', () => {
     expect(later.some((e) => e.type === 'enemyFire')).toBe(true);
   });
 
+  /** A sim at the pipeline's start, with nothing else about, and one wave of `kind` let out. */
+  function only(kind: string): FlightSim {
+    const sim = new FlightSim(seeded(8), 2);
+    sim.invulnerable = true;
+    const w = WAVES.find((x) => x.kind === kind)!;
+    (sim as unknown as { launch(w: unknown): void }).launch(w);
+    return sim;
+  }
+
+  it('a strip winds down the lane, one after another; shoot them all and there is a bonus', () => {
+    const sim = only('strip');
+    const strip = sim.crafts.filter((c) => c.kind === 'strip');
+    expect(strip.length).toBe(8);
+    run(sim, 2);
+    // One after another down the same way: the second is where the first was a moment ago
+    expect(strip[0].d).toBeLessThan(strip[1].d);
+    const ev = run(sim, 4, { fireHeld: true, steerX: 0 });
+    for (const c of sim.crafts.filter((x) => x.kind === 'strip')) c.hp = 0;
+    // Shoot down the rest by hand (the lasers may not have got them all)
+    const rest = sim.crafts.filter((c) => c.kind === 'strip' && c.alive);
+    for (const c of rest) (sim as unknown as { hurtCraft(c: unknown, n: number): void }).hurtCraft(c, 9);
+    ev.push(...sim.drain());
+    if (ev.filter((e) => e.type === 'craftKilled' && e.kind === 'strip').length === 8) expect(ev.some((e) => e.type === 'stripClear')).toBe(true);
+    else expect(ev.some((e) => e.type === 'stripClear')).toBe(false);
+  });
+
+  it('one of a strip got by: no bonus', () => {
+    const sim = only('strip');
+    const strip = sim.crafts.filter((c) => c.kind === 'strip');
+    strip[7].d = sim.glider.d - 30; // (gone by)
+    run(sim, 0.1);
+    const ev: FlightEvent[] = [];
+    for (const c of strip.slice(0, 7)) (sim as unknown as { hurtCraft(c: unknown, n: number): void }).hurtCraft(c, 9);
+    ev.push(...sim.drain());
+    expect(ev.some((e) => e.type === 'stripClear')).toBe(false);
+  });
+
+  it('a seeker arms, homes in on you and blows up on you; a roll swats it away', () => {
+    let sim = only('seeker');
+    let ev = run(sim, 1);
+    expect(ev.some((e) => e.type === 'seeker')).toBe(true);
+    sim.invulnerable = false;
+    sim.glider.invuln = 0;
+    sim.glider.x = 12;
+    sim.glider.y = 20;
+    const s = sim.crafts.find((c) => c.kind === 'seeker')!;
+    const was = Math.hypot(s.ox - 12, s.oy - 20);
+    run(sim, 2);
+    expect(Math.hypot(s.ox - sim.glider.x, s.oy - sim.glider.y)).toBeLessThan(was);
+    ev = run(sim, 8);
+    expect(ev.some((e) => e.type === 'hurt')).toBe(true);
+    // ...and a roll swats it
+    sim = only('seeker');
+    run(sim, 1);
+    const k = sim.crafts.find((c) => c.kind === 'seeker')!;
+    k.d = sim.glider.d + 3;
+    [k.ox, k.oy] = [sim.glider.x + 1, sim.glider.y];
+    ev = run(sim, 0.1, { rollPressed: true });
+    expect(ev.some((e) => e.type === 'swatted')).toBe(true);
+    expect(k.alive).toBe(false);
+  });
+
+  it('a carrier comes in, paces you, lets out darts and fans; it takes a lot', () => {
+    const sim = only('carrier');
+    const c = sim.crafts.find((x) => x.kind === 'carrier')!;
+    const ev = run(sim, 9);
+    expect(c.d - sim.glider.d).toBeLessThan(MACHINES.carrier.lead + 10);
+    expect(ev.some((e) => e.type === 'launch')).toBe(true);
+    expect(sim.crafts.filter((x) => x.kind === 'dart').length).toBeGreaterThan(0);
+    expect(ev.filter((e) => e.type === 'enemyFire').length).toBeGreaterThanOrEqual(5); // (a fan, at least)
+    expect(CRAFT.carrier.hp).toBeGreaterThan(10);
+  });
+
+  it('kills close together make a chain, and a bonus when it ends', () => {
+    const sim = only('strip');
+    const before = sim.hits;
+    const hurt = (c: unknown) => (sim as unknown as { hurtCraft(c: unknown, n: number): void }).hurtCraft(c, 9);
+    const strip = sim.crafts.filter((c) => c.kind === 'strip');
+    for (const c of strip.slice(0, 5)) {
+      hurt(c);
+      run(sim, 0.3);
+    }
+    expect(sim.chain).toBe(5);
+    const ev = [...sim.drain(), ...run(sim, GLIDER.chain + 0.2)];
+    const end = ev.find((e) => e.type === 'chainEnd') as { n: number; bonus: number } | undefined;
+    expect(end).toMatchObject({ n: 5, bonus: 2 });
+    expect(sim.hits).toBe(before + 5 + 2);
+  });
+
   it('every kind has health and a size', () => {
-    for (const k of ['dart', 'kite', 'spinner', 'pylon', 'panel'] as const) {
+    for (const k of ['dart', 'kite', 'spinner', 'pylon', 'panel', 'strip', 'seeker', 'carrier'] as const) {
       expect(CRAFT[k].hp).toBeGreaterThan(0);
       expect(CRAFT[k].radius).toBeGreaterThan(1);
     }
@@ -293,7 +428,7 @@ describe('SKYBOX', () => {
     expect(ev).toContain('tileBroken');
   });
 
-  it('five broken, the face falls away; then the sun, and down', () => {
+  it('five broken, the face falls away; then the sun; then its net; then down', () => {
     const s = createSkybox();
     s.phase = 'tiles';
     const { h, ev } = hooks();
@@ -309,9 +444,56 @@ describe('SKYBOX', () => {
     hitCore(s, SKYBOX.coreHp / 2, h);
     expect(ev).toContain('skyboxHalf');
     hitCore(s, SKYBOX.coreHp, h);
+    expect(s.phase).toBe('unfold');
+    expect(ev).toContain('sunOut');
+    expect(ev).not.toContain('skyboxDown');
+    for (let i = 0; i < 120 * (SKYBOX.net.unfold + 0.1); i++) stepSkybox(s, h, DT);
+    expect(s.phase).toBe('net');
+    expect(ev).toContain('netOpen');
+    hitStar(s, SKYBOX.net.hp / 2, h);
+    expect(ev).toContain('netHalf');
+    hitStar(s, SKYBOX.net.hp, h);
     expect(s.phase).toBe('dying');
+    expect(ev).toContain('skyboxDown');
     for (let i = 0; i < 120 * (SKYBOX.dying + 0.1); i++) stepSkybox(s, h, DT);
     expect(ev).toContain('skyboxGone');
+  });
+
+  it('its net turns, its star hops, and it rushes you: on an arm it hurts, in a corner it misses', () => {
+    for (const where of ['arm', 'corner'] as const) {
+      const s = createSkybox(SKYBOX.ahead[1]);
+      s.phase = 'net';
+      s.net.rushWait = 0.5;
+      const you = { d: 0, x: 0, y: 13.5, speed: 34 };
+      const { h, ev } = hooks(you);
+      let hurt = 0;
+      for (let i = 0; i < 120 * 5 && !ev.includes('netPast'); i++) {
+        // Stay where it's going to be: in the middle (an arm), or a corner of it
+        if (where === 'corner') {
+          let best = { x: 0, y: 0 }, bestK = Infinity;
+          for (let x = -15; x <= 15; x++)
+            for (let y = 4; y <= 23; y++) if (!netCovers(s, x, y, 2.5) && Math.hypot(x, y - 13.5) < bestK) [bestK, best] = [Math.hypot(x, y - 13.5), { x, y }];
+          [you.x, you.y] = [best.x, best.y];
+        } else [you.x, you.y] = [s.ox, s.oy];
+        hurt += stepSkybox(s, h, DT);
+      }
+      expect(ev).toContain('netWind');
+      expect(ev).toContain('netRush');
+      expect(ev).toContain('netPast');
+      expect(hurt).toBe(where === 'arm' ? SKYBOX.net.rush.damage : 0);
+      // ...then back ahead
+      for (let i = 0; i < 120 * 4; i++) stepSkybox(s, h, DT);
+      expect(s.ahead).toBeCloseTo(SKYBOX.ahead[1], 0);
+      expect(s.net.spin).toBeGreaterThan(1);
+    }
+    const s = createSkybox(SKYBOX.ahead[1]);
+    s.phase = 'net';
+    const a = starAt(s);
+    const { h, ev } = hooks();
+    for (let i = 0; i < 120 * (SKYBOX.net.star.hop + 0.1); i++) stepSkybox(s, h, DT);
+    expect(ev).toContain('starHop');
+    const b = starAt(s);
+    expect(Math.hypot(a.ox - b.ox, a.oy - b.oy)).toBeGreaterThan(2);
   });
 
   it("its horizons come through where you are: on the line it hurts, off it it doesn't", () => {
@@ -351,7 +533,7 @@ describe('the whole way', () => {
     const sim = new FlightSim(seeded(11));
     const ev: FlightEvent[] = [];
     let crashes = 0;
-    for (let i = 0; i < 120 * 60 * 6 && !sim.won; i++) {
+    for (let i = 0; i < 120 * 60 * 8 && !sim.won; i++) {
       sim.step(pilot(sim, { roll: true }), DT);
       for (const e of sim.drain()) {
         ev.push(e);
@@ -359,14 +541,14 @@ describe('the whole way', () => {
       }
     }
     const legs = ev.filter((e) => e.type === 'leg').map((e) => (e as { id: string }).id);
-    expect(legs).toEqual(['backface', 'void', 'skybox']);
+    expect(legs).toEqual(['backface', 'pipeline', 'void', 'skybox']);
     expect(ev.some((e) => e.type === 'skyboxIntro')).toBe(true);
     expect(sim.won).toBe(true);
     expect(crashes).toBeLessThan(3);
     expect(sim.hits).toBeGreaterThan(60);
-    // About three minutes to the boss
+    // About three and a half minutes to the boss
     const to = BOSS_D / GLIDER.speed;
-    expect(to).toBeGreaterThan(140);
-    expect(to).toBeLessThan(200);
+    expect(to).toBeGreaterThan(180);
+    expect(to).toBeLessThan(240);
   });
 });

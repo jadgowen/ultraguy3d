@@ -2,11 +2,12 @@
 // edges. Day on the outside, night on the inside. Its near face is nine tiles of one picture; an outer tile
 // opens by splitting down the middle, its halves sliding apart, and there's a gun behind it, its eye red.
 // A broken tile is a scorched hole. When five are gone the face tips toward you off its bottom edge and
-// falls away, and inside is its sun, wandering. Its horizons are lines of gold light across the lane. Beaten,
-// it unfolds flat into its net, a cross of skies facing you, and comes apart.
+// falls away, and inside is its sun, wandering. Its horizons are lines of gold light across the lane. The sun
+// out, it unfolds flat into its net, a cross of skies facing you, drawing in small and turning; a star hops
+// on it, and before it rushes you its skies flare and an edge of light runs round it. Beaten, it comes apart.
 import * as THREE from 'three';
 import { railX } from '../../flight/course';
-import { SKYBOX, type Skybox } from '../../flight/skybox';
+import { SKYBOX, type Skybox, starAt } from '../../flight/skybox';
 import { skyTexture, skyTile } from './sky';
 
 const S = SKYBOX.size;
@@ -46,6 +47,12 @@ export class SkyboxMesh {
   private readonly skins: THREE.MeshStandardMaterial[] = [];
   private readonly seams: THREE.LineSegments;
   private readonly light: THREE.PointLight;
+  /** The net's star, and the line of light round the cross when it's about to rush. */
+  private readonly star = new THREE.Group();
+  private readonly starMat = new THREE.MeshBasicMaterial({ color: '#fff6c8' });
+  private readonly rim: THREE.LineLoop;
+  private readonly rimMat = new THREE.LineBasicMaterial({ color: '#ffe8a0', transparent: true, opacity: 0 });
+  private readonly qi = new THREE.Quaternion();
 
   constructor(private readonly parent: THREE.Object3D) {
     parent.add(this.root);
@@ -144,19 +151,48 @@ export class SkyboxMesh {
     this.cube.add(this.core);
     this.light = new THREE.PointLight('#ffb060', 0, 120, 1.2);
     this.cube.add(this.light);
+    // The star: a bright five-pointed thing with a glow, turning
+    const pts: THREE.Vector2[] = [];
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2 + Math.PI / 2, r = i % 2 ? 0.9 : 2.2;
+      pts.push(new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r));
+    }
+    this.star.add(new THREE.Mesh(new THREE.ExtrudeGeometry(new THREE.Shape(pts), { depth: 0.5, bevelEnabled: true, bevelSize: 0.15, bevelThickness: 0.15 }).translate(0, 0, -0.25), this.starMat));
+    const sg = new THREE.Sprite(this.glow.material);
+    sg.scale.setScalar(9);
+    this.star.add(sg);
+    this.star.visible = false;
+    this.root.add(this.star);
+    // The cross's outline (in the cube's frame: the net of five faces)
+    const o: [number, number][] = [[-H, 3 * H], [H, 3 * H], [H, H], [3 * H, H], [3 * H, -H], [H, -H], [H, -3 * H], [-H, -3 * H], [-H, -H], [-3 * H, -H], [-3 * H, H], [-H, H]];
+    this.rim = new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(o.map(([x, y]) => new THREE.Vector3(x, y, -H + 0.3))), this.rimMat);
+    this.cube.add(this.rim);
   }
 
-  sync(s: Skybox | null, time: number): void {
+  /** `shift`: metres it's moved on since the sim's last step (with you); `lineShift`: its horizons'. */
+  sync(s: Skybox | null, time: number, shift = 0, lineShift = 0): void {
     this.root.visible = !!s && s.phase !== 'dead';
     for (const l of this.lines) l.visible = false;
     if (!s || s.phase === 'dead') {
       this.light.intensity = 0;
       return;
     }
-    this.cube.position.set(railX(s.d) + s.ox, s.oy, -s.d);
-    this.cube.rotation.set(0, 0, Math.sin(time * 0.4) * 0.03);
+    // Flat (unfolding, the net, dying): drawn in small, its plane where the sim has it, turning
+    const flat = s.phase === 'unfold' || s.phase === 'net' || s.phase === 'dying';
+    const u = s.phase === 'unfold' ? Math.min(1, s.t / SKYBOX.net.unfold) : flat ? 1 : 0;
+    const ue = u * u * (3 - 2 * u);
+    const small = 1 + (SKYBOX.net.face / S - 1) * ue;
+    this.cube.scale.setScalar(small);
+    this.cube.position.set(railX(s.d) + s.ox, s.oy, -s.d - shift + H * small * ue);
+    this.cube.rotation.set(0, 0, flat ? s.net.spin * ue + (1 - ue) * Math.sin(time * 0.4) * 0.03 : Math.sin(time * 0.4) * 0.03);
     const flash = s.flash;
-    for (const m of this.skins) m.emissiveIntensity = 0.55 + flash * 0.8;
+    // Before it rushes, its skies flare and its edge lights up
+    const wind = s.phase === 'net' && (s.net.rush === 'wind' || s.net.rush === 'rush');
+    const flare = wind ? (s.net.rush === 'rush' ? 1 : 0.5 + 0.5 * Math.sin(s.net.rushT * 22)) : 0;
+    for (const m of this.skins) m.emissiveIntensity = 0.55 + flash * 0.8 + flare * 2.6;
+    this.rim.visible = s.phase === 'net';
+    this.rim.scale.setScalar(1 + flare * 0.12);
+    this.rimMat.opacity = wind ? 0.4 + 0.6 * flare : 0.25;
     // The tiles
     s.tiles.forEach((t, i) => {
       const tm = this.tiles[i];
@@ -172,7 +208,7 @@ export class SkyboxMesh {
     });
     // The face falling away, end over end
     const f = s.fall;
-    this.front.visible = f < 4;
+    this.front.visible = f < 4 && s.phase !== 'net' && s.phase !== 'dying' && !(s.phase === 'unfold' && s.t > 1);
     if (f <= 1) {
       this.front.position.set(0, -H, H);
       this.front.rotation.x = (f * f * Math.PI) / 2;
@@ -182,26 +218,27 @@ export class SkyboxMesh {
       this.front.rotation.x = Math.PI / 2 + k * 2.4;
     }
     // Its sun
-    const open = s.phase === 'turn' || s.phase === 'core' || s.phase === 'dying';
+    const open = s.phase === 'turn' || s.phase === 'core' || (s.phase === 'unfold' && s.t < 0.6);
     this.core.visible = open;
     this.core.position.set(s.core.x, s.core.y, 0);
     this.core.rotation.z = time * 0.6;
     for (const [i, r] of this.rays.entries()) r.scale.y = 1 + Math.sin(time * 5 + i) * 0.3;
     this.coreMat.emissiveIntensity = 2 + flash * 3;
-    this.light.intensity = open ? 6 + flash * 10 : 0;
-    // Beaten: it unfolds flat into its net (facing you), then comes apart
-    if (s.phase === 'dying') {
-      const k = Math.min(1, s.t / 2.2);
-      const e = k * k * (3 - 2 * k);
-      const apart = Math.max(0, (s.t - 3.2) / 2);
+    this.light.intensity = open ? 6 + flash * 10 : flat ? 3 + flare * 6 + flash * 6 : 0;
+    // The sun going out (it's popped), as it starts to unfold
+    if (s.phase === 'unfold') this.core.scale.setScalar(Math.max(0.01, 1 - s.t / 0.6));
+    // Flat: unfolding into its net (facing you); beaten, coming apart
+    if (flat) {
+      const apart = s.phase === 'dying' ? Math.max(0, (s.t - 0.6) / 2.4) : 0;
       for (const face of this.faces) {
-        face.g.position.lerpVectors(face.cubePos, face.netPos, e);
-        face.g.quaternion.slerpQuaternions(face.cubeQ, new THREE.Quaternion(), e);
+        face.g.position.lerpVectors(face.cubePos, face.netPos, ue);
+        face.g.quaternion.slerpQuaternions(face.cubeQ, this.qi, ue);
         face.g.scale.setScalar(Math.max(0.01, 1 - apart));
         face.g.position.multiplyScalar(1 + apart * 1.5);
+        if (s.phase === 'dying') face.g.rotateZ(apart * 3);
       }
       this.seams.visible = false;
-      this.core.scale.setScalar(Math.max(0.01, 1 - s.t / 3));
+      if (s.phase !== 'unfold') this.core.scale.setScalar(1);
     } else {
       for (const face of this.faces) {
         face.g.position.copy(face.cubePos);
@@ -210,6 +247,15 @@ export class SkyboxMesh {
       }
       this.seams.visible = true;
       this.core.scale.setScalar(1);
+    }
+    // The star, on the net
+    this.star.visible = s.phase === 'net';
+    if (this.star.visible) {
+      const st = starAt(s);
+      this.star.position.set(railX(st.d) + st.ox, st.oy, -st.d - shift + 0.8);
+      this.star.rotation.z = time * 2;
+      this.star.scale.setScalar(1 + flash * 0.4 + Math.sin(time * 9) * 0.06);
+      this.starMat.color.set(flash > 0.5 ? '#ffffff' : '#fff0a0');
     }
     // Its horizons, in the world
     while (this.lines.length < s.lines.length) {
@@ -225,8 +271,8 @@ export class SkyboxMesh {
       m.visible = true;
       m.geometry = l.axis === 'h' ? this.lineGeoH : this.lineGeoV;
       const x = railX(l.d);
-      if (l.axis === 'h') m.position.set(x, l.at, -l.d);
-      else m.position.set(x + l.at, 14, -l.d);
+      if (l.axis === 'h') m.position.set(x, l.at, -l.d + lineShift);
+      else m.position.set(x + l.at, 14, -l.d + lineShift);
       const halo = m.getObjectByName('halo')!;
       halo.scale.set(l.axis === 'h' ? 80 : 3.2, l.axis === 'h' ? 3.2 : 60, 0.3);
     });

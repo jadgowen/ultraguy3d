@@ -394,6 +394,28 @@ in its own sim and scene; the HUD (src/flightHud.ts). See docs/story.md, 9.
   the steering's feel (keys, mouse, pad), the reticle, how readable the darts are at range, SKYBOX's health
   (25 in tiles plus a 50 sun), the horizons' speed. No music of its own yet (the shooter track, then the boss).
   Phones fly it with the stick, FIRE, BLAST, JUMP (roll), SLIDE (boost) and CUT (brake).
+- **☑ Longer, harder, smoother (round 88).** After "it plays wonderfully; make it longer, the boss harder, smoother,
+  more enemies, better models":
+  - **A new leg, THE PIPELINE** (d 4000–5400, the void and SKYBOX moved on 1400 m; about 3.8 min to the boss): a
+    square tunnel under the backface, its stages painted on its walls (VERTEX, RASTER, FRAGMENT, OUTPUT). Moving
+    solids: pistons out of the walls and floor, a sliding gate, raster bars sweeping the lane, crushers above and
+    below by turns, a rising gate. There's always a way through (tested at every moment), and rings.
+  - **Three new machines:** *strips* (a snake of eight to ten triangles winding past; all of them is a bonus,
+    none if one got by), *seekers* (mines that arm, then home in; a roll swats them), *carriers* (a big ship that
+    paces you 70 m ahead, lets out darts and fires fans; 16 hp). Kill chains: kills close together count up
+    (CHAIN xN on the HUD), and three or more pay half again in bonus hits.
+  - **SKYBOX's third phase, the net:** its sun out, it unfolds flat into its net (five faces, a cross), drawn in
+    small and turning. A star hops between its faces: shoot the star (90). Every few seconds it flares white, an
+    edge of light round it, and rushes you: be in a corner between its arms. Then it goes back ahead. At half the
+    horizons come back and it rushes more often. Beaten, it comes apart.
+  - **Smoother:** what moves is drawn where it'll be between the sim's steps (the glider, the camera, the
+    machines, the shots, SKYBOX, its horizons, the moving solids), so the 120 Hz sim and the screen's rate don't
+    beat; every shader is made before take-off; no allocating per frame (the drift, the lock-on, the sky blend).
+  - **Models and juice:** the new machines' models; darts with a ridge and an engine flame, kites with a halo,
+    spinners' blades with lit edges; engine trails off the glider and speed lines when boosting; the HUD's way
+    along the top (each leg, and you on it).
+  - **To judge in a playtest:** the pipeline's timing (pistons, bars, crushers), whether the net's rush reads in
+    time (the white flare, 1.3 s), the net's 90 hp, the carrier's 16.
 
 ---
 

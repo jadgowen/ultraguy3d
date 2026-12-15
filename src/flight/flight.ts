@@ -14,8 +14,8 @@
 //  - its shield: hits take it down, rings put it back up. Out of shield, you crash, and fly again from
 //    the start of the leg you were on.
 import type { Vec3 } from '../game/collision';
-import { BOSS_D, BOX, CUES, type CraftKind, LEGS, type LegId, type Pattern, RINGS, RING_RADIUS, SOLIDS, type Solid, WAVES, type Wave, railPoint, railSlope, railX } from './course';
-import { SKYBOX, type Skybox, type SkyboxEvent, coreAt, createSkybox, fighting, hitCore, skyboxHp, skyboxMax, hitTile, openTileAt, stepSkybox, tileAt } from './skybox';
+import { BOSS_D, BOX, CUES, type CraftKind, LEGS, type LegId, type Pattern, RINGS, RING_RADIUS, SOLIDS, type Solid, WAVES, type Wave, railPoint, railSlope, railX, solidAt } from './course';
+import { SKYBOX, type Skybox, type SkyboxEvent, coreAt, createSkybox, fighting, hitCore, hitStar, netCovers, skyboxHp, skyboxMax, hitTile, openTileAt, starAt, stepSkybox, tileAt } from './skybox';
 
 export const FLIGHT_STEP = 1 / 120;
 
@@ -34,11 +34,21 @@ export const GLIDER = {
   /** The meter, per second: boosting or braking drains it, flying fills it. */
   meter: { drain: 0.5, fill: 0.28, again: 0.3 },
   hurtInvuln: 0.75,
+  /** Kills this close together (seconds) make a chain; three or more, and a bonus when it ends. */
+  chain: 1.1,
   crash: 2.6,
-  damage: { solid: 15, shot: 8, craft: 12, panel: 14 },
+  damage: { solid: 15, shot: 8, craft: 12, panel: 14, seeker: 10 },
   ring: 20,
   /** Hits for an ACE (a medal, and Rivet notices). */
   ace: 130,
+} as const;
+
+/** The new machines' ways: a strip's speed down the lane and its winding; a seeker's (and how fast it turns
+ *  to you); a carrier's: how far ahead it paces, how long, its darts. */
+export const MACHINES = {
+  strip: { speed: 24, every: 0.17, wind: [11, 5], bonus: 5 },
+  seeker: { speed: 17, turn: 8.5, arm: 0.6 },
+  carrier: { lead: 70, closing: 30, pace: 14, darts: 3.6, fan: 3, angle: 0.1 },
 } as const;
 
 /** Each machine's health and size (a sphere), and its shots. */
@@ -47,6 +57,9 @@ export const CRAFT: Record<FlyerKind, { hp: number; radius: number; fire: number
   kite: { hp: 3, radius: 2.2, fire: 1.5, points: 2 },
   spinner: { hp: 2, radius: 2.3, fire: 0, points: 1 },
   pylon: { hp: 4, radius: 2.4, fire: 1.7, points: 2 },
+  strip: { hp: 1, radius: 1.5, fire: 0, points: 1 },
+  seeker: { hp: 2, radius: 1.4, fire: 0, points: 1 },
+  carrier: { hp: 16, radius: 6, fire: 2.2, points: 6 },
   panel: { hp: SKYBOX.panel.hp, radius: 3.4, fire: 0, points: 1 },
 };
 
@@ -120,6 +133,15 @@ export interface Craft {
   flash: number;
   /** How far ahead it keeps, pacing. */
   lead: number;
+  /** A strip's: which one it's in (0 none), where it set off from, and its place in the line. */
+  group: number;
+  d0: number;
+  ox0: number;
+  oy0: number;
+  /** How fast it's moving (world, m/s), for drawing it between steps. */
+  vel: Vec3;
+  /** A carrier: the clock to its next darts. */
+  dartWait: number;
 }
 
 export interface Bolt {
@@ -143,7 +165,7 @@ export interface EnemyShot {
   turned: boolean;
 }
 
-export type Target = { kind: 'craft'; id: number } | { kind: 'tile'; i: number } | { kind: 'core' };
+export type Target = { kind: 'craft'; id: number } | { kind: 'tile'; i: number } | { kind: 'core' } | { kind: 'star' };
 
 export type FlightEvent =
   | { type: 'fire'; at: Vec3 }
@@ -168,6 +190,16 @@ export type FlightEvent =
   | { type: 'chaser' }
   | { type: 'bossHit'; at: Vec3 }
   | { type: 'won' }
+  /** Kills one after another: the chain's length (from three); and when it ends, its bonus. */
+  | { type: 'chain'; n: number }
+  | { type: 'chainEnd'; n: number; bonus: number }
+  /** A whole strip shot down. */
+  | { type: 'stripClear'; at: Vec3; bonus: number }
+  /** A seeker's armed (it's coming for you); one knocked away by a roll. */
+  | { type: 'seeker'; at: Vec3 }
+  | { type: 'swatted'; at: Vec3 }
+  /** A carrier's let out its darts. */
+  | { type: 'launch'; at: Vec3 }
   | SkyboxEvent;
 
 const ahead = (w: Wave): number => (w.pattern === 'fixed' ? w.d - 240 : w.d);
@@ -194,6 +226,14 @@ export class FlightSim {
   private waveAt = 0;
   private cueAt = 0;
   private nextId = 1;
+  private nextGroup = 1;
+  /** Strips: how many in each, and whether any got away. */
+  private strips = new Map<number, { left: number; lost: boolean }>();
+  /** The chain going: how many, and when the last kill was. */
+  chain = 0;
+  private lastKill = -9;
+  /** The course's solids, where they are now (the pipeline's move). */
+  readonly solids: Solid[] = SOLIDS.map((x) => ({ ...x }));
   private events: FlightEvent[] = [];
   /** Nothing hurts you (tests and the debug hooks). */
   invulnerable = false;
@@ -231,6 +271,8 @@ export class FlightSim {
     this.bolts = [];
     this.missiles = [];
     this.shots = [];
+    this.strips.clear();
+    this.chain = 0;
     this.boss = d >= BOSS_D ? createSkybox(200) : null;
     this.waveAt = QUEUE.findIndex((w) => ahead(w) >= d);
     if (this.waveAt < 0) this.waveAt = QUEUE.length;
@@ -271,6 +313,7 @@ export class FlightSim {
 
   step(input: FlightInput, dt: number): void {
     this.time += dt;
+    this.moveSolids();
     const g = this.glider;
     if (g.crashed > 0) {
       g.crashed += dt;
@@ -293,6 +336,22 @@ export class FlightSim {
     this.collide();
     this.stepBoss(dt);
     this.places();
+    // A chain ends: its bonus
+    if (this.chain > 0 && this.time - this.lastKill > GLIDER.chain) {
+      if (this.chain >= 3) {
+        const bonus = Math.floor(this.chain / 2);
+        this.score(bonus);
+        this.emit({ type: 'chainEnd', n: this.chain, bonus });
+      }
+      this.chain = 0;
+    }
+  }
+
+  /** The pipeline's solids, where they've moved to. */
+  private moveSolids(): void {
+    SOLIDS.forEach((x, i) => {
+      if (x.move) solidAt(x, this.time, this.solids[i]);
+    });
   }
 
   private fly(input: FlightInput, dt: number): void {
@@ -375,9 +434,29 @@ export class FlightSim {
         case 'fixed':
           [c.d, c.ox, c.oy] = [w.d, ox, oy];
           break;
+        case 'snake':
+          // One after another down the same way: the later ones wait their turn
+          [c.d0, c.ox0, c.oy0] = [g.d + 190, w.ox ?? 0, oy];
+          [c.d, c.ox, c.oy] = [c.d0, c.ox0, c.oy0];
+          c.t = -i * MACHINES.strip.every;
+          c.dir = w.dir ?? 1;
+          break;
+        case 'home':
+          [c.d, c.ox, c.oy] = [g.d + 150 + Math.abs(mid) * 10, ox, oy];
+          c.fireWait = MACHINES.seeker.arm;
+          break;
+        case 'carry':
+          [c.d, c.ox, c.oy, c.tx, c.ty] = [g.d + 230, ox, oy + 8, ox, oy];
+          c.dartWait = 2;
+          break;
       }
       c.pos = railPoint(c.d, c.ox, c.oy);
       this.crafts.push(c);
+    }
+    if (w.pattern === 'snake') {
+      const id = this.nextGroup++;
+      for (const c of this.crafts.slice(-n)) [c.group, c.seed] = [id, this.crafts[this.crafts.length - n].seed];
+      this.strips.set(id, { left: n, lost: false });
     }
     if (behind) this.emit({ type: 'chaser' });
   }
@@ -403,6 +482,12 @@ export class FlightSim {
       heading: { x: 0, y: 0, z: 1 },
       flash: 0,
       lead: 55,
+      group: 0,
+      d0: 0,
+      ox0: 0,
+      oy0: 0,
+      vel: { x: 0, y: 0, z: 0 },
+      dartWait: 0,
     };
   }
 
@@ -455,6 +540,60 @@ export class FlightSim {
         case 'fixed':
           fires = c.kind === 'pylon' && c.d - g.d < 150 && c.d - g.d > 25;
           break;
+        case 'snake': {
+          // Down the lane toward you, winding, each where the one before it was a moment ago
+          const M = MACHINES.strip;
+          const u = Math.max(0, c.t);
+          c.d = c.d0 - M.speed * u;
+          c.ox = Math.max(-BOX.x, Math.min(BOX.x, c.ox0 + c.dir * M.wind[0] * Math.sin(u * 1.5 + c.seed)));
+          c.oy = Math.max(BOX.yLo + 1, Math.min(BOX.yHi - 1, c.oy0 + M.wind[1] * Math.sin(u * 1.1 + c.seed * 0.7)));
+          break;
+        }
+        case 'home': {
+          // Toward you, turning to you as it comes (you can outfly it, or shoot it, or swat it with a roll)
+          const M = MACHINES.seeker;
+          c.d -= M.speed * dt;
+          if (c.fireWait > 0) {
+            c.fireWait -= dt;
+            if (c.fireWait <= 0) this.emit({ type: 'seeker', at: { ...c.pos } });
+          } else if (c.d > g.d) {
+            const dx = g.x - c.ox, dy = g.y - c.oy, l = Math.hypot(dx, dy) || 1;
+            const k = Math.min(l, M.turn * dt);
+            c.ox += (dx / l) * k;
+            c.oy += (dy / l) * k;
+          }
+          break;
+        }
+        case 'carry': {
+          const M = MACHINES.carrier;
+          if (c.phase === 0) {
+            // In from far ahead, down to its height, to pace you
+            c.d = Math.max(g.d + M.lead, c.d - M.closing * dt + g.speed * dt);
+            c.oy += (c.ty - c.oy) * Math.min(1, 0.8 * dt);
+            if (c.d <= g.d + M.lead + 0.5) [c.phase, c.t] = [1, 0];
+          } else if (c.phase === 1) {
+            c.d = g.d + M.lead + Math.sin(c.t * 0.5) * 8;
+            c.ox = c.tx + Math.sin(c.t * 0.45 + c.seed) * 9;
+            c.oy = c.ty + Math.sin(c.t * 0.7) * 2;
+            fires = true;
+            c.dartWait -= dt;
+            if (c.dartWait <= 0) {
+              c.dartWait = M.darts;
+              for (const side of [-1, 1]) {
+                const dart = this.craft('dart', 'chase');
+                [dart.d, dart.ox, dart.oy, dart.tx, dart.ty, dart.phase, dart.lead] = [c.d - 3, c.ox + side * 3, c.oy - 1, c.ox + side * 9, c.oy - 3, 1, M.lead - 30];
+                dart.pos = railPoint(dart.d, dart.ox, dart.oy);
+                this.crafts.push(dart);
+              }
+              this.emit({ type: 'launch', at: { ...c.pos } });
+            }
+            if (c.t > M.pace) [c.phase, c.t] = [2, 0];
+          } else {
+            c.d += (g.speed + 30) * dt;
+            c.oy += 14 * dt;
+          }
+          break;
+        }
       }
       if (c.kind === 'panel') {
         c.d -= SKYBOX.panel.speed * dt;
@@ -463,6 +602,7 @@ export class FlightSim {
       }
       c.pos = railPoint(c.d, c.ox, c.oy);
       const dx = c.pos.x - was.x, dy = c.pos.y - was.y, dz = c.pos.z - was.z;
+      c.vel = dt > 0 && c.t > dt ? { x: dx / dt, y: dy / dt, z: dz / dt } : { x: 0, y: 0, z: -g.speed };
       if (dx * dx + dy * dy + dz * dz > 1e-6) c.heading = norm({ x: dx, y: dy, z: dz });
       // Firing at you (a pylon turns to; the rest fire down their way, aimed)
       if (fires && CRAFT[c.kind].fire > 0) {
@@ -474,11 +614,21 @@ export class FlightSim {
             this.shootAt(c.pos, -0.07);
             this.shootAt(c.pos, 0.07);
           }
+          if (c.kind === 'carrier')
+            for (let k = 1; k <= MACHINES.carrier.fan / 2 + 1; k++) {
+              this.shootAt(c.pos, -k * MACHINES.carrier.angle);
+              this.shootAt(c.pos, k * MACHINES.carrier.angle);
+            }
         }
       }
       // Gone by (or gone off)
       const behind = c.d < g.d - 15 && !(c.pattern === 'chase' && c.phase === 0);
-      if (behind || c.t > 40 || (c.pattern === 'cross' && Math.abs(c.ox) > 70) || (c.phase === 2 && c.t > 3)) c.alive = false;
+      if (behind || c.t > 40 || (c.pattern === 'cross' && Math.abs(c.ox) > 70) || (c.phase === 2 && c.t > 3)) {
+        c.alive = false;
+        // A strip with one gone by: no bonus for it
+        const st = c.group ? this.strips.get(c.group) : null;
+        if (st) st.lost = true;
+      }
     }
     this.crafts = this.crafts.filter((c) => c.alive);
   }
@@ -565,6 +715,10 @@ export class FlightSim {
       const c = coreAt(b);
       out.push({ target: { kind: 'core' }, pos: railPoint(c.d, c.ox, c.oy) });
     }
+    if (b && b.phase === 'net') {
+      const c = starAt(b);
+      out.push({ target: { kind: 'star' }, pos: railPoint(c.d, c.ox, c.oy) });
+    }
     return out;
   }
 
@@ -576,6 +730,11 @@ export class FlightSim {
       if (b.phase !== 'tiles' || b.tiles[t.i].state === 'broken') return null;
       const at = tileAt(b, t.i);
       return railPoint(at.d, at.ox, at.oy);
+    }
+    if (t.kind === 'star') {
+      if (b.phase !== 'net') return null;
+      const c = starAt(b);
+      return railPoint(c.d, c.ox, c.oy);
     }
     if (b.phase !== 'core') return null;
     const c = coreAt(b);
@@ -629,6 +788,13 @@ export class FlightSim {
         this.emit({ type: 'bossHit', at: { ...m.pos } });
       }
     }
+    if (b && b.phase === 'net') {
+      const c = starAt(b);
+      if (dist(railPoint(c.d, c.ox, c.oy), m.pos) < R + SKYBOX.net.star.radius) {
+        hitStar(b, SKYBOX.hurt.blast, { emit: (e) => this.onBoss(e) });
+        this.emit({ type: 'bossHit', at: { ...m.pos } });
+      }
+    }
   }
 
   /**
@@ -642,12 +808,29 @@ export class FlightSim {
       return true;
     }
     const b = this.boss;
-    if (b && b.phase !== 'approach' && b.phase !== 'dead') {
+    if (b && (b.phase === 'net' || b.phase === 'unfold')) {
+      // The net: the star takes it; the rest of the cross glances it off
+      const d = -at.z;
+      if (b.phase === 'net') {
+        const c = starAt(b);
+        if (dist(railPoint(c.d, c.ox, c.oy), at) < SKYBOX.net.star.radius + r) {
+          if (what === 'bolt') {
+            hitStar(b, SKYBOX.hurt.bolt, { emit: (e) => this.onBoss(e) });
+            this.emit({ type: 'bossHit', at: { ...at } });
+          }
+          return true;
+        }
+      }
+      if (Math.abs(d - b.d) < 1 + r && netCovers(b, at.x - railX(d), at.y)) {
+        if (what === 'bolt') this.emit({ type: 'clank', at: { ...at } });
+        return true;
+      }
+    } else if (b && b.phase !== 'approach' && b.phase !== 'dead' && b.phase !== 'dying') {
       const half = SKYBOX.size / 2;
       const d = -at.z;
       const ox = at.x - railX(d), oy = at.y;
       const inside = Math.abs(ox - b.ox) < half && Math.abs(oy - b.oy) < half && d > b.d - half - 0.5 && d < b.d + half;
-      if (b.phase === 'core' || b.phase === 'dying') {
+      if (b.phase === 'core') {
         // The face is gone: in to the sun, or the walls inside
         const c = coreAt(b);
         if (dist(railPoint(c.d, c.ox, c.oy), at) < SKYBOX.coreRadius + r) {
@@ -692,6 +875,25 @@ export class FlightSim {
     c.alive = false;
     this.score(CRAFT[c.kind].points);
     this.emit({ type: 'craftKilled', at: { ...c.pos }, kind: c.kind });
+    this.killed(c);
+  }
+
+  /** A kill: the chain, and a strip's bonus if it was the last of them. */
+  private killed(c: Craft): void {
+    this.chain = this.time - this.lastKill <= GLIDER.chain ? this.chain + 1 : 1;
+    this.lastKill = this.time;
+    if (this.chain >= 3) this.emit({ type: 'chain', n: this.chain });
+    const st = c.group ? this.strips.get(c.group) : null;
+    if (st) {
+      st.left--;
+      if (st.left <= 0) {
+        this.strips.delete(c.group);
+        if (!st.lost) {
+          this.score(MACHINES.strip.bonus);
+          this.emit({ type: 'stripClear', at: { ...c.pos }, bonus: MACHINES.strip.bonus });
+        }
+      }
+    }
   }
 
   private score(n: number): void {
@@ -738,11 +940,18 @@ export class FlightSim {
         this.hurt(GLIDER.damage.shot, s.pos);
       }
     }
-    // Machines: ramming one hurts you both
+    // Machines: ramming one hurts you both (a seeker blows up on you; a roll swats it away)
     for (const c of this.crafts) {
-      if (!c.alive || dist(c.pos, at) > CRAFT[c.kind].radius + GLIDER.radius) continue;
-      this.hurt(c.kind === 'panel' ? GLIDER.damage.panel : GLIDER.damage.craft, c.pos);
-      if (c.kind !== 'pylon') this.hurtCraft(c, 99);
+      if (!c.alive) continue;
+      const r = dist(c.pos, at);
+      if (c.kind === 'seeker' && g.roll > 0 && r < GLIDER.roll.deflect + CRAFT.seeker.radius) {
+        this.emit({ type: 'swatted', at: { ...c.pos } });
+        this.hurtCraft(c, 99);
+        continue;
+      }
+      if (r > CRAFT[c.kind].radius + GLIDER.radius) continue;
+      this.hurt(c.kind === 'panel' ? GLIDER.damage.panel : c.kind === 'seeker' ? GLIDER.damage.seeker : GLIDER.damage.craft, c.pos);
+      if (c.kind !== 'pylon' && c.kind !== 'carrier') this.hurtCraft(c, 99);
     }
     // The solids: a scrape, and pushed off
     for (const s of this.near()) {
@@ -788,12 +997,12 @@ export class FlightSim {
   /** Solids near you. */
   private near(): Solid[] {
     const d = this.glider.d;
-    return SOLIDS.filter((s) => -s.max.z - 2 <= d && -s.min.z + 2 >= d);
+    return this.solids.filter((s) => -s.max.z - 2 <= d && -s.min.z + 2 >= d);
   }
 
   private inSolid(p: Vec3, r: number): boolean {
     const d = -p.z;
-    for (const s of SOLIDS) {
+    for (const s of this.solids) {
       if (-s.max.z - 2 > d || -s.min.z + 2 < d) continue;
       if (p.x > s.min.x - r && p.x < s.max.x + r && p.y > s.min.y - r && p.y < s.max.y + r && p.z > s.min.z - r && p.z < s.max.z + r) return true;
     }
@@ -844,6 +1053,10 @@ export class FlightSim {
 
   private onBoss(e: SkyboxEvent): void {
     if (e.type === 'tileBroken') this.score(2);
+    if (e.type === 'sunOut') {
+      this.score(5);
+      this.shots = [];
+    }
     if (e.type === 'skyboxDown') {
       this.score(10);
       for (const c of this.crafts) c.alive = false;

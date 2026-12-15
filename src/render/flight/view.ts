@@ -4,7 +4,8 @@
 // lines; this only shows it.
 import * as THREE from 'three';
 import { BOSS_D, LEGS, legAt, railPoint, railSlope, railX } from '../../flight/course';
-import { type FlightEvent, type FlightSim, GLIDER } from '../../flight/flight';
+import { type FlightEvent, type FlightSim, GLIDER, type Target } from '../../flight/flight';
+import { SKYBOX } from '../../flight/skybox';
 import { ImpactFlashes, Particles } from '../effects';
 import { CraftMeshes, ShotMeshes } from './craft';
 import { GliderModel } from './glider';
@@ -21,7 +22,60 @@ const SPARKS: Record<string, string[]> = {
   spinner: ['#e8eaf0', '#ff3a5a', '#ffffff'],
   pylon: ['#9aa0b0', '#ff3a5a', '#ffb040'],
   panel: ['#8cc8ff', '#ffffff', '#2f7fe0'],
+  strip: ['#3cf0ff', '#ff6ad8', '#ffffff'],
+  seeker: ['#ff3a3a', '#ffb040', '#23252f', '#ffffff'],
+  carrier: ['#ffb040', '#8ad8ff', '#4a4f60', '#ffffff', '#ff3a5a'],
 };
+
+const sameTarget = (a: Target, b: Target): boolean =>
+  a.kind === b.kind && (a.kind === 'craft' ? a.id === (b as { id: number }).id : a.kind === 'tile' ? a.i === (b as { i: number }).i : true);
+
+/** Trails off the glider's engines: a ribbon of the last few places each nozzle was, fading. */
+class Trail {
+  readonly mesh: THREE.Mesh;
+  private readonly pts: THREE.Vector3[] = [];
+  private readonly pos: Float32Array;
+  private readonly alpha: Float32Array;
+  private readonly geo = new THREE.BufferGeometry();
+  constructor(parent: THREE.Object3D, private readonly n: number, color: string) {
+    this.pos = new Float32Array(n * 2 * 3);
+    this.alpha = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) this.pts.push(new THREE.Vector3());
+    const idx: number[] = [];
+    for (let i = 0; i < n - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    this.geo.setIndex(idx);
+    this.geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
+    this.geo.setAttribute('alpha', new THREE.BufferAttribute(this.alpha, 1));
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { color: { value: new THREE.Color(color) }, strength: { value: 1 } },
+      vertexShader: 'attribute float alpha; varying float vA; void main() { vA = alpha; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform vec3 color; uniform float strength; varying float vA; void main() { gl_FragColor = vec4(color * strength, vA * strength); }',
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+    this.mesh = new THREE.Mesh(this.geo, mat);
+    this.mesh.frustumCulled = false;
+    parent.add(this.mesh);
+  }
+  reset(at: THREE.Vector3): void {
+    for (const p of this.pts) p.copy(at);
+  }
+  push(at: THREE.Vector3, width: number, strength: number): void {
+    const last = this.pts.pop()!;
+    this.pts.unshift(last.copy(at));
+    for (let i = 0; i < this.n; i++) {
+      const p = this.pts[i], w = width * (1 - i / this.n);
+      this.pos.set([p.x, p.y + w, p.z, p.x, p.y - w, p.z], i * 6);
+      const a = (1 - i / this.n) ** 1.5;
+      this.alpha[i * 2] = this.alpha[i * 2 + 1] = a;
+    }
+    this.geo.attributes.position.needsUpdate = true;
+    this.geo.attributes.alpha.needsUpdate = true;
+    (this.mesh.material as THREE.ShaderMaterial).uniforms.strength.value = strength;
+  }
+}
 
 export class FlightView {
   readonly scene = new THREE.Scene();
@@ -40,6 +94,20 @@ export class FlightView {
   private readonly reticle: THREE.LineLoop[] = [];
   private readonly reticleMat = new THREE.LineBasicMaterial({ color: '#7dffd8', transparent: true, opacity: 0.85, depthTest: false });
   private readonly lockMark: THREE.LineLoop;
+  private readonly trails: Trail[];
+  private readonly eng = [new THREE.Vector3(), new THREE.Vector3()];
+  private trailsSet = false;
+  /** Speed lines streaking past, boosting. */
+  private readonly streaks: THREE.InstancedMesh;
+  private readonly streakMat = new THREE.MeshBasicMaterial({ color: '#e8fff8', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+  private readonly streakAt: { a: number; r: number; z: number }[] = [];
+  private boostK = 0;
+  private readonly m4 = new THREE.Matrix4();
+  private readonly q4 = new THREE.Quaternion();
+  private readonly v4 = new THREE.Vector3();
+  private readonly one = new THREE.Vector3(1, 1, 1);
+  private readonly want = new THREE.Vector3();
+  private readonly lookAtV = new THREE.Vector3();
   private readonly cam = new THREE.Vector3();
   private readonly you = new THREE.Vector3();
   private readonly look = new THREE.Vector3();
@@ -61,6 +129,11 @@ export class FlightView {
     this.skybox = new SkyboxMesh(this.world);
     this.particles = new Particles(this.scene);
     this.impacts = new ImpactFlashes(this.scene, 24);
+    this.trails = [new Trail(this.world, 7, '#5ef0c8'), new Trail(this.world, 7, '#5ef0c8')];
+    this.streaks = new THREE.InstancedMesh(new THREE.BoxGeometry(0.05, 0.05, 7), this.streakMat, 48);
+    this.streaks.frustumCulled = false;
+    for (let i = 0; i < 48; i++) this.streakAt.push({ a: Math.random() * Math.PI * 2, r: 5 + Math.random() * 9, z: Math.random() * 90 });
+    this.scene.add(this.streaks);
     // The reticle: two squares down the line, a near one and a far one
     for (const size of [1.1, 1.7]) {
       const s = size;
@@ -84,8 +157,34 @@ export class FlightView {
           this.fired = sim.glider.wing;
           break;
         case 'craftKilled':
-          this.particles.burst(e.at, SPARKS[e.kind], e.kind === 'panel' ? 40 : 26, 14, 0.35, 0.9, 4);
+          if (e.kind === 'carrier') {
+            for (let i = 0; i < 3; i++) this.particles.burst(e.at, SPARKS.carrier, 40, 10 + i * 8, 0.5, 1.4, 2);
+            this.shake = Math.max(this.shake, 0.5);
+          } else this.particles.burst(e.at, SPARKS[e.kind], e.kind === 'panel' ? 40 : 26, 14, 0.35, 0.9, 4);
           this.impacts.spawn(e.at, '#ffb040');
+          break;
+        case 'stripClear':
+          this.particles.burst(e.at, ['#3cf0ff', '#ff6ad8', '#ffffff', '#ffe060'], 50, 18, 0.4, 1.1, 0);
+          break;
+        case 'swatted':
+          this.impacts.spawn(e.at, '#9fffe8');
+          this.particles.burst(e.at, ['#9fffe8', '#ffffff', '#ff3a3a'], 18, 12, 0.2, 0.6, 2);
+          break;
+        case 'launch':
+          this.particles.burst(e.at, ['#ffb040', '#ffffff'], 12, 6, 0.15, 0.4, 0);
+          break;
+        case 'sunOut': {
+          const b = sim.boss!;
+          const at = railPoint(b.d, b.ox + b.core.x, b.oy + b.core.y);
+          for (let i = 0; i < 3; i++) this.particles.burst(at, ['#ffd060', '#ffffff', '#ff9a20'], 50, 14 + i * 8, 0.8, 1.6, 0);
+          this.shake = Math.max(this.shake, 0.7);
+          break;
+        }
+        case 'netRush':
+          this.shake = Math.max(this.shake, 0.25);
+          break;
+        case 'netPast':
+          this.shake = Math.max(this.shake, e.hit ? 0.8 : 0.35);
           break;
         case 'craftHit':
         case 'bossHit':
@@ -145,10 +244,37 @@ export class FlightView {
     }
   }
 
-  /** Draws a frame: places everything, the camera last. */
-  frame(sim: FlightSim, dt: number, time: number, camera: THREE.PerspectiveCamera): void {
+  /**
+   * Makes every material's shaders now (the machines, SKYBOX in all its looks, the effects), so nothing
+   * stutters the first time it shows.
+   */
+  warm(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera): void {
+    const kinds = ['dart', 'kite', 'spinner', 'pylon', 'panel', 'strip', 'seeker', 'carrier'] as const;
+    const roots = this.crafts.warm(kinds);
+    for (const r of roots) this.world.add(r);
+    const shown: THREE.Object3D[] = [];
+    this.scene.traverse((o) => {
+      if (!o.visible) {
+        shown.push(o);
+        o.visible = true;
+      }
+    });
+    renderer.compile(this.scene, camera);
+    for (const o of shown) o.visible = false;
+    for (const r of roots) this.world.remove(r);
+  }
+
+  /**
+   * Draws a frame: places everything, the camera last. `ahead`: seconds since the sim's last step; what
+   * moves is drawn where it'll be by now, so it glides however the steps and frames fall.
+   */
+  frame(sim: FlightSim, dt: number, time: number, camera: THREE.PerspectiveCamera, ahead = 0): void {
     const g = sim.glider;
-    const at = sim.gliderPos();
+    const flying = g.crashed <= 0 && ahead > 0;
+    const shownD = flying ? g.d + g.speed * ahead : g.d;
+    const sx = flying ? Math.max(-16, Math.min(16, g.x + g.vx * ahead)) : g.x;
+    const sy = flying ? Math.max(3, Math.min(24, g.y + g.vy * ahead)) : g.y;
+    const at = railPoint(shownD, sx, sy);
     // The sky, leg to leg
     const leg = legAt(g.d);
     const i = LEGS.findIndex((l) => l.id === leg.id);
@@ -180,18 +306,44 @@ export class FlightView {
     });
     this.fired = 0;
     // The rest
-    this.scenery.update(time, g.d, sim.rings);
-    this.crafts.sync(sim.crafts, this.you.set(at.x, at.y, at.z), time, dt);
-    this.shots.sync(sim, time);
-    this.skybox.sync(sim.boss, time);
+    this.scenery.update(time, shownD, sim.rings, sim.time + ahead);
+    this.crafts.sync(sim.crafts, this.you.set(at.x, at.y, at.z), time, dt, ahead);
+    this.shots.sync(sim, time, ahead);
+    const b = sim.boss;
+    // (How fast it closes on you, on top of keeping pace: coming in, rushing you, back ahead after)
+    const closing = !b ? 0 : b.phase === 'approach' ? SKYBOX.closing : b.phase === 'net' && b.net.rush === 'rush' ? SKYBOX.net.rush.speed : b.phase === 'net' && b.net.rush === 'back' && b.ahead > SKYBOX.ahead[1] ? SKYBOX.net.rush.closing : 0;
+    const bossShift = flying ? (g.speed - closing) * ahead : 0;
+    this.skybox.sync(b, time, bossShift, SKYBOX.line.speed * ahead);
+    // The engines' trails: long and bright boosting, short braking
+    this.glider.engines(this.eng[0], this.eng[1]);
+    if (!this.trailsSet || g.crashed > 0) {
+      for (let i = 0; i < 2; i++) this.trails[i].reset(this.eng[i]);
+      this.trailsSet = g.crashed <= 0;
+    }
+    const tw = g.thrust > 0 ? 0.32 : g.thrust < 0 ? 0.12 : 0.2;
+    for (let i = 0; i < 2; i++) this.trails[i].push(this.eng[i], tw, g.crashed > 0 ? 0 : g.thrust > 0 ? 1 : 0.55);
+    // Speed lines, boosting
+    this.boostK += ((g.thrust > 0 && g.crashed <= 0 ? 1 : 0) - this.boostK) * Math.min(1, dt * 6);
+    this.streakMat.opacity = this.boostK * 0.55;
+    this.streaks.visible = this.boostK > 0.02;
+    if (this.streaks.visible) {
+      this.streakAt.forEach((st, i) => {
+        st.z -= dt * g.speed * 1.4;
+        if (st.z < -12) [st.z, st.a, st.r] = [80 + Math.random() * 20, Math.random() * Math.PI * 2, 5 + Math.random() * 9];
+        const d = shownD + st.z;
+        this.m4.compose(this.v4.set(railX(d) + sx + Math.cos(st.a) * st.r, sy + Math.sin(st.a) * st.r, -d), this.q4.identity(), this.one);
+        this.streaks.setMatrixAt(i, this.m4);
+      });
+      this.streaks.instanceMatrix.needsUpdate = true;
+    }
     this.particles.update(dt);
     this.impacts.update(dt);
     // The camera: behind and above, leaning into the turns; back a way boosting, in braking
-    if (g.crashed <= 0) this.camD = g.d;
+    if (g.crashed <= 0) this.camD = shownD;
     const back = g.thrust > 0 ? 14 : g.thrust < 0 ? 8.5 : 11;
     const cd = this.camD - back;
-    const want = new THREE.Vector3(railX(cd) + g.x * 0.8, g.y * 0.85 + 3.6, -cd);
-    const lookAt = new THREE.Vector3(railX(this.camD + 30) + g.x * 0.9, g.y * 0.9 + 1.2, -(this.camD + 30));
+    const want = this.want.set(railX(cd) + sx * 0.8, sy * 0.85 + 3.6, -cd);
+    const lookAt = this.lookAtV.set(railX(this.camD + 30) + sx * 0.9, sy * 0.9 + 1.2, -(this.camD + 30));
     if (g.crashed > 0) lookAt.set(at.x, at.y, at.z);
     if (!this.placed) {
       this.cam.copy(want);
@@ -236,7 +388,7 @@ export class FlightView {
     });
     // The Ultra Blast's lock: a turning diamond on what it'd go for
     const target = g.blastWait <= 0 && g.crashed <= 0 ? sim.lockOn() : null;
-    const where = target ? sim.targets().find((t) => JSON.stringify(t.target) === JSON.stringify(target))?.pos : null;
+    const where = target ? sim.targets().find((t) => sameTarget(t.target, target))?.pos : null;
     this.lockMark.visible = !!where;
     if (where) {
       this.lockMark.position.set(where.x, where.y, where.z);

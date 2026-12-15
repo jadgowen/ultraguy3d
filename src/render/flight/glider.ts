@@ -118,6 +118,13 @@ export class GliderModel {
     });
   }
 
+  /** Where its two engines' nozzles are, in the world (for the trails). */
+  engines(left: THREE.Vector3, right: THREE.Vector3): void {
+    this.root.updateMatrixWorld(true);
+    this.body.localToWorld(left.set(-0.85, -0.2, 2.35));
+    this.body.localToWorld(right.set(0.85, -0.2, 2.35));
+  }
+
   update(dt: number, p: GliderPose): void {
     this.t += dt;
     this.root.position.set(p.pos.x, p.pos.y, p.pos.z);

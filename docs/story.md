@@ -272,14 +272,17 @@ shooters the way the first UltraGuy game nodded to the old games:
 - *The coast,* the last of the finished world: sea, cliffs, rock arches and sea stacks, darts head on, across
   and from behind. *The backface:* grey blocks, missing-texture checks, buildings that are only their edges,
   towers, walkways and gates in the lane, guns on the towers, kites. *The void:* slabs adrift, spinners sown
-  like mines, lit frames across the lane.
+  like mines, lit frames across the lane. Between the backface and the void, *the pipeline:* a square tunnel where
+  the world is drawn, its stages painted on its walls, with pistons, raster bars and crushers going in and out of
+  the lane; strips of triangles snake through it, seekers home in, and a carrier lets out darts.
 - Lasers (hold fire), the Ultra Blast as a homing bolt, a barrel roll that knocks shots back, boost and brake,
   a shield that rings top back up, HITS counted (130 is an ACE). Hits become bolts.
 - *Boss: SKYBOX,* the box the sky is painted on. A cube 26 m on a side, day outside and night inside, keeping
   ahead of you. Its near face is nine tiles of one picture: the outer ones slide open on guns (shoot them open)
   and it flings panels of sky. Break five and the face falls away: inside is its sun, drawing horizons at you
-  (lines of light across the lane, through where you are). Beaten, it unfolds flat into its net and comes
-  apart, and behind the sky is the middle of everything.
+  (lines of light across the lane, through where you are). Its sun out, it unfolds flat into its net, a
+  cross of skies, turning: a star hops on it (shoot the star), and when its edge lights up it rushes you (be in a
+  corner). Beaten, it comes apart, and behind the sky is the middle of everything.
 
 **11. CULL.** At the centre of the backface, inside the camera's own view.
 - CULL **exists only where you aren't looking**. Look straight at it and it's gone; it attacks from the edges of

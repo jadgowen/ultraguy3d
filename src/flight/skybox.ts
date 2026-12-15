@@ -11,7 +11,11 @@
 //    across the lane (one always through where you are) that come at you fast: be off the line when it
 //    gets to you. And a fan of shots now and then. Under half, the lines come crossed, and it lets darts
 //    out to harry you.
-//  - dying: it unfolds, flat, into its net (a cross of six skies), and comes apart.
+//  - unfold: the sun out, it unfolds flat into its net (a cross of its five skies left), drawing in small.
+//  - net: the cross faces you, turning. A star hops from sky to sky on it: shoot the star. Every few seconds
+//    it glows and rushes at you edge-on, right past: be in a corner of the cross, not on an arm, when it
+//    gets to you. Then it's back ahead. Under half, it turns faster, rushes sooner, and draws horizons too.
+//  - dying: it comes apart.
 import type { Vec3 } from '../game/collision';
 
 export const SKYBOX = {
@@ -32,12 +36,39 @@ export const SKYBOX = {
   line: { every: [2.5, 2.0], speed: 50, half: 1.1, damage: 12 },
   spread: { every: [3.4, 2.6], n: 5, angle: 0.11 },
   darts: { every: 9 },
-  dying: 5.5,
+  /** The net: its health; a sky's size in it; the star (how often it hops, how big); the rush (how often, the
+   *  glow before it, how fast it comes, how far back it goes after, what it does to you); how fast it turns
+   *  (full, under half); its fan of shots from the star; horizons under half. Unfolding takes `unfold`. */
+  net: {
+    hp: 90,
+    face: 9,
+    star: { hop: 2.6, radius: 2.4 },
+    rush: { every: [6.5, 4.8], wind: 1.3, speed: 95, back: 200, closing: 130, damage: 18 },
+    spin: [0.35, 0.65],
+    fire: { every: [1.5, 1.1], n: 3, angle: 0.09 },
+    lines: 3.4,
+    unfold: 2.4,
+  },
+  dying: 4,
   /** Shot damage to it: the lasers, and the Ultra Blast. */
   hurt: { bolt: 1, blast: 6 },
 } as const;
 
-export type SkyPhase = 'approach' | 'tiles' | 'turn' | 'core' | 'dying' | 'dead';
+export type SkyPhase = 'approach' | 'tiles' | 'turn' | 'core' | 'unfold' | 'net' | 'dying' | 'dead';
+
+/** The net: its health, how far it's turned, which sky the star's on, and its rush. */
+export interface SkyNet {
+  hp: number;
+  spin: number;
+  star: number;
+  hopWait: number;
+  rush: 'idle' | 'wind' | 'rush' | 'back';
+  rushT: number;
+  rushWait: number;
+  fireWait: number;
+  lineWait: number;
+  half: boolean;
+}
 
 export interface SkyTile {
   hp: number;
@@ -83,6 +114,7 @@ export interface Skybox {
   fall: number;
   /** How hurt it's looked lately (a flash), 0..1. */
   flash: number;
+  net: SkyNet;
 }
 
 export function createSkybox(ahead: number = SKYBOX.ahead[0]): Skybox {
@@ -106,12 +138,43 @@ export function createSkybox(ahead: number = SKYBOX.ahead[0]): Skybox {
     dartWait: SKYBOX.darts.every,
     fall: 0,
     flash: 0,
+    net: { hp: SKYBOX.net.hp, spin: 0, star: 0, hopWait: SKYBOX.net.star.hop, rush: 'idle', rushT: 0, rushWait: 2, fireWait: 1.5, lineWait: SKYBOX.net.lines, half: false },
   };
 }
 
 /** Its health on the bar: the tiles still to break, and the sun. */
-export const skyboxHp = (s: Skybox): number => Math.max(0, SKYBOX.tilesToBreak - s.broken) * SKYBOX.tileHp + s.coreHp;
-export const skyboxMax = (): number => SKYBOX.tilesToBreak * SKYBOX.tileHp + SKYBOX.coreHp;
+export const skyboxHp = (s: Skybox): number => Math.max(0, SKYBOX.tilesToBreak - s.broken) * SKYBOX.tileHp + s.coreHp + s.net.hp;
+export const skyboxMax = (): number => SKYBOX.tilesToBreak * SKYBOX.tileHp + SKYBOX.coreHp + SKYBOX.net.hp;
+
+/** The net's skies, flat (as offsets in its plane before it's turned): the middle, left, right, top, bottom. */
+export const NET_FACES = [
+  [0, 0],
+  [-1, 0],
+  [1, 0],
+  [0, 1],
+  [0, -1],
+] as const;
+
+/** A point in the net's plane (u, v), turned, as rail offsets. */
+function netPoint(s: Skybox, u: number, v: number): { ox: number; oy: number } {
+  const c = Math.cos(s.net.spin), n = Math.sin(s.net.spin);
+  return { ox: s.ox + u * c - v * n, oy: s.oy + u * n + v * c };
+}
+
+/** The star: where it is (d, ox, oy). */
+export function starAt(s: Skybox): { d: number; ox: number; oy: number } {
+  const f = NET_FACES[s.net.star], F = SKYBOX.net.face;
+  return { d: s.d, ...netPoint(s, f[0] * F, f[1] * F) };
+}
+
+/** Is (ox, oy) on the cross (by `r` more all round)? */
+export function netCovers(s: Skybox, ox: number, oy: number, r = 0): boolean {
+  const c = Math.cos(-s.net.spin), n = Math.sin(-s.net.spin);
+  const x = ox - s.ox, y = oy - s.oy;
+  const u = Math.abs(x * c - y * n), v = Math.abs(x * n + y * c);
+  const h = SKYBOX.net.face / 2 + r, long = SKYBOX.net.face * 1.5 + r;
+  return (u < h && v < long) || (v < h && u < long);
+}
 
 /** The near face's d (the side toward you). */
 export const nearD = (s: Skybox): number => s.d - SKYBOX.size / 2;
@@ -134,7 +197,7 @@ export function tileOn(s: Skybox, ox: number, oy: number): number {
 /** The sun: its d, ox, oy. */
 export const coreAt = (s: Skybox): { d: number; ox: number; oy: number } => ({ d: s.d, ox: s.ox + s.core.x, oy: s.oy + s.core.y });
 
-export const fighting = (s: Skybox | null): boolean => !!s && (s.phase === 'tiles' || s.phase === 'turn' || s.phase === 'core');
+export const fighting = (s: Skybox | null): boolean => !!s && (s.phase === 'tiles' || s.phase === 'turn' || s.phase === 'core' || s.phase === 'unfold' || s.phase === 'net');
 
 /** What it does to the world, through the flight sim. */
 export interface SkyboxHooks {
@@ -159,6 +222,15 @@ export type SkyboxEvent =
   | { type: 'horizon'; axis: 'h' | 'v'; n: number }
   | { type: 'horizonHit' }
   | { type: 'skyboxHalf' }
+  /** The sun's out: it unfolds into its net; the net's open; the star hops; it glows, rushes, goes by you
+   *  (and caught you or didn't); under half. */
+  | { type: 'sunOut' }
+  | { type: 'netOpen' }
+  | { type: 'starHop' }
+  | { type: 'netWind' }
+  | { type: 'netRush' }
+  | { type: 'netPast'; hit: boolean }
+  | { type: 'netHalf' }
   | { type: 'skyboxDown' }
   | { type: 'skyboxGone' };
 
@@ -177,10 +249,16 @@ export function stepSkybox(s: Skybox, h: SkyboxHooks, dt: number): number {
       h.emit({ type: 'skyboxIntro' });
     }
   }
+  const netWas = s.d;
   s.d = h.you.d + s.ahead;
   s.ox = 7 * Math.sin(s.age * 0.33);
   s.oy = 14 + 3 * Math.sin(s.age * 0.5 + 1);
   let hurt = 0;
+  if (s.phase === 'net') {
+    // (It keeps nearer the middle: its arms are long)
+    s.ox *= 0.4;
+    s.oy = 13.5 + 1.5 * Math.sin(s.age * 0.5 + 1);
+  }
   if (s.phase === 'tiles') stepTiles(s, h, dt);
   else if (s.phase === 'turn') {
     s.fall = s.t / S.turn;
@@ -214,6 +292,15 @@ export function stepSkybox(s: Skybox, h: SkyboxHooks, dt: number): number {
         h.darts({ d: nearD(s), ox: s.ox, oy: s.oy });
       }
     }
+  } else if (s.phase === 'unfold') {
+    s.fall = 1 + s.t;
+    if (s.t >= S.net.unfold) {
+      s.phase = 'net';
+      s.t = 0;
+      h.emit({ type: 'netOpen' });
+    }
+  } else if (s.phase === 'net') {
+    hurt = stepNet(s, h, dt, netWas);
   } else if (s.phase === 'dying') {
     s.lines.length = 0;
     if (s.t >= S.dying) {
@@ -327,10 +414,11 @@ export function hitCore(s: Skybox, amount: number, h: Pick<SkyboxHooks, 'emit'>)
   s.flash = 1;
   if (before > SKYBOX.coreHp / 2 && s.coreHp <= SKYBOX.coreHp / 2) h.emit({ type: 'skyboxHalf' });
   if (s.coreHp <= 0) {
-    s.phase = 'dying';
+    // Not done: the sun's out, and it unfolds into its net
+    s.phase = 'unfold';
     s.t = 0;
     s.lines.length = 0;
-    h.emit({ type: 'skyboxDown' });
+    h.emit({ type: 'sunOut' });
   }
 }
 
@@ -345,4 +433,88 @@ export function skyboxBox(s: Skybox, railX: (d: number) => number): { min: Vec3;
   const h = SKYBOX.size / 2;
   const x = railX(s.d) + s.ox;
   return { min: { x: x - h, y: s.oy - h, z: -(s.d + h) }, max: { x: x + h, y: s.oy + h, z: -(s.d - h) } };
+}
+
+/** The net: turning, the star hopping, its fans, its rush at you, and (under half) horizons. Returns damage. */
+function stepNet(s: Skybox, h: SkyboxHooks, dt: number, was: number): number {
+  const N = SKYBOX.net, n = s.net;
+  const late = n.hp <= N.hp / 2;
+  let hurt = 0;
+  n.spin += dt * N.spin[late ? 1 : 0] * (n.rush === 'rush' ? 1.6 : 1);
+  // The star hops from sky to sky
+  n.hopWait -= dt;
+  if (n.hopWait <= 0) {
+    n.hopWait = N.star.hop * (late ? 0.75 : 1);
+    n.star = (n.star + 1 + Math.floor(h.rand() * 4)) % NET_FACES.length;
+    h.emit({ type: 'starHop' });
+  }
+  // ...and fires a fan at you, when it's ahead
+  if (n.rush === 'idle') {
+    n.fireWait -= dt;
+    if (n.fireWait <= 0) {
+      n.fireWait = N.fire.every[late ? 1 : 0];
+      const at = starAt(s);
+      for (let i = 0; i < N.fire.n; i++) h.shoot(at, (i - (N.fire.n - 1) / 2) * N.fire.angle);
+    }
+    if (late) {
+      n.lineWait -= dt;
+      if (n.lineWait <= 0) {
+        n.lineWait = N.lines;
+        drawHorizons(s, h, false);
+      }
+    }
+  }
+  // The rush: a glow, then straight at you edge-on and past; then back ahead
+  n.rushT += dt;
+  if (n.rush === 'idle') {
+    n.rushWait -= dt;
+    if (n.rushWait <= 0) {
+      [n.rush, n.rushT] = ['wind', 0];
+      h.emit({ type: 'netWind' });
+    }
+  } else if (n.rush === 'wind') {
+    if (n.rushT >= N.rush.wind) {
+      [n.rush, n.rushT] = ['rush', 0];
+      h.emit({ type: 'netRush' });
+    }
+  } else if (n.rush === 'rush') {
+    s.ahead -= N.rush.speed * dt;
+    s.d = h.you.d + s.ahead;
+    if (was >= h.you.d && s.d < h.you.d + 0.6) {
+      const hit = netCovers(s, h.you.x, h.you.y, 0.8);
+      if (hit) hurt = N.rush.damage;
+      h.emit({ type: 'netPast', hit });
+    }
+    if (s.ahead < -40) {
+      s.ahead = N.rush.back;
+      [n.rush, n.rushT] = ['back', 0];
+    }
+  } else {
+    s.ahead = Math.max(S_AHEAD, s.ahead - N.rush.closing * dt);
+    s.d = h.you.d + s.ahead;
+    if (s.ahead <= S_AHEAD) {
+      [n.rush, n.rushT, n.rushWait] = ['idle', 0, N.rush.every[late ? 1 : 0]];
+    }
+  }
+  return hurt;
+}
+
+const S_AHEAD = SKYBOX.ahead[1];
+
+/** A hit on the star (by shot or blast). */
+export function hitStar(s: Skybox, amount: number, h: Pick<SkyboxHooks, 'emit'>): void {
+  if (s.phase !== 'net') return;
+  const n = s.net;
+  n.hp = Math.max(0, n.hp - amount);
+  s.flash = 1;
+  if (!n.half && n.hp <= SKYBOX.net.hp / 2) {
+    n.half = true;
+    h.emit({ type: 'netHalf' });
+  }
+  if (n.hp <= 0) {
+    s.phase = 'dying';
+    s.t = 0;
+    s.lines.length = 0;
+    h.emit({ type: 'skyboxDown' });
+  }
 }

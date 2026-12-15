@@ -6,11 +6,15 @@
 // from side to side (railX). Everything on the course is placed by its d and its offset from the rail
 // (ox across, oy up from the ground or the void's floor at y 0), so the course reads as a list.
 //
-// Four legs:
+// Five legs:
 //  - THE COAST (the finished world, the last of it): a blue sea, cliffs either side, rock arches and sea
 //    stacks to weave through, darts coming head on, across and from behind.
 //  - THE BACKFACE: the world's unfinished back, grey and untextured, a city of blank blocks. Towers in
 //    the lane, walkways across it, gates with a hole in them; pylons on the roofs, kites behind you.
+//  - THE PIPELINE: under the backface, where the world is drawn, every frame: a long square tunnel, its
+//    stages painted on its walls (VERTEX, RASTER, FRAGMENT). Things in it move: pistons out of the walls,
+//    a gate whose hole slides, raster bars sweeping up and down, crushers from above and below. Strips
+//    (snakes of triangles) come down it, seekers home in on you, and a carrier paces you, launching darts.
 //  - THE VOID: nothing at all, stars, slabs of half-built world adrift, spinners sown like mines, the
 //    frame gates.
 //  - SKYBOX: what's left between you and the middle of everything (src/flight/skybox.ts).
@@ -20,13 +24,16 @@ import type { Vec3 } from '../game/collision';
 export const LEGS = [
   { id: 'coast', d: 0, name: 'THE COAST' },
   { id: 'backface', d: 2000, name: 'THE BACKFACE' },
-  { id: 'void', d: 4000, name: 'THE VOID' },
-  { id: 'skybox', d: 5500, name: 'SKYBOX' },
+  { id: 'pipeline', d: 4000, name: 'THE PIPELINE' },
+  { id: 'void', d: 5400, name: 'THE VOID' },
+  { id: 'skybox', d: 6900, name: 'SKYBOX' },
 ] as const;
 export type LegId = (typeof LEGS)[number]['id'];
 
 /** The boss's leg starts here: SKYBOX is waiting ahead. */
-export const BOSS_D = LEGS[3].d;
+export const BOSS_D = LEGS[4].d;
+/** The pipeline: where it starts and ends (its tunnel's walls are just outside the box). */
+export const PIPE = { d0: LEGS[2].d, d1: LEGS[3].d };
 
 /** The box you can fly in, round the rail. */
 export const BOX = { x: 16, yLo: 3, yHi: 24 };
@@ -34,7 +41,7 @@ export const BOX = { x: 16, yLo: 3, yHi: 24 };
 /** The rail's centre, across, at d: a gentle swing side to side (it straightens out for the boss). */
 export function railX(d: number): number {
   const k = d < BOSS_D - 200 ? 1 : d > BOSS_D ? 0 : (BOSS_D - d) / 200;
-  return k * (22 * Math.sin(d / 300) + 9 * Math.sin(d / 113 + 1.3));
+  return k === 0 ? 0 : k * (22 * Math.sin(d / 300) + 9 * Math.sin(d / 113 + 1.3));
 }
 
 /** Its slope (dx per metre of d), for the glider's heading and the camera. */
@@ -59,8 +66,11 @@ export function legAt(d: number): (typeof LEGS)[number] {
  * kite: a diamond that comes up from behind you, gets ahead and fires back at you (3).
  * spinner: a blade drone that hangs in the lane like a mine, turning (2).
  * pylon: a gun on a tower's face or a slab, that turns to follow you (4).
+ * strip: a snake of triangles, one after another down the same winding way (1 each; all of them, a bonus).
+ * seeker: a mine that homes in on you, slowly (2); a roll knocks it away (it's done for).
+ * carrier: a big slow ship that gets ahead of you and paces you, launching darts and firing fans (16).
  */
-export type CraftKind = 'dart' | 'kite' | 'spinner' | 'pylon';
+export type CraftKind = 'dart' | 'kite' | 'spinner' | 'pylon' | 'strip' | 'seeker' | 'carrier';
 
 /**
  * How a wave flies.
@@ -69,8 +79,11 @@ export type CraftKind = 'dart' | 'kite' | 'spinner' | 'pylon';
  * chase: from behind you, past you, then pacing you ahead, firing back, then off.
  * dive: from high ahead, down into the lane and toward you.
  * fixed: where it's put (spinners, pylons).
+ * snake: a strip, down the lane toward you, winding.
+ * home: a seeker, toward you and turning to you.
+ * carry: a carrier, from ahead, pacing you a while, then up and off.
  */
-export type Pattern = 'headon' | 'cross' | 'chase' | 'dive' | 'fixed';
+export type Pattern = 'headon' | 'cross' | 'chase' | 'dive' | 'fixed' | 'snake' | 'home' | 'carry';
 
 export interface Wave {
   /** When you get to this d, it comes (a fixed one's d is where it is). */
@@ -90,8 +103,29 @@ export interface Solid {
   min: Vec3;
   max: Vec3;
   /** What it looks like (src/render/flight/world.ts). */
-  look: 'rock' | 'arch' | 'tower' | 'walk' | 'gate' | 'slab' | 'stack';
+  look: 'rock' | 'arch' | 'tower' | 'walk' | 'gate' | 'slab' | 'stack' | 'piston' | 'bar';
   d: number;
+  /** It moves (the pipeline's): along `axis`, between 0 and `amp` metres from where it's put, and back, every
+   *  `period` seconds (`phase`, 0..1, where in that it starts). */
+  move?: { axis: 'x' | 'y'; amp: number; period: number; phase: number };
+}
+
+/** How far a moving solid is from where it's put, at time t (0 if it doesn't move). */
+export function moveOff(s: Solid, t: number): number {
+  const m = s.move;
+  if (!m) return 0;
+  return m.amp * (0.5 - 0.5 * Math.cos(((t / m.period + m.phase) % 1) * Math.PI * 2));
+}
+
+/** Where a solid is at time t (into `out`). */
+export function solidAt(s: Solid, t: number, out: Solid): Solid {
+  const o = moveOff(s, t);
+  const dx = s.move?.axis === 'x' ? o : 0, dy = s.move?.axis === 'y' ? o : 0;
+  out.min = { x: s.min.x + dx, y: s.min.y + dy, z: s.min.z };
+  out.max = { x: s.max.x + dx, y: s.max.y + dy, z: s.max.z };
+  out.look = s.look;
+  out.d = s.d;
+  return out;
 }
 
 export interface Ring {
@@ -123,15 +157,38 @@ function arch(d: number, ox = 0, w = 14, h = 15): Solid[] {
   ];
 }
 
-/** A gate across the whole lane, with a hole in it (cx, cy its middle; w, h its size). */
-function gate(d: number, cx: number, cy: number, w: number, h: number, look: Solid['look'] = 'gate'): Solid[] {
-  const X = BOX.x + 6, T = BOX.yHi + 6;
+/** A gate across the whole lane, with a hole in it (cx, cy its middle; w, h its size). Moving (`move`), all
+ *  of it goes together, its walls wide enough to stay across the lane. */
+function gate(d: number, cx: number, cy: number, w: number, h: number, look: Solid['look'] = 'gate', move?: Solid['move']): Solid[] {
+  const reach = move ? Math.abs(move.amp) : 0;
+  const X = BOX.x + 6 + (move?.axis === 'x' ? reach : 0), T = BOX.yHi + 6 + (move?.axis === 'y' ? reach : 0);
+  const B = move?.axis === 'y' ? -reach : 0;
   return [
-    box(look, d - 1.5, d + 1.5, -X, cx - w / 2, 0, T),
-    box(look, d - 1.5, d + 1.5, cx + w / 2, X, 0, T),
-    box(look, d - 1.5, d + 1.5, cx - w / 2, cx + w / 2, 0, cy - h / 2),
+    box(look, d - 1.5, d + 1.5, -X, cx - w / 2, B, T),
+    box(look, d - 1.5, d + 1.5, cx + w / 2, X, B, T),
+    box(look, d - 1.5, d + 1.5, cx - w / 2, cx + w / 2, B, cy - h / 2),
     box(look, d - 1.5, d + 1.5, cx - w / 2, cx + w / 2, cy + h / 2, T),
-  ];
+  ].map((s) => ({ ...s, move }));
+}
+
+/** A piston: a block out of a wall (`from`), pushing `reach` metres into the lane and back. */
+function piston(d: number, from: 'left' | 'right' | 'floor' | 'ceiling', reach: number, period: number, phase: number, depth = 8): Solid {
+  const X = BOX.x, L = 26;
+  switch (from) {
+    case 'left':
+      return { ...box('piston', d - depth / 2, d + depth / 2, -X - L, -X, 0, BOX.yHi + 6), move: { axis: 'x', amp: reach, period, phase } };
+    case 'right':
+      return { ...box('piston', d - depth / 2, d + depth / 2, X, X + L, 0, BOX.yHi + 6), move: { axis: 'x', amp: -reach, period, phase } };
+    case 'floor':
+      return { ...box('piston', d - depth / 2, d + depth / 2, -X - 6, X + 6, BOX.yLo - L, BOX.yLo), move: { axis: 'y', amp: reach, period, phase } };
+    case 'ceiling':
+      return { ...box('piston', d - depth / 2, d + depth / 2, -X - 6, X + 6, BOX.yHi, BOX.yHi + L), move: { axis: 'y', amp: -reach, period, phase } };
+  }
+}
+
+/** A raster bar: a thin bar right across the lane, sweeping from the floor to the top and back. */
+function bar(d: number, period: number, phase: number): Solid {
+  return { ...box('bar', d - 2, d + 2, -BOX.x - 8, BOX.x + 8, BOX.yLo - 2.5, BOX.yLo), move: { axis: 'y', amp: BOX.yHi - BOX.yLo + 2.5, period, phase } };
 }
 
 /** Everything solid in the lane. */
@@ -163,16 +220,35 @@ export const SOLIDS: Solid[] = [
   box('walk', 3420, 3426, -30, 30, 11, 14),
   box('tower', 3560, 3572, -4, 6, 0, 60),
   ...gate(3800, 0, 13, 12, 10),
+  // The pipeline. VERTEX: pistons out of the walls, then the floor
+  piston(4260, 'left', 17, 3.6, 0),
+  piston(4320, 'right', 17, 3.6, 0.5),
+  piston(4380, 'floor', 11, 3.2, 0.25),
+  piston(4440, 'left', 18, 2.8, 0.5),
+  piston(4440, 'right', 18, 2.8, 0),
+  // A gate whose hole slides side to side
+  ...gate(4560, -9, 13, 9, 9, 'gate', { axis: 'x', amp: 18, period: 4.4, phase: 0 }),
+  // RASTER: bars sweeping the lane, up and down, one after another
+  bar(4700, 3.4, 0),
+  bar(4740, 3.4, 0.33),
+  bar(4780, 3.4, 0.66),
+  bar(4830, 2.6, 0.15),
+  // FRAGMENT: crushers from above and below, by turns; a gate whose hole goes up and down
+  piston(5140, 'ceiling', 12, 3, 0),
+  piston(5140, 'floor', 10, 3, 0.5),
+  piston(5200, 'ceiling', 12, 3, 0.5),
+  piston(5200, 'floor', 10, 3, 0),
+  ...gate(5300, 0, 8, 14, 7, 'gate', { axis: 'y', amp: 10, period: 4, phase: 0 }),
   // The void: slabs adrift
-  box('slab', 4150, 4162, -14, -2, 10, 16),
-  box('slab', 4230, 4242, 2, 14, 6, 12),
-  box('slab', 4310, 4322, -6, 8, 15, 21),
-  box('slab', 4520, 4532, -16, -4, 4, 18),
-  box('slab', 4560, 4572, 4, 16, 9, 23),
-  box('slab', 4800, 4812, -8, 8, 8, 14),
-  ...gate(5050, 0, 13, 14, 12, 'slab'),
-  box('slab', 5200, 5212, -16, -5, 3, 24),
-  box('slab', 5260, 5272, 5, 16, 3, 24),
+  box('slab', 5550, 5562, -14, -2, 10, 16),
+  box('slab', 5630, 5642, 2, 14, 6, 12),
+  box('slab', 5710, 5722, -6, 8, 15, 21),
+  box('slab', 5920, 5932, -16, -4, 4, 18),
+  box('slab', 5960, 5972, 4, 16, 9, 23),
+  box('slab', 6200, 6212, -8, 8, 8, 14),
+  ...gate(6450, 0, 13, 14, 12, 'slab'),
+  box('slab', 6600, 6612, -16, -5, 3, 24),
+  box('slab', 6660, 6672, 5, 16, 3, 24),
 ];
 
 export const RINGS: Ring[] = [
@@ -186,10 +262,14 @@ export const RINGS: Ring[] = [
   { d: 3200, ox: 8, oy: 8 },
   { d: 3260, ox: -6, oy: 18 },
   { d: 3800, ox: 0, oy: 13 },
-  { d: 4400, ox: 10, oy: 20 },
-  { d: 4700, ox: -10, oy: 6 },
-  { d: 5050, ox: 0, oy: 13 },
-  { d: 5236, ox: 0, oy: 13 },
+  { d: 4120, ox: 0, oy: 13 },
+  { d: 4620, ox: 8, oy: 18 },
+  { d: 4960, ox: -8, oy: 8 },
+  { d: 5380, ox: 0, oy: 13 },
+  { d: 5800, ox: 10, oy: 20 },
+  { d: 6100, ox: -10, oy: 6 },
+  { d: 6450, ox: 0, oy: 13 },
+  { d: 6636, ox: 0, oy: 13 },
 ];
 
 export const WAVES: Wave[] = [
@@ -222,20 +302,32 @@ export const WAVES: Wave[] = [
   { d: 3520, kind: 'spinner', pattern: 'fixed', n: 3, ox: 0, oy: 17, spread: 10 },
   { d: 3558, kind: 'pylon', pattern: 'fixed', ox: 1, oy: 16 },
   { d: 3640, kind: 'kite', pattern: 'chase', n: 3, ox: 0, oy: 14, spread: 9 },
+  // The pipeline
+  { d: 4080, kind: 'strip', pattern: 'snake', n: 8, ox: 0, oy: 13 },
+  { d: 4180, kind: 'seeker', pattern: 'home', n: 2, ox: 0, oy: 12, spread: 14 },
+  { d: 4500, kind: 'strip', pattern: 'snake', n: 8, ox: -5, oy: 16, dir: -1 },
+  { d: 4620, kind: 'seeker', pattern: 'home', n: 3, ox: 0, oy: 13, spread: 9 },
+  { d: 4880, kind: 'carrier', pattern: 'carry', ox: 0, oy: 15 },
+  { d: 4930, kind: 'strip', pattern: 'snake', n: 10, ox: 4, oy: 9 },
+  { d: 5060, kind: 'seeker', pattern: 'home', n: 4, ox: 0, oy: 12, spread: 8 },
+  { d: 5240, kind: 'dart', pattern: 'chase', n: 4, ox: 0, oy: 13, spread: 7 },
   // The void
-  { d: 4060, kind: 'dart', pattern: 'headon', n: 5, ox: 0, oy: 14, spread: 5 },
-  { d: 4156, kind: 'pylon', pattern: 'fixed', ox: -8, oy: 17 },
-  { d: 4236, kind: 'pylon', pattern: 'fixed', ox: 8, oy: 13 },
-  { d: 4380, kind: 'spinner', pattern: 'fixed', n: 4, ox: 0, oy: 12, spread: 8 },
-  { d: 4420, kind: 'spinner', pattern: 'fixed', n: 3, ox: 0, oy: 20, spread: 9 },
-  { d: 4440, kind: 'spinner', pattern: 'fixed', n: 3, ox: 0, oy: 5, spread: 9 },
-  { d: 4480, kind: 'kite', pattern: 'chase', n: 2, ox: 0, oy: 12, spread: 12 },
-  { d: 4640, kind: 'dart', pattern: 'dive', n: 6, ox: 0, oy: 14, spread: 4 },
-  { d: 4700, kind: 'dart', pattern: 'cross', n: 6, oy: 18, dir: 1 },
-  { d: 4760, kind: 'dart', pattern: 'cross', n: 6, oy: 7, dir: -1 },
-  { d: 4806, kind: 'pylon', pattern: 'fixed', ox: 0, oy: 15 },
-  { d: 4880, kind: 'kite', pattern: 'chase', n: 3, ox: 0, oy: 12, spread: 9 },
-  { d: 4980, kind: 'dart', pattern: 'headon', n: 7, ox: 0, oy: 13, spread: 4 },
+  { d: 5460, kind: 'dart', pattern: 'headon', n: 5, ox: 0, oy: 14, spread: 5 },
+  { d: 5556, kind: 'pylon', pattern: 'fixed', ox: -8, oy: 17 },
+  { d: 5636, kind: 'pylon', pattern: 'fixed', ox: 8, oy: 13 },
+  { d: 5780, kind: 'spinner', pattern: 'fixed', n: 4, ox: 0, oy: 12, spread: 8 },
+  { d: 5820, kind: 'spinner', pattern: 'fixed', n: 3, ox: 0, oy: 20, spread: 9 },
+  { d: 5840, kind: 'spinner', pattern: 'fixed', n: 3, ox: 0, oy: 5, spread: 9 },
+  { d: 5880, kind: 'kite', pattern: 'chase', n: 2, ox: 0, oy: 12, spread: 12 },
+  { d: 6040, kind: 'dart', pattern: 'dive', n: 6, ox: 0, oy: 14, spread: 4 },
+  { d: 6100, kind: 'dart', pattern: 'cross', n: 6, oy: 18, dir: 1 },
+  { d: 6160, kind: 'dart', pattern: 'cross', n: 6, oy: 7, dir: -1 },
+  { d: 6206, kind: 'pylon', pattern: 'fixed', ox: 0, oy: 15 },
+  { d: 6280, kind: 'kite', pattern: 'chase', n: 3, ox: 0, oy: 12, spread: 9 },
+  { d: 6380, kind: 'dart', pattern: 'headon', n: 7, ox: 0, oy: 13, spread: 4 },
+  { d: 5700, kind: 'strip', pattern: 'snake', n: 8, ox: 0, oy: 16 },
+  { d: 6000, kind: 'seeker', pattern: 'home', n: 3, ox: 0, oy: 13, spread: 10 },
+  { d: 6500, kind: 'carrier', pattern: 'carry', ox: 0, oy: 16 },
 ];
 
 export const CUES: Cue[] = [
@@ -247,7 +339,13 @@ export const CUES: Cue[] = [
   { d: 2140, id: 'pylons' },
   { d: 2730, id: 'gate' },
   { d: 3460, id: 'spinners' },
-  { d: 3950, id: 'void' },
-  { d: 4500, id: 'deep' },
-  { d: 5300, id: 'ahead' },
+  { d: 3930, id: 'pipeline' },
+  { d: 4100, id: 'strips' },
+  { d: 4230, id: 'pistons' },
+  { d: 4650, id: 'raster' },
+  { d: 4900, id: 'carrier' },
+  { d: 5090, id: 'crushers' },
+  { d: 5410, id: 'void' },
+  { d: 5900, id: 'deep' },
+  { d: 6700, id: 'ahead' },
 ];

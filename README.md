@@ -511,3 +511,9 @@ Mistakes (uneven rows, unknown characters, no spawn) throw with the row and colu
     - **Its death:** a shudder, the armour bursting off, the plates thrown off top first to lie on the floor, a last crash; its block goes.
     - **The smoking gun:** from CLIP's end till the Depth Works, the Ultra Gun smokes and sparks.
     - **Housekeeping:** the plan's mission numbers; PLAY AGAIN's eleven missions four to a row, the last row centred.
+88. **The sortie: longer, harder, smoother** (`docs/boss-polish.md`; src/flight/course.ts, src/flight/flight.ts, src/flight/skybox.ts, src/render/flight/*.ts, src/flightHud.ts, src/main.ts, src/story/script.ts):
+    - **THE PIPELINE,** a new leg: a tunnel with pistons, a sliding gate, raster bars, crushers; its stages on its walls.
+    - **New machines:** strips (snakes of triangles, a bonus for all of them), seekers (homing mines; roll to swat), carriers (darts and fans). Kill chains with a bonus.
+    - **SKYBOX's net:** a third phase. It unfolds into its net and turns; shoot the star that hops on it; it flares and rushes you, get in a corner.
+    - **Smoother:** drawn between the sim's steps; shaders made before take-off; no per-frame allocation.
+    - **Polish:** new and better models, engine trails, speed lines, the way along the top of the HUD.
