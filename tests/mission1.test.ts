@@ -44,7 +44,10 @@ function enterTower(sim: Sim) {
 
 describe('the rooftops', () => {
   it('has the chase laid out: VERTEX marks on each roof, a trigger and a checkpoint per roof, a note', () => {
-    expect(MISSION1.props!.map((p) => p.id).sort()).toEqual(['vertex0', 'vertex1', 'vertex2', 'vertex3', 'vertex4', 'vertex5', 'vertex6']);
+    expect(MISSION1.props!.map((p) => p.id).filter((id) => id.startsWith('vertex')).sort()).toEqual(['vertex0', 'vertex1', 'vertex2', 'vertex3', 'vertex4', 'vertex5', 'vertex6']);
+    // The roofs' dressing: an air conditioner on every unit, the billboard
+    expect(MISSION1.props!.filter((p) => p.id === 'aircon').length).toBe(MISSION1_SOURCE.rows.join('').split('').filter((ch) => 'mou'.includes(ch)).length);
+    expect(MISSION1.props!.some((p) => p.id.startsWith('billboard:'))).toBe(true);
     expect(MISSION1.triggers!.map((t) => t.id).sort()).toEqual(['girders', 'hop1', 'roof2', 'roof3', 'roof4', 'tall', 'tower']);
     for (const t of MISSION1.triggers!) {
       expect(LINES[t.id]).toBeDefined();

@@ -17,11 +17,11 @@ import type { SweepSpec } from '../game/sweep';
 import { SEAL } from '../game/turn';
 import type { Vec3 } from '../game/collision';
 
-const road = (group?: string): BlockSpec[] => [{ kind: 'floor', bottom: -20, top: 0, group }];
+const road = (group?: string, look: BlockSpec['look'] = 'asphalt'): BlockSpec[] => [{ kind: 'floor', bottom: -20, top: 0, group, look }];
 /** A barricade across the road: shoot it down, or find the way round. Too tall to jump. */
 const barricade = (onRoad: BlockSpec[], group: string): BlockSpec[] => [...onRoad, { kind: 'platform', bottom: 0, top: 2.4, group, breakable: 8 }];
-/** Steel drums and pallets: cover, and a step up. */
-const drums = (group?: string): BlockSpec[] => [...road(group), { kind: 'block', bottom: 0, top: 1.2, group }];
+/** Steel drums on pallets (a market stall in the market): cover, and a step up. Drawn as props (DRESSED). */
+const drums = (group?: string, look: BlockSpec['look'] = 'asphalt'): BlockSpec[] => [...road(group, look), { kind: 'block', bottom: 0, top: 1.2, group, unseen: true }];
 /** A bridge's deck over the canal. */
 const deck = (group: string): BlockSpec[] => [{ kind: 'floor', bottom: -0.6, top: 0, group }];
 
@@ -53,19 +53,19 @@ export const MISSION2_SOURCE: GridLevelSource = {
     ' ': [], // the canal, and the casting pit
     '#': [{ kind: 'wall', bottom: -20, top: FOUNDRY_WALL }], // warehouses (and the foundry)
     a: road('st1'), // the depot street, and its side yard
-    b: road('st2'), // the rail yard
+    b: road('st2', 'gravel'), // the rail yard
     c: road('st3'), // the alleys
-    d: road('st4'), // the market
+    d: road('st4', 'paving'), // the market
     e: road('st5'), // the near bank
-    f: road(), // the foundry yard: stays
-    g: road(), // the foundry floor
+    f: road(undefined, 'paving'), // the foundry yard: stays
+    g: road(undefined, undefined), // the foundry floor
     h: drums('st1'),
-    i: drums('st2'),
+    i: drums('st2', 'gravel'),
     j: drums('st3'),
-    k: drums('st4'),
+    k: drums('st4', 'paving'),
     l: drums('st5'),
     q: drums(),
-    F: [...road('st2'), { kind: 'block', bottom: 0, top: 2.6, group: 'st2' }], // freight cars
+    F: [...road('st2', 'gravel'), { kind: 'block', bottom: 0, top: 2.6, group: 'st2', look: 'boxcar' }], // freight cars
     x: barricade(road('st1'), 'bar1'),
     y: barricade(road('st2'), 'bar2'),
     z: barricade(road('st3'), 'bar3'),
@@ -225,7 +225,18 @@ export const SWEEP_LEGS: SweepSpec = {
   ],
 };
 
-const built = buildGridLevel(MISSION2_SOURCE);
+const built0 = buildGridLevel(MISSION2_SOURCE);
+/** The drums drawn on their blocks (stalls in the market). */
+const DRESSED: Record<string, string> = { h: 'drums', i: 'drums', j: 'drums', k: 'stall', l: 'drums', q: 'drums' };
+const built: Level = {
+  ...built0,
+  props: [
+    ...(built0.props ?? []),
+    ...MISSION2_SOURCE.rows.flatMap((row, r) =>
+      [...row].flatMap((ch, c) => (DRESSED[ch] ? [{ id: DRESSED[ch], pos: { x: (c + 0.5) * CELL, y: 0, z: (r + 0.5) * CELL }, yaw: ((r * 7 + c * 3) % 4) * (Math.PI / 2) }] : [])),
+    ),
+  ],
+};
 const rowsOf = (ch: string) => MISSION2_SOURCE.rows.flatMap((row, r) => (row.includes(ch) ? [r] : []));
 const colsOf = (ch: string) => MISSION2_SOURCE.rows.flatMap((row) => [...row].flatMap((x, c) => (x === ch ? [c] : [])));
 const span = (xs: number[]) => ({ lo: Math.min(...xs) * CELL, hi: (Math.max(...xs) + 1) * CELL });

@@ -25,7 +25,7 @@ export interface BlockSpec {
   /** Solid but not drawn (an edge to the stage that something else is drawn for). */
   unseen?: boolean;
   /** Drawn as this natural surface (coral, rock, rusted plate), not its kind's tiles. */
-  look?: 'coral' | 'rock' | 'rust' | 'asphalt' | 'paving' | 'marble';
+  look?: 'coral' | 'rock' | 'rust' | 'asphalt' | 'paving' | 'marble' | 'gravel' | 'boxcar' | 'girder' | 'planks' | 'mud' | 'bark' | 'reeds' | 'cobbles';
 }
 
 /** A terrain cell: the boxes in its column. The first one is what you stand on. None is a pit. */

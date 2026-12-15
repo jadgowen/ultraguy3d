@@ -18,9 +18,9 @@ import type { Vec3 } from '../game/collision';
 /** The water's surface, everywhere in the marsh. */
 export const MARSH_SURFACE = 0;
 
-const ground: BlockSpec[] = [{ kind: 'floor', bottom: -2, top: MARSH_SURFACE }];
-const shallows: BlockSpec[] = [{ kind: 'floor', bottom: -2, top: -1 }, { kind: 'water', bottom: -1, top: MARSH_SURFACE }];
-const deep: BlockSpec[] = [{ kind: 'floor', bottom: -9, top: -7 }, { kind: 'water', bottom: -7, top: MARSH_SURFACE }];
+const ground: BlockSpec[] = [{ kind: 'floor', bottom: -2, top: MARSH_SURFACE, look: 'mud' }];
+const shallows: BlockSpec[] = [{ kind: 'floor', bottom: -2, top: -1, look: 'mud' }, { kind: 'water', bottom: -1, top: MARSH_SURFACE }];
+const deep: BlockSpec[] = [{ kind: 'floor', bottom: -9, top: -7, look: 'mud' }, { kind: 'water', bottom: -7, top: MARSH_SURFACE }];
 /** How high the huts' roofs are, the reeds, and the dead trees (the scenery goes by these). */
 export const HUT_TOP = 5.5;
 export const REED_TOP = 4.5;
@@ -53,17 +53,17 @@ export const MISSION5_SOURCE: GridLevelSource = {
   doorHeight: 4,
   doorThickness: 0.6,
   terrain: {
-    '#': [{ kind: 'wall', bottom: -2, top: 12 }],
+    '#': [{ kind: 'wall', bottom: -2, top: 12, look: 'bark' }],
     '.': ground,
     ',': shallows, // waist deep: slow
     '~': deep, // swim it if you must
-    '=': [{ kind: 'platform', bottom: 0, top: 0.4 }, ...shallows], // the boardwalk
-    T: [{ kind: 'block', bottom: -2, top: TREE_TOP }], // dead trees
-    h: [{ kind: 'block', bottom: -2, top: HUT_TOP }], // the village's huts, on their stilts
-    r: [{ kind: 'block', bottom: -2, top: REED_TOP }], // reeds, too tall to see over
-    p: [{ kind: 'platform', bottom: POST_TOP - 0.4, top: POST_TOP }, { kind: 'block', bottom: -9, top: POST_TOP - 0.4 }], // an old post
-    o: [{ kind: 'floor', bottom: -2, top: -1.2 }, { kind: 'water', bottom: -1.2, top: MARSH_SURFACE }], // FOG's pond
-    X: [{ kind: 'block', bottom: -2, top: STONE_TOP }], // the grove's standing stones
+    '=': [{ kind: 'platform', bottom: 0, top: 0.4, look: 'planks' }, ...shallows], // the boardwalk
+    T: [{ kind: 'block', bottom: -2, top: TREE_TOP, look: 'bark' }], // dead trees
+    h: [{ kind: 'block', bottom: -2, top: HUT_TOP, look: 'planks' }], // the village's huts, on their stilts
+    r: [{ kind: 'block', bottom: -2, top: REED_TOP, look: 'reeds' }], // reeds, too tall to see over
+    p: [{ kind: 'platform', bottom: POST_TOP - 0.4, top: POST_TOP, look: 'planks' }, { kind: 'block', bottom: -9, top: POST_TOP - 0.4, look: 'bark' }], // an old post
+    o: [{ kind: 'floor', bottom: -2, top: -1.2, look: 'mud' }, { kind: 'water', bottom: -1.2, top: MARSH_SURFACE }], // FOG's pond
+    X: [{ kind: 'block', bottom: -2, top: STONE_TOP, look: 'rock' }], // the grove's standing stones
     L: ground, // a tussock with a lantern on a post
   },
   things: {

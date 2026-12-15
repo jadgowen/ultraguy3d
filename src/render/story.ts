@@ -10,6 +10,7 @@ import { WORKSHOP_ROOM as SHOP_ROOM } from '../levels/workshop';
 import { shop } from './shop';
 import { ON_STREET, streetProp } from './downtown';
 import { shoreProp } from './shore';
+import { COLLAPSE_PLANE } from './world';
 import { HAULER_HOLD } from '../levels/hauler';
 import { haulerHold } from './haulerInside';
 import { type PipRig, type RivetRig, animatePip, animateRivet, pip, rivet } from './characters';
@@ -814,6 +815,15 @@ export class StoryMeshes {
         const obj = streetProp(p.id, p.pos) ?? shoreProp(p.id, p.pos);
         if (obj) {
           place(obj, p);
+          // At the world's edge (Mission 7) they're cut away with everything else as it comes apart
+          if (level.collapse)
+            obj.traverse((o) => {
+              const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+              if (m && !m.clippingPlanes?.includes(COLLAPSE_PLANE)) {
+                m.clippingPlanes = [COLLAPSE_PLANE];
+                m.needsUpdate = true;
+              }
+            });
           if (ON_STREET.has(p.id)) obj.position.y = 0;
           this.props.push({ obj, pos: p.pos });
           const update = obj.userData.update as ((t: number, dt: number) => void) | undefined;

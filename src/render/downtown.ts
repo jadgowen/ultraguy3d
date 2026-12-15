@@ -395,6 +395,244 @@ function canopy(label: string): THREE.Group {
   return root;
 }
 
+/** Steel drums on a pallet (2 m square, 1.2 high: it wraps that block): three or four, a colour each, some dented. */
+function drums(h: number): THREE.Group {
+  const root = new THREE.Group();
+  add(root, new THREE.BoxGeometry(1.9, 0.14, 1.9), mat('#9a7a50', { roughness: 1 }), 0, 0.07, 0);
+  for (const x of [-0.7, 0, 0.7]) add(root, new THREE.BoxGeometry(0.12, 0.1, 1.9), mat('#7a5a38', { roughness: 1 }), x, 0.19, 0);
+  const COLOURS = ['#2a6ab8', '#c83a2a', '#3a8a4a', '#e8b030', '#5a5a62'];
+  const spots = [[-0.45, -0.45], [0.45, -0.45], [-0.45, 0.45], [0.45, 0.45]];
+  const n = 3 + Math.floor(h * 2);
+  for (let i = 0; i < n; i++) {
+    const [x, z] = spots[(i + Math.floor(h * 4)) % 4];
+    const c = COLOURS[Math.floor((h * 7 + i * 0.37) * 10) % COLOURS.length];
+    const paint = mat(c, { metalness: 0.4, roughness: 0.5 });
+    const d = add(root, new THREE.CylinderGeometry(0.4, 0.4, 0.95, 14), paint, x, 0.715, z);
+    d.rotation.z = ((h * 13 + i) % 1 - 0.5) * 0.05;
+    for (const y of [0.45, 0.98]) add(root, new THREE.TorusGeometry(0.405, 0.025, 4, 16).rotateX(Math.PI / 2), mat('#2a2a2e', { metalness: 0.6 }), x, y, z);
+    add(root, new THREE.CylinderGeometry(0.37, 0.37, 0.02, 14), mat('#3a3a40', { metalness: 0.6 }), x, 1.2, z);
+    add(root, new THREE.CylinderGeometry(0.05, 0.05, 0.03, 8), mat('#d8d8d8'), x + 0.18, 1.22, z + 0.1);
+  }
+  return root;
+}
+
+/** A market stall (2 m square; its counter 1.2 high, as the block it wraps): crates of fruit on the counter, a striped awning over it. */
+function stall(h: number): THREE.Group {
+  const root = new THREE.Group();
+  const wood = mat('#9a6a40', { roughness: 0.9 });
+  add(root, new THREE.BoxGeometry(1.95, 1.1, 1.4), wood, 0, 0.55, 0.25);
+  add(root, new THREE.BoxGeometry(2.0, 0.08, 1.95), mat('#7a5232', { roughness: 0.9 }), 0, 1.16, 0);
+  const STRIPES = [['#d83a3a', '#fff4e0'], ['#2a8ac8', '#fff4e0'], ['#3a9a4a', '#fff4e0'], ['#e8a030', '#fff4e0']][Math.floor(h * 4)];
+  const awning = tex(`awning${STRIPES[0]}`, 64, 8, (g, w, hh) => {
+    for (let i = 0; i < 8; i++) {
+      g.fillStyle = STRIPES[i % 2];
+      g.fillRect((i * w) / 8, 0, w / 8, hh);
+    }
+  });
+  for (const x of [-0.95, 0.95]) for (const z of [-0.95, 0.95]) add(root, new THREE.CylinderGeometry(0.04, 0.04, 2.6, 6), wood, x, 1.3 + 0.0, z);
+  const roof = add(root, new THREE.PlaneGeometry(2.3, 2.3), new THREE.MeshStandardMaterial({ map: awning, side: THREE.DoubleSide, roughness: 0.8 }), 0, 2.65, -0.05);
+  roof.rotation.x = -Math.PI / 2 + 0.22;
+  // A scalloped edge along the front
+  for (let i = 0; i < 6; i++) {
+    const flap = add(root, new THREE.CircleGeometry(0.2, 8, Math.PI, Math.PI), mat(STRIPES[i % 2], { side: THREE.DoubleSide }), -0.95 + 0.38 * i + 0.19, 2.43, 1.1);
+    flap.castShadow = false;
+  }
+  // Crates of fruit on the counter
+  const FRUIT = ['#e83a2a', '#ffa030', '#ffe040', '#6ac83a', '#8a3ab8'];
+  for (let k = 0; k < 3; k++) {
+    const x = -0.6 + k * 0.6;
+    add(root, new THREE.BoxGeometry(0.5, 0.18, 0.5), mat('#c8a070', { roughness: 1 }), x, 1.29, 0.4);
+    const fruit = mat(FRUIT[Math.floor(h * 10 + k) % FRUIT.length], { roughness: 0.5 });
+    for (let f = 0; f < 6; f++) add(root, new THREE.SphereGeometry(0.08, 8, 6), fruit, x - 0.15 + (f % 3) * 0.15, 1.42, 0.3 + Math.floor(f / 3) * 0.18);
+  }
+  return root;
+}
+
+/** A rooftop air-conditioning unit, 2 m square and 1.2 high (it wraps that block): louvred sides, a fan on top turning. */
+function aircon(h: number): THREE.Group {
+  const root = new THREE.Group();
+  const body = mat('#c8ccd0', { metalness: 0.5, roughness: 0.45 });
+  add(root, new THREE.BoxGeometry(1.94, 1.14, 1.94), body, 0, 0.6, 0);
+  add(root, new THREE.BoxGeometry(2.0, 0.08, 2.0), mat('#9aa0a8', { metalness: 0.5 }), 0, 0.04, 0);
+  const louvres = tex('louvres', 32, 32, (g, w, hh) => {
+    g.fillStyle = '#b8bcc4';
+    g.fillRect(0, 0, w, hh);
+    for (let y = 2; y < hh - 2; y += 3) {
+      g.fillStyle = '#6a7078';
+      g.fillRect(2, y, w - 4, 1);
+    }
+  });
+  const side = new THREE.MeshStandardMaterial({ map: louvres, metalness: 0.4, roughness: 0.5 });
+  for (const a of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+    const panel = add(root, new THREE.PlaneGeometry(1.6, 0.8), side, Math.sin(a) * 0.975, 0.6, Math.cos(a) * 0.975);
+    panel.rotation.y = a;
+    panel.castShadow = false;
+  }
+  // The fan: a grille ring, blades turning under it
+  add(root, new THREE.CylinderGeometry(0.72, 0.72, 0.06, 20, 1, true), mat('#3a3e44', { metalness: 0.6, side: THREE.DoubleSide }), 0, 1.2, 0);
+  add(root, new THREE.CircleGeometry(0.7, 20).rotateX(-Math.PI / 2), mat('#1a1c20'), 0, 1.175, 0);
+  const fan = new THREE.Group();
+  fan.position.set(0, 1.19, 0);
+  root.add(fan);
+  for (let i = 0; i < 4; i++) {
+    const blade = add(fan, new THREE.BoxGeometry(0.6, 0.02, 0.16), mat('#8a9098', { metalness: 0.6 }), 0.32, 0, 0);
+    blade.position.applyAxisAngle(new THREE.Vector3(0, 1, 0), (i * Math.PI) / 2);
+    blade.rotation.set(0.35, (i * Math.PI) / 2, 0);
+  }
+  add(fan, new THREE.CylinderGeometry(0.1, 0.1, 0.06, 10), mat('#2a2e34'), 0, 0, 0);
+  for (let i = 0; i < 6; i++) add(root, new THREE.BoxGeometry(1.44, 0.02, 0.02), mat('#5a5e66', { metalness: 0.6 }), 0, 1.24, -0.6 + i * 0.24);
+  // A pipe down its side, into the roof
+  add(root, new THREE.CylinderGeometry(0.07, 0.07, 1.0, 8), mat('#6a7078', { metalness: 0.6 }), 1.05, 0.5, 0.5);
+  const speed = 6 + h * 4;
+  root.userData.update = (t: number) => (fan.rotation.y = t * speed);
+  return root;
+}
+
+/** A billboard across a roof, WIDTH long (the 2 m deep block from 1 m to 3 m up you slide under): its advert on the front (+Z), a steel frame behind, lamps along the top. */
+function billboard(width: number): THREE.Group {
+  const root = new THREE.Group();
+  const steel = mat('#3a3e44', { metalness: 0.6, roughness: 0.5 });
+  // The frame: a box of steel the depth of the block (its underside what you slide under)
+  add(root, new THREE.BoxGeometry(width, 0.16, 1.96), steel, 0, 1.08, 0);
+  add(root, new THREE.BoxGeometry(width, 1.84, 0.1), steel, 0, 2.0, -0.9);
+  for (let x = -width / 2 + 1; x <= width / 2 - 1; x += 3) {
+    add(root, new THREE.BoxGeometry(0.12, 1.84, 1.8), steel, x, 2.0, 0);
+    add(root, new THREE.BoxGeometry(0.14, 1.0, 0.14), steel, x, 0.5, -0.8); // legs down to the roof (at the back)
+  }
+  const ad = tex(`billboard${width}`, 512, 48, (g, w, hh) => {
+    const grad = g.createLinearGradient(0, 0, w, 0);
+    grad.addColorStop(0, '#ff5a3a');
+    grad.addColorStop(0.5, '#ffb03a');
+    grad.addColorStop(1, '#ff5a8a');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, w, hh);
+    // Bubbles
+    g.fillStyle = 'rgba(255,255,255,0.35)';
+    for (let i = 0; i < 30; i++) {
+      g.beginPath();
+      g.arc((i * 97) % w, (i * 31) % hh, 1.5 + (i % 4), 0, Math.PI * 2);
+      g.fill();
+    }
+    text(g, 'FIZZ', w * 0.2, hh / 2 + 2, 38, '#ffffff');
+    text(g, 'NOW WITH MORE FIZZ', w * 0.62, hh / 2 + 2, 22, '#2a1a40');
+    // A bottle
+    g.fillStyle = '#2a8a4a';
+    g.fillRect(w * 0.36, 10, 14, 34);
+    g.fillRect(w * 0.36 + 4, 3, 6, 9);
+  });
+  const face = new THREE.MeshStandardMaterial({ map: ad, roughness: 0.6 });
+  add(root, new THREE.PlaneGeometry(width - 0.1, 1.8), face, 0, 2.05, 0.99);
+  add(root, new THREE.BoxGeometry(width, 0.1, 0.12), mat('#e8e4dc'), 0, 2.98, 0.98);
+  add(root, new THREE.BoxGeometry(width, 0.1, 0.12), mat('#e8e4dc'), 0, 1.12, 0.98);
+  for (let x = -width / 2 + 2; x <= width / 2 - 2; x += 4) {
+    const arm = add(root, new THREE.BoxGeometry(0.05, 0.05, 0.5), steel, x, 3.15, 1.15);
+    arm.rotation.x = -0.3;
+    add(root, new THREE.BoxGeometry(0.3, 0.1, 0.18), lit('#fff4d0', 0.6), x, 3.2, 1.4);
+  }
+  return root;
+}
+
+/** Rooftop clutter: a vent stack, a satellite dish, an aerial, a hatch (small, by the roof's edge). */
+function rooftop(kind: string, h: number): THREE.Group {
+  const root = new THREE.Group();
+  const metal = mat('#a8aeb6', { metalness: 0.6, roughness: 0.4 });
+  if (kind === 'vent') {
+    add(root, new THREE.CylinderGeometry(0.14, 0.14, 0.9, 10), metal, 0, 0.45, 0);
+    add(root, new THREE.ConeGeometry(0.26, 0.2, 10), metal, 0, 1.0, 0);
+    add(root, new THREE.CylinderGeometry(0.1, 0.1, 0.6, 8), metal, 0.45, 0.3, 0.2);
+  } else if (kind === 'dish') {
+    add(root, new THREE.CylinderGeometry(0.04, 0.05, 0.9, 6), metal, 0, 0.45, 0);
+    const dish = add(root, new THREE.SphereGeometry(0.45, 14, 6, 0, Math.PI * 2, 0, 0.9), mat('#e8e8e4', { side: THREE.DoubleSide, roughness: 0.5 }), 0, 1.0, 0);
+    dish.rotation.x = -1.0;
+    add(root, new THREE.CylinderGeometry(0.015, 0.015, 0.5, 4), metal, 0, 1.1, 0.25).rotation.x = -1.0;
+  } else if (kind === 'aerial') {
+    add(root, new THREE.CylinderGeometry(0.03, 0.03, 2.6, 6), metal, 0, 1.3, 0);
+    for (let i = 0; i < 4; i++) add(root, new THREE.BoxGeometry(0.9 - i * 0.15, 0.02, 0.02), metal, 0, 1.9 + i * 0.22, 0);
+  } else {
+    add(root, new THREE.BoxGeometry(1.0, 0.35, 1.0), mat('#7a7e86', { metalness: 0.4 }), 0, 0.17, 0);
+    const lid = add(root, new THREE.BoxGeometry(1.0, 0.06, 1.0), mat('#5a5e66', { metalness: 0.5 }), 0, 0.38, 0);
+    lid.rotation.x = h > 0.5 ? 0.0 : -0.1;
+  }
+  root.rotation.y = h * Math.PI * 2;
+  return root;
+}
+
+/** A town fountain, 4 m across and 1 m high (it wraps that block): a stone basin, water in it, a column with a bowl, water falling. */
+function fountain(): THREE.Group {
+  const root = new THREE.Group();
+  const stone = mat('#a8a49a', { roughness: 0.8, flatShading: true });
+  add(root, new THREE.CylinderGeometry(2.0, 2.05, 1.0, 8), stone, 0, 0.5, 0);
+  add(root, new THREE.CylinderGeometry(2.08, 2.08, 0.1, 8), mat('#bcb8ae', { roughness: 0.7, flatShading: true }), 0, 1.0, 0);
+  const water = new THREE.MeshStandardMaterial({ color: '#4ab8d8', emissive: '#1a6a8a', emissiveIntensity: 0.4, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.85 });
+  add(root, new THREE.CylinderGeometry(1.75, 1.75, 0.04, 8), water, 0, 0.92, 0);
+  add(root, new THREE.CylinderGeometry(0.22, 0.3, 1.6, 8), stone, 0, 1.6, 0);
+  add(root, new THREE.CylinderGeometry(0.7, 0.3, 0.25, 10), stone, 0, 2.45, 0);
+  add(root, new THREE.CylinderGeometry(0.62, 0.62, 0.03, 10), water, 0, 2.56, 0);
+  add(root, new THREE.SphereGeometry(0.12, 8, 6), stone, 0, 2.75, 0);
+  // Water falling off the bowl's lip into the basin: a ring of drops, round and round
+  const drop = new THREE.MeshBasicMaterial({ color: '#c8f0ff', transparent: true, opacity: 0.8 });
+  const drops: THREE.Mesh[] = [];
+  for (let i = 0; i < 24; i++) {
+    const d = add(root, new THREE.SphereGeometry(0.05, 5, 4).scale(1, 2.5, 1), drop);
+    d.castShadow = false;
+    drops.push(d);
+  }
+  root.userData.update = (t: number) => {
+    drops.forEach((d, i) => {
+      const a = (i / drops.length) * Math.PI * 2;
+      const k = (t * 1.3 + (i % 3) / 3) % 1;
+      const r = 0.68 + k * 0.25;
+      d.position.set(Math.cos(a) * r, 2.45 - k * k * 1.5, Math.sin(a) * r);
+    });
+  };
+  return root;
+}
+
+/** A market cart, W by D and 1.2 high (its bed's what you stand on): planks, two big wheels, shafts, sacks. */
+function cart(w: number, d: number): THREE.Group {
+  const root = new THREE.Group();
+  const wood = mat('#8a6040', { roughness: 0.9 });
+  const dark = mat('#5a3a22', { roughness: 0.9 });
+  add(root, new THREE.BoxGeometry(w, 0.18, d - 0.6), wood, 0, 1.1, -0.2);
+  for (const x of [-w / 2 + 0.05, w / 2 - 0.05]) add(root, new THREE.BoxGeometry(0.1, 0.35, d - 0.6), dark, x, 1.32, -0.2);
+  for (const x of [-w / 2 - 0.08, w / 2 + 0.08]) {
+    const wheel = add(root, new THREE.TorusGeometry(0.55, 0.07, 6, 14).rotateY(Math.PI / 2), dark, x, 0.6, 0.1);
+    wheel.rotation.x = 0.3;
+    for (let k = 0; k < 4; k++) {
+      const spoke = add(root, new THREE.BoxGeometry(0.05, 1.05, 0.05), wood, x, 0.6, 0.1);
+      spoke.rotation.x = (k * Math.PI) / 4;
+    }
+  }
+  add(root, new THREE.CylinderGeometry(0.05, 0.05, w + 0.3, 6).rotateZ(Math.PI / 2), dark, 0, 0.6, 0.1);
+  for (const x of [-0.5, 0.5]) {
+    const shaft = add(root, new THREE.BoxGeometry(0.08, 0.08, 1.6), wood, x, 0.75, d / 2 + 0.2);
+    shaft.rotation.x = 0.35;
+  }
+  add(root, new THREE.BoxGeometry(0.3, 0.6, 0.3), dark, 0, 0.6, -d / 2 + 0.6); // a prop leg
+  const sack = mat('#c8b48a', { roughness: 1, flatShading: true });
+  for (const [x, z] of [[-0.6, -0.6], [0.5, -0.3], [-0.1, 0.4]]) add(root, new THREE.SphereGeometry(0.4, 7, 5).scale(1, 0.7, 0.8), sack, x, 1.42, z - 0.2);
+  return root;
+}
+
+/** Crates stacked W by D, LAYERS high (each layer 1.1 m): planked, banded, stencilled. */
+function crates(w: number, d: number, layers: number): THREE.Group {
+  const root = new THREE.Group();
+  const nx = Math.max(1, Math.round(w / 1.5)), nz = Math.max(1, Math.round(d / 1.5));
+  const sx = w / nx, sz = d / nz;
+  const WOODS = ['#b8874a', '#a87a42', '#c4965a', '#9a6a3a'];
+  let k = 0;
+  for (let l = 0; l < layers; l++)
+    for (let i = 0; i < nx; i++)
+      for (let j = 0; j < nz; j++) {
+        const x = -w / 2 + sx * (i + 0.5), z = -d / 2 + sz * (j + 0.5), y = l * 1.1 + 0.55;
+        const c = add(root, new THREE.BoxGeometry(sx - 0.04, 1.08, sz - 0.04), mat(WOODS[k++ % WOODS.length], { roughness: 0.9 }), x, y, z);
+        c.rotation.y = ((k * 0.37) % 1 - 0.5) * 0.04;
+        add(root, new THREE.BoxGeometry(sx, 0.08, sz), mat('#5a4030', { roughness: 0.9 }), x, y + 0.36, z);
+        add(root, new THREE.BoxGeometry(sx, 0.08, sz), mat('#5a4030', { roughness: 0.9 }), x, y - 0.36, z);
+      }
+  return root;
+}
+
 /** A soft round puff, for steam. */
 const puff = () =>
   tex('puff', 64, 64, (g, w, h) => {
@@ -774,6 +1012,20 @@ export function streetProp(id: string, at: { x: number; z: number }): THREE.Grou
     case 'gap': return gap();
   }
   if (id === 'tub') return tub(h);
+  if (id === 'drums') return drums(h);
+  if (id === 'aircon') return aircon(h);
+  if (id === 'fountain') return fountain();
+  if (id.startsWith('cart:')) {
+    const [, w, d] = id.split(':').map(Number);
+    return cart(w, d);
+  }
+  if (id.startsWith('crates:')) {
+    const [, w, d, l] = id.split(':').map(Number);
+    return crates(w, d, l);
+  }
+  if (id.startsWith('billboard:')) return billboard(Number(id.slice(10)));
+  if (id.startsWith('roof:')) return rooftop(id.slice(5), h);
+  if (id === 'stall') return stall(h);
   if (id.startsWith('canopy:')) return canopy(id.slice(7));
   if (id.startsWith('blade:')) {
     const [, label, colour] = id.split(':');

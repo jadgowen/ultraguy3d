@@ -19,9 +19,9 @@ const TOWER = 16;
 /** The tall roof's upper deck, and each step up to it. */
 export const TALL_TOP = 4.8;
 const STEP = 1.2;
-const roof = (group?: string): BlockSpec[] => [{ kind: 'floor', bottom: -20, top: 0, group }];
-/** An air-conditioning unit: cover, and a step up. */
-const ac = (group: string): BlockSpec[] => [...roof(group), { kind: 'block', bottom: 0, top: 1.2, group }];
+const roof = (group?: string): BlockSpec[] => [{ kind: 'floor', bottom: -20, top: 0, group, look: 'gravel' }];
+/** An air-conditioning unit: cover, and a step up (drawn as a prop: DRESSED). */
+const ac = (group: string): BlockSpec[] => [...roof(group), { kind: 'block', bottom: 0, top: 1.2, group, unseen: true }];
 
 export const MISSION1_SOURCE: GridLevelSource = {
   name: 'SPRING LOADED',
@@ -50,17 +50,17 @@ export const MISSION1_SOURCE: GridLevelSource = {
     m: ac('roof2'),
     o: ac('roof3'),
     u: ac('roof4'),
-    v: [...roof('roof3'), { kind: 'platform', bottom: 1, top: 3, group: 'roof3' }], // a billboard: slide under
-    '=': [{ kind: 'platform', bottom: -0.5, top: 0, group: 'girders' }], // the girders: steel, a step wide
+    v: [...roof('roof3'), { kind: 'platform', bottom: 1, top: 3, group: 'roof3', unseen: true }], // a billboard: slide under
+    '=': [{ kind: 'platform', bottom: -0.5, top: 0, group: 'girders', look: 'girder' }], // the girders: steel, a step wide
     L: roof('tall'),
-    '(': [{ kind: 'floor', bottom: -20, top: STEP, group: 'tall' }], // steps up to the upper deck
-    ')': [{ kind: 'floor', bottom: -20, top: STEP * 2, group: 'tall' }],
-    '{': [{ kind: 'floor', bottom: -20, top: STEP * 3, group: 'tall' }],
-    '}': [{ kind: 'floor', bottom: -20, top: TALL_TOP, group: 'tall' }], // the upper deck
-    W: [{ kind: 'platform', bottom: -0.5, top: 0, watched: true }], // planks you have to watch
+    '(': [{ kind: 'floor', bottom: -20, top: STEP, group: 'tall', look: 'gravel' }], // steps up to the upper deck
+    ')': [{ kind: 'floor', bottom: -20, top: STEP * 2, group: 'tall', look: 'gravel' }],
+    '{': [{ kind: 'floor', bottom: -20, top: STEP * 3, group: 'tall', look: 'gravel' }],
+    '}': [{ kind: 'floor', bottom: -20, top: TALL_TOP, group: 'tall', look: 'gravel' }], // the upper deck
+    W: [{ kind: 'platform', bottom: -0.5, top: 0, watched: true, look: 'planks' }], // planks you have to watch
     // The water tower
-    '#': [{ kind: 'wall', bottom: -20, top: TOWER }],
-    d: [...roof(), { kind: 'wall', bottom: 4, top: TOWER }], // its doorway
+    '#': [{ kind: 'wall', bottom: -20, top: TOWER, look: 'planks' }],
+    d: [...roof(), { kind: 'wall', bottom: 4, top: TOWER, look: 'planks' }], // its doorway
     R: roof(), // the ledge round the inside
     '[': [...roof(), { kind: 'block', bottom: 0, top: 1.4 }], // crates on the ledge
     ']': [...roof(), { kind: 'block', bottom: 0, top: 2.8 }],
@@ -227,8 +227,32 @@ export const CHASE: Record<string, [string | null, string | null]> = {
   tower: [null, 'roof4'],
 };
 
+const built = buildGridLevel(MISSION1_SOURCE);
+/** The roofs' things drawn as props: the air conditioners on their blocks, the billboard across roof 3, and
+ *  clutter by the roofs' edges (vents, dishes, aerials, hatches: not solid, kept off the way). */
+const at = (r: number, c: number, y = 0) => ({ x: (c + 0.5) * MISSION1_SOURCE.cell, y, z: (r + 0.5) * MISSION1_SOURCE.cell });
+const rowOf = (ch: string) => MISSION1_SOURCE.rows.findIndex((row) => row.includes(ch));
+const DRESSING = (() => {
+  const out: { id: string; pos: { x: number; y: number; z: number }; yaw: number }[] = [];
+  MISSION1_SOURCE.rows.forEach((row, r) => [...row].forEach((ch, c) => 'mou'.includes(ch) && ch !== ' ' && out.push({ id: 'aircon', pos: at(r, c), yaw: ((r + c) % 4) * (Math.PI / 2) })));
+  const v = rowOf('v'), vs = [...MISSION1_SOURCE.rows[v]].flatMap((ch, c) => (ch === 'v' ? [c] : []));
+  const mid = (Math.min(...vs) + Math.max(...vs) + 1) / 2;
+  out.push({ id: `billboard:${vs.length * MISSION1_SOURCE.cell}`, pos: { x: mid * MISSION1_SOURCE.cell, y: 0, z: (v + 0.5) * MISSION1_SOURCE.cell }, yaw: 0 });
+  // Clutter on the outermost columns of each roof (4 and 14), a roof at a time
+  const clutter = ['roof:vent', 'roof:dish', 'roof:aerial', 'roof:hatch'];
+  let k = 0;
+  MISSION1_SOURCE.rows.forEach((row, r) => {
+    for (const c of [4, 14]) {
+      if (!'1234L'.includes(row[c] ?? ' ') || row[c] === ' ' || (r + c) % 3) continue;
+      out.push({ id: clutter[k++ % clutter.length], pos: at(r, c), yaw: 0 });
+    }
+  });
+  return out;
+})();
+
 export const MISSION1: Level = {
-  ...buildGridLevel(MISSION1_SOURCE),
+  ...built,
+  props: [...(built.props ?? []), ...DRESSING],
   // Downtown: windows down the roofs' sides (going with them when they're deleted), the city all round,
   // the street far below, pigeons
   scenery: { seed: 1, roofsFrom: 10, girders: 'girders', trim: '#d8d0c0', mesas: false, birds: 10, street: { y: -20, colour: '#4a4e58' } },

@@ -163,12 +163,12 @@ function texRand(seed: number): () => number {
  * two) and rock (stones packed together, each shaded, cracks between, weed in the low ones). 32 pixels
  * over two metres, so the pattern doesn't repeat every step.
  */
-export function naturalTexture(kind: 'sand' | 'rock' | 'coral' | 'rust' | 'asphalt' | 'paving' | 'marble', base: string): THREE.Texture {
+export function naturalTexture(kind: 'sand' | 'rock' | 'coral' | 'rust' | 'asphalt' | 'paving' | 'marble' | 'gravel' | 'boxcar' | 'girder' | 'planks' | 'mud' | 'bark' | 'reeds' | 'cobbles', base: string): THREE.Texture {
   const s = 32;
   const c = document.createElement('canvas');
   c.width = c.height = s;
   const g = c.getContext('2d')!;
-  const rand = texRand({ sand: 11, rock: 23, coral: 37, rust: 41, asphalt: 43, paving: 47, marble: 53 }[kind]);
+  const rand = texRand({ sand: 11, rock: 23, coral: 37, rust: 41, asphalt: 43, paving: 47, marble: 53, gravel: 59, boxcar: 61, girder: 67, planks: 71, mud: 73, bark: 79, reeds: 83, cobbles: 89 }[kind]);
   const col = new THREE.Color(base);
   const px = (x: number, y: number, k: number) => {
     const cc = col.clone().offsetHSL(0, 0, k);
@@ -191,6 +191,92 @@ export function naturalTexture(kind: 'sand' | 'rock' | 'coral' | 'rust' | 'aspha
       cx += rand() < 0.5 ? 1 : 0;
       cy += 1;
     }
+  } else if (kind === 'gravel') {
+    // Ballast: packed stones, light and dark, a few rust-brown
+    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) px(x, y, (rand() - 0.5) * 0.16 + ((x * 7 + y * 13) % 5 === 0 ? -0.08 : 0));
+    for (let i = 0; i < 18; i++) {
+      g.fillStyle = i % 3 ? '#6a5040' : '#8a7a6a';
+      g.fillRect(Math.floor(rand() * s), Math.floor(rand() * s), 1, 1);
+    }
+  } else if (kind === 'boxcar') {
+    // A boxcar's side: vertical ribs (lit edge, shadowed edge), a stencilled band, rust spots and streaks
+    for (let y = 0; y < s; y++)
+      for (let x = 0; x < s; x++) {
+        const rib = x % 8;
+        px(x, y, rib === 0 ? 0.08 : rib === 1 ? -0.1 : (rand() - 0.5) * 0.04);
+      }
+    for (let x = 0; x < s; x++) if (x % 8 > 1) px(x, 12, 0.32);
+    for (let i = 0; i < 6; i++) {
+      const x = Math.floor(rand() * s), y0 = Math.floor(rand() * s);
+      for (let k = 0; k < 4; k++) px(x, y0 + k, -0.14);
+    }
+  } else if (kind === 'girder') {
+    // Steel in red-oxide primer: a flange line along it, rivets in pairs, chipped spots showing grey
+    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) px(x, y, (rand() - 0.5) * 0.05 + (y === 3 || y === 28 ? -0.14 : y === 4 || y === 29 ? 0.08 : 0));
+    for (let x = 2; x < s; x += 6) for (const y of [1, 6, 25, 30]) px(x, y, 0.16);
+    for (let i = 0; i < 7; i++) {
+      g.fillStyle = '#7a7a80';
+      g.fillRect(Math.floor(rand() * s), Math.floor(rand() * s), 1 + Math.floor(rand() * 2), 1);
+    }
+  } else if (kind === 'planks') {
+    // Weathered boards, 8 pixels wide (half a metre), grain along them, a knot here and there, nail heads
+    for (let y = 0; y < s; y++)
+      for (let x = 0; x < s; x++) {
+        const board = Math.floor(x / 8);
+        const gap = x % 8 === 0;
+        const grain = Math.sin(y * 0.9 + board * 2.3 + Math.sin(x * 1.7) * 0.6) * 0.035;
+        px(x, y, gap ? -0.22 : grain + Math.sin(board * 4.1) * 0.05 + (rand() - 0.5) * 0.03);
+      }
+    for (let i = 0; i < 4; i++) {
+      const x = Math.floor(rand() * 4) * 8 + 3 + Math.floor(rand() * 3), y = Math.floor(rand() * s);
+      px(x, y, -0.16);
+      px(x + 1, y, -0.1);
+    }
+    for (let b = 0; b < 4; b++) for (const y of [2, 18]) px(b * 8 + 2, y, 0.2), px(b * 8 + 6, y, 0.2);
+  } else if (kind === 'mud') {
+    // Marsh ground: dark mud mottled with moss, tufts of grass, a puddle's sheen
+    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) px(x, y, (rand() - 0.5) * 0.08 + Math.sin(x * 0.4 + y * 0.25) * Math.sin(y * 0.5) * 0.05);
+    for (let i = 0; i < 16; i++) {
+      const x = Math.floor(rand() * s), y = Math.floor(rand() * s);
+      g.fillStyle = i % 3 ? '#6a8a3a' : '#8aa04a';
+      g.fillRect(x, y, 1, 1);
+      g.fillRect(x + 1, y - 1, 1, 1);
+      g.fillRect(x - 1, y - 1, 1, 1);
+    }
+    for (let x = 6; x < 13; x++) px(x, 22, -0.12), px(x + 1, 23, -0.1);
+  } else if (kind === 'bark') {
+    // Dead bark: grey-brown grooves running up, splits, lichen
+    for (let y = 0; y < s; y++)
+      for (let x = 0; x < s; x++) {
+        const groove = Math.sin(x * 1.3 + Math.sin(y * 0.35 + x) * 0.9);
+        px(x, y, groove > 0.6 ? -0.12 : groove < -0.7 ? 0.07 : (rand() - 0.5) * 0.04);
+      }
+    for (let i = 0; i < 9; i++) {
+      g.fillStyle = i % 2 ? '#8a9a6a' : '#a8b080';
+      g.fillRect(Math.floor(rand() * s), Math.floor(rand() * s), 1 + (i % 2), 1);
+    }
+  } else if (kind === 'reeds') {
+    // Reed stalks, close-packed, running up: light and dark, a few seed heads
+    for (let y = 0; y < s; y++)
+      for (let x = 0; x < s; x++) {
+        const k = Math.sin(x * 2.7) * 0.5 + Math.sin(x * 1.1 + 2) * 0.5;
+        px(x, y, k * 0.1 + (x % 3 === 0 ? -0.1 : 0) + (rand() - 0.5) * 0.03);
+      }
+    for (let i = 0; i < 6; i++) {
+      const x = Math.floor(rand() * s), y = Math.floor(rand() * 8);
+      g.fillStyle = '#6a4a2a';
+      g.fillRect(x, y, 1, 3);
+    }
+  } else if (kind === 'cobbles') {
+    // Cobbles: rounded setts in rows, each its own shade, lit on top, dark mortar between
+    for (let y = 0; y < s; y++)
+      for (let x = 0; x < s; x++) {
+        const row = Math.floor(y / 4), ox = (row % 2) * 3;
+        const cx = (x + ox) % 6, cy = y % 4;
+        const edge = cx === 0 || cy === 0;
+        const stone = Math.sin(Math.floor((x + ox) / 6) * 5.3 + row * 3.1) * 0.06;
+        px(x, y, edge ? -0.2 : stone + (cy === 1 ? 0.06 : cy === 3 ? -0.04 : 0));
+      }
   } else if (kind === 'paving') {
     // Paving slabs, half a metre (8 pixels), their joins, a few cracked or stained
     for (let y = 0; y < s; y++)
@@ -422,7 +508,7 @@ export function buildWorld(root: THREE.Object3D, scene: THREE.Scene, level: Leve
   // Blocks with a look of their own (Mission 3's coral, its rock, the wreck's rusted plates): one material each
   const looks = new Map<string, THREE.Material>();
   const lookMat = (b: Block): THREE.Material => {
-    const own: Partial<Record<NonNullable<Block['look']>, string>> = { rock: theme.wall, rust: '#6a5a50', asphalt: '#4c4c54', paving: '#b8b0a0', marble: '#e6e2da' };
+    const own: Partial<Record<NonNullable<Block['look']>, string>> = { rock: theme.surfaces?.wall === 'rock' ? theme.wall : '#6a6e64', rust: '#6a5a50', asphalt: '#4c4c54', paving: '#b8b0a0', marble: '#e6e2da', gravel: '#8a8078', boxcar: '#8a3a2a', girder: '#9a3a28', planks: '#8a6a48', mud: '#4a5232', bark: '#4a4438', reeds: '#7a8a4a', cobbles: '#6a6a78' };
     const colour = own[b.look!] ?? theme[b.kind];
     const key = `${b.look}|${colour}`;
     let m = looks.get(key);

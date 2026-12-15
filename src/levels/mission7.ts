@@ -105,24 +105,32 @@ const house = (x0: number, x1: number, z0: number, z1: number, top: number, bott
 const WEST: [number, number, number][] = [[168, 158, 7], [158, 146, 9.5], [146, 138, 6], [138, 126, 8.5], [126, 116, 7], [116, 110, 10]];
 const EAST: [number, number, number][] = [[168, 160, 8], [160, 150, 6.5], [150, 140, 10], [140, 130, 7], [130, 118, 9], [118, 110, 7.5]];
 
+/** The town's things, drawn (their blocks are unseen): the fountain, the cart, the crates. */
+const TOWN_PROPS = [
+  { id: 'fountain', pos: { x: 0, y: 0, z: 180 }, yaw: 0 },
+  { id: 'cart:3:3', pos: { x: -2.5, y: 0, z: 151.5 }, yaw: 0 },
+  { id: 'crates:3:3:2', pos: { x: 2.5, y: 0, z: 141.5 }, yaw: 0 },
+  { id: 'crates:2:2:1', pos: { x: -3, y: 0, z: 137 }, yaw: 0 },
+];
+
 const blocks: Block[] = [
   // 0. The last town before the edge. Its square (where you come in) and the rock it stands on
   block('wall', box(-16, -9, 104, 16, -1, 200)),
-  deck(-12, 12, 168, 196, 0, 'floor'),
+  { ...deck(-12, 12, 168, 196, 0, 'floor'), look: 'paving' },
   house(-16, 16, 196, 200, 9),
   house(-16, -12, 168, 182, 8),
   house(-16, -12, 182, 196, 10),
   house(12, 16, 168, 180, 7),
   house(12, 16, 180, 196, 9),
-  block('block', box(-2, 0, 178, 2, 1, 182)), // the fountain
+  block('block', box(-2, 0, 178, 2, 1, 182), { unseen: true }), // the fountain (drawn: TOWN_PROPS)
   // Its street, north out of the square: houses down both sides, and things in the way
-  deck(-5, 5, 110, 168, 0, 'floor'),
+  { ...deck(-5, 5, 110, 168, 0, 'floor'), look: 'cobbles' },
   ...WEST.map(([a, b, top]) => house(-12, -5, b, a, top)),
   ...EAST.map(([a, b, top]) => house(5, 12, b, a, top)),
-  block('block', box(-4, 0, 150, -1, 1.2, 153)), // a cart
-  block('block', box(1, 0, 140, 4, 2.2, 143)), // crates
-  block('block', box(-4, 0, 136, -2, 1.1, 138)),
-  block('block', box(-5, 0, 126, 5, 1.2, 126.6)), // a low wall across: jump it
+  block('block', box(-4, 0, 150, -1, 1.2, 153), { unseen: true }), // a cart
+  block('block', box(1, 0, 140, 4, 2.2, 143), { unseen: true }), // crates
+  block('block', box(-4, 0, 136, -2, 1.1, 138), { unseen: true }),
+  block('block', box(-5, 0, 126, 5, 1.2, 126.6), { look: 'rock' }), // a low wall across: jump it
   // The street's end: a house fallen across it. Up its striped front, onto the roofs
   house(-12, 12, 104, 110, 6.5),
   block('wall', box(-3, 0, 110, 3, 6.5, 110.4), { grip: true }),
@@ -262,5 +270,5 @@ export const MISSION7: Level = {
   notes: [{ id: 'nearplane', pos: { x: 10.5, y: HIGH + 3, z: -163 }, yaw: 0 }],
   // The town's houses get windows; dust in the air goes violet out here
   scenery: { seed: 7, housesFrom: 4.5, wallsFrom: 99, skyline: false, mesas: false, birds: 0, debris: 70, trim: '#c8c0d8', dust: '#c8a0ff' },
-  props: [],
+  props: TOWN_PROPS,
 };

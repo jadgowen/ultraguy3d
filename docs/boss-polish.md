@@ -591,6 +591,57 @@ tiles, grey columns, grey boxes for planters.
 
 ---
 
+## The industrial district (Mission 2, CUTTING EDGE's race): ☑
+
+**Round 95:** the district was one tiled grid floor all the way; its drums, pallets and market stalls grey
+boxes; its freight cars grey blocks.
+- **☑ The ground:** asphalt on the depot street, the alleys and the near bank; paving in the market square and
+  the foundry yard; ballast in the rail yard. (The foundry floor and the barricades keep their tiles: the hazard
+  yellow is what says "shoot this".)
+- **☑ The drums:** steel drums on a pallet, three or four, a colour each (they wrap the same 1.2 m blocks).
+- **☑ The market:** fruit stalls, striped awnings on poles, crates of fruit on the counters (the same blocks).
+- **☑ The freight cars:** ribbed boxcar steel, rusty red, a stencilled band.
+- The props go with their leg when CULL deletes it (they're inside its boxes).
+- **To judge:** whether a stall's awning gets in the way of a jump off its counter.
+
+---
+
+## The rooftops (Mission 1, SPRING LOADED's chase): ☑
+
+**Round 96:** the roofs were the tiled grid; the air conditioners grey boxes; the billboard, the girders and the
+planks hazard-yellow tiles; the water tower brick.
+- **☑ The roofs:** tar and gravel (the steps up the tall roof too).
+- **☑ The air conditioners:** louvred units, a fan turning on top, a pipe down into the roof (same 1.2 m blocks).
+- **☑ The billboard:** a FIZZ advert in a steel frame with lamps along its top (same block: slide under it).
+- **☑ The girders:** red-oxide primer steel, rivets, chips. **The planks** (the ones you watch): weathered
+  boards. **The water tower:** old planks, as its theme always said.
+- **☑ Clutter:** vents, satellite dishes, aerials and hatches by the roofs' edges (not solid, off the way).
+- **To judge:** whether the hazard yellow was helping anyone see the girders' edges (they're red now).
+
+---
+
+## FOG's marsh (Mission 5, DRAW DISTANCE): ☑
+
+**Round 97:** the marsh's scenery (reed stalks, branches, the huts' fronts) stood on grid-tiled blocks: the ground,
+the trees, the huts, the reed beds, the boardwalk, all tiles in the fog.
+- **☑** Mud with moss and grass tufts underfoot (and under the water); bark on the dead trees, the marsh's
+  edge and the old posts; planks for the huts and the boardwalks; packed stalks for the reed beds; stone for
+  the grove's standing stones (rock that isn't a level's own wall rock is a stone grey now).
+- **To judge:** whether the bark's too busy close up in the fog.
+
+---
+
+## The last town (Mission 7, NEAR PLANE's start): ☑
+
+**Round 98:** the town had fronts on its houses but the tiled grid underfoot, and its fountain, cart and crates
+were plain blocks.
+- **☑** The square paved, the street cobbled; the low wall across it stone.
+- **☑** A fountain (a stone basin with water in it, a column and bowl, water falling round its lip), a market
+  cart (big wheels, shafts, sacks on its bed), crates stacked two high (the same blocks, unseen).
+- The props are cut away by the world's edge like everything else (the collapse's clipping plane).
+
+---
+
 ## Next
 
 <!-- Add notes here as you play. -->
