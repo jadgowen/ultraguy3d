@@ -101,8 +101,9 @@ export const HUB = {
   /** The mission table, before Mission 2 (it starts when the lines end). */
   table2: [
     { who: 'TABLE', text: 'MISSION 2: CUTTING EDGE. The industrial district. CULL is deleting it street by street.' },
-    R("Jared's food truck is stuck over there, and he's not leaving without it. So we're going to get him."),
-    R("I'll drive the tow truck. You clear the road. Anything gets in the way, shoot it. Let's roll!"),
+    R("That was a fellow called Black Jared on the radio. Runs a hot dog truck over there. One of CULL's machines just walked off with it."),
+    R("A swordsman, he says. Took it to the old foundry. And CULL's deleting the district right behind it."),
+    R("So no hanging about. Get to the foundry before there's no district left to cross. Off you go!"),
   ] as Line[],
   rivetAfter: [
     [R('Spring Boots! Jump, then jump again in mid-air. Go on, try it in here. Mind the lamps.')],
@@ -148,10 +149,11 @@ export const MISSION1: Record<string, Line[]> = {
   ],
   /** Tried again: straight in. */
   again: [V('BACK AGAIN? BOING.')],
-  crack: [V('WATCH THIS.'), R("The floor's going! Get up on the ledge!")],
+  pinball: [V('OFF THE WALLS. ALL FOUR. KEEP UP.'), R("It's going round the walls! The red lines all cross where you're standing. Move!")],
+  camp: [R("Don't stand still! It's homing in on you. Keep moving!")],
   shell: [R("Your shots are bouncing off its shell! Wait for it to open up... or hit it with an Ultra Blast and knock it out of the air!")],
   open: [R("It's open! Hit that bright bit in the middle!")],
-  aim: [R("It's lining up a shot! See the red line? That's where it's going. Get off it!")],
+  aim: [R("It's lining up! See the red line? That's where it's going. Get off it!")],
   knocked: [V('HEY. RUDE.'), R("You knocked it clean out of the air! It's open, get it!")],
   flare: [V('ONE POINT. THREE WAVES. COUNT THEM.'), R('Jump! And again! And again!')],
   won: [R("You did it! ...Are those its springs? Bring them home!")],
@@ -160,44 +162,49 @@ export const MISSION1: Record<string, Line[]> = {
 /** MISSION 2: CUTTING EDGE, by trigger (src/levels/mission2.ts). */
 export const MISSION2: Record<string, Line[]> = {
   start: [
-    R("Okay, I'm right behind you in the tow truck. Jared's behind me."),
-    J("And I'm behind HIM, man. With the hot dogs. Precious cargo!"),
-    R('Stay ahead of us and keep the road clear. We go when you go.'),
+    J("UltraGuy! Down here, man! Behind the bins!"),
+    J("A robot with a SWORD took my truck. Cut the parking brake, picked it up, and WALKED OFF with it. Who does that?"),
+    R("He's taken it to the old foundry, right across the district. And CULL's deleting the district behind you. Run!"),
   ],
-  bar1: [R("Barricade! CULL's put a wall across the road. Shoot it down, we can't get past it."), R('And watch out for those drones. They want the trucks.')],
+  /** The first leg starts flickering. */
+  warn: [R("The street behind you's flickering! When it goes, it goes. Keep moving!")],
+  bar1: [R("Barricade! Shoot it down... or there's a side yard through those gates. There's always a way round."), J("I'm right behind you, man. Way behind. Safely behind.")],
   yard: [
-    R("The rail yard. It's all rails and points: I'll have to take the trucks over them slow, or we'll lose a wheel."),
-    R("And it's wide open. Anything on those roofs can see us. Stay close!"),
+    R("The rail yard. There's a barricade between those freight cars. Shoot through it, or climb the cars: drums first, then jump."),
   ],
-  crawl: [J("Drones, man! Coming off the roofs! Get 'em off my truck!")],
-  road2: [J("The street behind us is GONE, man! Gone gone!"), R("Don't look back. Keep going. We're fine as long as we keep moving.")],
   alley: [
-    R("Into the alleys. Tight in here. Watch the rooftops: CULL's put guns up there."),
-    J("Shoot UP, man. Nobody ever looks up."),
+    R("Two alleys. Both barricaded, but not in the same place, and there's a cut-through between them."),
+    R("The cut-through's mined. And watch the roofs: CULL's put guns up there."),
   ],
-  road3: [R("There's the river up ahead! Along the quay, one more barricade, and we're at the bridge.")],
-  bridge: [
-    R("The bridge! It's old. I'll have to take it slow, or we'll go straight through."),
-    R("Hold the bridge while we cross. Keep those drones off us!"),
+  market: [J("The market! I used to park right there. Best pitch in town, man."), R("Out the far side. The road's barricaded, but there's a passage through that warehouse.")],
+  canal: [R("The canal. The road bridge is barricaded at the far end. The pipe bridge isn't, but it's one step wide."), J("Don't look down, man. There's nothing down there to look at.")],
+  foundry: [
+    R("That's it. The foundry. Nothing's deleting past here, I think he wants you to get there."),
+    J("I can SMELL her, man. The onions. She's in there."),
   ],
-  hold: [J("Uh, there are a LOT of them, man. Like, a LOT a lot.")],
-  across: [R("We're across! We're across! UltraGuy, get over here, there's something..."), J('...on the bridge. Oh no.')],
+  /** His cinematic, a line to a beat (main.ts times them). */
   intro: [
-    E('EN GARDE.'),
+    E('YOU CAME FOR THE CART. GOOD. I HOPED YOU WOULD.'),
     E('I AM THE LINE BETWEEN TWO POINTS. EVERYTHING THAT IS, I DIVIDE.'),
-    E('AND YOU ARE STANDING ON THE WRONG SIDE OF ME.'),
+    E('EN GARDE.'),
   ],
   half: [E('NOT BAD. NOW, SHALL WE BEGIN PROPERLY?')],
-  plan: [R("It's a drawbridge! See the lamps on the rails? Shoot one and up goes that half. Catch him on it mid-swing and he'll slide right into the gears!")],
-  retry: [E('AGAIN? VERY WELL. EN GARDE.'), R("The winch lamps! Wait till he swings at you on a leaf, then shoot its lamp.")],
-  caught: [R("Into the gears! Get him while he's stuck down there!")],
-  caught2: [R('Chewed up again! Hit him!')],
-  evaded: [E('I SAW THAT COMING.'), R("He jumped clear! Wait till he's mid-swing, he can't stop himself then.")],
-  onLeaf: [R("Not while you're standing on that half! Get off it first, or you're going up with it.")],
-  resting: [R('That winch is still winding back. Give it a few seconds.')],
-  hint: [R("His guard's turning your shots! Hit him while he's open after a swing, or hit him with an Ultra Blast and knock that sword aside!")],
-  won: [E('...A CLEAN CUT. WELL FOUGHT.'), R("He dropped his sword! Grab it and let's go home. Jared's making hot dogs.")],
-  lost: [R("We're hit! We're... we're done for. Back up, let's try that again.")],
+  plan: [R("Drop hammers! See the lamps on top? Shoot a lamp when he's on its bed mid-swing, and flatten him!"), J("Not my truck, though! Don't drop anything on my truck!")],
+  retry: [E('AGAIN? VERY WELL. EN GARDE.'), R("The hammer lamps! Wait till he swings at you on a bed, then shoot.")],
+  pinned: [R("Flattened! Hit him while he's stuck under there!")],
+  pinned2: [R('Hammered again! Get him!')],
+  evaded: [E('I SAW THAT COMING.'), R("He stepped off! Wait till he's mid-swing. He can't stop himself then.")],
+  resting: [R("That hammer's still winding back up. Give it a few seconds.")],
+  counter: [R("He's gone still. That's a counter stance! Shoot him now and he'll go straight through you. Wait it out, or Ultra Blast him!")],
+  riposte: [E('PATIENCE, LITTLE MACHINE.')],
+  echo: [R("He's leaving copies of himself! That line's another cut. Get off both!")],
+  hint: [R("His guard's turning your shots! Hit him while he's open after a swing, or Ultra Blast that sword aside!")],
+  won: [
+    E('...A CLEAN CUT. WELL FOUGHT.'),
+    J("My TRUCK! Not a scratch on her! ...One scratch. One. I'm counting it."),
+    R("He dropped his sword! Grab it, and get yourselves home. Jared's driving."),
+  ],
+  lost: [R("The street went out from under you! Back up, and faster this time. It's waiting for no one.")],
 };
 
 /** Mission 3: SURFACE TENSION, the salvage dive (src/levels/mission3.ts), by trigger and event. */
@@ -241,27 +248,31 @@ export const MISSION3: Record<string, Line[]> = {
 /** Mission 4: LINE OF SIGHT, RAY's tower (src/levels/mission4.ts), by trigger and event. */
 export const MISSION4: Record<string, Line[]> = {
   start: [
-    R("See that tower, way up the canyon, past the whole city? That's RAY. And that beam coming off the top is it LOOKING."),
-    R("Anything it looks at, it hits. So don't be anything it looks at. Stay behind something solid."),
-    J("Like a wall, man. Be a guy behind a wall."),
+    R("That's it. The tallest tower downtown, and that's RAY on the roof. That beam coming off the top is it LOOKING."),
+    R("It can't see through floors, though. So we go up the inside. Lobby, stairs, all the way."),
+    J("Take the stairs, man. Good for your heart."),
   ],
-  relay: [
-    R("Hang on. See that mast with the lens on top? RAY can't see this far from its tower, so it's put up eyes. Relays."),
-    R("If that beam finds you, RAY fires right down it. Go round it, go under it, or shoot it down."),
+  street: [
+    R("Careful. See that mast on the roof across the street, with the lens on top? RAY's put up eyes. Relays."),
+    R("If that beam finds you, RAY fires right down it, and every machine near it wakes up. Go round it, go under it, or shoot it down."),
+  ],
+  lobby: [R("We're in. Stairs are in the far corner. Every floor's stairs are in a different corner, so you'll have to cross every floor. Of course they are.")],
+  offices: [
+    R("Offices. Keep low behind the desks: there's a relay on the roof across the alley, looking in the windows."),
+    J("Somebody left their lunch in here, man. Since before the world was deleted."),
+  ],
+  servers: [R("The server floor. No windows, but there's a relay hanging off the ceiling, right down the aisles. And mines. Lots of mines.")],
+  atrium: [R("Oh, wow. A garden, inside! It goes right up through the next floor. That balcony up there has a relay on it, looking down. Corner to corner, fast.")],
+  balcony: [
+    R("The balcony round the garden. It's broken in places. Jump the gaps."),
+    R("Hang on. The floors under you are dropping off my map, one by one. CULL. It's deleting the tower behind you. Don't look back. Just keep going UP."),
+  ],
+  gutted: [
+    R("Whoa. This floor's half gone. No walls, the sky right there, and the floor's split clean across."),
+    R("Those planks over the gap are only there while you look at them. Keep your eyes on them. Or jump it, Spring Boots!"),
+    J("Don't look down, man. Look at the planks. Then look down a little bit."),
   ],
   alarm: [R("Uh oh. That's an alarm! Everything round here just woke up!"), J("It's a car alarm, man. A car alarm with teeth.")],
-  yard: [R("The old rail yard. The freight cars are good cover. The lanes between them? Not so much.")],
-  bridge: [R("Okay, the bridge over the gorge, nearly there... wait. RAY's beam stopped. It's pointing at the BRIDGE. RUN!")],
-  gorge: [
-    R("UltraGuy! You okay?! It shot the bridge right out from under you."),
-    J("That's a long way down, man. I'm not looking. ...I looked."),
-    R("New plan: up the far side. There's rock you can climb, look. Spring Boots!"),
-  ],
-  oldtown: [R("The old town. Tight streets, tall houses, and more of those masts. Keep your head down.")],
-  canyon: [R("That's the plaza under the tower, and that's RAY's own beam sweeping it. Wait for it to pass, then move. Cover to cover.")],
-  cover: [R("Halfway! If it locks on, you've got about a second. Get something between you and it.")],
-  base: [R("You're under it! It can't see straight down. Nobody ever looks straight down.")],
-  climb: [R("Round the back there's a way up. Ledges, all the way to the top. But there's a relay up on the rim watching them. Time it, or take it out!")],
   spotted: [R('It sees you! Break the line!')],
   unseen: [R("It lost you. Phew.")],
   hit: [R('Ow! Okay, so THAT is what it does.'), J('Man, that thing does NOT miss.')],
@@ -271,7 +282,7 @@ export const MISSION4: Record<string, Line[]> = {
     Y('HOLD STILL.'),
   ],
   plan: [
-    R("See those mirrors? They're all turned to face it. They feed it the sun."),
+    R("See those mirrors? All eight of them, turned to face it, wherever it goes. They feed it the sun."),
     R("Get one between you and it, and let it shoot. Whatever hits those goes straight back up at it!"),
     J("It can see you in them, man. So let it look."),
   ],
@@ -711,8 +722,8 @@ export const HAULER = {
     { who: 'WALL', text: 'Five spaces to go.' },
   ] as Line[],
   table4: [
-    { who: 'TABLE', text: 'MISSION 4: LINE OF SIGHT. A canyon city, inland. One tower, and something on top of it, watching.' },
-    R("I'll fly the Hauler as close as I dare. After that it's you, and a lot of things to hide behind."),
+    { who: 'TABLE', text: 'MISSION 4: LINE OF SIGHT. Downtown, the tallest tower in the city, and something on the roof of it, watching.' },
+    R("I'll drop you in the street out front. After that it's you, a lot of stairs, and a lot of things to hide behind."),
   ] as Line[],
   wall4: [
     { who: 'WALL', text: "THE TROPHY WALL. VERTEX's spring, a chip off EDGE's blade, one of FACE's hex panels, and RAY's cracked lens." },

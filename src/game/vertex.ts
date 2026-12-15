@@ -9,15 +9,20 @@
 //  - ricochet: it tucks its spring up inside and spins on the spot, and the line it'll take shows on the
 //    floor: off the walls and back, four to six times. Then it goes, rolling, flat out and fast. Get off the line. It smacks into the wall at the
 //    end and sits there dizzy, open.
-//  - crack (at two thirds health, once): it slams so hard the tower floor gives way. Everything but the
-//    ledge round the edge drops into the water tank below, and from then on it skips off the water.
-//  - flare (at a third, once): it bounds to the middle of the tank, winds up, and sends three shockwaves out
+//  - bank: it squats, tracking you, and the springs it'll take show as red lines in the air (and their
+//    shadows on the floor): off the tower's walls, each one through where you're standing (give or take), so
+//    they all cross at your spot. Then it goes: wall to wall, clinging a beat to each, and off the last one
+//    straight down at where you are now, with a shockwave. It lands open. One wall at first; three from two
+//    thirds; four from a third.
+//  - pinball (at two thirds health, once): straight off the floor and round all four walls, five of them.
+//  - flare (at a third, once): it bounds to the middle of the floor, winds up, and sends three shockwaves out
 //    one after another: jump each. From then on it slams three times in a row, and its ricochets go longer.
+//  - Stand still and it finds you: its hops lead you as you move, and if you stay put (CAMP), it skips the
+//    rest of its hops, goes straight to its next big move, and its hops land with shockwaves.
 //  - Its intro, the first time you walk in, is a cinematic: the tower's quiet; it hops onto the rim of the
 //    skylight hatch in the roof and peers down at you; it drops through and lands like a bomb (a shockwave
 //    that can't hurt you); it opens its shell to show you the point it is, says its piece, and goes for you.
-// Pure logic; boss.ts calls in here (types only from there, so no import loop). The sim deletes the floor
-// when `crack` comes back true.
+// Pure logic; boss.ts calls in here (types only from there, so no import loop).
 import type { Boss, BossContext, BossMode, BossSpawn } from './boss';
 import type { Box, Vec3 } from './collision';
 
@@ -61,7 +66,24 @@ export const VERTEX = {
   waveClear: 0.4,
   waveDamage: 4,
   contactDamage: 4,
-  crackTime: 1.4,
+  /** Bank: walls it comes off, by phase; the wind-up (lines shown; it tracks you for the first
+   *  `ricochetLock` of it); how fast it springs; how long it clings to each wall; how high up the walls. */
+  bankWalls: [1, 3, 4],
+  pinballWalls: 5,
+  bankWind: [1.0, 0.9, 0.8],
+  bankSpeed: [20, 23, 26],
+  bankCling: [0.32, 0.24, 0.18],
+  bankLow: 1.2,
+  bankHigh: 4.6,
+  /** How far off your spot each line passes (so they cross there rather than retrace each other). */
+  bankSpread: 2.2,
+  /** Open after a bank's landing: this much of `stuckTime`. */
+  bankOpen: 0.75,
+  /** Stand within this of one spot this long, and it comes for you (CAMP). */
+  campRadius: 2.5,
+  campTime: 1.8,
+  /** Its hops lead you by this much of where you're heading. */
+  hopLead: 0.6,
   /** The flare: to the middle, a wind-up, then three waves this far apart. */
   flareWind: 1.3,
   flareWaves: 3,
@@ -69,7 +91,18 @@ export const VERTEX = {
   introTime: 2.2,
   /** The cinematic (seconds in): it hops onto the hatch's rim (this far out from the middle, this high over
    *  the floor), sits there; drops through; shows its core after landing; ends. */
-  cine: { end: 10, peekAt: 2.4, hop: 0.7, dropAt: 4.8, showFrom: 7.0, showTo: 8.3, rim: 3.0, hatch: 22.4 },
+  cine: {
+    end: 10,
+    peekAt: 2.4,
+    hop: 0.7,
+    dropAt: 4.8,
+    /** The way down, leg by leg: [flying, then clinging to the wall it reaches] seconds. */
+    legs: [[0.75, 0.22], [0.42, 0.18], [0.42, 0]] as const,
+    showFrom: 7.2,
+    showTo: 8.5,
+    rim: 3.0,
+    hatch: 22.4,
+  },
   dyingTime: 2.6,
   /** The ledge round the tower's edge: the arena reaches this far past its floor cells. */
   ledge: 3,
@@ -91,19 +124,31 @@ export interface VertexState {
   max: { x: number; z: number };
   /** Hops since its last big move. */
   bounces: number;
-  /** Its last big move (it takes turns). */
-  lastBig: 'slam' | 'ricochet';
+  /** Its last big move (they take turns: slam, ricochet, bank). */
+  lastBig: 'slam' | 'ricochet' | 'bank';
   /** Slams left in this chain. */
   slams: number;
-  cracked: boolean;
+  /** It's had its pinball (at two thirds). */
+  pinballed: boolean;
   /** It's had its flare (at a third). */
   flared: boolean;
   /** Slam: where it's going to come down (its shadow). */
   target: Vec3;
-  /** Ricochet: which way (flat, unit), walls left, and the line it'll take (shown on the floor). */
+  /** Ricochet: which way (flat, unit), walls left, and the line it'll take (shown on the floor). Bank: the
+   *  springs it'll take, wall to wall (in the air; `walls` of them), then the last one down at you. */
   dir: { x: number; z: number };
   walls: number;
   path: Vec3[];
+  /** Bank: the point it's flying to (an index into `path`), and how long it's still clinging there. */
+  leg: number;
+  cling: number;
+  /** Bank: its own random numbers (heights, which side of you each line passes). */
+  salt: number;
+  /** Where you've been standing, and how long (CAMP); how fast you're going (smoothed, flat). */
+  spot: Vec3;
+  still: number;
+  feetVel: { x: number; z: number };
+  lastFeet: Vec3 | null;
   /** Knocked out of the air (falling, then stunned). */
   knocked: boolean;
   waves: Wave[];
@@ -120,8 +165,6 @@ export interface VertexState {
 }
 
 export interface VertexOut {
-  /** It slammed through the floor: delete it. */
-  crack: boolean;
   /** It hit the floor (or water) this step. */
   landed: Vec3 | null;
   /** A shockwave started. */
@@ -138,6 +181,10 @@ export interface VertexOut {
   knocked: Vec3 | null;
   /** The flare started. */
   flare: boolean;
+  /** The pinball started (at two thirds). */
+  pinball: boolean;
+  /** You stood still too long: it's coming for you. */
+  camp: boolean;
 }
 
 /** 0, 1, 2: each third of its health. */
@@ -156,19 +203,26 @@ export function createVertex(spawn: BossSpawn): VertexState {
   const edge = VERTEX.ledge;
   return {
     vel: { x: 0, y: 0, z: 0 },
-    // The tower floor (the level puts a boss over water at the surface: VERTEX starts on the floor above it)
+    // The tower floor
     floorY: Math.max(...cells.map((p) => p.y)),
     min: { x: Math.min(...cells.map((p) => p.x)) - edge + r, z: Math.min(...cells.map((p) => p.z)) - edge + r },
     max: { x: Math.max(...cells.map((p) => p.x)) + edge - r, z: Math.max(...cells.map((p) => p.z)) + edge - r },
     bounces: 0,
-    lastBig: 'ricochet',
+    lastBig: 'bank',
     slams: 0,
-    cracked: false,
+    pinballed: false,
     flared: false,
     target: { ...spawn.pos },
     dir: { x: 0, z: -1 },
     walls: 0,
     path: [],
+    leg: 0,
+    cling: 0,
+    salt: 0,
+    spot: { ...spawn.pos },
+    still: 0,
+    feetVel: { x: 0, z: 0 },
+    lastFeet: null,
     knocked: false,
     waves: [],
     squash: 0,
@@ -181,10 +235,13 @@ export function createVertex(spawn: BossSpawn): VertexState {
 
 /** The middle of the ball (b.pos is the foot of its spring; on a ricochet the spring's tucked up inside, and
  *  it rolls on the floor). */
-export const vertexCentre = (b: Boss): Vec3 => ({ x: b.pos.x, y: b.pos.y + (b.mode === 'dash' ? 0 : VERTEX.spring) + VERTEX.radius, z: b.pos.z });
+export const vertexCentre = (b: Boss): Vec3 => ({ x: b.pos.x, y: b.pos.y + (tucked(b) ? 0 : VERTEX.spring) + VERTEX.radius, z: b.pos.z });
+
+/** Its spring's tucked up inside: rolling on a ricochet, springing off the walls on a bank. */
+export const tucked = (b: Boss) => b.mode === 'dash' || b.mode === 'bank';
 
 export const vertexTangible = (b: Boss) =>
-  b.mode === 'bounce' || b.mode === 'slam' || b.mode === 'crack' || b.mode === 'stuck' || b.mode === 'dash' || b.mode === 'dazed' || b.mode === 'dive' || b.mode === 'burst';
+  b.mode === 'bounce' || b.mode === 'slam' || b.mode === 'bank' || b.mode === 'stuck' || b.mode === 'dash' || b.mode === 'dazed' || b.mode === 'dive' || b.mode === 'burst';
 
 /** Its shell's open: stuck after a slam, dizzy after a ricochet, knocked down. Shots get in. */
 export const vertexOpen = (b: Boss) => b.mode === 'stuck' || b.mode === 'dazed' || b.mode === 'dive';
@@ -192,18 +249,20 @@ export const vertexOpen = (b: Boss) => b.mode === 'stuck' || b.mode === 'dazed' 
 const airborne = (b: Boss) => b.pos.y > b.vertex!.floorY + 0.05;
 
 /**
- * A hit on its shut shell. A full charge, while it's in the air (a hop, a slam, or flat out on a
- * ricochet), knocks it down: true (and the hit lands). Anything else glances off.
+ * A hit on its shut shell. An Ultra Blast, while it's in the air (a hop, a slam, flat out on a ricochet,
+ * or off the walls on a bank), knocks it down: true (and the hit lands). Anything else glances off.
  */
 export function vertexKnock(b: Boss, power: number): boolean {
   const v = b.vertex!;
   if (power < VERTEX.knockPower) return false;
-  const flying = (b.mode === 'bounce' && airborne(b)) || b.mode === 'slam' || (b.mode === 'dash' && (v.vel.x !== 0 || v.vel.z !== 0));
+  const flying =
+    (b.mode === 'bounce' && airborne(b)) || b.mode === 'slam' || (b.mode === 'dash' && (v.vel.x !== 0 || v.vel.z !== 0)) || (b.mode === 'bank' && b.t >= pick(b, VERTEX.bankWind));
   if (!flying) return false;
   v.knocked = true;
   v.vel = { x: v.vel.x * 0.15, y: Math.max(2, v.vel.y * 0.2), z: v.vel.z * 0.15 };
   v.path = [];
   v.slams = 0;
+  v.cling = 0;
   setMode(b, 'dive');
   return true;
 }
@@ -306,6 +365,80 @@ function aim(b: Boss, v: VertexState, feet: Vec3): void {
   v.path = ricochetPath(v, b.pos, v.dir, pick(b, VERTEX.ricochetBounces));
 }
 
+/** Where a flat line from (x, z) going (dx, dz) leaves the tower (inside its walls). */
+function exitPoint(v: VertexState, x: number, z: number, dx: number, dz: number): { x: number; z: number } {
+  const tx = dx > 1e-6 ? (v.max.x - x) / dx : dx < -1e-6 ? (v.min.x - x) / dx : Infinity;
+  const tz = dz > 1e-6 ? (v.max.z - z) / dz : dz < -1e-6 ? (v.min.z - z) / dz : Infinity;
+  const t = Math.max(0, Math.min(tx, tz));
+  return { x: Math.max(v.min.x, Math.min(v.max.x, x + dx * t)), z: Math.max(v.min.z, Math.min(v.max.z, z + dz * t)) };
+}
+
+/**
+ * Plans a bank: `n` springs off the walls, each line passing close by your spot (alternately to one side and
+ * the other, so they cross there), each at its own height up the wall.
+ */
+export function bankPath(v: VertexState, from: Vec3, feet: Vec3, n: number, salt: number): Vec3[] {
+  // (its own numbers for this bank, the same every step while it tracks you)
+  const rng = (i: number) => {
+    const x = Math.sin((i + 1) * 12.9898 + salt * 78.233) * 43758.5453;
+    return x - Math.floor(x);
+  };
+  const pts: Vec3[] = [{ x: from.x, y: v.floorY, z: from.z }];
+  let x = from.x, z = from.z;
+  for (let i = 0; i < n; i++) {
+    let dx = feet.x - x, dz = feet.z - z;
+    let d = Math.hypot(dx, dz);
+    if (d < 0.5) {
+      dx = 1;
+      dz = 0.37;
+      d = Math.hypot(dx, dz);
+    }
+    dx /= d;
+    dz /= d;
+    // Past your spot a little to one side (it swaps each spring)
+    const side = (i % 2 === 0 ? 1 : -1) * VERTEX.bankSpread * (0.5 + rng(i * 2));
+    let tx = feet.x - dz * side - x, tz = feet.z + dx * side - z;
+    const l = Math.hypot(tx, tz) || 1;
+    tx /= l;
+    tz /= l;
+    let w = exitPoint(v, x, z, tx, tz);
+    if (Math.hypot(w.x - x, w.z - z) < 4) {
+      // Too short (along its own wall): turn it in
+      const a = Math.atan2(tz, tx) + 1.1;
+      w = exitPoint(v, x, z, Math.cos(a), Math.sin(a));
+    }
+    x = w.x;
+    z = w.z;
+    pts.push({ x, y: v.floorY + VERTEX.bankLow + (VERTEX.bankHigh - VERTEX.bankLow) * rng(i * 2 + 1), z });
+  }
+  return pts;
+}
+
+/** Starts a bank (or the pinball: `n` walls): it squats, and the lines go up. */
+function bank(b: Boss, v: VertexState, ctx: BossContext, out: VertexOut, n: number): void {
+  v.lastBig = 'bank';
+  v.vel = { x: 0, y: 0, z: 0 };
+  v.walls = n;
+  v.leg = 1;
+  v.cling = 0;
+  v.salt = ctx.rng() * 100;
+  v.path = bankPath(v, b.pos, ctx.feet, n, v.salt);
+  out.aim = true;
+  setMode(b, 'bank');
+}
+
+/** Where you'll be, about `ahead` seconds on (going by how you've been moving), inside the tower. */
+function lead(v: VertexState, feet: Vec3, ahead: number): Vec3 {
+  return {
+    x: Math.max(v.min.x, Math.min(v.max.x, feet.x + v.feetVel.x * ahead)),
+    y: v.floorY,
+    z: Math.max(v.min.z, Math.min(v.max.z, feet.z + v.feetVel.z * ahead)),
+  };
+}
+
+/** You've stood still too long (CAMP). */
+const camping = (v: VertexState) => v.still >= VERTEX.campTime;
+
 function wave(b: Boss, v: VertexState, out: VertexOut): void {
   v.waves.push({ centre: { ...b.pos }, r: VERTEX.radius, speed: pick(b, VERTEX.waveSpeed), hit: false });
   out.wave = { ...b.pos };
@@ -313,27 +446,41 @@ function wave(b: Boss, v: VertexState, out: VertexOut): void {
 
 /** Its next move, from the floor: another hop, or (after enough) a big one. */
 function next(b: Boss, v: VertexState, ctx: BossContext, out: VertexOut): void {
-  if (!v.cracked && vertexPhase(b) >= 1) return setMode(b, 'crack');
-  if (v.cracked && !v.flared && vertexPhase(b) >= 2) {
+  if (!v.pinballed && vertexPhase(b) >= 1) {
+    // Two thirds: round all four walls
+    v.pinballed = true;
+    v.bounces = 0;
+    out.pinball = true;
+    return bank(b, v, ctx, out, VERTEX.pinballWalls);
+  }
+  if (!v.flared && vertexPhase(b) >= 2) {
     v.flared = true;
     out.flare = true;
     v.bounces = 0;
     setMode(b, 'burst');
-    // To the middle of the tank
+    // To the middle of the floor
     launch(b, v, { x: (v.min.x + v.max.x) / 2, y: v.floorY, z: (v.min.z + v.max.z) / 2 }, 6, 30);
     return;
   }
-  if (v.bounces < pick(b, VERTEX.hopsBefore)) {
+  // Stood still too long: no more hops, here it comes
+  const camp = camping(v);
+  if (camp && v.bounces > 0) out.camp = true;
+  if (v.bounces < pick(b, VERTEX.hopsBefore) && !(camp && v.bounces > 0)) {
     setMode(b, 'bounce');
-    launch(b, v, ctx.feet);
+    // Where you're going, not where you are
+    const air = (2 * Math.sqrt(2 * VERTEX.gravity * pick(b, VERTEX.apex))) / VERTEX.gravity;
+    launch(b, v, lead(v, ctx.feet, air * VERTEX.hopLead));
     return;
   }
   v.bounces = 0;
-  if (v.lastBig === 'ricochet') {
+  if (camp) v.still = 0; // (it's come for you: count again)
+  if (v.lastBig === 'bank') {
     v.lastBig = 'slam';
     v.slams = pick(b, VERTEX.slamChain);
     v.vel = { x: 0, y: 0, z: 0 };
     setMode(b, 'slam');
+  } else if (v.lastBig === 'ricochet') {
+    bank(b, v, ctx, out, pick(b, VERTEX.bankWalls));
   } else {
     v.lastBig = 'ricochet';
     v.vel = { x: 0, y: 0, z: 0 };
@@ -345,6 +492,12 @@ function next(b: Boss, v: VertexState, ctx: BossContext, out: VertexOut): void {
 
 /** The middle of its floor (under the hatch). */
 const middle = (v: VertexState): Vec3 => ({ x: (v.min.x + v.max.x) / 2, y: v.floorY, z: (v.min.z + v.max.z) / 2 });
+
+/** The cinematic's way down: the rim; high on the west wall; lower on the north wall; the middle. */
+export function cineBank(v: VertexState, rim: Vec3): Vec3[] {
+  const m = middle(v);
+  return [{ ...rim }, { x: v.min.x, y: v.floorY + 6, z: m.z + 2 }, { x: m.x + 4, y: v.floorY + 3.2, z: v.min.z }, { ...m }];
+}
 
 /** Its cinematic: out of sight; onto the hatch's rim; down through it; its core; then the fight. */
 function cinematic(b: Boss, v: VertexState, dt: number, ctx: BossContext, out: VertexOut): void {
@@ -375,11 +528,36 @@ function cinematic(b: Boss, v: VertexState, dt: number, ctx: BossContext, out: V
     return;
   }
   if (v.landedAt < 0) {
-    // Off the rim and down through the hatch, onto the middle of the floor
-    if (b.t - dt < c.dropAt) {
-      const air = Math.sqrt((2 * (rim.y - v.floorY + 1.2)) / VERTEX.gravity) + 0.36;
-      v.vel = { x: (m.x - rim.x) / air, y: 5.4, z: (m.z - rim.z) / air };
+    // Off the rim and down through the hatch: off one wall, across to another, and down onto the middle
+    const pts = cineBank(v, rim);
+    const legs = c.legs;
+    let s = b.t - c.dropAt;
+    for (let i = 0; i < legs.length; i++) {
+      const [fly, cling] = legs[i];
+      const a = pts[i], z = pts[i + 1];
+      if (s < fly) {
+        const k = s / fly;
+        const e = i === 0 ? k * k : k; // (it drops off the rim, then it's springing)
+        b.pos = { x: a.x + (z.x - a.x) * e, y: a.y + (z.y - a.y) * e, z: a.z + (z.z - a.z) * e };
+        v.spin += dt * 20;
+        b.yaw = Math.atan2(-(z.x - a.x), -(z.z - a.z));
+        return;
+      }
+      s -= fly;
+      if (i < legs.length - 1 && s < cling) {
+        // On the wall
+        if (s - dt < 0) {
+          v.squash = 0.7;
+          out.rebound = { x: z.x, y: z.y + VERTEX.radius, z: z.z };
+        }
+        b.pos = { ...z };
+        b.yaw = Math.atan2(-(ctx.feet.x - b.pos.x), -(ctx.feet.z - b.pos.z));
+        return;
+      }
+      s -= i < legs.length - 1 ? cling : 0;
     }
+    b.pos = { ...pts[pts.length - 1] };
+    v.vel = { x: 0, y: -1, z: 0 };
     if (fall(b, v, dt)) {
       v.landedAt = b.t;
       v.squash = 1;
@@ -402,7 +580,19 @@ function cinematic(b: Boss, v: VertexState, dt: number, ctx: BossContext, out: V
 
 export function stepVertex(b: Boss, dt: number, ctx: BossContext): VertexOut {
   const v = b.vertex!;
-  const out: VertexOut = { crack: false, landed: null, wave: null, opened: null, aim: false, launched: null, rebound: null, knocked: null, flare: false };
+  const out: VertexOut = { landed: null, wave: null, opened: null, aim: false, launched: null, rebound: null, knocked: null, flare: false, pinball: false, camp: false };
+  // How you're moving, and whether you've been standing in one spot (CAMP)
+  const f = ctx.feet;
+  if (v.lastFeet && dt > 0) {
+    const k = Math.min(1, dt * 4);
+    v.feetVel.x += ((f.x - v.lastFeet.x) / dt - v.feetVel.x) * k;
+    v.feetVel.z += ((f.z - v.lastFeet.z) / dt - v.feetVel.z) * k;
+  }
+  v.lastFeet = { ...f };
+  if (Math.hypot(f.x - v.spot.x, f.z - v.spot.z) > VERTEX.campRadius) {
+    v.spot = { ...f };
+    v.still = 0;
+  } else if (b.mode !== 'intro' && b.mode !== 'dormant') v.still += dt;
   v.squash = Math.max(0, v.squash - dt * 4);
   const c = VERTEX.cine;
   const showing = b.mode === 'intro' && v.cinematic && b.t > c.showFrom && b.t < c.showTo; // (the cinematic: its core, shown)
@@ -443,6 +633,7 @@ export function stepVertex(b: Boss, dt: number, ctx: BossContext): VertexOut {
       face();
       if (!fall(b, v, dt)) break;
       out.landed = { ...b.pos };
+      if (camping(v) || vertexPhase(b) >= 2) wave(b, v, out); // (stood still, or at the end: every landing)
       v.bounces++;
       next(b, v, ctx, out);
       break;
@@ -550,18 +741,65 @@ export function stepVertex(b: Boss, dt: number, ctx: BossContext): VertexOut {
         next(b, v, ctx, out);
       }
       break;
-    case 'crack':
-      // Pressed into the floor, shaking, then through it
-      v.squash = 0.6 + Math.sin(b.t * 40) * 0.2;
-      if (b.t >= VERTEX.crackTime) {
-        out.crack = true;
-        v.cracked = true;
-        wave(b, v, out);
-        v.bounces = 0;
-        setMode(b, 'bounce'); // falls to the water the sim gives it, and bounces from there
-        v.vel = { x: 0, y: 0, z: 0 };
+    case 'bank': {
+      // The wind-up: squatting on the floor, the lines going up; tracking you, then set
+      const wind = pick(b, VERTEX.bankWind);
+      if (b.t < wind) {
+        v.squash = Math.min(0.8, b.t / wind);
+        v.spin += dt * (4 + 16 * (b.t / wind));
+        if (b.t < wind * VERTEX.ricochetLock) v.path = bankPath(v, b.pos, ctx.feet, v.walls, v.salt);
+        b.charge = b.t / wind;
+        face();
+        break;
       }
+      b.charge = 0;
+      if (v.cling > 0) {
+        // On a wall, gathering itself; then off it
+        v.cling -= dt;
+        v.squash = Math.max(v.squash, 0.5);
+        face();
+        const last = v.leg === v.path.length;
+        if (last) v.target = lead(v, ctx.feet, 0.25); // (on the last wall: its shadow's on you)
+        if (v.cling > 0) break;
+        if (last) v.path.push({ ...v.target }); // off the last wall: straight down at you (where you're heading)
+      }
+      if (v.leg === 1 && b.t - dt < wind) out.launched = { ...b.pos };
+      const to = v.path[v.leg];
+      const dx = to.x - b.pos.x, dy = to.y - b.pos.y, dz = to.z - b.pos.z;
+      const d = Math.hypot(dx, dy, dz);
+      const s = pick(b, VERTEX.bankSpeed);
+      v.spin += dt * 25;
+      if (d > s * dt) {
+        v.vel = { x: (dx / d) * s, y: (dy / d) * s, z: (dz / d) * s };
+        b.pos.x += v.vel.x * dt;
+        b.pos.y += v.vel.y * dt;
+        b.pos.z += v.vel.z * dt;
+        b.yaw = Math.atan2(-dx, -dz);
+        break;
+      }
+      b.pos = { ...to };
+      if (v.leg <= v.walls) {
+        // A wall: cling a beat
+        v.leg++;
+        v.cling = pick(b, VERTEX.bankCling);
+        v.squash = 0.8;
+        v.vel = { x: 0, y: 0, z: 0 };
+        out.rebound = vertexCentre(b);
+        break;
+      }
+      // Down: a shockwave, and it's open a moment
+      b.pos.y = v.floorY;
+      v.vel = { x: 0, y: 0, z: 0 };
+      v.path = [];
+      v.squash = 1;
+      out.landed = { ...b.pos };
+      wave(b, v, out);
+      out.opened = vertexCentre(b);
+      v.bounces = 0;
+      setMode(b, 'stuck');
+      b.t = pick(b, VERTEX.stuckTime) * (1 - VERTEX.bankOpen);
       break;
+    }
     case 'burst': {
       // The flare: to the middle, a wind-up, then three waves, one after another
       face();
@@ -582,7 +820,7 @@ export function stepVertex(b: Boss, dt: number, ctx: BossContext): VertexOut {
       if (w >= VERTEX.flareEvery * (VERTEX.flareWaves - 1) + 0.6) {
         b.charge = 0;
         v.bounces = 0;
-        v.lastBig = 'ricochet'; // a slam chain next
+        v.lastBig = 'bank'; // a slam chain next
         setMode(b, 'bounce');
         launch(b, v, ctx.feet);
       }

@@ -363,7 +363,7 @@ export class Hud {
     this.boltsEl.classList.toggle('pop', this.boltsFor > 2.6);
   }
 
-  /** The counter's corner, for something else (the convoy's health). */
+  /** The counter's corner, for something else (CULL's sweep's clock). */
   setScore(text: string): void {
     this.score.textContent = text;
   }

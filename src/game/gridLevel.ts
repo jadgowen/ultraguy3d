@@ -48,8 +48,6 @@ export type ThingSpec =
   | { on: string; note: string }
   | { on: string; npc: string; yaw?: number }
   | { on: string; prop: string; yaw?: number }
-  /** A point on the convoy's road (numbered in order); `hold`: the convoy crawls from here. */
-  | { on: string; path: number; hold?: boolean }
   /** Enemy waves fly in from here, this high. */
   | { on: string; spawner: true; height?: number }
   /** A shield core to salvage (Mission 3). */
@@ -57,7 +55,14 @@ export type ThingSpec =
   /** A point on RAY's gaze route (numbered in order); `hold`: it stares here a while. */
   | { on: string; gaze: number; hold?: boolean }
   /** Something the Ray Line can pull you to, this high over the terrain. */
-  | { on: string; anchor: true; height?: number };
+  | { on: string; anchor: true; height?: number }
+  /** RAY: a perch (in order: the first is where it starts), or one of its mirrors. */
+  | { on: string; perch: number }
+  | { on: string; mirror: true }
+  /** RAY: where you stand for its cinematic. */
+  | { on: string; stand: true }
+  /** EDGE: the bed of one of the foundry's drop hammers. */
+  | { on: string; hammer: true };
 
 export interface GridLevelSource {
   name: string;
@@ -72,6 +77,8 @@ export interface GridLevelSource {
   terrain: Record<string, CellSpec>;
   things: Record<string, ThingSpec>;
   rows: string[];
+  /** One piece of a level built from several (stackLevels): it needs no spawn of its own. */
+  part?: boolean;
 }
 
 const DEFAULT_DRONE_HEIGHT = 3;
@@ -191,11 +198,14 @@ export function buildGridLevel(src: GridLevelSource): Level {
   const notes: Placed[] = [];
   const npcs: Placed[] = [];
   const props: Placed[] = [];
-  const path: { n: number; point: PathPoint }[] = [];
   const spawners: Vec3[] = [];
   const cores: Vec3[] = [];
   const gaze: { n: number; point: PathPoint }[] = [];
   const anchors: Vec3[] = [];
+  const perches: { n: number; at: Vec3 }[] = [];
+  const mirrors: Vec3[] = [];
+  let stand: Vec3 | null = null;
+  const hammers: Vec3[] = [];
   const doorMask = rows.map(() => Array<boolean>(width).fill(false));
 
   for (const { r, c, spec } of things) {
@@ -248,19 +258,25 @@ export function buildGridLevel(src: GridLevelSource): Level {
       npcs.push({ id: spec.npc, pos: centre(r, c, top), yaw: spec.yaw ?? 0 });
     } else if ('prop' in spec) {
       props.push({ id: spec.prop, pos: centre(r, c, top), yaw: spec.yaw ?? 0 });
-    } else if ('path' in spec) {
-      path.push({ n: spec.path, point: { pos: centre(r, c, top), hold: !!spec.hold } });
     } else if ('core' in spec) {
       cores.push(centre(r, c, top + 0.9));
     } else if ('gaze' in spec) {
       gaze.push({ n: spec.gaze, point: { pos: centre(r, c, top + 1), hold: !!spec.hold } });
+    } else if ('perch' in spec) {
+      perches.push({ n: spec.perch, at: centre(r, c, top) });
+    } else if ('mirror' in spec) {
+      mirrors.push(centre(r, c, top));
+    } else if ('stand' in spec) {
+      stand = centre(r, c, top);
+    } else if ('hammer' in spec) {
+      hammers.push(centre(r, c, top));
     } else if ('anchor' in spec) {
       anchors.push(centre(r, c, top + (spec.height ?? 3)));
     } else if ('spawner' in spec) {
       spawners.push(centre(r, c, top + (spec.height ?? DEFAULT_DRONE_HEIGHT)));
     }
   }
-  if (!spawn) throw new Error(`${src.name}: no spawn`);
+  if (!spawn && !src.part) throw new Error(`${src.name}: no spawn`);
 
   const doors: DoorSpec[] = mergeCells(doorMask).map((q) => {
     const top = topAt(q.r0, q.c0);
@@ -299,13 +315,75 @@ export function buildGridLevel(src: GridLevelSource): Level {
     // A boss in water (Tide) sits at its surface; one on land, on the floor. FACE, underwater, on the floor too.
     const wet = bossAt.kind === 'face' ? undefined : src.terrain[home].find((b) => b.kind === 'water');
     boss = { kind: bossAt.kind, pos: centre(bossAt.r, bossAt.c, wet ? wet.top : topAt(bossAt.r, bossAt.c)), arena };
+    if (perches.length) boss.perches = perches.sort((a, b) => a.n - b.n).map((p) => p.at);
+    if (mirrors.length) boss.mirrors = mirrors;
+    if (stand) boss.stand = stand;
+    if (hammers.length) boss.hammers = hammers;
   }
 
-  return { name: src.name, theme: src.theme, blocks, spawn, spawnYaw: src.spawnYaw, killY: src.killY, checkpoints, enemies, pickups, doors, water, goal, boss,
+  return { name: src.name, theme: src.theme, blocks, spawn: spawn ?? { x: 0, y: 0, z: 0 }, spawnYaw: src.spawnYaw, killY: src.killY, checkpoints, enemies, pickups, doors, water, goal, boss,
     triggers: [...triggers].map(([id, areas]): Trigger => ({ id, areas })), interacts, notes, npcs, props,
-    ...(path.length ? { path: path.sort((a, b) => a.n - b.n).map((p) => p.point) } : {}),
     ...(spawners.length ? { spawners } : {}),
     ...(cores.length ? { cores } : {}),
     ...(gaze.length ? { gaze: gaze.sort((a, b) => a.n - b.n).map((p) => p.point) } : {}),
     ...(anchors.length ? { anchors } : {}) };
+}
+
+/** A level moved up (or down) by `dy`: everything in it. */
+export function raiseLevel(l: Level, dy: number): Level {
+  const up = (p: Vec3): Vec3 => ({ ...p, y: p.y + dy });
+  const box = <T extends Box>(b: T): T => ({ ...b, min: up(b.min), max: up(b.max) });
+  return {
+    ...l,
+    blocks: l.blocks.map(box),
+    spawn: up(l.spawn),
+    checkpoints: l.checkpoints.map((c) => ({ ...c, area: c.area && box(c.area), spawn: up(c.spawn) })),
+    enemies: l.enemies.map((e) => ({ ...e, pos: up(e.pos), ...(e.ground !== undefined ? { ground: e.ground + dy } : {}) })),
+    pickups: l.pickups.map((p) => ({ ...p, pos: up(p.pos) })),
+    doors: l.doors.map((d) => ({ ...d, box: box(d.box) })),
+    water: l.water.map(box),
+    goal: l.goal && up(l.goal),
+    boss: l.boss && {
+      ...l.boss,
+      pos: up(l.boss.pos),
+      arena: l.boss.arena.map(up),
+      ...(l.boss.perches ? { perches: l.boss.perches.map(up) } : {}),
+      ...(l.boss.mirrors ? { mirrors: l.boss.mirrors.map(up) } : {}),
+      ...(l.boss.stand ? { stand: up(l.boss.stand) } : {}),
+      ...(l.boss.hammers ? { hammers: l.boss.hammers.map(up) } : {}),
+    },
+    triggers: l.triggers?.map((t) => ({ ...t, areas: t.areas.map(box) })),
+    interacts: l.interacts?.map((p) => ({ ...p, pos: up(p.pos) })),
+    notes: l.notes?.map((p) => ({ ...p, pos: up(p.pos) })),
+    npcs: l.npcs?.map((p) => ({ ...p, pos: up(p.pos) })),
+    props: l.props?.map((p) => ({ ...p, pos: up(p.pos) })),
+    gaze: l.gaze?.map((p) => ({ ...p, pos: up(p.pos) })),
+    anchors: l.anchors?.map(up),
+  };
+}
+
+/** Levels laid on top of each other (a tower's floors): the first one's name, theme, spawn and kill height. */
+export function stackLevels(levels: Level[]): Level {
+  const [first] = levels;
+  const all = <T,>(f: (l: Level) => T[] | undefined): T[] => levels.flatMap((l) => f(l) ?? []);
+  const bosses = levels.filter((l) => l.boss);
+  if (bosses.length > 1) throw new Error(`${first.name}: more than one boss`);
+  return {
+    ...first,
+    blocks: all((l) => l.blocks),
+    checkpoints: all((l) => l.checkpoints),
+    enemies: all((l) => l.enemies),
+    pickups: all((l) => l.pickups),
+    doors: all((l) => l.doors),
+    water: all((l) => l.water),
+    goal: levels.find((l) => l.goal)?.goal ?? null,
+    boss: bosses[0]?.boss ?? null,
+    triggers: all((l) => l.triggers),
+    interacts: all((l) => l.interacts),
+    notes: all((l) => l.notes),
+    npcs: all((l) => l.npcs),
+    props: all((l) => l.props),
+    gaze: all((l) => l.gaze),
+    anchors: all((l) => l.anchors),
+  };
 }

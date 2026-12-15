@@ -132,7 +132,7 @@ Each mission has its own way to win. Rough length: 10 to 20 minutes each.
 - **The first culling:** a street behind UltraGuy blinks out of existence when he turns away.
 - Ends at Rivet's workshop: the home base, and the story so far. You walk in through its garage door, rolled up, with
   RIVET'S over it and the lights on inside.
-- Black Jared isn't here: you meet him in Mission 2, when his truck needs pulling out.
+- Black Jared isn't here: you meet him in Mission 2, when EDGE has walked off with his truck.
 
 ### Act 1: THE FRONT OF THE WORLD
 
@@ -145,20 +145,27 @@ off it down onto roof 4); more planks, and the water tower. VERTEX waits a roof 
 is deleted behind you once you look away. All round: the rest of downtown, the street far below.
 *The fight:* the water tower is a big one (its floor 24 m across, a ledge round it with crates), roofed, with a skylight hatch VERTEX drops in through, windows round it, and steel-plated walls inside. VERTEX's shell
 of plates is shut while it hops, ricochets and slams, and plain shots glance off it. It opens when VERTEX is stuck
-after a slam, dizzy after a ricochet (its line shows on the floor first), or knocked out of the air by a full
-charge shot. At two thirds health it slams through the floor into the tank; at a third it flares (three
-shockwaves in a row) and its slams come three at a time.
+after a slam, dizzy after a ricochet (its line shows on the floor first), after it comes down off the walls,
+or knocked out of the air by an Ultra Blast. It springs off the tower's walls too (a bank: its springs show
+first as red lines, all crossing where you stand; then down at you off the last wall). At two thirds health it
+goes round all four walls, five springs (the pinball), and its banks come three walls at a time; at a third it
+flares (three shockwaves in a row) and its slams come three at a time. Stand still and it comes for you. The
+floor stays all fight.
 
-**2. CUTTING EDGE** (the industrial district). **Escort and defend.** Rivet's convoy has to cross the district
-before it's culled. Clear the road ahead, then hold the bridge while it crosses.
-*Boss: EDGE, a duel on the bridge. You get: EDGE BLADE.*
-*As built:* out of the depot, east across the rail yard (the trucks crawl over the rails while drones come in off
-the warehouse roofs), north up the alleys (sentries on the roofs), west along the quay, then the bridge. Five
-barricades on the way. Round it: warehouse fronts, washing lines, smoking factory stacks, a river under the bridge.
-*The fight:* the bridge is a drawbridge, two leaves that meet mid-span, with a winch on the rail at each hinge. Shoot a
-winch while EDGE is mid-attack on its leaf and up it heaves: he's thrown down it into the gears at its foot, chewed
-and open, until he vaults out over the gap. On guard, he leaps clear; and it won't go up with you on it. The first
-time, both leaves rise with him riding one, and he leaps down as they come down, lands, and salutes.
+**2. CUTTING EDGE** (the industrial district). **A race.** EDGE has carried Black Jared's hot dog truck off to
+the old foundry, and CULL is deleting the district behind it. Get across before there's nothing left to cross.
+*Boss: EDGE, a duel in his foundry. You get: EDGE BLADE.*
+*As built:* Jared calls Rivet, and is hiding behind the bins at the depot when you beam in; he follows you the
+whole way, well behind. CULL's sweep deletes the district a leg at a time on the clock: the depot street, the
+rail yard, the alleys, the market, the canal. Six barricades, each with a way round (a side yard, over the
+freight cars, an alley's cut-through, a warehouse passage, a pipe bridge). Then the foundry yard, and the gate
+shuts behind you. Round it: warehouse fronts, washing lines, smoking stacks.
+*The fight:* the foundry floor, the casting pit at the back with Jared's truck hanging over it from the crane.
+Two drop hammers: shoot a lamp while EDGE is mid-attack on its bed and it flattens him, pinned and open. On guard,
+he steps off. He feints, dashes in if you stand off, and keep shooting his guard and he takes a counter stance
+(shoot him in it and he goes straight through you). At half health his lunges leave afterimages that cut across
+them. The first time, he's up on the truck's roof; he leaps down, draws his blade out of the air, doesn't flinch
+as a hammer comes down beside him, and salutes. Beaten, he drops his sword, and Jared drives you home.
 
 **Act 1 ends:** you come home to find the workshop gone, cleanly cut out of the world. Rivet's voice on the radio:
 he made it out, in the Hauler.
@@ -179,16 +186,19 @@ the shell, it sticks turret pods on the walls (each one left up speeds its repai
 anchor pods on the walls. Shoot them all and the shell bursts, leaving it open. The first time in, a cinematic: the pylons
 light, the field comes on, and its shell builds round it panel by panel before it speaks.
 
-**4. LINE OF SIGHT** (RAY's tower, a canyon city). **Get there unseen.** Its gaze is a visible beam. Move cover to
-cover and climb the tower's outside, staying out of the line.
+**4. LINE OF SIGHT** (RAY's tower, the tallest downtown). **Get there unseen.** Its gaze is a visible beam. It
+can't see through floors, so you go up the inside, floor by floor, staying out of the line.
 *Boss: RAY at the top. You get: RAY LINE.*
-*As built:* RAY can't see the whole city from its tower, so it has spotters: lens masts sweeping their streets
-(seen by one, RAY fires down its beam, and the alarm wakes the machines nearby). The market, the rail yard, the
-bridge (RAY shoots it out from under you: down into the gorge and up its far side), the old town, the plaza under
-RAY's own gaze, and the climb up the tower's back.
-*The fight:* the roof is a solar crown: four mirrors that feed RAY the sun. They don't hide you (it sees you in
-them), so let it fire into one: its own shot comes back into its lens. From half health it turns the mirrors on
-you, a spot of focused sun chasing you over the roof; lead it under RAY and it burns its own feet.
+*As built:* seven floors, climbed on the stairs, each floor's stairs in a different corner. RAY has put up
+spotters, lens masts sweeping a beam (seen by one, RAY fires down its beam, and the alarm wakes the machines
+nearby): on the roof across the street, across the alley looking in at the offices, hung over the server racks,
+on the balcony over the atrium's garden, on a crane by the gutted floor. Partway up, CULL starts deleting the
+floors below you; the gutted floor's split clean across, with planks you have to watch.
+*The fight:* the whole top of the tower, open to the sky: a solar crown of eight mirrors that feed RAY the sun,
+a mezzanine it starts on, a stepped dais, gantries, pillars it shoots through. The mirrors don't hide you (it
+sees you in them), so let it fire into one: its own shot comes back into its lens. From half health it turns
+the mirrors on you, a spot of focused sun chasing you over the floor; lead it under RAY and it burns its own
+feet.
 
 ### Act 3: WHAT YOU CAN'T SEE
 

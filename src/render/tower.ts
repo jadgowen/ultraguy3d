@@ -4,7 +4,7 @@
 //  - windows round the walls, inside and out, tall and lit, with sunlight slanting in through them;
 //  - inside, the walls clad in riveted steel plates, painted, with steel hoops round them, steel posts in
 //    the corners, pipes up the walls, a pressure gauge; a hazard stripe along the ledge's edge;
-//  - the floor VERTEX breaks: deck plates with a target painted on them (they go when it goes);
+//  - the tower floor: deck plates with a target painted on them;
 //  - work lamps hanging from the rafters.
 import * as THREE from 'three';
 import { TOWER_HALL } from '../levels/mission1';
@@ -336,7 +336,7 @@ export class TowerDressing {
     warm.position.set(cx, H - 2, cz);
     this.group.add(warm);
 
-    // --- The ledge's edge: a hazard stripe round the floor VERTEX breaks ---
+    // --- The ledge's edge: a hazard stripe round the floor ---
     const stripe = hazardTex();
     const edgeMat = (len: number) => {
       const t = stripe.clone();
@@ -353,7 +353,7 @@ export class TowerDressing {
       this.group.add(m);
     }
 
-    // --- The floor it breaks: deck plates, a target ---
+    // --- The floor: deck plates, a target ---
     const deck = deckTex();
     deck.repeat.set((fx1 - fx0) / 2, (fz1 - fz0) / 2);
     const plateMesh = new THREE.Mesh(new THREE.PlaneGeometry(fx1 - fx0, fz1 - fz0), new THREE.MeshStandardMaterial({ map: deck, metalness: 0.5, roughness: 0.55 }));
@@ -367,11 +367,6 @@ export class TowerDressing {
     this.group.add(this.deck);
 
     root.add(this.group);
-  }
-
-  /** The floor's gone (VERTEX slammed through it), or back (a retry). */
-  floor(here: boolean): void {
-    this.deck.visible = here;
   }
 
   sync(time: number): void {

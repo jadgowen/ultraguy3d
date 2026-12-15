@@ -5,6 +5,7 @@ import type { BossSpawn } from './boss';
 import type { EnemySpawn } from './enemies';
 import type { RoomSpec, SwitchSpec } from './turn';
 import type { CollapseSpec } from './collapse';
+import type { SweepSpec } from './sweep';
 import type { RangeSpot } from './range';
 
 export type BlockKind = 'floor' | 'wall' | 'platform' | 'block';
@@ -25,7 +26,7 @@ export interface Block extends Box {
   glitch?: boolean;
 }
 
-/** A point on the convoy's road. `hold`: from here it crawls, and the bridge has to be held. */
+/** A point on a route (RAY's gaze). `hold`: it stops here a while. */
 export interface PathPoint {
   pos: Vec3;
   hold: boolean;
@@ -143,6 +144,8 @@ export interface Level {
   spawnYaw: number;
   /** Fall below this and you've fallen in a pit. */
   killY: number;
+  /** Falling this far (from where you last stood, or the top of your jump) is a pit too: off a tower. */
+  fallFar?: number;
   checkpoints: Checkpoint[];
   enemies: EnemySpawn[];
   pickups: PickupSpawn[];
@@ -163,9 +166,7 @@ export interface Level {
   npcs?: Placed[];
   /** Scenery the story moves (Black Jared's food truck...). */
   props?: Placed[];
-  /** The convoy's road, in order (escort missions). */
-  path?: PathPoint[];
-  /** Where enemy waves come from while the convoy crosses (drones fly in from here). */
+  /** Where enemies come from (FACE's collectors, from the deep). */
   spawners?: Vec3[];
   /** Mission 3's shield cores, where they lie (their middles). */
   cores?: Vec3[];
@@ -178,6 +179,8 @@ export interface Level {
   switches?: SwitchSpec[];
   /** The world's edge, collapsing toward you (Mission 7). */
   collapse?: CollapseSpec;
+  /** CULL's sweep: the level deleted behind you a leg at a time, on the clock (Mission 2). */
+  sweep?: SweepSpec;
   /** The range's targets (the Hauler's beach): a board (an interact called 'range') starts them. */
   range?: RangeSpot[];
   /** Houses on the walls, a skyline past them, birds... */

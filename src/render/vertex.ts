@@ -3,12 +3,13 @@
 // white-hot core. Its shell opens like a flower when it's stuck, dizzy or knocked down (the plates lift off
 // and tilt back, the core blazes); it glows red at the seams as it winds up. It sits on a heavy coil spring
 // with a foot plate, which squashes when it lands; it rolls when it ricochets.
-// Also: its shockwaves (rings running out along the floor), its shadow before a slam, the line a ricochet
-// will take (on the floor, off the walls, red), and the same ball leading you over the rooftops (lead()).
+// Also: its shockwaves (rings running out along the floor), its shadow before a slam (and before a bank comes
+// down), the line a ricochet will take (on the floor, off the walls, red), a bank's springs (red beams in the
+// air, wall to wall, their shadows on the floor), and the same ball leading you over the rooftops (lead()).
 import * as THREE from 'three';
 import type { Boss } from '../game/boss';
 import type { Vec3 } from '../game/collision';
-import { VERTEX, vertexOpen } from '../game/vertex';
+import { VERTEX, tucked, vertexOpen } from '../game/vertex';
 
 const LIME = new THREE.Color('#c8f040');
 const HOT = new THREE.Color('#ff3b2a');
@@ -43,6 +44,10 @@ export class VertexMesh {
   private readonly shadow: THREE.Group;
   private readonly waves: THREE.Mesh[] = [];
   private readonly legs: THREE.Mesh[] = [];
+  private readonly beams: THREE.Mesh[] = [];
+  private readonly beamMat = new THREE.MeshBasicMaterial({ color: HOT, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false });
+  private readonly up = new THREE.Vector3(0, 1, 0);
+  private readonly dir = new THREE.Vector3();
   private readonly legMat = new THREE.MeshBasicMaterial({ color: HOT, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   private readonly m4 = new THREE.Matrix4();
   private flashing = false;
@@ -171,6 +176,11 @@ export class VertexMesh {
       leg.visible = false;
       this.legs.push(leg);
       scene.add(leg);
+      // A bank's spring: a beam through the air
+      const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1, 8, 1, true), this.beamMat);
+      beam.visible = false;
+      this.beams.push(beam);
+      scene.add(beam);
     }
     this.root.visible = false;
     scene.add(this.root, this.shadow);
@@ -228,6 +238,7 @@ export class VertexMesh {
     const v = b?.vertex;
     for (const w of this.waves) w.visible = false;
     for (const l of this.legs) l.visible = false;
+    for (const l of this.beams) l.visible = false;
     if (!b || !v || b.mode === 'dormant' || b.mode === 'dead') {
       if (b?.vertex) this.root.visible = false;
       this.shadow.visible = false;
@@ -237,7 +248,7 @@ export class VertexMesh {
     const dt = this.last < 0 ? 1 / 60 : Math.min(0.1, Math.max(0, time - this.last));
     this.last = time;
     // On a ricochet it pulls its spring up inside, and rolls; out it comes again after
-    this.tuck += ((b.mode === 'dash' ? 1 : 0) - this.tuck) * Math.min(1, dt * (b.mode === 'dash' ? 10 : 6));
+    this.tuck += ((tucked(b) ? 1 : 0) - this.tuck) * Math.min(1, dt * (tucked(b) ? 10 : 6));
     const above = b.pos.y > v.floorY + 0.05;
     const airborne = (b.mode === 'bounce' || b.mode === 'burst' || b.mode === 'dive') && above;
     const slamHanging = b.mode === 'slam' && v.vel.y === 0 && b.t > 0.05;
@@ -246,7 +257,7 @@ export class VertexMesh {
     this.eye.scale.set(1, vertexOpen(b) ? 0.15 : 1 + b.charge * 0.3, 1);
     // Hit: flashes white. Winding up (a ricochet, the flare), cracking: hot at the seams
     const flash = b.flash > 0;
-    const hot = b.mode === 'crack' ? 0.8 : b.charge;
+    const hot = b.charge;
     if (flash) {
       this.plateMat.emissive.set('#ffffff');
       this.flashing = true;
@@ -266,18 +277,19 @@ export class VertexMesh {
     } else {
       this.roll.scale.setScalar(1);
     }
-    // Crack, the flare's wind-up: shaking
-    if (b.mode === 'crack' || (b.mode === 'burst' && !above && b.charge < 1) || (b.mode === 'dash' && b.charge > 0)) {
-      const s = b.mode === 'crack' ? 0.12 : 0.05 + b.charge * 0.06;
+    // Winding up (the flare, a ricochet, a bank): shaking
+    if ((b.mode === 'burst' && !above && b.charge < 1) || ((b.mode === 'dash' || b.mode === 'bank') && b.charge > 0)) {
+      const s = 0.05 + b.charge * 0.06;
       this.root.position.x += (Math.random() - 0.5) * s;
       this.root.position.z += (Math.random() - 0.5) * s;
     }
     // Dizzy: wobbling
     if (b.mode === 'dazed') this.ball.rotation.z = Math.sin(time * 6) * 0.25;
     else this.ball.rotation.z = 0;
-    this.light.intensity = b.mode === 'crack' ? 14 : 5 + v.open * 9 + hot * 6;
+    this.light.intensity = 5 + v.open * 9 + hot * 6;
 
-    this.shadow.visible = b.mode === 'slam' && v.vel.y === 0;
+    // Its shadow: hanging for a slam; on the last wall of a bank (and coming down off it)
+    this.shadow.visible = (b.mode === 'slam' && v.vel.y === 0) || (b.mode === 'bank' && v.leg > v.walls && v.path.length > 0);
     if (this.shadow.visible) {
       this.shadow.position.set(v.target.x, v.floorY + 0.04, v.target.z);
       const pulse = 1 + Math.sin(time * 18) * 0.06;
@@ -307,6 +319,34 @@ export class VertexMesh {
         leg.position.set((a.x + c.x) / 2, v.floorY + 0.05 + i * 0.002, (a.z + c.z) / 2);
         leg.rotation.set(-Math.PI / 2, 0, -Math.atan2(dz, dx));
         leg.scale.set(len, VERTEX.radius * 1.6, 1);
+      }
+    }
+    // A bank's springs: beams through the air, wall to wall (at the height of its middle), each with its
+    // shadow on the floor; the ones it's done go
+    if (b.mode === 'bank' && v.path.length > 1 && v.leg <= v.walls) {
+      const winding = b.charge > 0;
+      const pts = winding ? v.path : [b.pos, ...v.path.slice(v.leg)];
+      const glow = winding ? 0.3 + 0.5 * b.charge * (0.75 + 0.25 * Math.sin(time * 30)) : 0.5;
+      this.beamMat.opacity = glow;
+      this.legMat.opacity = glow * 0.5;
+      const r = VERTEX.radius;
+      for (let i = 0; i < Math.min(LEGS, pts.length - 1); i++) {
+        const a = pts[i], c = pts[i + 1];
+        this.dir.set(c.x - a.x, c.y - a.y, c.z - a.z);
+        const len = this.dir.length();
+        if (len < 0.05) continue;
+        const beam = this.beams[i];
+        beam.visible = true;
+        beam.position.set((a.x + c.x) / 2, (a.y + c.y) / 2 + r, (a.z + c.z) / 2);
+        beam.quaternion.setFromUnitVectors(this.up, this.dir.divideScalar(len));
+        beam.scale.set(1 + (winding ? 0 : 0.6), len, 1 + (winding ? 0 : 0.6));
+        const flat = Math.hypot(c.x - a.x, c.z - a.z);
+        if (flat < 0.05) continue;
+        const leg = this.legs[i];
+        leg.visible = true;
+        leg.position.set((a.x + c.x) / 2, v.floorY + 0.05 + i * 0.002, (a.z + c.z) / 2);
+        leg.rotation.set(-Math.PI / 2, 0, -Math.atan2(c.z - a.z, c.x - a.x));
+        leg.scale.set(flat, 0.6, 1);
       }
     }
   }

@@ -43,6 +43,14 @@ export interface BossSpawn {
   lanterns?: Vec3[];
   /** MESH: the trophy wall's hooks, one per lieutenant (its shards start there, in the cinematic). */
   trophies?: Vec3[];
+  /** RAY: where it perches (the first is where it starts), and where its mirrors stand (else it works them
+   *  out from its roof). */
+  perches?: Vec3[];
+  mirrors?: Vec3[];
+  /** RAY: where you stand for its cinematic (else where you came up). */
+  stand?: Vec3;
+  /** EDGE: the beds of the foundry's drop hammers. */
+  hammers?: Vec3[];
 }
 
 export interface BossDef {
@@ -109,7 +117,7 @@ export const VOLT = {
   dyingTime: 2.6,
 };
 
-export type BossMode = 'dormant' | 'intro' | 'idle' | 'warpOut' | 'warpIn' | 'orbs' | 'strike' | 'surface' | 'lunge' | 'bounce' | 'slam' | 'crack' | 'slash' | 'wave' | 'dash' | 'volley' | 'pulse' | 'hop' | 'dazed' | 'sink' | 'phase' | 'burst' | 'dive' | 'stuck' | 'reorient' | 'rain' | 'netted' | 'deploy' | 'scan' | 'fortify' | 'split' | 'merge' | 'echo' | 'grid' | 'pulled' | 'pinned' | 'focus' | 'tipped' | 'caught' | 'dying' | 'dead';
+export type BossMode = 'dormant' | 'intro' | 'idle' | 'warpOut' | 'warpIn' | 'orbs' | 'strike' | 'surface' | 'lunge' | 'bounce' | 'slam' | 'bank' | 'crack' | 'slash' | 'wave' | 'dash' | 'volley' | 'pulse' | 'hop' | 'dazed' | 'sink' | 'phase' | 'burst' | 'dive' | 'stuck' | 'reorient' | 'rain' | 'netted' | 'deploy' | 'scan' | 'fortify' | 'split' | 'merge' | 'echo' | 'grid' | 'pulled' | 'pinned' | 'focus' | 'caught' | 'counter' | 'dying' | 'dead';
 
 export interface Strike {
   pos: Vec3; // on the floor
@@ -234,6 +242,7 @@ export function createBoss(spawn: BossSpawn, lost = 0, route: PathPoint[] = []):
     cull: spawn.kind === 'cull' ? createCull(spawn) : null,
   };
   if (b.vertex) b.pos.y = b.vertex.floorY; // on the tower floor, not the water under it
+  if (b.ray && spawn.perches?.length) b.pos = { ...spawn.perches[0] }; // up on its first perch
   return b;
 }
 

@@ -1,10 +1,10 @@
 // Mission 1: the rooftops (culling roof by roof, checkpoints on each) and VERTEX's fight (bouncing,
-// slams and shockwaves, the floor giving way), ending with the Spring Boots.
+// slams and shockwaves, springing off the walls, coming for you if you stand still), ending with the Spring Boots.
 import { describe, expect, it } from 'vitest';
 import { v3 } from '../src/game/collision';
 import { BOSS_TOUGHNESS, bossTouches, createBoss, damageBoss, stepBoss } from '../src/game/boss';
-import { type SimInput, Sim, VERTEX_FLOOR } from '../src/game/sim';
-import { VERTEX, vertexCentre, vertexOpen, vertexPhase, waveHits } from '../src/game/vertex';
+import { type SimInput, Sim } from '../src/game/sim';
+import { VERTEX, bankPath, vertexCentre, vertexOpen, waveHits } from '../src/game/vertex';
 import { CHASE, MISSION1, MISSION1_SOURCE, TALL_TOP, TOWER_HALL } from '../src/levels/mission1';
 import { MISSION1 as LINES, NOTES } from '../src/story/script';
 
@@ -55,7 +55,6 @@ describe('the rooftops', () => {
     expect(MISSION1.checkpoints.length).toBe(6);
     expect(NOTES[MISSION1.notes![0].id]).toBeDefined();
     expect(MISSION1.boss?.kind).toBe('vertex');
-    expect(MISSION1.blocks.some((b) => b.group === VERTEX_FLOOR)).toBe(true);
   });
 
   it('no double jump on the mission: the Spring Boots are the prize', () => {
@@ -145,7 +144,7 @@ describe('the way', () => {
 });
 
 describe('VERTEX', () => {
-  it('the first time, its intro is a cinematic: onto the hatch, down through it, a shockwave that cannot hurt you; then the fight', () => {
+  it('the first time, its intro is a cinematic: onto the hatch, down through it off two walls, a shockwave that cannot hurt you; then the fight', () => {
     const sim = mission();
     const ev = enterTower(sim);
     expect(ev.some((e) => e.type === 'bossIntro' && e.name === 'VERTEX')).toBe(true);
@@ -160,6 +159,7 @@ describe('VERTEX', () => {
     const at = { ...sim.player.pos };
     const hp = sim.hp + sim.shell;
     const mid = run(sim, c.showFrom + 0.3 - b.t, { moveZ: 1, firePressed: true, fireHeld: true });
+    expect(mid.filter((e) => e.type === 'vertexRebound')).toHaveLength(2); // (off two walls on the way down)
     expect(mid.some((e) => e.type === 'vertexLand')).toBe(true);
     expect(mid.some((e) => e.type === 'vertexWave')).toBe(true);
     expect(b.pos.y).toBeCloseTo(v.floorY);
@@ -297,25 +297,136 @@ describe('VERTEX', () => {
     expect(waveHits(w, v3(8, 0, 0))).toBe(false);
   });
 
-  it('at two thirds health it slams through the floor, and from then on bounces off the water', () => {
-    const sim = mission();
-    enterTower(sim);
-    run(sim, VERTEX.cine.end + 0.2); // (through its cinematic)
-    const b = sim.boss!;
-    b.hp = 18;
-    expect(vertexPhase(b)).toBe(1);
-    let ev: ReturnType<typeof run> = [];
-    for (let i = 0; i < 20 && !ev.some((e) => e.type === 'vertexCrack'); i++) ev = run(sim, 0.5);
-    expect(ev.some((e) => e.type === 'vertexCrack')).toBe(true);
-    expect(sim.culled.has(VERTEX_FLOOR)).toBe(true);
-    expect(b.vertex!.floorY).toBeCloseTo(MISSION1.water[0].max.y);
-    // Standing on the floor: you drop into the tank
-    expect(sim.solids.some((s) => (s as { group?: string }).group === VERTEX_FLOOR)).toBe(false);
+  it('the floor stays: no tank, no water, nothing in the tower to delete', () => {
+    expect(MISSION1.water).toHaveLength(0);
+    const v = createBoss(MISSION1.boss!).vertex!;
+    const under = MISSION1.blocks.filter((k) => k.kind === 'floor' && k.max.y === 0 && k.min.x < (v.min.x + v.max.x) / 2 && k.max.x > (v.min.x + v.max.x) / 2 && k.min.z < (v.min.z + v.max.z) / 2 && k.max.z > (v.min.z + v.max.z) / 2);
+    expect(under.length).toBeGreaterThan(0);
+    expect(under.every((k) => !(k as { group?: string }).group)).toBe(true);
+  });
+
+  it('bank: the springs show first, wall to wall through your spot; off each wall, then down at you with a shockwave, open', () => {
+    const { b, v, f, until } = solo();
+    const outs = until(() => b.mode === 'bank');
+    expect(outs.some((o) => o.aim)).toBe(true);
+    expect(v.lastBig).toBe('bank');
+    // The plan: from the floor, then one point on a wall per spring, each up the wall, all in the tower
+    expect(v.path.length).toBe(VERTEX.bankWalls[0] + 1);
+    for (const p of v.path.slice(1)) {
+      const onWall = Math.min(p.x - v.min.x, v.max.x - p.x, p.z - v.min.z, v.max.z - p.z);
+      expect(onWall).toBeLessThan(0.01);
+      expect(p.y).toBeGreaterThanOrEqual(v.floorY + VERTEX.bankLow - 1e-6);
+      expect(p.y).toBeLessThanOrEqual(v.floorY + VERTEX.bankHigh + 1e-6);
+    }
+    // Still and shut while it winds up
+    const at = { ...b.pos };
+    until(() => b.t > VERTEX.bankWind[0] * 0.9);
+    expect(Math.hypot(b.pos.x - at.x, b.pos.z - at.z)).toBeLessThan(0.01);
+    expect(vertexOpen(b)).toBe(false);
+    const more = until(() => b.mode !== 'bank');
+    expect(more.filter((o) => o.rebound).length).toBe(VERTEX.bankWalls[0]);
+    expect(more.some((o) => o.wave)).toBe(true);
+    // Down on you, and open
+    expect(Math.hypot(b.pos.x - f.x, b.pos.z - f.z)).toBeLessThan(0.5);
+    expect(b.mode).toBe('stuck');
+    expect(vertexOpen(b)).toBe(true);
+  });
+
+  it('every line of a bank passes close by your spot, to one side then the other (they cross there)', () => {
+    const v = createBoss(MISSION1.boss!).vertex!;
+    const from = { x: v.min.x + 2, y: v.floorY, z: v.max.z - 2 };
+    const you = { x: (v.min.x + v.max.x) / 2 + 2, y: 0, z: (v.min.z + v.max.z) / 2 - 1 };
+    const pts = bankPath(v, from, you, VERTEX.pinballWalls, 7);
+    expect(pts).toHaveLength(VERTEX.pinballWalls + 1);
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const a = pts[i], c = pts[i + 1];
+      const dx = c.x - a.x, dz = c.z - a.z;
+      const l = Math.hypot(dx, dz);
+      expect(l).toBeGreaterThan(4);
+      const off = Math.abs((you.x - a.x) * dz - (you.z - a.z) * dx) / l;
+      expect(off).toBeLessThan(VERTEX.bankSpread * 1.5 + 0.01);
+    }
+  });
+
+  it('an Ultra Blast knocks it off its bank, out of the air', () => {
+    const { b, v, until } = solo();
+    until(() => b.mode === 'bank' && b.t > VERTEX.bankWind[0] + 0.05);
+    expect(damageBoss(b, 4, 'buster', vertexCentre(b))).toBe('hit');
+    expect(b.mode).toBe('dive');
+    until(() => b.pos.y <= v.floorY + 0.001 && b.t > 0.5);
+    expect(vertexOpen(b)).toBe(true);
+  });
+
+  it('at two thirds health, the pinball: round all four walls, five springs', () => {
+    const { b, v, until } = solo();
+    b.hp = VERTEX.hp * 0.6;
+    const outs = until(() => b.mode === 'bank');
+    expect(outs.some((o) => o.pinball)).toBe(true);
+    expect(v.walls).toBe(VERTEX.pinballWalls);
+    const more = until(() => b.mode !== 'bank');
+    expect(more.filter((o) => o.rebound).length).toBe(VERTEX.pinballWalls);
+    // Once only; then its banks come three walls at a time
+    const later = until(() => b.mode === 'bank', 60);
+    expect(later.some((o) => o.pinball)).toBe(false);
+    expect(v.walls).toBe(VERTEX.bankWalls[1]);
+  });
+
+  it('stand still and it comes for you: no more hops, its next big move now, and its hops land with shockwaves', () => {
+    // Moving about: three hops before its first big move
+    const moving = solo();
+    let t = 0;
+    const wander = (o: { f: { x: number; z: number } }) => {
+      t += DT;
+      o.f.x = moving.v.min.x + 6 + Math.sin(t * 0.9) * 5;
+      o.f.z = moving.v.min.z + 6 + Math.cos(t * 0.9) * 5;
+    };
+    const mouts = [];
+    for (let i = 0; i < 120 * 20 && moving.b.mode !== 'slam'; i++) {
+      wander(moving);
+      mouts.push(moving.step());
+    }
+    expect(mouts.filter((o) => o.landed).length).toBeGreaterThanOrEqual(VERTEX.hopsBefore[0]);
+    expect(mouts.some((o) => o.camp)).toBe(false);
+    // Standing still (you've been there a while already): it cuts its hops short
+    const still = solo();
+    still.v.spot = { ...still.f };
+    still.v.still = VERTEX.campTime - 0.5;
+    const outs = still.until(() => still.b.mode === 'slam');
+    expect(outs.some((o) => o.camp)).toBe(true);
+    expect(outs.filter((o) => o.landed).length).toBeLessThan(mouts.filter((o) => o.landed).length);
+    // And while you stand there, its hops come down with shockwaves
+    still.v.still = VERTEX.campTime;
+    still.b.mode = 'bounce';
+    still.b.pos.y = still.v.floorY + 3;
+    still.v.vel = { x: 0, y: 0, z: 0 };
+    const hop = still.until(() => still.b.pos.y <= still.v.floorY + 0.001);
+    hop.push(still.step());
+    expect(hop.some((o) => o.wave)).toBe(true);
+  });
+
+  it('its hops lead you: it lands where you are going, not where you were', () => {
+    const { b, v } = solo();
+    const f = { x: v.min.x + 4, y: 0, z: v.min.z + 4 };
+    b.pos = { x: v.max.x - 4, y: v.floorY, z: f.z };
+    // Running across in front of it; the second hop (by then it has seen which way you're going)
+    let landings = 0, offAt = 0, landedZ = 0;
+    for (let i = 0; i < 120 * 6 && landings < 3; i++) {
+      f.z += 6 * DT;
+      const o = stepBoss(b, DT, { feet: f, chest: { ...f, y: 1.2 }, rng: () => 0.5 }).vertex!;
+      if (o.landed) {
+        landings++;
+        if (landings === 2) offAt = f.z;
+        if (landings === 3) landedZ = b.pos.z;
+      }
+    }
+    expect(landings).toBe(3);
+    // It came down ahead of where you were when it took off, toward where you were running
+    expect(landedZ).toBeGreaterThan(offAt + 2);
   });
 
   it('at a third it flares: to the middle, three shockwaves one after another; then its slams come three in a row', () => {
     const { b, v, until } = solo();
-    v.cracked = true;
+    v.pinballed = true;
     b.hp = 9;
     const outs = until(() => b.mode === 'burst');
     expect(outs.some((o) => o.flare)).toBe(true);
@@ -323,36 +434,9 @@ describe('VERTEX', () => {
     expect(waves.length).toBe(VERTEX.flareWaves);
     expect(Math.hypot(b.pos.x - (v.min.x + v.max.x) / 2, b.pos.z - (v.min.z + v.max.z) / 2)).toBeLessThan(3);
     // Its next big move: three slams, then stuck
+    until(() => b.mode === 'slam');
     const slams = until(() => b.mode === 'stuck').filter((o) => o.wave);
     expect(slams.length).toBe(VERTEX.slamChain[2]);
-  });
-
-  it('a retry gets the floor back', () => {
-    const sim = mission();
-    enterTower(sim);
-    sim.cullGroup(VERTEX_FLOOR);
-    sim.hp = 1;
-    sim.hurt(5, null, true);
-    const ev = run(sim, 4);
-    expect(ev.some((e) => e.type === 'restored' && e.group === VERTEX_FLOOR)).toBe(true);
-    expect(sim.culled.has(VERTEX_FLOOR)).toBe(false);
-  });
-
-  it('you can climb out of the tank onto the ledge', () => {
-    const sim = mission();
-    enterTower(sim);
-    sim.boss!.vertex!.cinematic = false; // (straight to the fight)
-    sim.cullGroup(VERTEX_FLOOR);
-    // In the tank next to the ledge, facing it: jump and move
-    const ledge = at(5, 3);
-    sim.player.pos = v3(ledge.x + 2.5, -1.49, ledge.z);
-    sim.player.yaw = Math.PI / 2; // facing -x, at the ledge
-    run(sim, 0.5);
-    sim.step({ ...idle, moveZ: 1, jumpHeld: true, jumpPressed: true }, DT);
-    run(sim, 0.4, { moveZ: 1, jumpHeld: true });
-    run(sim, 0.8, { moveZ: 1 });
-    expect(sim.player.pos.y).toBeGreaterThan(-0.05);
-    expect(sim.player.grounded).toBe(true);
   });
 
   it('beaten, it gives the Spring Boots, and the double jump comes with them', () => {

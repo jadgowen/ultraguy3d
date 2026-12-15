@@ -16,7 +16,7 @@ import * as THREE from 'three';
 import type { Boss } from '../game/boss';
 import type { Vec3 } from '../game/collision';
 import type { LinePull } from '../game/line';
-import { RAY, rayOpen } from '../game/ray';
+import { RAY, hopTime, rayOpen } from '../game/ray';
 
 const GOLD = '#ffcf3a';
 const UP = new THREE.Vector3(0, 1, 0);
@@ -513,7 +513,7 @@ export class RayMesh {
       wantReach = 2.0;
     }
     if (b.mode === 'hop') {
-      const k = Math.min(1, b.t / RAY.hopTime);
+      const k = Math.min(1, b.t / hopTime(r));
       tuck = Math.sin(k * Math.PI);
       lift = 0;
     }

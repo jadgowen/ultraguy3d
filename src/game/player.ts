@@ -16,6 +16,8 @@ export const TUNING = {
   maxFall: 32,
   slideSpeed: 12, // the slide: a quick low burst along the ground
   slideTime: 0.35,
+  /** Walking into a ledge no higher than this, on the ground, steps him up onto it (stairs). */
+  stepUp: 0.45,
   // In water, like the 2D game's: floaty, higher jumps, slow falls, a little slower to run.
   waterGravity: 0.5,
   waterMaxFall: 8,
@@ -126,6 +128,19 @@ export function inWater(x: number, y: number, z: number, water: readonly Box[]):
   return water.some((w) => x > w.min.x && x < w.max.x && y > w.min.y && y < w.max.y && z > w.min.z && z < w.max.z);
 }
 
+/**
+ * A step up: from `from`, raised by up to `height` (if there's headroom), moved along `d`, then set back down
+ * on whatever's under him. Null if he'd be in something, or wouldn't come down on anything.
+ */
+function tryStepUp(from: Vec3, body: Body, d: { x: number; z: number }, height: number, solids: readonly Box[]): Vec3 | null {
+  const pos = { ...from };
+  if (moveAndCollide(pos, body, { x: 0, y: height, z: 0 }, solids).hitY) return null;
+  moveAndCollide(pos, body, { x: d.x, y: 0, z: d.z }, solids);
+  const down = moveAndCollide(pos, body, { x: 0, y: -height - 0.02, z: 0 }, solids);
+  if (!down.hitY || pos.y < from.y + 0.01) return null;
+  return solids.some((s) => boxesOverlap(bodyBox(pos, body), s)) ? null : pos;
+}
+
 export function stepPlayer(
   p: PlayerState,
   input: PlayerInput,
@@ -201,7 +216,17 @@ export function stepPlayer(
   p.vel.y = Math.max(p.vel.y - t.gravity * (wet ? t.waterGravity : 1) * dt, -(wet ? t.waterMaxFall : t.maxFall));
   const fallSpeed = -p.vel.y;
 
-  const hit = moveAndCollide(p.pos, bodyOf(p), { x: p.vel.x * dt, y: p.vel.y * dt, z: p.vel.z * dt }, solids);
+  const from = { ...p.pos };
+  let hit = moveAndCollide(p.pos, bodyOf(p), { x: p.vel.x * dt, y: p.vel.y * dt, z: p.vel.z * dt }, solids);
+  // Stairs: on the ground, walking into a step no higher than `stepUp`, up he goes onto it
+  if ((hit.hitX || hit.hitZ) && wasGrounded && p.vel.y <= 0 && t.stepUp > 0) {
+    const up = tryStepUp(from, bodyOf(p), { x: p.vel.x * dt, z: p.vel.z * dt }, t.stepUp, solids);
+    if (up && Math.hypot(up.x - from.x, up.z - from.z) > Math.hypot(p.pos.x - from.x, p.pos.z - from.z) + 1e-4) {
+      p.pos = up;
+      hit = { hitX: false, hitY: true, hitZ: false };
+      p.vel.y = -0.001; // (landed on the step)
+    }
+  }
   if (hit.hitX) p.vel.x = 0;
   if (hit.hitZ) p.vel.z = 0;
   if (p.dash > 0) {

@@ -3,8 +3,8 @@
 import { ALL_TOOLS, type ToolId } from './tools';
 import { VERTEX, waveHits } from './vertex';
 import { BLADE, type BladeState, createBlade, inCut, parrying, stepBlade, trySweep } from './blade';
-import { CONVOY, type Convoy, createConvoy, damageConvoy, holding, pointAt, stepConvoy, vehicleBoxes, vehicleCentres } from './convoy';
-import { EDGE, type Leaf, edgeCentre as edgeCentreOf, lungeHits, raiseLeaf, ringCatches, slamHits, slashHits, waveCatches, winchReady } from './edge';
+import { EDGE, dropHammer, edgeCentre as edgeCentreOf, edgeParried, hammerReady, lungeHits, onBed, ringCatches, slamHits, slashHits, waveCatches } from './edge';
+import { type SweepState, createSweep, legOf, resetSweep, stepSweep } from './sweep';
 import { FACE, type Pod, createFace, popPod } from './face';
 import { RAY, type Sight, flareHits, mirrorBox, pulseHits, rayEye, rayMirrorSpots, sunHits } from './ray';
 import { SPOTTER, stepSpotter } from './spotter';
@@ -22,7 +22,7 @@ import { type VoidOut, type VoidPhase, type VoidState, type VoidTile, breakAtOnc
 import { type RoomState, SEAL, TURN, type Turn, applyTurn, createRoom, insideRoom, quarterPoint, resetRoom, rotatePoint, startTurn, turnEase } from './turn';
 import { type Box, type Vec3, bodyBox, boxesOverlap, moveAndCollide, rayVsBox, v3 } from './collision';
 import { type Door, createDoor, doorSolid, stepDoor } from './doors';
-import { type Enemy, type EnemyShot, COLLECTOR, DRONE, ENEMY_SHOT, MINE, contactDamage, splitPieces, WARP_IN, createEnemy, damageEnemy, rammed, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
+import { type Enemy, type EnemyShot, COLLECTOR, DRONE, MINE, contactDamage, splitPieces, WARP_IN, createEnemy, damageEnemy, rammed, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
 import type { Block, Checkpoint, Level } from './level';
 import { type Pickup, healAmount, placedPickup, rollDrop, stepPickup, touchesPlayer } from './pickups';
 import { RANGE, type RangeState, createRange, hitRange, startRange, stepRange, targetsLeft } from './range';
@@ -41,20 +41,10 @@ export { ALL_TOOLS, type ToolId };
 /** The use button reaches this far, and he has to be facing it within this angle (radians). */
 const USE_REACH = 3.6;
 const USE_ANGLE = 0.9;
-/** The cull group of VERTEX's tower floor, deleted when it slams through it. */
-export const VERTEX_FLOOR = 'towerFloor';
-/** The bridge deck in Mission 2: groups named deck0, deck1... (one per map row: 'deck#'), put back whole on a fresh go. */
-export const DECK = 'deck';
-/** While the convoy crawls over the bridge, drones come from the spawners: one this often, this many at most. */
-export const HOLD_WAVES = { every: 3.2, first: 1.5, maxAlive: 5 };
 /** Groups starting with this are cover on RAY's roof: its shots break them, and a retry brings them back. */
 export const COVER = 'cover';
 /** RAY's mirrors on its roof (solid; its shots come back off them): `mirror0`, `mirror1`... */
 export const MIRROR = 'mirror';
-/** Mission 4's bridge: RAY shoots it out from under you (its groups start with this). */
-export const SPAN = 'span';
-/** How long RAY takes to aim at the bridge, once you're on it. */
-export const SPAN_AIM = 1.6;
 /** Groups starting with this are CLIP's walls (Mission 7): hidden until the trigger of the same name. */
 export const CLIP_WALL = 'clipwall';
 /** Far from anything: what enemy shots aim at while they go through you (the Clip Dash). */
@@ -145,10 +135,12 @@ export type SimEvent =
   | { type: 'bolt'; at: Vec3 }
   | { type: 'weaponGot'; id: WeaponId }
   | { type: 'toolGot'; id: ToolId }
-  /** VERTEX: hit the floor; a shockwave set off; slammed through the floor (it's being deleted). */
+  /** VERTEX: hit the floor; a shockwave set off; round all four walls (at two thirds); you stood still too
+   *  long, and it's coming for you. */
   | { type: 'vertexLand'; at: Vec3 }
   | { type: 'vertexWave'; at: Vec3 }
-  | { type: 'vertexCrack'; at: Vec3 }
+  | { type: 'vertexPinball'; at: Vec3 }
+  | { type: 'vertexCamp'; at: Vec3 }
   /** VERTEX: its shell opened (stuck, dizzy, knocked down); a ricochet's line went down; it went; it came
    *  off a wall; a full charge knocked it out of the air; its flare (three waves) started. */
   | { type: 'vertexOpen'; at: Vec3 }
@@ -246,14 +238,13 @@ export type SimEvent =
   | { type: 'hidden'; group: string }
   /** Shots knocked a chip off a barricade. */
   | { type: 'chipped'; at: Vec3 }
-  /** The convoy: hit by a shot; wrecked (the mission goes back to the checkpoint); across the road. */
-  | { type: 'convoyHit'; at: Vec3 }
-  | { type: 'convoyLost' }
-  | { type: 'convoyArrived' }
+  /** CULL's sweep (Mission 2): it started; the next leg of the way is flickering (about to go); it's gone. */
+  | { type: 'sweepStart' }
+  | { type: 'sweepWarn'; groups: string[] }
+  | { type: 'sweepGone'; groups: string[] }
   /** A spotter (or RAY) saw you: the machines sleeping near it woke (`woke`: where they are). */
   | { type: 'alarm'; at: Vec3; woke: Vec3[] }
   /** RAY is aiming at the bridge (Mission 4). */
-  | { type: 'spanAim'; at: Vec3 }
   /** New enemies joined (the bridge's waves): the meshes need building again. */
   | { type: 'spawned'; at: Vec3 }
   /** A splitter broke in two (the pieces are new enemies: the meshes need building again). */
@@ -268,14 +259,22 @@ export type SimEvent =
   | { type: 'edgeSlam'; at: Vec3 }
   | { type: 'edgeBroke'; at: Vec3 }
   | { type: 'edgePhase'; at: Vec3 }
-  /** EDGE's drawbridge: a leaf up (you shot its winch) and down; he slid into its gears; leapt clear; vaulted out. */
-  | { type: 'leafUp'; leaf: number; winch: Vec3; trapped: boolean }
-  | { type: 'leafDown'; leaf: number }
-  | { type: 'edgeCaught'; at: Vec3; damage: number }
+  /** EDGE: a feint; a dash in; his counter stance, and the riposte; an afterimage's line, and its cut. */
+  | { type: 'edgeFeint'; at: Vec3 }
+  | { type: 'edgeDash'; at: Vec3 }
+  | { type: 'edgeCounter'; at: Vec3 }
+  | { type: 'edgeRiposte'; at: Vec3 }
+  | { type: 'edgeEcho'; from: Vec3; to: Vec3 }
+  /** The foundry's drop hammers: one let go (you shot its lamp), came down (on him: pinned; on you), went back
+   *  up. He sidestepped one; heaved one off and leapt out. */
+  | { type: 'hammerDrop'; hammer: number; at: Vec3 }
+  | { type: 'hammerHit'; hammer: number; at: Vec3; onYou: boolean }
+  | { type: 'hammerUp'; hammer: number }
+  | { type: 'edgePinned'; at: Vec3; damage: number }
   | { type: 'edgeEvaded'; at: Vec3 }
   | { type: 'edgeVaulted'; at: Vec3 }
-  /** You shot a winch that won't turn: you're on its leaf, or it's resting. */
-  | { type: 'winchLocked'; at: Vec3; onIt: boolean }
+  /** You shot a hammer's lamp while it's dark (still going back up). */
+  | { type: 'hammerResting'; at: Vec3 }
   | { type: 'guarded'; at: Vec3; dir?: Vec3; power?: number; shield?: boolean }
   /** The Edge Blade: a cut (0-2 of the combo), a lunge, a hit with it, a shot sent back. */
   | { type: 'swing'; combo: number }
@@ -448,14 +447,10 @@ export class Sim {
   readonly away = new Set<string>();
   /** What the use button would use right now (null: nothing in reach). */
   useTarget: string | null = null;
-  /** Rivet's convoy, on a level with a road (Mission 2). */
-  convoy: Convoy | null = null;
-  /** How far along the road it was at the last checkpoint, and whether it had set off. */
-  private convoySaved = { d: -1, started: false };
+  /** CULL's sweep, on a level deleted behind you on the clock (Mission 2). */
+  sweep: SweepState | null = null;
   /** Barricades' health, by group. */
   readonly barricades = new Map<string, number>();
-  /** Seconds to the next drone of the bridge's waves. */
-  private waveTimer = 0;
   /** The Edge Blade. */
   readonly blade: BladeState = createBlade();
   /** The Ray Line, while it's pulling you. */
@@ -510,6 +505,7 @@ export class Sim {
       this.rooms.push(createRoom(spec, own, level.switches ?? []));
     }
     this.collapse = level.collapse ? createCollapse(level.collapse) : null;
+    this.sweep = level.sweep ? createSweep(level.sweep) : null;
     // RAY's mirrors stand on its roof, whatever it's doing
     if (level.boss?.kind === 'ray') this.mirrorBlocks = rayMirrorSpots(level.boss).map((pos, i) => ({ kind: 'block' as const, ...mirrorBox({ pos, scorch: 0 }), group: `${MIRROR}${i}` }));
     if (isVoidLevel(level.blocks)) {
@@ -706,8 +702,6 @@ export class Sim {
     }
     // RAY's mirrors
     this.solidsNow.push(...this.mirrorBlocks);
-    // EDGE's drawbridge: a leaf that's up walls off its gap, both ends
-    this.solidsNow.push(...this.leafWalls());
     // The world's edge: nothing south of it
     const c = this.collapse;
     if (c?.on) this.solidsNow = this.solidsNow.map((b) => clipBox(c, b)).filter((b): b is Box => !!b);
@@ -738,31 +732,6 @@ export class Sim {
   private mirrorBlocks: Block[] = [];
   /** EDGE's cinematic has played. */
   private edgeSeen = false;
-
-  /** The deck rows of one of EDGE's leaves (the cull groups over it). */
-  private leafGroups(l: Leaf): string[] {
-    const lo = Math.min(l.hinge, l.tip), hi = Math.max(l.hinge, l.tip);
-    const gs = new Set<string>();
-    for (const k of this.level.blocks) {
-      if (!k.group?.startsWith(DECK)) continue;
-      const z = (k.min.z + k.max.z) / 2;
-      if (z > lo && z < hi) gs.add(k.group);
-    }
-    return [...gs];
-  }
-
-  /** Walls at each end of a leaf that isn't down: its hinge (where it stands up), its tip (the gap). */
-  private leafWalls(): Box[] {
-    const e = this.boss?.edge;
-    if (!e) return [];
-    const out: Box[] = [];
-    const y = e.floorY;
-    for (const l of e.leaves) {
-      if (l.state === 'down') continue;
-      for (const z of [l.hinge + l.dir * 0.3, l.tip - l.dir * 0.3]) out.push({ min: { x: e.min.x - 3, y: y - 1, z: z - 0.3 }, max: { x: e.max.x + 3, y: y + 8, z: z + 0.3 } }); // (over the rails too)
-    }
-    return out;
-  }
 
   /** CULL's arena, each step: the hall breaking (the cinematic), then the floor changing under you. */
   private stepArena(dt: number): void {
@@ -799,21 +768,8 @@ export class Sim {
     return this.enemies.filter((e) => e.alive || e.waiting).length;
   }
 
-  /** Seconds until RAY fires at the bridge (0: it isn't aiming). */
-  spanShot = 0;
-
-  /** Where RAY aims at the bridge: the middle of what it breaks. */
-  spanCentre(): Vec3 | null {
-    const boxes = this.level.blocks.filter((b) => b.group?.startsWith(SPAN));
-    if (!boxes.length) return null;
-    const at = { x: 0, y: 0, z: 0 };
-    for (const b of boxes) {
-      at.x += (b.min.x + b.max.x) / 2 / boxes.length;
-      at.y += b.max.y / boxes.length;
-      at.z += (b.min.z + b.max.z) / 2 / boxes.length;
-    }
-    return at;
-  }
+  /** The highest you've been since you last stood on something (Level.fallFar). */
+  private fallTop = -Infinity;
 
   /** Something saw you near `at`: the machines asleep near it wake up. */
   raiseAlarm(at: Vec3): void {
@@ -826,35 +782,6 @@ export class Sim {
       woke.push({ ...e.pos });
     }
     this.emit({ type: 'alarm', at: { ...at }, woke });
-  }
-
-  /** RAY, aiming at the bridge, then firing: the far part of it goes. */
-  private stepSpan(dt: number): void {
-    if (this.spanShot <= 0) return;
-    const at = this.spanCentre();
-    if (!at) {
-      this.spanShot = 0;
-      return;
-    }
-    this.spanShot -= dt;
-    const b = this.boss;
-    const r = b?.ray;
-    if (r) {
-      r.look = 'lock';
-      r.lookT = SPAN_AIM - this.spanShot;
-      r.gaze = { ...at };
-    }
-    if (this.spanShot > 0) return;
-    this.spanShot = 0;
-    const from = b ? rayEye(b) : { x: at.x, y: at.y + 40, z: at.z - 80 };
-    this.emit({ type: 'snipe', from, to: at, hit: false });
-    for (const g of new Set(this.level.blocks.map((k) => k.group).filter((g): g is string => !!g && g.startsWith(SPAN)))) this.cullGroup(g, 'broken', at);
-    if (r) {
-      // Back to watching the plaza
-      r.look = 'cool';
-      r.lookT = 0;
-      r.gaze = { ...r.target };
-    }
   }
 
   eye(): Vec3 {
@@ -883,15 +810,7 @@ export class Sim {
     this.pieces = [];
     this.pickups = this.level.pickups.map((p) => placedPickup(p.pos, p.big));
     this.doors = this.level.doors.map(createDoor);
-    // A fresh go at VERTEX gets its tower floor back
-    if (this.culled.delete(VERTEX_FLOOR)) this.emit({ type: 'restored', group: VERTEX_FLOOR });
-    // ...and EDGE's bridge back in one piece
-    for (const g of [...this.culled]) {
-      if (!g.startsWith(DECK)) continue;
-      this.culled.delete(g);
-      this.emit({ type: 'restored', group: g });
-    }
-    // ...and RAY's roof its cover
+    // A fresh go at RAY gets its roof's cover back
     for (const g of [...this.culled]) {
       if (!g.startsWith(COVER)) continue;
       this.culled.delete(g);
@@ -909,14 +828,6 @@ export class Sim {
     }
     // Barricades still standing are whole again
     for (const b of this.level.blocks) if (b.breakable && b.group && !this.culled.has(b.group)) this.barricades.set(b.group, b.breakable);
-    // The convoy goes back to where it was at the checkpoint
-    if (this.level.path?.length) {
-      this.convoy = createConvoy(this.level.path);
-      if (this.convoySaved.d >= 0) this.convoy.d = this.convoySaved.d;
-      this.convoy.started = this.convoySaved.started;
-      stepConvoy(this.convoy, 0, () => true, this.player?.pos ?? this.level.spawn);
-    }
-    this.waveTimer = HOLD_WAVES.first;
     // Nothing comes back on ground that's been deleted
     const gone = this.level.blocks.filter((b) => b.group && this.culled.has(b.group));
     const over = (q: Vec3) => gone.some((b) => q.x > b.min.x && q.x < b.max.x && q.z > b.min.z && q.z < b.max.z);
@@ -928,7 +839,7 @@ export class Sim {
     if (this.arena?.broken) breakAtOnce(this.arena);
     if (!this.culled.has(SEAL) && this.level.blocks.some((b) => b.group === SEAL)) this.cullGroup(SEAL, 'hidden');
     this.boss = this.level.boss ? createBoss(this.level.boss, this.coresLost, this.level.gaze) : null;
-    this.updateSolids(); // (after the boss: EDGE's leaves are all down again)
+    this.updateSolids();
     this.line = null;
     this.collectorTimer = COLLECTORS.first;
     this.ring = null;
@@ -1045,17 +956,12 @@ export class Sim {
     }
     const ed = b?.edge;
     if (ed && b && b.mode !== 'dormant' && b.mode !== 'intro' && b.mode !== 'dying' && b.mode !== 'dead') {
-      ed.leaves.forEach((l, i) => out.push({ pos: l.winch, radius: EDGE.leaf.winchRadius, alive: l.state === 'down', key: l, hit: () => {
-        const feet = this.player.pos;
-        if (!winchReady(l, feet)) {
-          this.emit({ type: 'winchLocked', at: { ...l.winch }, onIt: l.cool <= 0 });
+      ed.hammers.forEach((h, i) => out.push({ pos: h.lamp, radius: EDGE.hammer.lampRadius, alive: h.state === 'up', key: h, hit: () => {
+        if (!hammerReady(h)) {
+          this.emit({ type: 'hammerResting', at: { ...h.lamp } });
           return false;
         }
-        const was = b.mode;
-        if (!raiseLeaf(b, i, feet)) return false;
-        for (const g of this.leafGroups(l)) this.cullGroup(g, 'hidden');
-        this.updateSolids();
-        this.emit({ type: 'leafUp', leaf: i, winch: { ...l.winch }, trapped: b.mode === 'tipped' && was !== 'tipped' });
+        if (dropHammer(b, i)) this.emit({ type: 'hammerDrop', hammer: i, at: { ...h.lamp } });
         return false;
       } }));
     }
@@ -1090,7 +996,10 @@ export class Sim {
     if (b.vertex && b.mode === 'dive' && !wasDown) this.emit({ type: 'vertexKnocked', at: bossCentre(b) });
     if (r === 'panel') this.emit({ type: 'panelHit', at });
     if (r === 'broke') this.emit({ type: 'panelBroke', at });
-    if (r === 'guarded') this.emit({ type: 'guarded', at, dir, power: damage });
+    if (r === 'guarded') {
+      if (b.edge) edgeParried(b); // (keep it up and he takes his stance)
+      this.emit({ type: 'guarded', at, dir, power: damage });
+    }
     if (r === 'deflected') this.emit({ type: 'deflected', at, dir, power: damage });
     if (r === 'flushed') this.emit({ type: 'fogFlushed', at: bossCentre(b) });
     if (r === 'ripped' && b.mesh) this.emit({ type: 'meshRipped', at: meshShard(b), form: b.mesh.ripped.at(-1)!, left: b.mesh.shards.length, line: false });
@@ -1108,13 +1017,12 @@ export class Sim {
   }
 
   /**
-   * The checkpoint's ground may have gone since you reached it (Mission 2's road, deleted behind the
-   * trucks): coming back there would only drop you into the abyss again, and again. So you come back at
-   * the nearest checkpoint that's still standing (the one nearest the trucks, if there are trucks).
+   * The checkpoint's ground may have gone since you reached it: coming back there would only drop you into
+   * the abyss again, and again. So you come back at the nearest checkpoint that's still standing.
    */
   private standingCheckpoint(): void {
     if (this.groundUnder(this.checkpoint.spawn)) return;
-    const near = this.convoy ? pointAt(this.convoy, this.convoy.d).pos : this.checkpoint.spawn;
+    const near = this.checkpoint.spawn;
     let best: Level['checkpoints'][number] | null = null;
     let bestD = Infinity;
     for (const cp of this.level.checkpoints) {
@@ -1183,6 +1091,7 @@ export class Sim {
   }
 
   private respawnAfterDeath(): void {
+    this.rewindSweep();
     this.hp = MAX_HP;
     if (this.tools.has('aegisShell')) this.shell = SHELL.max;
     this.healing = 0;
@@ -1234,11 +1143,41 @@ export class Sim {
     this.updateSolids();
   }
 
-  /** Sets Rivet's convoy off (from the mission's opening). */
-  startConvoy(): void {
-    if (this.convoy) this.convoy.started = true;
-    if (this.convoySaved.d < 0 && this.convoy) this.convoySaved = { d: this.convoy.d, started: true };
-    else this.convoySaved.started = true;
+  /** Sets CULL's sweep off (from the mission's opening). */
+  startSweep(): void {
+    const w = this.sweep;
+    if (!w || w.on) return;
+    w.on = true;
+    this.emit({ type: 'sweepStart' });
+  }
+
+  /** The sweep, each step: a leg flickers, then goes (and you with it, if you're on it). */
+  private updateSweep(dt: number): void {
+    const w = this.sweep;
+    if (!w?.on) return;
+    // (Not while a boss is awake: it's done with by then)
+    if (this.boss && this.boss.mode !== 'dormant') return;
+    const r = stepSweep(w, dt);
+    if (r.warn) this.emit({ type: 'sweepWarn', groups: [...r.warn.groups] });
+    if (r.gone) {
+      for (const g of r.gone.groups) this.cullGroup(g);
+      this.emit({ type: 'sweepGone', groups: [...r.gone.groups] });
+    }
+  }
+
+  /** Back to a checkpoint: its leg of the way and the ones after it are put back, and the clock starts again. */
+  private rewindSweep(): void {
+    const w = this.sweep;
+    if (!w?.on) return;
+    const at = this.level.blocks.find((b) => b.group && legOf(w, b.group) >= 0 && b.max.y <= this.checkpoint.spawn.y + 0.01 && b.max.y >= this.checkpoint.spawn.y - 0.01 &&
+      this.checkpoint.spawn.x > b.min.x && this.checkpoint.spawn.x < b.max.x && this.checkpoint.spawn.z > b.min.z && this.checkpoint.spawn.z < b.max.z);
+    // (The start's on the first leg)
+    const leg = at ? legOf(w, at.group) : this.checkpoint.area ? -1 : 0;
+    for (const g of resetSweep(w, leg)) {
+      if (!this.culled.delete(g)) continue;
+      this.emit({ type: 'restored', group: g });
+    }
+    this.updateSolids();
   }
 
   /** Deletes a cull group from the world now. 'broken': shot down (a barricade). */
@@ -1271,20 +1210,6 @@ export class Sim {
     if (left <= 0) this.cullGroup(g, 'broken', at);
     else this.emit({ type: 'chipped', at });
     return true;
-  }
-
-  /** Is a barricade (still standing) across the road between these points? */
-  private roadBlocked(from: Vec3, to: Vec3): boolean {
-    const w = CONVOY.halfWidth;
-    for (const b of this.level.blocks) {
-      if (!b.breakable || !b.group || this.culled.has(b.group)) continue;
-      // Sample along the stretch, a truck's width wide
-      for (let k = 0; k <= 8; k++) {
-        const x = from.x + ((to.x - from.x) * k) / 8, z = from.z + ((to.z - from.z) * k) / 8;
-        if (x > b.min.x - w && x < b.max.x + w && z > b.min.z - w && z < b.max.z + w) return true;
-      }
-    }
-    return false;
   }
 
   /** CULL's rules each step: watched ground comes and goes with his gaze; pending groups go when unwatched. */
@@ -1338,14 +1263,6 @@ export class Sim {
       if (this.fired.has(t.id) || !t.areas.some(inBox)) continue;
       this.fired.add(t.id);
       this.emit({ type: 'trigger', id: t.id });
-      // Mission 4: on the bridge, RAY takes aim at it
-      if (t.id === 'bridge' && this.spanShot <= 0) {
-        const at = this.spanCentre();
-        if (at && ![...this.culled].some((g) => g.startsWith(SPAN))) {
-          this.spanShot = SPAN_AIM;
-          this.emit({ type: 'spanAim', at });
-        }
-      }
       if (t.id.startsWith(CLIP_WALL) && this.culled.has(t.id)) {
         // CLIP comes through, and leaves a wall behind
         const boxes = this.level.blocks.filter((b) => b.group === t.id);
@@ -1389,7 +1306,6 @@ export class Sim {
       resetHall(this.arena);
       for (const g of this.arena.walls) if (this.culled.has(g)) this.emit({ type: 'restored', group: g });
     }
-    this.convoySaved = { d: -1, started: false };
     this.barricades.clear();
     this.culled.clear();
     this.cullPending.clear();
@@ -1402,6 +1318,7 @@ export class Sim {
     this.healing = 0;
     this.invuln = 0;
     this.collapse = this.level.collapse ? createCollapse(this.level.collapse) : null;
+    this.sweep = this.level.sweep ? createSweep(this.level.sweep) : null;
     this.resetActors();
     this.placeAtCheckpoint();
     this.emit({ type: 'respawned' });
@@ -1594,13 +1511,6 @@ export class Sim {
     }
   }
 
-  private shotHitsConvoy(s: EnemyShot): boolean {
-    const r = ENEMY_SHOT.radius;
-    return vehicleBoxes(this.convoy!).some(
-      (b) => s.pos.x > b.min.x - r && s.pos.x < b.max.x + r && s.pos.y > b.min.y - r && s.pos.y < b.max.y + r && s.pos.z > b.min.z - r && s.pos.z < b.max.z + r,
-    );
-  }
-
   /** The Ray Line: at the anchor or machine nearest your aim. */
   /** What the Ray Line would grab if fired now: an anchor (by index), then a small machine after them; -1 for nothing. */
   /** Rivet fits an upgrade (at his bench: it works at once). */
@@ -1743,6 +1653,13 @@ export class Sim {
     return b.arena.some((q) => Math.abs(q.x - p.x) < 1.1 && Math.abs(q.z - p.z) < 1.1);
   }
 
+  /** Inside EDGE's foundry, past the gate (a step in, so the gate can shut behind you). */
+  private inFoundry(b: Boss): boolean {
+    const e = b.edge!;
+    const p = this.player.pos;
+    return p.x > e.min.x && p.x < e.max.x && p.z > e.min.z && p.z < e.max.z - 1.2 && Math.abs(p.y - e.floorY) < 2;
+  }
+
   /** The Aegis Shell refills, a bar at a time, once you've gone a while without a hit. */
   private updateShell(dt: number): void {
     if (!this.tools.has('aegisShell') || this.shell >= SHELL.max) return;
@@ -1812,35 +1729,6 @@ export class Sim {
     const sp = from[Math.floor(this.rng() * 2) % from.length];
     const e = createEnemy({ kind: 'collector', pos: { ...sp } });
     e.spawned = true;
-    e.warp = WARP_IN;
-    this.enemies.push(e);
-    this.emit({ type: 'spawned', at: { ...sp } });
-  }
-
-  /** The convoy drives on; while it crawls over the bridge, drones keep coming. */
-  private updateConvoy(dt: number): void {
-    const c = this.convoy;
-    if (!c) return;
-    const r = stepConvoy(c, dt, (a, b) => this.roadBlocked(a, b), this.player.pos);
-    if (r === 'arrived') {
-      this.convoySaved = { d: c.d, started: true }; // across for good
-      this.enemyShots = [];
-      for (const e of this.enemies) if (e.alive && e.kind === 'drone' && e.spawned) e.alive = false;
-      this.emit({ type: 'convoyArrived' });
-    }
-    if (!holding(c) || !this.level.spawners?.length) return;
-    this.waveTimer -= dt;
-    if (this.waveTimer > 0) return;
-    this.waveTimer = HOLD_WAVES.every;
-    if (this.enemies.filter((e) => e.alive && e.spawned).length >= HOLD_WAVES.maxAlive) return;
-    // From the spawners near the trucks (the rail yard's roofs, or over the river)
-    const lead = c.vehicles[0].pos;
-    const near = this.level.spawners.filter((q) => Math.hypot(q.x - lead.x, q.z - lead.z) < 45);
-    const from = near.length ? near : this.level.spawners;
-    const sp = from[Math.floor(this.rng() * from.length)];
-    const e = createEnemy({ kind: 'drone', pos: { ...sp } }, this.rng() * 6);
-    e.spawned = true;
-    e.aware = true;
     e.warp = WARP_IN;
     this.enemies.push(e);
     this.emit({ type: 'spawned', at: { ...sp } });
@@ -2027,7 +1915,6 @@ export class Sim {
         if (cp === this.checkpoint || !a) continue;
         if (p.pos.x > a.min.x && p.pos.x < a.max.x && p.pos.y > a.min.y && p.pos.y < a.max.y && p.pos.z > a.min.z && p.pos.z < a.max.z) {
           this.checkpoint = cp;
-          if (this.convoy) this.convoySaved = { d: this.convoy.d, started: this.convoy.started };
           this.emit({ type: 'checkpoint' });
         }
       }
@@ -2062,11 +1949,16 @@ export class Sim {
     }
 
     const spiked = (this.level.spikes ?? []).some((k) => p.pos.x > k.min.x && p.pos.x < k.max.x && p.pos.z > k.min.z && p.pos.z < k.max.z && p.pos.y < k.max.y && p.pos.y > k.min.y - 1);
-    if (p.pos.y < this.level.killY || spiked) {
+    this.fallTop = p.grounded || this.carry ? p.pos.y : Math.max(this.fallTop, p.pos.y);
+    const fell = this.level.fallFar !== undefined && this.fallTop - p.pos.y > this.level.fallFar;
+    if (p.pos.y < this.level.killY || spiked || fell) {
+      this.fallTop = -Infinity;
       this.emit(spiked ? { type: 'spiked', at: { ...p.pos } } : { type: 'pit' });
       this.hurt(PIT_DAMAGE, null, true);
       // Fell out of a turning room: it's back as it was, so you can get in again
       if (this.rooms.length) this.resetRooms(false);
+      // Caught by CULL's sweep (or just fell): the way from your checkpoint on is there again, the clock reset
+      this.rewindSweep();
       this.placeAtCheckpoint();
       if (this.dying > 0) return;
     }
@@ -2089,19 +1981,18 @@ export class Sim {
     this.updateRing(dt);
     this.updateBubbles(dt);
     this.updateBlade(input, dt);
-    this.updateConvoy(dt);
+    this.updateSweep(dt);
     this.updateShell(dt);
     if (this.range && stepRange(this.range, dt)) this.emit({ type: 'rangeOut' });
     this.updateCores(dt);
     this.updateRooms(dt);
 
-    this.stepSpan(dt);
     // Boss
     const b = this.boss;
     if (b) {
       const nr = b.normal?.room;
       const inArena = !!nr && Math.abs(p.pos.x - nr.centre.x) < nr.half - 1.5 && Math.abs(p.pos.z - nr.centre.z) < nr.half - 1.5 && Math.abs(p.pos.y + 1 - nr.centre.y) < nr.half;
-      if (b.mode === 'dormant' && (this.doors.some((d) => d.state === 'locked') || (b.edge && this.convoy?.arrived) || ((b.ray || b.fog) && this.onRoof(b)) || inArena || (b.clip && onIsland(b, p.pos)) || (b.cull && this.arena && inVoid(p.pos)))) {
+      if (b.mode === 'dormant' && (this.doors.some((d) => d.state === 'locked') || (b.edge && this.inFoundry(b)) || ((b.ray || b.fog) && this.onRoof(b)) || inArena || (b.clip && onIsland(b, p.pos)) || (b.cull && this.arena && inVoid(p.pos)))) {
         startIntro(b);
         if (b.cull) b.cull.cinematic = !!this.arena && !this.arena.broken; // the first time: CULL culls its hall
         if (b.vertex) {
@@ -2127,20 +2018,20 @@ export class Sim {
           b.ray.cinematic = !this.raySeen; // the first time: its mirrors pour the sun into it; it turns on you
           this.raySeen = true;
           if (b.ray.cinematic) {
-            // Just up over the north edge, facing it across the roof
-            const r = b.ray.roof;
-            p.pos = { x: (r.min.x + r.max.x) / 2, y: r.min.y, z: r.min.z + 1.2 };
+            // Out on its floor (or just up the stairs), facing it across the roof
+            const at = this.level.boss?.stand;
+            p.pos = at ? { ...at } : { ...p.pos, y: Math.max(p.pos.y, b.ray.roof.min.y) };
             p.vel = { x: 0, y: 0, z: 0 };
-            p.yaw = Math.PI;
+            p.yaw = Math.atan2(p.pos.x - b.pos.x, p.pos.z - b.pos.z);
           }
         }
         if (b.edge) {
-          b.edge.cinematic = !this.edgeSeen; // the first time: the drawbridge goes up with him on it
+          b.edge.cinematic = !this.edgeSeen; // the first time: he's up on the truck over the pit
           this.edgeSeen = true;
           if (b.edge.cinematic) {
-            // On the south span, facing up the bridge at him
+            // In from the gate, looking up at him
             const e = b.edge;
-            p.pos = { x: (e.min.x + e.max.x) / 2, y: e.floorY, z: e.max.z - 2.5 };
+            p.pos = this.level.boss?.stand ? { ...this.level.boss.stand } : { x: (e.min.x + e.max.x) / 2, y: e.floorY, z: e.max.z - 2 };
             p.vel = { x: 0, y: 0, z: 0 };
             p.yaw = 0;
           }
@@ -2185,7 +2076,7 @@ export class Sim {
       }
       const wasDying = b.mode === 'dying';
       // NORMAL holds still while its room turns (it's going round with it)
-      const held = !!this.carry?.boss || (this.spanShot > 0 && !!b.ray);
+      const held = !!this.carry?.boss;
       const out = held ? { shots: [], bolts: [], marked: false, vertex: null, edge: null, face: null, ray: null, fog: null, normal: null, clip: null, mesh: null, cull: null } : stepBoss(b, dt, { feet: p.pos, chest: this.chest(), rng: this.rng, sight: (x, y) => this.sight(x, y), eye: this.eye(), look: lookDir(p.yaw, p.pitch) });
       for (const s of out.shots) {
         this.enemyShots.push(s);
@@ -2205,22 +2096,8 @@ export class Sim {
         if (vo.launched) this.emit({ type: 'vertexLaunch', at: vo.launched });
         if (vo.rebound) this.emit({ type: 'vertexRebound', at: vo.rebound });
         if (vo.flare) this.emit({ type: 'vertexFlare', at: { ...b.pos } });
-        if (vo.crack) {
-          // The floor of the tower goes, all but the ledge round it: it bounces off the water now
-          this.emit({ type: 'vertexCrack', at: { ...b.pos } });
-          this.cullGroup(VERTEX_FLOOR);
-          // From now on it skips off the water in the tank, inside its edges
-          const tank = this.level.water.find((w) => {
-            const c = this.level.boss!.pos;
-            return c.x > w.min.x && c.x < w.max.x && c.z > w.min.z && c.z < w.max.z;
-          });
-          if (tank) {
-            const r = VERTEX.radius;
-            b.vertex.floorY = tank.max.y;
-            b.vertex.min = { x: tank.min.x + r, z: tank.min.z + r };
-            b.vertex.max = { x: tank.max.x - r, z: tank.max.z - r };
-          }
-        }
+        if (vo.pinball) this.emit({ type: 'vertexPinball', at: { ...b.pos } });
+        if (vo.camp) this.emit({ type: 'vertexCamp', at: { ...b.pos } });
         for (const w of b.vertex.waves) {
           if (waveHits(w, p.pos)) {
             w.hit = true;
@@ -2467,27 +2344,35 @@ export class Sim {
         }
         if (eo.broke) this.emit({ type: 'edgeBroke', at: edgeCentreOf(b) });
         if (eo.phased) this.emit({ type: 'edgePhase', at: eo.phased });
-        // (In the cinematic the leaves go up of themselves)
-        if (e.cinematic) {
-          for (const i of eo.leafUp) {
-            for (const g of this.leafGroups(e.leaves[i])) this.cullGroup(g, 'hidden');
-            this.emit({ type: 'leafUp', leaf: i, winch: { ...e.leaves[i].winch }, trapped: false });
+        if (eo.feint) this.emit({ type: 'edgeFeint', at: eo.feint });
+        if (eo.dashAt) this.emit({ type: 'edgeDash', at: eo.dashAt });
+        if (eo.counter) this.emit({ type: 'edgeCounter', at: eo.counter });
+        if (eo.riposte) this.emit({ type: 'edgeRiposte', at: eo.riposte });
+        if (eo.echoAt) this.emit({ type: 'edgeEcho', from: eo.echoAt.from, to: eo.echoAt.to });
+        for (const c of eo.echoes) {
+          if (!c.echo.hit && lungeHits(c, p.pos)) {
+            c.echo.hit = true;
+            this.hurt(EDGE.echoDamage, c.from);
           }
         }
-        if (eo.leafDown !== null) {
-          for (const g of this.leafGroups(e.leaves[eo.leafDown])) this.restoreGroup(g);
-          this.updateSolids();
-          this.emit({ type: 'leafDown', leaf: eo.leafDown });
+        // (In the cinematic a hammer comes down of itself)
+        if (e.cinematic) for (const i of eo.hammerDrop) this.emit({ type: 'hammerDrop', hammer: i, at: { ...e.hammers[i].lamp } });
+        if (eo.hammerHit !== null) {
+          const h = e.hammers[eo.hammerHit];
+          const onYou = onBed(h, p.pos) && !e.cinematic;
+          this.emit({ type: 'hammerHit', hammer: eo.hammerHit, at: { ...h.bed }, onYou });
+          if (onYou) this.hurt(EDGE.hammer.playerDamage, h.bed);
         }
+        if (eo.hammerUp !== null) this.emit({ type: 'hammerUp', hammer: eo.hammerUp });
         if (eo.evaded) this.emit({ type: 'edgeEvaded', at: eo.evaded });
         if (eo.vaulted) this.emit({ type: 'edgeVaulted', at: eo.vaulted });
-        if (eo.caught) {
-          this.emit({ type: 'edgeCaught', at: eo.caught.at, damage: eo.caught.damage });
+        if (eo.pinned) {
+          this.emit({ type: 'edgePinned', at: eo.pinned.at, damage: eo.pinned.damage });
           if (b.mode === 'dying') {
-            // The gears finished him
+            // The hammer finished him
             this.enemyShots = [];
-            this.emit({ type: 'bossDefeated', at: eo.caught.at, name: bossDef(b).name, boss: b.kind });
-            if (this.boltDrops) this.emit({ type: 'boltsGot', n: BOLTS.boss, at: eo.caught.at });
+            this.emit({ type: 'bossDefeated', at: eo.pinned.at, name: bossDef(b).name, boss: b.kind });
+            if (this.boltDrops) this.emit({ type: 'boltsGot', n: BOLTS.boss, at: eo.pinned.at });
           }
         }
         const pb = bodyBox(p.pos, bodyOf(p));
@@ -2512,16 +2397,9 @@ export class Sim {
     // Enemies
     const ctx = { target: this.chest(), solids, time: this.time, killY: this.level.killY, rng: this.rng };
     const pbox = bodyBox(p.pos, bodyOf(p));
-    const trucks = this.convoy?.started && !this.convoy.arrived ? vehicleCentres(this.convoy) : [];
     for (const e of this.enemies) {
-      // Drones go for whichever is nearer: you, or a truck of the convoy
       let target = ctx.target;
       if (e.kind === 'collector') target = this.collectorTarget(e);
-      else if (e.kind === 'drone') {
-        for (const t of trucks) {
-          if (Math.hypot(t.x - e.pos.x, t.z - e.pos.z) < Math.hypot(target.x - e.pos.x, target.z - e.pos.z)) target = t;
-        }
-      }
       if (e.kind === 'spotter' && e.alive && e.spot && this.dying <= 0 && (!this.boss || this.boss.mode === 'dormant')) {
         const so = stepSpotter(e.spot, e.pos, dt, { chest: ctx.target, feet: p.pos, sight: (a, c) => this.sight(a, c) });
         e.yaw = so.yaw;
@@ -2573,16 +2451,6 @@ export class Sim {
     for (let i = this.enemyShots.length - 1; i >= 0; i--) {
       const s = this.enemyShots[i];
       const r = stepEnemyShot(s, dt, s.phase ? [] : solids, ghosted(this.clipDash) ? NOWHERE : bodyBox(p.pos, bodyOf(p)));
-      if (!r && this.convoy && !this.convoy.arrived && this.shotHitsConvoy(s)) {
-        this.enemyShots.splice(i, 1);
-        this.emit({ type: 'convoyHit', at: { ...s.pos } });
-        if (damageConvoy(this.convoy, CONVOY.shotDamage)) {
-          this.emit({ type: 'convoyLost' });
-          this.hurt(MAX_HP, null, true);
-          return;
-        }
-        continue;
-      }
       if (!r) continue;
       this.enemyShots.splice(i, 1);
       if (s.blast && r !== 'expired') {

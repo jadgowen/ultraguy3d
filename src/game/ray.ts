@@ -1,10 +1,12 @@
 // RAY, CULL's fourth lieutenant (docs/story.md): a sniper in a tower. Everything it sees, it hits.
 // Its gaze is a beam you can see. Step into it where it has a clear line to you and it locks on.
-//  - Before the fight (dormant) it watches the canyon from the tower's rim, its gaze running along the
+//  - Before the fight (dormant) it watches its floor from its mezzanine, its gaze running along the
 //    level's `gaze` route and holding where it's marked to. Locked on, the beam snaps to you and follows
 //    you; a moment later it fires. Break the line (get something solid between you) before it does.
-//  - Its roof is a solar crown: four mirrors on gimbals stand on it, always turned to face it (they feed
-//    it sunlight). Two sandstone pillars stand in the middle.
+//  - Its floor is the top of a skyscraper, open to the sky: a solar crown. Mirrors on gimbals stand across
+//    it (the level's, else one in from each corner), always turned to face it (they feed it sunlight).
+//    Pillars, planters, a stepped dais, a mezzanine, gantries. It perches where the level says (the
+//    mezzanine, the dais, the gantries...), else in the middle of the roof's edges.
 //  - On the roof, a duel:
 //    - hunt: its beam sweeps back and forth across where you are, closing in. Out in the open it finds
 //      you quickly; behind a pillar, it can't. Behind a mirror it still can: it sees you in it.
@@ -23,7 +25,7 @@
 //      bright mirrors on you: they focus the sun into a burning spot that chases you over the roof. Lead
 //      it onto RAY and it burns its own feet (hurt, dazed, open).
 //  - The first time onto the roof, a cinematic: its mirrors swing up one by one and pour the sun into
-//    its lens; it turns from the canyon, its beam finds you, and it fires one past your head.
+//    its lens; it turns from the city, its beam finds you, and it fires one past your head.
 // Pure logic; boss.ts calls in here (types only from there, so no import loop).
 import type { Boss, BossContext, BossMode, BossSpawn } from './boss';
 import type { Box, Vec3 } from './collision';
@@ -69,7 +71,13 @@ export const RAY = {
   reaim: 0.45,
   snipeDamage: 7,
   shotsPerPerch: [2, 2],
+  /** A hop to another perch: this long, and this much longer a metre (its floor's wide); it arcs up a
+   *  quarter of the way across, at least `hopArc`. */
   hopTime: 0.9,
+  hopPerMetre: 0.035,
+  hopArc: 3,
+  /** How far its shots carry. */
+  reach: 60,
   /** Hidden from it this long, and it lobs flares where you are. */
   hideLimit: [3, 2.2],
   flares: [1, 3],
@@ -96,8 +104,8 @@ export const RAY = {
   /** Where the sun is (from the roof: the world's light comes from there). */
   sun: { x: 0.494, y: 0.824, z: 0.275 },
   /** The first time onto the roof (seconds): each mirror swings up; the sun pours into its lens; it
-   *  turns from the canyon to you; locks on; fires past your head; you're handed back at `end`. */
-  cine: { end: 11.5, mirrors: [0.8, 1.3, 1.8, 2.3], drink: [2.6, 5.4], turn: [5.6, 6.6], fire: 9.6 },
+   *  turns from the city to you; locks on; fires past your head; you're handed back at `end`. */
+  cine: { end: 11.5, mirrors: [0.6, 0.85, 1.1, 1.35, 1.6, 1.85, 2.1, 2.35], drink: [2.6, 5.4], turn: [5.6, 6.6], fire: 9.6 },
 };
 
 /** What the sim answers about the line from `a` to `b`: clear, or what's in the way (and whether it breaks,
@@ -233,6 +241,7 @@ function cellNear(spawn: BossSpawn, q: { x: number; z: number }): Vec3 {
 
 /** Its perches: where it starts (on the south rim), and the middle of each of the roof's other edges. */
 function perchesOf(spawn: BossSpawn): Vec3[] {
+  if (spawn.perches?.length) return spawn.perches.map((p) => ({ ...p }));
   if (!spawn.arena.length) return [{ ...spawn.pos }];
   const r = roofOf(spawn);
   const cx = (r.min.x + r.max.x) / 2, cz = (r.min.z + r.max.z) / 2;
@@ -246,6 +255,7 @@ function perchesOf(spawn: BossSpawn): Vec3[] {
 
 /** Where its mirrors stand: one in from each corner of the roof. */
 export function rayMirrorSpots(spawn: BossSpawn): Vec3[] {
+  if (spawn.mirrors?.length) return spawn.mirrors.map((p) => ({ ...p }));
   if (!spawn.arena.length) return [];
   const r = roofOf(spawn);
   return [
@@ -452,7 +462,7 @@ function fire(b: Boss, r: RayState, ctx: BossContext, out: RayOut): NonNullable<
   const d = { x: r.gaze.x - eye.x, y: r.gaze.y - eye.y, z: r.gaze.z - eye.z };
   const len = Math.hypot(d.x, d.y, d.z) || 1;
   const dir = { x: d.x / len, y: d.y / len, z: d.z / len };
-  const far = { x: eye.x + dir.x * 40, y: eye.y + dir.y * 40, z: eye.z + dir.z * 40 };
+  const far = { x: eye.x + dir.x * RAY.reach, y: eye.y + dir.y * RAY.reach, z: eye.z + dir.z * RAY.reach };
   const s = sightOf(ctx)(eye, far);
   const end = s.clear ? far : s.at;
   const reach = dist(eye, end);
@@ -567,6 +577,9 @@ function duel(b: Boss, r: RayState, dt: number, ctx: BossContext, out: RayOut): 
   }
 }
 
+/** How long its hop takes (further takes longer). */
+export const hopTime = (r: RayState): number => RAY.hopTime + flat(r.hopFrom, r.hopTo) * RAY.hopPerMetre;
+
 /** Off to another perch: the furthest from you, mostly. */
 function hop(b: Boss, r: RayState, ctx: BossContext, out: RayOut): void {
   if (r.perches.length < 2) {
@@ -585,21 +598,21 @@ function hop(b: Boss, r: RayState, ctx: BossContext, out: RayOut): void {
   out.hopped = true;
 }
 
-/** Where the sun's spot can be: on the roof. */
+/** Where the sun's spot can be: on the roof (at the height of what it's on: the floor, the dais, the mezzanine). */
 function onRoof(r: RayState, p: Vec3): Vec3 {
-  return { x: Math.max(r.roof.min.x - 0.6, Math.min(r.roof.max.x + 0.6, p.x)), y: r.roof.min.y, z: Math.max(r.roof.min.z - 0.6, Math.min(r.roof.max.z + 0.6, p.z)) };
+  return { x: Math.max(r.roof.min.x - 0.6, Math.min(r.roof.max.x + 0.6, p.x)), y: Math.max(r.roof.min.y, p.y), z: Math.max(r.roof.min.z - 0.6, Math.min(r.roof.max.z + 0.6, p.z)) };
 }
 
 /** Where its gaze goes while it drinks the sun: up at it. */
 const sunward = (b: Boss): Vec3 => ({ x: b.pos.x + RAY.sun.x * 10, y: b.pos.y + RAY.eyeHeight + RAY.sun.y * 10, z: b.pos.z + RAY.sun.z * 10 });
 
-/** The first time onto the roof: watching the canyon, the sun poured into it, turning to you, a shot past you. */
+/** The first time onto the roof: watching its floor, the sun poured into it, turning to you, a shot past you. */
 function cinematic(b: Boss, r: RayState, dt: number, ctx: BossContext, out: RayOut): void {
   const C = RAY.cine;
   const t = b.t;
   b.introFill = Math.max(0, Math.min(1, (t - C.turn[1]) / (C.fire - C.turn[1])));
   if (t < C.turn[0]) {
-    // Its back to you, watching the canyon
+    // Its back to you, watching its floor
     r.look = 'sweep';
     sweepRoute(r, dt);
   } else if (t < C.turn[1]) {
@@ -633,7 +646,7 @@ function cinematic(b: Boss, r: RayState, dt: number, ctx: BossContext, out: RayO
     const eye = rayEye(b);
     const d = { x: r.gaze.x - eye.x, y: r.gaze.y - eye.y, z: r.gaze.z - eye.z };
     const len = Math.hypot(d.x, d.y, d.z) || 1;
-    out.snipe = { from: eye, to: { x: eye.x + (d.x / len) * 40, y: eye.y + (d.y / len) * 40, z: eye.z + (d.z / len) * 40 }, hit: false };
+    out.snipe = { from: eye, to: { x: eye.x + (d.x / len) * RAY.reach, y: eye.y + (d.y / len) * RAY.reach, z: eye.z + (d.z / len) * RAY.reach }, hit: false };
     r.look = 'cool';
     r.lookT = 0;
   } else r.lookT += dt;
@@ -688,7 +701,7 @@ export function stepRay(b: Boss, dt: number, ctx: BossContext): RayOut {
         cinematic(b, r, dt, ctx, out);
         break;
       }
-      // It turns round to look at you, and stops watching the canyon
+      // It turns round to look at you, and stops watching its floor
       r.look = 'sweep';
       r.gaze = { ...ctx.chest };
       r.target = { ...ctx.chest };
@@ -803,10 +816,10 @@ export function stepRay(b: Boss, dt: number, ctx: BossContext): RayOut {
       }
       break;
     case 'hop': {
-      const k = Math.min(1, b.t / RAY.hopTime);
+      const k = Math.min(1, b.t / hopTime(r));
       b.pos = {
         x: r.hopFrom.x + (r.hopTo.x - r.hopFrom.x) * k,
-        y: r.hopFrom.y + (r.hopTo.y - r.hopFrom.y) * k + Math.sin(k * Math.PI) * 3,
+        y: r.hopFrom.y + (r.hopTo.y - r.hopFrom.y) * k + Math.sin(k * Math.PI) * Math.max(RAY.hopArc, flat(r.hopFrom, r.hopTo) / 4),
         z: r.hopFrom.z + (r.hopTo.z - r.hopFrom.z) * k,
       };
       if (k >= 1) {

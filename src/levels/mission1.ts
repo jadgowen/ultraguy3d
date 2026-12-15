@@ -10,12 +10,10 @@
 //    across a gap and down onto roof 4.
 //  - Roof 4, more planks, and the water tower: VERTEX drops in from the top and the fight starts. The tower's
 //    a big one (its floor 24 m across, a ledge round it with crates to climb on), room for VERTEX to ricochet
-//    off the walls. A third of the way in it slams through the tower floor, and you fight on from the ledge,
-//    the crates and the water.
+//    along the floor and spring off the walls. The floor stays all fight.
 // Lines: MISSION1 in src/story/script.ts. The chase's beats: CHASE, below (main.ts runs them).
 import { type BlockSpec, type GridLevelSource, buildGridLevel } from '../game/gridLevel';
 import type { Level } from '../game/level';
-import { VERTEX_FLOOR } from '../game/sim';
 
 const TOWER = 16;
 /** The tall roof's upper deck, and each step up to it. */
@@ -66,11 +64,7 @@ export const MISSION1_SOURCE: GridLevelSource = {
     R: roof(), // the ledge round the inside
     '[': [...roof(), { kind: 'block', bottom: 0, top: 1.4 }], // crates on the ledge
     ']': [...roof(), { kind: 'block', bottom: 0, top: 2.8 }],
-    F: [
-      { kind: 'floor', bottom: -0.4, top: 0, group: VERTEX_FLOOR }, // the floor VERTEX breaks
-      { kind: 'floor', bottom: -20, top: -1.5 }, // the bottom of the tank
-      { kind: 'water', bottom: -1.5, top: -0.5 },
-    ],
+    F: roof(), // the tower floor
   },
   things: {
     S: { on: '1', spawn: true },

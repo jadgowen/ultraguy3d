@@ -6,10 +6,11 @@
 // guard, bright gold when a hit will land; a faint shimmer in front of him shows his guard, and flashes
 // when it turns a shot.
 // A long crimson scarf streams from his collar (out behind him when he moves or leaps), and his blade's
-// flat carries the grid of the world's edge, glowing faintly red. On the drawbridge: thrown back and
-// scrabbling as a leaf heaves up under him; down in the gears, gripping the deck's edge, shaking.
-// Also what he does to the bridge: the line he'll lunge along, the streak he leaves; his crescent waves;
-// where he'll land, and the shockwave rings.
+// flat carries the grid of the world's edge, glowing faintly red. In the foundry: crushed down under a drop
+// hammer, straining up against it; his counter stance (blade level, his guard blazing all round him); the
+// dash in; a feint (a white flash, pulled back). Also what he does to the floor: the line he'll lunge along,
+// the streak he leaves, his afterimages' lines and cuts; his crescent waves; where he'll land, and the
+// shockwave rings.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { Boss } from '../game/boss';
@@ -374,6 +375,11 @@ export class EdgeMesh {
   private parryT = 99;
   private brokeT = 99;
   private lungeT = 99;
+  private feintT = 99;
+  /** His afterimages: the line each will cut along (flashing while it waits), its streak as it cuts. */
+  private readonly echoLines: THREE.Mesh[] = [];
+  private readonly echoStreaks: THREE.Mesh[] = [];
+  private readonly echoMat: THREE.MeshBasicMaterial;
   private streakFrom = new THREE.Vector3();
   private streakTo = new THREE.Vector3();
   private lastPos = new THREE.Vector3();
@@ -565,6 +571,24 @@ export class EdgeMesh {
       this.rings.push(m);
     }
     this.arc = new SlashArc(scene);
+    this.echoMat = this.lineMat.clone();
+    this.echoMat.map = chevronTexture();
+    this.echoMat.map.wrapT = THREE.RepeatWrapping;
+    for (let i = 0; i < 3; i++) {
+      const l = new THREE.Mesh(flat, this.echoMat);
+      l.visible = false;
+      scene.add(l);
+      this.echoLines.push(l);
+      const st = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), this.streakMat);
+      st.visible = false;
+      scene.add(st);
+      this.echoStreaks.push(st);
+    }
+  }
+
+  /** A feint: the edge flashes white, as if to cut. */
+  feint(): void {
+    this.feintT = 0;
   }
 
   /** A cut of his combo starts (0, 1; 2 the big one): the blade sweeps, leaving an arc. */
@@ -599,16 +623,19 @@ export class EdgeMesh {
     const half = e.raged;
     const at = <T,>(pair: readonly T[]) => pair[half ? 1 : 0];
     switch (b.mode) {
-      case 'tipped': {
-        // Thrown back as the leaf heaves up, scrabbling for a hold
-        const fl = Math.sin(time * 22) * 0.3;
-        return { p: pose({ crouch: 0.3, lean: -0.55, twist: fl * 0.3, hipR: 1.1, hipL: 0.3, kneeR: 1.2, kneeL: 0.6, armR: v(0.7 + fl, 0.6, 0.4), elbowR: 0.5, blade: v(0.8, 0.5, 0.3), armL: v(-0.7, 0.5 - fl, -0.6), elbowL: 0.3, head: -0.6 }), rate: 18 };
-      }
       case 'caught': {
-        // Down in the gears to his chest, gripping the deck's edge, shaking as they chew
-        const sh = Math.sin(time * 40) * 0.06;
-        return { p: pose({ crouch: 0.2, lean: 0.35 + sh, twist: sh, hipR: 0.9, hipL: 0.7, kneeR: 1.3, kneeL: 1.1, armR: v(0.35, 0.55, -0.75), elbowR: 0.6, blade: v(0.9, -0.2, -0.3), armL: v(-0.35, 0.55, -0.75), elbowL: 0.6, head: 0.2 + sh }), rate: 20 };
+        // Under the hammer: crushed down on his knees, arms up against it, shaking as he strains
+        const sh = Math.sin(time * 40) * 0.05;
+        return { p: pose({ crouch: 0.75, lean: 0.55 + sh, twist: sh, hipR: 1.5, hipL: 1.4, kneeR: 2.2, kneeL: 2.1, armR: v(0.35, 0.9, 0.1), elbowR: 1.1 + sh, blade: v(0.9, -0.3, 0.2), armL: v(-0.35, 0.9, 0.1), elbowL: 1.1 - sh, head: 0.6 }), rate: 30 };
       }
+      case 'counter':
+        // His stance: low, the blade held level at you, quite still. Then straight through you; then over-extended
+        if (e.stage === 0) return { p: pose({ crouch: 0.4, lean: 0.15, twist: 0.5, hipR: 0.7, hipL: -0.5, kneeR: 1.1, kneeL: 0.8, armR: v(0.3, 0.05, -0.95), elbowR: 0.5, blade: v(-0.15, 0.02, -1), armL: v(-0.5, -0.6, 0.4), elbowL: 0.4, head: 0.05 }), rate: 10 };
+        if (e.stage === 1) return { p: pose({ crouch: 0.3, lean: 0.55, twist: 0.6, hipR: 1.1, hipL: -0.9, kneeR: 0.6, kneeL: 0.1, armR: v(0.05, -0.05, -1), elbowR: 0, blade: v(0, 0, -1), armL: v(-0.6, 0.1, 0.8), elbowL: 0.2 }), rate: 40 };
+        return { p: pose({ crouch: 0.1, lean: -0.1, twist: -0.2, armR: v(0.6, -0.8, 0.1), elbowR: 0.3, blade: v(0.5, -0.8, 0.2), head: -0.1 }), rate: 8 };
+      case 'dash':
+        if (e.stage === 0) return { p: pose({ crouch: 0.45, lean: 0.5, twist: 0.3, hipR: 0.9, hipL: -0.4, kneeR: 1.4, kneeL: 1.0, armR: v(0.6, -0.5, 0.6), elbowR: 0.4, blade: v(0.5, -0.3, 0.8), armL: v(-0.4, -0.5, -0.6), elbowL: 0.3 }), rate: 20 };
+        return { p: pose({ crouch: 0.35, lean: 0.7, twist: 0.3, hipR: 1.2, hipL: -0.8, kneeR: 0.7, kneeL: 0.2, armR: v(0.6, -0.4, 0.7), elbowR: 0.3, blade: v(0.5, -0.2, 0.85), armL: v(-0.5, -0.2, -0.8), elbowL: 0.2 }), rate: 40 };
       case 'hop':
         return b.t < 0.15
           ? { p: pose({ crouch: 0.4, lean: 0.3, hipR: 0.9, hipL: 0.6, kneeR: 1.4, kneeL: 1.2 }), rate: 30 }
@@ -700,16 +727,20 @@ export class EdgeMesh {
     }
   }
 
-  /** The first time, on the drawbridge: rides the leaf up braced, the blade on his shoulder; crouches; leaps; lands; salutes. */
+  /** The first time, in the foundry: up on the truck's roof at ease, the blade on his shoulder; crouches; leaps
+   *  down; lands; draws his blade (down out of the air, high over his head); stands at ease as a hammer comes
+   *  down beside him; salutes. */
   private cinePose(b: Boss): { p: Pose; rate: number } {
     const C = EDGE.cine;
     const t = b.t;
-    if (t < C.rise[1]) return { p: pose({ crouch: 0.22, lean: 0.15, twist: 0.2, hipR: 0.6, hipL: -0.5, kneeR: 0.7, kneeL: 0.6, armR: v(0.4, -0.8, 0.2), elbowR: 0.3, blade: v(0.3, -0.7, 0.6), armL: v(-0.6, -0.5, -0.2), elbowL: 0.4, head: -0.1 }), rate: 6 };
-    if (t < C.leap - 0.7) return { p: pose({ crouch: 0.02, lean: -0.08, twist: 0.1, hipR: 0.15, hipL: -0.15, kneeR: 0.1, kneeL: 0.1, armR: v(0.45, 0.7, 0.3), elbowR: 1.6, blade: v(0.2, -0.3, 0.95), armL: v(-0.25, -1, 0), elbowL: 0.1, head: -0.15 }), rate: 4 };
-    if (t < C.leap) return { p: pose({ crouch: 0.45, lean: 0.4, hipR: 1.0, hipL: 0.6, kneeR: 1.5, kneeL: 1.3, armR: v(0.6, -0.3, 0.6), elbowR: 0.4, blade: v(0.4, -0.2, 0.9), armL: v(-0.4, -0.6, -0.6), elbowL: 0.3 }), rate: 10 };
-    if (t < C.land) return { p: pose({ crouch: 0, lean: 0.25, twist: 0, hipR: 1.2, hipL: 0.9, kneeR: 1.8, kneeL: 1.6, armR: v(0.2, 0.95, 0.2), elbowR: 0.3, blade: v(0, 0.6, 0.8), armL: v(-0.6, 0.2, -0.6), elbowL: 0.3 }), rate: 12 };
-    if (t < C.land + 0.6) return { p: pose({ crouch: 0.55, lean: 0.5, hipR: 1.1, hipL: -0.3, kneeR: 1.6, kneeL: 1.6, armR: v(0.05, -0.75, -0.65), elbowR: 0.1, blade: v(0, -1, -0.25), armL: v(-0.8, -0.2, 0.3), elbowL: 0.2, head: 0.3 }), rate: 30 };
-    if (t < C.salute) return { p: pose({ crouch: 0.1, lean: 0, twist: 0.2, armR: v(0.5, -0.7, -0.2), elbowR: 0.3, blade: v(0.5, -0.5, -0.7), head: -0.05 }), rate: 5 };
+    if (t < C.leap[0] - 0.5) return { p: pose({ crouch: 0.02, lean: -0.08, twist: 0.1, hipR: 0.15, hipL: -0.15, kneeR: 0.1, kneeL: 0.1, armR: v(0.45, 0.7, 0.3), elbowR: 1.6, blade: v(0.2, -0.3, 0.95), armL: v(-0.25, -1, 0), elbowL: 0.1, head: 0.35 }), rate: 4 };
+    if (t < C.leap[0]) return { p: pose({ crouch: 0.45, lean: 0.4, hipR: 1.0, hipL: 0.6, kneeR: 1.5, kneeL: 1.3, armR: v(0.6, -0.3, 0.6), elbowR: 0.4, blade: v(0.4, -0.2, 0.9), armL: v(-0.4, -0.6, -0.6), elbowL: 0.3, head: 0.3 }), rate: 10 };
+    if (t < C.leap[1]) return { p: pose({ crouch: 0, lean: 0.25, twist: 0, hipR: 1.2, hipL: 0.9, kneeR: 1.8, kneeL: 1.6, armR: v(0.6, 0.3, 0.2), elbowR: 0.3, blade: v(0.3, 0.6, 0.6), armL: v(-0.6, 0.2, -0.6), elbowL: 0.3 }), rate: 12 };
+    if (t < C.leap[1] + 0.5) return { p: pose({ crouch: 0.55, lean: 0.5, hipR: 1.1, hipL: -0.3, kneeR: 1.6, kneeL: 1.6, armR: v(0.6, -0.6, 0.2), elbowR: 0.2, blade: v(0.5, -0.8, 0.2), armL: v(-0.8, -0.2, 0.3), elbowL: 0.2, head: 0.3 }), rate: 30 };
+    if (t < C.draw[0]) return { p: pose({ crouch: 0.05, lean: 0, armR: v(0.3, -0.95, 0), elbowR: 0.1, blade: v(0.2, -1, 0), armL: v(-0.3, -0.95, 0), elbowL: 0.1, head: 0 }), rate: 5 };
+    if (t < (C.draw[0] + C.draw[1]) / 2) return { p: pose({ crouch: 0, lean: -0.15, twist: 0, armR: v(0.1, 1, 0.05), elbowR: 0.05, blade: v(0, 1, 0), armL: v(-0.3, -0.95, 0), elbowL: 0.1, head: -0.45 }), rate: 6 };
+    if (t < C.draw[1]) return { p: pose({ crouch: 0.2, lean: 0.1, twist: 0.3, armR: v(0.7, -0.3, -0.6), elbowR: 0.2, blade: v(0.6, -0.3, -0.7), armL: v(-0.4, -0.7, 0.3), elbowL: 0.3 }), rate: 14 };
+    if (t < C.salute) return { p: pose({ crouch: 0.05, lean: 0, twist: 0.15, armR: v(0.5, -0.7, -0.2), elbowR: 0.3, blade: v(0.5, -0.5, -0.7), head: -0.05 }), rate: 5 };
     if (t < C.end - 0.9) return { p: pose({ crouch: 0, lean: -0.05, twist: 0, hipR: 0.05, hipL: -0.05, kneeR: 0.05, kneeL: 0.05, armR: v(0.15, -0.5, -0.85), elbowR: 1.9, blade: v(0, 1, -0.05), armL: v(-0.3, -1, 0.1), elbowL: 0.1 }), rate: 9 };
     return { p: GUARD, rate: 8 };
   }
@@ -744,7 +775,9 @@ export class EdgeMesh {
     for (const r of this.rings) r.visible = false;
     this.line.visible = false;
     this.mark.visible = false;
+    for (const m of [...this.echoLines, ...this.echoStreaks]) m.visible = false;
     this.lungeT += dt;
+    this.feintT += dt;
     this.streak.visible = false;
     if (!b || !e || b.mode === 'dormant' || b.mode === 'dead') {
       this.root.visible = false;
@@ -789,8 +822,12 @@ export class EdgeMesh {
 
     // In the air: the intro drop
     if (b.mode === 'intro' && !e.cinematic) this.root.position.y += Math.max(0, 1 - b.t / 0.6) * 10;
-    // Thrown back as the leaf goes up under him
-    this.body.rotation.x = b.mode === 'tipped' ? -0.35 : 0;
+    // The blade's not in his hand until he draws it, the first time (it comes down out of the air)
+    const C = EDGE.cine;
+    const drawing = b.mode === 'intro' && e.cinematic && b.t >= C.leap[1] + 0.5 && b.t < (C.draw[0] + C.draw[1]) / 2;
+    this.sword.visible = !(b.mode === 'intro' && e.cinematic && b.t >= C.leap[1] + 0.5 && b.t < C.draw[0] + 0.6);
+    if (drawing && this.sword.visible) this.sword.scale.setScalar(Math.min(1, (b.t - C.draw[0] - 0.6) / 0.3 + 0.2));
+    else this.sword.scale.setScalar(1);
     this.root.visible = b.mode !== 'dying' || b.t < 0.9 || Math.floor(time * 18) % 2 === 0;
 
     // Hit flash
@@ -800,7 +837,8 @@ export class EdgeMesh {
       for (const m of [this.shellMat, this.whiteMat]) m.emissive.set(flash ? '#ffffff' : '#000000');
     }
     // Wind-ups: the edge flickers white. Open: the gem burns gold. Half health: brighter, and an aura.
-    const winding = edgeWinding(b);
+    const winding = edgeWinding(b) || this.feintT < 0.18;
+    const stance = b.mode === 'counter' && e.stage === 0;
     const open = edgeOpen(b);
     this.glowMat.color.set(winding && Math.floor(time * 16) % 2 === 0 ? '#ffffff' : b.mode === 'phase' ? '#ffffff' : RED);
     this.coreMat.emissive.set(open ? GOLD : RED);
@@ -816,10 +854,10 @@ export class EdgeMesh {
     this.auraMat.opacity = 0.22 + Math.sin(time * 10) * 0.08;
     // His guard: a faint shimmer in front, flashing as it turns a shot; gone when he's open
     const guarding = !open && b.mode !== 'dying' && b.mode !== 'intro';
-    this.guardMat.opacity = b.mode === 'phase' ? 0.3 + Math.sin(time * 20) * 0.1 : Math.max(0, 1 - this.parryT / 0.25) * 0.7;
+    this.guardMat.opacity = b.mode === 'phase' || stance ? 0.35 + Math.sin(time * 20) * 0.12 : Math.max(0, 1 - this.parryT / 0.25) * 0.7;
     this.guard.visible = guarding && this.guardMat.opacity > 0.01;
     this.guard.scale.set(1, 1, 1);
-    if (b.mode === 'phase') this.guard.scale.set(1.05, 1, 1.05);
+    if (b.mode === 'phase' || stance) this.guard.scale.set(1.05, 1, 1.05);
     // Stars when he's staggered
     this.stars.visible = b.mode === 'dazed';
     this.stars.rotation.y = time * 6;
@@ -842,8 +880,8 @@ export class EdgeMesh {
         this.lineMat.color.set(locked ? '#ffffff' : RED);
       }
     }
-    // The streak he leaves
-    if (b.mode === 'lunge' && e.stage === 1) {
+    // The streak he leaves (a lunge, a dash in, a riposte)
+    if ((b.mode === 'lunge' || b.mode === 'dash' || b.mode === 'counter') && e.stage === 1) {
       this.streakTo.set(b.pos.x, b.pos.y, b.pos.z);
       this.lungeT = 0;
     }
@@ -858,6 +896,30 @@ export class EdgeMesh {
         this.streakMat.opacity = 0.55 * (1 - this.lungeT / 0.5);
       }
     }
+    // His afterimages: the line each will cut along, flashing; then its streak as it cuts
+    e.echoes.slice(0, this.echoLines.length).forEach((c, i) => {
+      const dx = c.to.x - c.from.x, dz = c.to.z - c.from.z;
+      const len = Math.hypot(dx, dz);
+      if (len < 0.2) return;
+      if (c.wait > 0) {
+        const l = this.echoLines[i];
+        l.visible = true;
+        l.position.set((c.from.x + c.to.x) / 2, e.floorY + 0.05, (c.from.z + c.to.z) / 2);
+        l.rotation.set(0, Math.atan2(-dx, -dz), 0);
+        l.scale.set(EDGE.lungeWidth * 2, 1, len);
+        this.echoMat.map!.repeat.set(1, len / 1.6);
+        this.echoMat.map!.offset.y = -time * 4;
+        this.echoMat.opacity = 0.5 + 0.4 * Math.abs(Math.sin(time * 24));
+        this.echoMat.color.set('#ff90a0');
+      } else {
+        const st = this.echoStreaks[i];
+        const k = c.at / len;
+        st.visible = true;
+        st.position.set(c.from.x + dx * k / 2, e.floorY + 0.4, c.from.z + dz * k / 2);
+        st.rotation.set(0, Math.atan2(-dz, dx), 0);
+        st.scale.set(Math.max(0.3, len * k), 1.6, 1);
+      }
+    });
     // Where he'll land: a ring closing in on the spot
     if (b.mode === 'slam' && e.stage === 1) {
       const k = Math.min(1, b.t / at(EDGE.slamAir));

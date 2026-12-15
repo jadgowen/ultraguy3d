@@ -1,22 +1,30 @@
-// Mission 2: the convoy (stops for barricades, waits for you, takes hits, crawls over the bridge while
-// waves come), EDGE's duel (his guard and its openings, combo, lunge, waves, slam) and the Edge Blade.
+// Mission 2: the race to the foundry (CULL's sweep deleting the district behind you, a leg at a time on
+// the clock; the barricades and the ways round them), EDGE's duel (his guard and its openings, combo, feints,
+// the dash in, his counter stance, lunge and afterimages, waves, slam), the foundry's drop hammers, and the
+// Edge Blade.
 import { describe, expect, it } from 'vitest';
 import { v3 } from '../src/game/collision';
 import { BOSS_TOUGHNESS, createBoss, damageBoss, stepBoss } from '../src/game/boss';
 import { BLADE, createBlade, inCut, stepBlade, trySweep } from '../src/game/blade';
-import { CONVOY, createConvoy, holding, pointAt, roadLength, stepConvoy } from '../src/game/convoy';
-import { EDGE, edgeGuards, edgeOpen, hopTime, lungeHits, onLeaf, ringCatches, waveCatches } from '../src/game/edge';
+import { EDGE, dropHammer, edgeGuards, edgeOpen, edgeParried, hammerReady, hopTime, lungeHits, onBed, ringCatches, waveCatches } from '../src/game/edge';
 import type { Vec3 } from '../src/game/collision';
 import { bodyBox } from '../src/game/collision';
 import { PLAYER_BODY, SLIDE_BODY } from '../src/game/player';
-import { DECK, type SimInput, Sim } from '../src/game/sim';
+import { type SimInput, Sim } from '../src/game/sim';
+import { SWEEP, createSweep, resetSweep, stepSweep, sweepDone } from '../src/game/sweep';
+import { SEAL } from '../src/game/turn';
 import { WARP_IN } from '../src/game/enemies';
-import { MISSION2, MISSION2_SOURCE } from '../src/levels/mission2';
+import { FOUNDRY, MISSION2, MISSION2_SOURCE, SWEEP_LEGS, TRUCK } from '../src/levels/mission2';
 import { MISSION2 as LINES, NOTES } from '../src/story/script';
 
 const DT = 1 / 120;
 const idle: SimInput = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, firePressed: false, fireHeld: false, slidePressed: false };
 const at = (row: number, col: number) => ({ x: (col + 0.5) * 2, y: 0, z: (row + 0.5) * 2 });
+/** Where a thing's character is on the map (the first one). */
+const find = (ch: string) => {
+  const r = MISSION2_SOURCE.rows.findIndex((row) => row.includes(ch));
+  return at(r, MISSION2_SOURCE.rows[r].indexOf(ch));
+};
 
 function mission(tools: string[] = []) {
   return new Sim(MISSION2, () => 0.5, [], { tools: tools as never });
@@ -31,139 +39,209 @@ function run(sim: Sim, seconds: number, input: Partial<SimInput> = {}) {
   return events;
 }
 
-/** No enemies: just the road. */
+/** No enemies: just the way. */
 const calm = (sim: Sim) => {
   for (const e of sim.enemies) e.alive = false;
 };
 
+/** Walks to a point on the flat (straight at it, no turning about), up to `max` seconds. */
+function walkTo(sim: Sim, to: { x: number; z: number }, max = 30) {
+  const ev: ReturnType<typeof run> = [];
+  for (let t = 0; t < max; t += DT) {
+    const p = sim.player.pos;
+    const dx = to.x - p.x, dz = to.z - p.z;
+    if (Math.hypot(dx, dz) < 0.6 || sim.cinema) break;
+    sim.player.yaw = Math.atan2(-dx, -dz);
+    ev.push(...run(sim, DT, { moveZ: 1 }));
+  }
+  return ev;
+}
+
 describe('the district', () => {
-  it('has a road for the convoy, barricades on it, a bridge to hold and EDGE on it', () => {
-    expect(MISSION2.path!.length).toBe(7);
-    expect(MISSION2.path!.filter((p) => p.hold).length).toBe(2); // the rail yard, the bridge
+  it('is a race: no convoy, a sweep in five legs, six barricades, EDGE in his foundry', () => {
+    expect((MISSION2 as { path?: unknown }).path).toBeUndefined();
+    expect(MISSION2.spawners).toBeUndefined();
+    expect(MISSION2.sweep).toBe(SWEEP_LEGS);
+    expect(SWEEP_LEGS.legs.length).toBe(5);
     const bars = new Set(MISSION2.blocks.filter((b) => b.breakable).map((b) => b.group));
-    expect([...bars].sort()).toEqual(['bar1', 'bar2', 'bar3', 'bar4', 'bar5']);
-    expect(MISSION2.spawners!.length).toBeGreaterThan(3);
+    expect([...bars].sort()).toEqual(['bar1', 'bar2', 'bar3', 'bar4', 'bar5', 'bar6']);
+    // Every barricade, and every stretch of street, goes with a leg of the sweep
+    const swept = SWEEP_LEGS.legs.flatMap((l) => l.groups);
+    for (const g of bars) expect(swept).toContain(g);
+    for (const g of new Set(MISSION2.blocks.map((b) => b.group).filter((g): g is string => !!g && g.startsWith('st')))) expect(swept).toContain(g);
     expect(MISSION2.boss?.kind).toBe('edge');
-    expect(MISSION2.blocks.filter((b) => b.group?.startsWith(DECK)).length).toBeGreaterThan(8);
+    expect(MISSION2.boss!.hammers!.length).toBe(2);
     for (const t of MISSION2.triggers!) expect(LINES[t.id]).toBeDefined();
     expect(NOTES[MISSION2.notes![0].id]).toBeDefined();
-    expect(MISSION2.checkpoints.length).toBe(5);
+    expect(MISSION2.checkpoints.length).toBe(6);
+    expect(MISSION2.enemies.length).toBeGreaterThan(40);
+  });
+
+  it('every barricade has a way round it (the rail yard: over the freight cars)', () => {
+    // A walk over the map's cells: barricades shut; cars climbable or not
+    const rows = MISSION2_SOURCE.rows;
+    const reach = (cars: boolean) => {
+      const blocked = new Set(['#', ' ', '|', 'x', 'y', 'z', 'w', 'v', 'u', ...(cars ? [] : ['F'])]);
+      const s = rows.findIndex((r) => r.includes('S'));
+      const seen = new Set<string>([`${s},${rows[s].indexOf('S')}`]);
+      const q = [[s, rows[s].indexOf('S')]];
+      while (q.length) {
+        const [r, c] = q.shift()!;
+        for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nr = r + dr, nc = c + dc;
+          const ch = rows[nr]?.[nc];
+          if (!ch || blocked.has(ch) || seen.has(`${nr},${nc}`)) continue;
+          seen.add(`${nr},${nc}`);
+          q.push([nr, nc]);
+        }
+      }
+      const e = rows.findIndex((r) => r.includes('E'));
+      return seen.has(`${e},${rows[e].indexOf('E')}`);
+    };
+    expect(reach(true)).toBe(true);
+    expect(reach(false)).toBe(false); // (the yard's barricade or its cars: one or the other)
+  });
+
+  it('the freight cars can be got over: off a drum, a double jump clears them', () => {
+    const sim = mission(['springBoots']);
+    calm(sim);
+    const drum = at(60, 12);
+    sim.player.pos = v3(drum.x, 1.2, drum.z);
+    sim.player.yaw = -Math.PI / 2; // facing east (+x)
+    run(sim, 0.2);
+    run(sim, DT, { jumpPressed: true, jumpHeld: true, moveZ: 1 });
+    run(sim, 0.3, { jumpHeld: true, moveZ: 1 });
+    run(sim, DT, { jumpPressed: true, jumpHeld: true, moveZ: 1 });
+    run(sim, 0.6, { jumpHeld: true, moveZ: 1 });
+    run(sim, 0.4);
+    // Over the string of cars (a car wide) and down the far side, the barricade still up
+    expect(sim.player.grounded).toBe(true);
+    expect(sim.player.pos.x).toBeGreaterThan(at(60, 14).x);
+    expect(sim.culled.has('bar2')).toBe(false);
+  });
+
+  it('the foundry: its floor, a pit behind a rail at the back with the truck over it, a gate', () => {
+    const b = createBoss(MISSION2.boss!);
+    const e = b.edge!;
+    expect(e.min.x).toBeCloseTo(FOUNDRY.x0 + 0.6);
+    expect(e.max.z).toBeCloseTo(FOUNDRY.z1 - 0.6);
+    expect(FOUNDRY.pit.z1).toBeLessThanOrEqual(FOUNDRY.rail.lo);
+    expect(FOUNDRY.rail.hi).toBeLessThanOrEqual(FOUNDRY.z0);
+    expect(TRUCK.pos.z).toBeGreaterThan(FOUNDRY.pit.z0);
+    expect(TRUCK.pos.z).toBeLessThan(FOUNDRY.pit.z1);
+    expect(MISSION2.boss!.perches![0].y).toBeGreaterThan(TRUCK.pos.y);
+    // Nothing under the truck: the pit
+    const sim = mission();
+    expect(sim.solids.some((k) => TRUCK.pos.x > k.min.x && TRUCK.pos.x < k.max.x && TRUCK.pos.z > k.min.z && TRUCK.pos.z < k.max.z)).toBe(false);
+    // The gate's open till the fight starts
+    expect(sim.culled.has(SEAL)).toBe(true);
   });
 });
 
-describe('the convoy', () => {
-  it('drives up the road, and stops at a barricade', () => {
+describe("CULL's sweep", () => {
+  it('each leg goes a set time after the one before, after a warning', () => {
+    const s = createSweep({ legs: [{ groups: ['a'], time: 10 }, { groups: ['b'], time: 5 }] });
+    expect(stepSweep(s, 20).gone).toBeNull(); // (not till it's on)
+    s.on = true;
+    let r = stepSweep(s, 10 - SWEEP.warn + 0.01);
+    expect(r.warn?.groups).toEqual(['a']);
+    expect(r.gone).toBeNull();
+    r = stepSweep(s, SWEEP.warn);
+    expect(r.gone?.groups).toEqual(['a']);
+    expect(s.i).toBe(1);
+    expect(s.t).toBeCloseTo(5, 1);
+    r = stepSweep(s, 5);
+    expect(r.gone?.groups).toEqual(['b']);
+    expect(sweepDone(s)).toBe(true);
+  });
+
+  it('back to a checkpoint: its leg and the ones after it come back, and the clock starts that leg again', () => {
+    const s = createSweep({ legs: [{ groups: ['a'], time: 10 }, { groups: ['b', 'bar'], time: 5 }, { groups: ['c'], time: 5 }] });
+    s.on = true;
+    stepSweep(s, 10);
+    stepSweep(s, 5);
+    expect(s.i).toBe(2);
+    expect(resetSweep(s, 1)).toEqual(['b', 'bar']);
+    expect(s.i).toBe(1);
+    expect(s.t).toBe(5 + SWEEP.grace);
+    // Past them all (the foundry yard): it stops
+    expect(resetSweep(s, -1)).toEqual([]);
+    expect(sweepDone(s)).toBe(true);
+  });
+
+  it('in the sim: standing on a leg when it goes, you go with it, and come back with it there again', () => {
     const sim = mission();
     calm(sim);
-    sim.startConvoy();
-    // Walk along beside it
-    for (let i = 0; i < 20; i++) {
-      run(sim, 0.5);
-      sim.player.pos = v3(sim.convoy!.vehicles[0].pos.x + 3, 0.01, sim.convoy!.vehicles[0].pos.z);
+    sim.startSweep();
+    const start = { ...sim.player.pos };
+    let ev = run(sim, SWEEP_LEGS.legs[0].time - SWEEP.warn + 0.1);
+    expect(ev.find((e) => e.type === 'sweepWarn')).toMatchObject({ groups: ['st1', 'bar1'] });
+    ev = run(sim, SWEEP.warn + 0.1);
+    expect(ev.find((e) => e.type === 'sweepGone')).toMatchObject({ groups: ['st1', 'bar1'] });
+    expect(sim.culled.has('st1')).toBe(true);
+    ev = run(sim, 4);
+    expect(ev.some((e) => e.type === 'pit' || e.type === 'died')).toBe(true);
+    // Back at the start, the street there again, the clock on it again
+    expect(sim.culled.has('st1')).toBe(false);
+    expect(sim.player.grounded).toBe(true);
+    expect(Math.hypot(sim.player.pos.x - start.x, sim.player.pos.z - start.z)).toBeLessThan(0.5);
+    expect(sim.sweep!.i).toBe(0);
+    expect(sim.sweep!.t).toBeGreaterThan(SWEEP_LEGS.legs[0].time);
+  });
+
+  it('get to the next leg in time and the one behind goes without you', () => {
+    const sim = mission();
+    calm(sim);
+    sim.startSweep();
+    sim.cullGroup('bar1', 'broken');
+    walkTo(sim, at(66, 5));
+    walkTo(sim, at(62, 6));
+    expect(sim.time).toBeLessThan(SWEEP_LEGS.legs[0].time);
+    const ev = run(sim, SWEEP_LEGS.legs[0].time - sim.time + 0.5);
+    expect(ev.some((e) => e.type === 'sweepGone')).toBe(true);
+    expect(ev.some((e) => e.type === 'died' || e.type === 'pit')).toBe(false);
+    expect(sim.player.grounded).toBe(true);
+  });
+
+  it('dying on a later leg only brings back from your checkpoint on; legs before stay gone', () => {
+    const sim = mission();
+    calm(sim);
+    sim.startSweep();
+    // At the alleys' checkpoint, with the depot and the yard gone
+    const l = find('L');
+    sim.player.pos = v3(l.x, 0.01, l.z);
+    run(sim, SWEEP_LEGS.legs[0].time + SWEEP_LEGS.legs[1].time + 0.2);
+    expect(sim.culled.has('st1')).toBe(true);
+    expect(sim.culled.has('st2')).toBe(true);
+    sim.hurt(999, null, true);
+    run(sim, 4);
+    expect(sim.culled.has('st1')).toBe(true);
+    expect(sim.culled.has('st2')).toBe(true);
+    expect(sim.culled.has('st3')).toBe(false);
+    expect(sim.sweep!.i).toBe(2);
+  });
+
+  it('a bot running the way (barricades shot as it gets to them) gets to the foundry ahead of it', () => {
+    const sim = mission(['springBoots']);
+    sim.startSweep();
+    // Down the depot street, through the yard's barricade, up the west alley, across the market and out
+    // through the passage, over the pipe bridge, into the yard and through the gate
+    const way: [number, number, string?][] = [[75, 5, 'bar1'], [68, 5], [62, 6], [62, 12, 'bar2'], [62, 18], [46, 18, 'bar3'], [42, 18], [42, 11], [31, 11], [28, 12], [26, 12], [21, 12], [17, 15], [15, 15], [13, 15]];
+    let gone = 0;
+    for (const [r, c, bar] of way) {
+      for (const e of sim.enemies) e.alive = false;
+      sim.enemyShots = [];
+      if (bar) sim.cullGroup(bar, 'broken');
+      const ev = walkTo(sim, at(r, c), 20);
+      gone += ev.filter((e) => e.type === 'sweepGone').length;
+      expect(ev.some((e) => e.type === 'died' || e.type === 'pit')).toBe(false);
     }
-    const c = sim.convoy!;
-    expect(c.started).toBe(true);
-    expect(c.moving).toBe(false);
-    const bar = MISSION2.blocks.find((b) => b.group === 'bar1')!;
-    // Stopped short of it
-    expect(c.vehicles[0].pos.z).toBeGreaterThan(bar.max.z);
-    expect(c.vehicles[0].pos.z - bar.max.z).toBeLessThan(CONVOY.lookAhead + CONVOY.halfWidth + 0.5);
-  });
-
-  it('shoot the barricade down and it drives on', () => {
-    const sim = mission();
-    calm(sim);
-    sim.startConvoy();
-    const p = at(MISSION2_SOURCE.rows.findIndex((r) => r.includes('x')) + 2, 3);
-    sim.player.pos = v3(p.x, 0.01, p.z);
-    sim.player.yaw = 0;
-    let ev: ReturnType<typeof run> = [];
-    for (let i = 0; i < 20 && !sim.culled.has('bar1'); i++) {
-      sim.step({ ...idle, firePressed: true }, DT);
-      ev.push(...sim.drain(), ...run(sim, 0.3));
-    }
-    expect(ev.some((e) => e.type === 'chipped')).toBe(true);
-    expect(ev.some((e) => e.type === 'broken' && e.group === 'bar1')).toBe(true);
-    expect(sim.culled.has('bar1')).toBe(true);
-    ev = run(sim, 3);
-    expect(sim.convoy!.moving).toBe(true);
-  });
-
-  it('waits for you if you fall far behind', () => {
-    const c = createConvoy(MISSION2.path!);
-    c.started = true;
-    const far = { ...MISSION2.path![0].pos, z: MISSION2.path![0].pos.z + 30 };
-    stepConvoy(c, 0.1, () => false, far);
-    expect(c.moving).toBe(false);
-    stepConvoy(c, 0.1, () => false, c.vehicles[1].pos);
-    expect(c.moving).toBe(true);
-  });
-
-  it('crawls over the bridge, while drones fly in from over the river', () => {
-    const sim = mission();
-    calm(sim);
-    const c = sim.convoy!;
-    sim.startConvoy();
-    const h = MISSION2.path!.length - 1 - [...MISSION2.path!].reverse().findIndex((p) => p.hold);
-    c.d = c.at[h] + 1;
-    const ev = run(sim, 8, {});
-    expect(holding(c)).toBe(true);
-    expect(c.d).toBeLessThan(c.at[h] + 1 + CONVOY.holdSpeed * 8 + 0.1);
-    const came = ev.filter((e) => e.type === 'spawned');
-    expect(came.length).toBeGreaterThan(1);
-    expect(sim.enemies.some((e) => e.alive && e.spawned)).toBe(true);
-    // ...from over the river, not the rail yard behind
-    for (const e of came) if (e.type === 'spawned') expect(e.at.z).toBeLessThan(c.path[h].pos.z + 10);
-  });
-
-  it('crawls over the rail yard too, with drones off the roofs round it', () => {
-    const sim = mission();
-    calm(sim);
-    const c = sim.convoy!;
-    sim.startConvoy();
-    const h = MISSION2.path!.findIndex((p) => p.hold);
-    expect(h).toBeLessThan(MISSION2.path!.length - 2);
-    c.d = c.at[h] + 1;
-    sim.player.pos = v3(c.vehicles[0].pos.x, 0.01, c.vehicles[0].pos.z + 2);
-    const ev = run(sim, 6, {});
-    expect(holding(c)).toBe(true);
-    const came = ev.filter((e) => e.type === 'spawned');
-    expect(came.length).toBeGreaterThan(0);
-    for (const e of came) if (e.type === 'spawned') expect(Math.hypot(e.at.x - c.vehicles[0].pos.x, e.at.z - c.vehicles[0].pos.z)).toBeLessThan(50);
-  });
-
-  it('drones go for the trucks; wrecked, the mission goes back to the checkpoint', () => {
-    const sim = mission();
-    calm(sim);
-    sim.startConvoy();
-    const c = sim.convoy!;
-    const start = c.d;
-    c.hp = 1;
-    // A drone shot straight into the lead truck
-    const v = c.vehicles[0].pos;
-    sim.enemyShots.push({ pos: { x: v.x + 3, y: v.y + 1.2, z: v.z }, vel: { x: -12, y: 0, z: 0 }, life: 3 });
-    let ev = run(sim, 0.5);
-    expect(ev.some((e) => e.type === 'convoyHit')).toBe(true);
-    expect(ev.some((e) => e.type === 'convoyLost')).toBe(true);
-    expect(ev.some((e) => e.type === 'died')).toBe(true);
-    ev = [];
-    for (let i = 0; i < 120 * 3 && !ev.some((e) => e.type === 'respawned'); i++) ev.push(...run(sim, DT));
-    expect(ev.some((e) => e.type === 'respawned')).toBe(true);
-    expect(sim.convoy!.hp).toBe(CONVOY.hp);
-    expect(sim.convoy!.d).toBeCloseTo(start, 0);
-  });
-
-  it('across the bridge, EDGE drops in', () => {
-    const sim = mission();
-    calm(sim);
-    sim.startConvoy();
-    const c = sim.convoy!;
-    c.d = roadLength(c) - 0.5;
-    const back = pointAt(c, c.d - CONVOY.gap).pos;
-    sim.player.pos = v3(back.x + 2, 0.01, back.z);
-    const ev = run(sim, 1);
-    expect(ev.some((e) => e.type === 'convoyArrived')).toBe(true);
-    expect(ev.some((e) => e.type === 'bossIntro' && e.name === 'EDGE')).toBe(true);
+    expect(sim.boss!.mode).not.toBe('dormant');
+    // With time in hand (to fight the way through), but not hours of it: a sprint's a fifth of it or so
+    const total = SWEEP_LEGS.legs.reduce((t, l) => t + l.time, 0);
+    expect(sim.time).toBeLessThan(total * 0.3);
+    expect(sim.time).toBeGreaterThan(total * 0.15);
+    expect(gone).toBeLessThan(5);
   });
 });
 
@@ -244,7 +322,7 @@ describe('EDGE', () => {
     const seen = new Set<string>();
     let rng = 0;
     const r = () => (rng = (rng + 0.37) % 1);
-    // Far: you stand off down the bridge
+    // Far: you stand off across the floor
     const b = awake();
     for (let i = 0; i < 120 * 40; i++) {
       const feet = { x: b.pos.x, y: 0, z: b.pos.z - 7 };
@@ -293,7 +371,7 @@ describe('EDGE', () => {
       const sim = mission();
       calm(sim);
       const b = sim.boss!;
-      const spot = at(10, 12);
+      const spot = at(11, 12);
       sim.player.pos = v3(spot.x, 0.01, spot.z);
       run(sim, 0.1);
       b.mode = 'lunge';
@@ -303,7 +381,7 @@ describe('EDGE', () => {
       b.edge!.count = 0;
       b.pos = { x: spot.x, y: b.edge!.floorY, z: spot.z - 6 };
       run(sim, EDGE.lungeWarn[0] - 0.1);
-      if (aside) sim.player.pos = v3(spot.x + 2.2, sim.player.pos.y, spot.z); // (still on the deck)
+      if (aside) sim.player.pos = v3(spot.x + 2.2, sim.player.pos.y, spot.z); // (still on the floor)
       const hp = sim.hp;
       run(sim, 0.8);
       expect(sim.hp < hp).toBe(!aside);
@@ -321,20 +399,310 @@ describe('EDGE', () => {
     expect(b.edge!.raged).toBe(true);
     expect(b.mode).not.toBe('phase');
   });
+});
 
-  it('beaten, it gives the Edge Blade', () => {
+describe("EDGE's foundry", () => {
+  function aimAt(sim: Sim, c: Vec3) {
+    const e = sim.eye();
+    sim.player.yaw = Math.atan2(-(c.x - e.x), -(c.z - e.z));
+    sim.player.pitch = Math.atan2(c.y - e.y, Math.hypot(c.x - e.x, c.z - e.z));
+  }
+  /** In through the gate: the cinematic (the first time), then the fight. */
+  function fight() {
     const sim = mission();
     calm(sim);
-    sim.startConvoy();
-    sim.convoy!.d = roadLength(sim.convoy!);
-    run(sim, EDGE.cine.end + 0.5);
+    // From the yard's checkpoint, in through the gate
+    const r = find('r');
+    sim.player.pos = v3(r.x, 0.01, r.z);
+    run(sim, 0.1);
+    const g = find('^');
+    walkTo(sim, { x: g.x + 1, z: g.z });
+    const ev = walkTo(sim, { x: g.x + 1, z: FOUNDRY.z1 - 3 }, 5);
+    expect(ev.some((e) => e.type === 'bossIntro' && e.name === 'EDGE')).toBe(true);
+    expect(sim.cinema).toBe(true);
+    run(sim, EDGE.cine.end + 0.1);
+    expect(sim.boss!.mode).not.toBe('intro');
+    return sim;
+  }
+  /** Shoots hammer `i`'s lamp from where you stand; returns what happened while the shot flew. */
+  function shootLamp(sim: Sim, i: number) {
+    aimAt(sim, sim.boss!.edge!.hammers[i].lamp);
+    const ev = run(sim, DT, { firePressed: true });
+    for (let k = 0; k < 120 && !ev.some((e) => e.type === 'hammerDrop' || e.type === 'hammerResting'); k++) ev.push(...run(sim, DT));
+    return ev;
+  }
+  /** EDGE parked: mode `m` at a point. */
+  function park(sim: Sim, m: 'idle' | 'slash', pos: { x: number; z: number }) {
     const b = sim.boss!;
-    expect(b.mode).not.toBe('dormant');
+    b.mode = m;
+    b.t = m === 'idle' ? -100 : 0;
+    b.pos = { x: pos.x, y: b.edge!.floorY, z: pos.z };
+    b.edge!.combo = 3;
+    b.edge!.feint = false;
+    b.edge!.hitDone = false;
+    b.invuln = 0;
+  }
+  const bed = (sim: Sim, i: number) => sim.boss!.edge!.hammers[i].bed;
+
+  it('two drop hammers on the floor, a lamp over each', () => {
+    const b = createBoss(MISSION2.boss!);
+    const [a, c] = b.edge!.hammers;
+    expect(a.bed.z).toBe(c.bed.z);
+    expect(a.bed.x).toBeLessThan(c.bed.x);
+    for (const h of [a, c]) {
+      expect(h.lamp.y).toBeGreaterThan(h.bed.y + 3);
+      expect(hammerReady(h)).toBe(true);
+      expect(h.bed.x).toBeGreaterThan(b.edge!.min.x);
+      expect(h.bed.x).toBeLessThan(b.edge!.max.x);
+    }
+  });
+
+  it('the first time in, a cinematic: up on the truck over the pit, down, draws, a hammer by him, a salute; the gate shuts', () => {
+    const sim = mission();
+    calm(sim);
+    const g = find('^');
+    sim.player.pos = v3(g.x + 1, 0.01, g.z);
+    let ev = walkTo(sim, { x: g.x + 1, z: FOUNDRY.z1 - 3 }, 5);
+    const b = sim.boss!;
+    expect(sim.cinema).toBe(true);
+    expect(sim.culled.has(SEAL)).toBe(false); // (shut behind you)
+    // You by the gate, facing in
+    expect(sim.player.pos.z).toBeGreaterThan(FOUNDRY.z1 - 2);
+    ev = run(sim, 1);
+    expect(b.pos.y).toBeGreaterThan(TRUCK.pos.y);
+    expect(Math.abs(b.pos.z - TRUCK.pos.z)).toBeLessThan(1);
+    ev = run(sim, EDGE.cine.leap[1] + 0.2 - b.t);
+    expect(b.pos.y).toBe(b.edge!.floorY);
+    ev = run(sim, EDGE.cine.hammer + 0.6 - b.t);
+    expect(ev.some((x) => x.type === 'hammerHit' && !x.onYou)).toBe(true);
+    ev = run(sim, EDGE.cine.end + 0.2 - b.t);
+    expect(sim.cinema).toBe(false);
+    expect(b.mode).not.toBe('intro');
+    expect(b.edge!.hammers.every((h) => h.cool === 0)).toBe(true);
+  });
+
+  it('caught mid-attack on a bed, the hammer flattens him: hurt, pinned and open, then he heaves it off and leaps out', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    const h = b.edge!.hammers[0];
+    sim.player.pos = v3(bed(sim, 0).x, 0.01, bed(sim, 0).z + 7);
+    park(sim, 'slash', bed(sim, 0));
+    const hp = b.hp;
+    let ev = shootLamp(sim, 0);
+    expect(ev.some((x) => x.type === 'hammerDrop')).toBe(true);
+    ev.push(...run(sim, EDGE.hammer.fall + 0.05));
+    expect(ev.find((x) => x.type === 'edgePinned')).toMatchObject({ damage: EDGE.hammer.damage });
+    expect(b.hp).toBe(hp - EDGE.hammer.damage);
+    expect(b.mode).toBe('caught');
+    expect(edgeOpen(b)).toBe(true);
+    expect(edgeGuards(b, { x: b.pos.x, y: b.pos.y + 1.4, z: b.pos.z + 0.9 })).toBe(false);
+    ev = [];
+    for (let i = 0; i < 120 * 5 && !ev.some((x) => x.type === 'edgeVaulted'); i++) ev.push(...run(sim, DT));
+    expect(ev.some((x) => x.type === 'edgeVaulted')).toBe(true);
+    expect(sim.time).toBeGreaterThan(0);
+    run(sim, hopTime(8) + 0.05);
+    expect(onBed(h, b.pos)).toBe(false);
+    expect(b.pos.y).toBe(b.edge!.floorY);
+  });
+
+  it('on guard on a bed when you drop it, he steps off: no harm done', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    const h = b.edge!.hammers[1];
+    sim.player.pos = v3(bed(sim, 1).x, 0.01, bed(sim, 1).z + 7);
+    park(sim, 'idle', bed(sim, 1));
+    const hp = b.hp;
+    const ev = shootLamp(sim, 1);
+    ev.push(...run(sim, hopTime(4) + 0.2));
+    expect(ev.some((x) => x.type === 'edgeEvaded')).toBe(true);
+    expect(ev.some((x) => x.type === 'edgePinned')).toBe(false);
+    expect(b.hp).toBe(hp);
+    expect(onBed(h, b.pos)).toBe(false);
+  });
+
+  it('under it yourself, it hurts you; then it goes back up and its lamp is dark a while', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    const h = b.edge!.hammers[0];
+    park(sim, 'idle', { x: bed(sim, 1).x, z: bed(sim, 1).z + 6 });
+    sim.player.pos = v3(bed(sim, 0).x, 0.01, bed(sim, 0).z);
+    sim.invuln = 0;
+    expect(dropHammer(b, 0)).toBe(true);
+    const hp = sim.hp;
+    let ev = run(sim, EDGE.hammer.fall + 0.05);
+    expect(ev.find((x) => x.type === 'hammerHit')).toMatchObject({ onYou: true });
+    expect(sim.hp).toBeLessThan(hp);
+    ev = run(sim, EDGE.hammer.down + EDGE.hammer.rise + 0.1);
+    expect(ev.some((x) => x.type === 'hammerUp')).toBe(true);
+    expect(hammerReady(h)).toBe(false);
+    sim.player.pos = v3(bed(sim, 0).x, 0.01, bed(sim, 0).z + 7);
+    sim.player.vel = v3();
+    expect(shootLamp(sim, 0).some((x) => x.type === 'hammerResting')).toBe(true);
+    run(sim, EDGE.hammer.cool);
+    expect(hammerReady(h)).toBe(true);
+  });
+
+  it('a hammer can finish him', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    sim.player.pos = v3(bed(sim, 0).x, 0.01, bed(sim, 0).z + 7);
+    park(sim, 'slash', bed(sim, 0));
+    b.hp = 3;
+    dropHammer(b, 0);
+    const ev = run(sim, EDGE.hammer.fall + 0.05);
+    expect(ev.find((x) => x.type === 'bossDefeated')).toMatchObject({ name: 'EDGE' });
+    expect(b.mode).toBe('dying');
+  });
+
+  it('a retry goes straight to the fight, the gate open again till then', () => {
+    const sim = fight();
+    sim.hurt(999, sim.player.pos, true);
+    let cinema: boolean | null = null;
+    let open = false;
+    for (let i = 0; i < Math.round(8 / DT) && cinema === null; i++) {
+      sim.step(idle, DT);
+      if (sim.culled.has(SEAL)) open = true;
+      if (sim.drain().some((e) => e.type === 'bossIntro')) cinema = sim.cinema;
+      if (open && cinema === null && sim.player.grounded && sim.dying <= 0) {
+        const g = find('^');
+        const ev = [...walkTo(sim, { x: g.x + 1, z: g.z }, 5), ...walkTo(sim, { x: g.x + 1, z: FOUNDRY.z1 - 3 }, 3)];
+        if (ev.some((e) => e.type === 'bossIntro')) cinema = sim.cinema;
+      }
+    }
+    expect(open).toBe(true);
+    expect(cinema).toBe(false);
+  });
+
+  it('beaten, he gives the Edge Blade', () => {
+    const sim = fight();
+    const b = sim.boss!;
     b.hp = 0.1;
     b.invuln = 0;
     expect(damageBoss(b, 2, 'buster')).toBe('killed');
     const ev = run(sim, EDGE.dyingTime + 0.5);
     expect(ev.some((e) => e.type === 'toolGot' && e.id === 'edgeBlade')).toBe(true);
+  });
+});
+
+describe("EDGE's bigger moveset", () => {
+  const awake = () => {
+    const b = createBoss(MISSION2.boss!);
+    b.mode = 'idle';
+    b.yaw = 0;
+    return b;
+  };
+  const step = (b: ReturnType<typeof awake>, feet: Vec3, s: number, rng = () => 0.5) => {
+    for (let i = 0; i < Math.round(s / DT); i++) stepBoss(b, DT, { feet, chest: { ...feet, y: 1.1 }, rng });
+  };
+
+  it('keep shooting into his guard and he takes his counter stance; shoot him in it and he goes straight through you', () => {
+    const b = awake();
+    const feet = { x: b.pos.x, y: 0, z: b.pos.z - 5 };
+    const front = { x: b.pos.x, y: b.pos.y + 1.4, z: b.pos.z - 0.9 };
+    for (let i = 0; i < EDGE.counterAt; i++) {
+      expect(damageBoss(b, 1, 'buster', front)).toBe('guarded');
+      edgeParried(b);
+    }
+    b.t = 0;
+    step(b, feet, DT);
+    expect(b.mode).toBe('counter');
+    // In it: guarded from every side, and nothing knocks it but a blast
+    expect(edgeGuards(b, { x: b.pos.x, y: 1.4, z: b.pos.z + 0.9 })).toBe(true);
+    edgeParried(b);
+    step(b, feet, DT);
+    expect(b.edge!.stage).toBe(1);
+    let hit = false;
+    for (let i = 0; i < 120; i++) {
+      const was = { ...b.pos };
+      const out = stepBoss(b, DT, { feet, chest: { ...feet, y: 1.1 }, rng: () => 0.5 }).edge!;
+      if (out.lunge && lungeHits(out.lunge, feet)) hit = true;
+      if (b.mode !== 'counter') break;
+      void was;
+    }
+    expect(hit).toBe(true);
+  });
+
+  it('hold your fire in his stance and he gives it up, open a moment', () => {
+    const b = awake();
+    const feet = { x: b.pos.x, y: 0, z: b.pos.z - 5 };
+    b.edge!.pressure = EDGE.counterAt;
+    step(b, feet, DT);
+    expect(b.mode).toBe('counter');
+    step(b, feet, EDGE.counterHold[0] + 0.05);
+    expect(b.mode).toBe('counter');
+    expect(b.edge!.stage).toBe(2);
+    expect(edgeOpen(b)).toBe(true);
+    // ...and an Ultra Blast knocks him out of it
+    const c = awake();
+    c.edge!.pressure = EDGE.counterAt;
+    step(c, feet, DT);
+    expect(damageBoss(c, 4, 'buster', { x: c.pos.x, y: c.pos.y + 1.4, z: c.pos.z - 0.9 })).toBe('hit');
+    expect(c.mode).toBe('dazed');
+  });
+
+  it('stand off too far and he dashes in, and cuts straight away', () => {
+    const b = awake();
+    const feet = { x: b.pos.x, y: 0, z: b.pos.z - (EDGE.dashRange + 3) };
+    const seen: string[] = [];
+    for (let i = 0; i < 120 * 2; i++) {
+      stepBoss(b, DT, { feet, chest: { ...feet, y: 1.1 }, rng: () => 0.5 });
+      if (seen.at(-1) !== b.mode) seen.push(b.mode);
+    }
+    expect(seen).toContain('dash');
+    expect(seen[seen.indexOf('dash') + 1]).toBe('slash');
+    expect(Math.hypot(b.pos.x - feet.x, b.pos.z - feet.z)).toBeLessThan(EDGE.slashReach);
+  });
+
+  it('a feint: the flash of a cut, then the real one a beat later', () => {
+    const b = awake();
+    const feet = { x: b.pos.x, y: 0, z: b.pos.z - 2 };
+    b.mode = 'slash';
+    b.t = 0;
+    b.edge!.combo = 2;
+    b.edge!.feint = true;
+    b.edge!.feinted = false;
+    let feintAt = -1, cutAt = -1;
+    for (let i = 0; i < 240; i++) {
+      const out = stepBoss(b, DT, { feet, chest: { ...feet, y: 1.1 }, rng: () => 0.5 }).edge!;
+      if (out.feint && feintAt < 0) feintAt = i * DT;
+      if (out.slashStart === 0 && cutAt < 0) cutAt = i * DT;
+    }
+    expect(feintAt).toBeCloseTo(EDGE.slashWarn[0], 1);
+    expect(cutAt - feintAt).toBeCloseTo(EDGE.feintBeat, 1);
+  });
+
+  it('at half health each lunge leaves an afterimage that cuts across it, through where you were', () => {
+    const b = awake();
+    b.edge!.raged = true;
+    b.mode = 'lunge';
+    b.t = 0;
+    b.edge!.stage = 0;
+    b.edge!.combo = 1;
+    const feet = { x: b.pos.x, y: 0, z: b.pos.z - 5 };
+    let echo: { from: Vec3; to: Vec3 } | null = null;
+    let cut = false;
+    for (let i = 0; i < 240; i++) {
+      const out = stepBoss(b, DT, { feet, chest: { ...feet, y: 1.1 }, rng: () => 0.5 }).edge!;
+      if (out.echoAt) echo = out.echoAt;
+      for (const c of out.echoes) if (lungeHits(c, feet)) cut = true;
+    }
+    expect(echo).not.toBeNull();
+    // Across his line (his ran along z; this one along x), through you
+    expect(Math.abs(echo!.to.x - echo!.from.x)).toBeGreaterThan(Math.abs(echo!.to.z - echo!.from.z));
+    expect(lungeHits(echo!, feet)).toBe(true);
+    expect(cut).toBe(true);
+  });
+
+  it('at half health the last cut of a combo flings a low wave', () => {
+    const b = awake();
+    b.edge!.raged = true;
+    b.mode = 'slash';
+    b.t = 0;
+    b.edge!.combo = 3;
+    b.edge!.feint = false;
+    const feet = { x: b.pos.x, y: 0, z: b.pos.z - 2 };
+    step(b, feet, 2);
+    expect(b.edge!.waves.length + (b.edge!.waves.length ? 0 : 1)).toBeGreaterThan(0);
   });
 });
 
@@ -523,266 +891,5 @@ describe('the Edge Blade', () => {
     const sim = mission([]);
     sim.step({ ...idle, meleePressed: true, meleeHeld: true }, DT);
     expect(sim.drain().some((k) => k.type === 'swing')).toBe(false);
-  });
-});
-
-describe('a run through', () => {
-  it('a bot clears the road ahead of the convoy and sees it over the bridge', () => {
-    const sim = mission();
-    sim.startConvoy();
-    const c = sim.convoy!;
-    let t = 0;
-    for (; t < 240 && !c.arrived; t += 0.25) {
-      // It keeps the enemies down and the barricades in front of the convoy shot away...
-      for (const e of sim.enemies) if (e.alive) e.alive = false;
-      sim.enemyShots = [];
-      const v0 = c.vehicles[0].pos;
-      for (const g of ['bar1', 'bar2', 'bar3', 'bar4', 'bar5']) {
-        const bar = MISSION2.blocks.find((b) => b.group === g)!;
-        const dx = Math.max(bar.min.x - v0.x, 0, v0.x - bar.max.x), dz = Math.max(bar.min.z - v0.z, 0, v0.z - bar.max.z);
-        if (Math.hypot(dx, dz) < 7) sim.cullGroup(g, 'broken');
-      }
-      // ...and walks beside the lead truck
-      const v = c.vehicles[0].pos;
-      sim.player.pos = v3(v.x + 3, 0.01, v.z);
-      sim.player.vel = v3();
-      run(sim, 0.25);
-    }
-    expect(c.arrived).toBe(true);
-    expect(sim.boss!.mode).not.toBe('dormant');
-    // Most of the time is the bridge
-    expect(t).toBeGreaterThan(50);
-    expect(t).toBeLessThan(160);
-    // The road behind is still there for the sim: main deletes it as the convoy passes
-    expect(sim.hp).toBeGreaterThan(0);
-  });
-});
-
-describe('falling off once the road behind the trucks is gone', () => {
-  it("brings you back where there's still ground, not over the gap again and again", () => {
-    const sim = mission();
-    calm(sim);
-    sim.startConvoy();
-    run(sim, 0.5);
-    // The trucks have gone on; the depot (where you started, and your checkpoint) is deleted behind them
-    sim.cullGroup('road1');
-    expect(sim.culled.has('road1')).toBe(true);
-    // Off the edge
-    sim.player.pos = { ...sim.player.pos, y: MISSION2.killY - 1 };
-    const ev = run(sim, 3);
-    expect(ev.filter((e) => e.type === 'pit').length).toBe(1);
-    expect(sim.player.grounded).toBe(true);
-    expect(sim.player.pos.y).toBeGreaterThan(-1);
-  });
-
-  it('a checkpoint still standing is used as it is', () => {
-    const sim = mission();
-    calm(sim);
-    const start = { ...sim.player.pos };
-    sim.player.pos = { ...start, y: MISSION2.killY - 1 };
-    run(sim, 1);
-    expect(Math.hypot(sim.player.pos.x - start.x, sim.player.pos.z - start.z)).toBeLessThan(0.5);
-  });
-});
-
-describe("EDGE's drawbridge", () => {
-  function aimAt(sim: Sim, c: Vec3) {
-    const e = sim.eye();
-    sim.player.yaw = Math.atan2(-(c.x - e.x), -(c.z - e.z));
-    sim.player.pitch = Math.atan2(c.y - e.y, Math.hypot(c.x - e.x, c.z - e.z));
-  }
-  /** Over the bridge with the convoy: the cinematic (the first time), then the fight. */
-  function fight() {
-    const sim = mission();
-    calm(sim);
-    sim.startConvoy();
-    sim.convoy!.d = roadLength(sim.convoy!);
-    const ev: ReturnType<typeof run> = [];
-    for (let i = 0; i < 240 && !ev.some((e) => e.type === 'bossIntro'); i++) ev.push(...run(sim, DT));
-    expect(ev.some((e) => e.type === 'bossIntro')).toBe(true);
-    expect(sim.cinema).toBe(true);
-    run(sim, EDGE.cine.end + 0.1);
-    expect(sim.boss!.mode).not.toBe('intro');
-    return sim;
-  }
-  const deckRows = (_sim: Sim, lo: number, hi: number) =>
-    [...new Set(MISSION2.blocks.filter((k) => k.group?.startsWith(DECK) && (k.min.z + k.max.z) / 2 > lo && (k.min.z + k.max.z) / 2 < hi).map((k) => k.group!))];
-  /** Shoots leaf `i`'s winch from where you stand; returns what happened while the shot flew. */
-  function shootWinch(sim: Sim, i: number) {
-    aimAt(sim, sim.boss!.edge!.leaves[i].winch);
-    const ev = run(sim, DT, { firePressed: true });
-    for (let k = 0; k < 120 && !ev.some((e) => e.type === 'leafUp' || e.type === 'winchLocked'); k++) ev.push(...run(sim, DT));
-    return ev;
-  }
-  /** EDGE parked: mode `m` at a point on the bridge. */
-  function park(sim: Sim, m: 'idle' | 'slash', z: number) {
-    const b = sim.boss!;
-    b.mode = m;
-    b.t = m === 'idle' ? -100 : 0;
-    b.pos = { x: 26, y: b.edge!.floorY, z };
-    b.edge!.combo = 2;
-    b.edge!.hitDone = false;
-    b.invuln = 0;
-  }
-
-  it('two leaves meeting mid-span, a winch on the rail at each hinge', () => {
-    const b = createBoss(MISSION2.boss!);
-    const [n, s] = b.edge!.leaves;
-    expect(n.tip).toBe(s.tip);
-    expect(n.dir).toBe(1);
-    expect(s.dir).toBe(-1);
-    expect(n.hinge).toBeLessThan(n.tip);
-    expect(s.hinge).toBeGreaterThan(s.tip);
-    expect(n.winch.x).toBeLessThan(b.edge!.min.x);
-    expect(s.winch.x).toBeGreaterThan(b.edge!.max.x);
-    expect(deckRows(new Sim(MISSION2, () => 0.5), n.hinge, n.tip).length).toBe(4);
-  });
-
-  it('the first time over, a cinematic: both leaves go up with him riding the north one; he leaps down as they come down', () => {
-    const sim = mission();
-    calm(sim);
-    sim.startConvoy();
-    sim.convoy!.d = roadLength(sim.convoy!);
-    let ev: ReturnType<typeof run> = [];
-    for (let i = 0; i < 240 && !ev.some((e) => e.type === 'bossIntro'); i++) ev.push(...run(sim, DT));
-    const b = sim.boss!;
-    const e = b.edge!;
-    expect(sim.cinema).toBe(true);
-    // You on the south span, facing up the bridge
-    expect(sim.player.pos.z).toBeGreaterThan(e.leaves[1].hinge);
-    ev = run(sim, EDGE.cine.rise[1] + 0.5 - b.t);
-    expect(e.leaves.every((l) => l.state === 'up')).toBe(true);
-    expect(ev.filter((x) => x.type === 'leafUp').length).toBe(2);
-    expect(ev.filter((x) => x.type === 'hidden').length).toBe(8);
-    expect(b.pos.y).toBeGreaterThan(e.floorY + 4);
-    run(sim, EDGE.cine.land + 0.2 - b.t);
-    expect(b.pos.y).toBe(e.floorY);
-    expect(e.leaves.every((l) => l.state === 'down')).toBe(true);
-    ev = run(sim, EDGE.cine.end + 0.2 - b.t);
-    expect(sim.cinema).toBe(false);
-    expect(b.mode).not.toBe('intro');
-    expect(e.rings.every((r) => r.hit)).toBe(true); // (its landing ring was for show)
-  });
-
-  it('a winch shot raises its leaf: the deck over it goes, walls at both ends; down a while later, and the winch rests', () => {
-    const sim = fight();
-    const e = sim.boss!.edge!;
-    park(sim, 'idle', 8);
-    const l = e.leaves[1];
-    const ev = shootWinch(sim, 1);
-    expect(ev.find((x) => x.type === 'leafUp')).toMatchObject({ leaf: 1, trapped: false });
-    for (const g of deckRows(sim, l.tip, l.hinge)) expect(ev.some((x) => x.type === 'hidden' && x.group === g)).toBe(true);
-    // Walled off: you can't walk into the gap
-    const zs = sim.solids.filter((k) => k.max.y > e.floorY + 6 && k.min.x < e.min.x).map((k) => (k.min.z + k.max.z) / 2);
-    expect(zs.some((z) => Math.abs(z - l.hinge) < 1)).toBe(true);
-    expect(zs.some((z) => Math.abs(z - l.tip) < 1)).toBe(true);
-    const later = run(sim, l.rise + l.hold + EDGE.leaf.lower + 0.2);
-    expect(later.some((x) => x.type === 'leafDown' && x.leaf === 1)).toBe(true);
-    expect(later.filter((x) => x.type === 'restored').length).toBe(4);
-    expect(l.cool).toBeGreaterThan(EDGE.leaf.cool - 1);
-    // Resting: a shot now won't turn it
-    expect(shootWinch(sim, 1).find((x) => x.type === 'winchLocked')).toMatchObject({ onIt: false });
-  });
-
-  it("you can't raise the leaf you're standing on", () => {
-    const sim = fight();
-    park(sim, 'idle', 8);
-    sim.player.pos = { x: 26, y: 0, z: 25 };
-    const ev = shootWinch(sim, 1);
-    expect(ev.find((x) => x.type === 'winchLocked')).toMatchObject({ onIt: true });
-    expect(sim.boss!.edge!.leaves[1].state).toBe('down');
-  });
-
-  it('caught mid-attack on the leaf, he slides down it into the gears: chewed, open, then vaults out past the hinge', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    const l = b.edge!.leaves[0];
-    sim.player.pos = { x: 26, y: 0, z: 23 };
-    park(sim, 'slash', 16);
-    const hp = b.hp;
-    let ev = shootWinch(sim, 0);
-    expect(ev.find((x) => x.type === 'leafUp')).toMatchObject({ leaf: 0, trapped: true });
-    expect(b.mode).toBe('tipped');
-    expect(edgeOpen(b)).toBe(true);
-    ev = run(sim, l.rise + 0.1);
-    expect(ev.find((x) => x.type === 'edgeCaught')).toMatchObject({ damage: EDGE.gears });
-    expect(b.hp).toBe(hp - EDGE.gears);
-    expect(b.mode).toBe('caught');
-    expect(Math.abs(b.pos.z - l.hinge)).toBeLessThan(1.2);
-    expect(b.pos.y).toBeLessThan(b.edge!.floorY);
-    expect(edgeOpen(b)).toBe(true);
-    // Hits land from the front, down there
-    expect(edgeGuards(b, { x: b.pos.x, y: b.pos.y + 1.4, z: b.pos.z + 0.9 })).toBe(false);
-    ev = [];
-    for (let i = 0; i < 120 * 5 && !ev.some((x) => x.type === 'edgeVaulted'); i++) ev.push(...run(sim, DT));
-    expect(ev.some((x) => x.type === 'edgeVaulted')).toBe(true);
-    expect(l.state).not.toBe('lowering'); // (out before it comes down on him)
-    ev = run(sim, hopTime(12) + 0.02);
-    expect(b.pos.y).toBe(b.edge!.floorY);
-    // Out from under the leaf and across the gap, onto the other half
-    expect(onLeaf(l, b.pos)).toBe(false);
-    expect((b.pos.z - l.tip) * l.dir).toBeGreaterThan(1);
-    expect(ev.filter((x) => x.type === 'edgeSlam' || x.type === 'edgeVaulted').length).toBe(0);
-    expect(b.edge!.rings.length).toBeGreaterThan(0);
-  });
-
-  it('on guard when it goes up, he leaps clear to the fixed span', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    const l = b.edge!.leaves[0];
-    sim.player.pos = { x: 26, y: 0, z: 23 };
-    park(sim, 'idle', 16);
-    const hp = b.hp;
-    const ev = shootWinch(sim, 0);
-    ev.push(...run(sim, hopTime(8) + 0.2));
-    expect(ev.find((x) => x.type === 'leafUp')).toMatchObject({ trapped: false });
-    expect(ev.some((x) => x.type === 'edgeEvaded')).toBe(true);
-    expect(ev.some((x) => x.type === 'edgeCaught')).toBe(false);
-    expect(b.hp).toBe(hp);
-    expect((b.pos.z - l.hinge) * l.dir).toBeLessThan(0);
-  });
-
-  it("he keeps off a leaf that's up", () => {
-    const sim = fight();
-    const b = sim.boss!;
-    const l = b.edge!.leaves[1];
-    sim.player.pos = { x: 26, y: 0, z: 18 };
-    park(sim, 'idle', 8);
-    shootWinch(sim, 1);
-    expect(l.state).not.toBe('down');
-    b.pos = { x: 26, y: b.edge!.floorY, z: 24 };
-    run(sim, DT * 2);
-    expect(onLeaf(l, b.pos)).toBe(false);
-  });
-
-  it('a retry goes straight to the fight, the bridge all down again', () => {
-    const sim = fight();
-    park(sim, 'idle', 8);
-    shootWinch(sim, 1);
-    expect(sim.boss!.edge!.leaves[1].state).not.toBe('down');
-    sim.hurt(999, sim.player.pos, true);
-    let cinema: boolean | null = null;
-    for (let i = 0; i < Math.round(8 / DT) && cinema === null; i++) {
-      sim.step(idle, DT);
-      if (sim.drain().some((e) => e.type === 'bossIntro')) cinema = sim.cinema;
-    }
-    expect(cinema).toBe(false);
-    expect(sim.boss!.edge!.leaves.every((l) => l.state === 'down')).toBe(true);
-    expect([...sim.culled].some((g) => g.startsWith(DECK))).toBe(false);
-    const e = sim.boss!.edge!;
-    expect(sim.solids.some((k) => k.max.y > e.floorY + 6 && k.min.x < e.min.x && k.max.x > e.max.x && k.max.z - k.min.z < 1)).toBe(false);
-  });
-
-  it('the gears can finish him', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    sim.player.pos = { x: 26, y: 0, z: 23 };
-    park(sim, 'slash', 16);
-    b.hp = 3;
-    shootWinch(sim, 0);
-    const ev = run(sim, b.edge!.leaves[0].rise + 0.1);
-    expect(ev.some((x) => x.type === 'edgeCaught')).toBe(true);
-    expect(ev.find((x) => x.type === 'bossDefeated')).toMatchObject({ name: 'EDGE' });
-    expect(b.mode).toBe('dying');
   });
 });

@@ -7,8 +7,9 @@
 //    burning spot on the roof (half health: the sun, focused), which leaves scorch marks as it goes.
 //  - A glint where its beam meets a mirror; a flash off the mirror and back up into its lens when its shot
 //    comes back.
-//  - The roof: a sundial set in the floor (brass rings, the hours, a sun in the middle), a brass pad on each
-//    perch, a cornice round the tower's top, and a great brass sun on the tower's south face.
+//  - The roof: a sundial set in the top of the dais (brass rings, the hours, a sun in the middle), a brass
+//    pad on each perch, a cornice round the tower's top, and a great brass sun on the wall behind its
+//    mezzanine.
 import * as THREE from 'three';
 import type { Boss } from '../game/boss';
 import type { Vec3 } from '../game/collision';
@@ -129,6 +130,12 @@ interface MirrorRig {
   glint: THREE.Mesh;
 }
 
+/** Where the sundial lies (its middle, and how big), and where the brass sun hangs (its middle; it faces south). */
+export interface CrownLayout {
+  dial: { x: number; y: number; z: number; r: number };
+  emblem: Vec3;
+}
+
 export class CrownDressing {
   private readonly mirrors: MirrorRig[] = [];
   private readonly bright: THREE.MeshStandardMaterial;
@@ -147,7 +154,7 @@ export class CrownDressing {
   private next = 0;
   private readonly top: number;
 
-  constructor(scene: THREE.Object3D, spots: readonly Vec3[], roof: { min: Vec3; max: Vec3 }, perches: readonly Vec3[]) {
+  constructor(scene: THREE.Object3D, spots: readonly Vec3[], roof: { min: Vec3; max: Vec3 }, perches: readonly Vec3[], layout: CrownLayout) {
     const top = (this.top = roof.min.y);
     const sand = new THREE.MeshStandardMaterial({ color: '#e2d2b0', roughness: 0.75 });
     const brass = new THREE.MeshStandardMaterial({ color: '#b08a3a', metalness: 0.85, roughness: 0.3 });
@@ -257,25 +264,27 @@ export class CrownDressing {
     this.flashGlow.visible = false;
     scene.add(this.flash, this.flashGlow);
 
-    // The roof: a sundial in the middle, a pad on each perch, a cornice, a sun on the south face
+    // The roof: a sundial on the dais, a pad on each perch, a cornice, a sun behind the mezzanine
     const cx = (roof.min.x + roof.max.x) / 2, cz = (roof.min.z + roof.max.z) / 2;
-    const dial = new THREE.Mesh(new THREE.CircleGeometry(3.2, 48), new THREE.MeshStandardMaterial({ map: dialTex(), transparent: true, roughness: 0.5, metalness: 0.4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    const D = layout.dial;
+    const dial = new THREE.Mesh(new THREE.CircleGeometry(D.r, 48), new THREE.MeshStandardMaterial({ map: dialTex(), transparent: true, roughness: 0.5, metalness: 0.4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
     dial.rotation.x = -Math.PI / 2;
-    dial.position.set(cx, top + 0.015, cz);
+    dial.position.set(D.x, D.y + 0.015, D.z);
     scene.add(dial);
     const padGeo = new THREE.RingGeometry(0.9, 1.05, 32).rotateX(-Math.PI / 2);
     for (const p of perches) {
       const pad = new THREE.Mesh(padGeo, brass);
-      pad.position.set(p.x, top + 0.02, p.z);
+      pad.position.set(p.x, p.y + 0.02, p.z);
       scene.add(pad);
       for (let i = 0; i < 3; i++) {
         const a = (i / 3) * Math.PI * 2;
         const foot = new THREE.Mesh(new THREE.CircleGeometry(0.16, 8).rotateX(-Math.PI / 2), steel);
-        foot.position.set(p.x + Math.sin(a) * 1.6, top + 0.02, p.z + Math.cos(a) * 1.6);
+        foot.position.set(p.x + Math.sin(a) * 1.6, p.y + 0.02, p.z + Math.cos(a) * 1.6);
         scene.add(foot);
       }
     }
-    const x0 = roof.min.x - 1, x1 = roof.max.x + 1, z0 = roof.min.z - 1, z1 = roof.max.z + 1;
+    // (out past the parapet, round the outside of the tower)
+    const x0 = roof.min.x - 1.65, x1 = roof.max.x + 1.65, z0 = roof.min.z - 1.65, z1 = roof.max.z + 1.65;
     const w = x1 - x0, d = z1 - z0;
     for (const [x, z, sx, sz] of [[cx, z0, w + 0.6, 0.3], [cx, z1, w + 0.6, 0.3], [x0, cz, 0.3, d + 0.6], [x1, cz, 0.3, d + 0.6]] as const) {
       const cornice = new THREE.Mesh(new THREE.BoxGeometry(sx + 0.3, 0.35, sz + 0.3), sand);
@@ -284,9 +293,9 @@ export class CrownDressing {
       trim.position.copy(cornice.position).setY(top - 0.25);
       scene.add(cornice, trim);
     }
-    // The great sun on its south face, looking down the canyon
+    // The great sun behind its mezzanine, looking out over the roof
     const emblem = new THREE.Group();
-    emblem.position.set(cx, top - 3.2, z1 + 0.06);
+    emblem.position.set(layout.emblem.x, layout.emblem.y, layout.emblem.z + 0.06);
     const disk = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 0.12, 32), brass);
     disk.rotation.x = Math.PI / 2;
     const eye = new THREE.Mesh(new THREE.CircleGeometry(0.55, 24), new THREE.MeshStandardMaterial({ color: '#3a2a10', emissive: GOLD, emissiveIntensity: 0.6, metalness: 0.3, roughness: 0.1 }));
