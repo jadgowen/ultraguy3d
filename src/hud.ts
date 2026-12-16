@@ -101,6 +101,8 @@ class Arc {
 const ABILITY: Record<AbilityId, { name: string; icon: string }> = {
   blaster: { name: 'ULTRA BLASTER', icon: '<rect x="3" y="9" width="11" height="7" rx="2"/><path d="M14 10.5h4v4h-4"/><circle cx="20.5" cy="12.5" r="1.6"/>' },
   blast: { name: 'ULTRA BLAST', icon: '<circle cx="12" cy="12" r="4"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>' },
+  rockets: { name: 'ROCKET PODS', icon: '<path d="M5 19l3-3"/><path d="M8 16l7-7 3-1-1 3-7 7z"/><path d="M3 13l3-1M11 21l1-3"/><circle cx="19" cy="5" r="1.3"/>' },
+  stomp: { name: 'STOMP', icon: '<path d="M7 4h7v8l4 3v3H6v-3l1-1z"/><path d="M3 21h18"/><path d="M4 18.5l-1.5 1M20 18.5l1.5 1"/>' },
   blade: { name: 'EDGE BLADE', icon: '<path d="M5 19 19 5"/><path d="M4 16l4 4"/><path d="M15 5h4v4"/>' },
   line: { name: 'RAY LINE', icon: '<path d="M4 20 14 10"/><path d="M14 10c0-4 6-4 6 0s-4 4-4 2"/>' },
   dash: { name: 'CLIP DASH', icon: '<path d="M5 6l6 6-6 6"/><path d="M12 6l6 6-6 6"/>' },

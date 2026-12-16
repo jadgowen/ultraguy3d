@@ -47,8 +47,9 @@ export const WALKER = {
   /** The dive: how fast it comes down; what it does to what it lands on (a handle, SCALE small); the bounce. */
   dive: { speed: 36, handle: 8, boss: 6, reach: 1.6, bounce: 13 },
   /** The shoulder rockets: a salvo (one at a time, a moment apart, from each pod in turn), its reload; each
-   *  rocket's launch speed, top speed, how hard it turns, how long it flies, its blast. */
-  rockets: { count: 4, gap: 0.08, reload: 3.6, speed: 18, top: 52, accel: 70, turn: 7, life: 2.6, damage: 2.5, splash: 3, lock: 0.3 },
+   *  rocket's launch speed, top speed, how hard it turns, how long it flies, its blast (and how far it's
+   *  thrown off the aim point, unlocked, so a salvo carpets the ground). */
+  rockets: { count: 10, gap: 0.055, reload: 5, speed: 18, top: 56, accel: 80, turn: 7, life: 2.8, damage: 1.6, splash: 6.5, lock: 0.3, scatter: 3.5 },
 };
 
 /** A rocket off its shoulders: where, how fast, how long left, and what it's after (a hittable's index; -1: the point it was aimed at). */

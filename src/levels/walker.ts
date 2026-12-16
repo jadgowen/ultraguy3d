@@ -14,6 +14,7 @@ import type { Box, Vec3 } from '../game/collision';
 import type { EnemySpawn } from '../game/enemies';
 import { MINI_HP, type MiniKind, type MiniSpec, miniBoxes, seeded } from '../game/minicity';
 import type { Block, BlockKind, Checkpoint, Level } from '../game/level';
+import { SEAL } from '../game/turn';
 
 const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Box => ({
   min: { x: Math.min(x0, x1), y: Math.min(y0, y1), z: Math.min(z0, z1) },
@@ -29,6 +30,11 @@ export const MAIN = { half: 5, z0: 74, z1: -60 };
 export const TOWERS = { z: -52, size: 4.5, columns: 16, h: 6.5 };
 /** The town square. */
 export const PLAZA = { half: 32, z0: -62, z1: -132 };
+/**
+ * SCALE's ring: once it's awake, unseen walls go up round this (just inside the houses round the square), and
+ * it's SCALE's arena too, so wherever you can stand in it, it can get to you.
+ */
+export const RING = { half: 31, z0: -64, z1: -129.5 };
 /** Where SCALE waits (it grows up out of the paving here). */
 export const SCALE_HOME: Vec3 = { x: 0, y: 0, z: -100 };
 /** The skyscraper with a gun post on its roof (it doesn't come down). */
@@ -138,6 +144,11 @@ const blocks: Block[] = [
   block('wall', box(HOLE.half, ROCK, HOLE.z1 - 6, HOLE.half + 6, 60, HOLE.z0 + 6), { unseen: true }),
   block('wall', box(-HOLE.half, ROCK, HOLE.z0, HOLE.half, 60, HOLE.z0 + 6), { unseen: true }),
   block('wall', box(-HOLE.half, ROCK, HOLE.z1 - 6, HOLE.half, 60, HOLE.z1), { unseen: true }),
+  // SCALE's ring: up once it's awake (and down again if you go down)
+  block('wall', box(-RING.half - 2, -1, RING.z1 - 2, -RING.half, 60, RING.z0 + 2), { unseen: true, group: SEAL }),
+  block('wall', box(RING.half, -1, RING.z1 - 2, RING.half + 2, 60, RING.z0 + 2), { unseen: true, group: SEAL }),
+  block('wall', box(-RING.half - 2, -1, RING.z1 - 2, RING.half + 2, 60, RING.z1), { unseen: true, group: SEAL }),
+  block('wall', box(-RING.half - 2, -1, RING.z0, RING.half + 2, 60, RING.z0 + 2), { unseen: true, group: SEAL }),
   // The town (drawn by src/render/minicity.ts)
   ...minis.flatMap((m) => miniBoxes(m).map((b) => block('block', b, { unseen: true, ...(m.group ? { group: m.group, breakable: m.hp } : {}) }))),
 ];
@@ -202,7 +213,7 @@ export const WALKER_LEVEL: Level = {
   doors: [],
   water: [],
   goal: null,
-  boss: { kind: 'scale', pos: SCALE_HOME, arena: [{ x: -PLAZA.half + 2, y: 0, z: PLAZA.z0 - 2 }, { x: PLAZA.half - 2, y: 0, z: PLAZA.z1 + 2 }] },
+  boss: { kind: 'scale', pos: SCALE_HOME, arena: [{ x: -RING.half, y: 0, z: RING.z0 }, { x: RING.half, y: 0, z: RING.z1 }] },
   walker: true,
   minis: MINIS as MiniSpec[],
   triggers: [

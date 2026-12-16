@@ -152,11 +152,11 @@ function abilityKeys(): Partial<Record<AbilityId, string>> {
   if (input.padActive) {
     const kind = padKindOf(input.padDevice?.id);
     const pad = (a: 'fire' | 'blast' | 'blade' | 'line' | 'slide') => (settings.pad[a][0] ? padName(settings.pad[a][0], kind) : '');
-    return { blaster: pad('fire'), blast: pad('blast'), blade: pad('blade'), line: pad('line'), dash: pad('slide') };
+    return { blaster: pad('fire'), blast: pad('blast'), blade: pad('blade'), line: pad('line'), dash: pad('slide'), rockets: pad('blade'), stomp: pad('line') };
   }
   if (input.touch.used || touchDevice) return {}; // (the buttons are on the screen)
   const first = (k: string) => k.split(' / ')[0];
-  return { blaster: 'LMB', blast: 'RMB', blade: first(keysFor(settings.keys, 'blade')), line: first(keysFor(settings.keys, 'line')), dash: first(keysFor(settings.keys, 'slide')) };
+  return { blaster: 'LMB', blast: 'RMB', blade: first(keysFor(settings.keys, 'blade')), line: first(keysFor(settings.keys, 'line')), dash: first(keysFor(settings.keys, 'slide')), rockets: first(keysFor(settings.keys, 'blade')), stomp: first(keysFor(settings.keys, 'line')) };
 }
 
 /** In a stage (the action slots show): playing, or paused over it. */
@@ -1701,14 +1701,26 @@ function present(): void {
         rumble(input.padDevice, 300, 1, 0.8);
         break;
       case 'rocketLaunch':
-        sound.play('whoosh', { volume: 0.45, rate: 1.4 + Math.random() * 0.2 });
-        particles.burst(ev.at, ['#ffffff', '#ffb040', '#a8a0a0'], 6, 2.5, 0.12, 0.35, 0);
+        // Off the pods, one after another: a kick in the hands with every one
+        sound.play('whoosh', { volume: 0.55, rate: 1.3 + Math.random() * 0.3 });
+        sound.play('chargeShot', { volume: 0.25, rate: 1.8 + Math.random() * 0.3 });
+        particles.burst(ev.at, ['#ffffff', '#ffb040', '#a8a0a0', '#5a5050'], 12, 3.5, 0.16, 0.5, -1);
+        shake = Math.max(shake, 0.1);
+        rumble(input.padDevice, 70, 0.35, 0.7);
         break;
-      case 'rocketBlast':
-        particles.burst(ev.at, ['#ffffff', '#ffd040', '#ff7a20', '#5a5050'], 26, 8, 0.14, 0.55, 5);
-        sound.play('explode', { volume: 0.6, rate: 1.1 + Math.random() * 0.2, at: ev.at, listener: ear });
-        shake = Math.max(shake, 0.12);
+      case 'rocketBlast': {
+        // A RECKONING: a fireball, smoke, a flash and a ring of dust off the ground; felt in the hands
+        const d = Math.hypot(ev.at.x - sim.player.pos.x, ev.at.z - sim.player.pos.z);
+        const near = Math.max(0.35, 1 - d / 60);
+        particles.burst(ev.at, ['#ffffff', '#fff0a0', '#ffd040', '#ff7a20', '#ff4a10'], 70, 16, 0.32, 0.8, 4);
+        particles.burst(ev.at, ['#5a5050', '#3a3434', '#8a7a70'], 30, 6, 0.55, 1.4, -2);
+        particles.burst({ ...ev.at, y: ev.at.y + 0.2 }, ['#d8c8a8', '#ffb040'], 40, 20, 0.14, 0.45, 2);
+        impacts.spawn(ev.at, '#ffb040');
+        sound.play('explode', { volume: 0.75, rate: 0.8 + Math.random() * 0.25, at: ev.at, listener: ear });
+        shake = Math.max(shake, 0.35 * near);
+        rumble(input.padDevice, 220, 0.95 * near, 0.6 * near);
         break;
+      }
       case 'scaleSlam': {
         const d = Math.hypot(sim.player.pos.x - ev.at.x, sim.player.pos.z - ev.at.z);
         particles.burst({ ...ev.at, y: ev.at.y + 0.3 }, ['#ffa040', '#ffffff', '#d8c8a8'], 40, 12, 0.15, 0.6, 3);
@@ -4420,7 +4432,7 @@ function frame(now: number): void {
   hud.setFuel(sim.walker ? sim.walker.fuel : null);
   hud.setWeapon(sim.arsenal);
   hud.setAbilities(
-    inStageNow() ? abilityViews({ tools: sim.tools, equipped: sim.arsenal.equipped, heat: sim.heat, overheated: sim.overheated, blastWait: sim.blastWait, blastCooldown: sim.blastCooldown, blade: sim.blade, lineWait: sim.lineWait, lining: !!sim.line, dashUsed: sim.clipDash.used, grounded: sim.player.grounded }) : [],
+    inStageNow() ? abilityViews({ tools: sim.tools, equipped: sim.arsenal.equipped, heat: sim.heat, overheated: sim.overheated, blastWait: sim.blastWait, blastCooldown: sim.blastCooldown, blade: sim.blade, lineWait: sim.lineWait, lining: !!sim.line, dashUsed: sim.clipDash.used, grounded: sim.player.grounded, walker: sim.walker ? { rockets: sim.walker.rockets, salvo: sim.walker.salvo, stomp: sim.walker.stomp } : null }) : [],
     abilityKeys(),
   );
   const b = sim.boss;

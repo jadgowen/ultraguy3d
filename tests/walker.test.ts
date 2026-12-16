@@ -4,9 +4,10 @@ import { describe, expect, it } from 'vitest';
 import type { Box, Vec3 } from '../src/game/collision';
 import { miniBoxes } from '../src/game/minicity';
 import { type SimInput, Sim } from '../src/game/sim';
-import { AXES, SCALE, handlePos, handlesLeft } from '../src/game/scale';
+import { AXES, SCALE, handlePos, handlesLeft, scaleTouches } from '../src/game/scale';
+import { bodyBox } from '../src/game/collision';
 import { WALKER } from '../src/game/walker';
-import { HOLE, MAIN, MINIS, PLAZA, SCALE_HOME, TOWERS, WALKER_LEVEL } from '../src/levels/walker';
+import { HOLE, MAIN, MINIS, PLAZA, RING, SCALE_HOME, TOWERS, WALKER_LEVEL } from '../src/levels/walker';
 
 const DT = 1 / 120;
 const idle: SimInput = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, firePressed: false, fireHeld: false, slidePressed: false };
@@ -243,6 +244,52 @@ describe('SCALE', () => {
     sim.hp = 1e6;
     return sim;
   }
+
+  it("once it's awake there's no leaving its ring: walk, boost or dash at any side and you stay in", () => {
+    // (yaw 0 faces north, -z; forward is moveZ 1)
+    for (const yaw of [0, Math.PI / 2, Math.PI, -Math.PI / 2]) {
+      const sim = fight();
+      sim.boss!.scale!.next = 1e3; // (it holds still: no slam to hop)
+      sim.player.yaw = yaw;
+      run(sim, 9, (t) => ({ moveZ: 1, jumpPressed: Math.floor(t * 2) % 3 === 0, jumpHeld: true, slidePressed: Math.floor(t * 3) % 2 === 0 }));
+      const p = sim.player.pos;
+      expect(Math.abs(p.x)).toBeLessThan(RING.half);
+      expect(p.z).toBeLessThan(RING.z0);
+      expect(p.z).toBeGreaterThan(RING.z1);
+      // (and it got right up against that side)
+      const gap = yaw === 0 ? p.z - RING.z1 : yaw === Math.PI ? RING.z0 - p.z : yaw > 0 ? p.x + RING.half : RING.half - p.x;
+      expect(gap).toBeLessThan(WALKER.body.hi.x + 0.5);
+    }
+  });
+
+  it("and wherever you can stand in the ring, SCALE can get to you (big or small)", () => {
+    const sim = fight();
+    const b = sim.boss!, s = b.scale!;
+    const r = WALKER.body.hi.x;
+    const xs = [-RING.half + r, 0, RING.half - r], zs = [RING.z0 - r, (RING.z0 + RING.z1) / 2, RING.z1 + r];
+    for (const size of [SCALE.big, 1]) {
+      s.size = size;
+      const pad = size * SCALE.core + 1; // (how far in from its arena's edge it keeps its middle)
+      for (const x of xs)
+        for (const z of zs) {
+          const feet = { x, y: 0, z };
+          // As close as it can come
+          b.pos = { x: Math.max(s.min.x + pad, Math.min(s.max.x - pad, x)), y: b.pos.y, z: Math.max(s.min.z + pad, Math.min(s.max.z - pad, z)) };
+          expect(scaleTouches(b, bodyBox(feet, WALKER.body)), `size ${size} at ${x}, ${z}`).toBe(true);
+        }
+    }
+  });
+
+  it('down, the ring comes down with you: a retry starts outside it, and you walk back in', () => {
+    const sim = fight();
+    sim.hp = 0.01;
+    sim.hurt(100, null);
+    run(sim, 6);
+    expect(sim.boss!.mode).toBe('dormant');
+    sim.player.pos = { x: RING.half + 3, y: 0, z: -100 };
+    run(sim, 0.1, { moveX: 1 });
+    expect(sim.player.pos.x).toBeGreaterThan(RING.half);
+  });
 
   it('big, shots glance off it', () => {
     const sim = fight();

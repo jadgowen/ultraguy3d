@@ -962,6 +962,24 @@ VANTAGE, SPLINE.
   talks, then works (sparks, REBOOTING 1%, 23%, 71%, 100%), the suit's colours come back, ONLINE, and he's up.
   Rivet's lines send you to the table for CULL. The sortie's done; the next mission is CULL's.
 
+## SCALE: a RECKONING of rockets, their cooldown, and no hiding from it (round 112) ☑
+
+- ☑ In the walker the slots bottom right are the walker's own (src/game/abilities.ts): its twin cannons, the
+  big gun, the ROCKET PODS (on R1 / the blade key: the sweep and seconds of the reload, out while a salvo's
+  still going) and the STOMP (L1 / the line key). The suit's own tools don't show while you're in it.
+- ☑ The salvo (src/game/walker.ts `WALKER.rockets`): ten rockets, not four, out of the pods one after another
+  in half a second; reload 5 s. Unlocked, they're thrown off the aim point a little each, so a salvo carpets the
+  ground. Each blast reaches 6.5 m, not 3.
+- ☑ Each blast: a fireball, a smoke cloud and a dust ring, a flash, a heavier explosion, screen shake by how
+  close it is. The pad rumbles with every rocket off the pods (a light kick) and every blast (a heavy thump,
+  softer the further off it is).
+- ☑ SCALE thickened to match (src/game/scale.ts): handles 20 (from 15), hp 72 (from 64). A whole salvo on one
+  handle nearly takes it off.
+- ☑ SCALE's ring (src/levels/walker.ts `RING`): once it's awake, unseen walls go up just inside the houses round
+  the square (the game's arena seal), and the ring is SCALE's arena too. Tests hold that the walker can't walk,
+  boost or dash out of any side, and that wherever it can stand, SCALE (big or small) can reach it. Go down and
+  the ring comes down with you.
+
 ## Next
 
 <!-- Add notes here as you play. -->

@@ -3,8 +3,9 @@
 // heat, the Edge Blade's lunge). Pure: the sim's state in, what to draw out.
 import { BLADE, type BladeState } from './blade';
 import { LINE } from './line';
+import { WALKER } from './walker';
 
-export type AbilityId = 'blaster' | 'blast' | 'blade' | 'line' | 'dash';
+export type AbilityId = 'blaster' | 'blast' | 'blade' | 'line' | 'dash' | 'rockets' | 'stomp';
 
 export interface AbilityView {
   id: AbilityId;
@@ -34,6 +35,8 @@ export interface AbilityState {
   lining: boolean;
   dashUsed: boolean;
   grounded: boolean;
+  /** In Rivet's walker: its rockets' reload (and how many of a salvo are still to go), its stomp's. */
+  walker?: { rockets: number; salvo: number; stomp: number } | null;
 }
 
 /** The heat meter shows from this warm. */
@@ -44,6 +47,17 @@ const HOT = 0.7;
 export function abilityViews(s: AbilityState): AbilityView[] {
   const out: AbilityView[] = [];
   const buster = s.equipped === 'buster';
+  if (s.walker) {
+    // In the walker: its cannons, its big gun, the rockets, the stomp (the suit's own tools are in the hangar)
+    const w = s.walker, R = WALKER.rockets.reload, S = WALKER.stomp.reload;
+    const firing = w.salvo > 0;
+    return [
+      { id: 'blaster', ready: true, fill: 1, wait: null, charge: 0, level: 0 },
+      { id: 'blast', ready: s.blastWait === 0, fill: s.blastWait > 0 ? 1 - s.blastWait / s.blastCooldown : 1, wait: s.blastWait > 0 ? s.blastWait : null, charge: 0, level: 0 },
+      { id: 'rockets', ready: w.rockets === 0 && !firing, fill: firing ? 0 : w.rockets > 0 ? 1 - w.rockets / R : 1, wait: w.rockets > 0 && !firing ? w.rockets : null, charge: 0, level: 0 },
+      { id: 'stomp', ready: w.stomp === 0, fill: w.stomp > 0 ? 1 - w.stomp / S : 1, wait: w.stomp > 0 ? w.stomp : null, charge: 0, level: 0 },
+    ];
+  }
   // The blaster: its heat as the meter; overheated, it's out (the sweep fills back as it vents)
   out.push({
     id: 'blaster',

@@ -2570,7 +2570,11 @@ export class Sim {
         const from = { x: e.x + Math.cos(p.yaw) * 0.95 * w.side + look.x * 0.2, y: e.y + 0.4, z: e.z - Math.sin(p.yaw) * 0.95 * w.side + look.z * 0.2 };
         const far = { x: e.x + look.x * 120, y: e.y + look.y * 120, z: e.z + look.z * 120 };
         const s = this.sight(e, far);
-        this.rockets.push(launchRocket(from, look, w.side, p.yaw, this.rocketLock(), s.clear ? far : s.at));
+        // (unlocked: each one thrown a little off the aim point, so the salvo carpets it)
+        const mark = s.clear ? far : s.at;
+        const k = R.scatter * (w.salvo / R.count);
+        const aim = { x: mark.x + (this.rng() - 0.5) * 2 * k, y: mark.y, z: mark.z + (this.rng() - 0.5) * 2 * k };
+        this.rockets.push(launchRocket(from, look, w.side, p.yaw, this.rocketLock(), aim));
         this.emit({ type: 'rocketLaunch', at: from });
         w.side = -w.side;
       }
