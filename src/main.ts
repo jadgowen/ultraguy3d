@@ -4315,6 +4315,13 @@ function menuInput(dt: number): void {
 }
 let last = performance.now();
 let acc = 0;
+/**
+ * Where he was a step ago, to draw him in between: the sim steps at 120 a second and a frame takes two one
+ * time and three the next, so drawn just where the last step left him, a run (and the camera on it) judders.
+ * `blend.at`: how far into the next step this frame is (0..1).
+ */
+const stepFrom = { x: 0, y: 0, z: 0 };
+const blend = { at: 1 };
 
 // Dev-only hook for poking at the game from the console or a test browser.
 const debug = { input: null as Partial<FrameInput> | null };
@@ -4396,6 +4403,7 @@ function frame(now: number): void {
     if (f.jumpPressed || f.firePressed || f.usePressed || input.padFrame?.pressed.has('A')) dialogue.advance();
     if (debug.input) debug.input = { ...debug.input, jumpPressed: false, firePressed: false, usePressed: false };
     acc = 0;
+    Object.assign(stepFrom, { x: sim.player.pos.x, y: sim.player.pos.y, z: sim.player.pos.z }); // (held: drawn where he is)
   } else if (playing) {
     const f = { ...input.read(dt, padTurnRate(settings)), ...(debug.input ?? {}) };
     if (f.pausePressed) pause();
@@ -4448,10 +4456,14 @@ function frame(now: number): void {
     // Held while he beams in (and while Rivet fits him); a weakness hit freezes the action for a moment.
     if ((beamT !== null && beamHolds(beamT)) || fit || repair) {
       acc = 0;
+      Object.assign(stepFrom, { x: sim.player.pos.x, y: sim.player.pos.y, z: sim.player.pos.z }); // (held: drawn where he is)
       pendingJump = pendingFire = pendingBlast = pendingSlide = pendingUse = pendingMelee = pendingLine = false;
     } else if (hitStop > 0) hitStop -= dt;
     else acc += wheelOpen ? dt * WHEEL_SLOW : dt;
     while (acc >= STEP) {
+      stepFrom.x = sim.player.pos.x;
+      stepFrom.y = sim.player.pos.y;
+      stepFrom.z = sim.player.pos.z;
       sim.step(
         { moveX: f.moveX, moveZ: f.moveZ, jumpHeld: f.jumpHeld, jumpPressed: pendingJump, firePressed: pendingFire, blastPressed: pendingBlast, fireHeld: f.fireHeld && !wheelOpen, slidePressed: pendingSlide, usePressed: pendingUse, meleePressed: pendingMelee, meleeHeld: f.meleeHeld, linePressed: pendingLine },
         STEP,
@@ -4463,6 +4475,7 @@ function frame(now: number): void {
   } else {
     menuInput(dt);
     acc = 0;
+    Object.assign(stepFrom, { x: sim.player.pos.x, y: sim.player.pos.y, z: sim.player.pos.z }); // (held: drawn where he is)
   }
   present();
   shake = Math.max(0, shake - dt);
@@ -4526,6 +4539,18 @@ function frame(now: number): void {
   document.body.classList.toggle('line-ready', sim.tools.has('rayLine') && playing && sim.lineAim() >= 0);
   slashArc.update(playing ? dt : 0);
   document.body.classList.toggle('blade', hasBlade);
+  // From here it's drawing: he's drawn in between his last two steps (not across a teleport: a respawn, a
+  // viewport, the end of a beam-in), and put back where the sim has him once the frame's drawn
+  const here = sim.player.pos;
+  const real = { x: here.x, y: here.y, z: here.z };
+  blend.at = Math.min(1, acc / STEP);
+  const between = playing && Math.hypot(real.x - stepFrom.x, real.y - stepFrom.y, real.z - stepFrom.z) < 3;
+  if (between) {
+    const k = blend.at;
+    here.x = stepFrom.x + (real.x - stepFrom.x) * k;
+    here.y = stepFrom.y + (real.y - stepFrom.y) * k;
+    here.z = stepFrom.z + (real.z - stepFrom.z) * k;
+  }
   if (mode === 'title') orbitCamera(now / 1000);
   else placeCamera(dt);
   if (finishing) {
@@ -4590,7 +4615,7 @@ function frame(now: number): void {
     charge: 0,
     downFor: sim.dying > 0 ? DEATH_TIME - sim.dying : repair && (repair.t === null || repair.t < REPAIR.up) ? 5 : 0, // (dark on the floor, till Rivet's done)
     shown: blinkOn,
-    time: sim.time,
+    time: sim.time - (1 - blend.at) * STEP, // (in between steps, as he's drawn)
     kit: {
       tools: save.fitting.length ? new Set([...sim.tools].filter((t) => !save.fitting.includes(t))) : sim.tools, // (not on him till Rivet's fitted it)
       shell: sim.tools.has('aegisShell') ? sim.shell / SHELL.max : 0,
@@ -5128,5 +5153,6 @@ function frame(now: number): void {
   renderer.clearDepth();
   camera.layers.set(VIEW_LAYER);
   renderer.render(scene, camera);
+  if (between) Object.assign(here, real);
 }
 requestAnimationFrame(frame);

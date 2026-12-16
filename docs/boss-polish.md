@@ -1011,6 +1011,24 @@ VANTAGE, SPLINE.
 - ☑ The Edge Blade's how-to said right mouse (that's the Ultra Blast): it's R, a mouse side button or pad RB.
   The Ray Line's mentions the rail yard's swings.
 - ☑ The bench scrolls (upgrades, then suits) without a sideways scrollbar.
+- ☑ With a controller, the bench scrolls to follow the d-pad (src/menu.ts `reveal`: any scrolling box keeps the
+  focused row in sight, the first control shows the top, the last the bottom). After a buy the pad stays on that
+  row: FITTED and WEARING still take focus, and pressing them does nothing.
+
+## UltraGuy without the jitter (round 115) ☑
+
+- ☑ The clips started a frame late: every clip in hero.glb has its first key at 1/30 s, not 0, so each time a
+  loop came round he was in his rest pose for a frame (a pop at every stride: his shins and forearms jumped up
+  to 40 cm and back; a hitch each time the idle looped). src/render/animator.ts `startAtFirstKey` moves each
+  clip's keys back to 0 on load (each track gets its own copy of the times: the loader shares one array between
+  tracks). tests/heroRig.test.ts runs and idles the real model and holds every frame smooth.
+- ☑ Drawn between steps: the sim steps 120 times a second and a frame took two steps one time, three the next,
+  so drawn just where the last step left him he ran in lurches (5.8 then 8.8 m/s a frame) and the camera on him
+  with it. src/main.ts draws him (and places the camera) in between his last two steps by the part of a step
+  left over, then puts him back where the sim has him: a steady 7.0 m/s. Not across a teleport, and not while
+  the game's held.
+- ☑ The Clip Dash trim no longer shakes at rest (src/render/kit.ts): all through a dash it still glitches loose;
+  at rest it only flickers magenta, a blink every few seconds.
 
 ## Next
 

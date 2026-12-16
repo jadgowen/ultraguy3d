@@ -85,3 +85,27 @@ describe.each(files)('the game playing %s', (path) => {
     expect(offAim()).toBeLessThan(0.02);
   });
 });
+
+// (the model the game loads: the placeholder in art/ has a rougher run of its own)
+describe.each(files.filter((f) => f.includes('public/models')))('%s runs and stands without a pop', (path) => {
+  it('the run and the idle loop smoothly: no frame of his rest pose where a loop starts again', async () => {
+    const gltf = await load(path);
+    const rig = new HeroRig(gltf) as unknown as { root: THREE.Group; update: HeroRig['update'] };
+    const shin = rig.root.getObjectByName('shinL')!;
+    for (const [speed, clip] of [[7, 'run'], [0, 'idle']] as const) {
+      const clipLength = gltf.animations.find((a) => a.name === clip)!.duration;
+      const dt = 1 / 60;
+      rig.update(0.5, pose({ speed }), true); // (past the crossfade)
+      const ys: number[] = [];
+      for (let t = 0; t < clipLength * 2.5; t += dt) {
+        rig.update(dt, pose({ speed }), true);
+        ys.push(shin.getWorldPosition(new THREE.Vector3()).y);
+      }
+      // A stride moves the shin smoothly: no frame jumps away and straight back
+      let worst = 0;
+      for (let i = 1; i < ys.length - 1; i++) worst = Math.max(worst, Math.abs(ys[i + 1] - 2 * ys[i] + ys[i - 1]));
+      expect(worst, clip).toBeLessThan(0.03);
+    }
+    for (const a of gltf.animations) expect(Math.min(...a.tracks.map((t) => t.times[0])), a.name).toBe(0);
+  });
+});

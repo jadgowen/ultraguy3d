@@ -46,6 +46,17 @@ const CHARGED_KICK = 0.8;
 const HOLD: readonly BaseClip[] = ['jump', 'death']; // play once and hold the last frame
 const CHARGE_GLOW = new THREE.Color('#5fb4ff');
 
+/** Moves a clip's keys back so the first is at 0, and its length to its last key. */
+export function startAtFirstKey(clip: THREE.AnimationClip): void {
+  const first = Math.min(...clip.tracks.map((t) => t.times[0] ?? 0));
+  if (first > 0)
+    for (const t of clip.tracks) {
+      t.times = t.times.slice(); // (the loader shares one array of times between tracks: shifted once each)
+      t.shift(-first);
+    }
+  clip.resetDuration();
+}
+
 /** As three.js names nodes on load. */
 const sanitize = (n: string) => n.replace(/[[\].:/]/g, '');
 
@@ -95,6 +106,10 @@ export class HeroRig {
   /** `scene`: where the kit puts what's around him (the shell's flash, afterimages). */
   constructor(gltf: GLTF, scene: THREE.Object3D = new THREE.Group()) {
     const model = gltf.scene;
+    // The clips come out of Blender starting a frame late (their first key at 1/30 s, not 0): looping, the
+    // gap before it plays as his rest pose for a frame, a pop at every stride and a hitch in the idle. Each
+    // clip starts at its first key instead (its last key is its first again, so the loop closes)
+    for (const clip of gltf.animations) startAtFirstKey(clip);
     model.rotation.y = Math.PI;
     this.root.add(model);
     model.traverse((o) => {

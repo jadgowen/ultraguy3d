@@ -657,13 +657,15 @@ export class HeroKit {
       this.scanMat.opacity = Math.sin(sweep * Math.PI) * 0.9;
     }
 
-    // Clip Dash: the trim glitches now and then, and all through a dash
-    const glitch = s.dash > 0 || (t * 0.7) % 1 < 0.05;
+    // Clip Dash: all through a dash the trim glitches, flickering magenta and shaking loose. At rest it only
+    // flickers, a blink every few seconds (shaking then read as the whole suit jittering)
+    const dashing = s.dash > 0;
+    const glitch = dashing || (t * 0.25) % 1 < 0.03;
     this.trimMat.color.set(glitch && Math.floor(t * 30) % 2 ? MAGENTA : MINT);
     this.trimMat.emissive.copy(this.trimMat.color);
     this.trims.forEach((tr, i) => {
-      tr.position.x = glitch ? (Math.random() - 0.5) * 0.05 : 0;
-      tr.position.y = glitch && i === 2 ? (Math.random() - 0.5) * 0.03 : 0;
+      tr.position.x = dashing ? (Math.random() - 0.5) * 0.05 : 0;
+      tr.position.y = dashing && i === 2 ? (Math.random() - 0.5) * 0.03 : 0;
     });
 
     // The moves' weights

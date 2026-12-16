@@ -37,6 +37,25 @@ export interface MenuHandlers {
   capture(on: boolean): void;
 }
 
+/**
+ * Brings a control the pad (or a buy) has moved to into sight, in every scrolling box it's inside (the bench's
+ * shelves, a long screen): its row, with a little room. The first control in a box shows the box's top (its
+ * heading), the last its bottom.
+ */
+function reveal(el: HTMLElement): void {
+  const row = el.closest<HTMLElement>('.item, .tile') ?? el;
+  for (let box = el.parentElement; box; box = box.parentElement) {
+    const o = getComputedStyle(box).overflowY;
+    if ((o !== 'auto' && o !== 'scroll') || box.scrollHeight <= box.clientHeight + 1) continue;
+    const inside = [...box.querySelectorAll<HTMLElement>('button:not([disabled]), input')].filter((c) => c.offsetParent !== null);
+    if (el === inside[0]) { box.scrollTop = 0; continue; }
+    if (el === inside[inside.length - 1]) { box.scrollTop = box.scrollHeight; continue; }
+    const b = box.getBoundingClientRect(), r = row.getBoundingClientRect(), room = 10;
+    if (r.top < b.top + room) box.scrollTop -= b.top + room - r.top;
+    else if (r.bottom > b.bottom - room) box.scrollTop += r.bottom - (b.bottom - room);
+  }
+}
+
 /** How long the bench and PLAY AGAIN ignore presses after they open (ms). */
 const GUARD_MS = 400;
 
@@ -101,7 +120,9 @@ export class Menus {
     // Up/left go back a control, down/right forward (on the stage select, from stage to stage)
     const step = dir === 'up' || dir === 'left' ? -1 : 1;
     const next = at < 0 ? 0 : at + step;
-    list[(next + list.length) % list.length].focus({ preventScroll: true });
+    const to = list[(next + list.length) % list.length];
+    to.focus({ preventScroll: true });
+    reveal(to);
   }
 
   /** A: press the focused control (or the first one, if nothing is focused yet). */
@@ -262,7 +283,9 @@ export class Menus {
       row.innerHTML = `<div><b>${u.name}</b><span>${note}</span></div>`;
       const b = this.button('', () => this.on.buy(id), 'buy');
       b.innerHTML = state === 'owned' ? 'FITTED' : state === 'needs' ? '—' : `<i class="nut"></i>${u.price}`;
-      b.disabled = state !== 'ok';
+      // (fitted, it still takes the pad's focus, so after a buy you stay where you were; pressing it does nothing)
+      b.disabled = state === 'needs' || state === 'short';
+      b.classList.toggle('done', state === 'owned');
       if (id === focus) keep = b;
       row.append(b);
       shop.append(row);
@@ -281,7 +304,8 @@ export class Menus {
       row.innerHTML = `<i class="swatch${k.metal ? ' metal' : ''}${k.glow ? ' glow' : ''}" style="background: ${swatch}; --trim: ${k.light}"></i><div><b>${k.name}</b><span>${k.blurb}</span></div>`;
       const b = this.button('', () => this.on.suit(id), 'buy');
       b.innerHTML = state === 'wearing' ? 'WEARING' : state === 'owned' ? 'WEAR' : `<i class="nut"></i>${k.price}`;
-      b.disabled = state === 'wearing' || state === 'short';
+      b.disabled = state === 'short';
+      b.classList.toggle('done', state === 'wearing');
       if (id === focus) keep = b;
       row.append(b);
       rack.append(row);
@@ -292,7 +316,9 @@ export class Menus {
     if (opening) this.show('bench');
     // Opening, it's BACK that's ready to press, not a purchase; after a buy, keep your place
     const back = [...el.querySelectorAll<HTMLButtonElement>('button')].find((x) => x.textContent === 'BACK');
-    (!opening && keep && !keep.disabled ? keep : back)?.focus({ preventScroll: true });
+    const ready = !opening && keep && !keep.disabled ? keep : back;
+    ready?.focus({ preventScroll: true });
+    if (ready && ready !== back) reveal(ready);
   }
 
   private title(stageName: string): HTMLElement {
