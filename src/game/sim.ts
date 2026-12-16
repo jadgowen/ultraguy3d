@@ -171,7 +171,7 @@ export type SimEvent =
   | { type: 'walkerDash'; at: Vec3 }
   | { type: 'walkerDive'; at: Vec3 }
   | { type: 'diveHit'; at: Vec3 }
-  | { type: 'rocketLaunch'; at: Vec3 }
+  | { type: 'rocketLaunch'; at: Vec3; side: number }
   | { type: 'rocketBlast'; at: Vec3 }
   /** SCALE, small, knocked flying by the walker coming down on it. */
   | { type: 'scalePunted'; at: Vec3 }
@@ -1778,14 +1778,21 @@ export class Sim {
     return { x: cam.x + look.x * k, y: cam.y + look.y * k, z: cam.z + look.z * k };
   }
 
+  /** The walker's railgun's mouth: along its spine, over the cockpit, a little right of middle. */
+  railMuzzle(): Vec3 {
+    const { yaw, pitch } = this.player;
+    const look = lookDir(yaw, pitch), e = this.eye();
+    return { x: e.x + Math.cos(yaw) * 0.32 + look.x * 2.3, y: e.y + 0.57 + look.y * 2.3, z: e.z - Math.sin(yaw) * 0.32 + look.z * 2.3 };
+  }
+
   /** `side`: in the walker, which arm's cannon (1 right, -1 left). */
   muzzle(side = 1): Vec3 {
     const { yaw, pitch } = this.player;
     if (this.walker) {
-      // The walker's gun pods, under each side of the cockpit
+      // The walker's rotary cannons, on its arms either side of the cockpit (src/render/walker.ts): their tips
       const look = lookDir(yaw, pitch);
       const e = this.eye();
-      return { x: e.x + Math.cos(yaw) * 1.1 * side + look.x * 1.6, y: e.y - 0.9 + look.y * 1.6, z: e.z - Math.sin(yaw) * 1.1 * side + look.z * 1.6 };
+      return { x: e.x + Math.cos(yaw) * 1.35 * side + look.x * 2, y: e.y - 0.9 + look.y * 2, z: e.z - Math.sin(yaw) * 1.35 * side + look.z * 2 };
     }
     if (this.thirdPerson) {
       // His arm cannon: from his right shoulder, reaching along the aim.
@@ -1839,7 +1846,8 @@ export class Sim {
     if (level === 0 && (this.fireCooldown > 0 || this.overheated || this.shots.length >= SHOT.maxOnScreen)) return;
     const from = this.aimFrom();
     const look = this.aim();
-    let m = this.muzzle();
+    // (The walker's shell: out of the railgun on its spine)
+    let m = this.walker && level === 2 ? this.railMuzzle() : this.muzzle();
     // Hugging a wall? The muzzle may be inside it: fire from the head instead.
     if (this.solids.some((s) => m.x > s.min.x && m.x < s.max.x && m.y > s.min.y && m.y < s.max.y && m.z > s.min.z && m.z < s.max.z)) m = this.eye();
     const shot = createShot(m, aimFromMuzzle(from, look, m, this.solids, this.hittables(true)), level);
@@ -2809,7 +2817,8 @@ export class Sim {
         w.salvo--;
         w.salvoGap = R.gap;
         const p = this.player, e = this.eye(), look = lookDir(p.yaw, p.pitch);
-        const from = { x: e.x + Math.cos(p.yaw) * 0.95 * w.side + look.x * 0.2, y: e.y + 0.4, z: e.z - Math.sin(p.yaw) * 0.95 * w.side + look.z * 0.2 };
+        // (Out of the face of a missile pod, on its shoulder)
+        const from = { x: e.x + Math.cos(p.yaw) * 1.02 * w.side + look.x * 0.6, y: e.y + 0.62, z: e.z - Math.sin(p.yaw) * 1.02 * w.side + look.z * 0.6 };
         const far = { x: e.x + look.x * 120, y: e.y + look.y * 120, z: e.z + look.z * 120 };
         const s = this.sight(e, far);
         // (unlocked: each one thrown a little off the aim point, so the salvo carpets it)
@@ -2817,7 +2826,7 @@ export class Sim {
         const k = R.scatter * (w.salvo / R.count);
         const aim = { x: mark.x + (this.rng() - 0.5) * 2 * k, y: mark.y, z: mark.z + (this.rng() - 0.5) * 2 * k };
         this.rockets.push(launchRocket(from, look, w.side, p.yaw, this.rocketLock(), aim));
-        this.emit({ type: 'rocketLaunch', at: from });
+        this.emit({ type: 'rocketLaunch', at: from, side: w.side });
         w.side = -w.side;
       }
     }

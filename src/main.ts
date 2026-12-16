@@ -152,6 +152,8 @@ const arm = new ArmCannon(camera); // first person
 const hero = new HeroModel(scene); // third person
 const walkerModel = new WalkerModel(scene); // Rivet's walker (third person)
 const cockpit = new Cockpit(camera); // ...and its cockpit (first person)
+/** Fire held this frame (the walker's arm cannons spin up). */
+let fireHeldNow = false;
 const slashArc = new SlashArc(scene); // the Edge Blade's cut, in either view
 /** The keys (or pad buttons) for each action slot, as you'd press them now. */
 function abilityKeys(): Partial<Record<AbilityId, string>> {
@@ -1316,6 +1318,10 @@ function present(): void {
   for (const ev of events) {
     switch (ev.type) {
       case 'fire':
+        if (sim.walker && !events.some((e) => e.type === 'chargeShot')) {
+          walkerModel.fired();
+          cockpit.fired();
+        }
         arm.fire(chargeShot?.level ?? 0);
         if (!charged) hero.fire();
         if (!charged && sim.arsenal.equipped === 'buster') sound.play('shoot', { volume: 0.32, rate: 1.15 + Math.random() * 0.15 + sim.heat * 0.2 });
@@ -1323,6 +1329,7 @@ function present(): void {
         break;
       case 'chargeShot':
         if (ev.level === 2) rumble(input.padDevice, 120, 0.5, 0.3);
+        if (sim.walker && ev.level === 2) walkerModel.cannonFired();
         hero.fire(ev.level);
         sound.play('chargeShot', { volume: ev.level === 2 ? 1 : 0.7, rate: ev.level === 2 ? 0.9 : 1.15 });
         shake = Math.max(shake, ev.level === 2 ? 0.15 : 0);
@@ -1735,6 +1742,7 @@ function present(): void {
         break;
       case 'rocketLaunch':
         // Off the pods, one after another: a kick in the hands with every one
+        walkerModel.rocketFired(ev.side);
         sound.play('whoosh', { volume: 0.55, rate: 1.3 + Math.random() * 0.3 });
         sound.play('chargeShot', { volume: 0.25, rate: 1.8 + Math.random() * 0.3 });
         particles.burst(ev.at, ['#ffffff', '#ffb040', '#a8a0a0', '#5a5050'], 12, 3.5, 0.16, 0.5, -1);
@@ -4574,7 +4582,7 @@ function frame(now: number): void {
       stepFrom.y = sim.player.pos.y;
       stepFrom.z = sim.player.pos.z;
       sim.step(
-        { moveX: f.moveX, moveZ: f.moveZ, jumpHeld: f.jumpHeld, jumpPressed: pendingJump, firePressed: pendingFire, blastPressed: pendingBlast, fireHeld: f.fireHeld && !wheelOpen, slidePressed: pendingSlide, usePressed: pendingUse, meleePressed: pendingMelee, meleeHeld: f.meleeHeld, linePressed: pendingLine },
+        { moveX: f.moveX, moveZ: f.moveZ, jumpHeld: f.jumpHeld, jumpPressed: pendingJump, firePressed: pendingFire, blastPressed: pendingBlast, fireHeld: (fireHeldNow = f.fireHeld && !wheelOpen), slidePressed: pendingSlide, usePressed: pendingUse, meleePressed: pendingMelee, meleeHeld: f.meleeHeld, linePressed: pendingLine },
         STEP,
       );
       pendingJump = pendingFire = pendingBlast = pendingSlide = pendingUse = pendingMelee = pendingLine = false;
@@ -4718,8 +4726,8 @@ function frame(now: number): void {
   arm.root.visible = inStage && !settings.thirdPerson && sim.dying === 0 && blinkOn && formed && !fit && !repair && !sim.cinema && !sim.walker;
   // Rivet's walker: drawn round you in third person, its cockpit round the view in first
   const inWalker = inStage && !!sim.walker && formed;
-  walkerModel.update(playing ? dt : 0, sim.walker ? { pos: p.pos, yaw: p.yaw, pitch: p.pitch, speed: Math.hypot(p.vel.x, p.vel.z), grounded: p.grounded, vy: p.vel.y, state: sim.walker } : null, inWalker && ((settings.thirdPerson && boomDistance > BOOM.hideAt) || sim.cinema) && blinkOn);
-  cockpit.update(playing ? dt : 0, sim.walker, inWalker && !settings.thirdPerson && !sim.cinema && sim.dying === 0, Math.hypot(p.vel.x, p.vel.z));
+  walkerModel.update(playing ? dt : 0, sim.walker ? { pos: p.pos, yaw: p.yaw, pitch: p.pitch, speed: Math.hypot(p.vel.x, p.vel.z), grounded: p.grounded, vy: p.vel.y, state: sim.walker, firing: playing && fireHeldNow } : null, inWalker && ((settings.thirdPerson && boomDistance > BOOM.hideAt) || sim.cinema) && blinkOn);
+  cockpit.update(playing ? dt : 0, sim.walker, inWalker && !settings.thirdPerson && !sim.cinema && sim.dying === 0, Math.hypot(p.vel.x, p.vel.z), playing && fireHeldNow);
   if (outT !== null) beam.out(outT, sim.player.pos, performance.now() / 1000);
   else beam.update(inStage ? beamT : null, sim.player.pos, performance.now() / 1000);
   hero.update(playing || finishing ? dt : 0, {

@@ -1065,6 +1065,27 @@ VANTAGE, SPLINE.
 - Not built, ideas for later: ride the toy train; a high score for COLLATERAL kept on the save; throw a
   machine.
 
+## RV-01: Rivet's walker, rebuilt (round 117) ☑
+
+- ☑ The hull (src/render/walker.ts): a chamfered wedge (extruded side profiles, bevelled), nose sloping up to a
+  real glass canopy with UltraGuy in the seat, a teal visor slit and headlamps, cheek armour with running lights,
+  Rivet's orange now a worn plate texture (panel lines, rivets, scuffs to bare metal), hazard stripes, RV-01
+  stencilled on its thighs and its back.
+- ☑ Its guns: a six-barrel rotary cannon on each arm under an angled pauldron. The barrels spin up while fire's
+  held (and wind down after), kick with every pair, flash at the mouth, and glow orange-hot through a long burst.
+  The railgun along its spine: two rails, four coils that fill teal as it reloads (pulsing when it's ready), and
+  it slams back with a teal flash when it fires. A missile pod on each shoulder, six tubes lit amber when
+  loaded, that jolts as each missile goes. The shots now leave from the barrel tips (src/game/sim.ts `muzzle`,
+  `railMuzzle`, the rockets' launch point).
+- ☑ Its back (what you see most of): an engine pack with a reactor core pulsing teal in a ring (faster and
+  brighter the harder it works), cooling fins, a hazard band, tail lights, glowing nozzles, exhaust stacks, an
+  aerial with a blinking beacon.
+- ☑ Its legs: gunmetal with orange armour on the thighs, a knee cap, a calf guard, a hazard plate down each
+  shin, teal rams across the knees that telescope as they bend, three clawed toes and a spur.
+- ☑ How it moves: the legs come round after the hull (turning on the spot, it steps round), it sways side to
+  side as it walks, and breathes standing still.
+- ☑ First person: the rotary cannons' tips in the bottom corners of the cockpit, spinning as you fire.
+
 ## Next
 
 <!-- Add notes here as you play. -->
