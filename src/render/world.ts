@@ -163,12 +163,12 @@ function texRand(seed: number): () => number {
  * two) and rock (stones packed together, each shaded, cracks between, weed in the low ones). 32 pixels
  * over two metres, so the pattern doesn't repeat every step.
  */
-export function naturalTexture(kind: 'sand' | 'rock' | 'coral' | 'rust' | 'asphalt' | 'paving' | 'marble' | 'gravel' | 'boxcar' | 'girder' | 'planks' | 'mud' | 'bark' | 'reeds' | 'cobbles' | 'carpet' | 'fabric' | 'wood' | 'rack' | 'leaves' | 'concrete', base: string): THREE.Texture {
+export function naturalTexture(kind: 'sand' | 'rock' | 'coral' | 'rust' | 'asphalt' | 'paving' | 'marble' | 'gravel' | 'boxcar' | 'girder' | 'planks' | 'mud' | 'bark' | 'reeds' | 'cobbles' | 'carpet' | 'fabric' | 'wood' | 'rack' | 'leaves' | 'concrete' | 'lab' | 'plate' | 'hazard', base: string): THREE.Texture {
   const s = 32;
   const c = document.createElement('canvas');
   c.width = c.height = s;
   const g = c.getContext('2d')!;
-  const rand = texRand({ sand: 11, rock: 23, coral: 37, rust: 41, asphalt: 43, paving: 47, marble: 53, gravel: 59, boxcar: 61, girder: 67, planks: 71, mud: 73, bark: 79, reeds: 83, cobbles: 89, carpet: 97, fabric: 101, wood: 103, rack: 107, leaves: 109, concrete: 113 }[kind]);
+  const rand = texRand({ sand: 11, rock: 23, coral: 37, rust: 41, asphalt: 43, paving: 47, marble: 53, gravel: 59, boxcar: 61, girder: 67, planks: 71, mud: 73, bark: 79, reeds: 83, cobbles: 89, carpet: 97, fabric: 101, wood: 103, rack: 107, leaves: 109, concrete: 113, lab: 127, plate: 131, hazard: 137 }[kind]);
   const col = new THREE.Color(base);
   const px = (x: number, y: number, k: number) => {
     const cc = col.clone().offsetHSL(0, 0, k);
@@ -319,6 +319,40 @@ export function naturalTexture(kind: 'sand' | 'rock' | 'coral' | 'rust' | 'aspha
       px(x + 1, y, 0.1);
       px(x, y + 1, -0.12);
     }
+  } else if (kind === 'lab') {
+    // The Depth Works' walls: metre panels, a dark seam round each, lit along the top edge and shaded along
+    // the bottom, a rivet in each corner, a vent slot in one, a sorting-number stencil on another
+    for (let y = 0; y < s; y++)
+      for (let x = 0; x < s; x++) {
+        const u = x % 16, v = y % 16;
+        const seam = u === 0 || v === 0;
+        const panelK = Math.sin(Math.floor(x / 16) * 5.3 + Math.floor(y / 16) * 2.9) * 0.025;
+        px(x, y, seam ? -0.16 : v === 1 ? 0.08 : v === 15 ? -0.06 : u === 1 ? 0.04 : panelK + (rand() - 0.5) * 0.02);
+      }
+    for (const [cx, cy] of [[2, 2], [13, 2], [2, 13], [13, 13]]) for (const [ox, oy] of [[0, 0], [16, 0], [0, 16], [16, 16]]) px(cx + ox, cy + oy, 0.16);
+    for (let i = 0; i < 4; i++) for (let x = 20; x < 29; x++) px(x, 20 + i * 2, -0.14);
+    for (const [x, y] of [[4, 22], [5, 22], [6, 22], [6, 23], [5, 24], [4, 25], [4, 26], [5, 26], [6, 26]]) px(x, y, 0.1);
+  } else if (kind === 'plate') {
+    // Diamond plate: a raised lozenge every four pixels, offset row to row, lit on one side, a weld seam
+    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) px(x, y, (rand() - 0.5) * 0.03 + (x === 0 || y === 0 ? -0.1 : 0));
+    for (let y = 2; y < s; y += 4)
+      for (let x = (y / 4) % 2 ? 4 : 2; x < s; x += 4) {
+        px(x, y, 0.12);
+        px(x + 1, y - 1, 0.07);
+        px(x - 1, y + 1, -0.08);
+      }
+    for (let i = 0; i < 6; i++) px(Math.floor(rand() * s), Math.floor(rand() * s), -0.07);
+  } else if (kind === 'hazard') {
+    // Hazard stripes, black on the base's yellow, scuffed
+    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+      const stripe = ((x + y) >> 3) % 2 === 0;
+      if (stripe) px(x, y, (rand() - 0.5) * 0.05);
+      else {
+        g.fillStyle = rand() < 0.04 ? '#3a3a30' : '#18181a';
+        g.fillRect(x, y, 1, 1);
+      }
+    }
+    for (let i = 0; i < 10; i++) px(Math.floor(rand() * s), Math.floor(rand() * s), -0.15);
   } else if (kind === 'concrete') {
     // Raw concrete, the floor's finish torn off: grey, pitted, stained, a crack across, rebar showing rusty
     for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) px(x, y, (rand() - 0.5) * 0.07 + (rand() < 0.05 ? -0.1 : 0));
@@ -564,14 +598,14 @@ export function buildWorld(root: THREE.Object3D, scene: THREE.Scene, level: Leve
   // Blocks with a look of their own (Mission 3's coral, its rock, the wreck's rusted plates): one material each
   const looks = new Map<string, THREE.Material>();
   const lookMat = (b: Block): THREE.Material => {
-    const own: Partial<Record<NonNullable<Block['look']>, string>> = { rock: theme.surfaces?.wall === 'rock' ? theme.wall : '#6a6e64', rust: '#6a5a50', asphalt: '#4c4c54', paving: '#b8b0a0', marble: '#e6e2da', gravel: '#8a8078', boxcar: '#8a3a2a', girder: '#9a3a28', planks: '#8a6a48', mud: '#4a5232', bark: '#5e5648', reeds: '#7a8a4a', cobbles: '#6a6a78', carpet: '#4a5a72', fabric: '#6a7a8a', wood: '#8a5a3a', rack: '#22262e', leaves: '#3e8a3a', concrete: '#9a968e' };
+    const own: Partial<Record<NonNullable<Block['look']>, string>> = { rock: theme.surfaces?.wall === 'rock' ? theme.wall : '#6a6e64', rust: '#6a5a50', asphalt: '#4c4c54', paving: '#b8b0a0', marble: '#e6e2da', gravel: '#8a8078', boxcar: '#8a3a2a', girder: '#9a3a28', planks: '#8a6a48', mud: '#4a5232', bark: '#5e5648', reeds: '#7a8a4a', cobbles: '#6a6a78', carpet: '#4a5a72', fabric: '#6a7a8a', wood: '#8a5a3a', rack: '#22262e', leaves: '#3e8a3a', concrete: '#9a968e', lab: '#525a66', plate: '#5c636c', hazard: '#e0a820' };
     const colour = own[b.look!] ?? theme[b.kind];
     const key = `${b.look}|${colour}`;
     let m = looks.get(key);
     if (!m) {
       const map = naturalTexture(b.look!, colour);
-      const shine = { rust: 0.7, marble: 0.25, wood: 0.4, rack: 0.5 }[b.look as string] ?? 0.85;
-      m = new THREE.MeshStandardMaterial({ map, roughness: shine, metalness: b.look === 'rust' || b.look === 'rack' ? 0.25 : 0 });
+      const shine = { rust: 0.7, marble: 0.25, wood: 0.4, rack: 0.5, lab: 0.55, plate: 0.45 }[b.look as string] ?? 0.85;
+      m = new THREE.MeshStandardMaterial({ map, roughness: shine, metalness: b.look === 'rust' || b.look === 'rack' ? 0.25 : b.look === 'plate' || b.look === 'lab' ? 0.35 : 0 });
       // A rack's lights glow (its dark front hardly does)
       if (b.look === 'rack') Object.assign(m, { emissive: new THREE.Color('#ffffff'), emissiveMap: map, emissiveIntensity: 0.6 });
       looks.set(key, m);

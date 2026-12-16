@@ -34,7 +34,7 @@ import { type SparkRing, RING, createRing, ringMayHit, ringTouches, stepRing, th
 import { BLAST, CHARGE, type ChargeLevel, HEAT, type Hittable, SHOT, type Shot, aimFromMuzzle, assistTarget, createShot, stepShot } from './shots';
 import { type Arsenal, MAX_ENERGY, type WeaponId, createArsenal, cycled, energyOf, neediest, spend } from './weapons';
 import { DEPTH, depthImpact, depthTop, markHits, ringHits } from './depth';
-import { CUBE, type Cube, type PortId, VIEWPORT, type Viewport, type ViewportState, aimViewport, createCube, createViewports, cubeBox, onPlate, setViewport, stepCube, throughViewport } from './viewport';
+import { CUBE, type Cube, type PortId, VIEWPORT, type Viewport, type ViewportState, aimViewport, beltUnder, createCube, createViewports, cubeBox, inField, onPlate, setViewport, stepCube, throughViewport } from './viewport';
 
 export const MAX_HP = 28;
 
@@ -367,6 +367,11 @@ export type SimEvent =
   | { type: 'cubeLand'; at: Vec3; speed: number }
   | { type: 'cubeLost'; at: Vec3 }
   | { type: 'plateDown'; at: Vec3; gate: string }
+  /** The Depth Works: a gate opened (all its plates down) or shut; a scrub field wiped your viewports, or took a cube back. */
+  | { type: 'gateOpen'; gate: string; at: Vec3 }
+  | { type: 'gateShut'; gate: string; at: Vec3 }
+  | { type: 'fieldScrub'; at: Vec3 }
+  | { type: 'cubeScrubbed'; at: Vec3; home: Vec3 }
   | { type: 'plateUp'; at: Vec3; gate: string }
   /** A new cube out of a chute (DEPTH's hall). */
   | { type: 'cubeChute'; at: Vec3 }
@@ -939,13 +944,12 @@ export class Sim {
     // The Viewport Gun's cubes, back where they started; gates shut but the ones latched open
     this.cubes = (this.level.cubes ?? []).map(createCube);
     if (this.viewports) this.viewports.ports = [null, null];
-    this.plateDown = (this.level.plates ?? []).map(() => false);
-    (this.level.plates ?? []).forEach((pl, i) => {
-      if (this.latched.has(i)) {
-        this.plateDown[i] = true;
-        if (!this.culled.has(pl.gate)) this.cullGroup(pl.gate, 'hidden');
-      } else if (this.culled.has(pl.gate)) this.restoreGroup(pl.gate);
-    });
+    this.plateDown = (this.level.plates ?? []).map((_, i) => this.latched.has(i));
+    for (const gate of new Set((this.level.plates ?? []).map((pl) => pl.gate))) {
+      if (this.gateOpen(gate)) {
+        if (!this.culled.has(gate)) this.cullGroup(gate, 'hidden');
+      } else if (this.culled.has(gate)) this.restoreGroup(gate);
+    }
     // A fresh go at RAY gets its roof's cover back
     for (const g of [...this.culled]) {
       if (!g.startsWith(COVER)) continue;
@@ -1610,11 +1614,19 @@ export class Sim {
     return this.cubes.find((c) => c.held) ?? null;
   }
 
-  /** Where a carried cube goes: out in front of your eye. */
+  /** Where a carried cube goes: out in front of your eye (never down at the floor you're on: it'd drag). */
   private holdPoint(): Vec3 {
-    const look = lookDir(this.player.yaw, Math.max(-0.6, Math.min(0.5, this.player.pitch)));
+    const p = this.player;
+    const look = lookDir(p.yaw, Math.max(-0.6, Math.min(0.5, p.pitch)));
     const e = this.eye();
-    return { x: e.x + look.x * CUBE.carry, y: e.y - 0.25 + look.y * CUBE.carry, z: e.z + look.z * CUBE.carry };
+    const y = e.y - 0.25 + look.y * CUBE.carry;
+    return { x: e.x + look.x * CUBE.carry, y: Math.max(y, p.pos.y + CUBE.half + CUBE.lift), z: e.z + look.z * CUBE.carry };
+  }
+
+  /** Is a gate's every plate down? */
+  private gateOpen(gate: string): boolean {
+    const plates = this.level.plates ?? [];
+    return plates.some((pl) => pl.gate === gate) && plates.every((pl, i) => pl.gate !== gate || this.plateDown[i]);
   }
 
   /** The use button with cubes about: put down the one you have, or pick up the one in front of you. */
@@ -1690,6 +1702,16 @@ export class Sim {
       const was = c.grounded;
       const t = stepCube(c, dt, others.length ? [...this.solids, ...others] : this.solids, v, c.held ? this.holdPoint() : null);
       if (t) this.emit({ type: 'cubeThrough', at: { ...c.pos } });
+      // A scrub field won't let a cube through: back it goes where it came from
+      if (this.level.fields && inField(cubeBox(c), this.level.fields)) {
+        if (c.held) this.emit({ type: 'cubeDrop', at: { ...c.pos } });
+        c.held = false;
+        this.emit({ type: 'cubeScrubbed', at: { ...c.pos }, home: { ...c.home } });
+        c.pos = { ...c.home };
+        c.vel = { x: 0, y: 0, z: 0 };
+        c.grounded = false;
+        continue;
+      }
       if (!was && c.grounded && falling > 4) this.emit({ type: 'cubeLand', at: { ...c.pos }, speed: falling });
       // Down on DEPTH's top: on its open hatch, it's a hit (and the cube's smashed); on its armour, it's thrown off
       const b = this.boss;
@@ -1718,25 +1740,34 @@ export class Sim {
       }
     }
     const plates = this.level.plates ?? [];
+    const p = this.player;
     plates.forEach((pl, i) => {
-      const p = this.player;
       const down = (!pl.cubeOnly && p.grounded && onPlate(pl, p.pos)) || this.cubes.some((c) => !c.held && c.away <= 0 && onPlate(pl, { ...c.pos, y: c.pos.y - CUBE.half }));
       const at = { x: (pl.box.min.x + pl.box.max.x) / 2, y: pl.box.max.y, z: (pl.box.min.z + pl.box.max.z) / 2 };
       if (down && !this.plateDown[i]) {
         this.plateDown[i] = true;
         if (pl.latch) this.latched.add(i);
-        this.cullGroup(pl.gate, 'hidden');
         this.emit({ type: 'plateDown', at, gate: pl.gate });
       } else if (!down && this.plateDown[i] && !pl.latch) {
-        // Not on top of you (or a cube): it waits till the way's clear
-        const gate = this.level.blocks.filter((b) => b.group === pl.gate);
-        const inIt = gate.some((g) => boxesOverlap(bodyBox(p.pos, bodyOf(p)), g) || this.cubes.some((c) => boxesOverlap(cubeBox(c), g)));
-        if (inIt) return;
         this.plateDown[i] = false;
-        this.restoreGroup(pl.gate);
         this.emit({ type: 'plateUp', at, gate: pl.gate });
       }
     });
+    // The gates: open while all their plates are down (shut again only once the way's clear)
+    for (const gate of new Set(plates.map((pl) => pl.gate))) {
+      const blocks = this.level.blocks.filter((b) => b.group === gate);
+      const mid = blocks.length ? { x: (blocks[0].min.x + blocks[0].max.x) / 2, y: blocks[0].min.y, z: (blocks[0].min.z + blocks[0].max.z) / 2 } : { ...p.pos };
+      const open = this.gateOpen(gate);
+      if (open && !this.culled.has(gate)) {
+        this.cullGroup(gate, 'hidden');
+        this.emit({ type: 'gateOpen', gate, at: mid });
+      } else if (!open && this.culled.has(gate)) {
+        const inIt = blocks.some((g) => boxesOverlap(bodyBox(p.pos, bodyOf(p)), g) || this.cubes.some((c) => boxesOverlap(cubeBox(c), g)));
+        if (inIt) continue;
+        this.restoreGroup(gate);
+        this.emit({ type: 'gateShut', gate, at: mid });
+      }
+    }
   }
 
   private fireBubble(): void {
@@ -2200,6 +2231,18 @@ export class Sim {
     if (this.cubes.length) mine = [...mine, ...this.cubes.filter((c) => !c.held && c.away <= 0).map(cubeBox)];
     const ev = carried ? still : this.line ? this.pullLine(input, dt) : stepPlayer(p, input, dt, mine, this.tuning, this.level.water);
     if (this.viewports && !carried && !this.line) this.throughViewports(input, ev, dt);
+    // A sorting belt carries you along on it; a scrub field wipes your viewports as you go through
+    if (!carried && !this.line && p.grounded) {
+      const belt = beltUnder(bodyBox(p.pos, bodyOf(p)), solids);
+      if (belt) moveAndCollide(p.pos, bodyOf(p), { x: belt.x * dt, y: 0, z: belt.z * dt }, mine);
+    }
+    const fields = this.level.fields;
+    if (fields && this.viewports && inField(bodyBox(p.pos, bodyOf(p)), fields)) {
+      if (this.viewports.ports[0] || this.viewports.ports[1]) {
+        this.viewports.ports = [null, null];
+        this.emit({ type: 'fieldScrub', at: { ...p.pos } });
+      }
+    }
     stepClipDash(this.clipDash, p, dt, this.glitchNow);
     // A current (Mission 3) carries you along while you're in it, in the water
     if (!carried && !this.line && p.inWater && this.level.currents) {

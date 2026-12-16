@@ -1,4 +1,5 @@
-// NORMAL, drawn: a surface normal come to life, as tall as a house. It stands on a heavy hex base, a slab of
+// NORMAL, drawn: a surface normal come to life, huge (drawn NORMAL.scale times its model's size), its head
+// up near the ceiling of its hall. It stands on a heavy hex base, a slab of
 // armour with a core in its middle under six plates; out of that rises its arrow, a segmented shaft with
 // light in the joints and armour down its back, and on top a big four-sided arrowhead with a slit of an eye
 // and a glowing tip. Its head is on a hinge: it swings round to point at what it means, at you for a volley,
@@ -185,7 +186,7 @@ export class NormalMesh {
 
     this.body.traverse((o) => { o.castShadow = (o as THREE.Mesh).isMesh && (o as THREE.Mesh).material !== this.glow; });
     // (Its light stays in the scene, dark when it's not there: never hidden)
-    this.light = new THREE.PointLight(VIOLET, 0, 12);
+    this.light = new THREE.PointLight(VIOLET, 0, 26);
     scene.add(this.light);
     this.root.add(this.body);
     this.root.visible = false;
@@ -270,7 +271,8 @@ export class NormalMesh {
       this.root.position.x += (Math.random() - 0.5) * 0.1;
       this.body.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.min(1.4, b.t * 0.8)));
     }
-    this.body.scale.set(1 + (1 - p.squash) * 0.6, p.squash * (1 - this.slam * 0.12), 1 + (1 - p.squash) * 0.6);
+    const S = NORMAL.scale;
+    this.body.scale.set(S * (1 + (1 - p.squash) * 0.6), S * p.squash * (1 - this.slam * 0.12), S * (1 + (1 - p.squash) * 0.6));
     this.lean.rotation.x = p.lean + this.kick * 0.22;
 
     // Its head, swung round to point along its aim (in the world)
@@ -309,9 +311,9 @@ export class NormalMesh {
     const hit = b.flash > 0;
     this.hull.emissive.set(hit ? '#ffffff' : this.flash > 0 ? YELLOW : '#000000');
     this.hull.emissiveIntensity = hit ? 0.8 : this.flash * 0.8;
-    this.light.position.copy(this.root.position).addScaledVector(up, 2.4);
+    this.light.position.copy(this.root.position).addScaledVector(up, 2.4 * S);
     this.light.color.set(stuck || p.back > 0.5 ? YELLOW : VIOLET);
-    this.light.intensity = m === 'dead' ? 0 : 6 + p.heat * 10 + (stuck ? 14 : 0) + this.flash * 20;
+    this.light.intensity = m === 'dead' ? 0 : 14 + p.heat * 20 + (stuck ? 28 : 0) + this.flash * 40;
 
     // Its shockwaves
     n.waves.forEach((w, i) => {

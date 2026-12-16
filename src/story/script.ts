@@ -245,7 +245,11 @@ export const MISSION3: Record<string, Line[]> = {
   burst: [R("That's the last one! Its shell blew. It's wide open. Hit it, hit it now!")],
   scan: [R("Beam! It's sweeping the floor. Jump over it, or get a pylon between you and it.")],
   hint: [R("Its panels break! Make a hole and shoot the core through it, before it grows back.")],
-  won: [F('...I HAVE BEEN... SEEN THROUGH.'), R('Its panels! Grab one. I can make that into something.')],
+  won: [
+    F('...I HAVE BEEN... SEEN THROUGH.'),
+    R('Its panels! Grab one. I can make that into something.'),
+    R("...Hang on. Your Ultra Gun's smoking. That last flash off its dome went straight back down the barrel. Bring it home. Carefully."),
+  ],
 };
 
 /** Mission 4: LINE OF SIGHT, RAY's tower (src/levels/mission4.ts), by trigger and event. */
@@ -493,7 +497,6 @@ export const MISSION7: Record<string, Line[]> = {
   won: [
     K('...out of... b-bounds...'),
     R("It's coming apart! Grab what's left of it: that flicker's how it went through walls. It's yours now."),
-    R("...Hang on. Your Ultra Gun's smoking. Did its last glitch get INTO it? Bring it home. Carefully."),
   ],
 };
 
@@ -516,6 +519,19 @@ export const DEPTHWORKS: Record<string, Line[]> = {
   ],
   flung: [R("WHEEEE! Sorry. That was me. Nice flying.")],
   drop: [R("That plate's up on a pillar, and it wants a cube. Pale ceiling right over it, though. And a pale bit of floor by the cube...")],
+  belt: [
+    R("A sorting belt, behind glass. It takes that cube along to the end and drops it down the slot. Then round it comes again."),
+    R("There's a pale panel across the slot. And a pale bit of ceiling over the plate on your side. Catch it."),
+  ],
+  scrub: [
+    R("See that shimmer across the room? A scrub field. Walk through it and it wipes your viewports. Both of them."),
+    R("And it won't let a cube through: it sends it back where it came from. But a viewport shot goes over it. Two pale walls, one each side..."),
+  ],
+  line: [
+    R("Last room before the back. Two plates this time, and the door wants both of them down."),
+    R("One's up on that ledge, one's by the door. One cube this side of the field, one up on that shelf. And don't put either on the belt: it runs straight into the field."),
+  ],
+  scrubbed: [R("Scrubbed! It's gone back where it started. Cubes go round the field, not through it.")],
   hall: [
     P('bweep... (it has gone very quiet)'),
     R("The crates are in there. And something else. Something tall."),
@@ -843,7 +859,7 @@ export const HAULER = {
     { who: 'WALL', text: 'Five spaces to go.' },
   ] as Line[],
   table4: [
-    { who: 'TABLE', text: 'MISSION 4: LINE OF SIGHT. Downtown, the tallest tower in the city, and something on the roof of it, watching.' },
+    { who: 'TABLE', text: 'MISSION 5: LINE OF SIGHT. Downtown, the tallest tower in the city, and something on the roof of it, watching.' },
     R("I'll drop you in the street out front. After that it's you, a lot of stairs, and a lot of things to hide behind."),
   ] as Line[],
   wall4: [
@@ -852,7 +868,7 @@ export const HAULER = {
   ] as Line[],
   /** Mission 5's briefing: it starts, and then the fog comes in and takes Pip. */
   table5: [
-    { who: 'TABLE', text: 'MISSION 5: DRAW DISTANCE. A marsh, a day east. The map just... stops there. It goes grey.' },
+    { who: 'TABLE', text: 'MISSION 6: DRAW DISTANCE. A marsh, a day east. The map just... stops there. It goes grey.' },
     R("Grey isn't a place. Pip, give us some light on that, would you?"),
     P('Bwee!'),
   ] as Line[],
@@ -870,7 +886,7 @@ export const HAULER = {
     { who: 'WALL', text: "and a jar of FOG's mist, swirling, that won't settle. Three spaces to go." },
   ] as Line[],
   table6: [
-    { who: 'TABLE', text: "MISSION 6: WHICH WAY IS UP. NORMAL's fortress. Rooms in the sky, and all of them on their sides." },
+    { who: 'TABLE', text: "MISSION 7: WHICH WAY IS UP. NORMAL's fortress. Rooms in the sky, and all of them on their sides." },
     R("I'll take us as close as the Hauler can fly. After that it's straight up. Or down. Or sideways."),
     P('bwee!'),
   ] as Line[],
@@ -879,7 +895,7 @@ export const HAULER = {
     { who: 'WALL', text: "and NORMAL's arrow, bolted on sideways. Nobody's sure which way is right. Two spaces to go." },
   ] as Line[],
   table7: [
-    { who: 'TABLE', text: "MISSION 7: NEAR PLANE. The edge of the world. It's closer than it was yesterday." },
+    { who: 'TABLE', text: "MISSION 8: NEAR PLANE. The edge of the world. It's closer than it was yesterday." },
     R("Pip saw something out there. A flicker, it says, that goes through walls. Don't let it go through you."),
     P('bwee. (it does not look happy about it)'),
   ] as Line[],
@@ -888,13 +904,13 @@ export const HAULER = {
     { who: 'WALL', text: "and a flicker of CLIP, in a jar. It's never quite where you look. One space to go." },
   ] as Line[],
   tableDepth: [
-    { who: 'TABLE', text: "MISSION 8: DEPTH OF FIELD. The Depth Works, where CULL's machines are sorted. And where focus crystals come from." },
-    R("CLIP's glitch is in your Ultra Gun's focus. It still fires, but everything lands in the wrong place. I need a new focus, and only the Depth Works make them."),
+    { who: 'TABLE', text: "MISSION 4: DEPTH OF FIELD. The Depth Works, where CULL's machines are sorted. And where focus crystals come from." },
+    R("FACE's flash cooked your Ultra Gun's focus. It still fires, but everything lands in the wrong place. I need a new focus, and only the Depth Works make them."),
     R("Till then, take this. My Viewport Gun! Prototype. Two holes in the world, one in, one out. Don't put your head through one first. Or do. It's fine. Probably."),
     P('bwee! (it has read the manual; there is no manual)'),
   ] as Line[],
   backDepth: [
-    R("A focus crystal! A proper one! In it goes... and there. Your Ultra Gun's back. Try not to let anything glitch into it this time."),
+    R("A focus crystal! A proper one! In it goes... and there. Your Ultra Gun's back. Try not to point it at any more mirrors."),
     R("I'll keep the Viewport Gun on the bench. In case the world ever needs a hole in it."),
   ] as Line[],
   table8: [

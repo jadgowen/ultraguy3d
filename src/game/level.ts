@@ -27,12 +27,14 @@ export interface Block extends Box {
   glitch?: boolean;
   /** A screen panel (Mission 8): the Viewport Gun's viewports go on it (src/game/viewport.ts). */
   screen?: boolean;
+  /** A sorting belt (the Depth Works): it carries whatever stands on its top along at this velocity (m/s). */
+  belt?: { x: number; z: number };
   /** Glass (Mission 8): solid to you, but you see through it, and the Viewport Gun's shots go through it. */
   glass?: boolean;
   /** Not drawn (something else draws it: DEPTH's tower). */
   unseen?: boolean;
   /** Drawn as this natural surface, not its kind's tiles (src/render/world.ts naturalTexture). */
-  look?: 'coral' | 'rock' | 'rust' | 'asphalt' | 'paving' | 'marble' | 'gravel' | 'boxcar' | 'girder' | 'planks' | 'mud' | 'bark' | 'reeds' | 'cobbles' | 'carpet' | 'fabric' | 'wood' | 'rack' | 'leaves' | 'concrete';
+  look?: 'coral' | 'rock' | 'rust' | 'asphalt' | 'paving' | 'marble' | 'gravel' | 'boxcar' | 'girder' | 'planks' | 'mud' | 'bark' | 'reeds' | 'cobbles' | 'carpet' | 'fabric' | 'wood' | 'rack' | 'leaves' | 'concrete' | 'lab' | 'plate' | 'hazard';
 }
 
 /** A point on a route (RAY's gaze). `hold`: it stops here a while. */
@@ -216,6 +218,9 @@ export interface Level {
   /** Cubes to carry about (their middles), and plates that open gates (src/game/viewport.ts). */
   cubes?: Vec3[];
   plates?: PlateSpec[];
+  /** Scrub fields (the Depth Works): walk through one and your viewports are wiped; a cube can't get through
+   *  one (it's taken back where it came from). Viewports go over them. */
+  fields?: Box[];
 }
 
 const b = (kind: BlockKind, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Block => ({

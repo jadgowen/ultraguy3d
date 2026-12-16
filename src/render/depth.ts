@@ -1,9 +1,11 @@
-// The Depth Works, drawn (Mission 8; src/game/viewport.ts, src/game/depth.ts, src/levels/depthworks.ts).
+// The Depth Works, drawn (Mission 4; src/game/viewport.ts, src/game/depth.ts, src/levels/depthworks.ts).
 //   Viewports: a lit oval frame on the panel (green for fire, magenta for the blast), and once both are up, a
 //   live view through each: the world past the other one, rendered from a camera carried through it (into a
-//   half-size target, read back in screen space; no views within views).
-//   Cubes: Rivet's sorting cubes, dark with lit amber edges and a depth mark on each face. Plates: a pad with a
-//   ring of lights, lit when it's down. Chutes: square tubes in the hall's corners, the cubes drop out of them.
+//   half-size target, read back in screen space; no views within views). A shot: a bolt of its colour from
+//   the muzzle to the panel, a spiral round it, and a ring where it lands (grey, and no ring, if it fizzles).
+//   Cubes: Rivet's sorting cubes, dark with lit amber edges and a depth mark on each face. Carried, one's held
+//   in the gun's yellow: a shell of light round it, sparks running over it, and a wavering beam back to the
+//   muzzle. Plates: a pad with a ring of lights, lit when it's down. Chutes: square tubes in the hall's corners, the cubes drop out of them.
 //   DEPTH: a tower of square sorting plates in greys (pale at the top, black at the foot: a depth map), each
 //   turning its own way, a seam of light between each; one eye on a ring going round it; an armoured top in four
 //   quarters, the hatch quarter marked, sliding open and glowing gold when it's open. Its rings across the floor,
@@ -67,6 +69,10 @@ export class ViewportMeshes {
   private readonly plane = new THREE.Plane();
   private readonly size = new THREE.Vector2();
   private readonly carried = new THREE.Matrix4();
+  /** Shots in flight (just drawn: the port's already up): a bolt, a spiral and a ring, fading. */
+  private readonly shots: { bolt: THREE.Mesh; coil: THREE.Mesh; ring: THREE.Mesh | null; life: number; max: number }[] = [];
+  private readonly boltGeo = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true).translate(0, 0.5, 0).rotateX(Math.PI / 2);
+  private readonly ringGeo = new THREE.RingGeometry(0.5, 0.62, 40);
 
   constructor(scene: THREE.Object3D) {
     scene.add(this.root);
@@ -99,10 +105,64 @@ export class ViewportMeshes {
     }
   }
 
+  /** A shot from the gun: a bolt from the muzzle to where it lands, a spiral round it, and (placed) a ring
+   *  opening on the panel, facing out of it. */
+  shot(from: THREE.Vector3, to: Vec3, colour: string, out: Vec3 | null): void {
+    const add = (o: THREE.Mesh) => {
+      o.renderOrder = 5;
+      this.root.add(o);
+      return o;
+    };
+    const mat = () => new THREE.MeshBasicMaterial({ color: colour, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    const end = v(to);
+    const len = from.distanceTo(end);
+    const bolt = add(new THREE.Mesh(this.boltGeo, mat()));
+    bolt.position.copy(from);
+    bolt.lookAt(end);
+    bolt.scale.set(0.035, 0.035, len);
+    // The spiral: a helix along the bolt
+    const pts: THREE.Vector3[] = [];
+    const turns = Math.max(2, len * 1.2);
+    for (let k = 0; k <= 64; k++) {
+      const t = k / 64;
+      const a = t * turns * Math.PI * 2;
+      pts.push(new THREE.Vector3(Math.cos(a) * 0.09, Math.sin(a) * 0.09, t));
+    }
+    const coil = add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 64, 0.012, 3), mat()));
+    coil.position.copy(from);
+    coil.lookAt(end);
+    coil.scale.set(1, 1, len);
+    let ring: THREE.Mesh | null = null;
+    if (out) {
+      ring = add(new THREE.Mesh(this.ringGeo, mat()));
+      ring.position.copy(end).addScaledVector(v(out), 0.05);
+      ring.lookAt(ring.position.clone().add(v(out)));
+    }
+    this.shots.push({ bolt, coil, ring, life: 0.22, max: 0.22 });
+  }
+
   /** Moves the frames to where the viewports are (and pops a new one in). */
   sync(state: ViewportState | null, time: number, dt: number): void {
     this.root.visible = !!state;
     if (!state) return;
+    for (let i = this.shots.length - 1; i >= 0; i--) {
+      const s = this.shots[i];
+      s.life -= dt;
+      const k = Math.max(0, s.life / s.max);
+      for (const m of [s.bolt, s.coil, s.ring]) if (m) (m.material as THREE.MeshBasicMaterial).opacity = k;
+      s.bolt.scale.x = s.bolt.scale.y = 0.035 * (0.4 + k);
+      s.coil.rotation.z += dt * 30;
+      if (s.ring) s.ring.scale.setScalar(1 + (1 - k) * 2.2);
+      if (s.life <= 0) {
+        for (const m of [s.bolt, s.coil, s.ring]) {
+          if (!m) continue;
+          this.root.remove(m);
+          (m.material as THREE.Material).dispose();
+        }
+        s.coil.geometry.dispose();
+        this.shots.splice(i, 1);
+      }
+    }
     state.ports.forEach((p, i) => {
       const pv = this.ports[i];
       pv.frame.visible = !!p;
@@ -175,6 +235,9 @@ export class ViewportMeshes {
   }
 }
 
+/** The gun's yellow, for what it's holding. */
+const HOLD = '#ffe040';
+
 /** A face texture for the cubes: dark, a lit amber border, a depth mark in the middle. */
 function cubeTexture(emissive: boolean): THREE.CanvasTexture {
   const n = 128;
@@ -201,9 +264,54 @@ export class CubeMeshes {
   private readonly mat: THREE.MeshStandardMaterial;
   private readonly heldMat: THREE.MeshStandardMaterial;
   private readonly plates: { pad: THREE.Mesh; ring: THREE.Mesh; mat: THREE.MeshBasicMaterial }[] = [];
+  /** The hold: a shell of the gun's yellow round the cube you carry, an outline, sparks over it, a beam back. */
+  private readonly aura = new THREE.Group();
+  private readonly shell: THREE.Mesh;
+  private readonly shellMat: THREE.MeshBasicMaterial;
+  private readonly outline: THREE.LineSegments;
+  private readonly sparks: THREE.Points;
+  private readonly beam: THREE.Mesh;
+  private readonly beamMat: THREE.ShaderMaterial;
+  private holding = 0;
 
   constructor(scene: THREE.Object3D, cubes: readonly Cube[], plates: readonly PlateSpec[], chutes: readonly Vec3[], ceiling: number) {
     scene.add(this.root);
+    const s = CUBE.half * 2;
+    this.shellMat = new THREE.MeshBasicMaterial({ color: HOLD, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    this.shell = new THREE.Mesh(new THREE.BoxGeometry(s * 1.3, s * 1.3, s * 1.3), this.shellMat);
+    this.outline = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(s * 1.12, s * 1.12, s * 1.12)),
+      new THREE.LineBasicMaterial({ color: HOLD, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
+    );
+    const sp = new Float32Array(24 * 3);
+    this.sparks = new THREE.Points(
+      new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(sp, 3)),
+      new THREE.PointsMaterial({ color: '#fff6b0', size: 0.07, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
+    );
+    // The beam: a tube from the muzzle (its foot) to the cube, wavering, brighter at the ends
+    this.beamMat = new THREE.ShaderMaterial({
+      uniforms: { time: { value: 0 }, on: { value: 0 }, colour: { value: new THREE.Color(HOLD) } },
+      vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      fragmentShader: `uniform float time; uniform float on; uniform vec3 colour; varying vec2 vUv;
+        void main() {
+          float along = vUv.y;
+          float band = 0.5 + 0.5 * sin(along * 40.0 - time * 18.0);
+          float edge = pow(1.0 - abs(vUv.x * 2.0 - 1.0), 0.5);
+          float a = on * (0.25 + 0.45 * band) * (0.6 + 0.4 * max(smoothstep(0.25, 0.0, along), smoothstep(0.75, 1.0, along)));
+          gl_FragColor = vec4(colour * (1.0 + band), a * edge);
+        }`,
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    this.beam = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.09, 1, 10, 24, true).translate(0, 0.5, 0).rotateX(Math.PI / 2), this.beamMat);
+    this.beam.frustumCulled = false;
+    this.aura.add(this.shell, this.outline, this.sparks);
+    this.aura.visible = false;
+    this.beam.visible = false;
+    for (const o of [this.shell, this.outline, this.sparks, this.beam]) o.renderOrder = 4;
+    this.root.add(this.aura, this.beam);
     this.mat = new THREE.MeshStandardMaterial({ map: cubeTexture(false), emissive: '#ffffff', emissiveMap: cubeTexture(true), emissiveIntensity: 0.9, roughness: 0.5, metalness: 0.4 });
     this.heldMat = this.mat.clone();
     this.heldMat.emissiveIntensity = 1.6;
@@ -249,13 +357,57 @@ export class CubeMeshes {
     }
   }
 
-  sync(cubes: readonly Cube[], down: readonly boolean[], time: number): void {
+  /** `muzzle`: the gun's muzzle, where the hold's beam comes from (none: no beam). */
+  sync(cubes: readonly Cube[], down: readonly boolean[], time: number, dt = 0, muzzle: THREE.Vector3 | null = null): void {
+    let held: Cube | null = null;
     cubes.forEach((c, i) => {
       const m = this.cubes[i];
       m.visible = c.away <= 0;
       m.position.set(c.pos.x, c.pos.y, c.pos.z);
       m.material = c.held ? this.heldMat : this.mat;
+      // Held: it turns a little in the gun's grip, and bobs
+      if (c.held) {
+        held = c;
+        m.rotation.set(Math.sin(time * 1.7) * 0.08, time * 0.6, Math.cos(time * 1.3) * 0.08);
+      } else m.rotation.set(0, 0, 0);
     });
+    // The hold: it flares up as you grab, and fades as you let go
+    this.holding = held ? Math.min(1, this.holding + dt * 6) : Math.max(0, this.holding - dt * 4);
+    const h = held as Cube | null;
+    this.aura.visible = this.holding > 0.01;
+    this.beam.visible = this.aura.visible && !!muzzle;
+    if (this.aura.visible) {
+      if (h) this.aura.position.set(h.pos.x, h.pos.y, h.pos.z);
+      const pulse = 0.5 + 0.5 * Math.sin(time * 9);
+      this.shellMat.opacity = this.holding * (0.18 + 0.12 * pulse);
+      this.shell.scale.setScalar(1 + 0.06 * pulse + (1 - this.holding) * 0.4);
+      this.shell.rotation.set(time * 0.7, time * 1.1, 0);
+      (this.outline.material as THREE.LineBasicMaterial).opacity = this.holding * (0.7 + 0.3 * pulse);
+      this.outline.rotation.copy(this.cubes[cubes.indexOf(h ?? cubes[0])]?.rotation ?? this.outline.rotation);
+      // Sparks run round the cube's edges
+      const pos = (this.sparks.geometry.getAttribute('position') as THREE.BufferAttribute);
+      const r = CUBE.half * 1.25;
+      for (let k = 0; k < pos.count; k++) {
+        const t = time * (0.8 + (k % 5) * 0.25) + k * 1.37;
+        const axis = k % 3;
+        const a = Math.sin(t * 2.1) * r, b = (k & 4 ? 1 : -1) * r, c2 = (k & 8 ? 1 : -1) * r;
+        if (axis === 0) pos.setXYZ(k, a, b, c2);
+        else if (axis === 1) pos.setXYZ(k, b, a, c2);
+        else pos.setXYZ(k, b, c2, a);
+      }
+      pos.needsUpdate = true;
+      (this.sparks.material as THREE.PointsMaterial).opacity = this.holding;
+      if (this.beam.visible && muzzle) {
+        const to = this.aura.position;
+        this.beam.position.copy(muzzle);
+        this.beam.lookAt(to);
+        const len = muzzle.distanceTo(to);
+        const w = 1 + 0.15 * Math.sin(time * 23);
+        this.beam.scale.set(w, w, Math.max(0.01, len - CUBE.half * 0.9));
+        this.beamMat.uniforms.time.value = time;
+        this.beamMat.uniforms.on.value = this.holding;
+      }
+    }
     this.plates.forEach((p, i) => {
       const on = !!down[i];
       p.mat.opacity = on ? 0.9 : 0.3 + 0.1 * Math.sin(time * 3 + i);

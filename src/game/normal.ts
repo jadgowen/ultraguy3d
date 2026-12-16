@@ -25,18 +25,20 @@ import type { Wave } from './vertex';
 
 export const NORMAL = {
   hp: 40,
+  /** How much bigger than its model's own size it's drawn (it's huge: its head near the hall's ceiling). */
+  scale: 2,
   /** Base to tip; its middle this far up its shaft; a sphere this big round its middle takes shots. */
-  height: 5.4,
-  centreY: 2.6,
-  radius: 1.3,
+  height: 10.8,
+  centreY: 5.4,
+  radius: 3,
   /** Its hex base (for touching), and the core in it you shoot when it's cracked open. */
-  baseRadius: 1.7,
-  coreRadius: 0.9,
+  baseRadius: 3.4,
+  coreRadius: 1.4,
   introTime: 2.4,
   idleTime: [1.0, 0.85],
   walk: 3.2,
   /** On the floor it keeps this far from you, [near, far]. */
-  keep: [6, 10],
+  keep: [9, 13],
   /** A volley: wind-up, then a fan of arrows at you. */
   volleyWind: [0.6, 0.5],
   arrowCount: [5, 7],
@@ -54,7 +56,7 @@ export const NORMAL = {
   /** A slam: its base glows for `slamWind`, it hops `slamHeight` up and down in `slamHop`; the floor ripples. */
   slamWind: 0.9,
   slamHop: 0.6,
-  slamHeight: 3,
+  slamHeight: 2.5,
   waveSpeed: 10,
   waveReach: 22,
   waveDamage: 4,
@@ -62,7 +64,7 @@ export const NORMAL = {
   stuck: 2.6,
   toppled: 4.5,
   /** Toppled, it lies this far up off the floor (its base's edge under it). */
-  lying: 0.75,
+  lying: 1.5,
   /** Every this many attacks (at most) on the floor, a slam. */
   slamEvery: 3,
   /** Half beaten: up the wall in this long; its base this far up the east wall, its middle this far out. */
@@ -193,7 +195,7 @@ export function normalCentre(b: Boss): Vec3 {
 
 /** Its base's core: where you shoot it when a slam's cracked it open. */
 export function normalCore(b: Boss): Vec3 {
-  return { x: b.pos.x, y: b.pos.y + 0.55, z: b.pos.z };
+  return { x: b.pos.x, y: b.pos.y + 1.1, z: b.pos.z };
 }
 
 /** Its base's core is open to a shot (stuck after a slam). */
@@ -216,8 +218,9 @@ export function knockOver(b: Boss): boolean {
   const n = b.normal;
   if (!n || !coreOpen(b)) return false;
   setMode(b, 'dazed');
-  // Over sideways, to its right (as it faces)
-  n.up = { x: Math.cos(b.yaw), y: 0, z: -Math.sin(b.yaw) };
+  // Over toward the middle of the hall (it's long: it'd go through a wall the other way)
+  const dx = n.room.centre.x - b.pos.x, dz = n.room.centre.z - b.pos.z, d = Math.hypot(dx, dz);
+  n.up = d > 0.5 ? { x: dx / d, y: 0, z: dz / d } : { x: Math.cos(b.yaw), y: 0, z: -Math.sin(b.yaw) };
   return true;
 }
 
@@ -225,10 +228,10 @@ export function knockOver(b: Boss): boolean {
 export function normalTouches(b: Boss, box: Box): boolean {
   if (!normalTangible(b) || b.mode === 'dazed' || b.mode === 'phase') return false;
   const u = b.normal!.up;
-  for (let i = 0; i <= 4; i++) {
-    const k = (i / 4) * (NORMAL.height - 0.6);
+  for (let i = 0; i <= 8; i++) {
+    const k = (i / 8) * (NORMAL.height - 1.2);
     const p = { x: b.pos.x + u.x * k, y: b.pos.y + u.y * k, z: b.pos.z + u.z * k };
-    const r = i === 0 ? NORMAL.baseRadius * 0.7 : 0.7;
+    const r = i === 0 ? NORMAL.baseRadius * 0.75 : i >= 6 ? 1.6 : 1.1;
     const cx = Math.max(box.min.x, Math.min(p.x, box.max.x));
     const cy = Math.max(box.min.y, Math.min(p.y, box.max.y));
     const cz = Math.max(box.min.z, Math.min(p.z, box.max.z));
@@ -293,7 +296,7 @@ function volley(b: Boss, chest: Vec3): EnemyShot[] {
 
 /** Somewhere on the floor to walk to: `keep` from you, a way in from the walls (clear of the pillars). */
 function walkTarget(b: Boss, feet: Vec3, rng: () => number): Vec3 {
-  const r = b.normal!.room, c = r.centre, lim = r.half - 4;
+  const r = b.normal!.room, c = r.centre, lim = r.half - 5;
   const [near, far] = NORMAL.keep;
   for (let i = 0; i < 12; i++) {
     const a = rng() * Math.PI * 2, d = near + rng() * (far - near);
@@ -443,7 +446,7 @@ export function stepNormal(b: Boss, dt: number, ctx: BossContext): NormalOut {
       b.pos.y = k > 0 && k < 1 ? f + Math.sin(Math.PI * k) * NORMAL.slamHeight : f;
       if (k >= 1) {
         b.pos.y = f;
-        n.waves.push({ centre: { x: b.pos.x, y: f, z: b.pos.z }, r: 0.5, speed: NORMAL.waveSpeed, hit: false });
+        n.waves.push({ centre: { x: b.pos.x, y: f, z: b.pos.z }, r: NORMAL.baseRadius, speed: NORMAL.waveSpeed, hit: false });
         out.slammed = { x: b.pos.x, y: f, z: b.pos.z };
         setMode(b, 'stuck');
       }

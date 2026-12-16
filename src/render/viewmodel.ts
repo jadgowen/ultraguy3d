@@ -169,12 +169,15 @@ export class ArmCannon {
     else glow.set('#000000').lerp(HEAT_GLOW, ((heat - 0.25) / 0.75) * 0.9);
   }
 
-  /** A shot: the cannon kicks and flashes; a charged one flashes blue, bigger, and throws a ring off. */
-  fire(level = 0): void {
+  /** A shot: the cannon kicks and flashes; a charged one flashes blue, bigger, and throws a ring off. A
+   *  `colour` flashes that instead (the Viewport Gun's shots: bigger, a ring off them too). */
+  fire(level = 0, colour?: string): void {
     this.kick = 1;
-    this.flashLength = this.flashTime = level ? 0.1 : 0.06;
-    this.flashSize = level === 2 ? 2.4 : level === 1 ? 1.6 : 1;
-    this.flashMat.color.set(level ? '#9fdcff' : '#fff6a0');
+    this.flashLength = this.flashTime = level || colour ? 0.1 : 0.06;
+    this.flashSize = level === 2 ? 2.4 : level === 1 || colour ? 1.6 : 1;
+    this.flashMat.color.set(colour ?? (level ? '#9fdcff' : '#fff6a0'));
+    (this.burst.material as THREE.MeshBasicMaterial).color.set(colour ?? '#7fc8ff');
+    if (colour) this.burstTime = 0.15;
     if (level) this.burstTime = level === 2 ? 0.3 : 0.2;
   }
 

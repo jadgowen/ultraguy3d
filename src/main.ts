@@ -39,7 +39,8 @@ import { IslandDressing } from './render/island';
 import { CLIP } from './game/clip';
 import { MESH_COLOURS, MeshBossMesh } from './render/meshboss';
 import { CubeMeshes, DepthMesh, ViewportMeshes } from './render/depth';
-import { CHUTES as DEPTH_CHUTES, HALL as DEPTH_HALL } from './levels/depthworks';
+import { CHUTES as DEPTH_CHUTES, HALL as DEPTH_HALL, WORKS } from './levels/depthworks';
+import { WorksDressing } from './render/works';
 import { VIEWPORT, aimViewport } from './game/viewport';
 import { DEPTH } from './game/depth';
 import { WorkshopDressing } from './render/workshop';
@@ -278,6 +279,7 @@ let fogMesh!: FogMesh;
 let normalMesh!: NormalMesh;
 /** Mission 6: NORMAL's room, dressed (its wells and spike banks, its rings away from it, the edge lights). */
 let chamber: ChamberDressing | null = null;
+let works: WorksDressing | null = null;
 let crown: CrownDressing | null = null;
 let skyscraper: SkyscraperDressing | null = null;
 /** Mission 2: EDGE's foundry, dressed (its drop hammers, the crane and Jared's truck, the casting pit). */
@@ -293,6 +295,11 @@ let workshop: WorkshopDressing | null = null;
 /** Mission 8: the Depth Works (the viewports and the views through them, the cubes and plates, DEPTH). */
 let viewportMeshes: ViewportMeshes | null = null;
 let cubeMeshes: CubeMeshes | null = null;
+/** The muzzle you see: the arm's in first person, his in third. */
+const muzzleAt = new THREE.Vector3();
+function gunMuzzle(): THREE.Vector3 {
+  return settings.thirdPerson ? hero.muzzleWorld(muzzleAt) : arm.muzzleWorld(muzzleAt);
+}
 let depthMesh!: DepthMesh;
 let cullMesh!: CullMesh;
 let pipBuddy!: PipBuddy;
@@ -466,6 +473,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
       : null;
   viewportMeshes?.dispose();
   viewportMeshes = sim.viewports ? new ViewportMeshes(root) : null;
+  works = info.level.boss?.kind === 'depth' ? new WorksDressing(root, WORKS, info.level.blocks, info.level.fields ?? []) : null;
   cubeMeshes = sim.viewports ? new CubeMeshes(root, sim.cubes, info.level.plates ?? [], info.level.boss?.kind === 'depth' ? DEPTH_CHUTES : [], DEPTH_HALL.y + DEPTH_HALL.h) : null;
   depthMesh = new DepthMesh(root);
   cullMesh = new CullMesh(root);
@@ -563,19 +571,19 @@ function beginChapter(): void {
     hud.note('MISSION 3', 'break the shield cores before FACE takes them', 4, '#5fe0ff');
   } else if (chapter === 'mission4') {
     dialogue.radio(MISSION4.start);
-    hud.note('MISSION 4', "reach RAY's tower without being seen", 4, '#ffcf3a');
+    hud.note('MISSION 5', "reach RAY's tower without being seen", 4, '#ffcf3a');
   } else if (chapter === 'mission5') {
     dialogue.radio(MISSION5.start);
-    hud.note('MISSION 5', 'find Pip: follow its beeps', 4, '#b8f0d8');
+    hud.note('MISSION 6', 'find Pip: follow its beeps', 4, '#b8f0d8');
   } else if (chapter === 'mission6') {
     dialogue.radio(MISSION6.start);
-    hud.note('MISSION 6', 'walk into a gold pad on a wall: that wall is the floor · find the way through', 5, '#b080ff');
+    hud.note('MISSION 7', 'walk into a gold pad on a wall: that wall is the floor · find the way through', 5, '#b080ff');
   } else if (chapter === 'mission7') {
     dialogue.radio(MISSION7.start);
-    hud.note('MISSION 7', "the world's edge is coming: run, and don't stop", 5, '#40ffd0');
+    hud.note('MISSION 8', "the world's edge is coming: run, and don't stop", 5, '#40ffd0');
   } else if (chapter === 'depthworks') {
     dialogue.radio(DEPTHWORKS.start);
-    hud.note('MISSION 8', 'fire: the green viewport · blast: the magenta one · only on the pale panels', 6, '#9adfff');
+    hud.note('MISSION 4', 'fire: the green viewport · blast: the magenta one · only on the pale panels', 6, '#9adfff');
   } else if (chapter === 'mission8') {
     dialogue.radio(MISSION8.start);
     hud.note('MISSION 9', 'through the crack, and behind everything', 5, '#d8dcff');
@@ -757,7 +765,8 @@ function interact(id: string): void {
   } else if (id === 'pip') lines = pick(chapter === 'hauler' ? (save.done.includes('mission5') ? HAULER.pipBack : HAULER.pip) : HUB.pip);
   else if (id === 'jared') lines = pick(HAULER.jared);
   else if (id === 'table' && chapter === 'hauler') {
-    const next = !save.done.includes('mission3') ? 'mission3' : !save.done.includes('mission4') ? 'mission4' : !save.done.includes('mission5') ? 'mission5' : !save.done.includes('mission6') ? 'mission6' : !save.done.includes('mission7') ? 'mission7' : !save.done.includes('depthworks') && !save.done.includes('mission8') ? 'depthworks' : !save.done.includes('mission8') ? 'mission8' : !save.done.includes('sortie') ? 'sortie' : !save.done.includes('mission9') ? 'mission9' : null;
+    // (The Depth Works comes before RAY: a save that's already past RAY skips it, and it's on the missions list)
+    const next = !save.done.includes('mission3') ? 'mission3' : !save.done.includes('depthworks') && !save.done.includes('mission4') ? 'depthworks' : !save.done.includes('mission4') ? 'mission4' : !save.done.includes('mission5') ? 'mission5' : !save.done.includes('mission6') ? 'mission6' : !save.done.includes('mission7') ? 'mission7' : !save.done.includes('mission8') ? 'mission8' : !save.done.includes('sortie') ? 'sortie' : !save.done.includes('mission9') ? 'mission9' : null;
     if (!next) {
       // Everything's done: every mission, to play again
       dialogue.talk(HAULER.tableDone, () => {
@@ -1755,11 +1764,18 @@ function present(): void {
         break;
       case 'viewportPlaced': {
         const c = VIEWPORT.colours[ev.id];
+        // The shot: the arm kicks and flashes its colour, a bolt and a spiral to the panel, a ring opens there
+        arm.fire(0, c);
+        hero.fire();
+        viewportMeshes?.shot(gunMuzzle(), ev.port.at, c, ev.port.n);
         particles.burst(ev.port.at, [c, '#ffffff'], 14, 3, 0.05, 0.35, 0);
         sound.play('zap', { volume: 0.45, rate: ev.id === 0 ? 1.5 : 1.2, at: ev.port.at, listener: ear, facing: sim.player.yaw });
         break;
       }
       case 'viewportFizzle':
+        arm.fire(0, VIEWPORT.colours[ev.id]);
+        hero.fire();
+        if (ev.at) viewportMeshes?.shot(gunMuzzle(), ev.at, '#9aa0a8', null);
         if (ev.at) particles.burst(ev.at, ['#9aa0a8', '#ffffff'], 6, 2, 0.04, 0.25, 2);
         sound.play('deflect', { volume: 0.35, rate: 0.7 });
         break;
@@ -1788,11 +1804,29 @@ function present(): void {
         break;
       case 'plateDown':
         sound.play('checkpoint', { volume: 0.5, rate: 1.3, at: ev.at, listener: ear });
-        sound.play('door', { volume: 0.6 });
         particles.burst({ ...ev.at, y: ev.at.y + 0.2 }, ['#7dffb0', '#ffffff'], 12, 2, 0.04, 0.4, -1);
         break;
       case 'plateUp':
+        sound.play('select', { volume: 0.3, rate: 0.6, at: ev.at, listener: ear });
+        break;
+      case 'gateOpen':
+        sound.play('door', { volume: 0.6 });
+        break;
+      case 'gateShut':
         sound.play('door', { volume: 0.5, rate: 0.8 });
+        break;
+      case 'fieldScrub':
+        works?.scrub(ev.at);
+        sound.play('glitch', { volume: 0.5, rate: 1.6 });
+        particles.burst({ ...ev.at, y: ev.at.y + 1 }, ['#ff6a5a', '#ffffff'], 16, 3, 0.04, 0.4, 0);
+        hud.note('SCRUBBED', 'the field wiped your viewports', 2, '#ff8a7a');
+        break;
+      case 'cubeScrubbed':
+        works?.scrub(ev.at);
+        sound.play('glitch', { volume: 0.55, rate: 1.1, at: ev.at, listener: ear });
+        particles.burst(ev.at, ['#ff6a5a', '#ffe040', '#ffffff'], 20, 3, 0.05, 0.5, 0);
+        particles.burst(ev.home, ['#ffa030', '#ffffff'], 12, 2, 0.05, 0.4, 0);
+        if (chapter === 'depthworks') dialogue.radio(DEPTHWORKS.scrubbed, true);
         break;
       case 'depthWindup':
         sound.synth('rumble', { volume: 0.6 });
@@ -3204,7 +3238,7 @@ function normalShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | nu
     [0, () => {
       // Low behind you by the door: the dark hall, the lights coming on, it standing there, huge
       const e = ease(k(0, C.sweep[0]));
-      return { pos: new THREE.Vector3(r.centre.x + 2.2 - e * 1, floor + 1.2 + e * 0.6, r.centre.z + r.half - 1.4), look: it.clone().setY(floor + 4 + e) };
+      return { pos: new THREE.Vector3(r.centre.x + 2.2 - e * 1, floor + 1.0 + e * 0.6, r.centre.z + r.half - 1.4), look: it.clone().setY(floor + 6 + e * 2) };
     }],
     [C.sweep[0] - 0.3, () => {
       // High over the south-west balcony, looking down on the floor: each wall's lane lighting up in turn
@@ -3214,7 +3248,7 @@ function normalShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | nu
     [C.sweep[1] - 0.2, () => {
       // In close on its head, swinging round to point at you
       const e = ease(k(C.sweep[1] - 0.2, C.end - 1.5));
-      return { pos: head.clone().addScaledVector(toYou, 7.5 - e * 1.5).addScaledVector(side, 3).setY(head.y - 1.2 + e * 0.4), look: it.clone().setY(it.y + 1.2) };
+      return { pos: head.clone().addScaledVector(toYou, 9 - e * 1.5).addScaledVector(side, 3.5).setY(head.y - 2 + e * 0.6), look: head.clone().setY(head.y - 1.5) };
     }],
   ]);
   void mid;
@@ -3883,10 +3917,10 @@ function frame(now: number): void {
   }
   // The blaster's heat, on its barrel
   arm.setHeat(sim.heat, sim.overheated, sim.time, playing ? dt : 0);
-  // CLIP's last glitch got into the Ultra Gun: it smokes from CLIP's end till Rivet fits the Viewport Gun
+  // FACE's last flash went back down the Ultra Gun's barrel: it smokes from FACE's end till Rivet fits the Viewport Gun
   arm.setBroken(
-    (chapter === 'mission7' && sim.boss?.mode === 'dead') ||
-      (chapter === 'hauler' && save.done.includes('mission7') && !save.done.includes('depthworks') && !save.done.includes('mission8')),
+    (chapter === 'mission3' && sim.boss?.mode === 'dead') ||
+      (chapter === 'hauler' && save.done.includes('mission3') && !save.done.includes('depthworks') && !save.done.includes('mission4')),
   );
   const p = sim.player;
   arm.setBlade(hasBlade, sim.blade);
@@ -3959,7 +3993,7 @@ function frame(now: number): void {
   workshop?.sync(sim.boss?.mesh?.ripped ?? [], sim.time, dt, sim.boss?.mesh && sim.boss.mode !== 'intro' ? sim.boss.mesh.form : null);
   cullMesh.sync(sim.boss, sim.time, sim.player.pos);
   viewportMeshes?.sync(sim.viewports, sim.time, playing ? dt : 0);
-  cubeMeshes?.sync(sim.cubes, sim.plateDown, sim.time);
+  cubeMeshes?.sync(sim.cubes, sim.plateDown, sim.time, playing ? dt : 0, sim.heldCube ? gunMuzzle() : null);
   depthMesh.sync(sim.boss, sim.time, playing ? dt : 0);
   {
     // Pip, with you for the last mission: pointing at CULL when it's there and you're not looking at it
@@ -3978,6 +4012,7 @@ function frame(now: number): void {
   for (const [g, until] of shaking) storyMeshes.jiggle(g, sim.time < until ? 0.18 : 0);
   normalMesh.sync(sim.boss, sim.time);
   chamber?.sync(sim.boss, sim.boots, sim.time);
+  works?.sync(sim.time, playing ? dt : 0, (gate) => !sim.culled.has(gate));
   crown?.sync(sim.boss, sim.time, dt, camera);
   foundry?.sync(sim.boss, sim.time, dt);
   roomMeshes.sync(sim.rooms, (r) => sim.turnable(r), (r) => sim.turnProgress(r), sim.time);

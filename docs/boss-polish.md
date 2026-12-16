@@ -727,7 +727,7 @@ each:
   keeps firing. Beaten, it falls.
 - **The hall** doesn't turn and has no switches or pads: a 24 m cube, balconies on three sides, six striped
   pillars up to them, edge lights (gold while it's open).
-- **Its model:** a house-high arrow (5.4 m) on a heavy hex base; its head on a hinge (it swings to point at
+- **Its model:** a huge arrow (10.8 m, its head up by the balconies; drawn at twice its model's size, `NORMAL.scale`) on a heavy hex base; its head on a hinge (it swings to point at
   what it means, eye and tip heating violet to gold before it fires); armour down its back that splits open.
 - **The cinematic:** the hall lights up edge by edge; it points at each wall in turn, and each wall's lane
   lights up; then at you.
@@ -744,6 +744,33 @@ The plan it was built to, from the playtest talk:
   slam, its plates open on the weak spot; the hex base the piece you knock out from under it.
 - **Its hall:** pads, not switches (or none: the fight's about its gravity, not yours).
 - The room-turning code stays (SKYBOX's flight uses it).
+
+---
+
+## The Depth Works, polished and moved (round 103) ☑
+
+Playtest: "it plays fun, but it's short." Longer, with more puzzle mechanics, before RAY in the story; the holes
+in the floor between rooms; carried boxes catching on the floor; no firing animation; and a carried box should
+look held by the gun.
+
+- ☑ **Before RAY:** Mission 4 now (src/levels/index.ts, the Hauler's table in src/main.ts). FACE's last flash
+  cooks the Ultra Gun's focus (MISSION3.won; the arm smokes from FACE's end till the Works). RAY to CLIP are
+  5 to 8. A save already past RAY skips it (it's on the missions list). Solvable with the first three tools only.
+- ☑ **The floor holes:** each doorway's metre had no floor. `across()` lays one.
+- ☑ **Carried boxes catching:** looking down put the hold point under the floor, so the cube dragged over the
+  panels' lips. The hold point stays 0.3 m clear of your feet, and the carried cube moves up or down first, then
+  across, lifting over anything low in the way (src/game/viewport.ts `stepCube`).
+- ☑ **New mechanics:** sorting belts (`Block.belt`: carry you and cubes), scrub fields (`Level.fields`: wipe your
+  viewports, send a cube home), gates that open only while every plate naming them is down.
+- ☑ **Three new chambers:** 6 belt (catch the cube off the belt's end), 7 scrub (back round the field through two
+  viewports), 8 the line (two plates, a ledge and a shelf). DEPTH's hall moved back to suit. Radio lines for each.
+- ☑ **Firing:** the arm kicks and flashes the viewport's colour (he does too, in third person); a bolt and a
+  spiral from the muzzle to the panel, a ring opening there (grey, no ring, if it fizzles) (src/render/depth.ts).
+- ☑ **The hold:** a carried cube is wrapped in the gun's yellow: a pulsing shell, an outline, sparks running over
+  it, a wavering beam back to the muzzle; it turns a little in the grip.
+- ☑ **Assets:** new looks (lab panels, diamond plate, hazard stripes) and src/render/works.ts: light strips,
+  pipes, striped door frames with the chamber's number and lamps (red while the gate's shut), bezels round the
+  screen panels, framed glass, ribbed belts with running chevrons, the fields' red curtain.
 
 ---
 

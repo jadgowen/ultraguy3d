@@ -1,10 +1,12 @@
-// The Viewport Gun (Mission 8: the Ultra Gun's broken, and Rivet lends you his prototype). Fire puts up the
+// The Viewport Gun (Mission 4: the Ultra Gun's broken, and Rivet lends you his prototype). Fire puts up the
 // green viewport, the blast button the magenta one: framed screens on a surface, each showing the other side.
 // Walk into one and you come out of the other, your momentum kept and turned to point out of it (drop into a
 // floor viewport fast and you fly out of a wall one). They only go on screen panels (Block.screen: pale,
 // gridded); on a wall a viewport's 1.2 by 2 m, on a floor or a ceiling 1.6 m square, nudged to fit the panel,
 // refused if it can't. Also here: cubes (pick one up with the use button, put it down again; they go through
-// viewports too) and plates (held down by you or a cube, they open a gate).
+// viewports too), plates (held down by you or a cube, they open a gate: one with several plates opens only
+// while they're all down), sorting belts (they carry you and cubes along) and scrub fields (they wipe your
+// viewports, and a cube can't get through one).
 // Pure logic: the sim steps it.
 import { type Body, type Box, type Vec3, bodyBox, boxesOverlap, moveAndCollide, rayVsBox } from './collision';
 import type { Block } from './level';
@@ -206,8 +208,10 @@ export const CUBE = {
   half: 0.4,
   gravity: 30,
   maxFall: 32,
-  /** Carried: this far out in front of your eye; reach to pick one up. */
+  /** Carried: this far out in front of your eye; reach to pick one up. Its bottom's kept this far off the
+   *  floor you're standing on. */
   carry: 1.6,
+  lift: 0.3,
   reach: 2.4,
   /** Slowing on the ground (m/s²). */
   friction: 14,
@@ -235,14 +239,42 @@ export const createCube = (at: Vec3): Cube => ({ pos: { ...at }, vel: { x: 0, y:
 
 export const cubeBox = (c: Cube): Box => bodyBox(c.pos, CUBE_BODY);
 
+/** A belt under a box's bottom (standing on its top), if any. */
+export function beltUnder(b: Box, solids: readonly Box[]): { x: number; z: number } | null {
+  for (const s of solids) {
+    const belt = (s as Block).belt;
+    if (!belt) continue;
+    if (Math.abs(b.min.y - s.max.y) < 0.08 && b.max.x > s.min.x && b.min.x < s.max.x && b.max.z > s.min.z && b.min.z < s.max.z) return belt;
+  }
+  return null;
+}
+
+/** Is a box in a scrub field? */
+export const inField = (b: Box, fields: readonly Box[]): boolean => fields.some((f) => boxesOverlap(b, f));
+
 /** A cube, each step: carried in front of you, or falling and sliding (and through a viewport). */
 export function stepCube(c: Cube, dt: number, solids: readonly Box[], v: ViewportState, hold: Vec3 | null): Traversal | null {
   c.since += dt;
   if (c.held && hold) {
-    // Pulled to the spot in front of you (not through walls)
-    const d = add(hold, c.pos, -1);
+    // Pulled to the spot in front of you (not through walls): up or down to it first, then across. If
+    // something low's in the way across (a lip, a panel's edge), it lifts over it rather than catching.
     const before = { ...c.pos };
-    moveAndCollide(c.pos, CUBE_BODY, d, solids);
+    moveAndCollide(c.pos, CUBE_BODY, { x: 0, y: hold.y - c.pos.y, z: 0 }, solids);
+    const across = { x: hold.x - c.pos.x, y: 0, z: hold.z - c.pos.z };
+    const from = { ...c.pos };
+    const hit = moveAndCollide(c.pos, CUBE_BODY, across, solids);
+    if ((hit.hitX || hit.hitZ) && Math.hypot(hold.x - c.pos.x, hold.z - c.pos.z) > 0.05) {
+      const lifted = { ...from };
+      const up = moveAndCollide(lifted, CUBE_BODY, { x: 0, y: 0.6, z: 0 }, solids);
+      if (!up.hitY || lifted.y > from.y + 0.2) {
+        moveAndCollide(lifted, CUBE_BODY, across, solids);
+        const gotFar = Math.hypot(lifted.x - from.x, lifted.z - from.z) > Math.hypot(c.pos.x - from.x, c.pos.z - from.z) + 0.01;
+        if (gotFar) {
+          moveAndCollide(lifted, CUBE_BODY, { x: 0, y: hold.y - lifted.y, z: 0 }, solids);
+          c.pos = lifted;
+        }
+      }
+    }
     const moved = add(c.pos, before, -1);
     c.vel = scale(moved, 1 / Math.max(dt, 1e-6));
     const sp = Math.hypot(c.vel.x, c.vel.y, c.vel.z);
@@ -265,10 +297,17 @@ export function stepCube(c: Cube, dt: number, solids: readonly Box[], v: Viewpor
   c.grounded = hit.hitY && c.vel.y < 0;
   if (hit.hitY) c.vel.y = 0;
   if (c.grounded) {
-    const s = Math.hypot(c.vel.x, c.vel.z);
-    const k = s > 0 ? Math.max(0, s - CUBE.friction * dt) / s : 0;
-    c.vel.x *= k;
-    c.vel.z *= k;
+    const belt = beltUnder(cubeBox(c), solids);
+    if (belt) {
+      // Carried along it
+      c.vel.x = belt.x;
+      c.vel.z = belt.z;
+    } else {
+      const s = Math.hypot(c.vel.x, c.vel.z);
+      const k = s > 0 ? Math.max(0, s - CUBE.friction * dt) / s : 0;
+      c.vel.x *= k;
+      c.vel.z *= k;
+    }
   }
   return null;
 }

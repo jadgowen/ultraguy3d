@@ -186,7 +186,29 @@ the shell, it sticks turret pods on the walls (each one left up speeds its repai
 anchor pods on the walls. Shoot them all and the shell bursts, leaving it open. The first time in, a cinematic: the pylons
 light, the field comes on, and its shell builds round it panel by panel before it speaks.
 
-**4. LINE OF SIGHT** (RAY's tower, the tallest downtown). **Get there unseen.** Its gaze is a visible beam. It
+**4. DEPTH OF FIELD** (the Depth Works). **A puzzle.** FACE's last flash went back down the Ultra Gun's barrel and
+cooked its focus, and only
+the Depth Works make focus crystals. Rivet lends you his prototype **Viewport Gun**: fire puts up a green viewport,
+the blast a magenta one, on pale screen panels only. Walk in one, out of the other, with your speed.
+*Boss: DEPTH, the one that sorts. You get: the Ultra Gun back.*
+*As built:* five chambers. Past glass (the shot goes through, you don't); up a ledge (in through the floor, out of
+the wall); a cube fetched from behind glass to a plate; a fling across a chasm (off a perch into a floor viewport,
+out of a pillar's far face); a cube dropped through the ceiling onto a plate up on a pillar.
+*Moved and lengthened (round 103):* it comes before RAY now (Mission 4), so it's played with only the first three
+tools. Eight chambers: three more, with sorting belts (they carry you and cubes along), scrub fields (walk through
+one and your viewports are wiped; a cube can't get through one, it's sent back where it came from) and gates that
+want two plates. The belt: a cube rides a belt behind glass to a slot; a viewport in the slot's far side catches it,
+out of the ceiling onto the plate. The scrub: the cube's past the field, so it goes back round through two walls'
+viewports. The line: two plates, one up on a ledge (dropped in from this side of the field, out of the ceiling),
+one by the door, its cube up on a shelf (in through the floor, out of the wall onto it); the belt down the middle
+runs into the field. The rooms dressed: panelled walls, diamond-plate floors, striped gates and door frames with
+the chamber's number and a lamp that goes green, light strips, pipes, framed glass.
+*The fight:* DEPTH is a tower of turning plates, pale at the top to black at the foot, one eye going round it.
+Nothing hurts it. It sends rings across the floor and columns of light down where you stand; after each, a hatch
+opens in one quarter of its top. Chutes in the corners drop cubes: drop one through a ceiling viewport onto the
+open hatch. Four hits; the hatch moves round after each; from half health it flushes your viewports ("Z-FIGHT"). The first time in, it stacks itself up out of the floor, plate by plate, shuts its armour, opens its eye, and sorts you: a column of light, just beside you.
+
+**5. LINE OF SIGHT** (RAY's tower, the tallest downtown). **Get there unseen.** Its gaze is a visible beam. It
 can't see through floors, so you go up the inside, floor by floor, staying out of the line.
 *Boss: RAY at the top. You get: RAY LINE.*
 *As built:* seven floors, climbed on the stairs, each floor's stairs in a different corner. RAY has put up
@@ -202,7 +224,7 @@ feet.
 
 ### Act 3: WHAT YOU CAN'T SEE
 
-**5. DRAW DISTANCE** (FOG's marsh). **Search and rescue.** CULL's fog has swallowed Pip. Find it by its distress
+**6. DRAW DISTANCE** (FOG's marsh). **Search and rescue.** CULL's fog has swallowed Pip. Find it by its distress
 beeps in a marsh where you can barely see, and fight what's in the fog without Pip's light.
 *Boss: FOG. You get: SCAN VISOR, and Pip back.*
 *As built:* the dead trees in the shallows; a drowned village on stilts (a gunner up on a roof); a maze of reeds
@@ -215,7 +237,7 @@ light dim, shots passing through it). Lit lanterns burn the mist off and show it
 and it comes to snuff them (holding still while it does). From half health it breathes whiteouts, and at a third
 Pip fights back from inside it, its light staying on.
 
-**6. WHICH WAY IS UP** (NORMAL's turning fortress). **A puzzle fortress.** Gravity pads on the rooms' faces: walk
+**7. WHICH WAY IS UP** (NORMAL's turning fortress). **A puzzle fortress.** Gravity pads on the rooms' faces: walk
 into one on a wall and that wall's the floor. Get to the centre.
 *Boss: NORMAL, in a room that keeps turning. You get: GRAVITY BOOTS.*
 *As built:* the drop ship can't get close, so first the outer works: islands in the sky a double jump apart, gun
@@ -232,25 +254,13 @@ the strip: step out or be dragged into the wall. It fires fans of arrows, and sl
 ripple); the slam cracks its base open, and a shot to the core knocks it over, open. Half beaten it climbs the east
 wall and the Gravity Boots fall out of it: put them on, climb the pillars, and shoot its back from above.
 
-**7. NEAR PLANE** (the edge of the world). **An escape.** The world's edge is collapsing toward you, and CLIP
+**8. NEAR PLANE** (the edge of the world). **An escape.** The world's edge is collapsing toward you, and CLIP
 keeps phasing through walls to cut you off. Run, climb, grapple; don't stop.
 *Boss: CLIP, on a crumbling island at the edge. You get: CLIP DASH.*
 *As built:* it starts in the last town before the edge: out of the square as the edge sets off up the street
 behind you, up a fallen house's front, over the rooftops, Ray Line over a ravine; then the causeway, the cliff,
 the swing, a hanging crossing under a striped ceiling, CLIP's walls, and its island.
 *The fight:* on a wide island (8 by 8 tiles, walls about it) with three islets off it, a running double jump or a Ray Line swing away. CLIP flickers through walls and fires through them. It plays back the path you just ran as markers that go off behind you. From half health it blinks a checkerboard of the island out of the world. At three quarters, half and a quarter health it splits: it waits in a selection box while its copies fight. Pop them all and they slam back together, leaving it dazed. The first time, it renders in a slice at a time, copies itself all round you, and snaps back.
-
-**8. DEPTH OF FIELD** (the Depth Works). **A puzzle.** CLIP's last glitch got into the Ultra Gun's focus, and only
-the Depth Works make focus crystals. Rivet lends you his prototype **Viewport Gun**: fire puts up a green viewport,
-the blast a magenta one, on pale screen panels only. Walk in one, out of the other, with your speed.
-*Boss: DEPTH, the one that sorts. You get: the Ultra Gun back.*
-*As built:* five chambers. Past glass (the shot goes through, you don't); up a ledge (in through the floor, out of
-the wall); a cube fetched from behind glass to a plate; a fling across a chasm (off a perch into a floor viewport,
-out of a pillar's far face); a cube dropped through the ceiling onto a plate up on a pillar.
-*The fight:* DEPTH is a tower of turning plates, pale at the top to black at the foot, one eye going round it.
-Nothing hurts it. It sends rings across the floor and columns of light down where you stand; after each, a hatch
-opens in one quarter of its top. Chutes in the corners drop cubes: drop one through a ceiling viewport onto the
-open hatch. Four hits; the hatch moves round after each; from half health it flushes your viewports ("Z-FIGHT"). The first time in, it stacks itself up out of the floor, plate by plate, shuts its armour, opens its eye, and sorts you: a column of light, just beside you.
 
 ### Act 4: THE BACKFACE
 
