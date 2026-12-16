@@ -8,7 +8,7 @@ import { type SweepState, createSweep, legOf, resetSweep, stepSweep } from './sw
 import { FACE, type Pod, createFace, popPod } from './face';
 import { RAY, type Sight, flareHits, mirrorBox, pulseHits, rayEye, rayMirrorSpots, sunHits } from './ray';
 import { SPOTTER, stepSpotter } from './spotter';
-import { LINE, type LinePull, lineTarget } from './line';
+import { LINE, type LinePull, SWING, lineTarget } from './line';
 import { type Boss, VOLT, bossCentre, bossDef, bossRadius, bossTouches, boltHits, createBoss, damageBoss, startIntro, stepBoss, tangible } from './boss';
 import { FOG, fogFound, fogHidden, lightLantern } from './fog';
 import { NORMAL, coreOpen, inBand, knockOver, normalCentre, normalCore } from './normal';
@@ -78,7 +78,7 @@ export const THIRD_ARM = { side: 0.33, below: 0.43, reach: 0.81 };
 export const MUZZLE_OFFSET = v3(0.2, -0.2, -0.65);
 
 import { WALKER, type WalkerState, createWalker, stepWalker, walkerHit } from './walker';
-import { GRIND, type GrindState, type Rail, stepGrind, tryCatch } from './grind';
+import { GRIND, type GrindState, type Rail, boostGrind, stepGrind, tryCatch } from './grind';
 import { SPLINE, grindNodes, splineHurt } from './spline';
 import { VANTAGE_VIEW, crossLoop, lookingAlong, onPad } from './vantage';
 import { PENROSE, penroseEye, penroseMarkHits } from './penrose';
@@ -141,6 +141,8 @@ export type SimEvent =
   | { type: 'stomp'; at: Vec3 }
   | { type: 'crushed'; at: Vec3; n: number }
   | { type: 'grindStart'; at: Vec3; laid: boolean }
+  | { type: 'grindBoost'; at: Vec3 }
+  | { type: 'swingStart'; at: Vec3 }
   | { type: 'grindEnd'; at: Vec3; time: number; jumped: boolean }
   | { type: 'nodeBroken'; at: Vec3; left: number }
   | { type: 'splineLaid' }
@@ -1244,6 +1246,7 @@ export class Sim {
       this.leaveRail(true);
       return { ...none, jumped: true };
     }
+    if (input.slidePressed && boostGrind(g)) this.emit({ type: 'grindBoost', at: { ...p.pos } });
     const s0 = g.s;
     const r = stepGrind(g, dt, this.tuning.gravity);
     p.pos = r.pos;
@@ -1279,6 +1282,7 @@ export class Sim {
     this.railWait = GRIND.again;
     this.player.flung = true; // (you keep your speed through the air)
     this.grind = null;
+    this.lift(); // (a rail can run through things: if you come off it inside one, up out of it)
     this.emit({ type: 'grindEnd', at: { ...this.player.pos }, time: g.time, jumped });
   }
 
@@ -2095,7 +2099,14 @@ export class Sim {
       return;
     }
     if (i < anchors.length) {
-      this.line = { to: { ...anchors[i] }, t: 0 };
+      // The rail yard's anchors swing you: the rope's as long as you are from it now (reeling in to its length)
+      const c = this.chest(), a = anchors[i];
+      this.line = { to: { ...a }, t: 0, ...(this.level.swingAnchors ? { swing: { len: Math.hypot(a.x - c.x, a.y - c.y, a.z - c.z) } } : {}) };
+      if (this.level.swingAnchors) {
+        this.grind = null;
+        this.player.airJumps = this.player.maxAirJumps;
+        this.emit({ type: 'swingStart', at: { ...a } });
+      }
       this.emit({ type: 'lineFired', from: eye, to: { ...anchors[i] }, yank: false });
       return;
     }
@@ -2135,6 +2146,7 @@ export class Sim {
     const p = this.player;
     const l = this.line!;
     l.t += dt;
+    if (l.swing) return this.swingLine(input, dt);
     const chest = this.chest();
     const d = { x: l.to.x - chest.x, y: l.to.y - chest.y, z: l.to.z - chest.z };
     const len = Math.hypot(d.x, d.y, d.z) || 1;
@@ -2154,6 +2166,57 @@ export class Sim {
       this.emit({ type: 'lineEnd' });
     }
     return { jumped: false, airJumped: false, landed: false, landSpeed: 0, slid: false, splash: null };
+  }
+
+  /** Swinging on the Ray Line: a pendulum from the anchor (the rope reels in to its length); push the swing
+   *  with the stick; jump to let go (with a kick, and your double jump back), or land on something. */
+  private swingLine(input: SimInput, dt: number): ReturnType<typeof stepPlayer> {
+    const p = this.player, l = this.line!, sw = l.swing!;
+    const none = { jumped: false, airJumped: false, landed: false, landSpeed: 0, slid: false, splash: null };
+    const off = 1.2; // (the rope's on his chest)
+    const let_go = (jumped: boolean) => {
+      this.line = null;
+      if (jumped) p.vel = { x: p.vel.x * SWING.boost, y: Math.max(p.vel.y * SWING.boost, 0) + SWING.kick, z: p.vel.z * SWING.boost };
+      p.airJumps = p.maxAirJumps;
+      p.jumping = false;
+      p.flung = true; // (you keep the swing's speed through the air)
+      this.lineCooldown = LINE.cooldown;
+      this.emit({ type: 'lineEnd' });
+    };
+    if ((input.jumpPressed && l.t > 0.05) || (input.linePressed && l.t > 0.05) || l.t > SWING.maxTime) { // (not the press that fired it)
+      let_go(input.jumpPressed);
+      return { ...none, jumped: input.jumpPressed };
+    }
+    sw.len = Math.max(SWING.len, sw.len - SWING.reel * dt);
+    // Gravity, and a push from the stick (along where you're looking)
+    const f = { x: -Math.sin(p.yaw), z: -Math.cos(p.yaw) }, r = { x: Math.cos(p.yaw), z: -Math.sin(p.yaw) };
+    p.vel = {
+      x: p.vel.x + (f.x * input.moveZ + r.x * input.moveX) * SWING.push * dt,
+      y: p.vel.y - this.tuning.gravity * dt,
+      z: p.vel.z + (f.z * input.moveZ + r.z * input.moveX) * SWING.push * dt,
+    };
+    const before = { ...p.pos };
+    const res = moveAndCollide(p.pos, bodyOf(p), { x: p.vel.x * dt, y: p.vel.y * dt, z: p.vel.z * dt }, this.solids);
+    const landed = res.hitY && p.vel.y < 0;
+    if (res.hitX) p.vel.x = 0;
+    if (res.hitY) p.vel.y = 0;
+    if (res.hitZ) p.vel.z = 0;
+    // The rope: no further than its length from the anchor (the outward part of your speed goes)
+    const c = { x: p.pos.x, y: p.pos.y + off, z: p.pos.z };
+    const d = { x: c.x - l.to.x, y: c.y - l.to.y, z: c.z - l.to.z };
+    const len = Math.hypot(d.x, d.y, d.z) || 1;
+    if (len > sw.len) {
+      const n = { x: d.x / len, y: d.y / len, z: d.z / len };
+      const want = { x: l.to.x + n.x * sw.len, y: l.to.y + n.y * sw.len - off, z: l.to.z + n.z * sw.len };
+      moveAndCollide(p.pos, bodyOf(p), { x: want.x - p.pos.x, y: want.y - p.pos.y, z: want.z - p.pos.z }, this.solids);
+      const out = p.vel.x * n.x + p.vel.y * n.y + p.vel.z * n.z;
+      if (out > 0) p.vel = { x: p.vel.x - n.x * out, y: p.vel.y - n.y * out, z: p.vel.z - n.z * out };
+    }
+    p.grounded = false;
+    this.fallTop = p.pos.y;
+    // Feet on something: you're down, let go
+    if (landed || (l.t > 0.2 && Math.hypot(p.pos.x - before.x, p.pos.y - before.y, p.pos.z - before.z) < 1e-4)) let_go(false);
+    return none;
   }
 
   /** What's on the line between two points: nothing, or the first solid (and the cover group, if it breaks). */
@@ -2497,8 +2560,13 @@ export class Sim {
     const ev = grinding ? this.rideRail(input, dt) : carried ? still : this.line ? this.pullLine(input, dt) : stepPlayer(p, input, dt, mine, this.tuning, this.level.water);
     // Coming down onto a rail: on you get
     this.railWait = Math.max(0, this.railWait - dt);
-    if (!this.grind && !p.grounded && !carried && !this.line && !this.cinema && rails.length) {
+    if (!this.grind && !p.grounded && !carried && (!this.line || this.line.swing) && !this.cinema && rails.length) {
       const g = tryCatch(rails, p.pos, p.vel, p.yaw, this.lastRail, this.railWait);
+      if (g && this.line) {
+        // Swung onto a rail: the line lets go
+        this.line = null;
+        this.emit({ type: 'lineEnd' });
+      }
       if (g) {
         this.grind = g;
         p.slide = 0;

@@ -199,6 +199,8 @@ export interface Level {
   gaze?: PathPoint[];
   /** What the Ray Line can pull you to. */
   anchors?: Vec3[];
+  /** The anchors swing you (on a rope) instead of pulling you to them (the rail yard). */
+  swingAnchors?: boolean;
   /** Turning rooms (Mission 6), and the switches on their walls that turn them. */
   rooms?: RoomSpec[];
   switches?: SwitchSpec[];

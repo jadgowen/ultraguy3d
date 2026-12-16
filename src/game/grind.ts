@@ -28,6 +28,8 @@ export const GRIND = {
   hop: 4,
   jump: 10,
   again: 0.35,
+  /** The boost (the slide button, kneeling low): for this long it speeds you up this hard, up to this; then a wait. */
+  boost: { time: 0.9, accel: 26, max: 32, wait: 0.45 },
 };
 
 export interface GrindState {
@@ -38,6 +40,17 @@ export interface GrindState {
   speed: number;
   /** Seconds you've been on it (for the combo). */
   time: number;
+  /** The boost's seconds left, and the wait before the next. */
+  boost?: number;
+  boostWait?: number;
+}
+
+/** Kneel low and push (the slide button): a boost along the rail. False if it's not ready. */
+export function boostGrind(g: GrindState): boolean {
+  if ((g.boostWait ?? 0) > 0) return false;
+  g.boost = GRIND.boost.time;
+  g.boostWait = GRIND.boost.time + GRIND.boost.wait;
+  return true;
 }
 
 const seg = (r: Rail, i: number) => {
@@ -107,7 +120,12 @@ export function stepGrind(g: GrindState, dt: number, gravity: number): { pos: Ve
   const before = railAt(g.rail, g.s);
   // Downhill (along the way you're going) speeds you up
   const down = -before.tan.y * g.dir;
-  g.speed = Math.max(GRIND.min, Math.min(GRIND.max, g.speed + down * gravity * GRIND.slope * dt));
+  const boosting = (g.boost ?? 0) > 0;
+  g.boost = Math.max(0, (g.boost ?? 0) - dt);
+  g.boostWait = Math.max(0, (g.boostWait ?? 0) - dt);
+  const top = boosting ? GRIND.boost.max : Math.max(GRIND.max, Math.min(g.speed, GRIND.boost.max)); // (a boost wears off slowly)
+  const push = boosting ? GRIND.boost.accel : g.speed > GRIND.max ? -4 : 0;
+  g.speed = Math.max(GRIND.min, Math.min(top, g.speed + (down * gravity * GRIND.slope + push) * dt));
   g.s += g.dir * g.speed * dt;
   g.time += dt;
   const len = railLength(g.rail);

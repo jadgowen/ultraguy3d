@@ -22,7 +22,7 @@ export const SPLINE = {
   /** How fast it flies, laying. */
   laySpeed: 16,
   /** Its loops: how far out from the middle they start and end, how high they go, how far round. */
-  loop: { r0: 19, r1: 11, rise: 9, start: 0.9, turn: Math.PI * 1.35, step: 2 },
+  loop: { r0: 19, r1: 11, rise: 9, start: 0.9, end: 3.2, turn: Math.PI * 1.35, step: 2 },
   /** How long a rail stays (phase 1, phase 2), and the warning before it goes. */
   railLife: [15, 11] as const,
   fadeWarn: 2.5,
@@ -88,7 +88,10 @@ export function splineLoop(centre: Vec3, floorY: number, k: number): Vec3[] {
     const a = a0 + dir * L.turn * u;
     const r = L.r0 + (L.r1 - L.r0) * Math.sin(Math.PI * u) * 0.9;
     const h = L.start + L.rise * Math.sin(Math.PI * Math.min(1, u * 1.15));
-    pts.push({ x: centre.x + Math.sin(a) * r, y: floorY + Math.max(L.start, h), z: centre.z + Math.cos(a) * r });
+    // Its end kicks up (a ramp off it: you fly off up into the yard, never down into its floor)
+    const k = Math.max(0, Math.min(1, (u - 0.8) / 0.2));
+    const kick = L.start + (L.end - L.start) * k * k * (3 - 2 * k);
+    pts.push({ x: centre.x + Math.sin(a) * r, y: floorY + Math.max(L.start, h, kick), z: centre.z + Math.cos(a) * r });
   }
   return pts;
 }

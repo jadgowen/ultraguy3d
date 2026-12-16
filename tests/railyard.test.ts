@@ -5,7 +5,7 @@ import type { Vec3 } from '../src/game/collision';
 import { GRIND, railAt, railLength, stepGrind, tryCatch } from '../src/game/grind';
 import { type SimInput, Sim } from '../src/game/sim';
 import { SPLINE, splineLoop } from '../src/game/spline';
-import { CABLE_DOWN, CABLE_UP, COAL, FREIGHT, GANTRY, GANTRY_UP, HANDRAIL, RAILYARD_LEVEL, SPLINE_POS, YARD } from '../src/levels/railyard';
+import { APRON, CABLE_DOWN, CABLE_UP, CHORD_UP, COAL, FREIGHT, GANTRY, GANTRY_UP, HANDRAIL, OVERFLOW, RAILYARD_LEVEL, SPLINE_POS, SWING_BRIDGE, SWING_TOWER, SWITCH, TANK, YARD } from '../src/levels/railyard';
 
 const DT = 1 / 120;
 const idle: SimInput = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, firePressed: false, fireHeld: false, slidePressed: false };
@@ -99,16 +99,143 @@ describe('grinding', () => {
   });
 });
 
+/** Aimed at a point (from the eye). */
+function aimAt(sim: Sim, t: Vec3) {
+  const e = sim.eye();
+  sim.player.yaw = Math.atan2(-(t.x - e.x), -(t.z - e.z));
+  sim.player.pitch = Math.atan2(t.y - e.y, Math.hypot(t.x - e.x, t.z - e.z));
+}
+function withLine() {
+  const sim = new Sim(RAILYARD_LEVEL, () => 0.5, [], { tools: ['rayLine', 'springBoots'] as never });
+  for (const e of sim.enemies) e.alive = false;
+  run(sim, 0.2);
+  return sim;
+}
+
+describe('the long way to SPLINE', () => {
+  it('the slide button on a rail kneels you low for a boost: faster than you can go otherwise', () => {
+    const sim = yard();
+    run(sim, 0.2);
+    dropOn(sim, CHORD_UP[0], 1, 10);
+    run(sim, 0.1);
+    const ev = run(sim, 0.05, { slidePressed: true });
+    expect(ev.some((e) => e.type === 'grindBoost')).toBe(true);
+    expect(sim.grind!.boost).toBeGreaterThan(0);
+    run(sim, 0.7);
+    expect(sim.grind!.speed).toBeGreaterThan(GRIND.max);
+    // Not again straight away
+    expect(run(sim, 0.05, { slidePressed: true }).some((e) => e.type === 'grindBoost')).toBe(false);
+  });
+
+  it("the gantry's end: jump, Ray Line the hook, swing out over the drop, let go at the top: down onto the tank", () => {
+    const sim = withLine();
+    sim.player.pos = { x: 6, y: 6.4, z: -160 };
+    let fired = false, released = false, swung = false;
+    for (let i = 0; i < 700; i++) {
+      const p = sim.player;
+      let inp: Partial<SimInput> = { moveZ: 1 };
+      if (p.pos.z < -166 && p.grounded && !fired) inp = { ...inp, jumpPressed: true, jumpHeld: true };
+      if (!fired && !p.grounded && p.pos.z < -166.5) {
+        aimAt(sim, SWING_TOWER);
+        inp = { ...inp, linePressed: true };
+        fired = true;
+      }
+      if (sim.line?.swing) swung = true;
+      if (fired && !released && sim.line && p.pos.z < SWING_TOWER.z - 4 && p.vel.y < 3) {
+        inp = { ...inp, jumpPressed: true };
+        released = true;
+      }
+      if (released) p.yaw = 0;
+      sim.step({ ...idle, ...inp }, DT);
+      sim.drain();
+      if (released && (p.grounded || sim.grind)) break;
+    }
+    expect(swung).toBe(true);
+    expect(sim.player.pos.z).toBeLessThan(TANK.max.z);
+    expect(sim.player.pos.y).toBeGreaterThan(TANK.max.y - 0.2);
+    // Off the tank, down the overflow into the switch yard
+    dropOn(sim, OVERFLOW, 0.5, 8);
+    run(sim, 4);
+    expect(sim.player.pos.z).toBeLessThan(SWITCH.max.z);
+    expect(sim.player.pos.y).toBeGreaterThan(-0.2);
+  });
+
+  for (const boost of [false, true]) {
+    it(`the bridge: up its chord, off the break, swing on the hook, onto the far half, down to the apron (${boost ? 'boosting' : 'not boosting'})`, () => {
+      const sim = withLine();
+      dropOn(sim, CHORD_UP[0], 1, 10);
+      let ended = false, fired = false, released = false;
+      for (let i = 0; i < 1500; i++) {
+        const p = sim.player;
+        let inp: Partial<SimInput> = { moveZ: sim.line ? 1 : 0 };
+        if (boost && sim.grind && i % 100 === 10) inp.slidePressed = true;
+        if (ended && !fired) {
+          aimAt(sim, SWING_BRIDGE[0]);
+          inp = { ...inp, linePressed: true };
+          fired = true;
+        }
+        if (fired && !released && sim.line && p.pos.z < SWING_BRIDGE[0].z - 3) {
+          inp = { ...inp, jumpPressed: true };
+          released = true;
+        }
+        if (fired) p.yaw = 0;
+        sim.step({ ...idle, ...inp }, DT);
+        for (const e of sim.drain()) if (e.type === 'grindEnd') ended = true;
+        if (p.pos.z < APRON.max.z && p.grounded) break;
+      }
+      expect(sim.player.pos.z).toBeLessThan(APRON.max.z);
+      expect(sim.player.pos.y).toBeGreaterThan(-0.2);
+    });
+  }
+
+  it("SPLINE's yard is walled in high, its door shuts and locks behind you, and SPLINE wakes", () => {
+    const sim = yard();
+    sim.player.pos = { x: 0, y: 0, z: APRON.min.z + 3 };
+    run(sim, 0.2);
+    const ev = run(sim, 3, { moveZ: 1 });
+    expect(ev.some((e) => e.type === 'doorLocked')).toBe(true);
+    expect(sim.boss!.mode).not.toBe('dormant');
+    const walls = RAILYARD_LEVEL.blocks.filter((b) => b.kind === 'wall' && b.max.y >= YARD.wall);
+    expect(walls.length).toBeGreaterThanOrEqual(5);
+  });
+});
+
 describe('SPLINE', () => {
   it('its loops start low enough to hop on, go up high, and stay in its yard', () => {
     for (let k = 0; k < 4; k++) {
       const p = splineLoop(SPLINE_POS, YARD.y, k);
       expect(p[0].y - YARD.y).toBeLessThan(1.3);
+      expect(p.at(-1)!.y - YARD.y).toBeGreaterThan(3); // (its end kicks up: off it, you fly up, not down)
       expect(Math.max(...p.map((q) => q.y))).toBeGreaterThan(YARD.y + 7);
       for (const q of p) {
         expect(Math.abs(q.x - YARD.x)).toBeLessThan(YARD.half - 1);
         expect(Math.abs(q.z - YARD.z)).toBeLessThan(YARD.half - 1);
       }
+    }
+  });
+
+  it('ride any of its loops either way, boosting or not, off the end: you stay in its yard, on its floor', () => {
+    for (let k = 0; k < 8; k++) for (const dir of [1, -1]) for (const boost of [false, true]) {
+      const lvl = { ...RAILYARD_LEVEL, boss: null as never, rails: [{ points: splineLoop(SPLINE_POS, YARD.y, k) }] };
+      const sim = new Sim(lvl, () => 0.5, [], { tools: [] as never });
+      for (const e of sim.enemies) e.alive = false;
+      run(sim, 0.2);
+      const pts = lvl.rails[0].points, n = pts.length;
+      const a = dir === 1 ? pts[0] : pts[n - 1], b = dir === 1 ? pts[1] : pts[n - 2];
+      sim.player.pos = { x: a.x + (b.x - a.x) * 0.3, y: a.y + (b.y - a.y) * 0.3 + 0.4, z: a.z + (b.z - a.z) * 0.3 };
+      sim.player.vel = { x: (b.x - a.x) * 4, y: -1, z: (b.z - a.z) * 4 };
+      sim.player.grounded = false;
+      let low = Infinity, rode = false;
+      for (let i = 0; i < 1500; i++) {
+        sim.step({ ...idle, slidePressed: boost && i % 60 === 5 }, DT);
+        for (const e of sim.drain()) if (e.type === 'grindStart') rode = true;
+        low = Math.min(low, sim.player.pos.y);
+      }
+      const p = sim.player.pos;
+      expect(rode).toBe(true);
+      expect(low).toBeGreaterThan(-0.5);
+      expect(Math.abs(p.x - YARD.x)).toBeLessThan(YARD.half);
+      expect(Math.abs(p.z - YARD.z)).toBeLessThan(YARD.half);
     }
   });
 

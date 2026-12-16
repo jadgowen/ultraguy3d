@@ -502,14 +502,23 @@ export const RAILYARD: Record<string, Line[]> = {
     R("But not the rails! CULL's machines never could get rid of a good line. Jump onto one and ride it. Fast."),
     P('bwee-eee! (it is sliding down the inside of the hold on its tummy)'),
   ],
-  railStart: [R("See the handrail? Jump, and come down on it. You'll stick. Jump again to get off.")],
+  railStart: [R("See the handrail? Jump, and come down on it. You'll stick. Jump again to get off. And crouch down low on it, the slide button, for a burst of speed.")],
   railGap: [R("The ground runs out right there. The rail doesn't. Stay on it, and it'll carry you over.")],
   railCut: [
     R("Big gap. The cable goes down into it and snaps off at a pole halfway. There's another one climbing out the far side."),
     R("Fly off the end of the first. Land on the second. Easy! For somebody."),
   ],
-  railCoal: [R("The coal stage. A rail up onto the gantry, uphill, so keep your speed up. Or there's a walkway round, if you're boring.")],
-  railYard: [R("The roundhouse. Something in there is drawing lines in the air. Pip says they're very smooth lines. Too smooth.")],
+  railCoal: [R("The coal stage. A rail up onto the gantry, uphill. Crouch down and boost it, or it'll slow you to a crawl.")],
+  railSwing: [
+    R("End of the gantry, and nothing past it but a long way down. See the hook of light up high? Ray Line it."),
+    R("It won't pull you in, not here: you SWING. Hold forward to swing harder, and jump to let go at the top. The water tower's below."),
+  ],
+  railSwitch: [R("The switch yard! Rails everywhere, points and all. Ride the hump if you're brave. There's a gun on the signal box.")],
+  railBridge: [
+    R("The old bridge. The deck's gone; just its top girders left, and they're broken in the middle."),
+    R("Grind one, fly off the break, and there's a hook over the gap. Swing across and drop onto the far half. Boost it and you won't need the hook."),
+  ],
+  railYard: [R("The roundhouse. Something in there is drawing lines in the air. Pip says they're very smooth lines. Too smooth. The door'll shut behind you.")],
   /** Its cinematic: it draws itself in. (A retry: `retry`.) */
   intro: [
     SP('ah. a point. how ugly. points are where lines stop.'),

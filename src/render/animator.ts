@@ -57,7 +57,13 @@ export interface RigPose extends MotionState {
   time: number;
   /** His tools, and what he's doing with them. */
   kit?: KitState;
+  /** On a rail: the way he's going, and how low he's kneeling (src/render/hero.ts). */
+  grind?: { yaw: number; crouch: number };
 }
+
+/** Grinding: how far round side-on he turns, and how fast he settles into it (and out of it). */
+const GRIND_SETTLE = 9;
+const LEG = 0.82; // hip to sole, about
 
 export class HeroRig {
   /** Turns the model (facing +Z in its file) to face -Z like everything else in the game. */
@@ -78,6 +84,10 @@ export class HeroRig {
   /** The cannon arm's rest pose: put back each frame, so clips that don't move it leave it at rest. */
   private readonly armRest = new THREE.Quaternion();
   private chargeWeight = 0;
+  /** 0 standing, 1 side-on on a rail; and how low he's kneeling, eased. */
+  private grindW = 0;
+  private crouch = 0;
+  private grindYaw = 0;
   /** His tools' armour and moves (null if the model lacks a bone they hang off). */
   readonly kit: HeroKit | null = null;
 
@@ -205,6 +215,18 @@ export class HeroRig {
     }
     this.root.position.set(p.pos.x, p.pos.y, p.pos.z);
     this.root.rotation.y = p.yaw;
+    // Grinding: ease into it (and out)
+    this.grindW = p.grind ? Math.min(1, this.grindW + GRIND_SETTLE * dt) : Math.max(0, this.grindW - GRIND_SETTLE * dt);
+    if (p.grind) {
+      this.grindYaw = p.grind.yaw;
+      this.crouch += (p.grind.crouch - this.crouch) * Math.min(1, dt * 10);
+    }
+    if (this.grindW > 0) {
+      const body = this.grindYaw + Math.PI / 2; // side on: his right (cannon) shoulder leading
+      let d = body - p.yaw;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      this.root.rotation.y = p.yaw + d * this.grindW;
+    }
 
     // The double jump finishes before the state takes over again (unless he lands or is beaten)
     if (this.oneShot && (!this.oneShot.isRunning() || p.grounded || p.down)) this.oneShot = null;
@@ -226,12 +248,48 @@ export class HeroRig {
     this.kit?.restPose();
     this.bones.get('upperArmR')?.quaternion.copy(this.armRest);
     this.mixer.update(dt);
+    if (this.grindW > 0) this.grindPose(this.grindW, this.crouch);
     if (this.aimWeight > 0) this.aim(p.yaw, p.pitch, this.aimWeight);
     this.root.updateMatrixWorld(true);
     this.kit?.pose(kitPose);
     this.glow(p);
     this.flashTime = Math.max(0, this.flashTime - dt);
     this.flash.visible = this.flashTime > 0;
+  }
+
+  /** Turns a bone by `angle` about a world axis (over whatever the clip did). */
+  private turnWorld(bone: THREE.Object3D | undefined, axis: THREE.Vector3, angle: number): void {
+    if (!bone?.parent || angle === 0) return;
+    const parent = bone.parent.getWorldQuaternion(new THREE.Quaternion());
+    const world = bone.getWorldQuaternion(new THREE.Quaternion());
+    const turn = new THREE.Quaternion().setFromAxisAngle(axis, angle);
+    bone.quaternion.copy(parent.invert().multiply(turn.multiply(world)));
+    bone.updateMatrixWorld(true);
+  }
+
+  /** On a rail: side on, knees bent (lower the harder he's boosting), leaning in, his head round to look
+   *  the way he's going. `w` eases it in and out. */
+  private grindPose(w: number, crouch: number): void {
+    this.root.updateMatrixWorld(true);
+    const b = this.root.rotation.y;
+    const right = new THREE.Vector3(Math.cos(b), 0, -Math.sin(b));
+    const fwd = new THREE.Vector3(-Math.sin(b), 0, -Math.cos(b));
+    const up = new THREE.Vector3(0, 1, 0);
+    const knee = (0.45 + 0.6 * crouch) * w, spread = 0.22 * w;
+    // Down he goes (so his feet stay on the rail as his knees bend)
+    this.root.position.y -= LEG * (1 - Math.cos(knee)) + 0.02 * w;
+    this.root.updateMatrixWorld(true);
+    this.turnWorld(this.bones.get('spine'), right, -(0.18 + 0.3 * crouch) * w); // leaning in
+    this.turnWorld(this.bones.get('spine'), up, -0.45 * w); // his shoulders round a little to the rail
+    this.turnWorld(this.bones.get('head'), up, -(Math.PI / 2 - 0.45) * w); // and his head the rest of the way
+    this.turnWorld(this.bones.get('thighL'), fwd, spread);
+    this.turnWorld(this.bones.get('thighR'), fwd, -spread);
+    this.turnWorld(this.bones.get('thighL'), right, knee);
+    this.turnWorld(this.bones.get('thighR'), right, knee);
+    this.turnWorld(this.bones.get('shinL'), right, -knee * 2);
+    this.turnWorld(this.bones.get('shinR'), right, -knee * 2);
+    // His free arm out for balance
+    this.turnWorld(this.bones.get('upperArmL'), fwd, 0.7 * w);
   }
 
   /** Points the cannon arm (shoulder to muzzle) along the aim, blended over the clip by `weight`. */

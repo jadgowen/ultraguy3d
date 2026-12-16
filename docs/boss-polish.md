@@ -881,6 +881,27 @@ VANTAGE, SPLINE.
 
 ---
 
+## The rail yard polished: a grinding stance, a boost, swings, twice the yard (round 108) ☑
+
+- ☑ Grinding stance (src/render/animator.ts, src/render/hero.ts): side on to the rail, his cannon shoulder leading,
+  knees bent and feet apart, leaning in, his free arm out, his head turned to look the way he's going. Eased in and
+  out; the rigged model and the simple one both.
+- ☑ Boost (src/game/grind.ts): the slide button on a rail kneels him lower for 0.9 s of hard push, up to 32 m/s
+  (past the usual 24); it wears off slowly. A whoosh and a burst of sparks.
+- ☑ Playtest: some of SPLINE's rails threw you off the map. Two of its loops ended in the boxcars in its yard, and
+  one at the open gap in its wall, into the void. Now: each loop's end kicks up 3.2 m (you fly off upward); the
+  yard is walled in 13 m high with a door that shuts and locks behind you (that wakes SPLINE); its props are crates
+  in the corners, out of every loop's way; coming off a rail inside anything lifts you out. Tested: every loop,
+  both ways, boosting or not, keeps you on its floor.
+- ☑ Swinging on the Ray Line (src/game/sim.ts `swingLine`, `SWING` in src/game/line.ts): in the rail yard the
+  anchors swing you on a rope instead of pulling you in (it reels in to 9 m); hold forward to swing harder, jump to
+  let go with a kick (and your double jump back), or swing straight onto a rail.
+- ☑ CONTINUITY twice as long (src/levels/railyard.ts): rails along the boxcars' roofs; past the gantry, a swing
+  out over the drop onto a water tower's tank; an overflow pipe down into a switch yard (main line, turnouts, a
+  hump, bumpers, a signal box with a gun); a girder bridge with its deck gone, its top chords rails broken in the
+  middle (fly off, swing on the hook over the gap, catch the far half; boost it and you clear it); an apron; then
+  the roundhouse. New lines from Rivet for the swing, the switch yard and the bridge; six checkpoints.
+
 ## Next
 
 <!-- Add notes here as you play. -->

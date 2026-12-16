@@ -650,7 +650,7 @@ function beginChapter(): void {
     hud.note(`MISSION ${missionNumber('walker')}`, `fire: its guns · ${keysFor(settings.keys, 'blast')}: the cannon · ${keysFor(settings.keys, 'blade')}: STOMP`, 6, '#ff8a3a');
   } else if (chapter === 'railyard') {
     dialogue.radio(RAILYARD.start);
-    hud.note(`MISSION ${missionNumber('railyard')}`, `come down on a rail to grind it · ${keysFor(settings.keys, 'jump')}: off it`, 6, '#7af0ff');
+    hud.note(`MISSION ${missionNumber('railyard')}`, `come down on a rail to grind it · ${keysFor(settings.keys, 'slide')}: boost · ${keysFor(settings.keys, 'jump')}: off it`, 6, '#7af0ff');
   } else if (chapter === 'vantage') {
     dialogue.radio(VANTAGE.start);
     hud.note(`MISSION ${missionNumber('vantage')}`, 'some things are only true from one place', 5, '#f4b8d8');
@@ -1542,6 +1542,23 @@ function present(): void {
         sound.play('land', { volume: 0.7, rate: 1.6 });
         sound.synth('clang', { volume: 0.25 });
         particles.burst(ev.at, ['#fff4c0', '#ffb040', '#ffffff'], 18, 5, 0.06, 0.4, 8);
+        break;
+      case 'grindBoost':
+        // Kneeling low for a boost: a roar of sparks, a whoosh
+        sound.play('whoosh', { volume: 0.8, rate: 1.6 });
+        sound.synth('clang', { volume: 0.2 });
+        particles.burst(ev.at, ['#ffffff', '#ffe060', '#ff8a20'], 30, 7, 0.07, 0.5, 6);
+        if (!said.has('sboost')) {
+          said.add('sboost');
+          hud.note('BOOST!', '', 0.8, '#ffe060');
+        }
+        break;
+      case 'swingStart':
+        sound.play('whoosh', { volume: 0.6, rate: 0.9 });
+        if (!said.has('sswing')) {
+          said.add('sswing');
+          hud.note('SWING', `${keysFor(settings.keys, 'jump')}: let go`, 2, '#ffe060');
+        }
         break;
       case 'grindEnd':
         if (ev.time > 1.5) hud.note(`GRIND ${ev.time.toFixed(1)}s`, '', 1.2, '#7af0ff');
@@ -4280,6 +4297,7 @@ function frame(now: number): void {
     yaw: p.yaw,
     pitch: p.pitch,
     speed: fit || sim.grind ? 0 : Math.hypot(p.vel.x, p.vel.z), // (on a rail: stood still on it, riding)
+    grind: sim.grind ? { yaw: Math.atan2(-p.vel.x, -p.vel.z), crouch: (sim.grind.boost ?? 0) > 0 ? 1 : 0.3 } : undefined,
     grounded: p.grounded || !!fit || !!sim.grind, // (standing for Rivet, whatever the paused sim last said)
     vy: fit || sim.grind ? 0 : p.vel.y,
     sliding: p.slide > 0,

@@ -31,7 +31,13 @@ export interface LinePull {
   /** Where it's pulling you (the anchor). */
   to: Vec3;
   t: number;
+  /** A swing anchor (the rail yard's): you swing from it on a rope this long, instead of being pulled. */
+  swing?: { len: number };
 }
+
+/** Swinging on the Ray Line (the rail yard's anchors): the longest rope (it reels in to this), how fast it
+ *  reels, how much you can push the swing, the kick when you let go (jump), and the longest you can hang on. */
+export const SWING = { len: 9, reel: 14, push: 9, kick: 6, boost: 1.12, maxTime: 6 };
 
 /** Is the line from `a` to `b` clear of solids? */
 export function clearLine(a: Vec3, b: Vec3, solids: readonly Box[]): boolean {

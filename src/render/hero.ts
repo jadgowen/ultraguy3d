@@ -33,6 +33,13 @@ export interface HeroPose {
   time: number;
   /** His tools, and what he's doing with them. */
   kit?: KitState;
+  /** On a rail: the way he's going (a yaw), and how low he's kneeling (0..1: the boost is 1). */
+  grind?: GrindPose;
+}
+
+export interface GrindPose {
+  yaw: number;
+  crouch: number;
 }
 
 /** Where the simple model's parts are, for the kit (see the shapes below). */
@@ -176,7 +183,8 @@ export class SimpleHero {
     if (!visible) return;
     this.kit.restPose();
     this.root.position.set(p.pos.x, p.pos.y, p.pos.z);
-    this.root.rotation.set(0, p.yaw, 0);
+    // On a rail: side on to it (his cannon arm leading)
+    this.root.rotation.set(0, p.grind ? p.grind.yaw + Math.PI / 2 : p.yaw, 0);
     this.kick = Math.max(0, this.kick - dt * 9);
     this.flashTime = Math.max(0, this.flashTime - dt);
 
@@ -202,6 +210,14 @@ export class SimpleHero {
       legL = -1.35;
       legR = -0.3;
       armL = -0.4;
+    }
+    if (p.grind) {
+      // Grinding: low, feet apart along the rail, leaning in
+      hipsY = 0.74 - p.grind.crouch * 0.18;
+      lean = 0.2 + p.grind.crouch * 0.25;
+      legL = -0.35;
+      legR = 0.35;
+      armL = -0.6;
     }
     this.hips.position.y = hipsY;
     this.hips.rotation.x = -lean;
