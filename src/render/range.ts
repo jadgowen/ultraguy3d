@@ -1,10 +1,10 @@
 // The range, drawn: round red-and-white targets that turn to face you (armoured ones have a thick steel
 // rim), faint where they'll come up while the range isn't running, and popping up when it starts; and the
-// board at the foot of the ramp, with the best time on it.
+// board at the foot of the ramp, with the times to beat (bronze, silver, gold), and the best and its medal.
 import * as THREE from 'three';
 import type { Vec3 } from '../game/collision';
 import type { Level } from '../game/level';
-import { RANGE, type RangeState } from '../game/range';
+import { RANGE, type RangeState, medalFor } from '../game/range';
 
 const RED = new THREE.MeshStandardMaterial({ color: '#e83a3a', emissive: '#401010', roughness: 0.5 });
 const WHITE = new THREE.MeshStandardMaterial({ color: '#f4f0e8', emissive: '#202020', roughness: 0.5 });
@@ -48,18 +48,21 @@ export class RangeMeshes {
     }
 
     // The board: a post and a sign, at the range's interact
-    this.canvas.width = 256;
-    this.canvas.height = 128;
+    this.canvas.width = 512;
+    this.canvas.height = 256;
     this.boardTex = new THREE.CanvasTexture(this.canvas);
     this.boardTex.colorSpace = THREE.SRGBColorSpace;
     const at = level.interacts?.find((i) => i.id === 'range')?.pos;
     if (at) {
       const board = new THREE.Group();
-      const post = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.6, 0.12), STEEL);
-      post.position.y = 0.8;
-      const sign = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.7, 0.06), [STEEL, STEEL, STEEL, STEEL, new THREE.MeshBasicMaterial({ map: this.boardTex }), STEEL]);
-      sign.position.y = 1.7;
-      board.add(post, sign);
+      const sign = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.1, 0.06), [STEEL, STEEL, STEEL, STEEL, new THREE.MeshBasicMaterial({ map: this.boardTex }), STEEL]);
+      sign.position.y = 1.95;
+      board.add(sign);
+      for (const x of [-0.95, 0.95]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.5, 0.1), STEEL);
+        post.position.set(x, 0.75, -0.02);
+        board.add(post);
+      }
       board.position.set(at.x, at.y, at.z);
       // Facing back up the ramp, toward the Hauler
       board.rotation.y = Math.PI;
@@ -73,17 +76,39 @@ export class RangeMeshes {
     const c = this.canvas.getContext('2d');
     if (!c) return;
     c.fillStyle = '#1a2440';
-    c.fillRect(0, 0, 256, 128);
+    c.fillRect(0, 0, 512, 256);
     c.strokeStyle = '#e83a3a';
-    c.lineWidth = 8;
-    c.strokeRect(4, 4, 248, 120);
+    c.lineWidth = 14;
+    c.strokeRect(7, 7, 498, 242);
     c.textAlign = 'center';
     c.fillStyle = '#ffd23f';
-    c.font = 'bold 40px monospace';
-    c.fillText('THE RANGE', 128, 56);
+    c.font = 'bold 64px monospace';
+    c.fillText('THE RANGE', 256, 80);
+    // The times to beat, bronze to gold, each ticked once it's had
+    const have = medalFor(best);
+    const order = [...RANGE.medals].reverse();
+    c.font = 'bold 30px monospace';
+    order.forEach((m, i) => {
+      const x = 96 + i * 160;
+      const got = have !== null && m.time >= have.time;
+      c.fillStyle = m.colour;
+      c.globalAlpha = got ? 1 : 0.55;
+      c.beginPath();
+      c.arc(x - 44, 138, 12, 0, Math.PI * 2);
+      if (got) c.fill();
+      else {
+        c.lineWidth = 4;
+        c.strokeStyle = m.colour;
+        c.stroke();
+      }
+      c.textAlign = 'left';
+      c.fillText(`${m.time}s`, x - 24, 149);
+    });
+    c.globalAlpha = 1;
+    c.textAlign = 'center';
     c.fillStyle = '#ffffff';
-    c.font = 'bold 22px monospace';
-    c.fillText(best === null ? 'NO BEST TIME YET' : `BEST ${best.toFixed(2)}s`, 128, 98);
+    c.font = 'bold 34px monospace';
+    c.fillText(best === null ? 'NO BEST TIME YET' : `BEST ${best.toFixed(2)}s${have ? ` · ${have.name}` : ''}`, 256, 212);
     this.boardTex.needsUpdate = true;
   }
 

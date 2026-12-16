@@ -24,7 +24,8 @@ export interface Save {
   /** Bolts to spend at Rivet's bench, and the upgrades he's fitted. */
   bolts: number;
   upgrades: UpgradeId[];
-  /** The range's best time (seconds), if it's been cleared. */
+  /** The range's best time (seconds), if it's been cleared (saved as beachBest: the wide beach's course; the
+   *  old, smaller course's rangeBest is left behind). */
   rangeBest: number | null;
 }
 
@@ -42,7 +43,8 @@ export function loadSave(): Save {
     const fitting = strings(raw.fitting).filter((t): t is ToolId => tools.includes(t as ToolId));
     const bolts = typeof raw.bolts === 'number' && Number.isFinite(raw.bolts) ? Math.max(0, Math.floor(raw.bolts)) : 0;
     const upgrades = strings(raw.upgrades).filter((u): u is UpgradeId => u in UPGRADES);
-    const rangeBest = typeof raw.rangeBest === 'number' && Number.isFinite(raw.rangeBest) && raw.rangeBest > 0 ? raw.rangeBest : null;
+    const kept = (raw as { beachBest?: unknown }).beachBest;
+    const rangeBest = typeof kept === 'number' && Number.isFinite(kept) && kept > 0 ? kept : null;
     return { weapons, beaten, chapter, notes: strings(raw.notes), met: strings(raw.met), tools, fitting, done: strings(raw.done), bolts, upgrades, rangeBest };
   } catch {
     return { weapons: [], beaten: [], chapter: null, notes: [], met: [], tools: [], fitting: [], done: [], bolts: 0, upgrades: [], rangeBest: null };
@@ -51,7 +53,7 @@ export function loadSave(): Save {
 
 export function storeSave(save: Save): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify(save));
+    localStorage.setItem(KEY, JSON.stringify({ ...save, rangeBest: undefined, beachBest: save.rangeBest }));
   } catch {
     // Private browsing or storage full: play on without saving.
   }

@@ -721,6 +721,8 @@ export class StoryMeshes {
   /** Who looks at you: their head, where it is, and (Rivet) their body and which way it faces at rest. */
   private readonly heads: { head: THREE.Object3D; at: Vec3; body?: THREE.Object3D; rest?: number; rig?: RivetRig }[] = [];
   private readonly pips: (PipRig & { at: Vec3 })[] = [];
+  /** Rivet's Viewport Gun on the Hauler's bench (shown once the Depth Works are done). */
+  private benchGun: THREE.Object3D | null = null;
   /** Seconds, running even while a conversation holds the action (the characters keep moving as they talk). */
   private clock = 0;
   private readonly notes = new Map<string, THREE.Group>();
@@ -795,6 +797,7 @@ export class StoryMeshes {
         const h = haulerHold(HAULER_HOLD);
         place(h.root, p);
         this.shops.push(h.update);
+        this.benchGun = h.gun;
       }
       else if (p.id === 'hauler') {
         this.hauler = new HaulerRig();
@@ -916,6 +919,11 @@ export class StoryMeshes {
       this.outlines = this.outlines.filter((l) => l !== line);
     }
     this.outlinesOf.delete(group);
+  }
+
+  /** The Viewport Gun's on the Hauler's bench, or not yet. */
+  setBenchGun(shown: boolean): void {
+    if (this.benchGun) this.benchGun.visible = shown;
   }
 
   /** Pip is here, or not (taken by the fog). */

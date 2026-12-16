@@ -806,6 +806,26 @@ above on top of DEPTH there's no danger at all."
 
 ---
 
+## The Hauler's beach and the range; NORMAL's walkways (round 106) ☑
+
+From playtests: the range was "crammed together", its clock easy to miss, the beach plain; and Mission 7 (NORMAL's
+fortress) felt "short and limited" between its gravity-pad rooms.
+
+- ☑ The beach twice as wide (62 m), the hold in the middle: dunes and a rock nook closed by CLIP's wall to the west;
+  open sand and the board down the middle; a tidal inlet (anchors over it, a striped ceiling to hang across) and the
+  climbing wall to the east; Black Jared's truck beside the hold. Sand and rock textures, palms, umbrellas, boulders,
+  crabs, driftwood, surf; past the banks the sand goes on (dunes, grass, palms) and the sea runs out to the horizon.
+- ☑ The range: twelve targets (four armoured, where you have to go); the board, a count of three, then GO; a big clock
+  top middle with the targets broken and the time to beat; bronze 80 s, silver 60 s, gold 45 s, each paying bolts the
+  first time; the board shows them, and your best and its medal. Best times start again (a new save key).
+- ☑ Rivet's Viewport Gun on the Hauler's bench, after the Works (on a sorting cube, its rings glowing).
+- ☑ NORMAL's walkways: each 40 m and more, each its own, with gravity bands (src/game/drift.ts, drawn by
+  src/render/drifts.ts): the sideways span, the lift and the high span, the stepping cubes and a Ray Line gap, the
+  court. Rivet's lines for each; checkpoints along them.
+- ☐ Playtest the medal times (are 45/60/80 s right?) and the bands' timing.
+
+---
+
 ## Next
 
 <!-- Add notes here as you play. -->

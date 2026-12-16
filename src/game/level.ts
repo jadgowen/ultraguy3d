@@ -6,6 +6,7 @@ import type { EnemySpawn } from './enemies';
 import type { RoomSpec, SwitchSpec, PadSpec } from './turn';
 import type { CollapseSpec } from './collapse';
 import type { SweepSpec } from './sweep';
+import type { DriftSpec } from './drift';
 import type { RangeSpot } from './range';
 import type { PlateSpec } from './viewport';
 
@@ -34,7 +35,7 @@ export interface Block extends Box {
   /** Not drawn (something else draws it: DEPTH's tower). */
   unseen?: boolean;
   /** Drawn as this natural surface, not its kind's tiles (src/render/world.ts naturalTexture). */
-  look?: 'coral' | 'rock' | 'rust' | 'asphalt' | 'paving' | 'marble' | 'gravel' | 'boxcar' | 'girder' | 'planks' | 'mud' | 'bark' | 'reeds' | 'cobbles' | 'carpet' | 'fabric' | 'wood' | 'rack' | 'leaves' | 'concrete' | 'lab' | 'plate' | 'hazard';
+  look?: 'sand' | 'coral' | 'rock' | 'rust' | 'asphalt' | 'paving' | 'marble' | 'gravel' | 'boxcar' | 'girder' | 'planks' | 'mud' | 'bark' | 'reeds' | 'cobbles' | 'carpet' | 'fabric' | 'wood' | 'rack' | 'leaves' | 'concrete' | 'lab' | 'plate' | 'hazard';
 }
 
 /** A point on a route (RAY's gaze). `hold`: it stops here a while. */
@@ -204,6 +205,8 @@ export interface Level {
   collapse?: CollapseSpec;
   /** CULL's sweep: the level deleted behind you a leg at a time, on the clock (Mission 2). */
   sweep?: SweepSpec;
+  /** NORMAL's gravity bands, out on its walkways (Mission 6: src/game/drift.ts). */
+  drifts?: DriftSpec[];
   /** The range's targets (the Hauler's beach): a board (an interact called 'range') starts them. */
   range?: RangeSpot[];
   /** Houses on the walls, a skyline past them, birds... */

@@ -111,7 +111,9 @@ on). Until he has, it doesn't work. Mission 2's waits for the Hauler, since the 
   enemies, as in the first game; they go straight to you, so a machine knocked off the map still pays).
 - **The mission table**: a map of the unfolded world, showing where you're going next.
 - **The trophy wall**: a piece of every boss you've beaten.
-- **The range**: try every tool on targets, any time.
+- **The range**: try every tool on targets, any time. On the Hauler's wide beach (round 106): dunes and a nook behind
+  CLIP's wall one side, an inlet with the Ray Line's anchors, a striped ceiling and the climbing wall the other;
+  twelve targets, a count of three, a big clock, and bronze, silver and gold times that pay bolts the first time.
 - **Pip's corner**: Pip's upgrades and paint, and Pip's opinions.
 - **The notes board**: the Creator's developer notes you've found, pinned up in order.
 - **Conversations**: Rivet, Pip and whoever turns up between missions move the story along.
@@ -249,6 +251,12 @@ walk into one on a wall and the room tips round you, quickly, and you walk on ac
 a wall too tall to jump (walk round it on the side wall), the same with half that wall gone (round over the ceiling,
 under the wall hanging from it), end over end the other way past holes, and a door on the wrong wall that comes round
 to you when you walk round a corner.
+*Between the rooms (round 106):* the walkways were short and samey, so each stretch (40 m and more) is its own, and
+NORMAL's pull leaks out onto them as gravity bands (violet chevrons; some always lit, some pulsing, with a flicker
+before they come on). A to B, the sideways span: a deck with no rails, bands that shove you off it, then rammers. B to
+C, the lift: the walkway stops; step off into a band that lifts you to a high span with a gun post and its own band.
+C to D, NORMAL's cubes, a jump apart, a band carrying you sideways in the air over the middle ones, then a Ray Line gap
+and a warden's deck. D to NORMAL, the court: bands that push you back, gun towers both sides, pillars for cover.
 *The fight (reworked, round 102):* its gimbal hall is a 24 m cube that doesn't turn, with balconies round three
 sides on striped pillars. NORMAL points its head along a strip of floor and, a second later, down is that way in
 the strip: step out or be dragged into the wall. It fires fans of arrows, and slams down on its base (jump the

@@ -78,11 +78,14 @@ describe('the Hauler', () => {
     const jared = HAULER.interacts!.find((i) => i.id === 'jared')!;
     sim.player.yaw = Math.PI; // facing the open back
     run(sim, 0.2);
-    // Out of the back, then over toward the truck
-    for (let i = 0; i < 400 && Math.hypot(sim.player.pos.x - jared.pos.x, sim.player.pos.z - jared.pos.z) > 2; i++) {
-      const dx = jared.pos.x - sim.player.pos.x, dz = jared.pos.z - sim.player.pos.z;
-      sim.player.yaw = Math.atan2(-dx, -dz);
-      sim.step({ ...idle, moveZ: 1 }, DT);
+    // Out of the back (down the ramp to the range's board), then round the hold to the truck beside it
+    const ramp = HAULER.interacts!.find((i) => i.id === 'range')!.pos;
+    for (const to of [ramp, { x: jared.pos.x, z: ramp.z }, jared.pos]) {
+      for (let i = 0; i < 1200 && Math.hypot(sim.player.pos.x - to.x, sim.player.pos.z - to.z) > 2; i++) {
+        const dx = to.x - sim.player.pos.x, dz = to.z - sim.player.pos.z;
+        sim.player.yaw = Math.atan2(-dx, -dz);
+        sim.step({ ...idle, moveZ: 1 }, DT);
+      }
     }
     run(sim, 0.05);
     expect(sim.useTarget).toBe('jared');

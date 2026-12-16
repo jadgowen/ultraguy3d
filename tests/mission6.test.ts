@@ -14,7 +14,8 @@ import type { Block } from '../src/game/level';
 import { MISSION2 } from '../src/levels/mission2';
 import { MISSION4 } from '../src/levels/mission4';
 import { MISSION5 } from '../src/levels/mission5';
-import { ARENA, BUOY, D_TURNS, ISLANDS, MISSION6, OUTER_ANCHOR, PAD_ROUTES, ROOM_D, doorway, hallBlocks } from '../src/levels/mission6';
+import { ARENA, BUOY, CUBES, CUBES_ANCHOR, CUBES_BUOY, COURT, DECK, DRIFTS, D_TURNS, HIGH, ISLANDS, LIFT, MISSION6, OUTER_ANCHOR, PAD_ROUTES, ROOM_D, SPAN, doorway, hallBlocks } from '../src/levels/mission6';
+import { DRIFT, driftAt, driftState } from '../src/game/drift';
 import { LINE, clearLine } from '../src/game/line';
 import { MISSION6 as LINES, NOTES } from '../src/story/script';
 
@@ -255,6 +256,104 @@ describe('the outer works', () => {
     expect(run(sim, DT, { linePressed: true } as Partial<SimInput>).some((e) => e.type === 'lineFired' && !('miss' in e && e.miss))).toBe(true);
     run(sim, 3);
     expect(sim.player.pos.y).toBeCloseTo(BUOY.max.y, 1);
+  });
+});
+
+describe('between the rooms: gravity bands', () => {
+  it('a pulsing band: lit, then a flicker of warning, then dark, round again; only lit ones push', () => {
+    const d = { box: { min: v3(-1, 0, -1), max: v3(1, 2, 1) }, push: v3(5, 0, 0), cycle: { on: 2, off: 2 } };
+    expect(driftState(d, 0.5)).toBe('on');
+    expect(driftState(d, 2.5)).toBe('off');
+    expect(driftState(d, 4 - DRIFT.warn / 2)).toBe('warn');
+    expect(driftState(d, 4.5)).toBe('on');
+    expect(driftAt([d], v3(0, 0, 0), 0.5)).toBe(d);
+    expect(driftAt([d], v3(0, 0, 0), 2.5)).toBeNull();
+    expect(driftAt([d], v3(3, 0, 0), 0.5)).toBeNull();
+    expect(driftState({ ...d, cycle: undefined }, 123)).toBe('on');
+  });
+
+  it('the sideways span has no rails: a lit band shoves you off it; a dark one does nothing', () => {
+    const band = DRIFTS[0];
+    const z = (band.box.min.z + band.box.max.z) / 2;
+    const lit = mission();
+    lit.player.pos = v3(0, 0, z);
+    const ev = run(lit, 1);
+    expect(ev.some((e) => e.type === 'drift')).toBe(true);
+    expect(Math.abs(lit.player.pos.x)).toBeGreaterThan(3);
+    expect(lit.player.pos.y).toBeLessThan(-1);
+    const dark = mission();
+    dark.time = band.cycle!.on + 0.1; // dark, and not flickering for a while yet
+    dark.player.pos = v3(0, 0, z);
+    run(dark, 1);
+    expect(dark.player.pos.x).toBeCloseTo(0, 1);
+    expect(dark.player.pos.y).toBeCloseTo(0, 1);
+    expect(z).toBeLessThan(SPAN.z0);
+    expect(z).toBeGreaterThan(SPAN.z1);
+  });
+
+  it('the walkway stops; walk off it into the lift and it takes you up onto the high span', () => {
+    const sim = mission();
+    sim.player.pos = v3(0, 0, LIFT.z0 + 4);
+    sim.player.yaw = 0; // north
+    run(sim, 0.2);
+    let up = false;
+    for (let t = 0; t < 5 && !up; t += DT) {
+      sim.step({ ...idle, moveZ: 1 }, DT);
+      sim.drain();
+      up = sim.player.grounded && sim.player.pos.y > HIGH.y - 0.1 && sim.player.pos.z < HIGH.z0;
+    }
+    expect(up).toBe(true);
+    // ...and not without it: no floor under its foot
+    expect(MISSION6.blocks.some((b) => b.max.y <= 0.1 && b.min.z < LIFT.z0 - 0.5 && b.max.z > LIFT.z1 + 0.5 && b.min.x < 0 && b.max.x > 0)).toBe(false);
+  });
+
+  it('the stepping cubes are a jump apart, then a gap too wide that the Ray Line crosses to the buoy, then a step to the deck', () => {
+    let last = CUBES[0].max.z + 1; // the walkway's end
+    let lastTop = 0;
+    for (const c of CUBES) {
+      expect(last - c.max.z).toBeLessThanOrEqual(3);
+      expect(c.max.y - lastTop).toBeLessThan(2.5);
+      last = c.min.z;
+      lastTop = c.max.y;
+    }
+    const end = CUBES[CUBES.length - 1];
+    expect(end.min.z - CUBES_BUOY.max.z).toBeGreaterThan(7);
+    const eye = v3((end.min.x + end.max.x) / 2, end.max.y + 1.55, end.min.z + 0.6);
+    expect(Math.hypot(CUBES_ANCHOR.x - eye.x, CUBES_ANCHOR.y - eye.y, CUBES_ANCHOR.z - eye.z)).toBeLessThan(LINE.range);
+    expect(clearLine(eye, CUBES_ANCHOR, MISSION6.blocks)).toBe(true);
+    expect(CUBES_ANCHOR.z).toBeGreaterThan(CUBES_BUOY.min.z);
+    expect(CUBES_ANCHOR.z).toBeLessThan(CUBES_BUOY.max.z);
+    expect(CUBES_BUOY.min.z - DECK.z0).toBeLessThanOrEqual(2);
+  });
+
+  it('fired at it from the last cube, the Ray Line puts you down on the buoy', () => {
+    const sim = mission(['springBoots', 'rayLine']);
+    const end = CUBES[CUBES.length - 1];
+    sim.player.pos = v3((end.min.x + end.max.x) / 2, end.max.y, end.min.z + 0.6);
+    sim.time = 2.7; // the band over the cubes dark
+    run(sim, 0.2);
+    aimAt(sim, CUBES_ANCHOR);
+    expect(run(sim, DT, { linePressed: true } as Partial<SimInput>).some((e) => e.type === 'lineFired' && !('miss' in e && e.miss))).toBe(true);
+    run(sim, 3);
+    expect(sim.player.pos.y).toBeCloseTo(CUBES_BUOY.max.y, 1);
+  });
+
+  it("the court's bands push you back the way you came", () => {
+    const band = DRIFTS.find((d) => d.push.z > 0)!;
+    const sim = mission();
+    sim.time = band.cycle!.at ?? 0;
+    const z = (band.box.min.z + band.box.max.z) / 2;
+    sim.player.pos = v3(0, 0, z);
+    run(sim, 0.5);
+    expect(sim.player.pos.z).toBeGreaterThan(z + 1);
+    expect(z).toBeLessThan(COURT.z0);
+  });
+
+  it('every checkpoint between the rooms stands you on something', () => {
+    for (const cp of MISSION6.checkpoints) {
+      const p = cp.spawn;
+      expect(MISSION6.blocks.some((b) => p.x > b.min.x && p.x < b.max.x && p.z > b.min.z && p.z < b.max.z && Math.abs(b.max.y - p.y) < 0.05)).toBe(true);
+    }
   });
 });
 

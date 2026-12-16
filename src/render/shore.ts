@@ -8,9 +8,12 @@
 //  - driftwood: a bleached log and a branch.
 //  - spit: the sand going on behind the beach (+Z, past the rocks at its back), wide, out to the sea: dunes,
 //    grass, palms on it (the Hauler's parked on it: the 'hauler-parked' prop, src/render/story.ts).
+//  - surround:WIDTH:SHORE:END: what's round the Hauler's beach (placed at the map's corner, x 0 z 0; the beach
+//    WIDTH metres across, its shore at z SHORE, its shallows ending at z END): the sand going on past the rock
+//    banks behind and to the sides (dunes, grass, palms), and the sea out to the horizon in front.
 // One with `userData.update(t, dt)` moves (the story meshes run it each frame).
 import * as THREE from 'three';
-import { naturalTexture } from './world';
+import { WATER_OPACITY, naturalTexture } from './world';
 
 const mats = new Map<string, THREE.MeshStandardMaterial>();
 const mat = (color: string, extra: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial => {
@@ -248,6 +251,83 @@ function spit(): THREE.Group {
   return root;
 }
 
+function surround(width: number, shore: number, end: number): THREE.Group {
+  const root = new THREE.Group();
+  const sandTex = naturalTexture('sand', '#d8c088').clone();
+  sandTex.needsUpdate = true;
+  sandTex.wrapS = sandTex.wrapT = THREE.RepeatWrapping;
+  const sand = new THREE.MeshStandardMaterial({ map: sandTex, roughness: 0.95 });
+  const R = 220; // how far it all goes
+  const flat = (m: THREE.Material, x0: number, z0: number, x1: number, z1: number, y: number, tex?: THREE.Texture) => {
+    const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0);
+    if (tex) {
+      // World-scaled sand: two metres a tile
+      const uv = g.attributes.uv as THREE.BufferAttribute;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (x1 - x0) / 2, uv.getY(i) * (z1 - z0) / 2);
+    }
+    const p = add(root, g, m, (x0 + x1) / 2, y, (z0 + z1) / 2);
+    p.rotation.x = -Math.PI / 2;
+    p.castShadow = false;
+    return p;
+  };
+  // The sand: behind the bank, and off both sides down to the shore
+  flat(sand, -R, -R, width + R, 0, 0.3, sandTex);
+  flat(sand, -R, 0, 0, shore, 0.3, sandTex);
+  flat(sand, width, 0, width + R, shore, 0.3, sandTex);
+  // The sea: off the sides past the shore, and out in front past the shallows, like the shallows' own water
+  // (see-through, at their surface); under it a floor that goes from sand to the deep blue out to sea
+  const sea = new THREE.MeshStandardMaterial({ color: '#2aa8c0', transparent: true, opacity: WATER_OPACITY, depthWrite: false, roughness: 0.15, metalness: 0.1 });
+  flat(sea, -R, shore, 0, end, -0.3);
+  flat(sea, width, shore, width + R, end, -0.3);
+  flat(sea, -R, end, width + R, end + R * 1.5, -0.3);
+  const floorGeo = new THREE.PlaneGeometry(width + 2 * R, end + R * 1.5 - shore, 1, 60);
+  const shallow = new THREE.Color('#c8b080'), deep = new THREE.Color('#0e4a62');
+  const cols: number[] = [];
+  const pos = floorGeo.attributes.position as THREE.BufferAttribute;
+  for (let i = 0; i < pos.count; i++) {
+    // (y runs north up the plane: it's the far end, out to sea, once it's laid down)
+    const z = shore + (end + R * 1.5 - shore) / 2 - pos.getY(i);
+    const k = Math.min(1, Math.max(0, (z - end + 4) / 60));
+    const c = shallow.clone().lerp(deep, k * k * (3 - 2 * k));
+    cols.push(c.r, c.g, c.b);
+  }
+  floorGeo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
+  const floor = add(root, floorGeo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }), width / 2, -1.45, (shore + end + R * 1.5) / 2);
+  floor.rotation.x = -Math.PI / 2;
+  floor.castShadow = false;
+  // Dunes with grass, and palms, on the sand round it (none close: the bank's in front of them)
+  const grass = mat('#7aa84a', { side: THREE.DoubleSide, flatShading: true });
+  const spots: [number, number][] = [];
+  for (let i = 0; i < 26; i++) {
+    const a = (i / 26) * Math.PI * 2 + ((i * 37) % 11) * 0.03;
+    const r = 34 + ((i * 53) % 30);
+    const x = width / 2 + Math.cos(a) * (width / 2 + r - 26), z = shore / 2 - Math.sin(a) * (shore / 2 + r - 20);
+    if (z > shore - 4) continue; // not in the sea
+    if (x > -6 && x < width + 6 && z > -6) continue; // not on the beach
+    spots.push([x, z]);
+  }
+  spots.forEach(([x, z], i) => {
+    const dune = add(root, new THREE.SphereGeometry(5 + (i % 3) * 2.5, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2), sand, x, -0.3, z);
+    dune.scale.set(1.5, 0.3 + (i % 4) * 0.06, 1);
+    for (let k = 0; k < 5; k++) {
+      const tuft = add(root, new THREE.ConeGeometry(0.3, 1, 4, 1, true), grass, x + Math.cos(k * 1.7 + i) * 3.5, 1.4 - (k % 3) * 0.3, z + Math.sin(k * 1.7 + i) * 2.2);
+      tuft.rotation.z = (k % 2 ? 1 : -1) * 0.2;
+    }
+    if (i % 2 === 0) {
+      const p = palm(hashOf(x, z), 6 + (i % 3));
+      p.position.set(x + 6, 0.3, z - 3);
+      root.add(p);
+      const upd = p.userData.update as (t: number) => void;
+      const prev = root.userData.update as ((t: number, dt: number) => void) | undefined;
+      root.userData.update = (t: number, dt: number) => {
+        prev?.(t, dt);
+        upd(t);
+      };
+    }
+  });
+  return root;
+}
+
 /** The beach's prop for an id, or null if it's not one of these. */
 export function shoreProp(id: string, at: { x: number; z: number }): THREE.Group | null {
   const h = hashOf(at.x, at.z);
@@ -260,5 +340,9 @@ export function shoreProp(id: string, at: { x: number; z: number }): THREE.Group
     case 'spit': return spit();
   }
   if (id.startsWith('foam:')) return foam(Number(id.slice(5)));
+  if (id.startsWith('surround:')) {
+    const [w, s, e] = id.slice(9).split(':').map(Number);
+    return surround(w, s, e);
+  }
   return null;
 }

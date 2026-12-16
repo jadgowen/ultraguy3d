@@ -51,7 +51,8 @@ import { VoidMeshes } from './render/cullArena';
 import { VOID, WALL_GROUP } from './game/cullArena';
 import { Finishing } from './render/finish';
 import { RangeMeshes } from './render/range';
-import { RANGE, bestOf, targetsLeft } from './game/range';
+import { DriftMeshes } from './render/drifts';
+import { RANGE, bestOf, medalFor, nextMedal } from './game/range';
 import { BOSS_DEFS, bossCentre } from './game/boss';
 import { CULL } from './game/cull';
 import { HeroModel } from './render/hero';
@@ -296,6 +297,9 @@ let workshop: WorkshopDressing | null = null;
 let viewportMeshes: ViewportMeshes | null = null;
 let cubeMeshes: CubeMeshes | null = null;
 /** The broken Ultra Gun's smoke and sparks, in third person: till the next of each. */
+/** The range's count (the number last shown) and how long its clock stays up after a run. */
+let rangeCount = 0;
+let rangeHold = 0;
 let brokenSmoke = 0;
 let brokenSpark = 1;
 /** The muzzle you see: the arm's in first person, his in third. */
@@ -312,6 +316,8 @@ let arenaMeshes: VoidMeshes | null = null;
 let cine: { from: THREE.Vector3; yaw: number; pitch: number } | null = null;
 const cineLook = new THREE.Vector3();
 let rangeMeshes: RangeMeshes | null = null;
+/** NORMAL's gravity bands, on Mission 6's walkways. */
+let driftMeshes: DriftMeshes | null = null;
 /** Island tiles shaking before they fall (CLIP's fight), and until when. */
 const shaking = new Map<string, number>();
 /** Your eyes were under water last frame. */
@@ -342,6 +348,8 @@ function loadChapter(id: Chapter): void {
   storeSave(save);
   build(CHAPTERS[id], new Sim(CHAPTERS[id].level, Math.random, [], { tools: save.tools.filter((t) => !save.fitting.includes(t)), notes: save.notes, upgrades: save.upgrades, bolts: true }));
   setFlight(id === 'sortie');
+  // Back from the Works: Rivet's Viewport Gun on his bench
+  if (id === 'hauler') storyMeshes.setBenchGun(save.done.includes('depthworks'));
   if (id === 'hauler' && pipTaken()) {
     // The fog took Pip: its dock's empty until you bring it home
     sim.away.add('pip');
@@ -484,6 +492,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   arenaMeshes = sim.arena ? new VoidMeshes(root, sim.arena) : null;
   cine = null;
   rangeMeshes = info.level.range ? new RangeMeshes(root, info.level) : null;
+  driftMeshes = info.level.drifts ? new DriftMeshes(root, info.level.drifts) : null;
   shaking.clear();
   wasUnder = false;
   document.body.classList.remove('underwater'); // (the last chapter may have ended under water)
@@ -2058,13 +2067,25 @@ function present(): void {
         sound.play('bubble', { volume: 0.7, rate: 0.8, at: ev.at, listener: ear });
         break;
       case 'rangeStart':
-        sound.play('ready', { volume: 0.7 });
-        hud.say('GO!', 1);
+        // The count: 3, 2, 1 (the rest in the frame), then GO
+        rangeCount = RANGE.countdown;
+        rangeHold = 0;
+        hud.say(String(rangeCount), 0.9);
+        sound.play('select', { volume: 0.6 });
         if (!save.met.includes('range')) {
           save.met.push('range');
           storeSave(save);
-          hud.note('THE RANGE', `break all ${ev.n} targets, quick as you can · the steel-rimmed ones only to the Edge Blade`, 6, '#e83a3a');
+          hud.note('THE RANGE', `break all ${ev.n} targets, quick as you can · the steel-rimmed ones only to the Edge Blade · beat ${RANGE.medals.map((m) => `${m.name.toLowerCase()} ${m.time}s`).reverse().join(', ')}`, 7, '#e83a3a');
         }
+        break;
+      case 'drift':
+        // Caught by a gravity band: a whoosh, a puff of violet
+        sound.play('whoosh', { volume: 0.6, rate: ev.lift ? 0.7 : 1 });
+        particles.burst(ev.at, ['#b07aff', '#e0c8ff'], 10, 3, 0.06, 0.4, 2);
+        break;
+      case 'rangeGo':
+        hud.say('GO!', 1);
+        sound.play('ready', { volume: 0.8 });
         break;
       case 'rangeHit':
         particles.burst(ev.at, ['#e83a3a', '#f4f0e8', '#ffd23f'], 14, 5, 0.07, 0.4, 8);
@@ -2074,19 +2095,32 @@ function present(): void {
         const { best, record } = bestOf(save.rangeBest, ev.time);
         save.rangeBest = best;
         let extra = record ? 'A NEW BEST' : `BEST ${best.toFixed(2)}s`;
+        let pay = 0;
         if (!save.met.includes('rangeClear')) {
           // The first clear: Rivet's bolts
           save.met.push('rangeClear');
-          save.bolts += RANGE.firstClear;
-          extra += ` · +${RANGE.firstClear} BOLTS`;
+          pay += RANGE.firstClear;
+        }
+        // Each time beaten the first time pays too (beating silver pays bronze's, if it's not been had)
+        const got = medalFor(ev.time);
+        for (const m of RANGE.medals) {
+          if (!got || m.time < got.time || save.met.includes(`range-${m.id}`)) continue;
+          save.met.push(`range-${m.id}`);
+          pay += m.bolts;
+        }
+        if (pay) {
+          save.bolts += pay;
+          extra += ` · +${pay} BOLTS`;
         }
         storeSave(save);
+        rangeHold = 5; // the clock stays up a while, stopped
         hud.say(`${ev.time.toFixed(2)}s`, 3);
-        hud.note('RANGE CLEAR', extra, 4, '#ffd23f');
+        hud.note(got ? `RANGE CLEAR · ${got.name}` : 'RANGE CLEAR', extra, 5, got?.colour ?? '#ffd23f');
         sound.play('checkpoint', { volume: 0.8 });
         break;
       }
       case 'rangeOut':
+        rangeHold = 3;
         hud.say('TIME', 2);
         sound.play('die', { volume: 0.4 });
         break;
@@ -3896,7 +3930,24 @@ function frame(now: number): void {
     hud.setPorts({ up: [!!v.ports[0], !!v.ports[1]], can: aim.ok });
   } else hud.setPorts(null);
   const range = sim.range;
-  if (range?.running) hud.setScore(`RANGE ${range.targets.length - targetsLeft(range)}/${range.targets.length} · ${range.t.toFixed(1)}s`);
+  // The range's clock: up while it runs (the count ticking down first), and a while after
+  rangeHold = Math.max(0, rangeHold - dt);
+  if (range?.running && range.t < 0) {
+    const n = Math.ceil(-range.t);
+    if (n < rangeCount && n > 0) {
+      rangeCount = n;
+      hud.say(String(n), 0.9);
+      sound.play('select', { volume: 0.6, rate: 1 + (RANGE.countdown - n) * 0.12 });
+    }
+  }
+  hud.setClock(range && chapter === 'hauler' && (range.running || rangeHold > 0) && !sim.cinema ? {
+    time: range.t,
+    late: range.running && range.t > RANGE.limit - 10,
+    broken: range.broken,
+    total: range.targets.length,
+    beat: nextMedal(save.rangeBest),
+    best: save.rangeBest,
+  } : null);
   rangeMeshes?.sync(range, save.rangeBest, camera.position, dt);
   // CULL's sweep: the clock on the next leg of the way to go
   if (sim.sweep) {
@@ -4034,6 +4085,7 @@ function frame(now: number): void {
   glitchFlicker(sim.time);
   for (const [g, until] of shaking) storyMeshes.jiggle(g, sim.time < until ? 0.18 : 0);
   normalMesh.sync(sim.boss, sim.time);
+  driftMeshes?.sync(sim.time, playing ? dt : 0);
   chamber?.sync(sim.boss, sim.boots, sim.time);
   works?.sync(
     sim.time,

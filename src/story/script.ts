@@ -388,22 +388,34 @@ export const MISSION6: Record<string, Line[]> = {
   ],
   outA: [
     R("You walked up a WALL. And the room just... went with you. My stomach went with it, and I'm not even there."),
-    R("Big bot on the walkway! It charges in a straight line: step aside and let it hit the wall. Then it's open."),
+    R("See those violet strips across the walkway, and no rails? That's NORMAL's pull leaking out. Lit, they shove you sideways, right off it."),
+    P('bwee! (it flashes dark, then lit, then dark: wait for dark, then run)'),
   ],
+  rammers: [R("Big bot on the wide bit! It charges in a straight line: step aside and let it hit the rail. Then it's open.")],
   roomB: [R("Half that side wall's gone. Up it, then onto the ceiling. The wall in the middle hangs down from up there: walk under it.")],
-  outB: [R("Rammers ahead, and something on the walkway. Shoot it from a distance.")],
+  outB: [
+    R("The walkway just... stops. But see that column, the arrows going up? That's down, the wrong way up."),
+    R("Step off into it. It'll take you up. Pip, stop making that noise."),
+  ],
+  high: [R("Gun post on the span, and another of those strips across it. Count its three shots, and cross while the strip's dark.")],
   roomC: [R("No way across this floor. Go round it end over end: the wall behind you, the ceiling, the far wall, and down. Mind the holes.")],
   islands: [
     R("The drop ship couldn't get any closer than this. You'll have to hop it: those islands, one to the next."),
     R("Double jump for the far ones. And there's a gun post on the second. Of course there is."),
   ],
   gap: [R("That gap's too wide. But see the light over that little buoy? Ray Line to it, then on to the landing pad.")],
-  outC: [R("More rammers. Same trick: step aside, let them hit something.")],
+  outC: [
+    R("NORMAL's cubes, hanging there. Hop them. That strip across the middle ones carries you sideways in the air: jump while it's dark."),
+  ],
+  cubeGap: [R("Too far to jump. The light over that little platform: Ray Line. Then there's a big bot on the deck, with a shield. Get round it.")],
   roomD: [
     R("A whole floor, and the door's in the west wall, over nothing. That's just rude."),
     R("Pip thinks: east wall, north wall, back down. Walk round the corner, and the corner turns the room round under you."),
   ],
-  outD: [R("Those floating ones are mines. They come to you. Shoot them before they get close, or they go up in your face.")],
+  outD: [
+    R("NORMAL's front yard. Those strips push you back the way you came, and there's a gun tower each side. Use the pillars."),
+    R("And the floating ones are mines. They come to you. Shoot them before they get close."),
+  ],
   /** Its cinematic, a line to a beat: the lights; pointing at each wall in turn; at you. (A retry: `retry`.) */
   intro: [
     N('YOU HAVE BEEN STANDING THE WRONG WAY UP.'),

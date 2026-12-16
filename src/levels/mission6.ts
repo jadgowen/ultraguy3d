@@ -5,12 +5,22 @@
 // jump, a floor that's gone, a door on the wrong wall. Walk its walls and ceiling round to the far door.
 // Before them, the outer works: the drop ship couldn't get close, so it's islands hanging in the sky, a
 // jump apart, gun posts on them, and a gap too wide to jump with an anchor over it for the Ray Line. Four
-// rooms, then NORMAL's.
+// rooms, then NORMAL's. Between the rooms, NORMAL's pull leaks out onto the walkways as gravity bands
+// (src/game/drift.ts), and each stretch is its own:
+//  - A to B, the sideways span: a deck with no rails, three bands across it that pulse, shoving you off
+//    the side while they're lit; then a wide bit with a rammer.
+//  - B to C, the lift: the walkway stops; step off into a band that lifts you up to a high span (a gun
+//    post on it, and a band across it), then down off its end.
+//  - C to D, the stepping cubes: NORMAL's cubes hanging a jump apart, a band across the middle of them;
+//    then a gap too wide to jump with an anchor over it; a wide deck with a warden on it.
+//  - D to NORMAL, the court: a broad causeway, bands that push you back the way you came, gun towers on
+//    both sides, pillars to hide behind.
 // The last room is NORMAL's: it turns too, and that's how you beat it. Built in code (not a text map):
 // the rooms are boxes from src/game/turn.ts. Lines: MISSION6 in src/story/script.ts.
 import type { Box, Vec3 } from '../game/collision';
 import type { EnemySpawn } from '../game/enemies';
 import type { Block, BlockKind, Checkpoint, Level } from '../game/level';
+import type { DriftSpec } from '../game/drift';
 import { LEDGE } from '../game/normal';
 import { type PadSpec, type RoomSpec, SEAL, type Turn, holeBefore, shellBoxes } from '../game/turn';
 
@@ -34,15 +44,13 @@ export function doorway(r: RoomSpec, side: 'north' | 'south'): Box {
     : box(c.x - DOOR.half, y0, c.z + h, c.x + DOOR.half, y0 + DOOR.height, c.z + o);
 }
 
-/** The rooms, south to north. The floor's at 0 in all of them (the middle is `half` up). */
+/** The rooms, south to north, 40 m and more of walkway between each. The floor's at 0 in all of them (the middle is `half` up). */
 export const ROOM_A: RoomSpec = { id: 'a', centre: { x: 0, y: 5, z: -14 }, half: 5, solvedBy: 'outA' };
-export const ROOM_B: RoomSpec = { id: 'b', centre: { x: 0, y: 5, z: -36 }, half: 5, solvedBy: 'outB' };
-export const ROOM_C: RoomSpec = { id: 'c', centre: { x: 0, y: 5, z: -58 }, half: 5, solvedBy: 'outC' };
-export const ROOM_D: RoomSpec = { id: 'd', centre: { x: 0, y: 5, z: -80 }, half: 5, solvedBy: 'outD' };
-/** NORMAL's room, and how much further on it is than it was before room D (everything round it moved too). */
-const ON = -24;
-/** Its gimbal hall: a 24 m cube (its south wall where the old, smaller room's was). It doesn't turn. */
-export const ARENA: RoomSpec = { id: 'arena', centre: { x: 0, y: 12, z: -87 + ON }, half: 12 };
+export const ROOM_B: RoomSpec = { id: 'b', centre: { x: 0, y: 5, z: -66 }, half: 5, solvedBy: 'outB' };
+export const ROOM_C: RoomSpec = { id: 'c', centre: { x: 0, y: 5, z: -118 }, half: 5, solvedBy: 'outC' };
+export const ROOM_D: RoomSpec = { id: 'd', centre: { x: 0, y: 5, z: -176 }, half: 5, solvedBy: 'outD' };
+/** NORMAL's gimbal hall: a 24 m cube, 40 m on from room D. It doesn't turn. */
+export const ARENA: RoomSpec = { id: 'arena', centre: { x: 0, y: 12, z: -235 }, half: 12 };
 
 /** The outer works: islands in the sky before the landing pad, and the Ray Line's anchor over the gap. */
 export const ISLANDS: Box[] = [
@@ -182,6 +190,49 @@ function underside(b: Box): Block[] {
   return out;
 }
 
+/** A to B, the sideways span: from its south end (z0) to its north (z1), a deck with no rails. */
+export const SPAN = { z0: -30, z1: -46 };
+/** B to C, the lift: the walkway stops at z0; the band that lifts you is from there to z1 (the high span's start). */
+export const LIFT = { z0: -80, z1: -84, top: 8.5 };
+/** ...and the high span it takes you up to, its top `y` up. */
+export const HIGH = { z0: -84, z1: -100, y: 6 };
+/** C to D, the stepping cubes: NORMAL's, hanging a jump apart, each higher or lower than the last. */
+export const CUBES: Box[] = [
+  box(-2.5, -2, -132, 0.5, 1, -129),
+  box(0.5, -1, -137, 3.5, 2, -134),
+  box(-3.5, 0, -142, -0.5, 3, -139),
+  box(-0.5, -1, -147, 2.5, 2, -144),
+];
+const LAST_CUBE = CUBES[CUBES.length - 1];
+/** After the last cube, a gap too wide to jump: a little platform past it, the Ray Line's anchor over that. */
+export const CUBES_BUOY = box(-2, 0.5, -157.5, 2, 1.5, -154.5);
+export const CUBES_ANCHOR: Vec3 = { x: 0, y: 7, z: -156 };
+/** ...and past that, a wide deck up to room D's door. */
+export const DECK = { z0: -159, z1: -170 };
+/** D to NORMAL, the court: a broad causeway, 14 m across. */
+export const COURT = { z0: -182, z1: -222 };
+
+/** The gravity bands (see the top of the file). */
+export const DRIFTS: DriftSpec[] = [
+  // The sideways span: three across it, pulsing in turn, shoving you off one side, then the other
+  ...([[-32, -35, 7, 0], [-37, -40, -7, 1.4], [-42, -45, 7, 2.8]] as const).map(([z0, z1, x, at]) => ({
+    box: box(-10, -1, z0, 10, 4, z1), push: { x, y: 0, z: 0 }, cycle: { on: 2, off: 2.2, at },
+  })),
+  // The lift: always lit, from far below the walkway (fall in and it still has you) to over the high span
+  { box: box(-2.5, -20, LIFT.z0, 2.5, LIFT.top, LIFT.z1), push: { x: 0, y: 7, z: 0 } },
+  // Across the high span, pulsing
+  { box: box(-10, 5, -88, 10, 10, -91), push: { x: -6, y: 0, z: 0 }, cycle: { on: 1.8, off: 2.4, at: 0.7 } },
+  // Across the middle of the stepping cubes, pulsing (it carries you sideways in the air)
+  { box: box(-10, -2, -133, 10, 10, -143), push: { x: 4.5, y: 0, z: 0 }, cycle: { on: 1.6, off: 2.6, at: 0 } },
+  // The court: two that push you back the way you came, while the towers shoot
+  ...([[-193, -197, 0], [-205, -209, 2.1]] as const).map(([z0, z1, at]) => ({
+    box: box(-7, 0, z0, 7, 5, z1), push: { x: 0, y: 0, z: 5 }, cycle: { on: 2.2, off: 2, at },
+  })),
+];
+
+/** Low rails along x, from z a to b. */
+const railX = (x: number, a: number, b: number): Block => block('block', box(x, 0, a, x + 0.5, 0.8, b));
+
 const blocks: Block[] = [
   // Where the drop ship left you, as close as it dared: a broken pad, out past the fortress
   block('floor', box(-6, -1, 62, 6, 0, 76), { look: 'concrete' }),
@@ -197,16 +248,43 @@ const blocks: Block[] = [
   block('platform', box(9, 1, 2, 14, 2, 7)),
   ...walkway(shellZ(ROOM_A, 'south'), 0),
   ...padRoom(ROOM_A, [doorway(ROOM_A, 'north')], [across(ROOM_A)]),
-  // Halfway along each: a wider bit, for the rammers
-  ...walkway(shellZ(ROOM_B, 'south'), shellZ(ROOM_A, 'north'), [-28, -24]),
+
+  // A to B: a walkway, the sideways span (no rails: a post at each corner), a wide bit for the rammers
+  ...walkway(SPAN.z0, shellZ(ROOM_A, 'north')),
+  block('platform', box(-3, -1, SPAN.z1, 3, 0, SPAN.z0), { look: 'plate' }),
+  ...[-3.4, 2.9].flatMap((x) => [SPAN.z0 - 0.5, SPAN.z1].map((z) => block('block', box(x, 0, z, x + 0.5, 1.6, z + 0.5), { look: 'hazard' }))),
+  ...walkway(shellZ(ROOM_B, 'south'), SPAN.z1, [-57, -48]),
   // (the east wall's north half: gone)
   ...padRoom(ROOM_B, [doorway(ROOM_B, 'north'), inRoom(ROOM_B, 5, 0, -5, 6, 10, 0)], [across(ROOM_B)]),
-  ...walkway(shellZ(ROOM_C, 'south'), shellZ(ROOM_B, 'north'), [-50, -46]),
+
+  // B to C: a walkway that stops; the lift; the high span (a gun post on it); a step down off its end
+  ...walkway(LIFT.z0, shellZ(ROOM_B, 'north')),
+  block('block', box(-3, -0.4, LIFT.z0 - 0.3, 3, 0.02, LIFT.z0), { look: 'hazard' }), // its broken end, striped
+  block('platform', box(-3, HIGH.y - 1, HIGH.z1, 3, HIGH.y, HIGH.z0), { look: 'plate' }),
+  ...underside(box(-3, HIGH.y - 1, HIGH.z1, 3, HIGH.y, HIGH.z0)).map((b) => ({ ...b, look: 'rust' as const })),
+  block('block', box(1.5, HIGH.y, -95, 3, HIGH.y + 1, -93.5), { look: 'rust' }), // the gun post's footing
+  block('platform', box(-3, 2, HIGH.z1 - 3, 3, 3, HIGH.z1)), // the step down
+  ...walkway(shellZ(ROOM_C, 'south'), HIGH.z1 - 3),
   // (a hole in the ceiling, west of the middle)
   ...padRoom(ROOM_C, [doorway(ROOM_C, 'north'), inRoom(ROOM_C, -5, 10, -2, -1, 11, 2)], [across(ROOM_C)]),
-  ...walkway(shellZ(ROOM_D, 'south'), shellZ(ROOM_C, 'north'), [-72, -68]),
+
+  // C to D: a walkway to the edge, the stepping cubes, the buoy under the anchor, the deck
+  ...walkway(CUBES[0].max.z + 1, shellZ(ROOM_C, 'north')),
+  ...CUBES.map((b) => block('wall', b)), // (NORMAL's violet, like its rooms)
+  block('platform', CUBES_BUOY, { look: 'rust' }),
+  block('platform', box(-7, -1, DECK.z1, 7, 0, DECK.z0), { look: 'plate' }),
+  railX(-7.5, DECK.z1, DECK.z0),
+  railX(7, DECK.z1, DECK.z0),
+  block('block', box(-7.5, 0, DECK.z0 - 0.5, -2.5, 0.8, DECK.z0)),
+  block('block', box(2.5, 0, DECK.z0 - 0.5, 7.5, 0.8, DECK.z0)),
   ...padRoom(ROOM_D, [holeBefore(doorway(ROOM_D, 'north'), ROOM_D.centre, D_TURNS)], []),
-  ...walkway(shellZ(ARENA, 'south'), shellZ(ROOM_D, 'north')),
+
+  // D to NORMAL: the court, its rails, its pillars, a gun tower each side
+  block('floor', box(-7, -1, COURT.z1, 7, 0, COURT.z0), { look: 'plate' }),
+  railX(-7.5, COURT.z1, COURT.z0),
+  railX(7, COURT.z1, COURT.z0),
+  ...[-190, -202, -214].flatMap((z) => [-4, 4].map((x) => block('block', box(x - 0.75, 0, z - 0.75, x + 0.75, 4, z + 0.75)))),
+  ...[-1, 1].flatMap((s) => [block('block', box(s * 9.75 - 1.25, -8, -203, s * 9.75 + 1.25, 4, -200), { look: 'rust' }), block('block', box(s * 9.75 - 0.6, -10, -202.1, s * 9.75 + 0.6, -8, -200.9), { look: 'rust' })]),
   ...hallBlocks(ARENA),
   // NORMAL's door, shut behind you when the fight starts (hidden till then)
   block('wall', doorway(ARENA, 'south'), { group: SEAL }),
@@ -215,10 +293,13 @@ const blocks: Block[] = [
 const area = (z0: number, z1: number): Box => box(-3.5, -1, Math.min(z0, z1), 3.5, 3, Math.max(z0, z1));
 
 const checkpoints: Checkpoint[] = [
-  { area: area(shellZ(ROOM_A, 'north'), shellZ(ROOM_B, 'south')), spawn: { x: 0, y: 0, z: -26 }, yaw: 0 },
-  { area: area(shellZ(ROOM_B, 'north'), shellZ(ROOM_C, 'south')), spawn: { x: 0, y: 0, z: -48 }, yaw: 0 },
-  { area: area(shellZ(ROOM_C, 'north'), shellZ(ROOM_D, 'south')), spawn: { x: 0, y: 0, z: -70 }, yaw: 0 },
-  { area: area(shellZ(ROOM_D, 'north'), shellZ(ARENA, 'south')), spawn: { x: 0, y: 0, z: -70 + ON }, yaw: 0 },
+  { area: area(shellZ(ROOM_A, 'north'), SPAN.z0), spawn: { x: 0, y: 0, z: -24 }, yaw: 0 },
+  { area: box(-7, -1, shellZ(ROOM_B, 'south'), 7, 3, SPAN.z1), spawn: { x: 0, y: 0, z: -52 }, yaw: 0 },
+  { area: area(shellZ(ROOM_B, 'north'), LIFT.z0), spawn: { x: 0, y: 0, z: -75 }, yaw: 0 },
+  { area: box(-3, HIGH.y - 1, HIGH.z1, 3, HIGH.y + 3, HIGH.z0), spawn: { x: 0, y: HIGH.y, z: -86 }, yaw: 0 },
+  { area: area(shellZ(ROOM_C, 'north'), CUBES[0].max.z + 1), spawn: { x: 0, y: 0, z: -126 }, yaw: 0 },
+  { area: box(-7, -1, DECK.z1, 7, 3, DECK.z0), spawn: { x: 0, y: 0, z: -163 }, yaw: 0 },
+  { area: box(-7, -1, COURT.z1, 7, 3, COURT.z0), spawn: { x: 0, y: 0, z: -186 }, yaw: 0 },
   // The landing pad, past the outer works
   { area: box(-8, -1, 0, 8, 3, 14), spawn: { x: 0, y: 0, z: 10 }, yaw: 0 },
 ];
@@ -232,20 +313,25 @@ const enemies: EnemySpawn[] = [
   { kind: 'sentry', pos: { x: -11.5, y: 2.6, z: 4.5 } },
   { kind: 'sentry', pos: { x: 11.5, y: 2.6, z: 4.5 } },
   { kind: 'mine', pos: { x: 0, y: 2.5, z: -3 } },
-  { kind: 'rammer', pos: { x: 4, y: 0.6, z: -26 } },
-  { kind: 'mine', pos: { x: -4, y: 2.5, z: -25 } },
-  { kind: 'drone', pos: { x: 6, y: 4, z: -22 } },
-  { kind: 'rammer', pos: { x: -4, y: 0.6, z: -48 } },
-  { kind: 'rammer', pos: { x: 4, y: 0.6, z: -47 } },
-  // A warden holds the middle of B: get round its shield
-  { kind: 'warden', pos: { x: 0, y: 0.8, z: -44 } },
-  { kind: 'sentry', pos: { x: 0, y: 0.6, z: -50.5 } },
-  // Between C and D: rammers again, on the wide bit
-  { kind: 'rammer', pos: { x: 3, y: 0.6, z: -70 } },
-  { kind: 'drone', pos: { x: -5, y: 4, z: -69 } },
-  { kind: 'burrower', pos: { x: -1, y: 0.55, z: -67 } },
-  { kind: 'mine', pos: { x: -2, y: 2.5, z: -67 + ON } },
-  { kind: 'mine', pos: { x: 2, y: 2.5, z: -69 + ON } },
+  // A to B: on the wide bit, rammers
+  { kind: 'rammer', pos: { x: 4, y: 0.6, z: -52 } },
+  { kind: 'rammer', pos: { x: -4, y: 0.6, z: -55 } },
+  { kind: 'drone', pos: { x: 6, y: 4, z: -50 } },
+  // B to C: the gun post on the high span, a drone off it, a mine past it
+  { kind: 'sentry', pos: { x: 2.25, y: HIGH.y + 1.6, z: -94.25 } },
+  { kind: 'drone', pos: { x: -5, y: 9, z: -93 } },
+  { kind: 'mine', pos: { x: 0, y: 2.5, z: -108 } },
+  // C to D: a drone by the cubes; a warden holds the deck, a rammer with it
+  { kind: 'drone', pos: { x: 5, y: 6, z: -139 } },
+  { kind: 'warden', pos: { x: 0, y: 0.8, z: -166 } },
+  { kind: 'rammer', pos: { x: -4, y: 0.6, z: -163 } },
+  // The court: a gun tower each side, a rammer, a burrower, mines
+  { kind: 'sentry', pos: { x: -9.75, y: 4.6, z: -201.5 } },
+  { kind: 'sentry', pos: { x: 9.75, y: 4.6, z: -201.5 } },
+  { kind: 'rammer', pos: { x: 3, y: 0.6, z: -188 } },
+  { kind: 'burrower', pos: { x: -3, y: 0.55, z: -198 } },
+  { kind: 'mine', pos: { x: -2, y: 2.5, z: -210 } },
+  { kind: 'mine', pos: { x: 2, y: 2.5, z: -216 } },
 ];
 
 const trigger = (id: string, b: Box) => ({ id, areas: [b] });
@@ -273,29 +359,33 @@ export const MISSION6: Level = {
   enemies,
   pickups: [
     { pos: { x: -11.5, y: 2.6, z: 3 }, big: true },
-    { pos: { x: 6, y: 0.5, z: -25 }, big: false },
-    { pos: { x: -6, y: 0.5, z: -47 }, big: false },
     { pos: { x: 5, y: 3, z: 44.5 }, big: false },
-    { pos: { x: 0, y: 0.5, z: -70.5 }, big: false },
-    { pos: { x: 0, y: 0.5, z: -72 + ON }, big: true },
+    { pos: { x: -5, y: 0.5, z: -53 }, big: false },
+    { pos: { x: 0, y: 6.5, z: -97 }, big: false },
+    { pos: { x: -5, y: 0.5, z: -160 }, big: true },
+    { pos: { x: 0, y: 0.5, z: -213 }, big: true },
   ],
   doors: [],
   water: [],
   goal: null,
   boss: { kind: 'normal', pos: { x: 0, y: 0, z: ARENA.centre.z - 4 }, arena: [], room: ARENA },
   rooms: [ROOM_A, ROOM_B, ROOM_C, ROOM_D],
-  anchors: [OUTER_ANCHOR],
+  anchors: [OUTER_ANCHOR, CUBES_ANCHOR],
+  drifts: DRIFTS,
   pads: PADS,
   triggers: [
     trigger('fortress', box(-8, -1, 0, 8, 3, 7)),
     trigger('roomA', inside(ROOM_A)),
-    trigger('outA', area(shellZ(ROOM_A, 'north') - 1, shellZ(ROOM_B, 'south'))),
+    trigger('outA', area(shellZ(ROOM_A, 'north') - 1, SPAN.z0)),
+    trigger('rammers', box(-7, -1, -58, 7, 3, SPAN.z1)),
     trigger('roomB', inside(ROOM_B)),
-    trigger('outB', area(shellZ(ROOM_B, 'north') - 1, shellZ(ROOM_C, 'south'))),
+    trigger('outB', area(shellZ(ROOM_B, 'north') - 1, LIFT.z0)),
+    trigger('high', box(-3, 5, HIGH.z1, 3, 9, HIGH.z0)),
     trigger('roomC', inside(ROOM_C)),
-    trigger('outC', area(shellZ(ROOM_C, 'north') - 1, shellZ(ROOM_D, 'south'))),
+    trigger('outC', area(shellZ(ROOM_C, 'north') - 1, CUBES[0].max.z)),
+    trigger('cubeGap', box(LAST_CUBE.min.x, LAST_CUBE.max.y - 1, LAST_CUBE.min.z, LAST_CUBE.max.x, LAST_CUBE.max.y + 4, LAST_CUBE.max.z)),
     trigger('roomD', inside(ROOM_D)),
-    trigger('outD', area(shellZ(ROOM_D, 'north') - 1, shellZ(ARENA, 'south'))),
+    trigger('outD', box(-7, -1, COURT.z1, 7, 3, shellZ(ROOM_D, 'north') - 1)),
     trigger('islands', box(-3, 0, 51, 3, 4, 57)),
     trigger('gap', box(-6, 1, 30, 0, 5, 36)),
   ],

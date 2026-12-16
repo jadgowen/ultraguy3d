@@ -68,7 +68,7 @@ export function glitchFlicker(time: number): void {
 }
 
 /** The water: its material (main makes it fainter with your eyes under it, where the fog does the work). */
-const WATER_OPACITY = 0.4;
+export const WATER_OPACITY = 0.4;
 let waterMat: THREE.MeshStandardMaterial | null = null;
 export function waterSeenFrom(under: boolean): void {
   if (waterMat) waterMat.opacity = under ? 0.16 : WATER_OPACITY;
@@ -598,7 +598,7 @@ export function buildWorld(root: THREE.Object3D, scene: THREE.Scene, level: Leve
   // Blocks with a look of their own (Mission 3's coral, its rock, the wreck's rusted plates): one material each
   const looks = new Map<string, THREE.Material>();
   const lookMat = (b: Block): THREE.Material => {
-    const own: Partial<Record<NonNullable<Block['look']>, string>> = { rock: theme.surfaces?.wall === 'rock' ? theme.wall : '#6a6e64', rust: '#6a5a50', asphalt: '#4c4c54', paving: '#b8b0a0', marble: '#e6e2da', gravel: '#8a8078', boxcar: '#8a3a2a', girder: '#9a3a28', planks: '#8a6a48', mud: '#4a5232', bark: '#5e5648', reeds: '#7a8a4a', cobbles: '#6a6a78', carpet: '#4a5a72', fabric: '#6a7a8a', wood: '#8a5a3a', rack: '#22262e', leaves: '#3e8a3a', concrete: '#9a968e', lab: '#525a66', plate: '#5c636c', hazard: '#e0a820' };
+    const own: Partial<Record<NonNullable<Block['look']>, string>> = { sand: theme.platform, rock: theme.surfaces?.wall === 'rock' ? theme.wall : '#6a6e64', rust: '#6a5a50', asphalt: '#4c4c54', paving: '#b8b0a0', marble: '#e6e2da', gravel: '#8a8078', boxcar: '#8a3a2a', girder: '#9a3a28', planks: '#8a6a48', mud: '#4a5232', bark: '#5e5648', reeds: '#7a8a4a', cobbles: '#6a6a78', carpet: '#4a5a72', fabric: '#6a7a8a', wood: '#8a5a3a', rack: '#22262e', leaves: '#3e8a3a', concrete: '#9a968e', lab: '#525a66', plate: '#5c636c', hazard: '#e0a820' };
     const colour = own[b.look!] ?? theme[b.kind];
     const key = `${b.look}|${colour}`;
     let m = looks.get(key);

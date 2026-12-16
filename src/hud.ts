@@ -119,6 +119,9 @@ const SHELL_ARC = { from: -40, to: 40 };
 export class Hud {
   private readonly fps = document.getElementById('fps')!;
   private readonly score = document.getElementById('score')!;
+  private readonly clock = document.getElementById('clock')!;
+  private readonly clockTime = this.clock.querySelector('.t') as HTMLElement;
+  private readonly clockSub = this.clock.querySelector('.sub') as HTMLElement;
   private readonly boltsEl = document.getElementById('bolts')!;
   private readonly portsEl = document.getElementById('ports')!;
   /** Seconds the bolt counter stays up after a change. */
@@ -423,6 +426,22 @@ export class Hud {
     this.hurt.classList.remove('go');
     void this.hurt.offsetWidth; // restart the animation
     this.hurt.classList.add('go');
+  }
+
+  /**
+   * The range's clock, top middle (null hides it): the time (counting up; red in its last `late` seconds), the
+   * targets broken of all of them, and the time to beat next (or the best, once gold's had).
+   */
+  setClock(c: { time: number; late: boolean; broken: number; total: number; beat: { name: string; time: number; colour: string } | null; best: number | null } | null): void {
+    this.clock.classList.toggle('on', c !== null);
+    if (!c) return;
+    const t = Math.max(0, c.time);
+    const text = `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
+    if (this.clockTime.textContent !== text) this.clockTime.textContent = text;
+    this.clockTime.classList.toggle('late', c.late);
+    const aim = c.beat ? `<b style="color:${c.beat.colour}">${c.beat.name} ${c.beat.time.toFixed(0)}s</b>` : c.best !== null ? `BEST ${c.best.toFixed(2)}s` : '';
+    const sub = `${c.broken} / ${c.total} TARGETS${aim ? ` · ${aim}` : ''}`;
+    if (this.clockSub.innerHTML !== sub) this.clockSub.innerHTML = sub;
   }
 
   say(text: string, seconds = 1.6): void {

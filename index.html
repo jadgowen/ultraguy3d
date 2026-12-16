@@ -66,7 +66,7 @@
       body::before { top: 0; }
       body::after { bottom: 0; }
       body.cinema::before, body.cinema::after { height: 11vh; }
-      body.cinema #gauge, body.cinema #ports, body.cinema #crosshair, body.cinema #abilities, body.cinema #score, body.cinema #bolts, body.cinema #boss .pip,
+      body.cinema #gauge, body.cinema #ports, body.cinema #crosshair, body.cinema #abilities, body.cinema #score, body.cinema #clock, body.cinema #bolts, body.cinema #boss .pip,
       body.cinema #ready, body.cinema #banner, body.cinema #use, body.cinema #fps { visibility: hidden; }
       body.cinema #boss { bottom: calc(11vh + 14px); }
       body.cinema #dialogue { z-index: 6; }
@@ -109,6 +109,13 @@
 
       #fps { right: 16px; top: 12px; font-size: 12px; opacity: 0.8; }
       #score { right: 16px; top: 32px; color: #ffd23f; }
+      /* The range's clock (the Hauler's beach): big, top middle, with the targets left and the time to beat */
+      #clock { left: 50%; top: 18px; transform: translateX(-50%); text-align: center; display: none; pointer-events: none; }
+      #clock.on { display: block; }
+      #clock .t { font: bold 40px/1 monospace; color: #ffffff; text-shadow: 0 2px 0 #000, 0 0 14px rgba(0,0,0,0.6); letter-spacing: 1px; }
+      #clock .t.late { color: #ff6a5a; }
+      #clock .sub { margin-top: 6px; font-size: 12px; letter-spacing: 3px; color: #f4f0e8; text-shadow: 0 1px 0 #000; }
+      #clock .sub b { font-weight: bold; }
       /* A bolt's nut, drawn (fonts don't all have a hexagon): in the text's own colour, with a hole */
       .nut { display: inline-block; width: 0.95em; height: 0.85em; vertical-align: -0.08em; margin-right: 0.3em;
         background: radial-gradient(circle, transparent 0 26%, currentColor 30%);
@@ -187,7 +194,7 @@
       @keyframes hurt { from { opacity: 0.9; } to { opacity: 0; } }
 
       /* On the title screen the game HUD hides; the camera orbits behind the menu. */
-      body.on-title #gauge, body.on-title #boss, body.on-title #crosshair, body.on-title #score, body.on-title #bolts, body.on-title #card { display: none; }
+      body.on-title #gauge, body.on-title #boss, body.on-title #crosshair, body.on-title #score, body.on-title #clock, body.on-title #bolts, body.on-title #card { display: none; }
       body.on-title #touch, body.paused #touch { display: none !important; }
 
       body.paused #banner, body.paused #card { display: none; }
@@ -365,6 +372,7 @@
     <div id="wheel" class="hud"></div>
     <div id="fps" class="hud"></div>
     <div id="score" class="hud"></div>
+    <div id="clock" class="hud"><div class="t"></div><div class="sub"></div></div>
     <div id="bolts" class="hud"></div>
     <div id="ports" class="hud"><i class="g"></i><i class="m"></i></div>
     <div id="banner" class="hud"></div>

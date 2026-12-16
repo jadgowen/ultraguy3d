@@ -4,7 +4,8 @@
 // screens, a turning radar, throttles), pipes and LED strips overhead, tread-plate decking, Rivet's bench,
 // pegboard and tool chest brought over from the workshop, a wall of monitors by the mission table, a parts
 // rack, crew lockers, crates under a cargo net, and at the open back the ramp: hazard stripes, hydraulic
-// rams and two amber beacons turning. Nothing here is solid: it all sits against the walls, the ceiling
+// rams and two amber beacons turning. After the Depth Works, Rivet's Viewport Gun on the bench, propped on a
+// sorting cube, its two rings glowing (shown by setBenchGun in src/render/story.ts). Nothing here is solid: it all sits against the walls, the ceiling
 // and the corners, clear of where you walk.
 import * as THREE from 'three';
 import {
@@ -321,7 +322,42 @@ function gasBottles(steelLight: M): THREE.Group {
 // --- The hold ---
 
 /** The whole dressing, round the hold's middle. `update` runs the radar, the screens, the lights and the beacons. */
-export function haulerHold(room: HoldRoom): { root: THREE.Group; update: (t: number, dt: number) => void } {
+/** Rivet's Viewport Gun, put down: a pale body, a barrel, a grip, two rings at the muzzle (green, magenta),
+ *  lying on one of the Works' sorting cubes. Its rings' materials, to pulse. */
+function benchGun(): { root: THREE.Group; rings: THREE.MeshStandardMaterial[] } {
+  const g = new THREE.Group();
+  // The cube: dark, its edges amber
+  const cubeMat = std('#2a2e36', { metalness: 0.4, roughness: 0.5 });
+  box(g, 0.3, 0.3, 0.3, cubeMat, 0, 0.15, 0);
+  const edge = lit('#ffa030', 0.9);
+  for (const [w, h, d, x, y, z] of [
+    [0.31, 0.02, 0.02, 0, 0.3, 0.15], [0.31, 0.02, 0.02, 0, 0.3, -0.15], [0.02, 0.02, 0.31, 0.15, 0.3, 0], [0.02, 0.02, 0.31, -0.15, 0.3, 0],
+    [0.02, 0.3, 0.02, 0.15, 0.15, 0.15], [0.02, 0.3, 0.02, -0.15, 0.15, 0.15], [0.02, 0.3, 0.02, 0.15, 0.15, -0.15], [0.02, 0.3, 0.02, -0.15, 0.15, -0.15],
+  ] as const) box(g, w, h, d, edge, x, y, z);
+  // The gun, lying on it, pointing along x
+  const gun = new THREE.Group();
+  gun.position.set(0.02, 0.38, 0);
+  gun.rotation.y = 0.5;
+  g.add(gun);
+  const shell = std('#e8ecef', { metalness: 0.3, roughness: 0.35 });
+  const dark = std('#2a3038', { metalness: 0.5, roughness: 0.4 });
+  box(gun, 0.36, 0.1, 0.12, shell, 0, 0, 0);
+  box(gun, 0.08, 0.14, 0.06, dark, -0.1, -0.1, 0).rotation.z = 0.35; // the grip
+  cyl(gun, 0.035, 0.04, 0.2, dark, 0.26, 0.01, 0, 10).rotation.z = Math.PI / 2;
+  const rings: THREE.MeshStandardMaterial[] = [];
+  for (const [x, col] of [[0.3, '#5cff9a'], [0.37, '#ff5cc8']] as const) {
+    const m = std(col, { emissive: col, emissiveIntensity: 1.2 });
+    rings.push(m);
+    const r = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.012, 8, 20), m);
+    r.position.set(x, 0.01, 0);
+    r.rotation.y = Math.PI / 2;
+    gun.add(r);
+  }
+  box(gun, 0.1, 0.02, 0.13, lit('#9adfff', 0.8), -0.02, 0.06, 0); // its readout
+  return { root: g, rings };
+}
+
+export function haulerHold(room: HoldRoom): { root: THREE.Group; update: (t: number, dt: number) => void; gun: THREE.Object3D } {
   const root = new THREE.Group();
   const { halfX: X, halfZ: Z, ceiling: C } = room;
   const RX = room.ramp.halfX, RD = room.ramp.depth;
@@ -513,6 +549,12 @@ export function haulerHold(room: HoldRoom): { root: THREE.Group; update: (t: num
   const bench = benchDressing(steel, steelLight, print);
   bench.position.set(room.bench.x, room.bench.top, room.bench.z);
   root.add(bench);
+  // ...and after the Works, the Viewport Gun on it (hidden till then)
+  const vg = benchGun();
+  vg.root.position.set(-0.45, 0.05, 0.4);
+  vg.root.rotation.y = 0.3;
+  vg.root.visible = false;
+  bench.add(vg.root);
 
   // West wall, up front: gas bottles; further back: the crew lockers
   const bottles = gasBottles(steelLight);
@@ -636,6 +678,7 @@ export function haulerHold(room: HoldRoom): { root: THREE.Group; update: (t: num
       (b.lamp.material as THREE.MeshStandardMaterial).emissiveIntensity = 1.2 + flash * 1.4;
     }
     consoleLight.intensity = 1.3 + Math.sin(t * 2.3) * 0.2;
+    vg.rings.forEach((m, i) => (m.emissiveIntensity = 0.9 + 0.5 * Math.sin(t * 2.4 + i * Math.PI)));
   };
-  return { root, update };
+  return { root, update, gun: vg.root };
 }

@@ -25,6 +25,7 @@ import { type Door, createDoor, doorSolid, stepDoor } from './doors';
 import { type Enemy, type EnemyShot, COLLECTOR, DRONE, MINE, contactDamage, splitPieces, WARP_IN, createEnemy, damageEnemy, rammed, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
 import type { Block, Checkpoint, Level } from './level';
 import { type Pickup, healAmount, placedPickup, rollDrop, stepPickup, touchesPlayer } from './pickups';
+import { type DriftSpec, driftAt } from './drift';
 import { RANGE, type RangeState, createRange, hitRange, startRange, stepRange, targetsLeft } from './range';
 import { BOLTS, UPGRADE, type UpgradeId, boltValue, plated, rollBolts } from './upgrades';
 import { PLAYER_BODY, type PlayerState, TUNING, type Tuning, bodyOf, createPlayer, eyeHeight, lookDir, stepPlayer, wishDir } from './player';
@@ -116,6 +117,9 @@ export type SimEvent =
   | { type: 'pickup'; at: Vec3; big: boolean; kind: Pickup['kind'] }
   /** The range: started from its board, a target broken (or glanced off armour), all done, out of time. */
   | { type: 'rangeStart'; n: number }
+  | { type: 'rangeGo' }
+  /** Caught by one of NORMAL's gravity bands (a lift, or one that pushes you along it). */
+  | { type: 'drift'; at: Vec3; lift: boolean }
   | { type: 'rangeHit'; at: Vec3; left: number }
   | { type: 'rangeDone'; time: number }
   | { type: 'rangeOut' }
@@ -432,6 +436,8 @@ export class Sim {
   pickups: Pickup[] = [];
   /** The range's targets and clock, if this place has one (src/game/range.ts). */
   readonly range: RangeState | null;
+  /** The gravity band you're in (Mission 6), if any. */
+  drift: DriftSpec | null = null;
   /** Rivet's upgrades, fitted (src/game/upgrades.ts). */
   readonly upgrades: Set<UpgradeId>;
   /** Machines drop bolts (the story; not the prototype stages). */
@@ -776,7 +782,7 @@ export class Sim {
     return 'other';
   }
 
-  /** The board: the range's targets come up and the clock starts. */
+  /** The board: the count starts (then the range's targets come up and the clock starts: 'rangeGo'). */
   startRange(): void {
     if (!this.range) return;
     startRange(this.range);
@@ -2251,6 +2257,17 @@ export class Sim {
       const c = this.level.currents.find(({ box: b }) => p.pos.x > b.min.x && p.pos.x < b.max.x && p.pos.z > b.min.z && p.pos.z < b.max.z && p.pos.y + 0.9 > b.min.y && p.pos.y < b.max.y);
       if (c) moveAndCollide(p.pos, bodyOf(p), { x: c.push.x * dt, y: c.push.y * dt, z: c.push.z * dt }, mine);
     }
+    // NORMAL's gravity bands (Mission 6's walkways): lit, they push you along them, or lift you up them
+    const drift = !carried && !this.line && !this.cinema && this.level.drifts ? driftAt(this.level.drifts, p.pos, this.time) : null;
+    if (drift) {
+      if (drift.push.y > 0) {
+        p.vel.y = Math.max(p.vel.y, drift.push.y);
+        p.grounded = false;
+      }
+      moveAndCollide(p.pos, bodyOf(p), { x: drift.push.x * dt, y: 0, z: drift.push.z * dt }, mine);
+    }
+    if (drift !== this.drift && drift) this.emit({ type: 'drift', at: { ...p.pos }, lift: drift.push.y > 0 });
+    this.drift = drift;
     // The Gravity Boots: up grip walls, and hanging from grip ceilings
     const grip = !carried && !this.line && this.tools.has('gravityBoots') ? gripStep(p, input, dt, solids as readonly Block[]) : null;
     // Gravity pads (Mission 6's rooms)
@@ -2338,7 +2355,11 @@ export class Sim {
     this.updateBlade(input, dt);
     this.updateSweep(dt);
     this.updateShell(dt);
-    if (this.range && stepRange(this.range, dt)) this.emit({ type: 'rangeOut' });
+    if (this.range) {
+      const was = this.range.t;
+      if (stepRange(this.range, dt)) this.emit({ type: 'rangeOut' });
+      else if (this.range.running && was < 0 && this.range.t >= 0) this.emit({ type: 'rangeGo' });
+    }
     this.updateCores(dt);
     this.updateRooms(dt);
 
