@@ -371,6 +371,8 @@ export type SimEvent =
   | { type: 'gateOpen'; gate: string; at: Vec3 }
   | { type: 'gateShut'; gate: string; at: Vec3 }
   | { type: 'fieldScrub'; at: Vec3 }
+  /** DEPTH threw you off its top. */
+  | { type: 'depthShrug'; at: Vec3 }
   | { type: 'cubeScrubbed'; at: Vec3; home: Vec3 }
   | { type: 'plateUp'; at: Vec3; gate: string }
   /** A new cube out of a chute (DEPTH's hall). */
@@ -2596,6 +2598,23 @@ export class Sim {
         if (dpo.flush) {
           this.emit({ type: 'depthFlush', at: top });
           this.clearViewports();
+        }
+        // Nobody stands on it: up on its top (out of a ceiling viewport), it shrugs you off, back down to the
+        // floor where it can get at you
+        const onTop =
+          b.mode !== 'dead' && b.mode !== 'dying' && b.mode !== 'dormant' && !this.cinema &&
+          Math.abs(p.pos.x - b.pos.x) < DEPTH.half + 0.3 && Math.abs(p.pos.z - b.pos.z) < DEPTH.half + 0.3 && p.pos.y >= depthTop(b) - 0.2;
+        if (onTop && (p.grounded || p.vel.y <= 0)) {
+          let dx = p.pos.x - b.pos.x, dz = p.pos.z - b.pos.z;
+          if (Math.hypot(dx, dz) < 0.2) dx = 1;
+          const d = Math.hypot(dx, dz);
+          p.vel.x = (dx / d) * DEPTH.shrug.out;
+          p.vel.z = (dz / d) * DEPTH.shrug.out;
+          p.vel.y = DEPTH.shrug.up;
+          p.grounded = false;
+          p.jumping = false;
+          this.emit({ type: 'depthShrug', at: { ...p.pos } });
+          this.hurt(DEPTH.contactDamage, null);
         }
         for (const w of b.depth.rings) {
           if (ringHits(w, p.pos)) {

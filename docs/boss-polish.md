@@ -789,6 +789,23 @@ Past the town it was yellow-green checker slabs floating in the void.
 
 ---
 
+## DEPTH's hall: its ceiling, dressed (round 105) ☑
+
+Playtest: "make large roof tiles for the spots above DEPTH's vulnerable areas... this prevents a player from
+having to teleport up or guess where the weak spots will be. It also keeps the player on the ground... from
+above on top of DEPTH there's no danger at all."
+- ☑ **Four panels, not a ceiling of them:** the ceiling's steel but for one panel over each quarter of DEPTH's
+  top (`CEILING_TILES`), a little smaller than the quarter, so a viewport anywhere in one drops a cube on that
+  quarter. The one over the next hatch glows gold round its edge, bright while the hatch is open.
+- ☑ **Off its top:** land on DEPTH (out of a ceiling viewport) and it shrugs you off, back down to the floor,
+  with a hit (`DEPTH.shrug`). Rivet: stay down, send the cubes up.
+- ☑ **The hall dressed** (src/render/works.ts): steel ribs up the walls, gantries of sorting crates over your
+  head, DEPTH's bands of grey along the walls, a lit sorting pad round its footing, SORTING over the door.
+- ☑ **The broken Ultra Gun smokes in third person too** (from FACE's end till the Works): puffs and the odd spark
+  off his muzzle.
+
+---
+
 ## Next
 
 <!-- Add notes here as you play. -->

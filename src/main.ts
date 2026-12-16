@@ -295,6 +295,9 @@ let workshop: WorkshopDressing | null = null;
 /** Mission 8: the Depth Works (the viewports and the views through them, the cubes and plates, DEPTH). */
 let viewportMeshes: ViewportMeshes | null = null;
 let cubeMeshes: CubeMeshes | null = null;
+/** The broken Ultra Gun's smoke and sparks, in third person: till the next of each. */
+let brokenSmoke = 0;
+let brokenSpark = 1;
 /** The muzzle you see: the arm's in first person, his in third. */
 const muzzleAt = new THREE.Vector3();
 function gunMuzzle(): THREE.Vector3 {
@@ -1814,6 +1817,12 @@ function present(): void {
         break;
       case 'gateShut':
         sound.play('door', { volume: 0.5, rate: 0.8 });
+        break;
+      case 'depthShrug':
+        sound.play('land', { volume: 0.8, rate: 0.6 });
+        shake = Math.max(shake, 0.25);
+        particles.burst(ev.at, ['#9adfff', '#ffffff', '#3a3f48'], 16, 4, 0.06, 0.5, 6);
+        dialogue.radio(DEPTHWORKS.shrug, true);
         break;
       case 'fieldScrub':
         works?.scrub(ev.at);
@@ -3918,10 +3927,24 @@ function frame(now: number): void {
   // The blaster's heat, on its barrel
   arm.setHeat(sim.heat, sim.overheated, sim.time, playing ? dt : 0);
   // FACE's last flash went back down the Ultra Gun's barrel: it smokes from FACE's end till Rivet fits the Viewport Gun
-  arm.setBroken(
+  const gunBroken =
     (chapter === 'mission3' && sim.boss?.mode === 'dead') ||
-      (chapter === 'hauler' && save.done.includes('mission3') && !save.done.includes('depthworks') && !save.done.includes('mission4')),
-  );
+    (chapter === 'hauler' && save.done.includes('mission3') && !save.done.includes('depthworks') && !save.done.includes('mission4'));
+  arm.setBroken(gunBroken);
+  // ...and in third person, off his: a grey puff every so often, rising; a spark now and then
+  if (gunBroken && settings.thirdPerson && playing && sim.dying === 0) {
+    brokenSmoke -= dt;
+    brokenSpark -= dt;
+    if (brokenSmoke <= 0) {
+      brokenSmoke = 0.14 + Math.random() * 0.14;
+      const at = hero.muzzleWorld(muzzleAt);
+      particles.burst({ x: at.x, y: at.y + 0.05, z: at.z }, ['#5a5a5e', '#7a7a80', '#9a9aa0'], 1, 0.25, 0.14, 1.6, -1.2);
+    }
+    if (brokenSpark <= 0) {
+      brokenSpark = 1.2 + Math.random() * 2.2;
+      particles.burst(hero.muzzleWorld(muzzleAt), ['#ffd060', '#ffffff', '#7fc8ff'], 5, 2.2, 0.04, 0.25, 6);
+    }
+  }
   const p = sim.player;
   arm.setBlade(hasBlade, sim.blade);
   arm.update(playing ? dt : 0, Math.hypot(p.vel.x, p.vel.z), p.grounded);
@@ -4012,7 +4035,12 @@ function frame(now: number): void {
   for (const [g, until] of shaking) storyMeshes.jiggle(g, sim.time < until ? 0.18 : 0);
   normalMesh.sync(sim.boss, sim.time);
   chamber?.sync(sim.boss, sim.boots, sim.time);
-  works?.sync(sim.time, playing ? dt : 0, (gate) => !sim.culled.has(gate));
+  works?.sync(
+    sim.time,
+    playing ? dt : 0,
+    (gate) => !sim.culled.has(gate),
+    sim.boss?.depth && sim.boss.mode !== 'dormant' && sim.boss.mode !== 'dead' && sim.boss.mode !== 'dying' && !sim.cinema ? { i: sim.boss.depth.hatch, open: sim.boss.mode === 'stuck' } : null,
+  );
   crown?.sync(sim.boss, sim.time, dt, camera);
   foundry?.sync(sim.boss, sim.time, dt);
   roomMeshes.sync(sim.rooms, (r) => sim.turnable(r), (r) => sim.turnProgress(r), sim.time);

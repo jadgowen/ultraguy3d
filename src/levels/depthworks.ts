@@ -21,7 +21,7 @@
 import type { Box, Vec3 } from '../game/collision';
 import type { Block, BlockKind, Checkpoint, Level, Trigger } from '../game/level';
 import type { PlateSpec } from '../game/viewport';
-import { DEPTH } from '../game/depth';
+import { DEPTH, QUARTERS } from '../game/depth';
 
 const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Box => ({
   min: { x: Math.min(x0, x1), y: Math.min(y0, y1), z: Math.min(z0, z1) },
@@ -93,6 +93,13 @@ export const FIELDS: Box[] = [
 /** DEPTH's hall: 36 m square, past a short way in. */
 export const HALL = { x0: -18, x1: 18, z0: R8.z1 - 3, z1: R8.z1 - 39, y: -3, h: 16 };
 export const DEPTH_POS: Vec3 = { x: 0, y: HALL.y, z: (HALL.z0 + HALL.z1) / 2 };
+
+/** The hall ceiling's panels: one over each of DEPTH's quarters (in QUARTERS' order), a little gap between. */
+export const CEILING_TILES: Box[] = QUARTERS.map((q) => {
+  const s = DEPTH.half / 2 - 0.1;
+  const x = DEPTH_POS.x + q.x, z = DEPTH_POS.z + q.z;
+  return box(x - s, HALL.y + HALL.h - 0.2, z - s, x + s, HALL.y + HALL.h, z + s);
+});
 
 /** Where the cubes are, and where DEPTH's chutes drop them (its hall's corners). */
 export const CUBE_HOMES = {
@@ -242,7 +249,9 @@ const blocks: Block[] = [
   block('wall', box(DOOR.x1, HALL.y - 1, HALL.z0, HALL.x1, HALL.y + HALL.h + 1, HALL.z0 + 1)),
   block('wall', box(DOOR.x0, HALL.y + 3, HALL.z0, DOOR.x1, HALL.y + HALL.h + 1, HALL.z0 + 1)),
   block('wall', box(HALL.x0 - 1, HALL.y + HALL.h, HALL.z1 - 1, HALL.x1 + 1, HALL.y + HALL.h + 1, HALL.z0 + 1)),
-  screen(box(HALL.x0, HALL.y + HALL.h - 0.2, HALL.z1, HALL.x1, HALL.y + HALL.h, HALL.z0)),
+  //    The ceiling's steel but for four big panels, one right over each quarter of its top (a viewport in one
+  //    drops a cube onto that quarter, wherever in the panel it goes)
+  ...CEILING_TILES.map((t) => screen(t)),
   ...CHUTES.map((c) => screen(box(c.x - 2 + Math.sign(c.x) * -3, HALL.y - 0.3, c.z - 2, c.x + 2 + Math.sign(c.x) * -3, HALL.y + 0.02, c.z + 2))),
   block('block', box(DEPTH_POS.x - DEPTH.half, HALL.y, DEPTH_POS.z - DEPTH.half, DEPTH_POS.x + DEPTH.half, HALL.y + DEPTH.height, DEPTH_POS.z + DEPTH.half), { unseen: true, group: 'depthTower' }),
 ];
@@ -280,6 +289,7 @@ export const WORKS = {
   ],
   door: DOOR,
   width: W,
+  hall: { ...HALL, depth: { x: DEPTH_POS.x, z: DEPTH_POS.z, half: DEPTH.half }, tiles: CEILING_TILES },
 };
 
 const area = (x0: number, x1: number, z0: number, z1: number, y: number): Box => box(x0, y - 1, z1, x1, y + 3, z0);

@@ -20,6 +20,9 @@ export const DEPTH = {
   height: 9,
   centreY: 6,
   contactDamage: 4,
+  /** Up on top of it (a viewport put you there): it shrugs you off, back down to the floor, outward this
+   *  fast and up this fast. */
+  shrug: { out: 10, up: 7 },
   introTime: 3,
   /** Between attacks (full .. half health and below). */
   idleTime: [2.2, 1.5],

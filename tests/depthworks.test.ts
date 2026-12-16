@@ -1,10 +1,10 @@
 // Mission 4, the Depth Works (src/levels/depthworks.ts): each chamber solved with the Viewport Gun, and DEPTH.
 import { describe, expect, it } from 'vitest';
 import { type Vec3, v3 } from '../src/game/collision';
-import { DEPTH, QUARTERS, hatchOpen } from '../src/game/depth';
+import { DEPTH, QUARTERS, depthTop, hatchOpen } from '../src/game/depth';
 import { type SimEvent, type SimInput, Sim } from '../src/game/sim';
 import type { ToolId } from '../src/game/tools';
-import { BELT_SPEED, CHUTES, CUBE_HOMES, DEPTH_POS, FIELDS, HALL, MISSION8_DEPTH, PANELS, PILLAR, PLATES } from '../src/levels/depthworks';
+import { BELT_SPEED, CEILING_TILES, CHUTES, CUBE_HOMES, DEPTH_POS, FIELDS, HALL, MISSION8_DEPTH, PANELS, PILLAR, PLATES } from '../src/levels/depthworks';
 import { CUBE } from '../src/game/viewport';
 
 const R7_FIELD = (FIELDS[0].min.z + FIELDS[0].max.z) / 2;
@@ -478,6 +478,42 @@ describe('DEPTH', () => {
     expect(b.mode).toBe('dead');
     const p = { x: b.pos.x, y: b.pos.y + DEPTH.height + 1, z: b.pos.z };
     expect(sim.solids.some((k) => p.x > k.min.x && p.x < k.max.x && p.z > k.min.z && p.z < k.max.z && k.min.y < b.pos.y + 1 && k.max.y > b.pos.y + 1)).toBe(false);
+  });
+
+  it("its ceiling's steel but for a panel over each quarter of its top: a viewport anywhere in one drops a cube on that quarter", () => {
+    const sim = hall();
+    sim.invuln = 100;
+    // Off the panels, the ceiling won't take one
+    const e0 = shoot(sim, v3(-12, HALL.y + HALL.h - 0.1, HALL.z0 - 10), 0);
+    expect(e0.some((e) => e.type === 'viewportFizzle')).toBe(true);
+    CEILING_TILES.forEach((t, i) => {
+      const q = QUARTERS[i];
+      // Each panel's right over its quarter, and smaller than it
+      expect((t.min.x + t.max.x) / 2).toBeCloseTo(DEPTH_POS.x + q.x);
+      expect((t.min.z + t.max.z) / 2).toBeCloseTo(DEPTH_POS.z + q.z);
+      // Aimed at its corner, the viewport still sits within the quarter, a cube's width in
+      sim.player.pos = v3(-6, HALL.y, HALL.z0 - 6);
+      run(sim, 0.3, {}, () => { sim.invuln = 100; });
+      const ev = shoot(sim, v3(t.min.x + 0.05, t.min.y, t.min.z + 0.05), 0);
+      expect(placed(ev, 0)).toBe(true);
+      const at = sim.viewports!.ports[0]!.at;
+      expect(Math.abs(at.x - (DEPTH_POS.x + q.x))).toBeLessThan(DEPTH.half / 2 - 0.4);
+      expect(Math.abs(at.z - (DEPTH_POS.z + q.z))).toBeLessThan(DEPTH.half / 2 - 0.4);
+    });
+  });
+
+  it('up on its top, it shrugs you off, back down to the floor (and it hurts)', () => {
+    const sim = hall();
+    const b = sim.boss!;
+    sim.invuln = 0;
+    const hp = sim.hp + sim.shell; // (the Aegis Shell takes it first)
+    sim.player.pos = v3(b.pos.x + 0.5, depthTop(b) + 0.5, b.pos.z + 0.3);
+    sim.player.vel = v3();
+    const ev = run(sim, 2.5);
+    expect(ev.some((e) => e.type === 'depthShrug')).toBe(true);
+    expect(sim.hp + sim.shell).toBeLessThan(hp);
+    expect(sim.player.pos.y).toBeCloseTo(HALL.y, 1);
+    expect(Math.max(Math.abs(sim.player.pos.x - b.pos.x), Math.abs(sim.player.pos.z - b.pos.z))).toBeGreaterThan(DEPTH.half);
   });
 
   it('its rings across the floor catch you if you stand there; from half health it flushes your viewports', () => {

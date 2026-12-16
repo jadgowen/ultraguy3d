@@ -543,9 +543,13 @@ export const DEPTHWORKS: Record<string, Line[]> = {
     D('EVERYTHING HAS A PLACE. NEAR. FAR. FRONT. BACK. I DECIDE WHICH.'),
     D('YOU. ARE. TOO. CLOSE.'),
   ],
-  plan: [R("It's DEPTH! Nothing you've got will scratch those plates. But Pip says it opens up on top after it's had a go at you. And the chutes keep dropping cubes...")],
-  retry: [R("It's armour everywhere but the hatch on top. When the hatch glows, get a cube to fall on it: viewport on the ceiling right over it, the other on the floor.")],
-  opened: [R("The hatch is OPEN! The gold one! Viewport on the ceiling right over it, the other one on the floor, and drop a cube in!")],
+  plan: [
+    R("It's DEPTH! Nothing you've got will scratch those plates. But Pip says it opens up on top after it's had a go at you. And the chutes keep dropping cubes..."),
+    R("See the four pale panels in the ceiling? One over each corner of its top. The one that's glowing gold is over the next hatch."),
+  ],
+  retry: [R("It's armour everywhere but the hatch on top. When the hatch glows, get a cube to fall on it: viewport in the gold ceiling panel, the other on the floor.")],
+  opened: [R("The hatch is OPEN! Viewport in the gold ceiling panel, the other one on the floor, and drop a cube in!")],
+  shrug: [R("It won't have you up there! Stay down on the floor, and send the cubes up instead.")],
   clang: [R("It bounced off! It has to land on the open hatch. And from high up: it has to come down HARD.")],
   hit: [
     D('THAT... WAS NOT... IN FRONT OF ME.'),

@@ -8,6 +8,11 @@
 //  - The sorting belts: rubber, ribbed, chevrons running the way they go; yellow rails along their sides.
 //  - The scrub fields: a curtain of red light, scanlines running up it, emitter bars at the floor and
 //    ceiling; it flares when it scrubs something.
+//  - DEPTH's hall: steel ribs up the walls, gantries of sorting crates high up between them (over your head,
+//    out of the way), DEPTH's bands of grey (pale to black, a depth map) along the walls, a sorting pad of
+//    squares lit round its footing, and SORTING over the door. Its ceiling's four panels (one over each
+//    quarter of its top): the one over the quarter whose hatch is next glows gold round its edge, brightly
+//    while that hatch is open.
 import * as THREE from 'three';
 import type { Box } from '../game/collision';
 import type { Block } from '../game/level';
@@ -17,6 +22,7 @@ export interface WorksLayout {
   doors: { n: number; z: number; dy: number }[];
   door: { x0: number; x1: number; h: number };
   width: number;
+  hall?: { x0: number; x1: number; z0: number; z1: number; y: number; h: number; depth: { x: number; z: number; half: number }; tiles: Box[] };
 }
 
 const HAZARD = '#e0a820';
@@ -92,6 +98,9 @@ export class WorksDressing {
   private readonly beltMats: { mat: THREE.MeshBasicMaterial; speed: number; length: number }[] = [];
   private readonly fields: { mat: THREE.ShaderMaterial; box: Box; flare: number }[] = [];
   private readonly lamps: { gate: string | null; mats: THREE.MeshBasicMaterial[] }[] = [];
+  private readonly pad: THREE.MeshBasicMaterial[] = [];
+  /** A gold frame under each of the hall ceiling's panels. */
+  private readonly tileGlow: THREE.MeshBasicMaterial[] = [];
 
   constructor(scene: THREE.Object3D, layout: WorksLayout, blocks: readonly Block[], fields: readonly Box[]) {
     scene.add(this.root);
@@ -226,6 +235,8 @@ export class WorksDressing {
         }
     }
 
+    if (layout.hall) this.dressHall(layout.hall, layout.door, metal, hazard, boxAt, add, bx);
+
     // The scrub fields
     const emitter = new THREE.MeshStandardMaterial({ color: '#2a1414', emissive: RED, emissiveIntensity: 0.8, roughness: 0.4, metalness: 0.6 });
     for (const f of fields) {
@@ -247,18 +258,127 @@ export class WorksDressing {
     }
   }
 
+  private dressHall(
+    H: NonNullable<WorksLayout['hall']>,
+    D: WorksLayout['door'],
+    metal: THREE.Material,
+    hazard: THREE.Material,
+    boxAt: (b: Box, mat: THREE.Material) => THREE.Mesh,
+    add: (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => THREE.Mesh,
+    bx: (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) => Box,
+  ): void {
+    const top = H.y + H.h;
+    // Ribs up the walls, every 6 m, a striped foot on each; along the side walls and the far one
+    const ribs: { x: number; z: number; along: 'x' | 'z'; side: number }[] = [];
+    for (let z = H.z0 - 3; z > H.z1 + 1; z -= 6) for (const side of [-1, 1]) ribs.push({ x: side < 0 ? H.x0 : H.x1, z, along: 'z', side });
+    for (let x = H.x0 + 6; x < H.x1 - 1; x += 6) ribs.push({ x, z: H.z1, along: 'x', side: 1 });
+    for (const r of ribs) {
+      if (r.along === 'z') {
+        const x0 = r.side < 0 ? r.x : r.x - 0.35, x1 = r.side < 0 ? r.x + 0.35 : r.x;
+        boxAt(bx(x0, H.y, r.z - 0.3, x1, top, r.z + 0.3), metal);
+        boxAt(bx(x0 - 0.02, H.y, r.z - 0.33, x1 + 0.02, H.y + 0.9, r.z + 0.33), hazard);
+      } else {
+        boxAt(bx(r.x - 0.3, H.y, r.z, r.x + 0.3, top, r.z + 0.35), metal);
+        boxAt(bx(r.x - 0.33, H.y, r.z - 0.02, r.x + 0.33, H.y + 0.9, r.z + 0.37), hazard);
+      }
+    }
+    // DEPTH's bands along the walls: eight of them, pale at the top to black at the foot
+    const bandGeo = (len: number) => new THREE.PlaneGeometry(len, (H.h - 2) / 8);
+    for (let i = 0; i < 8; i++) {
+      const g = 0.85 - i * 0.1;
+      const mat = new THREE.MeshBasicMaterial({ color: new THREE.Color(g, g, g * 1.04), transparent: true, opacity: 0.32, depthWrite: false });
+      const y = top - 1 - ((H.h - 2) / 8) * (i + 0.5);
+      const w = add(bandGeo(H.z0 - H.z1), mat, H.x0 + 0.03, y, (H.z0 + H.z1) / 2);
+      w.rotation.y = Math.PI / 2;
+      const e = add(bandGeo(H.z0 - H.z1), mat, H.x1 - 0.03, y, (H.z0 + H.z1) / 2);
+      e.rotation.y = -Math.PI / 2;
+      add(bandGeo(H.x1 - H.x0), mat, (H.x0 + H.x1) / 2, y, H.z1 + 0.03);
+    }
+    // Gantries high on the side walls between the ribs, with sorting crates on them (over your head)
+    const crateMat = [
+      new THREE.MeshStandardMaterial({ color: '#5a4a38', emissive: '#ffa030', emissiveIntensity: 0.35, roughness: 0.5, metalness: 0.3 }),
+      new THREE.MeshStandardMaterial({ color: '#6a7280', emissive: '#9adfff', emissiveIntensity: 0.12, roughness: 0.6, metalness: 0.3 }),
+    ];
+    let k = 0;
+    for (const side of [-1, 1]) {
+      const wall = side < 0 ? H.x0 : H.x1;
+      for (const deckY of [H.y + 6, H.y + 10.5]) {
+        const out = wall - side * 1.6;
+        boxAt(bx(Math.min(wall, out), deckY - 0.15, H.z1 + 1, Math.max(wall, out), deckY, H.z0 - 1), metal);
+        boxAt(bx(out - 0.04, deckY, H.z1 + 1, out + 0.04, deckY + 0.9, H.z0 - 1), hazard); // its rail
+        for (let z = H.z0 - 2; z > H.z1 + 2; z -= 1.3) {
+          k++;
+          if (k % 4 === 0) continue;
+          const s = 0.8 + ((k * 7) % 3) * 0.1;
+          const cx = wall - side * 0.75;
+          boxAt(bx(cx - s / 2, deckY, z - s / 2, cx + s / 2, deckY + s, z + s / 2), crateMat[k % 2]);
+          if (k % 3 === 0) boxAt(bx(cx - 0.35, deckY + s, z - 0.35, cx + 0.35, deckY + s + 0.7, z + 0.35), crateMat[(k + 1) % 2]);
+        }
+      }
+    }
+    // The sorting pad round its footing: squares, lit, dimming outward
+    const d = H.depth;
+    for (let i = 0; i < 4; i++) {
+      const r = d.half + 1 + i * 1.6;
+      const mat = new THREE.MeshBasicMaterial({ color: '#9adfff', transparent: true, opacity: 0.5 - i * 0.1, depthWrite: false });
+      const ring = add(new THREE.RingGeometry(r - 0.08, r, 4, 1), mat, d.x, H.y + 0.012 + i * 0.001, d.z);
+      ring.rotation.set(-Math.PI / 2, 0, Math.PI / 4);
+      ring.scale.setScalar(Math.SQRT2);
+      this.pad.push(mat);
+    }
+    // A frame of gold light just under each ceiling panel (lit by sync, for the hatch that's next)
+    for (const t of H.tiles) {
+      const w = t.max.x - t.min.x, d2 = t.max.z - t.min.z;
+      const mat = new THREE.MeshBasicMaterial({ color: '#ffd040', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+      const shape = new THREE.Shape();
+      shape.moveTo(-w / 2 - 0.45, -d2 / 2 - 0.45).lineTo(w / 2 + 0.45, -d2 / 2 - 0.45).lineTo(w / 2 + 0.45, d2 / 2 + 0.45).lineTo(-w / 2 - 0.45, d2 / 2 + 0.45).closePath();
+      const hole = new THREE.Path();
+      hole.moveTo(-w / 2 + 0.05, -d2 / 2 + 0.05).lineTo(-w / 2 + 0.05, d2 / 2 - 0.05).lineTo(w / 2 - 0.05, d2 / 2 - 0.05).lineTo(w / 2 - 0.05, -d2 / 2 + 0.05).closePath();
+      shape.holes.push(hole);
+      const frame = add(new THREE.ShapeGeometry(shape), mat, (t.min.x + t.max.x) / 2, t.min.y - 0.02, (t.min.z + t.max.z) / 2);
+      frame.rotation.x = Math.PI / 2;
+      frame.renderOrder = 3;
+      this.tileGlow.push(mat);
+    }
+    // SORTING over the door, inside
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 96;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#101418';
+    g.fillRect(0, 0, 512, 96);
+    g.strokeStyle = '#9adfff';
+    g.lineWidth = 4;
+    g.strokeRect(6, 6, 500, 84);
+    g.fillStyle = '#9adfff';
+    g.font = 'bold 56px monospace';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillText('SORTING', 256, 52);
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    add(new THREE.PlaneGeometry(4, 0.75), new THREE.MeshBasicMaterial({ map: t }), (D.x0 + D.x1) / 2, H.y + 4.2, H.z0 - 0.05).rotation.y = Math.PI;
+  }
+
   /** A field flares (it scrubbed something here). */
   scrub(at: { z: number }): void {
     for (const f of this.fields) if (Math.abs(at.z - (f.box.min.z + f.box.max.z) / 2) < 3) f.flare = 1;
   }
 
-  sync(time: number, dt: number, shut: (gate: string) => boolean): void {
+  /** `hatch`: DEPTH's next (or open) hatch, which quarter, and whether it's open now. */
+  sync(time: number, dt: number, shut: (gate: string) => boolean, hatch: { i: number; open: boolean } | null = null): void {
+    this.tileGlow.forEach((m, i) => {
+      const on = hatch?.i === i;
+      const want = on ? (hatch!.open ? 0.85 + 0.15 * Math.sin(time * 10) : 0.22 + 0.1 * Math.sin(time * 3)) : 0;
+      m.opacity += (want - m.opacity) * Math.min(1, dt * 8);
+    });
     for (const b of this.beltMats) b.mat.map!.offset.y = -((time * b.speed) / 1.2) % 1;
     for (const f of this.fields) {
       f.flare = Math.max(0, f.flare - dt * 2.5);
       f.mat.uniforms.time.value = time;
       f.mat.uniforms.flare.value = f.flare;
     }
+    this.pad.forEach((m, i) => (m.opacity = (0.45 - i * 0.1) * (0.6 + 0.4 * Math.sin(time * 2 - i * 0.9))));
     for (const l of this.lamps) {
       const red = !!l.gate && shut(l.gate);
       for (const m of l.mats) m.color.set(red ? (Math.floor(time * 2) % 2 ? RED : '#801810') : GREEN);

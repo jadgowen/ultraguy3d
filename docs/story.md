@@ -206,7 +206,8 @@ the chamber's number and a lamp that goes green, light strips, pipes, framed gla
 *The fight:* DEPTH is a tower of turning plates, pale at the top to black at the foot, one eye going round it.
 Nothing hurts it. It sends rings across the floor and columns of light down where you stand; after each, a hatch
 opens in one quarter of its top. Chutes in the corners drop cubes: drop one through a ceiling viewport onto the
-open hatch. Four hits; the hatch moves round after each; from half health it flushes your viewports ("Z-FIGHT"). The first time in, it stacks itself up out of the floor, plate by plate, shuts its armour, opens its eye, and sorts you: a column of light, just beside you.
+open hatch (the ceiling's only panels are four, one over each quarter of its top; the next hatch's glows
+gold). Stand on it and it shrugs you off. Four hits; the hatch moves round after each; from half health it flushes your viewports ("Z-FIGHT"). The first time in, it stacks itself up out of the floor, plate by plate, shuts its armour, opens its eye, and sorts you: a column of light, just beside you.
 
 **5. LINE OF SIGHT** (RAY's tower, the tallest downtown). **Get there unseen.** Its gaze is a visible beam. It
 can't see through floors, so you go up the inside, floor by floor, staying out of the line.
