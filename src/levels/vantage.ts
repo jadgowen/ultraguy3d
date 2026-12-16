@@ -8,13 +8,20 @@
 //    walk it backwards, and a door opens in its right-hand wall.
 //  - The ledge, and the stair: a platform high up across the void, and a stair to it in bits all over the sky.
 //    Another eye.
-//  - The terrace, and the walk to VANTAGE's court: a square of pale stone high in the sky, low walls round it,
-//    plinths to hide behind. VANTAGE hangs over the middle.
+//  - Watched stones: off the platform's far side, stepping stones that are only there while you look at them.
+//    Eyes on your feet all the way to an island.
+//  - The climb: on the island, another eye; a stair up to a tower, in bits.
+//  - Shy stones: off the tower, stepping stones that are only there while you DON'T look at them. Look at the
+//    sky, or walk them backwards, to a second island.
+//  - The halves: an eye on the island lines up half a bridge; at its end, on its last slab, another eye lines up
+//    the rest.
+//  - VANTAGE's court: a square of pale stone high in the sky, low walls round it, plinths to hide behind.
+//    VANTAGE hangs over the middle.
 // Built in code from boxes; the bridges' pieces are drawn by src/render/vantage.ts (their blocks are unseen). Lines: VANTAGE in src/story/script.ts.
 import type { Box, Vec3 } from '../game/collision';
 import type { EnemySpawn } from '../game/enemies';
 import type { Block, BlockKind, Checkpoint, Level } from '../game/level';
-import type { LoopSpec, VantageSpec } from '../game/vantage';
+import type { GazeSpec, LoopSpec, VantageSpec } from '../game/vantage';
 
 const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Box => ({
   min: { x: Math.min(x0, x1), y: Math.min(y0, y1), z: Math.min(z0, z1) },
@@ -60,10 +67,52 @@ export const VANTAGE2: VantageSpec = {
   depth: [0.4, 2.2, 0.7, 3.2, 0.5, 1.5, 2.6, 0.6, 1.9, 0.8],
 };
 
-/** VANTAGE's court: a square of stone high in the sky, its middle where VANTAGE hangs over. */
-export const COURT = { x: 36, z: HALL_OUT.z - 62, half: 26, y: HIGH_Y };
-/** The walk from the high platform to the court. */
-const WALK = box(33, HIGH_Y - 1, COURT.z + COURT.half, 39, HIGH_Y, HIGH.min.z);
+/** Watched stones off the platform's far side: a row over the void, weaving a little. */
+const stoneRow = (n: number, x: number, y: number, z0: number, weave: number): Box[] =>
+  Array.from({ length: n }, (_, i) => {
+    const z = z0 - 0.3 - i * 2.6, dx = (i % 2 ? 1 : -1) * weave * Math.min(1, i);
+    return box(x + dx - 1.4, y - 0.5, z - 2.3, x + dx + 1.4, y, z);
+  });
+export const WATCHED: GazeSpec = { stones: stoneRow(9, 36, HIGH_Y, HIGH.min.z, 1.1), group: 'watched', shy: false };
+/** The island they lead to. */
+export const ISLE = box(28, HIGH_Y - 2, -146, 44, HIGH_Y, WATCHED.stones.at(-1)!.min.z);
+/** The tower, up east of the island; and the stair to it, in bits. */
+export const TOWER_Y = 20;
+export const TOWER = box(56, TOWER_Y - 2, -147, 66, TOWER_Y, -133);
+const CLIMB: Box[] = Array.from({ length: 8 }, (_, i) =>
+  box(ISLE.max.x + i * 1.6, HIGH_Y - 0.5 + (i + 1) * ((TOWER_Y - HIGH_Y) / 8.5) - 0.6, -142, ISLE.max.x + (i + 1) * 1.6, HIGH_Y + (i + 1) * ((TOWER_Y - HIGH_Y) / 8.5), -138));
+export const VANTAGE3: VantageSpec = {
+  pad: box(34, HIGH_Y - 0.1, -141, 36, HIGH_Y, -139),
+  eye: { x: 35, y: HIGH_Y + EYE, z: -140 },
+  bridge: CLIMB,
+  group: 'vbridge3',
+  depth: [0.5, 2.6, 0.35, 1.9, 3.1, 0.7, 2.2, 0.45],
+};
+/** Shy stones off the tower's far side, to the second island. */
+export const SHY: GazeSpec = { stones: stoneRow(8, 61, TOWER_Y, TOWER.min.z, 0.9), group: 'shy', shy: true };
+export const ISLE2 = box(54, TOWER_Y - 2, -183, 68, TOWER_Y, SHY.stones.at(-1)!.min.z);
+/** The halves: from the island's eye, the first half (five slabs); from the eye on its last slab, the rest. */
+const slabs = (z0: number): Box[] => Array.from({ length: 5 }, (_, i) => box(59.5, TOWER_Y - 0.5, z0 - 4 * i, 62.5, TOWER_Y, z0 - 4 * (i + 1)));
+const HALF_A = slabs(ISLE2.min.z), HALF_B = slabs(ISLE2.min.z - 20);
+export const VANTAGE4: VantageSpec = {
+  pad: box(60, TOWER_Y - 0.1, ISLE2.min.z + 2, 62, TOWER_Y, ISLE2.min.z + 4),
+  eye: { x: 61, y: TOWER_Y + EYE, z: ISLE2.min.z + 3 },
+  bridge: HALF_A,
+  group: 'vbridge4',
+  depth: [0.4, 2.3, 0.65, 3.4, 1.6],
+};
+export const VANTAGE5: VantageSpec = {
+  pad: box(60, TOWER_Y - 0.1, ISLE2.min.z - 19.5, 62, TOWER_Y, ISLE2.min.z - 17.5),
+  eye: { x: 61, y: TOWER_Y + EYE, z: ISLE2.min.z - 18.5 },
+  bridge: HALF_B,
+  group: 'vbridge5',
+  depth: [2.8, 0.45, 1.7, 0.6, 3.6],
+};
+
+/** VANTAGE's court: a square of stone high in the sky, its middle where VANTAGE hangs over; in at its south side
+ *  off the end of the halves. */
+export const COURT = { x: 61, z: ISLE2.min.z - 40 - 26, half: 26, y: TOWER_Y };
+const WAY_IN = { x0: 59, x1: 63 };
 
 const blocks: Block[] = [
   block('floor', START, { look: 'marble' }),
@@ -91,14 +140,23 @@ const blocks: Block[] = [
   block('floor', LEDGE, { look: 'marble' }),
   ...STAIR.map((b) => block('platform', b, { unseen: true, group: VANTAGE2.group })),
   block('floor', HIGH, { look: 'marble' }),
-  block('floor', WALK, { look: 'marble' }),
+  ...WATCHED.stones.map((b, i) => block('platform', b, { unseen: true, group: `${WATCHED.group}${i}` })),
+  block('floor', ISLE, { look: 'marble' }),
+  ...CLIMB.map((b) => block('platform', b, { unseen: true, group: VANTAGE3.group })),
+  block('floor', TOWER, { look: 'marble' }),
+  // The tower's body, down into the haze
+  block('wall', box(57, -20, -146, 65, TOWER_Y - 2, -134)),
+  ...SHY.stones.map((b, i) => block('platform', b, { unseen: true, group: `${SHY.group}${i}` })),
+  block('floor', ISLE2, { look: 'marble' }),
+  ...HALF_A.map((b) => block('platform', b, { unseen: true, group: VANTAGE4.group })),
+  ...HALF_B.map((b) => block('platform', b, { unseen: true, group: VANTAGE5.group })),
   // VANTAGE's court: its floor, low walls round it (but the way in), plinths
   block('floor', box(COURT.x - COURT.half, COURT.y - 2, COURT.z - COURT.half, COURT.x + COURT.half, COURT.y, COURT.z + COURT.half), { look: 'marble' }),
   block('wall', box(COURT.x - COURT.half - 1, COURT.y - 2, COURT.z - COURT.half - 1, COURT.x + COURT.half + 1, COURT.y + 1.2, COURT.z - COURT.half)),
   block('wall', box(COURT.x - COURT.half - 1, COURT.y - 2, COURT.z - COURT.half, COURT.x - COURT.half, COURT.y + 1.2, COURT.z + COURT.half + 1)),
   block('wall', box(COURT.x + COURT.half, COURT.y - 2, COURT.z - COURT.half, COURT.x + COURT.half + 1, COURT.y + 1.2, COURT.z + COURT.half + 1)),
-  block('wall', box(COURT.x - COURT.half, COURT.y - 2, COURT.z + COURT.half, WALK.min.x, COURT.y + 1.2, COURT.z + COURT.half + 1)),
-  block('wall', box(WALK.max.x, COURT.y - 2, COURT.z + COURT.half, COURT.x + COURT.half, COURT.y + 1.2, COURT.z + COURT.half + 1)),
+  block('wall', box(COURT.x - COURT.half, COURT.y - 2, COURT.z + COURT.half, WAY_IN.x0, COURT.y + 1.2, COURT.z + COURT.half + 1)),
+  block('wall', box(WAY_IN.x1, COURT.y - 2, COURT.z + COURT.half, COURT.x + COURT.half, COURT.y + 1.2, COURT.z + COURT.half + 1)),
   ...[[-14, -14], [14, -14], [-14, 14], [14, 14], [0, -20], [0, 20], [-20, 0], [20, 0]].map(([dx, dz]) =>
     block('block', box(COURT.x + dx - 1.2, COURT.y, COURT.z + dz - 1.2, COURT.x + dx + 1.2, COURT.y + 2.2, COURT.z + dz + 1.2)),
   ),
@@ -111,6 +169,10 @@ const enemies: EnemySpawn[] = [
   { kind: 'drone', pos: { x: 20, y: 9, z: HALL_OUT.z - 8 } },
   { kind: 'drone', pos: { x: 26, y: 12, z: HALL_OUT.z + 6 } },
   { kind: 'hopper', pos: { x: 34, y: HIGH_Y + 0.5, z: HALL_OUT.z } },
+  { kind: 'drone', pos: { x: 30, y: HIGH_Y + 3, z: ISLE.min.z + 4 } },
+  { kind: 'sentry', pos: { x: 64, y: TOWER_Y + 0.6, z: TOWER.min.z + 3 } },
+  { kind: 'drone', pos: { x: 56, y: TOWER_Y + 4, z: ISLE2.max.z - 6 } },
+  { kind: 'hopper', pos: { x: 65, y: TOWER_Y + 0.5, z: ISLE2.min.z + 6 } },
 ];
 
 const checkpoints: Checkpoint[] = [
@@ -118,6 +180,9 @@ const checkpoints: Checkpoint[] = [
   { area: box(-6, -1, -40, 6, 3, -26), spawn: { x: 0, y: 0, z: -30 }, yaw: 0 },
   { area: box(HALL.half + 1, -1, LEDGE.min.z, LEDGE.max.x, 3, LEDGE.max.z), spawn: { x: 8, y: 0, z: HALL_OUT.z }, yaw: -Math.PI / 2 },
   { area: box(HIGH.min.x, HIGH_Y - 1, HIGH.min.z, HIGH.max.x, HIGH_Y + 3, HIGH.max.z), spawn: { x: 36, y: HIGH_Y, z: HIGH.min.z + 3 }, yaw: 0 },
+  { area: box(ISLE.min.x, HIGH_Y - 1, ISLE.min.z, ISLE.max.x, HIGH_Y + 3, ISLE.max.z), spawn: { x: 36, y: HIGH_Y, z: ISLE.max.z - 3 }, yaw: 0 },
+  { area: box(TOWER.min.x, TOWER_Y - 1, TOWER.min.z, TOWER.max.x, TOWER_Y + 3, TOWER.max.z), spawn: { x: 61, y: TOWER_Y, z: TOWER.max.z - 3 }, yaw: 0 },
+  { area: box(ISLE2.min.x, TOWER_Y - 1, ISLE2.min.z, ISLE2.max.x, TOWER_Y + 3, ISLE2.max.z), spawn: { x: 61, y: TOWER_Y, z: ISLE2.max.z - 3 }, yaw: 0 },
 ];
 
 const trigger = (id: string, b: Box) => ({ id, areas: [b] });
@@ -149,6 +214,9 @@ export const VANTAGE_LEVEL: Level = {
     { pos: { x: 4, y: 0.5, z: -30 }, big: false },
     { pos: { x: 10, y: 0.5, z: HALL_OUT.z + 4 }, big: true },
     { pos: { x: 40, y: HIGH_Y + 0.5, z: HALL_OUT.z + 6 }, big: true },
+    { pos: { x: 31, y: HIGH_Y + 0.5, z: ISLE.min.z + 2 }, big: false },
+    { pos: { x: 58, y: TOWER_Y + 0.5, z: TOWER.max.z - 2 }, big: true },
+    { pos: { x: 66, y: TOWER_Y + 0.5, z: ISLE2.max.z - 3 }, big: false },
     { pos: { x: COURT.x - 20, y: COURT.y + 0.5, z: COURT.z }, big: true },
     { pos: { x: COURT.x + 20, y: COURT.y + 0.5, z: COURT.z }, big: true },
   ],
@@ -156,13 +224,17 @@ export const VANTAGE_LEVEL: Level = {
   water: [],
   goal: null,
   boss: { kind: 'vantage', pos: VANTAGE_POS, arena: [] },
-  vantages: [VANTAGE1, VANTAGE2],
+  vantages: [VANTAGE1, VANTAGE2, VANTAGE3, VANTAGE4, VANTAGE5],
+  gazes: [WATCHED, SHY],
   loops: [LOOP],
   triggers: [
     trigger('vantageGap', box(-6, -1, 6, 6, 4, 12)),
     trigger('vantageHall', box(-HALL.half, -1, HALL_IN.z - 3, HALL.half, 4, HALL_IN.z + 3)),
     trigger('vantageLedge', box(HALL.half + 1, -1, LEDGE.min.z, LEDGE.max.x, 4, LEDGE.max.z)),
     trigger('vantageHigh', box(HIGH.min.x, HIGH_Y - 1, HIGH.min.z, HIGH.max.x, HIGH_Y + 4, HIGH.max.z)),
+    trigger('vantageIsle', box(ISLE.min.x, HIGH_Y - 1, ISLE.min.z, ISLE.max.x, HIGH_Y + 4, ISLE.max.z)),
+    trigger('vantageTower', box(TOWER.min.x, TOWER_Y - 1, TOWER.min.z, TOWER.max.x, TOWER_Y + 4, TOWER.max.z)),
+    trigger('vantageIsle2', box(ISLE2.min.x, TOWER_Y - 1, ISLE2.min.z, ISLE2.max.x, TOWER_Y + 4, ISLE2.max.z)),
   ],
   props: [],
   // A pastel sky, and more of its world hanging far off in it

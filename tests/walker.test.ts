@@ -6,7 +6,7 @@ import { miniBoxes } from '../src/game/minicity';
 import { type SimInput, Sim } from '../src/game/sim';
 import { AXES, SCALE, handlePos, handlesLeft } from '../src/game/scale';
 import { WALKER } from '../src/game/walker';
-import { MAIN, MINIS, PLAZA, SCALE_HOME, TOWERS, WALKER_LEVEL } from '../src/levels/walker';
+import { HOLE, MAIN, MINIS, PLAZA, SCALE_HOME, TOWERS, WALKER_LEVEL } from '../src/levels/walker';
 
 const DT = 1 / 120;
 const idle: SimInput = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, firePressed: false, fireHeld: false, slidePressed: false };
@@ -48,7 +48,7 @@ describe("Rivet's walker", () => {
     expect(sim.player.maxAirJumps).toBe(0);
   });
 
-  it('walks slower than you run, and hops about a metre and a half', () => {
+  it('walks slower than you run, and hops (a tap: no boost) under two metres', () => {
     const sim = quiet(walker());
     run(sim, 0.3);
     const z0 = sim.player.pos.z;
@@ -59,11 +59,84 @@ describe("Rivet's walker", () => {
     let top = 0;
     const y0 = sim.player.pos.y;
     for (let i = 0; i < 120; i++) {
-      sim.step({ ...idle, jumpPressed: i === 0, jumpHeld: true }, DT);
+      sim.step({ ...idle, jumpPressed: i === 0, jumpHeld: i < 15 }, DT);
       top = Math.max(top, sim.player.pos.y - y0);
     }
-    expect(top).toBeGreaterThan(1.3);
+    expect(sim.walker!.fuel).toBe(WALKER.boost.fuel);
+    expect(top).toBeGreaterThan(0.7);
     expect(top).toBeLessThan(1.8);
+  });
+
+  it('hold jump and the boosters lift it high, burning fuel; the fuel comes back on the ground', () => {
+    const sim = quiet(walker());
+    run(sim, 0.3);
+    const y0 = sim.player.pos.y;
+    let top = 0;
+    const ev = [];
+    for (let i = 0; i < 480; i++) {
+      sim.step({ ...idle, jumpPressed: i === 0, jumpHeld: true }, DT);
+      ev.push(...sim.drain());
+      top = Math.max(top, sim.player.pos.y - y0);
+    }
+    expect(ev.some((x) => x.type === 'walkerBoost')).toBe(true);
+    expect(top).toBeGreaterThan(12); // (over SCALE's cube, big)
+    expect(top).toBeLessThan(30);
+    expect(sim.walker!.fuel).toBe(0);
+    run(sim, 6);
+    expect(sim.player.grounded).toBe(true);
+    expect(sim.walker!.fuel).toBe(WALKER.boost.fuel);
+  });
+
+  it("the boosters can't lift it out of the hole", () => {
+    const sim = quiet(walker());
+    run(sim, 0.3);
+    sim.player.pos = { x: HOLE.half - 2, y: 0, z: 0 };
+    run(sim, 0.3);
+    run(sim, 4, (t) => ({ jumpPressed: t < 0.01, jumpHeld: true, moveX: 1 }));
+    run(sim, 3, { moveX: 1 });
+    expect(sim.player.pos.x).toBeLessThan(HOLE.half);
+  });
+
+  it('the slide button dashes it out of the way (fuel too), even in the air', () => {
+    const sim = quiet(walker());
+    run(sim, 0.3);
+    const x0 = sim.player.pos.x;
+    const ev = run(sim, 0.35, (t) => ({ slidePressed: t < 0.01, moveX: -1 }));
+    expect(ev.some((x) => x.type === 'walkerDash')).toBe(true);
+    expect(x0 - sim.player.pos.x).toBeGreaterThan(4.5);
+    expect(sim.walker!.fuel).toBeCloseTo(WALKER.boost.fuel - WALKER.dash.cost, 0);
+    // Can't again straight away
+    expect(run(sim, 0.05, { slidePressed: true }).some((x) => x.type === 'walkerDash')).toBe(false);
+    // Out of fuel: no dash
+    run(sim, 2);
+    sim.walker!.fuel = 5;
+    expect(run(sim, 0.05, { slidePressed: true }).some((x) => x.type === 'walkerDash')).toBe(false);
+  });
+
+  it("fire: both arms' cannons at once", () => {
+    const sim = quiet(walker());
+    run(sim, 0.3);
+    run(sim, 1 / 120, { firePressed: true, fireHeld: true });
+    expect(sim.shots.length).toBe(2);
+    const [a, b] = sim.shots;
+    expect(Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z)).toBeGreaterThan(1.5);
+  });
+
+  it('the blade button (pad R1): a salvo of rockets from its shoulders that home in and burst', () => {
+    const sim = quiet(walker());
+    run(sim, 0.3);
+    const e = sim.enemies.find((k) => k.kind === 'hopper')!;
+    e.alive = true;
+    e.hp = 1e3;
+    const p = sim.player.pos;
+    e.pos = { x: p.x + 6, y: p.y + 0.5, z: p.z - 18 };
+    aimAt(sim, e.pos);
+    const hp = e.hp;
+    const ev = run(sim, 2, { meleePressed: true });
+    expect(ev.filter((x) => x.type === 'rocketLaunch').length).toBe(WALKER.rockets.count);
+    expect(ev.filter((x) => x.type === 'rocketBlast').length).toBe(WALKER.rockets.count);
+    expect(e.hp).toBeLessThan(hp);
+    expect(sim.walker!.rockets).toBeGreaterThan(0);
   });
 
   it('its armour takes most of every hit', () => {
@@ -79,11 +152,11 @@ describe("Rivet's walker", () => {
     const e = sim.enemies.find((k) => k.kind === 'hopper')!;
     e.alive = true;
     e.pos = { x: sim.player.pos.x + 3, y: sim.player.pos.y + 0.5, z: sim.player.pos.z };
-    const ev = run(sim, 0.1, { meleePressed: true });
+    const ev = run(sim, 0.1, { linePressed: true });
     expect(ev.some((x) => x.type === 'stomp')).toBe(true);
     expect(e.alive).toBe(false);
     expect(sim.walker!.stomp).toBeGreaterThan(0);
-    const again = run(sim, 0.1, { meleePressed: true });
+    const again = run(sim, 0.1, { linePressed: true });
     expect(again.some((x) => x.type === 'stomp')).toBe(false);
   });
 
@@ -220,6 +293,41 @@ describe('SCALE', () => {
     expect(b.scale!.size).toBeLessThan(1.5);
   });
 
+  it('boost up over it and dive (the stomp button in the air) onto a handle: it takes the weight of you, and you bounce', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    b.scale!.next = 99; // (it holds still)
+    const h = handlePos(b, 'x');
+    sim.player.pos = { x: h.x, y: h.y + 2.5, z: h.z };
+    sim.player.vel = { x: 0, y: 0, z: 0 };
+    sim.player.grounded = false;
+    const before = b.scale!.handles.x;
+    const ev = run(sim, 0.4, (t) => ({ linePressed: t < 0.01 }));
+    expect(ev.some((x) => x.type === 'walkerDive')).toBe(true);
+    expect(ev.some((x) => x.type === 'diveHit')).toBe(true);
+    expect(before - b.scale!.handles.x).toBe(WALKER.dive.handle);
+    expect(ev.some((x) => x.type === 'hurt')).toBe(false);
+  });
+
+  it('dive onto it small and it takes a big hit; dive to the ground and the stomp is a heavier one', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    for (const a of AXES) b.scale!.handles[a] = 0.1;
+    aimAt(sim, handlePos(b, AXES[0]));
+    for (let i = 0; i < 60 && b.mode !== 'dazed'; i++) run(sim, 0.1, { fireHeld: true, firePressed: true });
+    run(sim, SCALE.shrinkTime + 0.1);
+    b.scale!.dash = null;
+    b.scale!.next = 99;
+    const c = { x: b.pos.x, y: b.pos.y + SCALE.float, z: b.pos.z };
+    sim.player.pos = { x: c.x, y: c.y + 4, z: c.z };
+    sim.player.vel = { x: 0, y: 0, z: 0 };
+    sim.player.grounded = false;
+    const hp = b.hp;
+    const ev = run(sim, 0.3, (t) => ({ linePressed: t < 0.01 }));
+    expect(ev.some((x) => x.type === 'diveHit')).toBe(true);
+    expect(b.hp).toBeLessThan(hp);
+  });
+
   it('small, it can be beaten', () => {
     const sim = fight();
     const b = sim.boss!;
@@ -230,7 +338,7 @@ describe('SCALE', () => {
         const a = AXES.find((k) => b.scale!.handles[k] > 0);
         if (a) aimAt(sim, handlePos(b, a));
       } else aimAt(sim, { x: b.pos.x, y: b.pos.y + SCALE.float * b.scale!.size, z: b.pos.z });
-      ev.push(...run(sim, 0.1, { fireHeld: true, firePressed: true, blastPressed: true, meleePressed: Math.hypot(b.pos.x - sim.player.pos.x, b.pos.z - sim.player.pos.z) < 6 }));
+      ev.push(...run(sim, 0.1, { fireHeld: true, firePressed: true, blastPressed: true, linePressed: Math.hypot(b.pos.x - sim.player.pos.x, b.pos.z - sim.player.pos.z) < 6 }));
     }
     expect(ev.some((x) => x.type === 'bossDefeated')).toBe(true);
   });

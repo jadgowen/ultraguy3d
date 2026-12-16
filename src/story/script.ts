@@ -455,7 +455,9 @@ export const MISSION6: Record<string, Line[]> = {
 export const WALKER: Record<string, Line[]> = {
   start: [
     R("How's she feel? Four metres of walker, built out of the Hauler's spare everything. Mind your head on the sky."),
-    R("Fire's her guns. The blast button's her cannon: it reloads quick. And the blade button... STOMP."),
+    R("Fire's her guns: one on each arm, and they fire together. The blast button's her cannon: it reloads quick."),
+    R("Rockets in both shoulders, on the blade button: aim near something and they'll find it. The Ray Line's button: STOMP."),
+    R("Hold jump and her boosters lift her. Slide to dash. The fuel's the same for both, and it only fills back up on the ground, so watch the gauge."),
   ],
   walkerDrop: [
     R("Look down. LOOK DOWN. That's a whole town round your ankles. SCALE shrank it, ground and all, and left it sat in a hole."),
@@ -472,13 +474,16 @@ export const WALKER: Record<string, Line[]> = {
     S("THAT'S SWEET."),
     S('LET ME HELP. EVERYTHING LOOKS BETTER BIGGER.'),
   ],
-  plan: [R("It's armoured all over at that size! The cubes on the ends of its arms, the handles: shoot one off and it can't hold its size!")],
+  plan: [
+    R("It's armoured all over at that size! The cubes on the ends of its arms, the handles: shoot one off and it can't hold its size!"),
+    R("Or boost up over one and STOMP in the air: you'll dive. Come down on a handle with all two tonnes of you!"),
+  ],
   retry: [R("Back at it. Shoot a handle off, then hit it while it's small. And hop the rings!")],
-  ring: [R("Shockwave! HOP it! She's got a hop in her. Just about.")],
+  ring: [R("Shockwave! Hop it, or boost right over it!")],
   volley: [R("It's throwing things! They get bigger as they come. Keep moving!")],
   shrink: [
     S('no. no no no. not SMALL.'),
-    R("It's shrunk! It's open! Everything you've got, and STOMP it if it comes close!"),
+    R("It's shrunk! It's open! Everything you've got! Boost up and dive on it!"),
   ],
   grow: [
     S('THERE. MUCH BETTER.'),
@@ -561,7 +566,19 @@ export const VANTAGE: Record<string, Line[]> = {
   through: [R("A door! In the wall! That was never there. Or it was always there, and you weren't looking.")],
   vantageLedge: [R("Another eye on the floor. And look up there: a platform, and a stair to it, in bits all over the sky.")],
   aligned2: [R("A stair! Up you go. Don't look down. Well, you can. It's all real now.")],
-  vantageHigh: [R("That's VANTAGE's court ahead. Pip says it's only there from one side. Whatever that means.")],
+  vantageHigh: [
+    R("Stepping stones off the end. Blue ones. Except they keep going. Every time Pip looks away from one, it isn't there."),
+    R("Keep your eyes on them, all the way across. On your feet, not on where you're going. Look up and you'll have nothing to stand on."),
+  ],
+  vantageIsle: [R("An island, and another eye. And way up there, a tower, with its stair scattered all over the sky again. You know what to do.")],
+  aligned3: [R("Up you go. I'm starting to like it here. Is that bad?")],
+  vantageTower: [
+    R("More stones, pink ones this time. And these are SHY. Pip looked straight at one and it just... wasn't."),
+    R("So don't look. Look at the sky. Or turn round and walk them backwards, like the hall. Just don't look DOWN."),
+  ],
+  vantageIsle2: [R("Last island. That's VANTAGE's court, way over there. Pip says it's only there from one side. Whatever that means.")],
+  aligned4: [R("Half a bridge! Half. Go and stand on its end. There's an eye painted on the last slab.")],
+  aligned5: [R("And there's the other half. You're getting good at seeing things the right way.")],
   /** Its cinematic: it builds itself, a bar at a time. (A retry: `retry`.) */
   intro: [
     VA('you came the long way round. most people never see me from the right side.'),
@@ -573,6 +590,7 @@ export const VANTAGE: Record<string, Line[]> = {
   whole: [R("It's whole! NOW!")],
   turned: [R("It's turned away! Its eye's moved: find it again!")],
   strike: [R("It's dropping something on its own eye! Off it, then back on!")],
+  magma: [R("Its light MELTED the floor! That's magma! Stay off it till it cools, even if its eye drifts in there!")],
   half: [VA("you keep finding the angle. that's... rude.")],
   won: [
     VA('...from where you stand... i was never... there...'),

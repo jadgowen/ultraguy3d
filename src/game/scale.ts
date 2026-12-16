@@ -14,7 +14,7 @@ import type { Box, Vec3 } from './collision';
 import { ENEMY_SHOT, type EnemyShot } from './enemies';
 
 export const SCALE = {
-  hp: 36,
+  hp: 64, // (the walker fires two bolts at a time now, and rockets: thicker armour to match)
   contactDamage: 10,
   /** Its size: 1 small, `big` at full height. */
   big: 3.6,
@@ -23,8 +23,8 @@ export const SCALE = {
   float: 1.6,
   arm: 2.1,
   handle: 0.45,
-  /** Each handle takes this much (the walker's bolts do 0.5, its cannon 4). */
-  handleHp: 9,
+  /** Each handle takes this much (the walker's bolts do 0.5, two at a time; its cannon 4; a rocket 2.5; a dive onto it 8). */
+  handleHp: 15,
   /** Big: how fast it drifts after you, and how close it'll come. */
   drift: 2.2,
   keep: 17,

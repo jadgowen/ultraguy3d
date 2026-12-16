@@ -37,6 +37,38 @@ function eyeRing(): THREE.CanvasTexture {
   return t;
 }
 
+/** Magma: bright cracks of yellow through orange and red. */
+function magmaTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  const grad = g.createRadialGradient(64, 64, 4, 64, 64, 64);
+  grad.addColorStop(0, '#fff2a0');
+  grad.addColorStop(0.4, '#ff9a20');
+  grad.addColorStop(0.85, '#d83010');
+  grad.addColorStop(1, '#601010');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 128, 128);
+  // Dark crust plates floating on it
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  g.fillStyle = 'rgba(70, 20, 20, 0.55)';
+  for (let i = 0; i < 26; i++) {
+    g.beginPath();
+    const x = rnd() * 128, y = rnd() * 128, r = 4 + rnd() * 10;
+    for (let k = 0; k < 6; k++) {
+      const a = (k / 6) * Math.PI * 2, rr = r * (0.6 + rnd() * 0.5);
+      if (k === 0) g.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+      else g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+    }
+    g.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
 export class PenroseMesh {
   readonly root = new THREE.Group();
   /** Turned to its yaw, at its middle. */
@@ -54,6 +86,9 @@ export class PenroseMesh {
   private readonly markMat = new THREE.MeshBasicMaterial({ color: GLOW, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   private readonly columnMat = new THREE.MeshBasicMaterial({ color: '#fff0f8', transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false });
   private whole = 0;
+  /** Its magma: a pool where each beam fell (a glowing disc, a rim of crust, a shimmer over it). */
+  private readonly pools: { disc: THREE.Mesh; crust: THREE.Mesh; glow: THREE.Mesh; mat: THREE.MeshBasicMaterial; glowMat: THREE.MeshBasicMaterial }[] = [];
+  private readonly magmaTex = magmaTexture();
 
   constructor(scene: THREE.Object3D) {
     scene.add(this.root, this.world);
@@ -98,6 +133,19 @@ export class PenroseMesh {
       this.world.add(ring, column);
       this.marks.push({ ring, column });
     }
+    const crustMat = new THREE.MeshStandardMaterial({ color: '#3a2228', roughness: 0.9 });
+    for (let i = 0; i < PENROSE.magma.max; i++) {
+      const mat = new THREE.MeshBasicMaterial({ map: this.magmaTex, color: '#ffffff', transparent: true, depthWrite: false });
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(PENROSE.magma.radius, 40), mat);
+      disc.rotation.x = -Math.PI / 2;
+      const crust = new THREE.Mesh(new THREE.RingGeometry(PENROSE.magma.radius * 0.96, PENROSE.magma.radius * 1.12, 40), crustMat);
+      crust.rotation.x = -Math.PI / 2;
+      const glowMat = new THREE.MeshBasicMaterial({ color: '#ff7020', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+      const glow = new THREE.Mesh(new THREE.CylinderGeometry(PENROSE.magma.radius, PENROSE.magma.radius * 0.8, 1.6, 32, 1, true), glowMat);
+      disc.visible = crust.visible = glow.visible = false;
+      this.world.add(disc, crust, glow);
+      this.pools.push({ disc, crust, glow, mat, glowMat });
+    }
   }
 
   sync(b: Boss | null, time: number, dt: number, feet: { x: number; z: number } | null): void {
@@ -137,6 +185,23 @@ export class PenroseMesh {
     this.eye.rotation.z = -s.yaw;
     const near = feet ? Math.hypot(feet.x - e.x, feet.z - e.z) < PENROSE.strike.radius : false;
     this.eyeMat.opacity = b.mode === 'reorient' || b.mode === 'intro' ? 0.12 : near ? 0.95 : 0.55 + 0.15 * Math.sin(time * 3);
+    // Its magma: bright while it's hot, darkening to crust as it cools
+    this.magmaTex.offset.set(Math.sin(time * 0.3) * 0.05, time * 0.03);
+    this.pools.forEach((k, i) => {
+      const pool = s.magma[i];
+      k.disc.visible = k.crust.visible = k.glow.visible = !!pool;
+      if (!pool) return;
+      const C = PENROSE.magma.cool;
+      const hot = Math.min(1, pool.life / C), age = pool.time - pool.life, grow = Math.min(1, age / 0.35);
+      k.disc.position.set(pool.pos.x, pool.pos.y + 0.035 + i * 0.002, pool.pos.z);
+      k.disc.scale.setScalar(0.3 + 0.7 * grow);
+      k.crust.position.set(pool.pos.x, pool.pos.y + 0.03, pool.pos.z);
+      k.crust.scale.setScalar(0.3 + 0.7 * grow);
+      k.mat.color.setRGB(0.35 + 0.65 * hot, 0.2 + 0.8 * hot * hot, 0.2 + 0.8 * hot * hot * hot);
+      k.mat.opacity = 0.4 + 0.6 * hot;
+      k.glow.position.set(pool.pos.x, pool.pos.y + 0.8, pool.pos.z);
+      k.glowMat.opacity = hot * (0.14 + 0.06 * Math.sin(time * 5 + i));
+    });
     // Its strikes
     this.marks.forEach((k, i) => {
       const mk = s.marks[i];

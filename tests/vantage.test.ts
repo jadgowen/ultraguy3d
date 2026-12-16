@@ -5,7 +5,7 @@ import { lookDir } from '../src/game/player';
 import { type SimInput, Sim } from '../src/game/sim';
 import { bridgeMiddle, crossLoop, perspectiveBox, pieceAt } from '../src/game/vantage';
 import { PENROSE, penroseCentre, penroseCornersAt, penroseEye, seenWhole } from '../src/game/penrose';
-import { COURT, HALL, HALL_OUT, HIGH, HIGH_Y, LOOP, PERIOD, VANTAGE1, VANTAGE2, VANTAGE_LEVEL, VANTAGE_POS } from '../src/levels/vantage';
+import { COURT, HALL, HALL_OUT, HIGH, HIGH_Y, ISLE, ISLE2, LOOP, PERIOD, SHY, TOWER, TOWER_Y, VANTAGE1, VANTAGE2, VANTAGE3, VANTAGE4, VANTAGE5, VANTAGE_LEVEL, VANTAGE_POS, WATCHED } from '../src/levels/vantage';
 
 const DT = 1 / 120;
 const idle: SimInput = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, firePressed: false, fireHeld: false, slidePressed: false };
@@ -94,6 +94,119 @@ describe('vantage bridges', () => {
     }
     expect(sim.player.pos.y).toBeGreaterThan(HIGH_Y - 0.2);
     expect(sim.player.pos.x).toBeGreaterThan(HIGH.min.x);
+  });
+});
+
+/** Walk ahead (yaw, pitch held) for a while, jumping every so often if asked; the lowest you got. */
+function walk(sim: Sim, seconds: number, yaw: number, pitch: number, jumpEvery = 0) {
+  let low = Infinity;
+  for (let i = 0; i < Math.round(seconds / DT); i++) {
+    sim.player.yaw = yaw;
+    sim.player.pitch = pitch;
+    sim.step({ ...idle, moveZ: 1, jumpPressed: jumpEvery > 0 && i % jumpEvery === 0, jumpHeld: jumpEvery > 0 }, DT);
+    sim.drain();
+    low = Math.min(low, sim.player.pos.y);
+  }
+  return low;
+}
+
+describe('the way on from the high platform', () => {
+  it('watched stones: there only while you look at them', () => {
+    const sim = stage();
+    run(sim, 0.1);
+    expect(sim.gazeOn[0].every((on) => !on)).toBe(true);
+    sim.player.pos = { x: 36, y: HIGH_Y, z: HIGH.min.z + 1 };
+    sim.player.yaw = 0;
+    sim.player.pitch = -0.7;
+    run(sim, 0.1);
+    expect(sim.gazeOn[0][0]).toBe(true);
+    sim.player.pitch = 0.9; // (looking at the sky)
+    run(sim, 0.4);
+    expect(sim.gazeOn[0].every((on) => !on)).toBe(true);
+  });
+
+  it('eyes on your feet, over the watched stones to the island', () => {
+    const sim = stage();
+    sim.player.pos = { x: 36, y: HIGH_Y, z: HIGH.min.z + 1 };
+    run(sim, 0.1);
+    const low = walk(sim, 4.5, 0, -0.75);
+    expect(low).toBeGreaterThan(HIGH_Y - 0.3);
+    expect(sim.player.pos.z).toBeLessThan(ISLE.max.z);
+  });
+
+  it('look where you are going instead, and the stone goes from under you', () => {
+    const sim = stage();
+    sim.player.pos = { x: 36, y: HIGH_Y, z: HIGH.min.z + 1 };
+    run(sim, 0.1);
+    walk(sim, 0.6, 0, -0.75);
+    const low = walk(sim, 2, 0, 0.3);
+    expect(low).toBeLessThan(HIGH_Y - 3);
+  });
+
+  it("the island's eye: the stair up to the tower lines up, and up it you go", () => {
+    const sim = stage();
+    sim.player.pos = { ...VANTAGE3.eye, y: HIGH_Y };
+    run(sim, 0.2);
+    aimAt(sim, bridgeMiddle(VANTAGE3));
+    run(sim, 1.5);
+    expect(sim.vantageT[2]).toBe(1);
+    sim.player.pos = { x: ISLE.max.x - 1.5, y: HIGH_Y, z: -140 };
+    for (let i = 0; i < 1200 && sim.player.pos.x < TOWER.min.x + 2; i++) {
+      sim.player.yaw = -Math.PI / 2;
+      sim.player.pitch = 0;
+      sim.step({ ...idle, moveZ: 1, jumpPressed: i % 40 === 0, jumpHeld: true }, DT);
+      sim.drain();
+    }
+    expect(sim.player.pos.y).toBeGreaterThan(TOWER_Y - 0.2);
+    expect(sim.player.pos.x).toBeGreaterThan(TOWER.min.x);
+  });
+
+  it("shy stones: look down at them and they're gone; look at the sky and they carry you over", () => {
+    const sim = stage();
+    sim.player.pos = { x: 61, y: TOWER_Y, z: TOWER.min.z + 1 };
+    run(sim, 0.1);
+    expect(sim.gazeOn[1][0]).toBe(true);
+    sim.player.yaw = 0;
+    sim.player.pitch = -0.7;
+    run(sim, 0.4);
+    expect(sim.gazeOn[1][0]).toBe(false);
+    const low = walk(sim, 4.5, 0, 0.9);
+    expect(low).toBeGreaterThan(TOWER_Y - 0.3);
+    expect(sim.player.pos.z).toBeLessThan(ISLE2.max.z);
+    // Down at them instead: down you go
+    const sim2 = stage();
+    sim2.player.pos = { x: 61, y: TOWER_Y, z: TOWER.min.z + 1 };
+    run(sim2, 0.1);
+    expect(walk(sim2, 2, 0, -0.75)).toBeLessThan(TOWER_Y - 3);
+  });
+
+  it('the halves: the first from the island, the rest from the eye at its end, and on into the court', () => {
+    const sim = stage();
+    sim.player.pos = { ...VANTAGE4.eye, y: TOWER_Y };
+    run(sim, 0.2);
+    aimAt(sim, bridgeMiddle(VANTAGE4));
+    run(sim, 1.5);
+    expect(sim.vantageT[3]).toBe(1);
+    expect(sim.vantageT[4]).toBe(-1); // (the rest: not from here)
+    sim.player.pitch = 0;
+    walk(sim, 0.1, 0, 0);
+    // Along it to its last slab, onto the second eye
+    for (let i = 0; i < 600 && sim.player.pos.z > VANTAGE5.eye.z; i++) walk(sim, DT, 0, 0);
+    expect(sim.player.pos.y).toBeGreaterThan(TOWER_Y - 0.2);
+    aimAt(sim, bridgeMiddle(VANTAGE5));
+    run(sim, 1.5);
+    expect(sim.vantageT[4]).toBe(1);
+    walk(sim, 5, 0, 0);
+    expect(sim.player.pos.y).toBeGreaterThan(TOWER_Y - 0.2);
+    expect(sim.player.pos.z).toBeLessThan(COURT.z + COURT.half - 1);
+    expect(sim.boss!.mode).not.toBe('dormant'); // (in its court: it wakes)
+  });
+
+  it('every stretch has its checkpoint', () => {
+    const cps = VANTAGE_LEVEL.checkpoints;
+    for (const b of [ISLE, TOWER, ISLE2]) expect(cps.some((c) => c.area && c.area.min.x <= b.min.x && c.area.max.z >= b.max.z - 0.01)).toBe(true);
+    expect(WATCHED.stones.length).toBeGreaterThan(6);
+    expect(SHY.stones.length).toBeGreaterThan(6);
   });
 });
 
@@ -189,6 +302,49 @@ describe('VANTAGE', () => {
     }
     expect(turned).toBe(true);
     expect(dead).toBe(true);
+  });
+
+  it("where its beam falls the floor melts: stand in the magma and it burns you and throws you out; it cools in time", () => {
+    const sim = fight();
+    const b = sim.boss!;
+    let at: Vec3 | null = null;
+    for (let i = 0; i < 400 && !at; i++) {
+      const ev = run(sim, 0.05);
+      const m = ev.find((x) => x.type === 'magma');
+      if (m && m.type === 'magma') at = m.at;
+    }
+    expect(at).not.toBeNull();
+    expect(b.penrose!.magma.length).toBeGreaterThan(0);
+    sim.player.pos = { x: at!.x + 1, y: COURT.y, z: at!.z };
+    sim.player.vel = { x: 0, y: 0, z: 0 };
+    sim.invuln = 0; // (a shot may have just hit you)
+    const hp = sim.hp;
+    const ev = run(sim, 0.1);
+    expect(ev.some((x) => x.type === 'magmaBurn')).toBe(true);
+    expect(sim.hp).toBeLessThan(hp);
+    expect(sim.player.vel.y).toBeGreaterThan(0);
+    // Away from it, nothing
+    sim.player.pos = { x: at!.x + PENROSE.magma.radius + 2, y: COURT.y, z: at!.z };
+    run(sim, 1);
+    expect(run(sim, 0.5).some((x) => x.type === 'magmaBurn')).toBe(false);
+    // It cools
+    b.penrose!.next = 99;
+    run(sim, PENROSE.magma.time[1] + 0.5);
+    expect(b.penrose!.magma.every((k) => k.pos.x !== at!.x || k.pos.z !== at!.z)).toBe(true);
+  });
+
+  it('half beaten, its beam falls on you too, not just its eye', () => {
+    const sim = fight();
+    const b = sim.boss!;
+    b.hp = PENROSE.hp / 2;
+    const e = penroseEye(b);
+    sim.player.pos = { x: e.x + 12 * Math.sign(COURT.x - e.x || 1), y: COURT.y, z: e.z + 12 * Math.sign(COURT.z - e.z || 1) };
+    let onYou = false;
+    for (let i = 0; i < 300 && !onYou; i++) {
+      run(sim, 0.05);
+      onYou = b.penrose!.marks.some((m) => Math.hypot(m.pos.x - sim.player.pos.x, m.pos.z - sim.player.pos.z) < 1);
+    }
+    expect(onYou).toBe(true);
   });
 
   it('the look check matches the camera', () => {

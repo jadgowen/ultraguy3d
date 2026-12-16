@@ -178,6 +178,10 @@ export const voidPellets = (scene: THREE.Scene) =>
 export const shardPellets = (scene: THREE.Scene) =>
   new PelletMeshes(scene, 12, 0.26, '#e0fbff', ['rgba(255,255,255,1)', 'rgba(90,224,255,0.75)', 'rgba(40,140,255,0)'], 1.5, { trail: 5, stretch: 1.4 });
 
+/** Rivet's walker's rockets: a hot white nose and an orange tail of exhaust. */
+export const rocketPellets = (scene: THREE.Scene) =>
+  new PelletMeshes(scene, 16, 0.16, '#fff4d0', ['rgba(255,255,255,1)', 'rgba(255,150,40,0.8)', 'rgba(255,60,0,0)'], 1.3, { trail: 6, stretch: 1.6 });
+
 /** The Spark Ring: six sparks circling (or flying) with a faint ring between them. */
 export class RingMeshes {
   private readonly sparks: PelletMeshes;

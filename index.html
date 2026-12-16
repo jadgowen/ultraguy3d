@@ -40,6 +40,12 @@
       #gauge text.read.shell, #gauge text.tag.shell { fill: rgba(160, 236, 255, 0.9); }
       #gauge text.tag.weapon { fill: var(--weapon); font-size: 8px; }
       #gauge.no-shell text.shell { display: none; }
+      #gauge .fuel .seg.on { fill: rgba(255, 176, 64, 0.85); filter: drop-shadow(0 0 4px rgba(255, 150, 40, 0.7)); }
+      #gauge .fuel .seg.lost { fill: rgba(255, 220, 160, 0.35); }
+      #gauge.fuel-low .fuel .seg.on { fill: rgba(255, 90, 60, 0.9); }
+      #gauge text.read.fuel, #gauge text.tag.fuel { fill: rgba(255, 200, 120, 0.95); }
+      #gauge:not(.fuel) text.fuel { display: none; }
+      #gauge.fuel text.shell { display: none; }
       #gauge.low .life .seg.on { fill: rgba(255, 90, 60, 0.9); filter: drop-shadow(0 0 4px rgba(255, 60, 40, 0.8)); animation: lowPulse 0.7s ease-in-out infinite; }
       #gauge.low text.read.life { fill: #ff7a5a; }
       #gauge .life .seg.on.gain { fill: #ffffff; filter: drop-shadow(0 0 6px rgba(255, 240, 160, 1)); }

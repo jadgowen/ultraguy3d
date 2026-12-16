@@ -1,13 +1,17 @@
 // RIVET'S WALKER (the walker mission, docs/story.md): a two-legged machine Rivet built out of the Hauler's
 // scrap, for a fight too big for a man in a suit. In it, UltraGuy is big (about four metres), slow and heavy,
 // armoured, and hits very hard:
-//  - fire (held): its twin guns, the Ultra Gun's bolts (they heat, as ever);
-//  - the blast button: its cannon, a heavy shell on a short reload (the Ultra Blast's, far quicker);
-//  - the blade button: a stomp, a ring of shock round its feet that smashes small machines and staggers big ones;
-//  - jump: a short hop on its thrusters (no double jump: it's two tonnes);
+//  - fire (held): a cannon on each arm, firing together (the Ultra Gun's bolts, two at a time; they heat, as ever);
+//  - the blast button: its shoulder cannon, a heavy shell on a short reload (the Ultra Blast's, far quicker);
+//  - the blade button (pad R1): a salvo of rockets from the pods on its shoulders, homing on what you aim at;
+//  - the Ray Line's button (pad L1): a stomp, a ring of shock round its feet that smashes small machines and
+//    staggers big ones. In the air: a dive, straight down; come down on SCALE (a handle, or its cube when it's
+//    small) and it takes the whole weight of you, and you bounce off;
+//  - jump: a hop; hold it and the boosters lift you, as long as their fuel lasts (it refills on the ground);
+//  - the slide button: a boosted dash along the stick (or ahead), out of the way of things (fuel too);
 //  - its armour takes most of every hit.
 // Pure: the sim keeps it (src/game/sim.ts), src/render/walker.ts draws it.
-import { type Body, v3 } from './collision';
+import { type Body, type Vec3, v3 } from './collision';
 
 export const WALKER = {
   /** Its box, from the feet up (a lot bigger than you). */
@@ -33,22 +37,119 @@ export const WALKER = {
   crush: 1.5,
   /** The camera, further back to fit it in. */
   boom: 2.6,
+  /**
+   * The boosters: jump held in the air pushes it up (to `rise` m/s), burning fuel; a moment after it's back on
+   * the ground (and not boosting) the fuel comes back. `after`: seconds into a hop before they cut in.
+   */
+  boost: { fuel: 100, thrust: 56, rise: 8, drain: 38, regen: 50, regenDelay: 0.45, after: 0.14 },
+  /** The dash: how fast, how long, its fuel, and the wait before another. */
+  dash: { speed: 21, time: 0.3, cost: 26, wait: 0.4 },
+  /** The dive: how fast it comes down; what it does to what it lands on (a handle, SCALE small); the bounce. */
+  dive: { speed: 36, handle: 8, boss: 6, reach: 1.6, bounce: 13 },
+  /** The shoulder rockets: a salvo (one at a time, a moment apart, from each pod in turn), its reload; each
+   *  rocket's launch speed, top speed, how hard it turns, how long it flies, its blast. */
+  rockets: { count: 4, gap: 0.08, reload: 3.6, speed: 18, top: 52, accel: 70, turn: 7, life: 2.6, damage: 2.5, splash: 3, lock: 0.3 },
 };
+
+/** A rocket off its shoulders: where, how fast, how long left, and what it's after (a hittable's index; -1: the point it was aimed at). */
+export interface Rocket {
+  pos: Vec3;
+  vel: Vec3;
+  life: number;
+  lock: number;
+  aim: Vec3;
+  /** (As a shot: its size is a half-charge's.) */
+  level: 1;
+}
 
 export interface WalkerState {
   /** Seconds till the cannon's loaded. */
   reload: number;
   /** Seconds till it can stomp again. */
   stomp: number;
+  /** The boosters' fuel (0..boost.fuel), and seconds since they were last used. */
+  fuel: number;
+  idle: number;
+  /** Seconds in the air since the hop (the boosters cut in after a moment). */
+  air: number;
+  /** Boosting this step (for the renderer: big flames). */
+  boosting: boolean;
+  /** Seconds till it can dash again; seconds left of this dash (for the renderer). */
+  dashWait: number;
+  dashing: number;
+  /** Diving down onto something. */
+  diving: boolean;
+  /** The rockets: seconds till they're loaded; how many of this salvo are still to go, and the gap till the next. */
+  rockets: number;
+  salvo: number;
+  salvoGap: number;
+  /** Which pod the next one comes from (-1 left, 1 right). */
+  side: number;
 }
 
 export function createWalker(): WalkerState {
-  return { reload: 0, stomp: 0 };
+  return { reload: 0, stomp: 0, fuel: WALKER.boost.fuel, idle: 0, air: 0, boosting: false, dashWait: 0, dashing: 0, diving: false, rockets: 0, salvo: 0, salvoGap: 0, side: 1 };
 }
 
 export function stepWalker(w: WalkerState, dt: number): void {
   w.reload = Math.max(0, w.reload - dt);
   w.stomp = Math.max(0, w.stomp - dt);
+  w.dashWait = Math.max(0, w.dashWait - dt);
+  w.dashing = Math.max(0, w.dashing - dt);
+  w.rockets = Math.max(0, w.rockets - dt);
+}
+
+/**
+ * The boosters, before the step moves it: in the air with jump held (a moment after the hop), push up while
+ * there's fuel. On the ground, a moment after they're let go, they fill back up. True while boosting.
+ */
+export function stepBoost(w: WalkerState, vel: Vec3, grounded: boolean, jumpHeld: boolean, dt: number): boolean {
+  const B = WALKER.boost;
+  w.air = grounded ? 0 : w.air + dt;
+  w.boosting = !grounded && jumpHeld && w.air >= B.after && w.fuel > 0 && !w.diving;
+  if (w.boosting) {
+    // Up to its climb (gravity's taken off after this, so push past it)
+    if (vel.y < B.rise) vel.y = Math.min(B.rise + 30 * dt, vel.y + B.thrust * dt);
+    w.fuel = Math.max(0, w.fuel - B.drain * dt);
+    w.idle = 0;
+  } else {
+    w.idle += dt;
+    if (grounded && w.idle >= B.regenDelay) w.fuel = Math.min(B.fuel, w.fuel + B.regen * dt);
+  }
+  return w.boosting;
+}
+
+/** A dash, if there's the fuel and it's ready: its velocity (along `wish`, a unit vector), or null. */
+export function tryDash(w: WalkerState, wish: { x: number; z: number }): { x: number; z: number } | null {
+  const D = WALKER.dash;
+  if (w.dashWait > 0 || w.fuel < D.cost) return null;
+  w.fuel -= D.cost;
+  w.idle = 0;
+  w.dashWait = D.time + D.wait;
+  w.dashing = D.time;
+  return { x: wish.x * D.speed, z: wish.z * D.speed };
+}
+
+/** A rocket, launched from a pod: up and out a little, then it turns for its mark. */
+export function launchRocket(from: Vec3, look: Vec3, side: number, yaw: number, lock: number, aim: Vec3): Rocket {
+  const R = WALKER.rockets;
+  const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+  const d = { x: look.x * 0.7 + rx * side * 0.35, y: look.y * 0.7 + 0.55, z: look.z * 0.7 + rz * side * 0.35 };
+  const l = Math.hypot(d.x, d.y, d.z);
+  return { pos: { ...from }, vel: { x: (d.x / l) * R.speed, y: (d.y / l) * R.speed, z: (d.z / l) * R.speed }, life: R.life, lock, aim: { ...aim }, level: 1 };
+}
+
+/** Turn a rocket toward `to` and speed it up (the move itself, and what it hits, is the shot's). */
+export function steerRocket(r: Rocket, to: Vec3, dt: number): void {
+  const R = WALKER.rockets;
+  const s = Math.hypot(r.vel.x, r.vel.y, r.vel.z);
+  const want = { x: to.x - r.pos.x, y: to.y - r.pos.y, z: to.z - r.pos.z };
+  const wl = Math.hypot(want.x, want.y, want.z) || 1;
+  const k = Math.min(1, R.turn * dt);
+  const d = { x: r.vel.x / s + (want.x / wl - r.vel.x / s) * k, y: r.vel.y / s + (want.y / wl - r.vel.y / s) * k, z: r.vel.z / s + (want.z / wl - r.vel.z / s) * k };
+  const dl = Math.hypot(d.x, d.y, d.z) || 1;
+  const ns = Math.min(R.top, s + R.accel * dt);
+  r.vel = { x: (d.x / dl) * ns, y: (d.y / dl) * ns, z: (d.z / dl) * ns };
 }
 
 /** What's left of a hit once the armour's had its share. */

@@ -1,8 +1,9 @@
 // VANTAGE's world, drawn (src/game/vantage.ts): the bridges' pieces, hanging scattered through the sky till
 // you see them from the eye, then sliding back along your line of sight into place (keeping exactly the
-// shape you see: forced perspective); and the eyes painted on the floor where you stand to see them.
+// shape you see: forced perspective); and the eyes painted on the floor where you stand to see them. Watched
+// stones (pale blue) and shy ones (rose): solid stone while they're there, a faint outline when they're not.
 import * as THREE from 'three';
-import { type VantageSpec, pieceAt } from '../game/vantage';
+import { type GazeSpec, type VantageSpec, pieceAt } from '../game/vantage';
 
 const STONE = '#f4c8b8';
 const EDGE = '#a87890';
@@ -47,9 +48,25 @@ export class VantageMeshes {
   private readonly mat = new THREE.MeshStandardMaterial({ color: STONE, roughness: 0.6 });
   private readonly edgeMat = new THREE.LineBasicMaterial({ color: EDGE });
   private readonly tex = eyeTexture();
+  /** Watched and shy stones: each one's mesh, and how solid it looks now (eased). */
+  private readonly stones: { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial; edge: THREE.LineBasicMaterial; k: number }[][] = [];
 
-  constructor(scene: THREE.Object3D, specs: readonly VantageSpec[]) {
+  constructor(scene: THREE.Object3D, specs: readonly VantageSpec[], gazes: readonly GazeSpec[] = []) {
     scene.add(this.root);
+    for (const g of gazes) {
+      const colour = g.shy ? '#f0a0c8' : '#a8d8f8';
+      this.stones.push(g.stones.map((b) => {
+        const mat = new THREE.MeshStandardMaterial({ color: colour, roughness: 0.5, emissive: colour, emissiveIntensity: 0.15, transparent: true, opacity: 1 });
+        const edge = new THREE.LineBasicMaterial({ color: g.shy ? '#b04880' : '#3a78b0', transparent: true, opacity: 1 });
+        const mesh = new THREE.Mesh(this.geo, mat);
+        mesh.add(new THREE.LineSegments(this.edgeGeo, edge));
+        mesh.position.set((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2);
+        mesh.scale.set(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z);
+        mesh.receiveShadow = true;
+        this.root.add(mesh);
+        return { mesh, mat, edge, k: g.shy ? 1 : 0 };
+      }));
+    }
     for (const spec of specs) {
       const pieces = spec.bridge.map(() => {
         const m = new THREE.Mesh(this.geo, this.mat);
@@ -68,8 +85,18 @@ export class VantageMeshes {
     }
   }
 
-  /** `t`: each bridge's progress (-1 scattered, 0..1 sliding into place); `on`: the pad you're on. */
-  sync(t: readonly number[], time: number): void {
+  /** `t`: each bridge's progress (-1 scattered, 0..1 sliding into place); `gaze`: each stone there or not. */
+  sync(t: readonly number[], time: number, gaze: readonly (readonly boolean[])[] = [], dt = 0): void {
+    this.stones.forEach((row, g) => row.forEach((st, i) => {
+      const on = gaze[g]?.[i] ?? false;
+      st.k = on ? 1 : Math.max(0, st.k - dt * 6);
+      if (on && st.k < 1) st.k = 1;
+      // There: solid stone. Not there: a ghost of its outline, so you know where it would be
+      st.mat.opacity = 0.08 + 0.92 * st.k;
+      st.mat.depthWrite = st.k > 0.5;
+      st.edge.opacity = 0.35 + 0.65 * st.k;
+      st.mesh.castShadow = st.k > 0.5;
+    }));
     this.bridges.forEach((b, i) => {
       const k = Math.max(0, t[i] ?? -1);
       b.pieces.forEach((m, j) => {
@@ -96,6 +123,10 @@ export class VantageMeshes {
     for (const b of this.bridges) {
       b.pad.geometry.dispose();
       b.padMat.dispose();
+    }
+    for (const row of this.stones) for (const st of row) {
+      st.mat.dispose();
+      st.edge.dispose();
     }
   }
 }

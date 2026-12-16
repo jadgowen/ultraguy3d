@@ -902,6 +902,45 @@ VANTAGE, SPLINE.
   middle (fly off, swing on the hook over the gap, catch the far half; boost it and you clear it); an apron; then
   the roundhouse. New lines from Rivet for the swing, the switch yard and the bridge; six checkpoints.
 
+## Rivet's walker, kitted out for SCALE (round 109) ☑
+
+- ☑ Playtest: no way to beat SCALE. Rivet talked about stomping, but you couldn't get up to it, and on a pad the
+  stomp did nothing at all (RB only stomped if you owned the Edge Blade, and the walker leaves your kit behind).
+- ☑ Boosters (src/game/walker.ts `stepBoost`): hold jump in the air and they lift it, up to 8 m/s, about 22 m on a
+  full tank (over SCALE's top handle at 17). A tap is still a hop. The fuel fills back up only on the ground. Unseen
+  walls over the town's rim keep it in the hole.
+- ☑ BOOST gauge: amber, on the right of the reticle opposite LIFE (src/hud.ts `setFuel`); red when there's not
+  enough fuel left for a dash.
+- ☑ Dash (the slide button, `tryDash`): 21 m/s along the stick for 0.3 s, holding its height in the air; costs a
+  quarter of the tank.
+- ☑ Shoulder rockets (the blade button, pad R1): a salvo of four, one from each pod in turn; they home on what's
+  nearest the crosshair (handles included) and burst (2.5 each, 3 m across); 3.6 s reload. Rocket pods drawn on
+  both shoulders, their tubes lit when loaded.
+- ☑ Twin cannons: fire shoots both arms' guns together (one bolt's heat for the pair).
+- ☑ The stomp moves to the Ray Line's button (pad L1). In the air it's a dive, straight down: land on a handle and
+  it takes 8; on SCALE's cube while it's small, a big hit; on its cube while it's big, you bounce off (toward its
+  top handle). Dive to the ground and the stomp's wider and twice as hard.
+- ☑ SCALE's armour to match: 64 hp (was 36), handles 15 (were 9).
+- ☑ The model: boosters roar under it when boosting, back thrusters flare on a dash, legs straight down in a dive.
+  Rivet's briefing and fight lines explain the new kit.
+
+## POINT OF VIEW, longer; VANTAGE's beam melts the floor (round 110) ☑
+
+- ☑ Watched stones (src/game/vantage.ts `GazeSpec`, `lookedAt`): stepping stones off the high platform's far
+  side, there only while you're looking at them (a moment's grace when you look away). Eyes on your feet all the
+  way to an island. Drawn pale blue; a faint outline where one isn't.
+- ☑ The climb: an eye on the island lines up a stair (in bits all over the sky) up to a tower.
+- ☑ Shy stones: off the tower, the other way round: there only while you're NOT looking at them. Cross looking
+  at the sky, or walk them backwards. Drawn rose.
+- ☑ The halves: from an eye on the second island, half a bridge lines up; on its last slab, another eye lines up
+  the rest, and on into VANTAGE's court (moved on to the end of all this, at the tower's height).
+- ☑ Three new checkpoints (island, tower, second island), enemies and pickups along the way, Rivet's lines for
+  each stretch.
+- ☑ Magma (src/game/penrose.ts `MagmaPool`): where VANTAGE's beam falls the stone melts into a pool 3.4 m
+  across for 8 s (11 s half beaten). Stand in it and it burns (7) and throws you up out of it; its eye can drift
+  into one. Drawn as glowing magma with a crust rim and shimmer, darkening as it cools.
+- ☑ Half beaten, its beam falls on you as well as on its eye (so the court fills with magma faster).
+
 ## Next
 
 <!-- Add notes here as you play. -->

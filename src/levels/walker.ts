@@ -133,6 +133,11 @@ const blocks: Block[] = [
   block('wall', box(HOLE.half, -1, HOLE.z1 - 6, HOLE.half + 6, ROCK, HOLE.z0 + 6), { look: 'rock' }),
   block('wall', box(-HOLE.half, -1, HOLE.z0, HOLE.half, ROCK, HOLE.z0 + 6), { look: 'rock' }),
   block('wall', box(-HOLE.half, -1, HOLE.z1 - 6, HOLE.half, ROCK, HOLE.z1), { look: 'rock' }),
+  // Over the rim, unseen: the walker's boosters can't lift it out of the hole
+  block('wall', box(-HOLE.half - 6, ROCK, HOLE.z1 - 6, -HOLE.half, 60, HOLE.z0 + 6), { unseen: true }),
+  block('wall', box(HOLE.half, ROCK, HOLE.z1 - 6, HOLE.half + 6, 60, HOLE.z0 + 6), { unseen: true }),
+  block('wall', box(-HOLE.half, ROCK, HOLE.z0, HOLE.half, 60, HOLE.z0 + 6), { unseen: true }),
+  block('wall', box(-HOLE.half, ROCK, HOLE.z1 - 6, HOLE.half, 60, HOLE.z1), { unseen: true }),
   // The town (drawn by src/render/minicity.ts)
   ...minis.flatMap((m) => miniBoxes(m).map((b) => block('block', b, { unseen: true, ...(m.group ? { group: m.group, breakable: m.hp } : {}) }))),
 ];

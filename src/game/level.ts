@@ -10,7 +10,7 @@ import type { DriftSpec } from './drift';
 import type { RangeSpot } from './range';
 import type { PlateSpec } from './viewport';
 import type { MiniSpec } from './minicity';
-import type { LoopSpec, VantageSpec } from './vantage';
+import type { GazeSpec, LoopSpec, VantageSpec } from './vantage';
 import type { Rail } from './grind';
 
 export type BlockKind = 'floor' | 'wall' | 'platform' | 'block';
@@ -230,6 +230,8 @@ export interface Level {
   /** VANTAGE's world: bridges that are only there from one spot (forced perspective), and halls that loop. */
   vantages?: VantageSpec[];
   loops?: LoopSpec[];
+  /** Watched (and shy) stones: there or not by where you look (src/game/vantage.ts). */
+  gazes?: GazeSpec[];
   /** Rails to grind (the rail yard): land on one from the air (src/game/grind.ts). */
   rails?: Rail[];
   /** Cubes to carry about (their middles), and plates that open gates (src/game/viewport.ts). */

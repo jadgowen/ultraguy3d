@@ -19,7 +19,7 @@ import { FlightView } from './render/flight/view';
 import { FlightHud } from './flightHud';
 import { Menus } from './menu';
 import { StrikeMeshes, TideMesh, VoltMesh } from './render/boss';
-import { EnemyMeshes, ImpactFlashes, Particles, SHOT_COLOURS, PickupMeshes, RingMeshes, bubbleBombs, bubblePellets, enemyPellets, arrowPellets, glitchPellets, mistPellets, voidPellets, orbPellets, shardPellets } from './render/effects';
+import { EnemyMeshes, ImpactFlashes, Particles, SHOT_COLOURS, PickupMeshes, RingMeshes, bubbleBombs, rocketPellets, bubblePellets, enemyPellets, arrowPellets, glitchPellets, mistPellets, voidPellets, orbPellets, shardPellets } from './render/effects';
 import { BombMeshes } from './render/enemyModels';
 import { Debris } from './render/debris';
 import { CoreMeshes, FaceMesh } from './render/face';
@@ -194,6 +194,7 @@ const enemyShotMeshes = enemyPellets(scene);
 const orbMeshes = orbPellets(scene);
 const bubbleMeshes = bubblePellets(scene);
 const shardMeshes = shardPellets(scene);
+const rocketMeshes = rocketPellets(scene); // Rivet's walker's rockets
 const mistMeshes = mistPellets(scene);
 const arrowMeshes = arrowPellets(scene);
 const glitchMeshes = glitchPellets(scene);
@@ -519,7 +520,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   railMeshes?.dispose();
   railMeshes = info.level.rails ? new RailMeshes(root, info.level.rails) : null;
   vantageMeshes?.dispose();
-  vantageMeshes = info.level.vantages ? new VantageMeshes(root, info.level.vantages) : null;
+  vantageMeshes = info.level.vantages ? new VantageMeshes(root, info.level.vantages, info.level.gazes) : null;
   miniMeshes?.dispose();
   miniMeshes = info.level.minis ? new MiniMeshes(root, info.level.minis) : null;
   shaking.clear();
@@ -647,7 +648,7 @@ function beginChapter(): void {
     hud.note(`MISSION ${missionNumber('mission6')}`, 'walk into a gold pad on a wall: that wall is the floor · find the way through', 5, '#b080ff');
   } else if (chapter === 'walker') {
     dialogue.radio(WALKER.start);
-    hud.note(`MISSION ${missionNumber('walker')}`, `fire: its guns · ${keysFor(settings.keys, 'blast')}: the cannon · ${keysFor(settings.keys, 'blade')}: STOMP`, 6, '#ff8a3a');
+    hud.note(`MISSION ${missionNumber('walker')}`, `fire: its guns · ${keysFor(settings.keys, 'blast')}: the cannon · ${keysFor(settings.keys, 'blade')} / R1: ROCKETS · ${keysFor(settings.keys, 'line')} / L1: STOMP (in the air: DIVE) · hold ${keysFor(settings.keys, 'jump')}: BOOST · ${keysFor(settings.keys, 'slide')}: DASH`, 8, '#ff8a3a');
   } else if (chapter === 'railyard') {
     dialogue.radio(RAILYARD.start);
     hud.note(`MISSION ${missionNumber('railyard')}`, `come down on a rail to grind it · ${keysFor(settings.keys, 'slide')}: boost · ${keysFor(settings.keys, 'jump')}: off it`, 6, '#7af0ff');
@@ -1607,7 +1608,25 @@ function present(): void {
         sound.play('checkpoint', { volume: 0.8, rate: 1.2 });
         sound.play('whoosh', { volume: 0.6, rate: 0.7 });
         particles.burst(ev.at, ['#ffffff', '#ff8ab8', '#fde8f0'], 40, 6, 0.12, 1.2, -1);
-        dialogue.radio(ev.index === 0 ? VANTAGE.aligned : VANTAGE.aligned2, true);
+        dialogue.radio([VANTAGE.aligned, VANTAGE.aligned2, VANTAGE.aligned3, VANTAGE.aligned4, VANTAGE.aligned5][ev.index] ?? VANTAGE.aligned2, true);
+        break;
+      case 'gazeStone':
+        // A stone comes (a soft chime) or goes (a breath)
+        sound.play(ev.on ? 'select' : 'whoosh', { volume: ev.on ? 0.18 : 0.2, rate: ev.on ? (ev.shy ? 1.1 : 1.5) : 1.8, at: ev.at, listener: ear });
+        if (ev.on) particles.burst(ev.at, ev.shy ? ['#ffffff', '#f0a0c8'] : ['#ffffff', '#a8d8f8'], 5, 1.5, 0.06, 0.4, -1);
+        break;
+      case 'magma':
+        // Its beam melts the stone
+        particles.burst({ ...ev.at, y: ev.at.y + 0.2 }, ['#fff2a0', '#ff9a20', '#d83010', '#3a2228'], 40, 7, 0.12, 0.8, 9);
+        sound.play('explode', { volume: 0.5, rate: 0.7, at: ev.at, listener: ear });
+        if (!said.has('vmagma')) {
+          said.add('vmagma');
+          dialogue.radio(VANTAGE.magma, true);
+        }
+        break;
+      case 'magmaBurn':
+        particles.burst(ev.at, ['#fff2a0', '#ff9a20', '#d83010'], 16, 4, 0.08, 0.5, 6);
+        sound.play('splash', { volume: 0.5, rate: 1.6 });
         break;
       case 'looped':
         sound.play('glitch', { volume: 0.25, rate: 1.8 });
@@ -1649,6 +1668,35 @@ function present(): void {
         rumble(input.padDevice, 300, 0.8, 0.6);
         break;
       }
+      case 'walkerBoost':
+        sound.play('whoosh', { volume: 0.5, rate: 0.6 });
+        break;
+      case 'walkerDash':
+        // Boosters sideways: a roar and a kick of dust
+        sound.play('whoosh', { volume: 0.9, rate: 0.75 });
+        particles.burst({ ...ev.at, y: ev.at.y + 0.4 }, ['#d8c8a8', '#7fe8ff', '#ffffff'], 18, 5, 0.12, 0.4, 3);
+        rumble(input.padDevice, 160, 0.5, 0.3);
+        break;
+      case 'walkerDive':
+        sound.play('whoosh', { volume: 0.9, rate: 0.5 });
+        break;
+      case 'diveHit':
+        // Down on SCALE with the whole weight of it
+        particles.burst(ev.at, ['#ffffff', '#ffb040', '#ff5a3a'], 30, 9, 0.12, 0.5, 6);
+        sound.play('land', { volume: 1, rate: 0.5 });
+        sound.synth('clang', { volume: 0.7 });
+        shake = Math.max(shake, 0.45);
+        rumble(input.padDevice, 300, 1, 0.8);
+        break;
+      case 'rocketLaunch':
+        sound.play('whoosh', { volume: 0.45, rate: 1.4 + Math.random() * 0.2 });
+        particles.burst(ev.at, ['#ffffff', '#ffb040', '#a8a0a0'], 6, 2.5, 0.12, 0.35, 0);
+        break;
+      case 'rocketBlast':
+        particles.burst(ev.at, ['#ffffff', '#ffd040', '#ff7a20', '#5a5050'], 26, 8, 0.14, 0.55, 5);
+        sound.play('explode', { volume: 0.6, rate: 1.1 + Math.random() * 0.2, at: ev.at, listener: ear });
+        shake = Math.max(shake, 0.12);
+        break;
       case 'scaleSlam': {
         const d = Math.hypot(sim.player.pos.x - ev.at.x, sim.player.pos.z - ev.at.z);
         particles.burst({ ...ev.at, y: ev.at.y + 0.3 }, ['#ffa040', '#ffffff', '#d8c8a8'], 40, 12, 0.15, 0.6, 3);
@@ -4186,6 +4234,7 @@ function frame(now: number): void {
 
   hud.setHealth(sim.hp);
   hud.setShell(sim.tools.has('aegisShell') ? sim.shell : null);
+  hud.setFuel(sim.walker ? sim.walker.fuel : null);
   hud.setWeapon(sim.arsenal);
   hud.setAbilities(
     inStageNow() ? abilityViews({ tools: sim.tools, equipped: sim.arsenal.equipped, heat: sim.heat, overheated: sim.overheated, blastWait: sim.blastWait, blastCooldown: sim.blastCooldown, blade: sim.blade, lineWait: sim.lineWait, lining: !!sim.line, dashUsed: sim.clipDash.used, grounded: sim.player.grounded }) : [],
@@ -4234,11 +4283,12 @@ function frame(now: number): void {
   if (sim.cores.length) hud.setScore(`CORES BROKEN ${sim.coresBroken}/${sim.cores.length}${sim.coresLost ? ` · FACE HAS ${sim.coresLost}` : ''}`);
   // The Edge Blade: on pads, RB swings it; on phones, a CUT button
   const hasBlade = sim.tools.has('edgeBlade');
-  input.bladeOnPad = hasBlade;
-  input.lineOnPad = sim.tools.has('rayLine');
-  document.body.classList.toggle('line', input.lineOnPad);
+  // (In Rivet's walker: RB its rockets, LB its stomp)
+  input.bladeOnPad = hasBlade || !!sim.walker;
+  input.lineOnPad = sim.tools.has('rayLine') || !!sim.walker;
+  document.body.classList.toggle('line', sim.tools.has('rayLine'));
   // The crosshair turns gold when the Ray Line has something to grab
-  document.body.classList.toggle('line-ready', input.lineOnPad && playing && sim.lineAim() >= 0);
+  document.body.classList.toggle('line-ready', sim.tools.has('rayLine') && playing && sim.lineAim() >= 0);
   slashArc.update(playing ? dt : 0);
   document.body.classList.toggle('blade', hasBlade);
   if (mode === 'title') orbitCamera(now / 1000);
@@ -4334,6 +4384,8 @@ function frame(now: number): void {
   orbMeshes.sync(sim.enemyShots.filter((s) => s.look === 'orb'));
   bubbleMeshes.sync(sim.enemyShots.filter((s) => s.look === 'bubble'));
   shardMeshes.sync(sim.enemyShots.filter((s) => s.look === 'shard'));
+  rocketMeshes.sync(sim.rockets);
+  for (const r of sim.rockets) if (Math.random() < 0.5) particles.burst(r.pos, ['#a8a0a0', '#ff9a30'], 1, 0.6, 0.12, 0.45, -1);
   mistMeshes.sync(sim.enemyShots.filter((s) => s.look === 'mist'));
   arrowMeshes.sync(sim.enemyShots.filter((s) => s.look === 'arrow'));
   glitchMeshes.sync(sim.enemyShots.filter((s) => s.look === 'glitch'));
@@ -4365,7 +4417,7 @@ function frame(now: number): void {
   normalMesh.sync(sim.boss, sim.time);
   scaleMesh.sync(sim.boss, sim.time, playing ? dt : 0, sim.enemyShots);
   penroseMesh.sync(sim.boss, sim.time, playing ? dt : 0, sim.player.pos);
-  vantageMeshes?.sync(sim.vantageT, sim.time);
+  vantageMeshes?.sync(sim.vantageT, sim.time, sim.gazeOn, playing ? dt : 0);
   splineMesh.sync(sim.boss, sim.time);
   // Grinding: sparks off your boots, more the faster you go
   if (playing && sim.grind && Math.random() < Math.min(1, sim.grind.speed / 14)) {

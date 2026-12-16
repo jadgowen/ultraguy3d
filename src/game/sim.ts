@@ -77,11 +77,11 @@ export const THIRD_ARM = { side: 0.33, below: 0.43, reach: 0.81 };
 /** The arm's muzzle relative to the eye, in view space (x right, y up, -z forward). */
 export const MUZZLE_OFFSET = v3(0.2, -0.2, -0.65);
 
-import { WALKER, type WalkerState, createWalker, stepWalker, walkerHit } from './walker';
+import { type Rocket, WALKER, type WalkerState, createWalker, launchRocket, steerRocket, stepBoost, stepWalker, tryDash, walkerHit } from './walker';
 import { GRIND, type GrindState, type Rail, boostGrind, stepGrind, tryCatch } from './grind';
 import { SPLINE, grindNodes, splineHurt } from './spline';
-import { VANTAGE_VIEW, crossLoop, lookingAlong, onPad } from './vantage';
-import { PENROSE, penroseEye, penroseMarkHits } from './penrose';
+import { GAZE, VANTAGE_VIEW, crossLoop, gazeWants, lookingAlong, onPad } from './vantage';
+import { PENROSE, inMagma, penroseEye, penroseMarkHits } from './penrose';
 import { AXES, SCALE, handlePos, handleRadius, handlesLeft, handlesUp, hitHandle, scaleRingHits, type Axis } from './scale';
 
 export interface SimInput {
@@ -159,6 +159,18 @@ export type SimEvent =
   | { type: 'scaleGrow'; at: Vec3 }
   | { type: 'scaleDash'; at: Vec3 }
   | { type: 'handleHit'; at: Vec3; axis: Axis }
+  // A watched (or shy) stone came or went
+  | { type: 'gazeStone'; on: boolean; shy: boolean; at: Vec3 }
+  // Where VANTAGE's beam fell, the stone's melted to magma; you stood in it
+  | { type: 'magma'; at: Vec3 }
+  | { type: 'magmaBurn'; at: Vec3 }
+  // Rivet's walker: its boosters cut in, a dash, a dive (and what it came down on), its rockets
+  | { type: 'walkerBoost'; at: Vec3 }
+  | { type: 'walkerDash'; at: Vec3 }
+  | { type: 'walkerDive'; at: Vec3 }
+  | { type: 'diveHit'; at: Vec3 }
+  | { type: 'rocketLaunch'; at: Vec3 }
+  | { type: 'rocketBlast'; at: Vec3 }
   | { type: 'handleBroke'; at: Vec3; axis: Axis; left: number }
   | { type: 'restarted' }
   /** The STAGE CLEAR moment is over (when `restartAfterClear` is off): time to leave the stage. */
@@ -603,6 +615,10 @@ export class Sim {
     // VANTAGE's bridges aren't there till you see them from the right place
     this.vantageT = (level.vantages ?? []).map(() => -1);
     for (const v of level.vantages ?? []) this.cullGroup(v.group, 'hidden');
+    // Watched stones start gone (nobody's looking yet); shy ones start there
+    this.gazeOn = (level.gazes ?? []).map((g) => g.stones.map(() => g.shy));
+    this.gazeWrong = (level.gazes ?? []).map((g) => g.stones.map(() => 0));
+    (level.gazes ?? []).forEach((g) => { if (!g.shy) g.stones.forEach((_, i) => this.cullGroup(`${g.group}${i}`, 'hidden')); });
     this.collapse = level.collapse ? createCollapse(level.collapse) : null;
     this.sweep = level.sweep ? createSweep(level.sweep) : null;
     if (level.viewports) this.viewports = createViewports();
@@ -880,6 +896,8 @@ export class Sim {
   }
   /** Rivet's walker, if you're in it (null otherwise). */
   walker: WalkerState | null = null;
+  /** Its shoulder rockets in the air. */
+  rockets: Rocket[] = [];
   /** SCALE's cinematic has played. */
   private scaleSeen = false;
   /** VANTAGE's cinematic has played. */
@@ -893,6 +911,11 @@ export class Sim {
   private railWait = 0;
   /** Each vantage bridge: how far its pieces are into place (0..1), or -1 while they're still scattered. */
   vantageT: number[] = [];
+  /** Seconds till VANTAGE's magma can burn you again. */
+  private magmaWait = 0;
+  /** Each watched (or shy) stone: there now; and how long its gaze has been wrong (it goes after a moment). */
+  gazeOn: boolean[][] = [];
+  private gazeWrong: number[][] = [];
   /** The vantage pad you're standing on (-1: none). */
   private onVantage = -1;
   /** Loop halls you've walked out of (backwards), and how many times you've gone round. */
@@ -1307,6 +1330,32 @@ export class Sim {
         this.emit({ type: 'vantageAligned', index: i, at: { x: (m.min.x + m.max.x) / 2, y: m.max.y, z: (m.min.z + m.max.z) / 2 } });
       }
     });
+    // Watched and shy stones
+    const eye = this.eye();
+    (this.level.gazes ?? []).forEach((g, gi) => {
+      g.stones.forEach((b, i) => {
+        const want = this.cinema ? this.gazeOn[gi][i] : gazeWants(g, b, eye, look);
+        const on = this.gazeOn[gi][i];
+        if (want === on) {
+          this.gazeWrong[gi][i] = 0;
+          return;
+        }
+        const id = `${g.group}${i}`;
+        if (want) {
+          // Back at once (but not into you)
+          if (boxesOverlap(bodyBox(p.pos, bodyOf(p)), b)) return;
+          this.gazeOn[gi][i] = true;
+          this.gazeWrong[gi][i] = 0;
+          this.restoreGroup(id);
+          this.emit({ type: 'gazeStone', on: true, shy: g.shy, at: { x: (b.min.x + b.max.x) / 2, y: b.max.y, z: (b.min.z + b.max.z) / 2 } });
+        } else if ((this.gazeWrong[gi][i] += dt) >= GAZE.linger) {
+          this.gazeOn[gi][i] = false;
+          this.gazeWrong[gi][i] = 0;
+          this.cullGroup(id, 'hidden');
+          this.emit({ type: 'gazeStone', on: false, shy: g.shy, at: { x: (b.min.x + b.max.x) / 2, y: b.max.y, z: (b.min.z + b.max.z) / 2 } });
+        }
+      });
+    });
     (this.level.loops ?? []).forEach((l, i) => {
       if (this.loopsPassed.has(i)) return;
       const r = crossLoop(l, before, p.pos, p.yaw);
@@ -1673,13 +1722,14 @@ export class Sim {
     return { x: cam.x + look.x * k, y: cam.y + look.y * k, z: cam.z + look.z * k };
   }
 
-  muzzle(): Vec3 {
+  /** `side`: in the walker, which arm's cannon (1 right, -1 left). */
+  muzzle(side = 1): Vec3 {
     const { yaw, pitch } = this.player;
     if (this.walker) {
-      // The walker's gun pod, under the cockpit's right side
+      // The walker's gun pods, under each side of the cockpit
       const look = lookDir(yaw, pitch);
       const e = this.eye();
-      return { x: e.x + Math.cos(yaw) * 1.1 + look.x * 1.6, y: e.y - 0.9 + look.y * 1.6, z: e.z - Math.sin(yaw) * 1.1 + look.z * 1.6 };
+      return { x: e.x + Math.cos(yaw) * 1.1 * side + look.x * 1.6, y: e.y - 0.9 + look.y * 1.6, z: e.z - Math.sin(yaw) * 1.1 * side + look.z * 1.6 };
     }
     if (this.thirdPerson) {
       // His arm cannon: from his right shoulder, reaching along the aim.
@@ -1737,6 +1787,12 @@ export class Sim {
     // Hugging a wall? The muzzle may be inside it: fire from the head instead.
     if (this.solids.some((s) => m.x > s.min.x && m.x < s.max.x && m.y > s.min.y && m.y < s.max.y && m.z > s.min.z && m.z < s.max.z)) m = this.eye();
     this.shots.push(createShot(m, aimFromMuzzle(from, look, m, this.solids, this.hittables(true)), level));
+    if (this.walker && level === 0) {
+      // Its left arm's cannon too, in step with the right (one bolt's heat for the pair)
+      let l = this.muzzle(-1);
+      if (this.solids.some((s) => l.x > s.min.x && l.x < s.max.x && l.y > s.min.y && l.y < s.max.y && l.z > s.min.z && l.z < s.max.z)) l = this.eye();
+      this.shots.push(createShot(l, aimFromMuzzle(from, look, l, this.solids, this.hittables(true)), level));
+    }
     this.emit({ type: 'fire' });
     if (level > 0) {
       this.emit({ type: 'chargeShot', level });
@@ -2063,7 +2119,7 @@ export class Sim {
     if (this.level.walker) {
       // Rivet's walker: heavy (slow to get going, slow to stop), a short hop, steps up kerbs
       const W = WALKER;
-      this.tuning = { ...this.tuning, runSpeed: W.runSpeed, groundAccel: W.groundAccel, groundDecel: W.groundDecel, airAccel: W.airAccel, jumpSpeed: W.jumpSpeed, stepUp: W.stepUp, airJumps: 0 };
+      this.tuning = { ...this.tuning, runSpeed: W.runSpeed, groundAccel: W.groundAccel, groundDecel: W.groundDecel, airAccel: W.airAccel, jumpSpeed: W.jumpSpeed, stepUp: W.stepUp, airJumps: 0, maxFall: W.dive.speed + 2 };
     }
   }
 
@@ -2365,30 +2421,175 @@ export class Sim {
     this.emit({ type: 'crushed', at: { ...p.pos }, n: gone.size });
   }
 
-  /** Rivet's walker: its reloads, and the stomp (the blade button): a ring of shock round its feet. */
+  /**
+   * Rivet's walker, before it moves: the dash (the slide button), the boosters (jump held in the air), and the
+   * dive (the stomp button in the air). Returns the input with the slide taken out (it doesn't slide).
+   */
+  private walkerMoves(input: SimInput, dt: number): SimInput {
+    const w = this.walker!;
+    const p = this.player;
+    if (!this.cinema && this.dying === 0) {
+      if (input.slidePressed && !w.diving) {
+        const wish = wishDir(p.yaw, input.moveX, input.moveZ);
+        const l = Math.hypot(wish.x, wish.z);
+        const dir = l > 0 ? { x: wish.x / l, z: wish.z / l } : { x: -Math.sin(p.yaw), z: -Math.cos(p.yaw) };
+        const v = tryDash(w, dir);
+        if (v) {
+          p.dash = WALKER.dash.time;
+          p.dashVel = v;
+          if (p.vel.y < 0) p.vel.y = 0;
+          this.emit({ type: 'walkerDash', at: { ...p.pos } });
+        }
+      }
+      if (input.linePressed && !p.grounded && !w.diving && p.dash === 0) {
+        w.diving = true;
+        p.vel.x *= 0.25;
+        p.vel.z *= 0.25;
+        this.emit({ type: 'walkerDive', at: { ...p.pos } });
+      }
+    }
+    if (w.diving) p.vel.y = -WALKER.dive.speed;
+    const was = w.boosting;
+    if (stepBoost(w, p.vel, p.grounded, !!input.jumpHeld && !this.cinema, dt) && !was) this.emit({ type: 'walkerBoost', at: { ...p.pos } });
+    return { ...input, slidePressed: false };
+  }
+
+  /** Rivet's walker, after it's moved: its reloads, the stomp, the dive coming down on something, the rockets. */
   private updateWalker(input: SimInput, dt: number): void {
     const w = this.walker!;
     this.crush();
     stepWalker(w, dt);
     w.reload = this.blastWait; // (the cannon is the blast button)
     const p = this.player;
-    if (!input.meleePressed || this.cinema || w.stomp > 0 || !p.grounded) return;
+    if (w.diving) {
+      if (p.grounded) {
+        // Down: a stomp, a heavier one
+        w.diving = false;
+        this.stompAt(1.35, 2);
+      } else this.diveContact();
+    } else if (input.linePressed && !this.cinema && w.stomp === 0 && p.grounded) {
+      w.stomp = WALKER.stomp.reload;
+      this.stompAt(1, 1);
+    }
+    this.updateRockets(input, dt);
+  }
+
+  /** A ring of shock round its feet (`reach`: how much further than a stomp's; `power`: how much harder). */
+  private stompAt(reach: number, power: number): void {
+    const p = this.player;
     const S = WALKER.stomp;
-    w.stomp = S.reload;
+    const radius = S.radius * reach;
     const at = { ...p.pos };
     this.emit({ type: 'stomp', at });
     for (const e of this.enemies) {
       if (!e.alive || e.under) continue;
-      if (Math.hypot(e.pos.x - at.x, e.pos.z - at.z) < S.radius + e.radius && Math.abs(e.pos.y - at.y) < S.reachUp) this.hitEnemy(e, S.damage, { ...e.pos });
+      if (Math.hypot(e.pos.x - at.x, e.pos.z - at.z) < radius + e.radius && Math.abs(e.pos.y - at.y) < S.reachUp) this.hitEnemy(e, S.damage * power, { ...e.pos });
     }
     const b = this.boss;
     if (b && tangible(b)) {
       const c = bossCentre(b), r = bossRadius(b);
-      if (Math.hypot(c.x - at.x, c.z - at.z) < S.radius + r && c.y - r < at.y + S.reachUp) this.hitBoss(S.boss, 'buster', { x: c.x, y: c.y - r * 0.8, z: c.z });
+      if (Math.hypot(c.x - at.x, c.z - at.z) < radius + r && c.y - r < at.y + S.reachUp) this.hitBoss(S.boss * power, 'buster', { x: c.x, y: c.y - r * 0.8, z: c.z });
     }
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
-      this.chipBarricade({ x: at.x + Math.sin(a) * S.radius * 0.6, y: at.y + 1, z: at.z + Math.cos(a) * S.radius * 0.6 }, S.damage);
+      this.chipBarricade({ x: at.x + Math.sin(a) * radius * 0.6, y: at.y + 1, z: at.z + Math.cos(a) * radius * 0.6 }, S.damage * power);
+    }
+  }
+
+  /**
+   * Diving: come down on one of SCALE's handles and it takes the whole weight of you; on its cube while it's
+   * small, the same; on its cube while it's big, you just bounce (up toward its top handle). Off it you bounce.
+   */
+  private diveContact(): void {
+    const b = this.boss;
+    if (!b?.scale || !tangible(b) || this.cinema) return;
+    const p = this.player, w = this.walker!, D = WALKER.dive;
+    const feet = p.pos;
+    let hit = false;
+    if (handlesUp(b)) {
+      for (const x of this.bossExtras()) {
+        if (!x.alive || typeof x.key !== 'string' || !x.key.startsWith('handle-')) continue;
+        const dx = x.pos.x - feet.x, dz = x.pos.z - feet.z, dy = x.pos.y - feet.y;
+        if (Math.hypot(dx, dz) < x.radius + D.reach && dy > -x.radius - 0.6 && dy < 1.2) {
+          x.hit(D.handle);
+          hit = true;
+          break;
+        }
+      }
+    }
+    if (!hit) {
+      const c = bossCentre(b), r = bossRadius(b);
+      if (Math.hypot(c.x - feet.x, c.z - feet.z) < r + D.reach * 0.5 && feet.y < c.y + r + 0.6 && feet.y > c.y - r * 0.5) {
+        this.hitBoss(D.boss, 'buster', { x: feet.x, y: c.y + r, z: feet.z }); // (deflected while it's big)
+        hit = true;
+      }
+    }
+    if (!hit) return;
+    w.diving = false;
+    p.vel.y = D.bounce;
+    p.jumping = false;
+    this.invuln = Math.max(this.invuln, 0.5);
+    w.air = WALKER.boost.after; // (the boosters straight back on, if jump's held)
+    this.emit({ type: 'diveHit', at: { ...feet } });
+  }
+
+  /** What a rocket would home on now: the target nearest the crosshair, within a cone and in sight (an index into hittables()), or -1. */
+  private rocketLock(): number {
+    const eye = this.eye(), look = lookDir(this.player.yaw, this.player.pitch);
+    let best = -1, bestA = WALKER.rockets.lock;
+    this.hittables(true).forEach((h, i) => {
+      if (!h.alive || h.radius <= 0) return;
+      const to = { x: h.pos.x - eye.x, y: h.pos.y - eye.y, z: h.pos.z - eye.z };
+      const d = Math.hypot(to.x, to.y, to.z);
+      if (d < 2 || d > 110) return;
+      const a = Math.acos(Math.max(-1, Math.min(1, (to.x * look.x + to.y * look.y + to.z * look.z) / d)));
+      if (a < bestA && this.sight(eye, h.pos).clear !== false) {
+        bestA = a;
+        best = i;
+      }
+    });
+    return best;
+  }
+
+  /** The shoulder rockets (the blade button): a salvo, one from each pod in turn, then they home in and burst. */
+  private updateRockets(input: SimInput, dt: number): void {
+    const w = this.walker!, R = WALKER.rockets;
+    if (input.meleePressed && !this.cinema && this.dying === 0) {
+      if (w.rockets === 0 && w.salvo === 0) {
+        w.salvo = R.count;
+        w.salvoGap = 0;
+        w.rockets = R.reload;
+      } else this.emit({ type: 'blastWait' });
+    }
+    if (w.salvo > 0) {
+      w.salvoGap -= dt;
+      if (w.salvoGap <= 0) {
+        w.salvo--;
+        w.salvoGap = R.gap;
+        const p = this.player, e = this.eye(), look = lookDir(p.yaw, p.pitch);
+        const from = { x: e.x + Math.cos(p.yaw) * 0.95 * w.side + look.x * 0.2, y: e.y + 0.4, z: e.z - Math.sin(p.yaw) * 0.95 * w.side + look.z * 0.2 };
+        const far = { x: e.x + look.x * 120, y: e.y + look.y * 120, z: e.z + look.z * 120 };
+        const s = this.sight(e, far);
+        this.rockets.push(launchRocket(from, look, w.side, p.yaw, this.rocketLock(), s.clear ? far : s.at));
+        this.emit({ type: 'rocketLaunch', at: from });
+        w.side = -w.side;
+      }
+    }
+    if (!this.rockets.length) return;
+    const targets = this.hittables();
+    for (let i = this.rockets.length - 1; i >= 0; i--) {
+      const r = this.rockets[i];
+      const t = r.lock >= 0 ? targets[r.lock] : undefined;
+      steerRocket(r, t?.alive ? t.pos : r.aim, dt);
+      const hit = stepShot(r, dt, this.solids, targets);
+      if (!hit) continue;
+      this.rockets.splice(i, 1);
+      const at = hit.point;
+      this.emit({ type: 'rocketBlast', at: { ...at } });
+      targets.forEach((h, k) => {
+        if (h.alive && Math.hypot(h.pos.x - at.x, h.pos.y - at.y, h.pos.z - at.z) < R.splash + h.radius) this.hitTarget(k, R.damage, 'buster', { ...at });
+      });
+      this.chipBarricade(at, R.damage * 2);
     }
   }
 
@@ -2540,7 +2741,7 @@ export class Sim {
       input = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, firePressed: false, fireHeld: false, slidePressed: false };
       this.invuln = Math.max(this.invuln, 0.2);
     }
-    if (this.walker) input = { ...input, slidePressed: false }; // (it doesn't slide)
+    if (this.walker) input = this.walkerMoves(input, dt); // (it doesn't slide: it dashes; and its boosters, its dive)
     this.stepArena(dt);
     const solids = this.solids;
 
@@ -2575,7 +2776,7 @@ export class Sim {
         this.emit({ type: 'grindStart', at: { ...p.pos }, laid: !!g.rail.laid });
       }
     }
-    if (this.level.vantages || this.level.loops) this.stepVantage(before, dt);
+    if (this.level.vantages || this.level.loops || this.level.gazes) this.stepVantage(before, dt);
     if (this.viewports && !carried && !this.line) this.throughViewports(input, ev, dt);
     // A sorting belt carries you along on it; a scrub field wipes your viewports as you go through
     if (!carried && !this.line && p.grounded) {
@@ -2852,11 +3053,22 @@ export class Sim {
         if (po.wholeNow !== null) this.emit({ type: 'vantageWhole', whole: po.wholeNow });
         if (po.turned) this.emit({ type: 'vantageTurned', at: penroseEye(b) });
         if (po.marked) this.emit({ type: 'strikeMarked', at: po.marked });
+        for (const at of po.melted) this.emit({ type: 'magma', at });
         for (const m of b.penrose.marks) {
           if (penroseMarkHits(m, p.pos)) {
             m.hit = true;
             this.hurt(PENROSE.strike.damage, m.pos);
           }
+        }
+        // Its magma: stand in it and it burns, and throws you up out of it
+        this.magmaWait = Math.max(0, this.magmaWait - dt);
+        const pool = b.penrose.magma.find((k) => inMagma(k, p.pos));
+        if (pool && this.magmaWait === 0 && this.dying === 0) {
+          this.magmaWait = PENROSE.magma.every;
+          this.hurt(PENROSE.magma.damage, null);
+          p.vel.y = Math.max(p.vel.y, PENROSE.magma.hop);
+          p.grounded = false;
+          this.emit({ type: 'magmaBurn', at: { ...p.pos } });
         }
       }
       const so = out.scale;

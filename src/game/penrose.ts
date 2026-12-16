@@ -7,6 +7,8 @@
 //  - Hurt enough, it turns away (snaps round to a new angle): find it again.
 //  - It fires from its three corners, and it knows where you'd have to stand: it drops a strike on its own eye
 //    now and then (get off it, then back on).
+//  - Where its beam falls, the stone melts: a pool of magma that burns you (and throws you out) for a while,
+//    so its eye can drift into fire. Half beaten, its beam falls on you too, not just its eye.
 //  - Half beaten, it turns faster and strikes more.
 // Pure logic: the sim keeps it (src/game/sim.ts), src/render/penrose.ts draws it.
 import { type Boss, type BossContext, setMode } from './boss';
@@ -34,6 +36,9 @@ export const PENROSE = {
   shotDamage: 10,
   /** Its strike on its own eye: warning, how wide, damage; every so many volleys. */
   strike: { warn: 1.1, radius: 3.2, damage: 18, every: [3, 2] as const },
+  /** The magma its beam leaves: how long it stays (phase 1, phase 2), how wide (a little wider than the beam),
+   *  its burn and the hop it throws you, how often it can burn you, and how many pools at once. */
+  magma: { time: [8, 11] as const, radius: 3.4, damage: 7, hop: 9, every: 0.7, max: 6, cool: 1.2 },
   /** Its hit sphere (its core, in the middle of the triangle). */
   radius: 2.2,
   introTime: 5,
@@ -51,6 +56,14 @@ export interface PenroseMark {
   hit: boolean;
 }
 
+/** A pool of magma where its beam fell. */
+export interface MagmaPool {
+  pos: Vec3;
+  /** Seconds left (it cools over its last `magma.cool`), and how long it had. */
+  life: number;
+  time: number;
+}
+
 export interface PenroseState {
   floorY: number;
   /** Its turn about the vertical. */
@@ -62,6 +75,7 @@ export interface PenroseState {
   next: number;
   volleys: number;
   marks: PenroseMark[];
+  magma: MagmaPool[];
   /** Whole from where you are (worked out each step). */
   whole: boolean;
   cinematic: boolean;
@@ -73,12 +87,14 @@ export interface PenroseOut {
   turned: boolean;
   /** It struck at its eye. */
   marked: Vec3 | null;
+  /** Where a beam fell and melted the floor. */
+  melted: Vec3[];
   /** You've just got the angle (or lost it). */
   wholeNow: boolean | null;
 }
 
 export function createPenrose(pos: Vec3): PenroseState {
-  return { floorY: pos.y, yaw: 0, turn: null, dealt: 0, next: 1.5, volleys: 0, marks: [], whole: false, cinematic: false };
+  return { floorY: pos.y, yaw: 0, turn: null, dealt: 0, next: 1.5, volleys: 0, marks: [], magma: [], whole: false, cinematic: false };
 }
 
 /** Where its loose ends meet when it's whole (halfway between them): it hangs here, over the court. */
@@ -147,6 +163,11 @@ export function penroseTouches(_b: Boss, _box: Box): boolean {
   return false;
 }
 
+/** Standing in a pool of magma (on the floor, not over it), and it's still hot. */
+export function inMagma(m: MagmaPool, feet: Vec3): boolean {
+  return m.life > PENROSE.magma.cool * 0.5 && Math.hypot(feet.x - m.pos.x, feet.z - m.pos.z) < PENROSE.magma.radius && feet.y < m.pos.y + 0.35 && feet.y > m.pos.y - 1;
+}
+
 export function penroseMarkHits(m: PenroseMark, feet: Vec3): boolean {
   return !m.hit && m.warn <= 0 && m.show > 0.25 && Math.hypot(feet.x - m.pos.x, feet.z - m.pos.z) < PENROSE.strike.radius && feet.y < m.pos.y + 3;
 }
@@ -169,14 +190,23 @@ function turnAway(b: Boss): void {
 
 export function stepPenrose(b: Boss, dt: number, ctx: BossContext): PenroseOut {
   const s = b.penrose!;
-  const out: PenroseOut = { shots: [], turned: false, marked: null, wholeNow: null };
+  const out: PenroseOut = { shots: [], turned: false, marked: null, wholeNow: null, melted: [] };
   const half = b.hp <= PENROSE.hp / 2 ? 1 : 0;
-  // Its marks
+  // Its marks: when one falls, the floor under it melts
   for (const m of s.marks) {
-    if (m.warn > 0) m.warn -= dt;
-    else m.show -= dt;
+    if (m.warn > 0) {
+      m.warn -= dt;
+      if (m.warn <= 0 && b.mode !== 'dying' && b.mode !== 'dead') {
+        const t = PENROSE.magma.time[half];
+        s.magma.push({ pos: { ...m.pos }, life: t, time: t });
+        if (s.magma.length > PENROSE.magma.max) s.magma.shift();
+        out.melted.push({ ...m.pos });
+      }
+    } else m.show -= dt;
   }
   s.marks = s.marks.filter((m) => m.warn > 0 || m.show > 0);
+  for (const p of s.magma) p.life -= dt * (b.mode === 'dying' || b.mode === 'dead' ? 4 : 1); // (beaten: it all cools)
+  s.magma = s.magma.filter((p) => p.life > 0);
   const was = s.whole;
   s.whole = !!ctx.eye && seenWhole(b, ctx.eye) && b.mode !== 'intro' && b.mode !== 'dormant';
   if (s.whole !== was) out.wholeNow = s.whole;
@@ -213,6 +243,9 @@ export function stepPenrose(b: Boss, dt: number, ctx: BossContext): PenroseOut {
           const at = penroseEye(b);
           s.marks.push({ pos: at, warn: PENROSE.strike.warn, show: 0.6, hit: false });
           out.marked = at;
+          // Half beaten: one on you as well (unless you're on its eye: that one's coming anyway)
+          const you = { x: ctx.chest.x, y: s.floorY, z: ctx.chest.z };
+          if (half && Math.hypot(you.x - at.x, you.z - at.z) > PENROSE.strike.radius * 1.5) s.marks.push({ pos: you, warn: PENROSE.strike.warn * 1.15, show: 0.6, hit: false });
         }
         s.next = PENROSE.every[half];
         setMode(b, 'idle');

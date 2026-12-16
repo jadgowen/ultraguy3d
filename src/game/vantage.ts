@@ -6,6 +6,10 @@
 //    it's solid. From anywhere else they're just bits.
 //  - Loop halls: a stretch of hall that goes on for ever (walk out of its end and you're back at its start: the
 //    same hall, seamless). It only lets you through if you don't look where you're going: walk it backwards.
+//  - Watched stones: stepping stones over the void that are only there while you're looking at them. Look away
+//    (or look up to see where you're going) and the one under you is gone. Keep your eyes on your feet.
+//  - Shy stones: the other way round. They're only there while you're NOT looking at them: look down at them and
+//    they're gone. Cross looking up at the sky, or back the way you came.
 // Pure: the sim keeps them (src/game/sim.ts), src/render/vantage.ts draws them.
 import type { Box, Vec3 } from './collision';
 
@@ -97,3 +101,36 @@ export function crossLoop(l: LoopSpec, prev: Vec3, pos: Vec3, yaw: number): 'loo
   const facing = l.axis === 'x' ? -Math.sin(yaw) : -Math.cos(yaw);
   return facing * l.dir < -0.3 ? 'through' : 'looped';
 }
+
+/** A row of watched (or shy) stones: each one its own group (`${group}${i}`), solid or not by your gaze. */
+export interface GazeSpec {
+  stones: Box[];
+  group: string;
+  /** Shy: there only while you're not looking at it. */
+  shy: boolean;
+}
+
+export const GAZE = {
+  /** How far off your look a stone can be and still be looked at (radians), and how far away. */
+  cone: 0.55,
+  range: 34,
+  /** Seconds a stone takes to go once its gaze is wrong (a moment's grace); it comes back at once. */
+  linger: 0.22,
+};
+
+/** Looking at the stone: any corner of its top, or its middle, near enough to where you're looking. */
+export function lookedAt(b: Box, eye: Vec3, look: Vec3): boolean {
+  const y = b.max.y;
+  const pts = [
+    { x: (b.min.x + b.max.x) / 2, y, z: (b.min.z + b.max.z) / 2 },
+    { x: b.min.x, y, z: b.min.z }, { x: b.max.x, y, z: b.min.z }, { x: b.min.x, y, z: b.max.z }, { x: b.max.x, y, z: b.max.z },
+  ];
+  const cos = Math.cos(GAZE.cone);
+  return pts.some((p) => {
+    const dx = p.x - eye.x, dy = p.y - eye.y, dz = p.z - eye.z, d = Math.hypot(dx, dy, dz);
+    return d > 0.01 && d < GAZE.range && (dx * look.x + dy * look.y + dz * look.z) / d > cos;
+  });
+}
+
+/** Should it be there: watched stones while looked at, shy ones while not. */
+export const gazeWants = (spec: GazeSpec, b: Box, eye: Vec3, look: Vec3): boolean => lookedAt(b, eye, look) !== spec.shy;

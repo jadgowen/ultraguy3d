@@ -1,8 +1,9 @@
 // Rivet's walker, drawn (src/game/walker.ts): two backward-kneed legs under a cockpit pod, built out of the
 // Hauler's scrap in Rivet's orange with teal stripes; a glass front with UltraGuy in it; a twin gun pod
-// under each side of the cockpit, and the cannon on its right shoulder. It walks (the legs swing and the pod
-// bobs with its speed), hops (the legs tuck, thrusters under it flare), and stomps (a leg lifts and comes
-// down). In first person, the cockpit's frame round the view: struts up its sides, the canopy's rim along
+// under each side of the cockpit (an arm's cannon each), the cannon on its right shoulder, and a rocket pod on
+// each shoulder. It walks (the legs swing and the pod bobs with its speed), hops (the legs tuck, thrusters
+// under it flare; boosting, they roar), dashes (it leans into it, flames out of its back), dives (legs down
+// straight under it), and stomps (a leg lifts and comes down). In first person, the cockpit's frame round the view: struts up its sides, the canopy's rim along
 // the top, and the dash along the bottom with the cannon's and the stomp's lights.
 import * as THREE from 'three';
 import { WALKER, type WalkerState } from '../game/walker';
@@ -38,6 +39,13 @@ export class WalkerModel {
   private readonly flameMat = new THREE.MeshBasicMaterial({ color: '#7fe8ff', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
   private readonly cannon = new THREE.Group();
   private readonly reloadMat = new THREE.MeshBasicMaterial({ color: '#40ff90' });
+  private readonly tubeMat = new THREE.MeshBasicMaterial({ color: '#ffb040' });
+  private readonly racks: THREE.Group[] = [];
+  private readonly backFlames: THREE.Mesh[] = [];
+  private readonly backMat = new THREE.MeshBasicMaterial({ color: '#ffb060', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+  private boost = 0;
+  private dash = 0;
+  private dive = 0;
   private phase = 0;
   private stomp = 0;
   private hop = 0;
@@ -106,6 +114,38 @@ export class WalkerModel {
     this.cannon.add(breech, barrel, muzzle, lamp);
     this.cannon.position.set(1.05, 0.9, 0.1);
     this.pod.add(this.cannon);
+    // The rocket pods: a box on each shoulder, a grid of tubes in its face (the right one behind the cannon)
+    const tube = new THREE.CylinderGeometry(0.09, 0.09, 0.1, 8);
+    for (const s of [-1, 1]) {
+      const rack = new THREE.Group();
+      const shell = box(0.62, 0.5, 0.8, orange);
+      const face = box(0.56, 0.44, 0.04, dark);
+      face.position.z = -0.41;
+      rack.add(shell, face);
+      for (const [x, y] of [[-0.14, 0.1], [0.14, 0.1], [-0.14, -0.1], [0.14, -0.1]]) {
+        const t = new THREE.Mesh(tube, this.tubeMat);
+        t.rotation.x = Math.PI / 2;
+        t.position.set(x, y, -0.43);
+        rack.add(t);
+      }
+      const band = box(0.64, 0.08, 0.82, teal);
+      band.position.y = 0.18;
+      rack.add(band);
+      rack.position.set(s * (s > 0 ? 1.1 : 0.85), 1.05 + (s > 0 ? 0.45 : 0), 0.35);
+      this.racks.push(rack);
+      this.pod.add(rack);
+    }
+    // Back thrusters (the dash): a nozzle each side of its back
+    for (const s of [-1, 1]) {
+      const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.26, 0.3, 10), dark);
+      nozzle.rotation.x = Math.PI / 2;
+      nozzle.position.set(s * 0.6, -0.1, 1.1);
+      const flame = new THREE.Mesh(new THREE.ConeGeometry(0.24, 1.4, 10), this.backMat);
+      flame.rotation.x = Math.PI / 2;
+      flame.position.set(s * 0.6, -0.1, 1.85);
+      this.pod.add(nozzle, flame);
+      this.backFlames.push(flame);
+    }
     // Thrusters under it
     for (const s of [-1, 1]) {
       const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.3, 0.3, 10), dark);
@@ -162,6 +202,9 @@ export class WalkerModel {
     if (p.grounded) this.phase += dt * (1.2 + p.speed * 0.9);
     this.stomp = Math.max(0, this.stomp - dt * 2.2);
     this.hop = damp(this.hop, p.grounded ? 0 : 1, 10, dt);
+    this.boost = damp(this.boost, p.state.boosting ? 1 : 0, 14, dt);
+    this.dash = damp(this.dash, p.state.dashing > 0 ? 1 : 0, 16, dt);
+    this.dive = damp(this.dive, p.state.diving ? 1 : 0, 14, dt);
     // Legs: swing opposite each other; the knee bends back; tucked in the air
     this.legs.forEach((leg, i) => {
       const s = Math.sin(this.phase + i * Math.PI);
@@ -174,19 +217,32 @@ export class WalkerModel {
         swing = -0.7 * up;
         bend = 0.55 + up * 0.9;
       }
-      swing -= this.hop * 0.4;
-      bend += this.hop * 0.5;
+      swing -= this.hop * 0.4 * (1 - this.dive);
+      bend += this.hop * 0.5 * (1 - this.dive) - this.dive * 0.4; // (diving: legs straight down under it)
+      swing += this.dash * 0.35; // (dashing: they trail)
       leg.hip.rotation.x = -0.35 + swing;
       leg.knee.rotation.x = bend;
       leg.ankle.rotation.x = -(leg.hip.rotation.x + leg.knee.rotation.x); // the foot stays flat
     });
     // The pod: bobs as it walks, leans into speed, pitches a little with the aim
     this.pod.position.y = 3.15 - Math.abs(Math.sin(this.phase)) * 0.12 * k - this.hop * 0.15;
-    this.pod.rotation.x = damp(this.pod.rotation.x, -0.06 * k + p.pitch * 0.15, 6, dt);
+    this.pod.rotation.x = damp(this.pod.rotation.x, -0.06 * k + p.pitch * 0.15 - this.dash * 0.18 + this.dive * 0.12, 6, dt);
+    for (const r of this.racks) r.rotation.x = Math.max(0, p.pitch) * 0.6;
     this.cannon.rotation.x = p.pitch * 0.85;
     // Thrusters: flaring in the air
-    this.flameMat.opacity = this.hop * (0.6 + Math.random() * 0.3);
-    for (const f of this.flames) f.scale.y = 0.6 + this.hop * (0.7 + Math.random() * 0.4);
+    this.flameMat.opacity = Math.max(this.hop * (1 - this.dive), this.boost) * (0.6 + Math.random() * 0.3);
+    for (const f of this.flames) {
+      f.scale.y = 0.6 + this.hop * (0.7 + Math.random() * 0.4) + this.boost * (1.6 + Math.random() * 0.8);
+      f.scale.x = f.scale.z = 1 + this.boost * 0.5;
+      f.position.y = -1.3 - 0.55 * f.scale.y;
+    }
+    this.backMat.opacity = this.dash * (0.7 + Math.random() * 0.3);
+    for (const f of this.backFlames) {
+      f.scale.y = 0.3 + this.dash * (1 + Math.random() * 0.5);
+      f.position.z = 1.25 + 0.7 * f.scale.y;
+    }
+    // The rocket tubes: lit when loaded
+    this.tubeMat.color.set(p.state.rockets > 0 ? '#5a3020' : '#ffb040');
     // The cannon's lamp: green loaded, red reloading
     this.reloadMat.color.set(p.state.reload > 0 ? '#ff5040' : '#40ff90');
   }

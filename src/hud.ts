@@ -1,6 +1,7 @@
 // DOM overlay: crosshair, the gauges round it (life on the left, the Aegis Shell on the right), the
 // boss's bar along the bottom, counters, banners, the weapon card and the weapon wheel.
 import { MAX_HP, SHELL } from './game/sim';
+import { WALKER } from './game/walker';
 import type { AbilityId, AbilityView } from './game/abilities';
 import { type Arsenal, MAX_ENERGY, WEAPONS, WHEEL, type WeaponId, energyOf } from './game/weapons';
 
@@ -115,6 +116,9 @@ interface AbilitySlot {
 /** Life: from low on the left of the reticle up round it. The shell: the same on the right. */
 const LIFE_ARC = { from: 232, to: 128 };
 const SHELL_ARC = { from: -40, to: 40 };
+/** The walker's booster fuel: the life's mirror, on the right. */
+const FUEL_ARC = { from: -52, to: 52 };
+const FUEL_SEGS = 20;
 
 export class Hud {
   private readonly fps = document.getElementById('fps')!;
@@ -142,6 +146,10 @@ export class Hud {
   private readonly shell: Arc;
   private readonly lifeText: SVGTextElement;
   private readonly shellText: SVGTextElement;
+  /** Rivet's walker's booster fuel: on the right, where the shell would be. */
+  private readonly fuel: Arc;
+  private readonly fuelText: SVGTextElement;
+  private lastFuel: number | null = -1;
   private readonly weaponText: SVGTextElement;
   /** The boss: its name over a long thin bar along the bottom. */
   private readonly bossEl = document.getElementById('boss')!;
@@ -196,6 +204,7 @@ export class Hud {
     this.health = new Arc(svg, 'life', MAX_HP, 96, 106, LIFE_ARC.from, LIFE_ARC.to);
     this.weapon = new Arc(svg, 'weapon', MAX_ENERGY, 86, 91, LIFE_ARC.from, LIFE_ARC.to, 0.7);
     this.shell = new Arc(svg, 'shell', SHELL.max, 96, 106, SHELL_ARC.from, SHELL_ARC.to, 1.6);
+    this.fuel = new Arc(svg, 'fuel', FUEL_SEGS, 96, 106, FUEL_ARC.from, FUEL_ARC.to, 1.2);
     /** Text by the end of an arc (at angle `a`), `dy` below it. */
     const label = (cls: string, a: number, r: number, dy: number, anchor: string, text = '') => {
       const t = document.createElementNS(SVG, 'text');
@@ -212,7 +221,10 @@ export class Hud {
     this.weaponText = label('tag weapon', LIFE_ARC.to, 100, -12, 'middle');
     this.shellText = label('read shell', SHELL_ARC.from, 102, 16, 'middle');
     label('tag shell', SHELL_ARC.from, 102, 26, 'middle', 'AEGIS');
+    this.fuelText = label('read fuel', FUEL_ARC.from, 102, 16, 'middle');
+    label('tag fuel', FUEL_ARC.from, 102, 26, 'middle', 'BOOST');
     this.gauge.append(svg);
+    this.fuel.show(false);
     this.shell.show(false);
     this.gauge.classList.add('no-shell');
     this.weapon.show(false);
@@ -264,6 +276,20 @@ export class Hud {
   }
 
   /** null: no Aegis Shell (yet). */
+  /** Rivet's walker's booster fuel, opposite the life (null: not in it). */
+  setFuel(value: number | null): void {
+    if (value === this.lastFuel) return;
+    this.lastFuel = value;
+    this.fuel.show(value !== null);
+    this.gauge.classList.toggle('fuel', value !== null);
+    if (value === null) return;
+    this.quiet = 0;
+    const n = (value / WALKER.boost.fuel) * FUEL_SEGS;
+    this.fuel.set(n);
+    this.fuelText.textContent = `${Math.round((value / WALKER.boost.fuel) * 100)}%`;
+    this.gauge.classList.toggle('fuel-low', value < WALKER.dash.cost);
+  }
+
   setShell(value: number | null): void {
     if (value === this.lastShell) return;
     this.lastShell = value;
