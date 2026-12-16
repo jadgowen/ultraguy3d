@@ -48,6 +48,10 @@ export interface Shot {
   vel: Vec3;
   life: number;
   level: ChargeLevel;
+  /** Bigger than its level's (it hits, and is drawn, this much larger). */
+  size?: number;
+  /** It bursts where it hits (the walker's shell): src/game/sim.ts. */
+  burst?: boolean;
 }
 
 /** Anything a shot can hit besides walls. */
@@ -114,7 +118,7 @@ export function stepShot(s: Shot, dt: number, solids: readonly Box[], targets: r
   const move = { x: s.vel.x * dt, y: s.vel.y * dt, z: s.vel.z * dt };
   const dist = length(move);
   const dir = { x: move.x / dist, y: move.y / dist, z: move.z / dist };
-  const hit = castRay(s.pos, dir, dist, solids, targets, CHARGE.radius[s.level]);
+  const hit = castRay(s.pos, dir, dist, solids, targets, CHARGE.radius[s.level] * (s.size ?? 1));
   if (hit) {
     const point = { x: s.pos.x + dir.x * hit.t, y: s.pos.y + dir.y * hit.t, z: s.pos.z + dir.z * hit.t };
     s.pos = point;

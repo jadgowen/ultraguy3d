@@ -2,7 +2,7 @@
 // got through in the walker), and SCALE (its handles, shrinking, growing back, beaten small).
 import { describe, expect, it } from 'vitest';
 import type { Box, Vec3 } from '../src/game/collision';
-import { miniBoxes } from '../src/game/minicity';
+import { MINI_VALUE, miniBoxes, money } from '../src/game/minicity';
 import { type SimInput, Sim } from '../src/game/sim';
 import { AXES, SCALE, handlePos, handlesLeft, scaleTouches } from '../src/game/scale';
 import { bodyBox } from '../src/game/collision';
@@ -444,5 +444,179 @@ describe('the story order', () => {
     expect(nextMission(['mission1', 'mission2', 'mission3', 'depthworks', 'mission4', 'mission5', 'mission6'])).toBe('railyard'); // (a save from before the rail yard: offered it)
     expect(nextMission(['mission1', 'mission2', 'mission3', 'mission4'])).toBe('railyard'); // (past RAY: no Depth Works)
     expect(renumber([{ who: 'TABLE', text: 'MISSION 8: NEAR PLANE.' }], 'mission7')[0].text).toBe(`MISSION ${missionNumber('mission7')}: NEAR PLANE.`);
+  });
+});
+
+describe('the walker, made for a rampage', () => {
+  it('its guns never overheat: held down for seconds on end, they keep firing', () => {
+    const sim = quiet(walker());
+    run(sim, 0.3);
+    const ev = run(sim, 5, { fireHeld: true });
+    expect(ev.some((e) => e.type === 'overheat')).toBe(false);
+    expect(sim.overheated).toBe(false);
+    expect(ev.filter((e) => e.type === 'fire').length).toBeGreaterThan(40);
+  });
+
+  it('its shell is big, and bursts in an electric explosion: a whole group takes it, and the arcs find them', () => {
+    const sim = quiet(walker());
+    sim.player.pos = { x: 0, y: 0, z: -56 };
+    run(sim, 0.3);
+    const drones = sim.enemies.filter((e) => e.kind === 'drone').slice(0, 3);
+    expect(drones.length).toBe(3);
+    // Three machines 5 m apart: a shell at the middle one reaches the other two
+    drones.forEach((e, i) => {
+      e.alive = true;
+      e.hp = 20;
+      e.pos = { x: (i - 1) * 5, y: 3, z: -80 };
+      e.spawn = { ...e.pos }; // (they keep to where they were put)
+    });
+    aimAt(sim, drones[1].pos);
+    const ev = run(sim, 1, (t) => ({ blastPressed: t === 0 }));
+    const fired = sim.shots.length;
+    expect(fired).toBe(0);
+    const burst = ev.find((e) => e.type === 'shellBurst');
+    expect(burst).toBeDefined();
+    expect(drones.every((e) => e.hp < 20)).toBe(true);
+    if (burst?.type === 'shellBurst') expect(burst.arcs.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('a shell into the car park takes out a whole patch of it at once', () => {
+    const sim = quiet(walker());
+    sim.player.pos = { x: 4, y: 0, z: 100 };
+    run(sim, 0.3);
+    aimAt(sim, { x: 20, y: 0.3, z: 112 });
+    const ev = run(sim, 1, (t) => ({ blastPressed: t === 0 }));
+    expect(ev.some((e) => e.type === 'shellBurst')).toBe(true);
+    expect(ev.filter((e) => e.type === 'broken').length).toBeGreaterThanOrEqual(4);
+  });
+
+  it('the stage is longer: it starts out on the motorway, and the jam is walked right through to the suburbs', () => {
+    const sim = quiet(walker());
+    expect(sim.player.pos.z).toBeGreaterThan(140);
+    run(sim, 0.3);
+    run(sim, 14, { moveZ: 1 });
+    expect(sim.player.pos.z).toBeLessThan(80);
+  });
+
+  it('keeps the bill: what the town it smashes was worth goes on the COLLATERAL tally (and a restart clears it)', () => {
+    const sim = quiet(walker());
+    run(sim, 0.3);
+    const ev = run(sim, 6, { moveZ: 1 });
+    const broken = ev.filter((e) => e.type === 'broken');
+    expect(broken.length).toBeGreaterThan(5);
+    const worth = broken.reduce((n, e) => n + (e.type === 'broken' ? MINI_VALUE[MINIS.find((m) => m.group === e.group)!.kind] : 0), 0);
+    expect(sim.collateral).toBe(worth);
+    expect(money(sim.collateral)).toMatch(/^\$[\d.]+[KMB]$/);
+    sim.restartStage();
+    expect(sim.collateral).toBe(0);
+  });
+
+  it('there are more machines, and more health, than there were', () => {
+    expect(WALKER_LEVEL.enemies.length).toBeGreaterThanOrEqual(30);
+    expect(WALKER_LEVEL.pickups.length).toBeGreaterThanOrEqual(14);
+  });
+});
+
+describe("the walker's beam", () => {
+  function facingCar() {
+    const sim = quiet(walker());
+    sim.player.pos = { x: 0, y: 0, z: 100 };
+    run(sim, 0.3);
+    const car = MINIS.find((m) => m.kind === 'car' && m.pos.x > 12 && m.pos.z > 108)!;
+    aimAt(sim, { x: car.pos.x, y: car.pos.y + car.h / 2, z: car.pos.z });
+    return { sim, car };
+  }
+
+  it('picks up the car on the crosshair (lifted off the town, not on the bill), pulls it in, then throws it', () => {
+    const { sim, car } = facingCar();
+    expect(sim.grabTarget()).toBe(car);
+    expect(sim.walkerUse).toBe('grab');
+    const bill = sim.collateral; // (what it's walked through)
+    const ev = run(sim, 0.05, (t) => ({ usePressed: t === 0 }));
+    expect(ev.some((e) => e.type === 'lifted' && e.group === car.group)).toBe(true);
+    expect(sim.carried?.spec).toBe(car);
+    expect(sim.collateral).toBe(bill);
+    // Pulling in: it can't be thrown yet; then it can
+    expect(sim.walkerUse).toBe(null);
+    run(sim, WALKER.grab.pull);
+    expect(sim.walkerUse).toBe('throw');
+    sim.player.pitch = -0.15;
+    run(sim, 0.05, (t) => ({ usePressed: t === 0 }));
+    expect(sim.carried).toBeNull();
+    expect(sim.thrown.length).toBe(1);
+    const ev2 = run(sim, 3);
+    expect(sim.thrown.length).toBe(0);
+    expect(ev2.some((e) => e.type === 'smashed')).toBe(true);
+    expect(sim.collateral).toBeGreaterThanOrEqual(bill + MINI_VALUE.car);
+  });
+
+  it('a thrown car hurts what it lands on', () => {
+    const { sim } = facingCar();
+    run(sim, 0.05, (t) => ({ usePressed: t === 0 }));
+    run(sim, WALKER.grab.pull + 0.05);
+    const e = sim.enemies.find((k) => k.kind === 'rammer')!;
+    e.alive = true;
+    e.hp = 20;
+    e.pos = { x: 0, y: 0.6, z: 80 };
+    e.spawn = { ...e.pos };
+    aimAt(sim, e.pos);
+    run(sim, 0.05, (t) => ({ usePressed: t === 0 }));
+    run(sim, 2);
+    expect(e.hp).toBeLessThanOrEqual(20 - WALKER.grab.damage);
+  });
+});
+
+describe("CULL's drop-ships", () => {
+  const spec = () => WALKER_LEVEL.dropships![0];
+
+  it('one comes in as you walk into its place, stops overhead and beams down its wave, then goes', () => {
+    const sim = quiet(walker());
+    const a = spec().area;
+    sim.player.pos = { x: 0, y: 0, z: (a.min.z + a.max.z) / 2 };
+    const ev = run(sim, 0.1);
+    expect(ev.some((e) => e.type === 'dropshipIn')).toBe(true);
+    expect(sim.dropships.length).toBe(1);
+    const before = sim.enemies.length;
+    sim.invuln = 1e6; // (its gun)
+    const ev2 = run(sim, 20);
+    expect(ev2.filter((e) => e.type === 'shipDrop').length).toBe(spec().kinds.length);
+    expect(sim.enemies.length).toBe(before + spec().kinds.length);
+    expect(ev2.some((e) => e.type === 'enemyFire')).toBe(true);
+    run(sim, 10);
+    expect(sim.dropships.length).toBe(0);
+  });
+
+  it('shot down, it falls and crashes on the town; what it never dropped never comes', () => {
+    const sim = quiet(walker());
+    const a = spec().area;
+    sim.player.pos = { x: 0, y: 0, z: (a.min.z + a.max.z) / 2 };
+    sim.invuln = 1e6;
+    run(sim, 0.1);
+    const ship = sim.dropships[0];
+    while (ship.mode === 'in') run(sim, 0.1);
+    const before = sim.enemies.length;
+    const ev: ReturnType<typeof run> = [];
+    for (let i = 0; i < 40 && ship.mode !== 'falling' && ship.mode !== 'gone'; i++) {
+      aimAt(sim, ship.pos);
+      ev.push(...run(sim, 0.3, { fireHeld: true, ...(i % 4 === 0 ? { blastPressed: true } : {}) }));
+    }
+    expect(ev.some((e) => e.type === 'dropshipDown')).toBe(true);
+    ev.push(...run(sim, 5));
+    expect(ev.some((e) => e.type === 'dropshipCrash')).toBe(true);
+    expect(sim.enemies.length - before).toBeLessThan(spec().kinds.length);
+    expect(sim.dropships.length).toBe(0);
+  });
+
+  it("dying brings them back (as the town's machines come back)", () => {
+    const sim = quiet(walker());
+    const a = spec().area;
+    sim.player.pos = { x: 0, y: 0, z: (a.min.z + a.max.z) / 2 };
+    run(sim, 0.1);
+    expect(sim.dropships.length).toBe(1);
+    sim.restartStage();
+    expect(sim.dropships.length).toBe(0);
+    sim.player.pos = { x: 0, y: 0, z: (a.min.z + a.max.z) / 2 };
+    const ev = run(sim, 0.1);
+    expect(ev.some((e) => e.type === 'dropshipIn')).toBe(true);
   });
 });

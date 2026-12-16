@@ -35,6 +35,26 @@ export const MINI_HP: Record<MiniKind, number> = {
   office: 10, church: 12, tower: 18,
 };
 
+/**
+ * What each kind is worth, in dollars, at full size: the walker mission keeps a running tally of the damage
+ * (COLLATERAL, on the HUD), and Rivet has things to say as it climbs.
+ */
+export const MINI_VALUE: Record<MiniKind, number> = {
+  tree: 4_000, car: 28_000, house: 420_000, shop: 650_000, fountain: 250_000, bandstand: 180_000, train: 1_800_000,
+  station: 6_500_000, office: 14_000_000, church: 9_000_000, tower: 85_000_000,
+};
+
+/** The tally's milestones: as it passes each, Rivet says the line for it (WALKER.collateral in the script). */
+export const COLLATERAL_STEPS = [1_000_000, 10_000_000, 50_000_000, 250_000_000, 1_000_000_000];
+
+/** A sum of money as the HUD shows it: $420K, $14.2M, $1.03B. */
+export function money(n: number): string {
+  if (n >= 1e9) return `$${(n / 1e9).toFixed(2)}B`;
+  if (n >= 1e6) return `$${(n / 1e6).toFixed(1)}M`;
+  if (n >= 1e3) return `$${Math.round(n / 1e3)}K`;
+  return `$${Math.round(n)}`;
+}
+
 const box = (cx: number, y0: number, cz: number, hx: number, h: number, hz: number): Box => ({
   min: { x: cx - hx, y: y0, z: cz - hz },
   max: { x: cx + hx, y: y0 + h, z: cz + hz },

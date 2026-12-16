@@ -1,8 +1,9 @@
 // RIVET'S WALKER (the walker mission, docs/story.md): a two-legged machine Rivet built out of the Hauler's
 // scrap, for a fight too big for a man in a suit. In it, UltraGuy is big (about four metres), slow and heavy,
 // armoured, and hits very hard:
-//  - fire (held): a cannon on each arm, firing together (the Ultra Gun's bolts, two at a time; they heat, as ever);
-//  - the blast button: its shoulder cannon, a heavy shell on a short reload (the Ultra Blast's, far quicker);
+//  - fire (held): a cannon on each arm, firing together (the Ultra Gun's bolts, two at a time; they never overheat);
+//  - the blast button: its shoulder cannon, a heavy shell on a short reload: a big ball of lightning that
+//    bursts where it hits, arcing into everything round it;
 //  - the blade button (pad R1): a salvo of rockets from the pods on its shoulders, homing on what you aim at;
 //  - the Ray Line's button (pad L1): a stomp, a ring of shock round its feet that smashes small machines and
 //    staggers big ones. In the air: a dive, straight down; come down on SCALE (a handle, or its cube when it's
@@ -31,6 +32,14 @@ export const WALKER = {
   armour: 0.35,
   /** The cannon: seconds between shells. */
   reload: 1.1,
+  /** Its shell: how much bigger than the Ultra Blast it's drawn (and hits), how fast it flies; where it hits it
+   *  bursts, an electric explosion: how far that reaches, what it does to everything in it, and how many arcs
+   *  it throws (to the nearest things it hits). */
+  shell: { size: 2.6, speed: 70, burst: 7, damage: 3.5, arcs: 8 },
+  /** Its beam (the use button): reach out and pick up a car (or a tree) the crosshair's on, then throw it.
+   *  How far, how far off the crosshair, how long the beam takes to pull it in; thrown: how fast, how it
+   *  falls, and the smash where it lands (how far, what it does, and more to what it hits square). */
+  grab: { reach: 34, cone: 0.14, pull: 0.35, speed: 46, gravity: 10, splash: 6, damage: 4.5, direct: 4 },
   /** The stomp: reload, how far it reaches, what it does to machines, to a boss. */
   stomp: { reload: 2.2, radius: 6.5, damage: 6, boss: 3, reachUp: 3 },
   /** Anything of SCALE's shrunken town no taller than this (over her feet) she just walks through. */

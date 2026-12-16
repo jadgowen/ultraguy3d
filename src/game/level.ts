@@ -10,6 +10,7 @@ import type { DriftSpec } from './drift';
 import type { RangeSpot } from './range';
 import type { PlateSpec } from './viewport';
 import type { MiniSpec } from './minicity';
+import type { DropshipSpec } from './dropship';
 import type { GazeSpec, LoopSpec, VantageSpec } from './vantage';
 import type { Rail } from './grind';
 
@@ -227,6 +228,8 @@ export interface Level {
   walker?: boolean;
   /** A town shrunk to a toy (SCALE's): src/render/minicity.ts draws it; its boxes are unseen blocks. */
   minis?: MiniSpec[];
+  /** CULL's drop-ships (SCALE's town): walk into a place and one brings a wave (src/game/dropship.ts). */
+  dropships?: DropshipSpec[];
   /** VANTAGE's world: bridges that are only there from one spot (forced perspective), and halls that loop. */
   vantages?: VantageSpec[];
   loops?: LoopSpec[];

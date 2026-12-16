@@ -455,7 +455,8 @@ export const MISSION6: Record<string, Line[]> = {
 export const WALKER: Record<string, Line[]> = {
   start: [
     R("How's she feel? Four metres of walker, built out of the Hauler's spare everything. Mind your head on the sky."),
-    R("Fire's her guns: one on each arm, and they fire together. The blast button's her cannon: it reloads quick."),
+    R("Fire's her guns: one on each arm, and they fire together. They never overheat: hold it down as long as you like."),
+    R("The blast button's her cannon. It throws a ball of lightning the size of a car, and it bursts where it lands: anything near it gets a jolt."),
     R("Rockets in both shoulders, on the blade button: aim near something and they'll find it. The Ray Line's button: STOMP."),
     R("Hold jump and her boosters lift her. Slide to dash. The fuel's the same for both, and it only fills back up on the ground, so watch the gauge."),
   ],
@@ -463,6 +464,34 @@ export const WALKER: Record<string, Line[]> = {
     R("Look down. LOOK DOWN. That's a whole town round your ankles. SCALE shrank it, ground and all, and left it sat in a hole."),
     R("Pip checked: everybody got out when it started shrinking. Nobody's home. So don't tiptoe. Anything lower than her knees, walk right through."),
     P('bwee... (it is apologising to the houses in advance)'),
+  ],
+  walkerJam: [
+    R("The motorway into town. Everybody left their cars when it started shrinking. Nose to tail, all the way in."),
+    R("They're insured. Probably. Walk through."),
+    P('bwee! (it is counting the cars, and has lost count)'),
+  ],
+  /** Her beam, the first time it picks something up. */
+  grab: [
+    R("Oh, you found the beam! I put that in for moving scrap. Use it again and she throws whatever she's holding. Hard."),
+    P('bwee! (it is very excited about this)'),
+  ],
+  /** CULL's drop-ships, as each comes in; and the first one shot down. */
+  dropship1: [
+    R("Something coming in over the rim. Black, white trim, red eyes. That's CULL's. It's dropping machines!"),
+    R("Shoot it down before it drops the lot. Or throw a car at it. I'd throw a car at it."),
+  ],
+  dropship2: [R("Another drop-ship! CULL really doesn't want you near SCALE.")],
+  dropship3: [R("Here comes the last one. A big wave in this one. Bring it down on the towers for me.")],
+  shipDown: [R("DOWN IT GOES! Mind where it lands. Actually, don't. It's CULL's town now, apparently.")],
+  walkerSuburbs: [R("Suburbs next. Little houses, little gardens. Little rammers coming up the street, too, except they aren't little.")],
+  /** The COLLATERAL tally passing each of its milestones (COLLATERAL_STEPS in src/game/minicity.ts). */
+  collateral1: [R("That's a million dollars of town under your feet already. Don't look at the counter. I'm not looking at the counter.")],
+  collateral2: [R("Ten million! Pip's started writing apology cards. It's going to need more card.")],
+  collateral3: [R("FIFTY MILLION. You know what, SCALE did this. Put it on SCALE's tab.")],
+  collateral4: [R("A quarter of a BILLION dollars. That's a record. I don't know whose. Probably ours now.")],
+  collateral5: [
+    R("One. Billion. Dollars. You've flattened a billion dollars of town in a walker made of tape."),
+    P('bwee... (it has run out of card)'),
   ],
   walkerRail: [R("A train set! It used to be a real train. Step over it or through it. And mind the rammers coming up the main street: they're the size they always were.")],
   walkerTown: [R("Downtown. The office blocks come up to her chest: too tall to walk through. STOMP them, shoot them, or take the streets round.")],

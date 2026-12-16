@@ -32,7 +32,7 @@ import { PLAYER_BODY, type PlayerState, TUNING, type Tuning, bodyOf, createPlaye
 import { type WatchState, createWatch, seesBox, stepWatch } from './culling';
 import { BUBBLE, type BubbleBomb, createBubble, splashed, stepBubble } from './bubble';
 import { type SparkRing, RING, createRing, ringMayHit, ringTouches, stepRing, throwRing } from './ring';
-import { BLAST, CHARGE, type ChargeLevel, HEAT, type Hittable, SHOT, type Shot, aimFromMuzzle, assistTarget, createShot, stepShot } from './shots';
+import { BLAST, CHARGE, type ChargeLevel, HEAT, type Hittable, SHOT, type Shot, aimFromMuzzle, assistTarget, castRay, createShot, stepShot } from './shots';
 import { type Arsenal, MAX_ENERGY, type WeaponId, createArsenal, cycled, energyOf, neediest, spend } from './weapons';
 import { DEPTH, depthImpact, depthTop, markHits, ringHits } from './depth';
 import { CUBE, type Cube, type PortId, VIEWPORT, type Viewport, type ViewportState, aimViewport, beltUnder, createCube, createViewports, cubeBox, inField, onPlate, setViewport, stepCube, throughViewport } from './viewport';
@@ -77,6 +77,8 @@ export const THIRD_ARM = { side: 0.33, below: 0.43, reach: 0.81 };
 /** The arm's muzzle relative to the eye, in view space (x right, y up, -z forward). */
 export const MUZZLE_OFFSET = v3(0.2, -0.2, -0.65);
 
+import { MINI_VALUE, type MiniSpec } from './minicity';
+import { DROPSHIP, type Dropship, createDropship, dropPoint, hitDropship, shipUp, stepDropship } from './dropship';
 import { type Rocket, WALKER, type WalkerState, createWalker, launchRocket, steerRocket, stepBoost, stepWalker, tryDash, walkerHit } from './walker';
 import { GRIND, type GrindState, type Rail, boostGrind, stepGrind, tryCatch } from './grind';
 import { SPLINE, grindNodes, splineHurt } from './spline';
@@ -173,6 +175,18 @@ export type SimEvent =
   | { type: 'rocketBlast'; at: Vec3 }
   /** SCALE, small, knocked flying by the walker coming down on it. */
   | { type: 'scalePunted'; at: Vec3 }
+  /** The walker's shell bursts: where, and the things it arcs to. */
+  | { type: 'shellBurst'; at: Vec3; arcs: Vec3[] }
+  /** The walker's beam: picked something up (its group is 'lifted' off the town), thrown it, it's landed. */
+  | { type: 'lifted'; group: string }
+  | { type: 'grabbed'; at: Vec3; kind: string }
+  | { type: 'thrown'; at: Vec3 }
+  | { type: 'smashed'; at: Vec3; colour: string; kind: string }
+  /** CULL's drop-ships: one coming in (the `n`th this life), beaming one down, shot down, crashed. */
+  | { type: 'dropshipIn'; at: Vec3; n: number }
+  | { type: 'shipDrop'; from: Vec3; at: Vec3 }
+  | { type: 'dropshipDown'; at: Vec3 }
+  | { type: 'dropshipCrash'; at: Vec3 }
   | { type: 'handleBroke'; at: Vec3; axis: Axis; left: number }
   | { type: 'restarted' }
   /** The STAGE CLEAR moment is over (when `restartAfterClear` is off): time to leave the stage. */
@@ -833,6 +847,14 @@ export class Sim {
       if (i < extras.length) return extras[i].hit(damage) ? 'killed' : 'other';
       const core = this.cores[i - extras.length];
       if (core) return this.hitCore(core, damage, at) ? 'killed' : 'other';
+      const ship = this.dropships[i - extras.length - this.cores.length];
+      if (ship) {
+        this.emit({ type: 'enemyHit', at });
+        if (!hitDropship(ship, damage)) return 'other';
+        this.emit({ type: 'dropshipDown', at: { ...ship.pos } });
+        if (this.boltDrops) this.emit({ type: 'boltsGot', n: 6, at: { ...ship.pos } });
+        return 'killed';
+      }
     }
     return 'other';
   }
@@ -1029,6 +1051,11 @@ export class Sim {
 
   private resetActors(): void {
     this.enemies = this.level.enemies.map((s, i) => createEnemy(s, i * 1.7));
+    // CULL's ships go, and come again (the town's machines are all back, so are its waves)
+    this.dropships = [];
+    this.shipsSent.clear();
+    this.carried = null;
+    this.thrown = [];
     this.pieces = [];
     this.pickups = this.level.pickups.map((p) => placedPickup(p.pos, p.big));
     this.doors = this.level.doors.map(createDoor);
@@ -1115,6 +1142,8 @@ export class Sim {
     for (const x of this.bossExtras()) list.push({ pos: x.pos, radius: x.radius, alive: x.alive });
     // Mission 3's shield cores last
     for (const c of this.cores) list.push({ pos: c.pos, radius: CORE.radius, alive: c.state === 'here' });
+    // CULL's drop-ships after everything
+    for (const d of this.dropships) list.push({ pos: d.pos, radius: DROPSHIP.radius, alive: shipUp(d) });
     return list;
   }
 
@@ -1565,7 +1594,7 @@ export class Sim {
   }
 
   /** Deletes a cull group from the world now. 'broken': shot down (a barricade). */
-  cullGroup(group: string, how: 'culled' | 'broken' | 'hidden' = 'culled', at?: Vec3): void {
+  cullGroup(group: string, how: 'culled' | 'broken' | 'hidden' | 'lifted' = 'culled', at?: Vec3): void {
     if (this.culled.has(group)) return;
     this.cullPending.delete(group);
     this.culled.add(group);
@@ -1574,8 +1603,14 @@ export class Sim {
     const over = (q: Vec3) => boxes.some((b) => q.x > b.min.x && q.x < b.max.x && q.z > b.min.z && q.z < b.max.z);
     for (const e of this.enemies) if (e.alive && over(e.pos)) e.alive = false;
     this.pickups = this.pickups.filter((k) => !over(k.pos));
-    if (how === 'broken') this.emit({ type: 'broken', group, at: at ?? { ...boxes[0].min }, boxes });
+    if (how === 'broken') {
+      this.emit({ type: 'broken', group, at: at ?? { ...boxes[0].min }, boxes });
+      // SCALE's town: what it was worth goes on the tally
+      const m = this.level.minis?.find((k) => k.group === group);
+      if (m) this.collateral += MINI_VALUE[m.kind];
+    }
     else if (how === 'hidden') this.emit({ type: 'hidden', group });
+    else if (how === 'lifted') this.emit({ type: 'lifted', group });
     else this.emit({ type: 'culled', group, boxes });
     this.updateSolids();
   }
@@ -1594,6 +1629,24 @@ export class Sim {
     if (left <= 0) this.cullGroup(g, 'broken', at);
     else this.emit({ type: 'chipped', at });
     return true;
+  }
+
+  /** Everything breakable within `radius` of a point takes `damage` (once a group): a blast's worth. */
+  private chipAround(at: Vec3, radius: number, damage: number): void {
+    const groups = new Map<string, Block>();
+    for (const k of this.level.blocks) {
+      if (!k.breakable || !k.group || this.culled.has(k.group) || groups.has(k.group)) continue;
+      // (how far the point is from the box)
+      const dx = Math.max(k.min.x - at.x, 0, at.x - k.max.x), dy = Math.max(k.min.y - at.y, 0, at.y - k.max.y), dz = Math.max(k.min.z - at.z, 0, at.z - k.max.z);
+      if (Math.hypot(dx, dy, dz) < radius) groups.set(k.group, k);
+    }
+    for (const [g, k] of groups) {
+      const left = (this.barricades.get(g) ?? k.breakable!) - damage;
+      this.barricades.set(g, left);
+      const c = { x: (k.min.x + k.max.x) / 2, y: k.max.y, z: (k.min.z + k.max.z) / 2 };
+      if (left <= 0) this.cullGroup(g, 'broken', c);
+      else this.emit({ type: 'chipped', at: c });
+    }
   }
 
   /** CULL's rules each step: watched ground comes and goes with his gaze; pending groups go when unwatched. */
@@ -1693,6 +1746,7 @@ export class Sim {
     }
     this.barricades.clear();
     this.culled.clear();
+    this.collateral = 0;
     this.cullPending.clear();
     for (const w of this.watch.values()) Object.assign(w, createWatch());
     this.dying = 0;
@@ -1788,7 +1842,15 @@ export class Sim {
     let m = this.muzzle();
     // Hugging a wall? The muzzle may be inside it: fire from the head instead.
     if (this.solids.some((s) => m.x > s.min.x && m.x < s.max.x && m.y > s.min.y && m.y < s.max.y && m.z > s.min.z && m.z < s.max.z)) m = this.eye();
-    this.shots.push(createShot(m, aimFromMuzzle(from, look, m, this.solids, this.hittables(true)), level));
+    const shot = createShot(m, aimFromMuzzle(from, look, m, this.solids, this.hittables(true)), level);
+    if (this.walker && level === 2) {
+      // The walker's shell: a big ball of lightning, faster, that bursts where it lands
+      const S = WALKER.shell, sp = S.speed / Math.hypot(shot.vel.x, shot.vel.y, shot.vel.z);
+      shot.vel = { x: shot.vel.x * sp, y: shot.vel.y * sp, z: shot.vel.z * sp };
+      shot.size = S.size;
+      shot.burst = true;
+    }
+    this.shots.push(shot);
     if (this.walker && level === 0) {
       // Its left arm's cannon too, in step with the right (one bolt's heat for the pair)
       let l = this.muzzle(-1);
@@ -1801,6 +1863,7 @@ export class Sim {
       return;
     }
     this.fireCooldown = SHOT.cooldown;
+    if (this.walker) return; // (the walker's guns never overheat)
     // Each bolt heats it; full, it overheats
     this.heat = Math.min(1, this.heat + HEAT.perBolt);
     this.sinceBolt = 0;
@@ -2395,6 +2458,155 @@ export class Sim {
     this.emit({ type: 'spawned', at: { ...sp } });
   }
 
+  /** The walker mission: what the town you've smashed was worth, in dollars (it's all fine: nobody's home). */
+  collateral = 0;
+
+  /** CULL's drop-ships about (src/game/dropship.ts), and which of the level's have been sent (this life). */
+  dropships: Dropship[] = [];
+  private shipsSent = new Set<number>();
+
+  /** The walker's beam: what it's picked up (being pulled in, `t` of WALKER.grab.pull, from `from`). */
+  carried: { spec: MiniSpec; t: number; from: Vec3 } | null = null;
+  /** ...and what it's thrown, in the air. */
+  thrown: { spec: MiniSpec; pos: Vec3; vel: Vec3; spin: number }[] = [];
+
+  /** Where the walker holds what it's carrying: up off its right shoulder, a little out in front (in sight). */
+  carryPoint(): Vec3 {
+    const p = this.player.pos, y = this.player.yaw;
+    const fx = -Math.sin(y), fz = -Math.cos(y);
+    return { x: p.x + fx * 1.2 - fz * 1.9, y: p.y + WALKER.eye + 2.1, z: p.z + fz * 1.2 + fx * 1.9 };
+  }
+
+  /** What the beam would pick up now: the car (or tree) nearest the crosshair, in reach. */
+  grabTarget(): MiniSpec | null {
+    if (!this.walker || this.carried || !this.level.minis) return null;
+    const G = WALKER.grab;
+    const e = this.aimFrom(), look = lookDir(this.player.yaw, this.player.pitch);
+    let best: MiniSpec | null = null, bestA = G.cone;
+    for (const m of this.level.minis) {
+      if ((m.kind !== 'car' && m.kind !== 'tree') || !m.group || this.culled.has(m.group)) continue;
+      const dx = m.pos.x - e.x, dy = m.pos.y + m.h / 2 - e.y, dz = m.pos.z - e.z;
+      const d = Math.hypot(dx, dy, dz);
+      if (d > G.reach || d < 1) continue;
+      // (How far off the crosshair, with a little allowance for how small it is far off)
+      const a = Math.acos(Math.min(1, (dx * look.x + dy * look.y + dz * look.z) / d)) - 0.6 / d;
+      if (a < bestA) {
+        bestA = a;
+        best = m;
+      }
+    }
+    return best;
+  }
+
+  /** What the use button does in the walker now: pick something up, throw it, or nothing. */
+  get walkerUse(): 'grab' | 'throw' | null {
+    if (!this.walker || this.cinema || this.dying > 0) return null;
+    if (this.carried) return this.carried.t >= WALKER.grab.pull ? 'throw' : null;
+    return this.grabTarget() ? 'grab' : null;
+  }
+
+  private updateBeam(input: SimInput, dt: number): void {
+    const G = WALKER.grab;
+    if (this.carried) this.carried.t = Math.min(G.pull, this.carried.t + dt);
+    if (input.usePressed) {
+      const use = this.walkerUse;
+      if (use === 'grab') {
+        const m = this.grabTarget()!;
+        this.carried = { spec: m, t: 0, from: { x: m.pos.x, y: m.pos.y + m.h / 2, z: m.pos.z } };
+        this.cullGroup(m.group!, 'lifted');
+        this.emit({ type: 'grabbed', at: { ...this.carried.from }, kind: m.kind });
+      } else if (use === 'throw') {
+        const c = this.carried!;
+        // At what's under the crosshair (from where it's held, not the eye), lofted to drop onto it
+        const look = this.aim(), from = this.aimFrom(), at = this.carryPoint();
+        const hit = castRay(from, look, 90, this.solids, this.hittables(), 0);
+        const far = hit ? hit.t : 90;
+        const to = { x: from.x + look.x * far, y: from.y + look.y * far, z: from.z + look.z * far };
+        const dx = to.x - at.x, dy = to.y - at.y, dz = to.z - at.z, l = Math.hypot(dx, dy, dz) || 1;
+        const time = l / G.speed;
+        this.thrown.push({ spec: c.spec, pos: at, vel: { x: (dx / l) * G.speed, y: (dy / l) * G.speed + 0.5 * G.gravity * time, z: (dz / l) * G.speed }, spin: 0 });
+        this.carried = null;
+        this.emit({ type: 'thrown', at });
+      }
+    }
+    for (let i = this.thrown.length - 1; i >= 0; i--) {
+      const t = this.thrown[i];
+      t.vel.y -= G.gravity * dt;
+      t.spin += dt * 9;
+      const step = Math.hypot(t.vel.x, t.vel.y, t.vel.z) * dt;
+      const dir = { x: t.vel.x * dt / step, y: t.vel.y * dt / step, z: t.vel.z * dt / step };
+      const targets = this.hittables();
+      const hit = castRay(t.pos, dir, step, this.solids, targets, 0.6);
+      const next = { x: t.pos.x + t.vel.x * dt, y: t.pos.y + t.vel.y * dt, z: t.pos.z + t.vel.z * dt };
+      if (!hit && next.y > 0.2 && next.y > this.level.killY) {
+        t.pos = next;
+        continue;
+      }
+      this.thrown.splice(i, 1);
+      const at = hit ? { x: t.pos.x + dir.x * hit.t, y: t.pos.y + dir.y * hit.t, z: t.pos.z + dir.z * hit.t } : { ...next, y: Math.max(next.y, 0.2) };
+      if (hit && hit.index >= 0) this.hitTarget(hit.index, G.direct, 'buster', at, t.vel);
+      this.smash(at, t.spec);
+    }
+  }
+
+  /** A thrown car lands: everything round it takes it, and so does the town (and the bill: it was a car). */
+  private smash(at: Vec3, spec: MiniSpec): void {
+    const G = WALKER.grab;
+    this.hittables().forEach((h, k) => {
+      if (h.alive && Math.hypot(h.pos.x - at.x, h.pos.y - at.y, h.pos.z - at.z) < G.splash + h.radius) this.hitTarget(k, G.damage, 'buster', { ...h.pos });
+    });
+    this.chipAround(at, G.splash * 0.6, G.damage * 2);
+    this.collateral += MINI_VALUE[spec.kind];
+    this.emit({ type: 'smashed', at: { ...at }, colour: spec.colour, kind: spec.kind });
+  }
+
+  /** CULL's drop-ships: sent as you walk in, flown, their waves beamed down, their guns. */
+  private updateDropships(dt: number): void {
+    const specs = this.level.dropships;
+    if (!specs) return;
+    const p = this.player.pos;
+    specs.forEach((s, i) => {
+      if (this.shipsSent.has(i) || this.cinema) return;
+      const a = s.area;
+      if (p.x > a.min.x && p.x < a.max.x && p.y > a.min.y && p.y < a.max.y && p.z > a.min.z && p.z < a.max.z) {
+        this.shipsSent.add(i);
+        const d = createDropship(s);
+        this.dropships.push(d);
+        this.emit({ type: 'dropshipIn', at: { ...d.pos }, n: this.shipsSent.size });
+      }
+    });
+    for (const d of this.dropships) {
+      const what = stepDropship(d, dt);
+      if (what === 'drop') {
+        const k = d.dropped - 1, kind = d.spec.kinds[k];
+        const at = dropPoint(d, k);
+        const flying = kind === 'drone' || kind === 'bomber';
+        const e = createEnemy({ kind, pos: { x: at.x, y: at.y + (flying ? 8 : kind === 'warden' ? 1 : 0.6), z: at.z } });
+        e.spawned = true;
+        e.warp = WARP_IN;
+        e.aware = true;
+        this.enemies.push(e);
+        this.emit({ type: 'shipDrop', from: { x: d.pos.x, y: d.pos.y - 1.5, z: d.pos.z }, at: { ...e.pos } });
+      } else if (what === 'shoot') {
+        const from = { x: d.pos.x, y: d.pos.y - 2, z: d.pos.z };
+        const c = this.chest();
+        const dx = c.x - from.x, dy = c.y - from.y, dz = c.z - from.z, l = Math.hypot(dx, dy, dz) || 1;
+        const v = DROPSHIP.shotSpeed / l;
+        this.enemyShots.push({ pos: from, vel: { x: dx * v, y: dy * v, z: dz * v }, life: 3, look: 'orb', damage: 1 });
+        this.emit({ type: 'enemyFire', at: from });
+      } else if (what === 'crash') {
+        // Down on the town: what it lands on goes, and the machines under it
+        const at = { ...d.pos };
+        for (const e of this.enemies) {
+          if (e.alive && Math.hypot(e.pos.x - at.x, e.pos.y - at.y, e.pos.z - at.z) < DROPSHIP.crash + e.radius) this.hitEnemy(e, DROPSHIP.crashDamage, { ...e.pos });
+        }
+        this.chipAround(at, DROPSHIP.crash * 0.7, 20);
+        this.emit({ type: 'dropshipCrash', at });
+      }
+    }
+    this.dropships = this.dropships.filter((d) => d.mode !== 'gone');
+  }
+
   /** The shrunken town's small things, and the blocks they're made of (worked out once). */
   private crushable: Block[] | null = null;
 
@@ -2474,6 +2686,8 @@ export class Sim {
       this.stompAt(1, 1);
     }
     this.updateRockets(input, dt);
+    this.updateBeam(input, dt);
+    this.updateDropships(dt);
   }
 
   /** A ring of shock round its feet (`reach`: how much further than a stomp's; `power`: how much harder). */
@@ -2500,6 +2714,26 @@ export class Sim {
       const a = (i / 8) * Math.PI * 2;
       this.chipBarricade({ x: at.x + Math.sin(a) * radius * 0.6, y: at.y + 1, z: at.z + Math.cos(a) * radius * 0.6 }, S.damage * power);
     }
+  }
+
+  /**
+   * The walker's shell bursts: an electric explosion. Everything within reach takes it (machines, SCALE and
+   * its handles, the town's buildings), and the nearest few things it hit get an arc of lightning each.
+   */
+  private shellBurst(at: Vec3): void {
+    const S = WALKER.shell;
+    const hits: { pos: Vec3; d: number }[] = [];
+    this.hittables().forEach((h, k) => {
+      if (!h.alive) return;
+      const d = Math.hypot(h.pos.x - at.x, h.pos.y - at.y, h.pos.z - at.z);
+      if (d >= S.burst + h.radius) return;
+      hits.push({ pos: { ...h.pos }, d });
+      this.hitTarget(k, S.damage, 'buster', { ...h.pos });
+    });
+    // The town: everything breakable it reaches (cars and houses go; an office block takes a dent)
+    this.chipAround(at, S.burst * 0.6, S.damage * 2);
+    hits.sort((a, b) => a.d - b.d);
+    this.emit({ type: 'shellBurst', at: { ...at }, arcs: hits.slice(0, S.arcs).map((h) => h.pos) });
   }
 
   /**
@@ -2895,6 +3129,13 @@ export class Sim {
       const hit = stepShot(shot, dt, solids, targets);
       if (!hit) continue;
       const damage = CHARGE.damage[shot.level];
+      if (shot.burst) {
+        // The walker's shell: whatever it hit takes the shell, then everything round it the burst
+        this.shots.splice(i, 1);
+        if (hit.kind === 'target') this.hitTarget(hit.index, damage, 'buster', hit.point, shot.vel);
+        this.shellBurst(hit.point);
+        continue;
+      }
       let pierce = false;
       if (hit.kind === 'wall' && !this.chipBarricade(hit.point, damage)) this.emit({ type: 'shotWall', at: hit.point });
       // A full charge blasts straight through anything it destroys.

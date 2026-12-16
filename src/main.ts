@@ -18,6 +18,10 @@ import { FLIGHT_STEP, type FlightEvent, FlightSim, GLIDER } from './flight/fligh
 import { FlightView } from './render/flight/view';
 import { FALL, FallScene, fallLines } from './render/fall';
 import { skinLook } from './render/skins';
+import { Arcs } from './render/arcs';
+import { WalkerToys } from './render/walkerToys';
+import { WALKER as WALKER_GAME } from './game/walker';
+import { COLLATERAL_STEPS, money } from './game/minicity';
 import { SKINS, type SkinId, skinState } from './game/skins';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { AMBUSH } from './flight/ambush';
@@ -226,6 +230,8 @@ const ringMeshes = new RingMeshes(scene);
 const particles = new Particles(scene);
 const debris = new Debris(scene);
 const impacts = new ImpactFlashes(scene);
+/** Lightning: the walker's shell bursting arcs into what's round it. */
+const arcs = new Arcs(scene);
 const sound = new Sound();
 const dialogue = new Dialogue();
 // Headshots on the dialogue cards: everyone's made ahead of time, on the title screen
@@ -280,6 +286,8 @@ let vertexGlances = 0;
 /** Mission 2: lines already said (the hold, EDGE at half health). */
 const said = new Set<string>();
 /** Mission 1: VERTEX leading you over the roofs (before the fight). Where it is, where it's hopping to. */
+/** The walker mission's COLLATERAL milestones Rivet's passed (COLLATERAL_STEPS). */
+let collateralSaid = 0;
 let lead: { pos: Vec3; from: Vec3; to: Vec3 | null; t: number; squash: number } | null = null;
 let sim!: Sim;
 let stageRoot: THREE.Group | null = null;
@@ -304,6 +312,8 @@ let vantageMeshes: VantageMeshes | null = null;
 let splineMesh!: SplineMesh;
 let railMeshes: RailMeshes | null = null;
 let miniMeshes: MiniMeshes | null = null;
+/** SCALE's town: the walker's beam and what it's holding and thrown, and CULL's drop-ships. */
+let walkerToys: WalkerToys | null = null;
 /** Mission 6: NORMAL's room, dressed (its wells and spike banks, its rings away from it, the edge lights). */
 let chamber: ChamberDressing | null = null;
 let works: WorksDressing | null = null;
@@ -534,6 +544,8 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   vantageMeshes = info.level.vantages ? new VantageMeshes(root, info.level.vantages, info.level.gazes) : null;
   miniMeshes?.dispose();
   miniMeshes = info.level.minis ? new MiniMeshes(root, info.level.minis) : null;
+  walkerToys?.dispose();
+  walkerToys = info.level.minis ? new WalkerToys(root) : null;
   shaking.clear();
   wasUnder = false;
   document.body.classList.remove('underwater'); // (the last chapter may have ended under water)
@@ -658,7 +670,7 @@ function beginChapter(): void {
     hud.note(`MISSION ${missionNumber('mission6')}`, 'walk into a gold pad on a wall: that wall is the floor · find the way through', 5, '#b080ff');
   } else if (chapter === 'walker') {
     dialogue.radio(WALKER.start);
-    hud.note(`MISSION ${missionNumber('walker')}`, `fire: its guns · ${keysFor(settings.keys, 'blast')}: the cannon · ${keysFor(settings.keys, 'blade')} / R1: ROCKETS · ${keysFor(settings.keys, 'line')} / L1: STOMP (in the air: DIVE) · hold ${keysFor(settings.keys, 'jump')}: BOOST · ${keysFor(settings.keys, 'slide')}: DASH`, 8, '#ff8a3a');
+    hud.note(`MISSION ${missionNumber('walker')}`, `fire: its guns · ${keysFor(settings.keys, 'blast')}: the cannon · ${keysFor(settings.keys, 'blade')} / R1: ROCKETS · ${keysFor(settings.keys, 'line')} / L1: STOMP (in the air: DIVE) · hold ${keysFor(settings.keys, 'jump')}: BOOST · ${keysFor(settings.keys, 'slide')}: DASH · ${keysFor(settings.keys, 'use')} / Y: GRAB a car, again: THROW it`, 9, '#ff8a3a');
   } else if (chapter === 'railyard') {
     dialogue.radio(RAILYARD.start);
     hud.note(`MISSION ${missionNumber('railyard')}`, `come down on a rail to grind it · ${keysFor(settings.keys, 'slide')}: boost · ${keysFor(settings.keys, 'jump')}: off it`, 6, '#7af0ff');
@@ -1436,7 +1448,7 @@ function present(): void {
           if (!save.done.includes('walker')) save.done.push('walker');
           save.chapter = 'hub';
           storeSave(save);
-          dialogue.radio(WALKER.won);
+          dialogue.radio([...WALKER.won, ...(sim.collateral > 0 ? [{ who: 'RIVET', text: `Final bill for the town: ${money(sim.collateral)}. I'm sending it to CULL.` } as Line] : [])]);
         }
         if (chapter === 'mission9') {
           // The end: nothing to take from CULL. It's seen, and that's all it needed
@@ -1729,6 +1741,103 @@ function present(): void {
         shake = Math.max(shake, 0.1);
         rumble(input.padDevice, 70, 0.35, 0.7);
         break;
+      case 'shellBurst': {
+        // The walker's shell: an electric explosion, a white-blue flash, sparks every way, and lightning into
+        // everything it caught
+        const d = Math.hypot(ev.at.x - sim.player.pos.x, ev.at.z - sim.player.pos.z);
+        const near = Math.max(0.35, 1 - d / 60);
+        particles.burst(ev.at, ['#ffffff', '#e4f6ff', '#9fe0ff', '#5fb4ff', '#b080ff'], 80, 22, 0.22, 0.6, 0);
+        particles.burst(ev.at, ['#ffffff', '#7fd8ff'], 40, 8, 0.5, 0.35, 0);
+        impacts.spawn(ev.at, '#9fe0ff');
+        impacts.spawn(ev.at, '#ffffff');
+        arcs.dome(ev.at, WALKER_SPEC.shell.burst);
+        for (let k = 0; k < 10; k++) {
+          // Arcs out into the air too, so it crackles even when it caught nothing
+          const a = Math.random() * Math.PI * 2, r = WALKER_SPEC.shell.burst * (0.5 + Math.random() * 0.5);
+          arcs.strike(ev.at, { x: ev.at.x + Math.cos(a) * r, y: ev.at.y + Math.random() * 3, z: ev.at.z + Math.sin(a) * r });
+        }
+        for (const to of ev.arcs) arcs.strike(ev.at, to);
+        sound.play('zap', { volume: 0.9, rate: 0.6 + Math.random() * 0.15, at: ev.at, listener: ear });
+        sound.play('explode', { volume: 0.55, rate: 1.4, at: ev.at, listener: ear });
+        shake = Math.max(shake, 0.25 * near);
+        rumble(input.padDevice, 160, 0.7 * near, 0.9 * near);
+        break;
+      }
+      case 'lifted':
+        miniMeshes?.lift(ev.group);
+        break;
+      case 'grabbed':
+        // The beam takes hold: it's torn up off the road, a puff of dust and a hum
+        particles.burst(ev.at, ['#d8c8a8', '#7fe8ff', '#ffffff'], 18, 4, 0.1, 0.4, 3);
+        sound.play('zap', { volume: 0.6, rate: 1.6 });
+        sound.play('whoosh', { volume: 0.5, rate: 1.4 });
+        rumble(input.padDevice, 90, 0.2, 0.5);
+        if (!said.has('grab')) {
+          said.add('grab');
+          dialogue.radio(WALKER.grab);
+        }
+        break;
+      case 'thrown':
+        sound.play('whoosh', { volume: 0.9, rate: 0.7 });
+        rumble(input.padDevice, 120, 0.5, 0.3);
+        break;
+      case 'smashed': {
+        // A car (or a tree) landing hard: a fireball for a car, splinters for a tree; and bits of it
+        const d = Math.hypot(ev.at.x - sim.player.pos.x, ev.at.z - sim.player.pos.z);
+        const near = Math.max(0.35, 1 - d / 60);
+        if (ev.kind === 'car') {
+          particles.burst(ev.at, ['#ffffff', '#fff0a0', '#ffd040', '#ff7a20', '#ff4a10'], 60, 14, 0.3, 0.7, 4);
+          particles.burst(ev.at, ['#3a3434', '#5a5050'], 24, 5, 0.5, 1.2, -2);
+        }
+        particles.burst(ev.at, [ev.colour, ev.colour, '#141418', '#d8c8a8'], 36, 10, 0.12, 0.9, 8);
+        impacts.spawn(ev.at, '#ffb040');
+        sound.play('explode', { volume: 0.8, rate: 0.9 + Math.random() * 0.2, at: ev.at, listener: ear });
+        sound.play('crumble', { volume: 0.6, at: ev.at, listener: ear });
+        shake = Math.max(shake, 0.3 * near);
+        rumble(input.padDevice, 200, 0.9 * near, 0.6 * near);
+        break;
+      }
+      case 'dropshipIn':
+        // CULL's drop-ship over the rim: a roar, and Rivet (the first time each)
+        sound.play('wind', { volume: 0.7, rate: 0.5 });
+        sound.synth('bay', { volume: 0.6 });
+        if (!said.has(`ship${ev.n}`)) {
+          said.add(`ship${ev.n}`);
+          dialogue.radio(WALKER[`dropship${ev.n}`] ?? WALKER.dropship1);
+        }
+        break;
+      case 'shipDrop':
+        // A machine beamed down: a red column, a flash on the ground
+        particles.burst(ev.at, ['#ff2a3a', '#ffffff', '#ff8a9a'], 24, 6, 0.12, 0.5, 2);
+        impacts.spawn(ev.at, '#ff2a3a');
+        sound.play('glitch', { volume: 0.5, rate: 0.7, at: ev.at, listener: ear });
+        break;
+      case 'dropshipDown':
+        // Shot down: it bursts into flame and drops
+        particles.burst(ev.at, ['#ffffff', '#ffd040', '#ff7a20', '#ff2a3a'], 70, 14, 0.35, 0.8, 0);
+        particles.burst(ev.at, ['#0e0e16', '#3a3434'], 30, 6, 0.6, 1.4, -2);
+        sound.play('explode', { volume: 1, rate: 0.7, at: ev.at, listener: ear });
+        shake = Math.max(shake, 0.25);
+        if (!said.has('shipDown')) {
+          said.add('shipDown');
+          dialogue.radio(WALKER.shipDown);
+        }
+        break;
+      case 'dropshipCrash': {
+        // Down on the town: the biggest bang there is here
+        const d = Math.hypot(ev.at.x - sim.player.pos.x, ev.at.z - sim.player.pos.z);
+        const near = Math.max(0.4, 1 - d / 70);
+        particles.burst(ev.at, ['#ffffff', '#fff0a0', '#ffd040', '#ff7a20', '#ff4a10'], 120, 22, 0.45, 1.1, 4);
+        particles.burst(ev.at, ['#0e0e16', '#3a3434', '#5a5050'], 60, 8, 0.7, 2, -2);
+        particles.burst({ ...ev.at, y: ev.at.y + 0.3 }, ['#d8c8a8', '#ffb040'], 60, 28, 0.16, 0.6, 2);
+        impacts.spawn(ev.at, '#ffb040');
+        impacts.spawn(ev.at, '#ffffff');
+        sound.play('explode', { volume: 1, rate: 0.5, at: ev.at, listener: ear });
+        sound.play('crumble', { volume: 0.9, rate: 0.7, at: ev.at, listener: ear });
+        shake = Math.max(shake, 0.6 * near);
+        rumble(input.padDevice, 450, near, near);
+        break;
+      }
       case 'rocketBlast': {
         // A RECKONING: a fireball, smoke, a flash and a ring of dust off the ground; felt in the hands
         const d = Math.hypot(ev.at.x - sim.player.pos.x, ev.at.z - sim.player.pos.z);
@@ -4394,7 +4503,7 @@ function frame(now: number): void {
   document.body.classList.toggle('fitting', !!fit || !!repair);
   // Home from the fall: out of the black as Rivet starts talking
   if (repair && playing) veil.style.opacity = String(Math.max(0, Number(veil.style.opacity || 0) - dt * 0.45));
-  input.useAvailable = playing && !talking && sim.useTarget !== null;
+  input.useAvailable = playing && !talking && (sim.useTarget !== null || sim.walkerUse !== null);
 
   if (playing && talking) {
     // A conversation: the action waits; any press moves it on
@@ -4528,6 +4637,17 @@ function frame(now: number): void {
   const ray = sim.boss?.ray;
   if (ray && sim.boss!.mode === 'dormant') hud.setScore(ray.look === 'lock' ? '◉ SPOTTED' : ray.look === 'cool' ? '◎ IT FIRED' : '○ UNSEEN');
   else if (ray) hud.setScore('');
+  if (chapter === 'walker' && sim.level.minis) {
+    // SCALE's town: the damage so far, and Rivet on each milestone it passes (from 0 again on a restart)
+    if (sim.collateral < (COLLATERAL_STEPS[collateralSaid - 1] ?? 0)) collateralSaid = 0;
+    let passed = collateralSaid;
+    while (passed < COLLATERAL_STEPS.length && sim.collateral >= COLLATERAL_STEPS[passed]) passed++;
+    if (passed > collateralSaid) {
+      collateralSaid = passed;
+      if (!sim.cinema) dialogue.radio(WALKER[`collateral${passed}`] ?? []);
+    }
+    hud.setScore(sim.collateral > 0 ? `COLLATERAL ${money(sim.collateral)}` : '');
+  }
   if (sim.cores.length) hud.setScore(`CORES BROKEN ${sim.coresBroken}/${sim.cores.length}${sim.coresLost ? ` · FACE HAS ${sim.coresLost}` : ''}`);
   // The Edge Blade: on pads, RB swings it; on phones, a CUT button
   const hasBlade = sim.tools.has('edgeBlade');
@@ -4631,6 +4751,19 @@ function frame(now: number): void {
   particles.update(dt);
   debris.update(dt);
   impacts.update(dt);
+  arcs.update(dt);
+  if (walkerToys) {
+    const c = sim.carried;
+    walkerToys.sync(
+      playing && !dialogue.talking ? sim.grabTarget() : null,
+      c ? { spec: c.spec, k: c.t / WALKER_GAME.grab.pull, from: c.from } : null,
+      sim.carryPoint(),
+      sim.muzzle(1),
+      sim.thrown,
+      sim.dropships,
+      sim.time,
+    );
+  }
   shotMeshes.sync(sim.shots, sim.time);
   ricochets.update(playing ? dt : 0);
   // The charge in third person: the same swirl, bigger, at his cannon's mouth, turned the way he aims
@@ -5139,7 +5272,8 @@ function frame(now: number): void {
     cullOnceParked = false;
     sim.cullWhenUnseen('street');
   }
-  hud.setUse(useKey(), input.useAvailable && sim.useTarget ? USE_LABELS[sim.useTarget] ?? 'USE' : null);
+  const walkerUse = input.useAvailable ? sim.walkerUse : null;
+  hud.setUse(useKey(), walkerUse ? (walkerUse === 'grab' ? 'GRAB' : 'THROW') : input.useAvailable && sim.useTarget ? USE_LABELS[sim.useTarget] ?? 'USE' : null);
   goalMesh?.update(sim.time);
   scenery?.update(sim.time, camera.position);
   followSun(camera.position);

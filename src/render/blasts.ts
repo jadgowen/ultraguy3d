@@ -189,7 +189,7 @@ interface BlastSlot {
   level: number;
 }
 
-type FlyingShot = { pos: Vec3; vel: Vec3; level: number; life: number };
+type FlyingShot = { pos: Vec3; vel: Vec3; level: number; life: number; size?: number; burst?: boolean };
 
 const Z = new THREE.Vector3(0, 0, 1);
 /** A laser bolt's streak, metres. */
@@ -251,8 +251,10 @@ export class BlastMeshes {
       const look = BLAST_LOOK[level];
       if (slot.level !== level) this.dress(slot, level);
       slot.root.position.set(s.pos.x, s.pos.y, s.pos.z);
+      // Bigger (the walker's shell); and a shell that'll burst crackles, its glow jumping about
+      slot.root.scale.setScalar(s.size ?? 1);
       const phase = time + i * 0.37;
-      const pulse = 1 + Math.sin(phase * (level ? 26 : 48)) * look.pulse;
+      const pulse = 1 + Math.sin(phase * (level ? 26 : 48)) * look.pulse + (s.burst ? (Math.random() - 0.5) * 0.35 : 0);
       slot.halo.scale.setScalar(look.halo * pulse);
       slot.halo.material.rotation = phase * 3;
       // The tail: back along the flight, shrinking, never back past the muzzle

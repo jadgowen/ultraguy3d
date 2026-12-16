@@ -1030,6 +1030,41 @@ VANTAGE, SPLINE.
 - ☑ The Clip Dash trim no longer shakes at rest (src/render/kit.ts): all through a dash it still glitches loose;
   at rest it only flickers magenta, a blink every few seconds.
 
+## SCALE's town, made for a rampage: the beam and CULL's drop-ships (round 116) ☑
+
+- ☑ A longer stage: the outskirts, 70 m more before the suburbs (src/levels/walker.ts `OUTSKIRTS`). You drop
+  onto the motorway into town, jammed nose to tail with the cars everybody left (walk through the lot); a farm
+  to the west (ploughed fields, red barns, an orchard), a retail park to the east (big-box stores, a full car
+  park, a water tower with a gun post on top), a petrol station where it meets the suburbs. A checkpoint where
+  the old start was. Rivet has lines for the jam and the suburbs.
+- ☑ More machines: 32, from 13 (eleven in the outskirts; more hoppers, drones, a bomber, a rammer and a warden
+  down the rest). More health: 16 pickups, from 6, four of them round SCALE's square for the fight.
+- ☑ The walker's guns never overheat (src/game/sim.ts `handleFire`): hold fire as long as you like.
+- ☑ The shoulder cannon's shell: 2.6 times the Ultra Blast's size and faster (`WALKER.shell`), and where it
+  hits it bursts, an electric explosion (`shellBurst`): everything within 7 m takes 3.5 (machines, SCALE, its
+  handles), every breakable thing within reach takes a chip (a patch of cars goes at once; a house too), and
+  lightning arcs into the nearest eight things it caught. Drawn as a crackling ball, then a dome of lightning
+  swelling to the burst's reach, sparks, arcs (src/render/arcs.ts), a zap and a rumble.
+- ☑ COLLATERAL: what the town you smash was worth, in dollars, keeps a running tally on the HUD
+  (`MINI_VALUE` in src/game/minicity.ts: a car $28K, a house $420K, a skyscraper $85M). Rivet says something at
+  $1M, $10M, $50M, $250M and $1B, and reads out the final bill when SCALE's beaten ("I'm sending it to CULL").
+  A restart clears it.
+- ☑ The walker's beam (the use button: E, pad Y; the prompt reads GRAB, then THROW). Point at a car or a tree
+  within 34 m (it's outlined) and the beam tears it up off the town and pulls it in, to hold off the right
+  shoulder; press again and she throws it at what's under the crosshair (lofted to land there). Where it lands:
+  a fireball, 4.5 to everything within 6 m (and 4 more to what it hits square), the town round it smashed, and
+  the car on the bill. src/game/sim.ts `updateBeam`, `smash`; drawn in src/render/walkerToys.ts. Rivet's line
+  the first time.
+- ☑ CULL's drop-ships (src/game/dropship.ts; three in src/levels/walker.ts: the retail park, the railway, before
+  the towers). Walk into a place and one comes in over the rim, black with white trim and red eyes, stops
+  15 m up and beams down a wave of five or six machines in a red column, one every 0.75 s, shooting orbs at you
+  while it does; then it goes back the way it came. Shoot it down first (40: the guns alone take about four
+  seconds, a shell or a car far less; rockets lock on): it bursts into flame, tumbles down onto the town and
+  crashes (8 to the machines there, what it lands on smashed), and the rest of its wave never comes. 6 bolts.
+  Dying brings them back, as the town's machines come back. Rivet has a line for each, and for the first down.
+- Not built, ideas for later: ride the toy train; a high score for COLLATERAL kept on the save; throw a
+  machine.
+
 ## Next
 
 <!-- Add notes here as you play. -->

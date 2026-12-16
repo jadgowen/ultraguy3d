@@ -199,6 +199,15 @@ export class MiniMeshes {
     }
   }
 
+  /** A thing's picked up (the walker's beam): gone from where it stood, nothing left. */
+  lift(group: string): void {
+    const none = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (const { mesh, i } of this.groups.get(group) ?? []) {
+      mesh.setMatrixAt(i, none);
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+
   restore(group: string): void {
     for (const { mesh, i, m, c } of this.groups.get(group) ?? []) {
       mesh.setMatrixAt(i, m);

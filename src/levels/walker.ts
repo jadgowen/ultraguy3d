@@ -2,6 +2,9 @@
 // all, to the size of a model railway, sat in the hole it was scooped out of. Everybody got out. CULL's machines
 // stride about in it like giants, and so do you, in Rivet's walker (src/game/walker.ts): four metres of scrap
 // with guns, a cannon and a stomp. Anything lower than her knees she walks straight through. In from the south:
+//  - The outskirts: the motorway into town, jammed solid with the cars everybody left (walk through the lot), a
+//    farm on one side (fields, barns, an orchard), a retail park on the other (big-box stores, a full car park,
+//    a water tower with a gun post on it). Hoppers in the fields, rammers down the motorway, drones.
 //  - The suburbs: streets of little houses and trees, cars on the main street. Drones, a hopper. Walk through.
 //  - The railway: a train set across the town (it was a real train), the station. Rammers up the main street.
 //  - Downtown: office blocks up to her chest (stomp them, shoot them, or take the streets), shops along the
@@ -23,9 +26,9 @@ const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: num
 const block = (kind: BlockKind, b: Box, extra: Partial<Block> = {}): Block => ({ kind, ...b, ...extra });
 
 /** The hole the town sits in: its floor, from side to side and south to north. */
-export const HOLE = { half: 36, z0: 78, z1: -136, rim: 9 };
+export const HOLE = { half: 36, z0: 150, z1: -136, rim: 9 };
 /** The main street (kept clear but for cars), south to north. */
-export const MAIN = { half: 5, z0: 74, z1: -60 };
+export const MAIN = { half: 5, z0: 146, z1: -60 };
 /** The row of skyscrapers across the town: where, each one's width, how many, how tall. */
 export const TOWERS = { z: -52, size: 4.5, columns: 16, h: 6.5 };
 /** The town square. */
@@ -37,6 +40,10 @@ export const PLAZA = { half: 32, z0: -62, z1: -132 };
 export const RING = { half: 31, z0: -64, z1: -129.5 };
 /** Where SCALE waits (it grows up out of the paving here). */
 export const SCALE_HOME: Vec3 = { x: 0, y: 0, z: -100 };
+/** The outskirts, before the suburbs: the motorway's jam, the farm (west), the retail park (east). */
+export const OUTSKIRTS = { z0: 144, z1: 80 };
+/** The water tower in the retail park, with a gun post on top (it doesn't come down). */
+export const WATER_TOWER = { x: 24, z: 100, w: 2.6, h: 5.5 };
 /** The skyscraper with a gun post on its roof (it doesn't come down). */
 export const GUN_TOWER = { x: -12, z: 2, w: 4, h: 5 };
 
@@ -56,6 +63,24 @@ function put(kind: MiniKind, x: number, z: number, w: number, d: number, h: numb
   const hp = extra.hp ?? MINI_HP[kind];
   minis.push({ kind, pos: { x, y: 0, z }, w, d, h, colour, hp, ...(hp > 0 ? { group: `mini${minis.length}` } : {}), ...extra });
 }
+
+// The outskirts. The motorway: four lanes, nose to tail, every car left where it stopped (walk through the lot)
+for (let z = OUTSKIRTS.z0 - 6; z > OUTSKIRTS.z1 + 2; z -= 2.5) {
+  for (const x of [-3.6, -1.3, 1.3, 3.6]) if (rand() < 0.82) put('car', x + between(-0.2, 0.2), z + between(-0.4, 0.4), 0.5, 1.1, 0.55, pick(CARS), { turn: false });
+}
+// The farm, west of it: two fields (drawn as floor), barns and a farmhouse, an orchard in rows
+for (const [x, z] of [[-14, 132], [-26, 124], [-10, 96]] as const) put('house', x, z, 2.6, 3.4, 1.4, '#a8302a', { roof: '#5a3a2a', turn: rand() < 0.5 });
+put('house', -24, 104, 2, 2, 1.1, '#f4ead8', { roof: '#6a6a72' });
+for (let x = -30; x <= -18; x += 2.4) for (let z = 90; z >= 82; z -= 2.6) put('tree', x, z, 1, 1, 1.1, pick(LEAVES));
+// The retail park, east: big-box stores (office-sized: stomp or shoot them), a row of shops, a car park full
+for (const [x, z] of [[14, 132], [26, 132], [30, 118]] as const) put('office', x, z, 5, 4, between(1.8, 2.2), pick(OFFICES));
+for (let z = 112; z > 84; z -= 2.6) put('shop', MAIN.half + 1.6, z, 2.2, 1.8, 1.1, pick(WALLS), { roof: pick(ROOFS), turn: true, flip: true });
+for (let x = 11; x < HOLE.half - 3; x += 1.7) for (let z = 124; z > 104; z -= 3) if (Math.hypot(x - WATER_TOWER.x, z - WATER_TOWER.z) > 4 && rand() < 0.75) put('car', x, z, 0.5, 1.1, 0.55, pick(CARS), { turn: false });
+put('tower', WATER_TOWER.x, WATER_TOWER.z, WATER_TOWER.w, WATER_TOWER.w, WATER_TOWER.h, '#c8d0d8', { hp: 0 });
+// Where the outskirts meet the suburbs: a petrol station and a row of trees
+put('shop', -MAIN.half - 2.4, 84, 3, 2.2, 0.9, '#f2c230', { roof: '#d83a30', turn: true });
+for (let x = MAIN.half + 3; x < HOLE.half - 2; x += 3) put('tree', x, 80, 1.1, 1.1, 1.2, pick(LEAVES));
+for (let x = -HOLE.half + 3; x < -MAIN.half - 6; x += 3) put('tree', x, 79, 1.1, 1.1, 1.2, pick(LEAVES));
 
 // The suburbs: both sides of the main street, rows of houses with a cross street every third row, trees between
 for (const side of [-1, 1]) {
@@ -132,6 +157,10 @@ const blocks: Block[] = [
   block('floor', box(-HOLE.half, -1, PLAZA.z0, -MAIN.half, 0, HOLE.z0), { look: 'paving' }),
   block('floor', box(MAIN.half, -1, PLAZA.z0, HOLE.half, 0, HOLE.z0), { look: 'paving' }),
   block('floor', box(-HOLE.half, -1, HOLE.z1, HOLE.half, 0, PLAZA.z0), { look: 'cobbles' }),
+  // The farm's fields (ploughed, and green), and the retail park's car park
+  block('floor', box(-HOLE.half, 0, 112, -MAIN.half - 3, 0.04, 140), { look: 'mud' }),
+  block('floor', box(-HOLE.half, 0, 92, -MAIN.half - 3, 0.04, 110), { look: 'leaves' }),
+  block('floor', box(MAIN.half + 3, 0, 102, HOLE.half, 0.04, 126), { look: 'asphalt' }),
   // The railway's bed
   block('floor', box(-HOLE.half, 0, 30.6, HOLE.half, 0.05, 32.4), { look: 'gravel' }),
   // The sides of the hole: rock, too steep to climb
@@ -154,10 +183,26 @@ const blocks: Block[] = [
 ];
 
 const enemies: EnemySpawn[] = [
+  // The outskirts: drones over the jam, hoppers in the fields, rammers down the motorway, a gun post on the
+  // water tower, bombers over the retail park
+  { kind: 'drone', pos: { x: -3, y: 7, z: 126 } },
+  { kind: 'drone', pos: { x: 5, y: 8, z: 120 } },
+  { kind: 'hopper', pos: { x: -16, y: 0.5, z: 128 } },
+  { kind: 'hopper', pos: { x: -24, y: 0.5, z: 116 } },
+  { kind: 'hopper', pos: { x: -14, y: 0.5, z: 100 } },
+  { kind: 'rammer', pos: { x: 2, y: 0.6, z: 104 } },
+  { kind: 'rammer', pos: { x: -2, y: 0.6, z: 98 } },
+  { kind: 'sentry', pos: { x: WATER_TOWER.x, y: WATER_TOWER.h + 0.6, z: WATER_TOWER.z } },
+  { kind: 'bomber', pos: { x: 18, y: 11, z: 112 } },
+  { kind: 'drone', pos: { x: 20, y: 7, z: 92 } },
+  { kind: 'splitter', pos: { x: 0, y: 0.65, z: 88 } },
   // The suburbs
   { kind: 'drone', pos: { x: -4, y: 6, z: 50 } },
   { kind: 'drone', pos: { x: 6, y: 7, z: 46 } },
   { kind: 'hopper', pos: { x: 0, y: 0.5, z: 54 } },
+  { kind: 'hopper', pos: { x: 14, y: 0.5, z: 62 } },
+  { kind: 'drone', pos: { x: -14, y: 8, z: 64 } },
+  { kind: 'bomber', pos: { x: 0, y: 11, z: 42 } },
   // The railway: rammers up the main street
   { kind: 'rammer', pos: { x: 2, y: 0.6, z: 26 } },
   { kind: 'rammer', pos: { x: -2, y: 0.6, z: 22 } },
@@ -167,14 +212,19 @@ const enemies: EnemySpawn[] = [
   { kind: 'drone', pos: { x: -6, y: 7, z: -8 } },
   { kind: 'drone', pos: { x: 6, y: 7, z: -14 } },
   { kind: 'splitter', pos: { x: 1, y: 0.65, z: -22 } },
+  { kind: 'rammer', pos: { x: 2, y: 0.6, z: -4 } },
+  { kind: 'drone', pos: { x: 14, y: 8, z: 12 } },
+  { kind: 'hopper', pos: { x: -2, y: 0.5, z: -30 } },
   // Before the skyscrapers
   { kind: 'warden', pos: { x: 0, y: 1, z: -40 } },
   { kind: 'drone', pos: { x: 4, y: 8, z: -44 } },
   { kind: 'bomber', pos: { x: -4, y: 11, z: -46 } },
+  { kind: 'warden', pos: { x: -8, y: 1, z: -36 } },
 ];
 
 const checkpoints: Checkpoint[] = [
-  { area: null, spawn: { x: 0, y: 0, z: 70 }, yaw: 0 },
+  { area: null, spawn: { x: 0, y: 0, z: 142 }, yaw: 0 },
+  { area: box(-MAIN.half, -1, 74, MAIN.half, 5, 78), spawn: { x: 0, y: 0, z: 76 }, yaw: 0 },
   { area: box(-MAIN.half, -1, 24, MAIN.half, 5, 28), spawn: { x: 0, y: 0, z: 26 }, yaw: 0 },
   { area: box(-MAIN.half, -1, PLAZA.z0, MAIN.half, 5, TOWERS.z - 3), spawn: { x: 0, y: 0, z: -58 }, yaw: 0 },
 ];
@@ -202,13 +252,34 @@ export const WALKER_LEVEL: Level = {
   killY: -20,
   checkpoints,
   enemies,
+  // CULL's drop-ships: one over the retail park's car park, one as you cross the railway, one before the
+  // towers. Each beams down a wave; shoot it down first and the rest never come
+  dropships: [
+    { area: box(-HOLE.half, -1, 104, HOLE.half, 12, 108), at: { x: 14, y: 0, z: 100 }, from: { x: 80, y: 45, z: 150 }, kinds: ['hopper', 'rammer', 'hopper', 'drone', 'rammer'] },
+    { area: box(-HOLE.half, -1, 26, HOLE.half, 12, 30), at: { x: -2, y: 0, z: 12 }, from: { x: -90, y: 50, z: 0 }, kinds: ['rammer', 'splitter', 'hopper', 'drone', 'hopper', 'rammer'] },
+    { area: box(-HOLE.half, -1, -26, HOLE.half, 12, -22), at: { x: 6, y: 0, z: -38 }, from: { x: 90, y: 55, z: -70 }, kinds: ['warden', 'rammer', 'bomber', 'splitter', 'hopper', 'drone'] },
+  ],
   pickups: [
+    // The outskirts: on the farm, on the water tower (by the gun post), in the car park, by the petrol station
+    { pos: { x: -24, y: 0.6, z: 128 }, big: true },
+    { pos: { x: WATER_TOWER.x - 1, y: WATER_TOWER.h + 0.6, z: WATER_TOWER.z }, big: true },
+    { pos: { x: 18, y: 0.6, z: 110 }, big: false },
+    { pos: { x: -10, y: 0.6, z: 84 }, big: true },
+    // The suburbs, the railway, downtown
+    { pos: { x: 0, y: 0.6, z: 58 }, big: false },
+    { pos: { x: -20, y: 0.6, z: 46 }, big: true },
     { pos: { x: 0, y: 0.6, z: 36 }, big: true },
+    { pos: { x: 22, y: 0.6, z: 8 }, big: false },
     { pos: { x: GUN_TOWER.x + 1.2, y: GUN_TOWER.h + 0.6, z: GUN_TOWER.z }, big: true },
     { pos: { x: 0, y: 0.6, z: -18 }, big: false },
+    { pos: { x: -6, y: 0.6, z: -34 }, big: true },
     { pos: { x: 0, y: 0.6, z: -60 }, big: true },
+    // SCALE's square: round its edges, for the fight
     { pos: { x: -24, y: 0.6, z: -80 }, big: true },
+    { pos: { x: 24, y: 0.6, z: -76 }, big: true },
+    { pos: { x: -26, y: 0.6, z: -114 }, big: true },
     { pos: { x: 24, y: 0.6, z: -124 }, big: true },
+    { pos: { x: 0, y: 0.6, z: -126 }, big: false },
   ],
   doors: [],
   water: [],
@@ -217,7 +288,9 @@ export const WALKER_LEVEL: Level = {
   walker: true,
   minis: MINIS as MiniSpec[],
   triggers: [
-    trigger('walkerDrop', box(-MAIN.half, -1, 60, MAIN.half, 6, 68)),
+    trigger('walkerDrop', box(-MAIN.half, -1, 132, MAIN.half, 6, 140)),
+    trigger('walkerJam', box(-HOLE.half, -1, 112, HOLE.half, 8, 120)),
+    trigger('walkerSuburbs', box(-HOLE.half, -1, 70, HOLE.half, 8, 76)),
     trigger('walkerRail', box(-HOLE.half, -1, 33, HOLE.half, 8, 40)),
     trigger('walkerTown', box(-HOLE.half, -1, 16, HOLE.half, 8, 24)),
     trigger('walkerTowers', box(-HOLE.half, -1, TOWERS.z + 3, HOLE.half, 8, TOWERS.z + 12)),
