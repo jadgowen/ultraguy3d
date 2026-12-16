@@ -2,7 +2,7 @@
 // and change (docs/story.md has the story they tell). Who says what, when: the triggers are named in
 // the level maps (src/levels/prologue.ts, workshop.ts).
 
-export type Speaker = 'RIVET' | 'PIP' | 'JARED' | 'CULL' | 'VERTEX' | 'EDGE' | 'FACE' | 'RAY' | 'FOG' | 'NORMAL' | 'CLIP' | 'DEPTH' | 'MESH' | 'SKYBOX' | 'NOTE' | 'TABLE' | 'WALL' | '';
+export type Speaker = 'RIVET' | 'PIP' | 'JARED' | 'CULL' | 'VERTEX' | 'EDGE' | 'FACE' | 'RAY' | 'FOG' | 'NORMAL' | 'CLIP' | 'DEPTH' | 'MESH' | 'SKYBOX' | 'SCALE' | 'VANTAGE' | 'SPLINE' | 'NOTE' | 'TABLE' | 'WALL' | '';
 
 export interface Line {
   who: Speaker;
@@ -25,6 +25,9 @@ const K = (text: string): Line => ({ who: 'CLIP', text });
 const M = (text: string): Line => ({ who: 'MESH', text });
 const D = (text: string): Line => ({ who: 'DEPTH', text });
 const X = (text: string): Line => ({ who: 'SKYBOX', text });
+const S = (text: string): Line => ({ who: 'SCALE', text });
+const VA = (text: string): Line => ({ who: 'VANTAGE', text });
+const SP = (text: string): Line => ({ who: 'SPLINE', text });
 
 /** The opening, typed out on black before the Prologue. */
 export const CRAWL = [
@@ -444,6 +447,127 @@ export const MISSION6: Record<string, Line[]> = {
   won: [
     N('...WHICH WAY... IS... UP...?'),
     R("Whichever way YOU say, now. And you keep the boots. I want to see you walk up a lot more walls."),
+  ],
+};
+
+/** The walker mission: OUT OF PROPORTION. SCALE's shrunken town, in Rivet's walker (src/levels/walker.ts). SCALE talks
+ *  small when it's small, and BIG when it's big. */
+export const WALKER: Record<string, Line[]> = {
+  start: [
+    R("How's she feel? Four metres of walker, built out of the Hauler's spare everything. Mind your head on the sky."),
+    R("Fire's her guns. The blast button's her cannon: it reloads quick. And the blade button... STOMP."),
+  ],
+  walkerDrop: [
+    R("Look down. LOOK DOWN. That's a whole town round your ankles. SCALE shrank it, ground and all, and left it sat in a hole."),
+    R("Pip checked: everybody got out when it started shrinking. Nobody's home. So don't tiptoe. Anything lower than her knees, walk right through."),
+    P('bwee... (it is apologising to the houses in advance)'),
+  ],
+  walkerRail: [R("A train set! It used to be a real train. Step over it or through it. And mind the rammers coming up the main street: they're the size they always were.")],
+  walkerTown: [R("Downtown. The office blocks come up to her chest: too tall to walk through. STOMP them, shoot them, or take the streets round.")],
+  walkerTowers: [R("Skyscrapers, wall to wall across the town. Taller than you! Well. Just. Bring one down with the cannon, or walk up and STOMP till it goes.")],
+  walkerPlaza: [R("The square's up ahead. Pip's readings are off the scale. Ha. Off the SCALE. Sorry. Go carefully.")],
+  /** Its cinematic: it grows itself up out of a street lamp's worth of nothing. (A retry: `retry`.) */
+  intro: [
+    S('oh. you brought a bigger toy.'),
+    S("THAT'S SWEET."),
+    S('LET ME HELP. EVERYTHING LOOKS BETTER BIGGER.'),
+  ],
+  plan: [R("It's armoured all over at that size! The cubes on the ends of its arms, the handles: shoot one off and it can't hold its size!")],
+  retry: [R("Back at it. Shoot a handle off, then hit it while it's small. And hop the rings!")],
+  ring: [R("Shockwave! HOP it! She's got a hop in her. Just about.")],
+  volley: [R("It's throwing things! They get bigger as they come. Keep moving!")],
+  shrink: [
+    S('no. no no no. not SMALL.'),
+    R("It's shrunk! It's open! Everything you've got, and STOMP it if it comes close!"),
+  ],
+  grow: [
+    S('THERE. MUCH BETTER.'),
+    R("It's grown back! One handle fewer, though. Again!"),
+  ],
+  last: [
+    S("i can't... get a grip... on anything..."),
+    R("No handles left! It's stuck small! Finish it!"),
+  ],
+  won: [
+    S('...it was all... out of... proportion...'),
+    R("SCALE's down! And look: the town's growing back. Every house, every tree, back to its own size. Er. Apart from the ones you walked through. We'll send a card."),
+    R("Come home, and park her gently. She's held together with tape."),
+  ],
+};
+
+/** The rail yard: CONTINUITY. SPLINE's freight yard (src/levels/railyard.ts): the only way across is along the rails. */
+export const RAILYARD: Record<string, Line[]> = {
+  start: [
+    R("The old freight yard. Or what's left of it. Somebody's culled every bit of ground between the platforms."),
+    R("But not the rails! CULL's machines never could get rid of a good line. Jump onto one and ride it. Fast."),
+    P('bwee-eee! (it is sliding down the inside of the hold on its tummy)'),
+  ],
+  railStart: [R("See the handrail? Jump, and come down on it. You'll stick. Jump again to get off.")],
+  railGap: [R("The ground runs out right there. The rail doesn't. Stay on it, and it'll carry you over.")],
+  railCut: [
+    R("Big gap. The cable goes down into it and snaps off at a pole halfway. There's another one climbing out the far side."),
+    R("Fly off the end of the first. Land on the second. Easy! For somebody."),
+  ],
+  railCoal: [R("The coal stage. A rail up onto the gantry, uphill, so keep your speed up. Or there's a walkway round, if you're boring.")],
+  railYard: [R("The roundhouse. Something in there is drawing lines in the air. Pip says they're very smooth lines. Too smooth.")],
+  /** Its cinematic: it draws itself in. (A retry: `retry`.) */
+  intro: [
+    SP('ah. a point. how ugly. points are where lines stop.'),
+    SP('i am the line that never stops. no corners. no breaks. no YOU.'),
+    SP('let me draw you something.'),
+  ],
+  plan: [
+    R("Your shots won't stick to it! It's all curve. But look at the line it leaves behind: a rail, with its control nodes on it!"),
+    R("Get on at the low end and ride it through the nodes. Every one you go through is a piece of it."),
+  ],
+  retry: [R("Ride its rails! Low end, through the gold nodes. Shots slide off.")],
+  laid: [R("Another rail! Get on before it goes!")],
+  faded: [R("That one's gone. It'll lay another.")],
+  dive: [R("It's diving! Get off the floor! Or onto a rail!")],
+  node: [R("Got one! Keep riding!")],
+  half: [SP("you're... bending me. stop it. STOP. i'll draw faster.")],
+  won: [
+    SP('...a break... in me... i was never meant to... end...'),
+    R("SPLINE is down! And every rail in the yard just went quiet. Pip wants to ride them again. Come home first."),
+  ],
+};
+
+/** The impossible stage: POINT OF VIEW. VANTAGE's world (src/levels/vantage.ts): only true from one place. */
+export const VANTAGE: Record<string, Line[]> = {
+  start: [
+    R("Pip's never seen a place like this. Neither have I. The map says it's all one piece. The map is lying."),
+    P('bwee...? (it is looking at a staircase that goes up into itself)'),
+  ],
+  vantageGap: [
+    R("The bridge is... everywhere. In bits. Some of them huge, way out in the sky. Some tiny, right in front of you."),
+    R("There's an eye painted on the floor. Stand on it and look across. Trust me. Or trust the eye."),
+  ],
+  aligned: [R("It... lined up. And now it's just a bridge. A real one! I'm going to need a sit down.")],
+  vantageHall: [R("A long hall. Nice and simple. Finally.")],
+  loop1: [R("Hang on. Didn't you just walk past that pillar?")],
+  loop3: [
+    R("Pip says you've been round this hall three times. It goes on for ever... as long as you're looking where it goes."),
+    R("So don't. Turn round, and walk it backwards."),
+  ],
+  through: [R("A door! In the wall! That was never there. Or it was always there, and you weren't looking.")],
+  vantageLedge: [R("Another eye on the floor. And look up there: a platform, and a stair to it, in bits all over the sky.")],
+  aligned2: [R("A stair! Up you go. Don't look down. Well, you can. It's all real now.")],
+  vantageHigh: [R("That's VANTAGE's court ahead. Pip says it's only there from one side. Whatever that means.")],
+  /** Its cinematic: it builds itself, a bar at a time. (A retry: `retry`.) */
+  intro: [
+    VA('you came the long way round. most people never see me from the right side.'),
+    VA('from here, i am perfect.'),
+    VA("from anywhere else... well. you'll see."),
+  ],
+  plan: [R("Your shots go right through the gap in it! See the eye on the floor? Stand on it, look up, and it's whole. THEN shoot!")],
+  retry: [R("Find its eye on the floor, look up, and it's whole. Shoot it then.")],
+  whole: [R("It's whole! NOW!")],
+  turned: [R("It's turned away! Its eye's moved: find it again!")],
+  strike: [R("It's dropping something on its own eye! Off it, then back on!")],
+  half: [VA("you keep finding the angle. that's... rude.")],
+  won: [
+    VA('...from where you stand... i was never... there...'),
+    R("VANTAGE is down! And the sky's coming together. Everything's in one piece now, from everywhere. Come home."),
   ],
 };
 
@@ -909,6 +1033,33 @@ export const HAULER = {
   wall6: [
     { who: 'WALL', text: "THE TROPHY WALL. VERTEX's spring, EDGE's blade chip, FACE's panel, RAY's lens, FOG's mist," },
     { who: 'WALL', text: "and NORMAL's arrow, bolted on sideways. Nobody's sure which way is right. Two spaces to go." },
+  ] as Line[],
+  tableWalker: [
+    { who: 'TABLE', text: "MISSION 9: OUT OF PROPORTION. A town an hour north. Something's shrunk it. Ground and all: it's sat in a hole like a model railway." },
+    R("And CULL's machines are stomping about in it like giants. Not a job for a man in a suit. So I built you something bigger. Rivet's walker! She's in the hold."),
+    P('bwee! (it is very excited about the hold)'),
+  ] as Line[],
+  backWalker: [
+    R("You brought her back! Most of her. And the town's its own size again. They're rebuilding the bits you walked through. I'll get her legs straight. Someday."),
+    R("SCALE's handle's on the wall. Still a bit too big for its hook. The table, when you're ready."),
+  ] as Line[],
+  tableRail: [
+    { who: 'TABLE', text: "MISSION 6: CONTINUITY. The old freight yard. Nothing left between the platforms but the rails." },
+    R("I put grind plates on your boots. Don't ask how. Land on a rail and you'll stick to it. Pip's been practising on the banister."),
+    P('bwee! (it slides past, on the banister)'),
+  ] as Line[],
+  backRail: [
+    R("Back! Pip says you went faster than anything it's ever seen. It's been trying to grind the table since."),
+    R("A bit of SPLINE's on the wall. It won't sit straight: it keeps curling up. The table, when you're ready."),
+  ] as Line[],
+  tableVantage: [
+    { who: 'TABLE', text: "MISSION 11: POINT OF VIEW. Past the edge, a piece of the world that only makes sense from one place." },
+    R("Pip went up for a look and came back dizzy. Go and see it from the right side."),
+    P('bwee... (it is still a bit dizzy)'),
+  ] as Line[],
+  backVantage: [
+    R("Back! Pip says the sky's all in one piece again. I asked it what that means and it drew me a triangle."),
+    R("VANTAGE's corner's on the wall. It doesn't meet. It never will. The table, when you're ready."),
   ] as Line[],
   table7: [
     { who: 'TABLE', text: "MISSION 8: NEAR PLANE. The edge of the world. It's closer than it was yesterday." },

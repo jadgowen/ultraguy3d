@@ -75,6 +75,8 @@ export interface PlayerState {
   dashVel: { x: number; z: number };
   /** Flung out of a viewport (Mission 8) and not down yet: the air keeps your speed (TUNING.airKeep). */
   flung?: boolean;
+  /** In Rivet's walker: its body, its cockpit's height, its middle (src/game/walker.ts). */
+  big?: { body: Body; eye: number; chest: number };
 }
 
 export interface StepEvents {
@@ -94,10 +96,12 @@ export function createPlayer(spawn: Vec3, yaw = 0): PlayerState {
 }
 
 export function bodyOf(p: PlayerState): Body {
+  if (p.big) return p.big.body;
   return p.slide > 0 ? SLIDE_BODY : PLAYER_BODY;
 }
 
 export function eyeHeight(p: PlayerState): number {
+  if (p.big) return p.big.eye;
   return p.slide > 0 ? SLIDE_EYE_HEIGHT : EYE_HEIGHT;
 }
 

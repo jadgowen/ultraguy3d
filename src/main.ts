@@ -52,6 +52,18 @@ import { VOID, WALL_GROUP } from './game/cullArena';
 import { Finishing } from './render/finish';
 import { RangeMeshes } from './render/range';
 import { DriftMeshes } from './render/drifts';
+import { ScaleMesh } from './render/scale';
+import { PenroseMesh } from './render/penrose';
+import { VantageMeshes } from './render/vantage';
+import { SplineMesh } from './render/spline';
+import { RailMeshes } from './render/rails';
+import { SPLINE } from './game/spline';
+import { PENROSE } from './game/penrose';
+import { SCALE } from './game/scale';
+import { missionNumber, nextMission, renumber } from './story/order';
+import { MiniMeshes } from './render/minicity';
+import { Cockpit, WalkerModel } from './render/walker';
+import { WALKER as WALKER_SPEC } from './game/walker';
 import { RANGE, bestOf, medalFor, nextMedal } from './game/range';
 import { BOSS_DEFS, bossCentre } from './game/boss';
 import { CULL } from './game/cull';
@@ -67,7 +79,7 @@ import { StoryMeshes } from './render/story';
 import { type Scenery, buildScenery } from './render/scenery';
 import { COLLAPSE_PLANE, DoorMeshes, GoalMesh, buildWorld, disposeTree, mistSky, glitchFlicker, waterSeenFrom } from './render/world';
 import { chipWall } from './render/walls';
-import { ACT2_CRAWL, ACT3_CRAWL, ACT4_CRAWL, CORE_BROKEN, CRAWL, FIT, HAULER, HINTS, HOMECOMING, HUB, type Line, DEPTHWORKS, MISSION1, MISSION2, MISSION3, MISSION4, MISSION5, MISSION6, MISSION7, MISSION8, MISSION9, SORTIE, ENDING_CRAWL, MACHINES, NOTES, PROLOGUE } from './story/script';
+import { ACT2_CRAWL, ACT3_CRAWL, ACT4_CRAWL, CORE_BROKEN, CRAWL, FIT, HAULER, HINTS, HOMECOMING, HUB, type Line, DEPTHWORKS, MISSION1, MISSION2, MISSION3, MISSION4, MISSION5, MISSION6, MISSION7, MISSION8, MISSION9, SORTIE, WALKER, VANTAGE, RAILYARD, ENDING_CRAWL, MACHINES, NOTES, PROLOGUE } from './story/script';
 import { RAMP_GROUP, WORKSHOP_GROUP } from './levels/homecoming';
 import { CHASE } from './levels/mission1';
 import { CROWN_LAYOUT, FLOOR_CULLS, SKYSCRAPER } from './levels/mission4';
@@ -129,6 +141,8 @@ const input = new Input(renderer.domElement, () => settings.keys, () => settings
 const hud = new Hud();
 const arm = new ArmCannon(camera); // first person
 const hero = new HeroModel(scene); // third person
+const walkerModel = new WalkerModel(scene); // Rivet's walker (third person)
+const cockpit = new Cockpit(camera); // ...and its cockpit (first person)
 const slashArc = new SlashArc(scene); // the Edge Blade's cut, in either view
 /** The keys (or pad buttons) for each action slot, as you'd press them now. */
 function abilityKeys(): Partial<Record<AbilityId, string>> {
@@ -278,6 +292,12 @@ let rayMesh!: RayMesh;
 let anchorMeshes!: AnchorMeshes;
 let fogMesh!: FogMesh;
 let normalMesh!: NormalMesh;
+let scaleMesh!: ScaleMesh;
+let penroseMesh!: PenroseMesh;
+let vantageMeshes: VantageMeshes | null = null;
+let splineMesh!: SplineMesh;
+let railMeshes: RailMeshes | null = null;
+let miniMeshes: MiniMeshes | null = null;
 /** Mission 6: NORMAL's room, dressed (its wells and spike banks, its rings away from it, the edge lights). */
 let chamber: ChamberDressing | null = null;
 let works: WorksDressing | null = null;
@@ -493,6 +513,15 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   cine = null;
   rangeMeshes = info.level.range ? new RangeMeshes(root, info.level) : null;
   driftMeshes = info.level.drifts ? new DriftMeshes(root, info.level.drifts) : null;
+  scaleMesh = new ScaleMesh(root);
+  penroseMesh = new PenroseMesh(root);
+  splineMesh = new SplineMesh(root);
+  railMeshes?.dispose();
+  railMeshes = info.level.rails ? new RailMeshes(root, info.level.rails) : null;
+  vantageMeshes?.dispose();
+  vantageMeshes = info.level.vantages ? new VantageMeshes(root, info.level.vantages) : null;
+  miniMeshes?.dispose();
+  miniMeshes = info.level.minis ? new MiniMeshes(root, info.level.minis) : null;
   shaking.clear();
   wasUnder = false;
   document.body.classList.remove('underwater'); // (the last chapter may have ended under water)
@@ -566,6 +595,32 @@ function pause(): void {
   if (document.pointerLockElement) document.exitPointerLock();
 }
 
+/** The trophy wall's trophies, one per lieutenant, in story order (which mission brings each home). */
+const TROPHIES: [Chapter, string][] = [
+  ['mission1', "VERTEX's spring"],
+  ['mission2', "a chip off EDGE's blade"],
+  ['mission3', "one of FACE's hex panels"],
+  ['mission4', "RAY's cracked lens"],
+  ['railyard', 'a curl of SPLINE that will not lie straight'],
+  ['mission5', "a jar of FOG's mist that won't settle"],
+  ['mission6', "NORMAL's arrow, bolted on sideways"],
+  ['walker', "SCALE's red handle, still a bit too big for its hook"],
+  ['mission7', 'a flicker of CLIP, in a jar'],
+  ['vantage', "a corner of VANTAGE that doesn't meet, from any side"],
+  ['mission8', "a grey stitch off MESH"],
+];
+
+/** The trophy wall (CULL's not beaten): what's on it, and how many spaces are left (the middle one's CULL's). */
+function trophyWall(done: readonly string[]): Line[] {
+  const got = TROPHIES.filter(([c]) => done.includes(c)).map(([, t]) => t);
+  const left = TROPHIES.length - got.length;
+  const list = got.length > 1 ? `${got.slice(0, -1).join(', ')}, and ${got[got.length - 1]}` : got[0] ?? 'nothing yet';
+  return [
+    { who: 'WALL', text: `THE TROPHY WALL, bolted to the Hauler's side. ${list[0].toUpperCase()}${list.slice(1)}.` },
+    { who: 'WALL', text: left ? `${left === 1 ? 'One space' : `${left} spaces`} to go, and the one in the middle.` : 'Every space is full but the one in the middle.' },
+  ];
+}
+
 /** The first lines of a chapter. */
 function beginChapter(): void {
   if (chapter === 'prologue') {
@@ -573,38 +628,47 @@ function beginChapter(): void {
     hud.note(...HINTS.start, 6, '#9fd8ff');
   } else if (chapter === 'mission1') {
     dialogue.radio(MISSION1.start);
-    hud.note('MISSION 1', 'keep VERTEX in sight', 4, '#c8f040');
+    hud.note(`MISSION ${missionNumber('mission1')}`, 'keep VERTEX in sight', 4, '#c8f040');
   } else if (chapter === 'mission2') {
     dialogue.radio(MISSION2.start);
-    hud.note('MISSION 2', 'get to the foundry before the district is gone', 4, '#ff5a6a');
+    hud.note(`MISSION ${missionNumber('mission2')}`, 'get to the foundry before the district is gone', 4, '#ff5a6a');
     sim.startSweep();
   } else if (chapter === 'mission3') {
     dialogue.radio(MISSION3.start);
-    hud.note('MISSION 3', 'break the shield cores before FACE takes them', 4, '#5fe0ff');
+    hud.note(`MISSION ${missionNumber('mission3')}`, 'break the shield cores before FACE takes them', 4, '#5fe0ff');
   } else if (chapter === 'mission4') {
     dialogue.radio(MISSION4.start);
-    hud.note('MISSION 5', "reach RAY's tower without being seen", 4, '#ffcf3a');
+    hud.note(`MISSION ${missionNumber('mission4')}`, "reach RAY's tower without being seen", 4, '#ffcf3a');
   } else if (chapter === 'mission5') {
     dialogue.radio(MISSION5.start);
-    hud.note('MISSION 6', 'find Pip: follow its beeps', 4, '#b8f0d8');
+    hud.note(`MISSION ${missionNumber('mission5')}`, 'find Pip: follow its beeps', 4, '#b8f0d8');
   } else if (chapter === 'mission6') {
     dialogue.radio(MISSION6.start);
-    hud.note('MISSION 7', 'walk into a gold pad on a wall: that wall is the floor · find the way through', 5, '#b080ff');
+    hud.note(`MISSION ${missionNumber('mission6')}`, 'walk into a gold pad on a wall: that wall is the floor · find the way through', 5, '#b080ff');
+  } else if (chapter === 'walker') {
+    dialogue.radio(WALKER.start);
+    hud.note(`MISSION ${missionNumber('walker')}`, `fire: its guns · ${keysFor(settings.keys, 'blast')}: the cannon · ${keysFor(settings.keys, 'blade')}: STOMP`, 6, '#ff8a3a');
+  } else if (chapter === 'railyard') {
+    dialogue.radio(RAILYARD.start);
+    hud.note(`MISSION ${missionNumber('railyard')}`, `come down on a rail to grind it · ${keysFor(settings.keys, 'jump')}: off it`, 6, '#7af0ff');
+  } else if (chapter === 'vantage') {
+    dialogue.radio(VANTAGE.start);
+    hud.note(`MISSION ${missionNumber('vantage')}`, 'some things are only true from one place', 5, '#f4b8d8');
   } else if (chapter === 'mission7') {
     dialogue.radio(MISSION7.start);
-    hud.note('MISSION 8', "the world's edge is coming: run, and don't stop", 5, '#40ffd0');
+    hud.note(`MISSION ${missionNumber('mission7')}`, "the world's edge is coming: run, and don't stop", 5, '#40ffd0');
   } else if (chapter === 'depthworks') {
     dialogue.radio(DEPTHWORKS.start);
-    hud.note('MISSION 4', 'fire: the green viewport · blast: the magenta one · only on the pale panels', 6, '#9adfff');
+    hud.note(`MISSION ${missionNumber('depthworks')}`, 'fire: the green viewport · blast: the magenta one · only on the pale panels', 6, '#9adfff');
   } else if (chapter === 'mission8') {
     dialogue.radio(MISSION8.start);
-    hud.note('MISSION 9', 'through the crack, and behind everything', 5, '#d8dcff');
+    hud.note(`MISSION ${missionNumber('mission8')}`, 'through the crack, and behind everything', 5, '#d8dcff');
   } else if (chapter === 'sortie') {
     dialogue.radio(SORTIE.start);
-    hud.note('MISSION 10', 'across the void, the long way round', 5, '#8cc8ff');
+    hud.note(`MISSION ${missionNumber('sortie')}`, 'across the void, the long way round', 5, '#8cc8ff');
   } else if (chapter === 'mission9') {
     dialogue.radio(MISSION9.start);
-    hud.note('MISSION 11', 'the middle of everything', 5, '#ffffff');
+    hud.note(`MISSION ${missionNumber('mission9')}`, 'the middle of everything', 5, '#ffffff');
   } else if (chapter === 'homecoming') {
     // The workshop's been cut out of the world; the Hauler's ramp isn't down yet
     sim.cullGroup(WORKSHOP_GROUP);
@@ -615,7 +679,7 @@ function beginChapter(): void {
     hud.note('HOME', 'back to the workshop', 4, '#ffb070');
   } else if (chapter === 'hauler') {
     // (Back from a boss with something of theirs: Rivet fits it first, and says the rest after)
-    welcome(arriving === 'homecoming' ? HAULER.arrive : arriving === 'depthworks' ? HAULER.backDepth : arriving === 'mission8' ? HAULER.back8 : arriving === 'sortie' ? HAULER.backSortie : arriving === 'mission9' ? HAULER.back9 : []);
+    welcome(arriving === 'homecoming' ? HAULER.arrive : arriving === 'depthworks' ? HAULER.backDepth : arriving === 'mission8' ? HAULER.back8 : arriving === 'sortie' ? HAULER.backSortie : arriving === 'walker' ? HAULER.backWalker : arriving === 'vantage' ? HAULER.backVantage : arriving === 'railyard' ? HAULER.backRail : arriving === 'mission9' ? HAULER.back9 : []);
     arriving = null;
     // CLIP's wall on the beach, once you can dash through it
     if (save.done.includes('mission7')) sim.restoreGroup('clipwallBeach');
@@ -778,10 +842,11 @@ function interact(id: string): void {
   else if (id === 'jared') lines = pick(HAULER.jared);
   else if (id === 'table' && chapter === 'hauler') {
     // (The Depth Works comes before RAY: a save that's already past RAY skips it, and it's on the missions list)
-    const next = !save.done.includes('mission3') ? 'mission3' : !save.done.includes('depthworks') && !save.done.includes('mission4') ? 'depthworks' : !save.done.includes('mission4') ? 'mission4' : !save.done.includes('mission5') ? 'mission5' : !save.done.includes('mission6') ? 'mission6' : !save.done.includes('mission7') ? 'mission7' : !save.done.includes('mission8') ? 'mission8' : !save.done.includes('sortie') ? 'sortie' : !save.done.includes('mission9') ? 'mission9' : null;
+    // (In story order, src/story/order.ts: a save past where a new mission goes is offered it first)
+    const next = nextMission(save.done);
     if (!next) {
       // Everything's done: every mission, to play again
-      dialogue.talk(HAULER.tableDone, () => {
+      dialogue.talk(renumber(HAULER.tableDone, 'mission9'), () => {
         if (document.pointerLockElement) document.exitPointerLock();
         setMode('missions');
       });
@@ -790,17 +855,17 @@ function interact(id: string): void {
     else if (next === 'mission8') {
       // Act 4 starts on black
       sound.play('select', { volume: 0.4 });
-      dialogue.talk(HAULER.table8, () => startAct4());
+      dialogue.talk(renumber(HAULER.table8, 'mission8'), () => startAct4());
       return;
     }
     else if (next === 'mission5') {
       sound.play('select', { volume: 0.4 });
       if (pipTaken()) {
         // Seen it already: straight to the marsh
-        dialogue.talk([HAULER.table5[0], HAULER.taken[3]], () => endAct2());
+        dialogue.talk(renumber([HAULER.table5[0], HAULER.taken[3]], 'mission5'), () => endAct2());
         return;
       }
-      dialogue.talk(HAULER.table5, () => {
+      dialogue.talk(renumber(HAULER.table5, 'mission5'), () => {
         // The fog comes in the back, and Pip's gone
         const at = sim.level.npcs?.find((n) => n.id === 'pip')?.pos;
         if (at) {
@@ -819,14 +884,15 @@ function interact(id: string): void {
       return;
     } else {
       sound.play('select', { volume: 0.4 });
-      dialogue.talk(next === 'mission3' ? HAULER.table : next === 'mission4' ? HAULER.table4 : next === 'mission6' ? HAULER.table6 : next === 'sortie' ? HAULER.tableSortie : next === 'mission9' ? HAULER.table9 : next === 'depthworks' ? HAULER.tableDepth : HAULER.table7, () => {
+      const brief = next === 'mission3' ? HAULER.table : next === 'mission4' ? HAULER.table4 : next === 'mission6' ? HAULER.table6 : next === 'sortie' ? HAULER.tableSortie : next === 'mission9' ? HAULER.table9 : next === 'depthworks' ? HAULER.tableDepth : next === 'walker' ? HAULER.tableWalker : next === 'vantage' ? HAULER.tableVantage : next === 'railyard' ? HAULER.tableRail : HAULER.table7;
+      dialogue.talk(renumber(brief, next), () => {
         loadChapter(next);
         play();
       });
       return;
     }
   }
-  else if (id === 'wall' && chapter === 'hauler') lines = save.done.includes('mission9') ? HAULER.wall9 : save.done.includes('mission8') ? HAULER.wall8 : save.done.includes('mission7') ? HAULER.wall7 : save.done.includes('mission6') ? HAULER.wall6 : save.done.includes('mission5') ? HAULER.wall5 : save.done.includes('mission4') ? HAULER.wall4 : save.done.includes('mission3') ? HAULER.wall3 : HAULER.wall;
+  else if (id === 'wall' && chapter === 'hauler') lines = save.done.includes('mission9') ? HAULER.wall9 : trophyWall(save.done);
   else if (id === 'table') {
     if (!save.done.includes('mission1')) {
       // The mission starts when the briefing ends
@@ -848,7 +914,7 @@ function interact(id: string): void {
     lines = HUB.tableDone;
   } else if (id === 'wall') {
     lines = save.done.includes('mission1')
-        ? [{ who: 'WALL', text: "THE TROPHY WALL. One of VERTEX's springs hangs in the first space. Seven to go." }]
+        ? [{ who: 'WALL', text: `THE TROPHY WALL. One of VERTEX's springs hangs in the first space. ${TROPHIES.length - 1} to go.` }]
         : HUB.wall;
   }
   else if (id === 'range') {
@@ -881,6 +947,21 @@ function interact(id: string): void {
 function storyTrigger(id: string): void {
   if (chapter === 'mission1') return missionTrigger(id);
   if (chapter === 'homecoming') return homecomingTrigger(id);
+  if (chapter === 'railyard') {
+    const lines = RAILYARD[id];
+    if (lines) dialogue.radio(lines);
+    return;
+  }
+  if (chapter === 'vantage') {
+    const lines = VANTAGE[id];
+    if (lines) dialogue.radio(lines);
+    return;
+  }
+  if (chapter === 'walker') {
+    const lines = WALKER[id];
+    if (lines) dialogue.radio(lines);
+    return;
+  }
   if (chapter === 'depthworks') {
     const lines = DEPTHWORKS[id];
     if (id === 'gun') hud.note('VIEWPORT GUN', 'walk into one, out of the other · it keeps your speed', 5, '#9adfff');
@@ -1309,6 +1390,27 @@ function present(): void {
           storeSave(save);
           dialogue.radio(MISSION8.won);
         }
+        if (chapter === 'railyard') {
+          // Nothing to take from SPLINE but a curl of it for the wall
+          if (!save.done.includes('railyard')) save.done.push('railyard');
+          save.chapter = 'hub';
+          storeSave(save);
+          dialogue.radio(RAILYARD.won);
+        }
+        if (chapter === 'vantage') {
+          // Nothing to take from VANTAGE: the world's in one piece again, from everywhere
+          if (!save.done.includes('vantage')) save.done.push('vantage');
+          save.chapter = 'hub';
+          storeSave(save);
+          dialogue.radio(VANTAGE.won);
+        }
+        if (chapter === 'walker') {
+          // Nothing to take from SCALE but a handle for the wall, and the town its own size again
+          if (!save.done.includes('walker')) save.done.push('walker');
+          save.chapter = 'hub';
+          storeSave(save);
+          dialogue.radio(WALKER.won);
+        }
         if (chapter === 'mission9') {
           // The end: nothing to take from CULL. It's seen, and that's all it needed
           if (!save.done.includes('mission9')) save.done.push('mission9');
@@ -1331,7 +1433,10 @@ function present(): void {
         // FACE, the first time: quiet till its shell seals
         // FOG, the first time: quiet till it sinks back under
         // MESH, the first time: quiet till it's woven whole
-        sound.music(chapter === 'mission9' ? (sim.cinema ? 'cullrise' : 'finalboss') : (chapter === 'mission1' || chapter === 'mission2' || chapter === 'mission3' || chapter === 'mission4' || chapter === 'mission5' || chapter === 'mission6' || chapter === 'mission7' || chapter === 'depthworks' || chapter === 'mission8') && sim.cinema ? null : 'boss');
+        sound.music(chapter === 'mission9' ? (sim.cinema ? 'cullrise' : 'finalboss') : (chapter === 'mission1' || chapter === 'mission2' || chapter === 'mission3' || chapter === 'mission4' || chapter === 'mission5' || chapter === 'mission6' || chapter === 'mission7' || chapter === 'depthworks' || chapter === 'mission8' || chapter === 'walker' || chapter === 'vantage' || chapter === 'railyard') && sim.cinema ? null : 'boss');
+        if (chapter === 'railyard' && !sim.cinema) dialogue.radio(RAILYARD.retry, true);
+        if (chapter === 'vantage' && !sim.cinema) dialogue.radio(VANTAGE.retry, true);
+        if (chapter === 'walker' && !sim.cinema) dialogue.radio(WALKER.retry, true);
         if (chapter === 'depthworks' && !sim.cinema) dialogue.radio(DEPTHWORKS.retry, true);
         if (chapter === 'mission1' && !sim.cinema) dialogue.radio(MISSION1.again, true);
         if (chapter === 'mission2' && !sim.cinema) dialogue.radio(MISSION2.retry, true);
@@ -1431,6 +1536,149 @@ function present(): void {
       case 'spikes':
         particles.burst({ ...ev.at, y: ev.at.y + 0.3 }, ['#d8c8ff', '#ffffff', '#b080ff'], 16, 6, 0.08, 0.4, 8);
         sound.play('punchBlock', { volume: 0.8, rate: 1.3, at: ev.at, listener: ear });
+        break;
+      case 'grindStart':
+        // On a rail: a clank, sparks
+        sound.play('land', { volume: 0.7, rate: 1.6 });
+        sound.synth('clang', { volume: 0.25 });
+        particles.burst(ev.at, ['#fff4c0', '#ffb040', '#ffffff'], 18, 5, 0.06, 0.4, 8);
+        break;
+      case 'grindEnd':
+        if (ev.time > 1.5) hud.note(`GRIND ${ev.time.toFixed(1)}s`, '', 1.2, '#7af0ff');
+        if (ev.jumped) sound.play('whoosh', { volume: 0.5, rate: 1.3 });
+        break;
+      case 'nodeBroken':
+        sound.play('crumble', { volume: 0.9, rate: 1.2 });
+        sound.play('checkpoint', { volume: 0.5, rate: 1.5 });
+        particles.burst(ev.at, ['#ffe060', '#7af0ff', '#ffffff'], 40, 9, 0.1, 0.8, 2);
+        if (!said.has('snode')) {
+          said.add('snode');
+          dialogue.radio(RAILYARD.node, true);
+        }
+        break;
+      case 'splineLaid':
+        sound.play('select', { volume: 0.6, rate: 1.2 });
+        if (!said.has('slaid')) said.add('slaid');
+        else if (!said.has('slaid2')) {
+          said.add('slaid2');
+          dialogue.radio(RAILYARD.laid, true);
+        }
+        break;
+      case 'splineFaded':
+        sound.play('glitch', { volume: 0.4, rate: 0.8 });
+        if (!said.has('sfaded')) {
+          said.add('sfaded');
+          dialogue.radio(RAILYARD.faded, true);
+        }
+        break;
+      case 'splineDive':
+        sound.play('whoosh', { volume: 0.9, rate: 0.7 });
+        if (!said.has('sdive')) {
+          said.add('sdive');
+          dialogue.radio(RAILYARD.dive, true);
+        }
+        break;
+      case 'vantagePad':
+        if (!said.has(`vpad${ev.index}`)) {
+          said.add(`vpad${ev.index}`);
+          hud.note('THE EYE', 'look across from here', 3, '#ff8ab8');
+        }
+        sound.play('select', { volume: 0.4, rate: 0.8 });
+        break;
+      case 'vantageAligned':
+        // It lines up: a chime, a shimmer along it, and it's real
+        sound.play('checkpoint', { volume: 0.8, rate: 1.2 });
+        sound.play('whoosh', { volume: 0.6, rate: 0.7 });
+        particles.burst(ev.at, ['#ffffff', '#ff8ab8', '#fde8f0'], 40, 6, 0.12, 1.2, -1);
+        dialogue.radio(ev.index === 0 ? VANTAGE.aligned : VANTAGE.aligned2, true);
+        break;
+      case 'looped':
+        sound.play('glitch', { volume: 0.25, rate: 1.8 });
+        if (ev.n === 1) dialogue.radio(VANTAGE.loop1, true);
+        if (ev.n === 3) dialogue.radio(VANTAGE.loop3, true);
+        break;
+      case 'loopThrough':
+        sound.play('door', { volume: 0.8 });
+        sound.play('checkpoint', { volume: 0.6, rate: 0.9 });
+        dialogue.radio(VANTAGE.through, true);
+        break;
+      case 'vantageWhole':
+        if (ev.whole) {
+          sound.play('select', { volume: 0.7, rate: 1.4 });
+          if (!said.has('vwhole')) {
+            said.add('vwhole');
+            dialogue.radio(VANTAGE.whole, true);
+          }
+        }
+        break;
+      case 'vantageTurned':
+        sound.play('whoosh', { volume: 0.7, rate: 0.6 });
+        if (!said.has('vturned')) {
+          said.add('vturned');
+          dialogue.radio(VANTAGE.turned, true);
+        }
+        break;
+      case 'crushed':
+        // Through a house (or three): a crunch
+        sound.play('crumble', { volume: Math.min(1, 0.45 + ev.n * 0.15), rate: 1.3 + Math.random() * 0.3 });
+        break;
+      case 'stomp': {
+        // Rivet's walker comes down on its foot: a ring of dust and a thump
+        walkerModel.stomped();
+        particles.burst({ ...ev.at, y: ev.at.y + 0.2 }, ['#d8c8a8', '#ffffff', '#ffb040'], 36, 9, 0.12, 0.5, 4);
+        sound.play('land', { volume: 1, rate: 0.55 });
+        sound.synth('clang', { volume: 0.5 });
+        shake = Math.max(shake, 0.35);
+        rumble(input.padDevice, 300, 0.8, 0.6);
+        break;
+      }
+      case 'scaleSlam': {
+        const d = Math.hypot(sim.player.pos.x - ev.at.x, sim.player.pos.z - ev.at.z);
+        particles.burst({ ...ev.at, y: ev.at.y + 0.3 }, ['#ffa040', '#ffffff', '#d8c8a8'], 40, 12, 0.15, 0.6, 3);
+        sound.play('explode', { volume: 0.8, rate: 0.6, at: ev.at, listener: ear });
+        sound.play('land', { volume: 1, rate: 0.4 });
+        shake = Math.max(shake, 0.5 * Math.max(0.3, 1 - d / 40));
+        rumble(input.padDevice, 500, 0.8, 0.8);
+        if (!said.has('scaleRing')) {
+          said.add('scaleRing');
+          dialogue.radio(WALKER.ring);
+        }
+        break;
+      }
+      case 'handleHit':
+        particles.burst(ev.at, ['#ffffff', ev.axis === 'x' ? '#ff4040' : ev.axis === 'y' ? '#40e060' : '#4080ff'], 6, 5, 0.06, 0.25, 2);
+        sound.play('hit', { volume: 0.7, rate: 1.2 });
+        if (!said.has('scalePlan')) {
+          said.add('scalePlan');
+          dialogue.radio(WALKER.plan, true);
+        }
+        break;
+      case 'handleBroke': {
+        const colour = ev.axis === 'x' ? '#ff4040' : ev.axis === 'y' ? '#40e060' : '#4080ff';
+        particles.burst(ev.at, ['#ffffff', colour, colour, '#fff27a'], 40, 10, 0.16, 1.2, 6);
+        scaleMesh.jolt();
+        sound.play('weakHit');
+        sound.play('explode', { volume: 0.7, rate: 1.3, at: ev.at, listener: ear });
+        hitStop = WEAK_HIT_STOP;
+        shake = Math.max(shake, 0.4);
+        break;
+      }
+      case 'scaleShrink':
+        sound.play('glitch', { volume: 0.7, rate: 1.6 });
+        sound.play('whoosh', { volume: 0.7, rate: 1.4 });
+        dialogue.radio(ev.left === 0 ? WALKER.last : WALKER.shrink, true);
+        break;
+      case 'scaleGrow':
+        sound.play('whoosh', { volume: 0.8, rate: 0.5 });
+        sound.play('glitch', { volume: 0.5, rate: 0.5 });
+        shake = Math.max(shake, 0.25);
+        if (!said.has('scaleGrow')) {
+          said.add('scaleGrow');
+          dialogue.radio(WALKER.grow, true);
+        }
+        break;
+      case 'scaleDash':
+        sound.play('whoosh', { volume: 0.6, rate: 1.1, at: ev.at, listener: ear });
         break;
       case 'normalBand':
         // It points: a strip lights up (the way down's going to be along it)
@@ -2136,7 +2384,7 @@ function present(): void {
           ending();
           break;
         }
-        if (chapter === 'mission1' || chapter === 'mission2' || chapter === 'mission3' || chapter === 'mission4' || chapter === 'mission5' || chapter === 'mission6' || chapter === 'mission7' || chapter === 'depthworks' || chapter === 'mission8') {
+        if (chapter === 'mission1' || chapter === 'mission2' || chapter === 'mission3' || chapter === 'mission4' || chapter === 'mission5' || chapter === 'mission6' || chapter === 'mission7' || chapter === 'depthworks' || chapter === 'mission8' || chapter === 'walker' || chapter === 'vantage' || chapter === 'railyard') {
           arriving = replaying ? null : chapter;
           beamHome = true; // (he beamed out: he beams in)
           loadChapter('hub');
@@ -2163,10 +2411,13 @@ function present(): void {
       }
       case 'broken': {
         storyMeshes.gone(ev.group);
+        miniMeshes?.gone(ev.group);
         const b = ev.boxes[0];
         const mid = b ? { x: (b.min.x + b.max.x) / 2, y: (b.min.y + b.max.y) / 2, z: (b.min.z + b.max.z) / 2 } : ev.at;
         for (const box of ev.boxes) {
-          particles.burst({ x: (box.min.x + box.max.x) / 2, y: box.max.y * 0.6, z: (box.min.z + box.max.z) / 2 }, ['#f2b233', '#1a1a1a', '#ffffff', '#9aa3ad'], 30, 8, 0.14, 1, 0);
+          // (SCALE's town: dust and brick, more for a bigger building)
+          if (chapter === 'walker') particles.burst({ x: (box.min.x + box.max.x) / 2, y: box.max.y * 0.6, z: (box.min.z + box.max.z) / 2 }, ['#d8c8b0', '#b84a3a', '#f4ead8', '#8a8e96'], Math.min(40, 8 + Math.round((box.max.y - box.min.y) * 6)), 4 + (box.max.y - box.min.y), 0.08, 0.7, 6);
+          else particles.burst({ x: (box.min.x + box.max.x) / 2, y: box.max.y * 0.6, z: (box.min.z + box.max.z) / 2 }, ['#f2b233', '#1a1a1a', '#ffffff', '#9aa3ad'], 30, 8, 0.14, 1, 0);
         }
         shake = Math.max(shake, 0.3);
         sound.play('explode', { volume: 0.8, at: mid, listener: ear });
@@ -2719,13 +2970,17 @@ function present(): void {
         hud.note('PARRY!', '', 0.6, '#ff5a6a');
         break;
       case 'restored':
+        miniMeshes?.restore(ev.group);
         storyMeshes.restore(ev.group);
         scenery?.restored(ev.group);
         skyscraper?.restored(ev.group);
         storyMeshes.jiggle(ev.group, 0);
         shaking.delete(ev.group);
         break;
-      case 'hidden': storyMeshes.gone(ev.group); break;
+      case 'hidden':
+        storyMeshes.gone(ev.group);
+        miniMeshes?.gone(ev.group);
+        break;
       case 'vertexLand': {
         const p = sim.player.pos;
         const d = Math.hypot(p.x - ev.at.x, p.z - ev.at.z);
@@ -3440,7 +3695,8 @@ function placeCamera(dt: number): void {
   if (settings.thirdPerson) {
     // Over his shoulder, at the same distance whatever's behind him: walls between are cut away (the near
     // plane), floors and ceilings move it up or down. (He topples when beaten; the camera stays.)
-    const boom = placeBoom(eye, p.yaw, p.pitch, settings.leftShoulder ? -1 : 1, sim.solids);
+    // (In the walker: from over its roof, so it's not in front of what you're aiming at)
+    const boom = placeBoom(sim.walker ? { ...eye, y: eye.y + 0.9 } : eye, p.yaw, p.pitch, settings.leftShoulder ? -1 : 1, sim.solids, sim.walker ? WALKER_SPEC.boom : 1);
     boomDistance = boom.distance;
     camera.position.set(boom.pos.x + jx, boom.pos.y + jy, boom.pos.z);
     camera.rotation.set(p.pitch, p.yaw, 0);
@@ -4012,16 +4268,20 @@ function frame(now: number): void {
     sound.play('whoosh', { volume: 0.6, rate: 1.3 });
   }
   const formed = (beamT === null || heroFormed(beamT)) && !gone;
-  arm.root.visible = inStage && !settings.thirdPerson && sim.dying === 0 && blinkOn && formed && !fit && !sim.cinema;
+  arm.root.visible = inStage && !settings.thirdPerson && sim.dying === 0 && blinkOn && formed && !fit && !sim.cinema && !sim.walker;
+  // Rivet's walker: drawn round you in third person, its cockpit round the view in first
+  const inWalker = inStage && !!sim.walker && formed;
+  walkerModel.update(playing ? dt : 0, sim.walker ? { pos: p.pos, yaw: p.yaw, pitch: p.pitch, speed: Math.hypot(p.vel.x, p.vel.z), grounded: p.grounded, vy: p.vel.y, state: sim.walker } : null, inWalker && ((settings.thirdPerson && boomDistance > BOOM.hideAt) || sim.cinema) && blinkOn);
+  cockpit.update(playing ? dt : 0, sim.walker, inWalker && !settings.thirdPerson && !sim.cinema && sim.dying === 0, Math.hypot(p.vel.x, p.vel.z));
   if (outT !== null) beam.out(outT, sim.player.pos, performance.now() / 1000);
   else beam.update(inStage ? beamT : null, sim.player.pos, performance.now() / 1000);
   hero.update(playing || finishing ? dt : 0, {
     pos: p.pos,
     yaw: p.yaw,
     pitch: p.pitch,
-    speed: fit ? 0 : Math.hypot(p.vel.x, p.vel.z),
-    grounded: p.grounded || !!fit, // (standing for Rivet, whatever the paused sim last said)
-    vy: fit ? 0 : p.vel.y,
+    speed: fit || sim.grind ? 0 : Math.hypot(p.vel.x, p.vel.z), // (on a rail: stood still on it, riding)
+    grounded: p.grounded || !!fit || !!sim.grind, // (standing for Rivet, whatever the paused sim last said)
+    vy: fit || sim.grind ? 0 : p.vel.y,
     sliding: p.slide > 0,
     chargeLevel: 0,
     charge: 0,
@@ -4036,7 +4296,7 @@ function frame(now: number): void {
       dash: sim.clipDash.t,
       blade: hasBlade ? sim.blade : null,
     },
-  }, (inStage && ((settings.thirdPerson && boomDistance > BOOM.hideAt) || !!fit || sim.cinema) && formed) || !!finishing); // the credits end on him
+  }, (inStage && !sim.walker && ((settings.thirdPerson && boomDistance > BOOM.hideAt) || !!fit || sim.cinema) && formed) || !!finishing); // the credits end on him (and he's in the walker's cockpit, in it)
   // The sim aims along the camera's line in third person
   sim.thirdPerson = settings.thirdPerson;
   sim.viewOrigin = settings.thirdPerson ? { x: camera.position.x, y: camera.position.y, z: camera.position.z } : null;
@@ -4085,6 +4345,15 @@ function frame(now: number): void {
   glitchFlicker(sim.time);
   for (const [g, until] of shaking) storyMeshes.jiggle(g, sim.time < until ? 0.18 : 0);
   normalMesh.sync(sim.boss, sim.time);
+  scaleMesh.sync(sim.boss, sim.time, playing ? dt : 0, sim.enemyShots);
+  penroseMesh.sync(sim.boss, sim.time, playing ? dt : 0, sim.player.pos);
+  vantageMeshes?.sync(sim.vantageT, sim.time);
+  splineMesh.sync(sim.boss, sim.time);
+  // Grinding: sparks off your boots, more the faster you go
+  if (playing && sim.grind && Math.random() < Math.min(1, sim.grind.speed / 14)) {
+    const f = sim.player.pos;
+    particles.burst({ x: f.x, y: f.y - 0.05, z: f.z }, ['#fff4c0', '#ffb040', '#ff7a20'], 3, 3.5, 0.05, 0.3, 10);
+  }
   driftMeshes?.sync(sim.time, playing ? dt : 0);
   chamber?.sync(sim.boss, sim.boots, sim.time);
   works?.sync(
@@ -4224,6 +4493,80 @@ function frame(now: number): void {
     } else if (fighting && b.hp <= CULL.lastPhase && !said.has('last')) {
       said.add('last');
       dialogue.radio(MISSION9.last, true);
+    }
+  }
+  if (chapter === 'railyard' && sim.boss?.spline) {
+    const b = sim.boss;
+    if (sim.cinema) {
+      // SPLINE's cinematic: it draws itself in, round the yard
+      [0.4, 1.8, 3.2].forEach((at, i) => {
+        if (b.t >= at && !said.has(`scine${i}`)) {
+          said.add(`scine${i}`);
+          dialogue.radio([RAILYARD.intro[i]], true);
+          sound.play('whoosh', { volume: 0.6, rate: 0.7 + i * 0.25 });
+        }
+      });
+      if (b.t >= SPLINE.introTime - 0.4 && !said.has('scineMusic')) {
+        said.add('scineMusic');
+        sound.music('boss');
+      }
+    } else if (said.has('scine0') && !said.has('scineEnd')) {
+      said.add('scineEnd');
+      dialogue.radio(RAILYARD.plan, true);
+    }
+    if (b.hp <= SPLINE.hp / 2 && b.mode !== 'dying' && b.mode !== 'dead' && !said.has('shalf')) {
+      said.add('shalf');
+      dialogue.radio(RAILYARD.half, true);
+    }
+  }
+  if (chapter === 'vantage' && sim.boss?.penrose) {
+    const b = sim.boss;
+    if (sim.cinema) {
+      // VANTAGE's cinematic: it builds itself, turning, a line to each bar
+      [0.5, 2.0, 3.5].forEach((at, i) => {
+        if (b.t >= at && !said.has(`vcine${i}`)) {
+          said.add(`vcine${i}`);
+          dialogue.radio([VANTAGE.intro[i]], true);
+          sound.play('select', { volume: 0.6, rate: 0.6 + i * 0.2 });
+        }
+      });
+      if (b.t >= PENROSE.introTime - 0.4 && !said.has('vcineMusic')) {
+        said.add('vcineMusic');
+        sound.music('boss');
+      }
+    } else if (said.has('vcine0') && !said.has('vcineEnd')) {
+      said.add('vcineEnd');
+      dialogue.radio(VANTAGE.plan, true);
+    }
+    if (b.hp <= PENROSE.hp / 2 && b.mode !== 'dying' && b.mode !== 'dead' && !said.has('vhalf')) {
+      said.add('vhalf');
+      dialogue.radio(VANTAGE.half, true);
+    }
+    if (b.penrose!.marks.length && !said.has('vstrike')) {
+      said.add('vstrike');
+      dialogue.radio(VANTAGE.strike, true);
+    }
+  }
+  if (chapter === 'walker' && sim.boss?.scale) {
+    const b = sim.boss;
+    if (sim.cinema) {
+      // SCALE's cinematic: it grows itself up out of the paving, a line to each size
+      [0.5, 2.2, 3.9].forEach((at, i) => {
+        if (b.t >= at && !said.has(`scine${i}`)) {
+          said.add(`scine${i}`);
+          dialogue.radio([WALKER.intro[i]], true);
+          shake = Math.max(shake, 0.12 + i * 0.1);
+          sound.play('whoosh', { volume: 0.6, rate: 0.8 - i * 0.15 });
+        }
+      });
+      if (b.t >= SCALE.introTime - 0.4 && !said.has('scineMusic')) {
+        said.add('scineMusic');
+        sound.music('boss');
+      }
+    } else if (said.has('scine0') && !said.has('scineEnd')) {
+      said.add('scineEnd');
+      dialogue.radio(WALKER.plan, true);
+      said.add('scalePlan');
     }
   }
   if (chapter === 'depthworks' && sim.boss?.depth) {

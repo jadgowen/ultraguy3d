@@ -14,6 +14,9 @@ import { MeshBossMesh } from './meshboss';
 import { NormalMesh } from './normal';
 import { RayMesh } from './ray';
 import { SkyboxMesh } from './flight/skybox';
+import { ScaleMesh } from './scale';
+import { PenroseMesh } from './penrose';
+import { SplineMesh } from './spline';
 import { pip, rivet, truck } from './story';
 import { VertexMesh } from './vertex';
 import { disposeTree } from './world';
@@ -21,7 +24,7 @@ import { disposeTree } from './world';
 /** Each speaker's colour (the card's): the rim light, and the drawn icons. */
 export const SPEAKER_COLOUR: Record<Exclude<Speaker, ''>, string> = {
   RIVET: '#ff6a5a', PIP: '#9af0e0', JARED: '#ffd23f', CULL: '#ffffff', VERTEX: '#c8f040', EDGE: '#ff5a6a',
-  FACE: '#5fe0ff', RAY: '#ffcf3a', FOG: '#b8c8d8', NORMAL: '#8ab8ff', CLIP: '#40ffd0', DEPTH: '#9adfff', MESH: '#ff9a40', SKYBOX: '#8cc8ff',
+  FACE: '#5fe0ff', RAY: '#ffcf3a', FOG: '#b8c8d8', NORMAL: '#8ab8ff', CLIP: '#40ffd0', DEPTH: '#9adfff', MESH: '#ff9a40', SKYBOX: '#8cc8ff', SCALE: '#ff8a3a', VANTAGE: '#f4b8d8', SPLINE: '#7af0ff',
   NOTE: '#ffd23f', TABLE: '#7fe8ff', WALL: '#c9a060',
 };
 
@@ -35,6 +38,14 @@ interface Shot {
   top?: number;
   /** Turned this far from straight on (radians). */
   turn?: number;
+}
+
+/** SPLINE: its head, and a curl of its body behind it. */
+function splinePortrait(s: THREE.Object3D): THREE.Object3D {
+  const m = new SplineMesh(s);
+  const b = { mode: 'idle', flash: 0, spline: { head: { x: 0, y: 0, z: 0 }, trail: Array.from({ length: 30 }, (_, i) => ({ x: Math.sin(i * 0.35) * 2.2, y: -i * 0.12, z: i * 0.45 })), rail: null, nodes: [], life: 0 } };
+  m.sync(b as never, 0);
+  return bossRoot(m);
 }
 
 /** The boss meshes keep their model in a private `root`, shown once the fight starts: here, it's shown now. */
@@ -59,6 +70,9 @@ const SHOTS: Partial<Record<Speaker, Shot>> = {
   MESH: { build: (s) => bossRoot(new MeshBossMesh(s)), top: 0.6 },
   CULL: { build: (s) => bossRoot(new CullMesh(s)) },
   SKYBOX: { build: (s) => bossRoot(new SkyboxMesh(s)), turn: 0.6 },
+  SCALE: { build: (s) => bossRoot(new ScaleMesh(s)), turn: 0.5 },
+  VANTAGE: { build: (s) => bossRoot(new PenroseMesh(s)), turn: 0.4 },
+  SPLINE: { build: (s) => splinePortrait(s), turn: 0.3 },
 };
 
 /** What's showing of it: every visible mesh, in the world. */

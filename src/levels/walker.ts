@@ -1,0 +1,213 @@
+// THE WALKER MISSION: OUT OF PROPORTION (docs/story.md). SCALE's town: a whole town it has shrunk, ground and
+// all, to the size of a model railway, sat in the hole it was scooped out of. Everybody got out. CULL's machines
+// stride about in it like giants, and so do you, in Rivet's walker (src/game/walker.ts): four metres of scrap
+// with guns, a cannon and a stomp. Anything lower than her knees she walks straight through. In from the south:
+//  - The suburbs: streets of little houses and trees, cars on the main street. Drones, a hopper. Walk through.
+//  - The railway: a train set across the town (it was a real train), the station. Rammers up the main street.
+//  - Downtown: office blocks up to her chest (stomp them, shoot them, or take the streets), shops along the
+//    main street, a skyscraper with a gun post on its roof, bombers.
+//  - The skyscrapers: a row of them wall to wall across the town, taller than she is. Bring one down.
+//  - The town square: paving, a fountain, a bandstand, the church, trees. SCALE grows itself up out of the middle.
+// Round it all, the sides of the hole: rock, too steep to climb. Built in code from boxes; the town is
+// src/game/minicity.ts (drawn by src/render/minicity.ts). Lines: WALKER in src/story/script.ts.
+import type { Box, Vec3 } from '../game/collision';
+import type { EnemySpawn } from '../game/enemies';
+import { MINI_HP, type MiniKind, type MiniSpec, miniBoxes, seeded } from '../game/minicity';
+import type { Block, BlockKind, Checkpoint, Level } from '../game/level';
+
+const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Box => ({
+  min: { x: Math.min(x0, x1), y: Math.min(y0, y1), z: Math.min(z0, z1) },
+  max: { x: Math.max(x0, x1), y: Math.max(y0, y1), z: Math.max(z0, z1) },
+});
+const block = (kind: BlockKind, b: Box, extra: Partial<Block> = {}): Block => ({ kind, ...b, ...extra });
+
+/** The hole the town sits in: its floor, from side to side and south to north. */
+export const HOLE = { half: 36, z0: 78, z1: -136, rim: 9 };
+/** The main street (kept clear but for cars), south to north. */
+export const MAIN = { half: 5, z0: 74, z1: -60 };
+/** The row of skyscrapers across the town: where, each one's width, how many, how tall. */
+export const TOWERS = { z: -52, size: 4.5, columns: 16, h: 6.5 };
+/** The town square. */
+export const PLAZA = { half: 32, z0: -62, z1: -132 };
+/** Where SCALE waits (it grows up out of the paving here). */
+export const SCALE_HOME: Vec3 = { x: 0, y: 0, z: -100 };
+/** The skyscraper with a gun post on its roof (it doesn't come down). */
+export const GUN_TOWER = { x: -12, z: 2, w: 4, h: 5 };
+
+const WALLS = ['#f4ead8', '#f8f4ec', '#f2dca0', '#c8dcf0', '#f0c8b8', '#d8e8c8', '#e8d8f0'];
+const ROOFS = ['#b84a3a', '#8a4a30', '#6a6a72', '#a8583a', '#4a5a6a'];
+const CARS = ['#d83a30', '#3a6ad0', '#f0f0f0', '#40a060', '#f2c230', '#30343c'];
+const OFFICES = ['#c8c4bc', '#b8bcc4', '#d8ccb8', '#a8b0b8'];
+const TOWER_GLASS = ['#a8c8e8', '#c8d8e8', '#98b0c8', '#b8c0d0'];
+const LEAVES = ['#4a8a3a', '#5a9a40', '#3a7a3a', '#6aa048'];
+
+const rand = seeded(42);
+const pick = <T>(a: readonly T[]) => a[Math.floor(rand() * a.length)];
+const between = (a: number, b: number) => a + (b - a) * rand();
+
+const minis: MiniSpec[] = [];
+function put(kind: MiniKind, x: number, z: number, w: number, d: number, h: number, colour: string, extra: Partial<MiniSpec> = {}): void {
+  const hp = extra.hp ?? MINI_HP[kind];
+  minis.push({ kind, pos: { x, y: 0, z }, w, d, h, colour, hp, ...(hp > 0 ? { group: `mini${minis.length}` } : {}), ...extra });
+}
+
+// The suburbs: both sides of the main street, rows of houses with a cross street every third row, trees between
+for (const side of [-1, 1]) {
+  let row = 0;
+  for (let z = 71; z > 39; z -= 3.4, row++) {
+    if (row % 3 === 2) continue; // a cross street
+    for (let x = MAIN.half + 2.2; x < HOLE.half - 2; x += 3.3) {
+      if (rand() < 0.14) {
+        put('tree', side * (x + between(-0.4, 0.4)), z + between(-0.4, 0.4), 1.1, 1.1, between(1, 1.4), pick(LEAVES));
+        continue;
+      }
+      put('house', side * x, z, between(1.5, 2), between(1.5, 1.9), between(0.75, 1.05), pick(WALLS), { roof: pick(ROOFS), turn: rand() < 0.5 });
+    }
+  }
+  // Trees along the main street
+  for (let z = 72; z > 40; z -= 6) put('tree', side * (MAIN.half + 0.6), z, 1, 1, 1.2, pick(LEAVES));
+}
+// Cars on the main street (and parked)
+for (const [x, z, turn] of [[2.5, 60, false], [-2.5, 52, false], [3, 44, false], [-3.2, 20, false], [2.8, 8, false], [-2, -14, false], [3, -30, false], [-6, 36, true]] as const) {
+  put('car', x, z, 0.5, 1.1, 0.55, pick(CARS), { turn });
+}
+// The railway: a line across the town, a train on it, the station by the main street
+for (let i = 0; i < 6; i++) put('train', -22 + i * 2.7, 31.5, 2.5, 0.8, 0.85, i === 0 ? '#c8302a' : '#2a5a9a', { turn: true });
+put('station', 10, 34.5, 5, 2.2, 1.3, '#e8d8b8', { roof: '#6a4a3a' });
+for (let x = 14; x < HOLE.half - 2; x += 3.4) put('house', x, 36, 1.8, 1.6, 0.9, pick(WALLS), { roof: pick(ROOFS) });
+for (let x = -HOLE.half + 3; x < -MAIN.half - 2; x += 3.4) if (x < -24 || x > -10) put('tree', x, 36, 1.1, 1.1, 1.3, pick(LEAVES));
+// Downtown: blocks of offices, shops along the main street, skyscrapers out at the sides
+for (const side of [-1, 1]) {
+  for (let z = 22; z > -44; z -= 4.8) {
+    // Shops on the main street
+    // (Their fronts to the street)
+    put('shop', side * (MAIN.half + 1.3), z, 2.2, 1.8, between(1, 1.25), pick(WALLS), { roof: pick(ROOFS), turn: true, flip: side > 0 });
+    put('shop', side * (MAIN.half + 1.3), z - 2.3, 2.2, 1.8, between(1, 1.25), pick(WALLS), { roof: pick(ROOFS), turn: true, flip: side > 0 });
+    // Offices behind, a street (4 m) between each block of them
+    for (let x = MAIN.half + 6; x < HOLE.half - 3; x += 5.6) {
+      const at = { x: side * x, z: z - 1.2 };
+      if (Math.hypot(at.x - GUN_TOWER.x, at.z - GUN_TOWER.z) < 5) continue;
+      if (x > 22 && rand() < 0.5) put('tower', at.x, at.z, 3.4, 3.4, between(4.5, 7), pick(TOWER_GLASS));
+      else put('office', at.x, at.z, 3.4, 3.4, between(1.8, 3), pick(OFFICES));
+    }
+  }
+}
+// The tower with the gun post (it stays up: it's holding the gun)
+put('tower', GUN_TOWER.x, GUN_TOWER.z, GUN_TOWER.w, GUN_TOWER.w, GUN_TOWER.h, '#98b0c8', { hp: 0 });
+// The skyscrapers across the town, wall to wall: each its own group, so one can come down
+const towerGroups: string[] = [];
+for (let i = 0; i < TOWERS.columns; i++) {
+  const x = -HOLE.half + TOWERS.size / 2 + i * TOWERS.size;
+  const group = `towers${i}`;
+  towerGroups.push(group);
+  minis.push({ kind: 'tower', pos: { x, y: 0, z: TOWERS.z }, w: TOWERS.size, d: 4, h: TOWERS.h + (i % 3) * 0.6, colour: TOWER_GLASS[i % TOWER_GLASS.length], group, hp: 8 });
+}
+// The town square: its edges (houses and shops, trees), the church, the fountain, the bandstand, offices for cover
+for (const side of [-1, 1]) {
+  for (let z = -68; z > PLAZA.z1 + 2; z -= 3.6) put(rand() < 0.3 ? 'tree' : 'house', side * (PLAZA.half + 1.4), z, 1.8, 1.8, between(0.8, 1.1), pick(WALLS), { roof: pick(ROOFS), turn: true });
+}
+for (let x = -PLAZA.half + 2; x < PLAZA.half - 1; x += 3.6) if (Math.abs(x) > 4) put('house', x, PLAZA.z1 + 1.4, 1.8, 1.8, between(0.8, 1.1), pick(WALLS), { roof: pick(ROOFS) });
+put('church', -22, -122, 4, 7, 5, '#e8e0d0', { roof: '#5a5a62' });
+put('fountain', -14, -84, 2.4, 2.4, 1.1, '#c8c4bc');
+put('bandstand', 16, -86, 3, 3, 1.6, '#ffffff', { roof: '#3a7a5a' });
+put('office', 20, -112, 3.6, 3.6, 2.4, pick(OFFICES));
+put('office', -20, -100, 3.6, 3.6, 2.2, pick(OFFICES));
+put('office', 8, -126, 3.6, 3.6, 2.6, pick(OFFICES));
+for (const [x, z] of [[-26, -72], [26, -70], [-8, -76], [10, -76], [24, -96], [-26, -108], [14, -118], [-6, -128]]) put('tree', x, z, 1.3, 1.3, 1.5, pick(LEAVES));
+
+/** The town, all of it (the renderer and the tests want it). */
+export const MINIS: readonly MiniSpec[] = minis;
+export const TOWER_GROUPS: readonly string[] = towerGroups;
+
+const ROCK = HOLE.rim;
+const blocks: Block[] = [
+  // The floor of the hole: the main street, the town either side of it, the square
+  block('floor', box(-MAIN.half, -1, PLAZA.z0, MAIN.half, 0, HOLE.z0), { look: 'asphalt' }),
+  block('floor', box(-HOLE.half, -1, PLAZA.z0, -MAIN.half, 0, HOLE.z0), { look: 'paving' }),
+  block('floor', box(MAIN.half, -1, PLAZA.z0, HOLE.half, 0, HOLE.z0), { look: 'paving' }),
+  block('floor', box(-HOLE.half, -1, HOLE.z1, HOLE.half, 0, PLAZA.z0), { look: 'cobbles' }),
+  // The railway's bed
+  block('floor', box(-HOLE.half, 0, 30.6, HOLE.half, 0.05, 32.4), { look: 'gravel' }),
+  // The sides of the hole: rock, too steep to climb
+  block('wall', box(-HOLE.half - 6, -1, HOLE.z1 - 6, -HOLE.half, ROCK, HOLE.z0 + 6), { look: 'rock' }),
+  block('wall', box(HOLE.half, -1, HOLE.z1 - 6, HOLE.half + 6, ROCK, HOLE.z0 + 6), { look: 'rock' }),
+  block('wall', box(-HOLE.half, -1, HOLE.z0, HOLE.half, ROCK, HOLE.z0 + 6), { look: 'rock' }),
+  block('wall', box(-HOLE.half, -1, HOLE.z1 - 6, HOLE.half, ROCK, HOLE.z1), { look: 'rock' }),
+  // The town (drawn by src/render/minicity.ts)
+  ...minis.flatMap((m) => miniBoxes(m).map((b) => block('block', b, { unseen: true, ...(m.group ? { group: m.group, breakable: m.hp } : {}) }))),
+];
+
+const enemies: EnemySpawn[] = [
+  // The suburbs
+  { kind: 'drone', pos: { x: -4, y: 6, z: 50 } },
+  { kind: 'drone', pos: { x: 6, y: 7, z: 46 } },
+  { kind: 'hopper', pos: { x: 0, y: 0.5, z: 54 } },
+  // The railway: rammers up the main street
+  { kind: 'rammer', pos: { x: 2, y: 0.6, z: 26 } },
+  { kind: 'rammer', pos: { x: -2, y: 0.6, z: 22 } },
+  // Downtown: a gun post on the tower, bombers, drones, a splitter
+  { kind: 'sentry', pos: { x: GUN_TOWER.x, y: GUN_TOWER.h + 0.6, z: GUN_TOWER.z } },
+  { kind: 'bomber', pos: { x: 0, y: 10, z: 6 } },
+  { kind: 'drone', pos: { x: -6, y: 7, z: -8 } },
+  { kind: 'drone', pos: { x: 6, y: 7, z: -14 } },
+  { kind: 'splitter', pos: { x: 1, y: 0.65, z: -22 } },
+  // Before the skyscrapers
+  { kind: 'warden', pos: { x: 0, y: 1, z: -40 } },
+  { kind: 'drone', pos: { x: 4, y: 8, z: -44 } },
+  { kind: 'bomber', pos: { x: -4, y: 11, z: -46 } },
+];
+
+const checkpoints: Checkpoint[] = [
+  { area: null, spawn: { x: 0, y: 0, z: 70 }, yaw: 0 },
+  { area: box(-MAIN.half, -1, 24, MAIN.half, 5, 28), spawn: { x: 0, y: 0, z: 26 }, yaw: 0 },
+  { area: box(-MAIN.half, -1, PLAZA.z0, MAIN.half, 5, TOWERS.z - 3), spawn: { x: 0, y: 0, z: -58 }, yaw: 0 },
+];
+
+const trigger = (id: string, b: Box) => ({ id, areas: [b] });
+
+export const WALKER_LEVEL: Level = {
+  name: 'OUT OF PROPORTION',
+  theme: {
+    skyTop: '#3a7ad8',
+    skyHorizon: '#ffd8a8', // late afternoon
+    fog: '#e8c8a8',
+    fogNear: 70,
+    fogFar: 240,
+    floor: '#5a5e66',
+    wall: '#8a7a6a',
+    platform: '#f2b233',
+    block: '#c9cfd8',
+    water: '#2aa8c0',
+    sun: { colour: '#ffe0b0', intensity: 2.6, from: [-0.6, 0.7, 0.4] },
+  },
+  blocks,
+  spawn: checkpoints[0].spawn,
+  spawnYaw: 0,
+  killY: -20,
+  checkpoints,
+  enemies,
+  pickups: [
+    { pos: { x: 0, y: 0.6, z: 36 }, big: true },
+    { pos: { x: GUN_TOWER.x + 1.2, y: GUN_TOWER.h + 0.6, z: GUN_TOWER.z }, big: true },
+    { pos: { x: 0, y: 0.6, z: -18 }, big: false },
+    { pos: { x: 0, y: 0.6, z: -60 }, big: true },
+    { pos: { x: -24, y: 0.6, z: -80 }, big: true },
+    { pos: { x: 24, y: 0.6, z: -124 }, big: true },
+  ],
+  doors: [],
+  water: [],
+  goal: null,
+  boss: { kind: 'scale', pos: SCALE_HOME, arena: [{ x: -PLAZA.half + 2, y: 0, z: PLAZA.z0 - 2 }, { x: PLAZA.half - 2, y: 0, z: PLAZA.z1 + 2 }] },
+  walker: true,
+  minis: MINIS as MiniSpec[],
+  triggers: [
+    trigger('walkerDrop', box(-MAIN.half, -1, 60, MAIN.half, 6, 68)),
+    trigger('walkerRail', box(-HOLE.half, -1, 33, HOLE.half, 8, 40)),
+    trigger('walkerTown', box(-HOLE.half, -1, 16, HOLE.half, 8, 24)),
+    trigger('walkerTowers', box(-HOLE.half, -1, TOWERS.z + 3, HOLE.half, 8, TOWERS.z + 12)),
+    trigger('walkerPlaza', box(-HOLE.half, -1, PLAZA.z0 - 4, HOLE.half, 8, PLAZA.z0 + 2)),
+  ],
+  props: [],
+  // Out past the rim of the hole: hills, birds; no skyline (the town's down here, small)
+  scenery: { seed: 11, wallsFrom: 99, skyline: false, mesas: true, birds: 6, dust: '#fff0d8' },
+};

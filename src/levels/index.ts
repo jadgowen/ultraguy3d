@@ -12,6 +12,9 @@ import { MISSION7 } from './mission7';
 import { MISSION8_DEPTH } from './depthworks';
 import { MISSION8 } from './mission8';
 import { MISSION9 } from './mission9';
+import { WALKER_LEVEL } from './walker';
+import { VANTAGE_LEVEL } from './vantage';
+import { RAILYARD_LEVEL } from './railyard';
 import { HOMECOMING } from './homecoming';
 import { SORTIE_LEVEL } from './sortie';
 import { HAULER } from './hauler';
@@ -38,7 +41,7 @@ export const STAGES: StageInfo[] = [
 ];
 
 /** The story, in order (docs/story.md). */
-export type Chapter = 'prologue' | 'hub' | 'mission1' | 'mission2' | 'homecoming' | 'hauler' | 'mission3' | 'mission4' | 'mission5' | 'mission6' | 'mission7' | 'depthworks' | 'mission8' | 'sortie' | 'mission9';
+export type Chapter = 'prologue' | 'hub' | 'mission1' | 'mission2' | 'homecoming' | 'hauler' | 'mission3' | 'mission4' | 'mission5' | 'mission6' | 'mission7' | 'depthworks' | 'mission8' | 'sortie' | 'mission9' | 'walker' | 'vantage' | 'railyard';
 
 export interface StoryStage {
   id: Chapter;
@@ -58,6 +61,9 @@ export const CHAPTERS: Record<Chapter, StoryStage> = {
   mission5: { id: 'mission5', level: MISSION5, music: 'marsh' },
   mission6: { id: 'mission6', level: MISSION6, music: 'fortress' },
   mission7: { id: 'mission7', level: MISSION7, music: 'edge' },
+  walker: { id: 'walker', level: WALKER_LEVEL, music: 'chase' },
+  vantage: { id: 'vantage', level: VANTAGE_LEVEL, music: 'memories' },
+  railyard: { id: 'railyard', level: RAILYARD_LEVEL, music: 'chase' },
   depthworks: { id: 'depthworks', level: MISSION8_DEPTH, music: 'fortress' },
   mission8: { id: 'mission8', level: MISSION8, music: 'backface' },
   sortie: { id: 'sortie', level: SORTIE_LEVEL, music: 'edge' },
@@ -71,9 +77,12 @@ export const MISSIONS: { id: Chapter; boss: string; colour: string }[] = [
   { id: 'mission3', boss: 'FACE', colour: '#5fe0ff' },
   { id: 'depthworks', boss: 'DEPTH', colour: '#9adfff' },
   { id: 'mission4', boss: 'RAY', colour: '#ffcf3a' },
+  { id: 'railyard', boss: 'SPLINE', colour: '#7af0ff' },
   { id: 'mission5', boss: 'FOG', colour: '#b8f0d8' },
   { id: 'mission6', boss: 'NORMAL', colour: '#b080ff' },
+  { id: 'walker', boss: 'SCALE', colour: '#ff8a3a' },
   { id: 'mission7', boss: 'CLIP', colour: '#40ffd0' },
+  { id: 'vantage', boss: 'VANTAGE', colour: '#f4b8d8' },
   { id: 'mission8', boss: 'MESH', colour: '#d8dcff' },
   { id: 'sortie', boss: 'SKYBOX', colour: '#8cc8ff' },
   { id: 'mission9', boss: 'CULL', colour: '#ffffff' },

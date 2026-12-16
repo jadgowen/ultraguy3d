@@ -26,9 +26,12 @@ import { MESH, type MeshOut, type MeshState, createMesh, meshCentre, meshHurt, m
 import { CULL, type CullOut, type CullState, createCull, cullCentre, cullHit, cullTangible, cullTouches, stepCull } from './cull';
 import { CLIP, type ClipOut, type ClipState, clipCentre, clipFloor, clipHurt, clipTangible, clipTouches, createClip, stepClip } from './clip';
 import { DEPTH, type DepthOut, type DepthState, createDepth, depthCentre, depthTangible, stepDepth } from './depth';
+import { SPLINE, type SplineOut, type SplineState, createSpline, splineCentre, splineTangible, splineTouches, stepSpline } from './spline';
+import { PENROSE, type PenroseOut, type PenroseState, createPenrose, penroseCentre, penroseHurt, penroseOpen, penroseTangible, penroseTouches, stepPenrose } from './penrose';
+import { SCALE, type ScaleOut, type ScaleState, createScale, scaleCentre, scaleOpen, scaleRadius, scaleTangible, scaleTouches, stepScale } from './scale';
 import { FOG, type FogOut, type FogState, createFog, stirFog, fogCentre, fogHidden, fogRadius, fogTangible, fogTouches, stepFog } from './fog';
 
-export type BossKind = 'volt' | 'tide' | 'vertex' | 'edge' | 'face' | 'ray' | 'fog' | 'normal' | 'clip' | 'depth' | 'mesh' | 'cull';
+export type BossKind = 'volt' | 'tide' | 'vertex' | 'edge' | 'face' | 'ray' | 'fog' | 'normal' | 'clip' | 'depth' | 'mesh' | 'cull' | 'scale' | 'vantage' | 'spline';
 
 export interface BossSpawn {
   kind: BossKind;
@@ -83,6 +86,12 @@ export const BOSS_DEFS: Record<BossKind, BossDef> = {
   depth: { name: 'DEPTH', reward: null, weakness: null, hp: DEPTH.hp, contactDamage: DEPTH.contactDamage },
   // The lieutenants' last stand: nothing to take from it but the way on
   mesh: { name: 'MESH', reward: null, weakness: null, hp: MESH.hp, contactDamage: MESH.contactDamage },
+  // Too big for you: fought in Rivet's walker (nothing to take but a handle for the wall)
+  scale: { name: 'SCALE', reward: null, weakness: null, hp: SCALE.hp, contactDamage: SCALE.contactDamage },
+  // Ride it to hurt it (nothing to take but a node for the wall)
+  spline: { name: 'SPLINE', reward: null, weakness: null, hp: SPLINE.hp, contactDamage: SPLINE.contactDamage },
+  // Only real from one place (nothing to take: its trophy's a corner that doesn't meet)
+  vantage: { name: 'VANTAGE', reward: null, weakness: null, hp: PENROSE.hp, contactDamage: PENROSE.contactDamage },
   // The end of it: nothing to take, only the ending
   cull: { name: 'CULL', reward: null, weakness: null, hp: CULL.hp, contactDamage: CULL.contactDamage },
 };
@@ -174,6 +183,12 @@ export interface Boss {
   mesh: MeshState | null;
   /** Cull's hiding (null for the others). */
   cull: CullState | null;
+  /** Scale's size (null for the others). */
+  scale: ScaleState | null;
+  /** Vantage's angle (null for the others). */
+  penrose: PenroseState | null;
+  /** Spline's rails (null for the others). */
+  spline: SplineState | null;
 }
 
 export interface BossContext {
@@ -215,6 +230,12 @@ export interface BossOut {
   mesh: MeshOut | null;
   /** Cull: what happened this step. */
   cull: CullOut | null;
+  /** Scale: what happened this step. */
+  scale: ScaleOut | null;
+  /** Vantage: what happened this step. */
+  penrose: PenroseOut | null;
+  /** Spline: what happened this step. */
+  spline: SplineOut | null;
 }
 
 /** `lost`: FACE's extra panels, from the cores it salvaged before you. `route`: where RAY's gaze sweeps. */
@@ -248,6 +269,9 @@ export function createBoss(spawn: BossSpawn, lost = 0, route: PathPoint[] = []):
     depth: spawn.kind === 'depth' ? createDepth(spawn) : null,
     mesh: spawn.kind === 'mesh' ? createMesh(spawn) : null,
     cull: spawn.kind === 'cull' ? createCull(spawn) : null,
+    scale: spawn.kind === 'scale' ? createScale(spawn.pos, spawn.arena) : null,
+    penrose: spawn.kind === 'vantage' ? createPenrose(spawn.pos) : null,
+    spline: spawn.kind === 'spline' ? createSpline(spawn.pos) : null,
   };
   if (b.vertex) b.pos.y = b.vertex.floorY; // on the tower floor, not the water under it
   if (b.ray && spawn.perches?.length) b.pos = { ...spawn.perches[0] }; // up on its first perch
@@ -256,10 +280,10 @@ export function createBoss(spawn: BossSpawn, lost = 0, route: PathPoint[] = []):
 
 /** Where shots aim and hit: Volt's middle, Tide's head. */
 export const bossCentre = (b: Boss): Vec3 =>
-  b.tide ? tideCentre(b) : b.vertex ? vertexCentre(b) : b.edge ? edgeCentre(b) : b.face ? faceCentre(b) : b.ray ? rayCentre(b) : b.fog ? fogCentre(b) : b.normal ? normalCentre(b) : b.clip ? clipCentre(b) : b.mesh ? meshCentre(b) : b.depth ? depthCentre(b) : b.cull ? cullCentre(b) : { x: b.pos.x, y: b.pos.y + VOLT.centreY, z: b.pos.z };
+  b.tide ? tideCentre(b) : b.vertex ? vertexCentre(b) : b.edge ? edgeCentre(b) : b.face ? faceCentre(b) : b.ray ? rayCentre(b) : b.fog ? fogCentre(b) : b.normal ? normalCentre(b) : b.clip ? clipCentre(b) : b.mesh ? meshCentre(b) : b.depth ? depthCentre(b) : b.cull ? cullCentre(b) : b.scale ? scaleCentre(b) : b.penrose ? penroseCentre(b) : b.spline ? splineCentre(b) : { x: b.pos.x, y: b.pos.y + VOLT.centreY, z: b.pos.z };
 
 /** Size of the part you shoot: Volt's middle, Tide's head. */
-export const bossRadius = (b: Boss): number => (b.tide ? TIDE.headRadius : b.vertex ? VERTEX.radius : b.edge ? EDGE.radius : b.face ? FACE.shell : b.ray ? RAY.radius : b.fog ? fogRadius(b) : b.normal ? NORMAL.radius : b.clip ? CLIP.radius : b.mesh ? MESH.radius : b.depth ? DEPTH.half : b.cull ? CULL.radius : VOLT.radius);
+export const bossRadius = (b: Boss): number => (b.tide ? TIDE.headRadius : b.vertex ? VERTEX.radius : b.edge ? EDGE.radius : b.face ? FACE.shell : b.ray ? RAY.radius : b.fog ? fogRadius(b) : b.normal ? NORMAL.radius : b.clip ? CLIP.radius : b.mesh ? MESH.radius : b.depth ? DEPTH.half : b.cull ? CULL.radius : b.scale ? scaleRadius(b) : b.penrose ? PENROSE.radius : b.spline ? SPLINE.radius : VOLT.radius);
 
 /** Can be touched and shot (not warping or under water, not in the intro, not dead). */
 export function tangible(b: Boss): boolean {
@@ -274,6 +298,9 @@ export function tangible(b: Boss): boolean {
   if (b.mesh) return meshTangible(b);
   if (b.depth) return depthTangible(b);
   if (b.cull) return cullTangible(b);
+  if (b.scale) return scaleTangible(b);
+  if (b.penrose) return penroseTangible(b);
+  if (b.spline) return splineTangible(b);
   return b.mode === 'idle' || b.mode === 'orbs' || b.mode === 'strike';
 }
 
@@ -317,6 +344,9 @@ export function damageBoss(
   if (b.edge && at && edgeGuards(b, at) && !edgeBreak(b, amount)) return 'guarded'; // (a full charge knocks his guard aside)
   if (b.ray && !rayOpen(b)) return 'guarded'; // its lens is shut
   if (b.normal && !normalOpen(b)) return 'deflected'; // on its feet: nothing gets through
+  if (b.scale && !scaleOpen(b)) return 'deflected';
+  if (b.penrose && !penroseOpen(b)) return 'deflected';
+  if (b.spline) return 'deflected'; // shots glance off: ride its rails // not whole from here: through the gap // big: armour all over (its handles are what to shoot)
   if (b.face && at) {
     // The shell takes it first: a panel, or through a gap to the core (or past it)
     const r = hitShell(b, amount, at, dir);
@@ -334,6 +364,7 @@ export function damageBoss(
   b.hp = Math.max(0, Math.round((b.hp - dmg) * 1000) / 1000); // (a fraction a bolt: kept tidy)
   b.flash = weak ? 0.25 : 0.12;
   if (b.cull) cullHit(b); // caught mid-strike
+  if (b.penrose) penroseHurt(b, dmg); // hurt enough, it turns away
   if (b.hp > 0) return weak ? 'weak' : 'hit';
   setMode(b, 'dying');
   b.strikes = [];
@@ -354,6 +385,9 @@ export function bossTouches(b: Boss, playerBox: Box): boolean {
   if (b.mesh) return meshTouches(b, playerBox);
   if (b.depth) return false; // (its tower's a block: you stand against it)
   if (b.cull) return cullTouches(b, playerBox);
+  if (b.scale) return scaleTouches(b, playerBox);
+  if (b.penrose) return penroseTouches(b, playerBox);
+  if (b.spline) return splineTouches(b, playerBox);
   if (!tangible(b)) return false;
   const cx = Math.max(playerBox.min.x, Math.min(b.pos.x, playerBox.max.x));
   const cz = Math.max(playerBox.min.z, Math.min(b.pos.z, playerBox.max.z));
@@ -401,7 +435,7 @@ function fan(b: Boss, chest: Vec3): EnemyShot[] {
 }
 
 export function stepBoss(b: Boss, dt: number, ctx: BossContext): BossOut {
-  const out: BossOut = { shots: [], bolts: [], marked: false, vertex: null, edge: null, face: null, ray: null, fog: null, normal: null, clip: null, depth: null, mesh: null, cull: null };
+  const out: BossOut = { shots: [], bolts: [], marked: false, vertex: null, edge: null, face: null, ray: null, fog: null, normal: null, clip: null, depth: null, mesh: null, cull: null, scale: null, penrose: null, spline: null };
   b.t += dt;
   b.invuln = Math.max(0, b.invuln - dt);
   b.flash = Math.max(0, b.flash - dt);
@@ -454,6 +488,21 @@ export function stepBoss(b: Boss, dt: number, ctx: BossContext): BossOut {
   if (b.cull) {
     out.cull = stepCull(b, dt, ctx);
     out.shots = out.cull.shots;
+    return out;
+  }
+  if (b.scale) {
+    out.scale = stepScale(b, dt, ctx);
+    out.shots = out.scale.shots;
+    return out;
+  }
+  if (b.penrose) {
+    out.penrose = stepPenrose(b, dt, ctx);
+    out.shots = out.penrose.shots;
+    return out;
+  }
+  if (b.spline) {
+    out.spline = stepSpline(b, dt, ctx);
+    out.shots = out.spline.shots;
     return out;
   }
 

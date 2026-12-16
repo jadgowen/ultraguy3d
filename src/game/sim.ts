@@ -77,6 +77,13 @@ export const THIRD_ARM = { side: 0.33, below: 0.43, reach: 0.81 };
 /** The arm's muzzle relative to the eye, in view space (x right, y up, -z forward). */
 export const MUZZLE_OFFSET = v3(0.2, -0.2, -0.65);
 
+import { WALKER, type WalkerState, createWalker, stepWalker, walkerHit } from './walker';
+import { GRIND, type GrindState, type Rail, stepGrind, tryCatch } from './grind';
+import { SPLINE, grindNodes, splineHurt } from './spline';
+import { VANTAGE_VIEW, crossLoop, lookingAlong, onPad } from './vantage';
+import { PENROSE, penroseEye, penroseMarkHits } from './penrose';
+import { AXES, SCALE, handlePos, handleRadius, handlesLeft, handlesUp, hitHandle, scaleRingHits, type Axis } from './scale';
+
 export interface SimInput {
   moveX: number;
   moveZ: number;
@@ -131,6 +138,26 @@ export type SimEvent =
   | { type: 'doorClosing'; index: number }
   | { type: 'doorLocked'; index: number }
   | { type: 'stageClear' }
+  | { type: 'stomp'; at: Vec3 }
+  | { type: 'crushed'; at: Vec3; n: number }
+  | { type: 'grindStart'; at: Vec3; laid: boolean }
+  | { type: 'grindEnd'; at: Vec3; time: number; jumped: boolean }
+  | { type: 'nodeBroken'; at: Vec3; left: number }
+  | { type: 'splineLaid' }
+  | { type: 'splineFaded' }
+  | { type: 'splineDive'; at: Vec3 }
+  | { type: 'vantagePad'; index: number }
+  | { type: 'vantageAligned'; index: number; at: Vec3 }
+  | { type: 'looped'; n: number }
+  | { type: 'loopThrough'; index: number }
+  | { type: 'vantageWhole'; whole: boolean }
+  | { type: 'vantageTurned'; at: Vec3 }
+  | { type: 'scaleSlam'; at: Vec3 }
+  | { type: 'scaleShrink'; at: Vec3; left: number }
+  | { type: 'scaleGrow'; at: Vec3 }
+  | { type: 'scaleDash'; at: Vec3 }
+  | { type: 'handleHit'; at: Vec3; axis: Axis }
+  | { type: 'handleBroke'; at: Vec3; axis: Axis; left: number }
   | { type: 'restarted' }
   /** The STAGE CLEAR moment is over (when `restartAfterClear` is off): time to leave the stage. */
   | { type: 'stageDone' }
@@ -549,7 +576,8 @@ export class Sim {
     /** Tools he has (default: everything so far, for the prototype stages) and notes already found. */
     opts: { tools?: readonly ToolId[]; notes?: readonly string[]; upgrades?: readonly UpgradeId[]; bolts?: boolean } = {},
   ) {
-    this.tools = new Set(opts.tools ?? ALL_TOOLS);
+    // In the walker you've none of your own kit: it's the walker's guns and feet
+    this.tools = new Set(level.walker ? [] : opts.tools ?? ALL_TOOLS);
     this.upgrades = new Set(opts.upgrades ?? []);
     this.boltDrops = opts.bolts ?? false;
     this.retune();
@@ -561,11 +589,18 @@ export class Sim {
     this.arsenal = createArsenal(weapons);
     this.checkpoint = { area: null, spawn: level.spawn, yaw: level.spawnYaw };
     this.player = createPlayer(level.spawn, level.spawnYaw);
+    if (level.walker) {
+      this.walker = createWalker();
+      this.player.big = { body: WALKER.body, eye: WALKER.eye, chest: WALKER.chest };
+    }
     // Each turning room owns copies of its blocks (it turns them in place; the level stays as built)
     for (const spec of level.rooms ?? []) {
       const own = level.blocks.filter((b) => b.room === spec.id).map((b) => ({ ...b, min: { ...b.min }, max: { ...b.max } }));
       this.rooms.push(createRoom(spec, own, level.switches ?? [], level.pads ?? []));
     }
+    // VANTAGE's bridges aren't there till you see them from the right place
+    this.vantageT = (level.vantages ?? []).map(() => -1);
+    for (const v of level.vantages ?? []) this.cullGroup(v.group, 'hidden');
     this.collapse = level.collapse ? createCollapse(level.collapse) : null;
     this.sweep = level.sweep ? createSweep(level.sweep) : null;
     if (level.viewports) this.viewports = createViewports();
@@ -775,7 +810,7 @@ export class Sim {
     else {
       const extras = this.bossExtras();
       const i = sw - switches - targets;
-      if (i < extras.length) return extras[i].hit() ? 'killed' : 'other';
+      if (i < extras.length) return extras[i].hit(damage) ? 'killed' : 'other';
       const core = this.cores[i - extras.length];
       if (core) return this.hitCore(core, damage, at) ? 'killed' : 'other';
     }
@@ -839,8 +874,28 @@ export class Sim {
    *  time into its tower), FACE's (the first time into its dome), FOG's (the first time into its grove). */
   get cinema(): boolean {
     const b = this.boss;
-    return !!b && b.mode === 'intro' && (!!b.cull?.cinematic || !!b.vertex?.cinematic || !!b.face?.cinematic || !!b.fog?.cinematic || !!b.mesh?.cinematic || !!b.clip?.cinematic || !!b.normal?.cinematic || !!b.ray?.cinematic || !!b.edge?.cinematic || !!b.depth?.cinematic);
+    return !!b && b.mode === 'intro' && (!!b.cull?.cinematic || !!b.vertex?.cinematic || !!b.face?.cinematic || !!b.fog?.cinematic || !!b.mesh?.cinematic || !!b.clip?.cinematic || !!b.normal?.cinematic || !!b.ray?.cinematic || !!b.edge?.cinematic || !!b.depth?.cinematic || !!b.scale?.cinematic || !!b.penrose?.cinematic || !!b.spline?.cinematic);
   }
+  /** Rivet's walker, if you're in it (null otherwise). */
+  walker: WalkerState | null = null;
+  /** SCALE's cinematic has played. */
+  private scaleSeen = false;
+  /** VANTAGE's cinematic has played. */
+  private vantageSeen = false;
+  /** SPLINE's cinematic has played. */
+  private splineSeen = false;
+  /** On a rail (grinding), or null. */
+  grind: GrindState | null = null;
+  /** The rail you last came off, and how long till it'll catch you again. */
+  private lastRail: Rail | null = null;
+  private railWait = 0;
+  /** Each vantage bridge: how far its pieces are into place (0..1), or -1 while they're still scattered. */
+  vantageT: number[] = [];
+  /** The vantage pad you're standing on (-1: none). */
+  private onVantage = -1;
+  /** Loop halls you've walked out of (backwards), and how many times you've gone round. */
+  readonly loopsPassed = new Set<number>();
+  loopCount = 0;
   /** VERTEX's cinematic has played (a retry goes straight to the fight). */
   private vertexSeen = false;
   /** FACE's cinematic has played. */
@@ -931,6 +986,7 @@ export class Sim {
   /** Point enemies aim at (low while you slide). */
   chest(): Vec3 {
     const p = this.player.pos;
+    if (this.player.big) return { x: p.x, y: p.y + this.player.big.chest, z: p.z };
     return { x: p.x, y: p.y + (this.player.slide > 0 ? 0.5 : 1.1), z: p.z };
   }
 
@@ -1078,9 +1134,25 @@ export class Sim {
    * Things of the boss's you can shoot that aren't the boss: FACE's pods (one shot pops one), FOG's
    * lanterns (a shot lights one). Always the same list, in the same order, for a step (hittables() indexes it).
    */
-  private bossExtras(): { pos: Vec3; radius: number; alive: boolean; key: unknown; hit: () => boolean }[] {
+  private bossExtras(): { pos: Vec3; radius: number; alive: boolean; key: unknown; hit: (dmg: number) => boolean }[] {
     const b = this.boss;
-    const out: { pos: Vec3; radius: number; alive: boolean; key: unknown; hit: () => boolean }[] = [];
+    const out: { pos: Vec3; radius: number; alive: boolean; key: unknown; hit: (dmg: number) => boolean }[] = [];
+    // SCALE's handles, while it's big: break one and it shrinks
+    const sc = b?.scale;
+    if (sc && b) {
+      for (const a of AXES) {
+        out.push({ pos: handlePos(b, a), radius: handleRadius(b), alive: handlesUp(b) && sc.handles[a] > 0 && !this.cinema, key: `handle-${a}`, hit: (dmg) => {
+          const at = handlePos(b, a);
+          if (hitHandle(b, a, dmg)) {
+            this.emit({ type: 'handleBroke', at, axis: a, left: handlesLeft(b) });
+            this.emit({ type: 'scaleShrink', at: bossCentre(b), left: handlesLeft(b) });
+            return true;
+          }
+          this.emit({ type: 'handleHit', at, axis: a });
+          return false;
+        } });
+      }
+    }
     for (const k of b?.clip?.copies ?? []) {
       out.push({ pos: copyCentre(k), radius: CLIP.copy.radius, alive: k.alive && k.act !== 'fly', key: k, hit: () => {
         if (!popCopy(b!, k)) return false;
@@ -1154,6 +1226,117 @@ export class Sim {
     }
   }
 
+  /** Every rail there is now: the level's, and SPLINE's (while it's up). */
+  rails(): Rail[] {
+    const own = this.level.rails ?? [];
+    const laid = this.boss?.spline?.rail;
+    return laid ? [...own, laid] : own;
+  }
+
+  /** On a rail: along it; jump to come off it (keeping the speed); off its end, you fly. */
+  private rideRail(input: SimInput, dt: number) {
+    const p = this.player, g = this.grind!;
+    const none = { jumped: false, airJumped: false, landed: false, landSpeed: 0, slid: false, splash: null };
+    if (input.jumpPressed) {
+      const r = stepGrind(g, 0, this.tuning.gravity);
+      p.vel = { x: r.vel.x, y: Math.max(0, r.vel.y) + GRIND.jump, z: r.vel.z };
+      p.jumping = true;
+      this.leaveRail(true);
+      return { ...none, jumped: true };
+    }
+    const s0 = g.s;
+    const r = stepGrind(g, dt, this.tuning.gravity);
+    p.pos = r.pos;
+    p.vel = r.vel;
+    p.grounded = false;
+    p.coyote = 0;
+    this.fallTop = p.pos.y;
+    // SPLINE's rail: its nodes break as you go through them
+    const b = this.boss;
+    if (b?.spline && g.rail === b.spline.rail) {
+      for (const n of grindNodes(b, s0, g.s)) {
+        const left = b.spline.nodes.filter((k) => k.alive).length;
+        this.emit({ type: 'nodeBroken', at: { ...n.pos }, left });
+        this.emit({ type: 'bossHit', at: { ...n.pos }, weak: true });
+        if (splineHurt(b)) {
+          this.enemyShots = [];
+          this.emit({ type: 'bossDefeated', at: { ...b.spline.head }, name: bossDef(b).name, boss: b.kind });
+          if (this.boltDrops) this.emit({ type: 'boltsGot', n: BOLTS.boss, at: { ...b.spline.head } });
+        }
+      }
+    }
+    if (r.end) {
+      p.vel = { x: r.vel.x, y: Math.max(0, r.vel.y) + GRIND.hop, z: r.vel.z };
+      this.leaveRail(false);
+    }
+    return none;
+  }
+
+  private leaveRail(jumped: boolean): void {
+    const g = this.grind;
+    if (!g) return;
+    this.lastRail = g.rail;
+    this.railWait = GRIND.again;
+    this.player.flung = true; // (you keep your speed through the air)
+    this.grind = null;
+    this.emit({ type: 'grindEnd', at: { ...this.player.pos }, time: g.time, jumped });
+  }
+
+  /** VANTAGE's world: lining bridges up from their pads; loop halls. */
+  private stepVantage(before: Vec3, dt: number): void {
+    const p = this.player;
+    const look = lookDir(p.yaw, p.pitch);
+    (this.level.vantages ?? []).forEach((v, i) => {
+      const t = this.vantageT[i];
+      if (t >= 0) {
+        if (t < 1) this.vantageT[i] = Math.min(1, t + dt / VANTAGE_VIEW.settle);
+        return;
+      }
+      const on = onPad(v, p.pos);
+      if (on && this.onVantage !== i) this.emit({ type: 'vantagePad', index: i });
+      if (on) this.onVantage = i;
+      else if (this.onVantage === i) this.onVantage = -1;
+      if (!this.cinema && lookingAlong(v, p.pos, look)) {
+        this.vantageT[i] = 0;
+        this.restoreGroup(v.group);
+        const m = v.bridge[Math.floor(v.bridge.length / 2)];
+        this.emit({ type: 'vantageAligned', index: i, at: { x: (m.min.x + m.max.x) / 2, y: m.max.y, z: (m.min.z + m.max.z) / 2 } });
+      }
+    });
+    (this.level.loops ?? []).forEach((l, i) => {
+      if (this.loopsPassed.has(i)) return;
+      const r = crossLoop(l, before, p.pos, p.yaw);
+      if (r === 'through') {
+        this.loopsPassed.add(i);
+        if (l.door) this.cullGroup(l.door);
+        this.emit({ type: 'loopThrough', index: i });
+      } else if (r === 'looped') {
+        // Back to its start: the same hall, so you can't tell
+        p.pos[l.axis] -= l.dir * l.back;
+        this.fallTop = Math.max(this.fallTop, p.pos.y);
+        this.emit({ type: 'looped', n: ++this.loopCount });
+      }
+    });
+  }
+
+  /** In SPLINE's yard. */
+  private inYard(b: Boss): boolean {
+    const p = this.player.pos;
+    return Math.hypot(p.x - b.pos.x, p.z - b.pos.z) < 22 && Math.abs(p.y - b.pos.y) < 5;
+  }
+
+  /** In VANTAGE's court. */
+  private inCourt(b: Boss): boolean {
+    const p = this.player.pos;
+    return Math.hypot(p.x - b.pos.x, p.z - b.pos.z) < 24 && Math.abs(p.y - b.pos.y) < 4;
+  }
+
+  /** In SCALE's plaza (where it waits). */
+  private inPlaza(b: Boss): boolean {
+    const s = b.scale!, p = this.player.pos;
+    return p.x > s.min.x + 2 && p.x < s.max.x - 2 && p.z > s.min.z + 2 && p.z < s.max.z - 2;
+  }
+
   /** Whether there's ground (that hasn't been deleted) under a point, to stand on. */
   private groundUnder(q: Vec3): boolean {
     return this.solidsNow.some((b) => q.x > b.min.x && q.x < b.max.x && q.z > b.min.z && q.z < b.max.z && b.max.y <= q.y + 0.6 && b.max.y > this.level.killY);
@@ -1185,6 +1368,7 @@ export class Sim {
     const p = this.player;
     p.pos = { ...cp.spawn };
     p.vel = v3();
+    this.grind = null;
     p.yaw = cp.yaw;
     p.pitch = 0;
     p.stun = 0;
@@ -1200,6 +1384,7 @@ export class Sim {
     if (this.dying > 0) return;
     if (this.invuln > 0 && !ignoreInvuln) return;
     if (this.upgrades.has('plating')) amount = plated(amount, MAX_HP);
+    if (this.walker) amount = walkerHit(amount); // its armour takes the most of it
     // The Aegis Shell takes what it can first
     if (this.tools.has('aegisShell')) {
       this.shellWait = this.upgrades.has('aegisCells') ? UPGRADE.shellWait : SHELL.wait;
@@ -1486,6 +1671,12 @@ export class Sim {
 
   muzzle(): Vec3 {
     const { yaw, pitch } = this.player;
+    if (this.walker) {
+      // The walker's gun pod, under the cockpit's right side
+      const look = lookDir(yaw, pitch);
+      const e = this.eye();
+      return { x: e.x + Math.cos(yaw) * 1.1 + look.x * 1.6, y: e.y - 0.9 + look.y * 1.6, z: e.z - Math.sin(yaw) * 1.1 + look.z * 1.6 };
+    }
     if (this.thirdPerson) {
       // His arm cannon: from his right shoulder, reaching along the aim.
       const look = lookDir(yaw, pitch);
@@ -1509,6 +1700,7 @@ export class Sim {
 
   /** The Ultra Blast's cooldown (shorter with the Charge Coil). */
   get blastCooldown(): number {
+    if (this.walker) return WALKER.reload; // the walker's cannon
     return BLAST.cooldown / (this.upgrades.has('chargeCoil') ? UPGRADE.chargeRate : 1);
   }
 
@@ -1863,7 +2055,12 @@ export class Sim {
 
   private retune(): void {
     this.tuning = this.upgrades.has('springCoils') && this.tools.has('springBoots') ? { ...TUNING, airJumpSpeed: UPGRADE.airJumpSpeed } : TUNING;
-    if (this.level.viewports) this.tuning = { ...this.tuning, airKeep: true }; // (the Viewport Gun's flings)
+    if (this.level.viewports || this.level.rails) this.tuning = { ...this.tuning, airKeep: true }; // (the Viewport Gun's flings, flying off rails)
+    if (this.level.walker) {
+      // Rivet's walker: heavy (slow to get going, slow to stop), a short hop, steps up kerbs
+      const W = WALKER;
+      this.tuning = { ...this.tuning, runSpeed: W.runSpeed, groundAccel: W.groundAccel, groundDecel: W.groundDecel, airAccel: W.airAccel, jumpSpeed: W.jumpSpeed, stepUp: W.stepUp, airJumps: 0 };
+    }
   }
 
   /** How far the Ray Line reaches (further with the Long Line). */
@@ -2077,6 +2274,61 @@ export class Sim {
     this.emit({ type: 'spawned', at: { ...sp } });
   }
 
+  /** The shrunken town's small things, and the blocks they're made of (worked out once). */
+  private crushable: Block[] | null = null;
+
+  /** Rivet's walker through SCALE's town: anything lower than her knees that she walks into (or onto) goes. */
+  private crush(): void {
+    this.crushable ??= this.level.blocks.filter((b) => b.breakable && b.group?.startsWith('mini'));
+    if (!this.crushable.length) return;
+    const p = this.player, v = p.vel;
+    const body = bodyBox(p.pos, bodyOf(p));
+    // A little ahead of her, the way she's going (so she doesn't stop at each one first)
+    const pad = 0.2, ax = v.x * 0.1, az = v.z * 0.1;
+    const lo = { x: body.min.x - pad + Math.min(0, ax), y: body.min.y - 0.15, z: body.min.z - pad + Math.min(0, az) };
+    const hi = { x: body.max.x + pad + Math.max(0, ax), y: body.max.y, z: body.max.z + pad + Math.max(0, az) };
+    const gone = new Map<string, Block>();
+    for (const b of this.crushable) {
+      const g = b.group!;
+      if (this.culled.has(g) || gone.has(g) || b.max.y > p.pos.y + WALKER.crush) continue;
+      if (b.max.x > lo.x && b.min.x < hi.x && b.max.y > lo.y && b.min.y < hi.y && b.max.z > lo.z && b.min.z < hi.z) gone.set(g, b);
+    }
+    if (!gone.size) return;
+    for (const [g, b] of gone) {
+      // (Everything of that group: a church's steeple goes with its nave)
+      if (this.level.blocks.some((k) => k.group === g && k.max.y > p.pos.y + WALKER.crush)) continue;
+      this.cullGroup(g, 'broken', { x: (b.min.x + b.max.x) / 2, y: b.max.y, z: (b.min.z + b.max.z) / 2 });
+    }
+    this.emit({ type: 'crushed', at: { ...p.pos }, n: gone.size });
+  }
+
+  /** Rivet's walker: its reloads, and the stomp (the blade button): a ring of shock round its feet. */
+  private updateWalker(input: SimInput, dt: number): void {
+    const w = this.walker!;
+    this.crush();
+    stepWalker(w, dt);
+    w.reload = this.blastWait; // (the cannon is the blast button)
+    const p = this.player;
+    if (!input.meleePressed || this.cinema || w.stomp > 0 || !p.grounded) return;
+    const S = WALKER.stomp;
+    w.stomp = S.reload;
+    const at = { ...p.pos };
+    this.emit({ type: 'stomp', at });
+    for (const e of this.enemies) {
+      if (!e.alive || e.under) continue;
+      if (Math.hypot(e.pos.x - at.x, e.pos.z - at.z) < S.radius + e.radius && Math.abs(e.pos.y - at.y) < S.reachUp) this.hitEnemy(e, S.damage, { ...e.pos });
+    }
+    const b = this.boss;
+    if (b && tangible(b)) {
+      const c = bossCentre(b), r = bossRadius(b);
+      if (Math.hypot(c.x - at.x, c.z - at.z) < S.radius + r && c.y - r < at.y + S.reachUp) this.hitBoss(S.boss, 'buster', { x: c.x, y: c.y - r * 0.8, z: c.z });
+    }
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      this.chipBarricade({ x: at.x + Math.sin(a) * S.radius * 0.6, y: at.y + 1, z: at.z + Math.cos(a) * S.radius * 0.6 }, S.damage);
+    }
+  }
+
   /** The Edge Blade: cuts, the lunge, and parries. */
   private updateBlade(input: SimInput, dt: number): void {
     if (!this.tools.has('edgeBlade')) return;
@@ -2105,7 +2357,7 @@ export class Sim {
     (this.range?.targets ?? []).forEach((t, i) => {
       if (t.up) targets.push({ at: t.pos, radius: RANGE.radius, key: t, hit: () => this.hitRangeTarget(i, true, t.pos) });
     });
-    for (const x of this.bossExtras()) if (x.alive) targets.push({ at: x.pos, radius: x.radius, key: x.key, hit: () => x.hit() });
+    for (const x of this.bossExtras()) if (x.alive) targets.push({ at: x.pos, radius: x.radius, key: x.key, hit: (d) => x.hit(d) });
     for (const c of this.cores) if (c.state === 'here') targets.push({ at: c.pos, radius: CORE.radius, key: c, hit: (d) => this.hitCore(c, d, c.pos) });
     if (out.swing !== null) {
       this.emit({ type: 'swing', combo: out.swing });
@@ -2225,6 +2477,7 @@ export class Sim {
       input = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, firePressed: false, fireHeld: false, slidePressed: false };
       this.invuln = Math.max(this.invuln, 0.2);
     }
+    if (this.walker) input = { ...input, slidePressed: false }; // (it doesn't slide)
     this.stepArena(dt);
     const solids = this.solids;
 
@@ -2237,7 +2490,24 @@ export class Sim {
     if (!carried && !this.line && this.tools.has('clipDash') && tryClipDash(this.clipDash, p, input)) this.emit({ type: 'clipDash', at: { ...p.pos } });
     let mine = phasing(this.clipDash) && this.glitchNow.length ? solids.filter((b) => !(b as Block).glitch) : solids;
     if (this.cubes.length) mine = [...mine, ...this.cubes.filter((c) => !c.held && c.away <= 0).map(cubeBox)];
-    const ev = carried ? still : this.line ? this.pullLine(input, dt) : stepPlayer(p, input, dt, mine, this.tuning, this.level.water);
+    const before = { ...p.pos };
+    const rails = this.rails();
+    if (this.grind && !rails.includes(this.grind.rail)) this.leaveRail(false); // (its rail's gone from under you)
+    const grinding = !!this.grind && !carried && !this.line;
+    const ev = grinding ? this.rideRail(input, dt) : carried ? still : this.line ? this.pullLine(input, dt) : stepPlayer(p, input, dt, mine, this.tuning, this.level.water);
+    // Coming down onto a rail: on you get
+    this.railWait = Math.max(0, this.railWait - dt);
+    if (!this.grind && !p.grounded && !carried && !this.line && !this.cinema && rails.length) {
+      const g = tryCatch(rails, p.pos, p.vel, p.yaw, this.lastRail, this.railWait);
+      if (g) {
+        this.grind = g;
+        p.slide = 0;
+        p.dash = 0;
+        p.airJumps = p.maxAirJumps;
+        this.emit({ type: 'grindStart', at: { ...p.pos }, laid: !!g.rail.laid });
+      }
+    }
+    if (this.level.vantages || this.level.loops) this.stepVantage(before, dt);
     if (this.viewports && !carried && !this.line) this.throughViewports(input, ev, dt);
     // A sorting belt carries you along on it; a scrub field wipes your viewports as you go through
     if (!carried && !this.line && p.grounded) {
@@ -2352,7 +2622,8 @@ export class Sim {
     }
     this.updateRing(dt);
     this.updateBubbles(dt);
-    this.updateBlade(input, dt);
+    if (this.walker) this.updateWalker(input, dt);
+    else this.updateBlade(input, dt);
     this.updateSweep(dt);
     this.updateShell(dt);
     if (this.range) {
@@ -2368,7 +2639,7 @@ export class Sim {
     if (b) {
       const nr = b.normal?.room;
       const inArena = !!nr && Math.abs(p.pos.x - nr.centre.x) < nr.half - 1.5 && Math.abs(p.pos.z - nr.centre.z) < nr.half - 1.5 && Math.abs(p.pos.y + 1 - nr.centre.y) < nr.half;
-      if (b.mode === 'dormant' && (this.doors.some((d) => d.state === 'locked') || (b.edge && this.inFoundry(b)) || ((b.ray || b.fog) && this.onRoof(b)) || inArena || (b.clip && onIsland(b, p.pos)) || (b.cull && this.arena && inVoid(p.pos)))) {
+      if (b.mode === 'dormant' && (this.doors.some((d) => d.state === 'locked') || (b.edge && this.inFoundry(b)) || ((b.ray || b.fog) && this.onRoof(b)) || inArena || (b.clip && onIsland(b, p.pos)) || (b.scale && this.inPlaza(b)) || (b.penrose && this.inCourt(b)) || (b.spline && this.inYard(b)) || (b.cull && this.arena && inVoid(p.pos)))) {
         startIntro(b);
         if (b.cull) b.cull.cinematic = !!this.arena && !this.arena.broken; // the first time: CULL culls its hall
         if (b.vertex) {
@@ -2457,6 +2728,37 @@ export class Sim {
             p.yaw = Math.atan2(dx / l, dz / l);
           }
         }
+        if (b.spline) {
+          b.spline.cinematic = !this.splineSeen; // the first time: it draws itself in over its yard
+          this.splineSeen = true;
+          if (!b.spline.cinematic) b.t = SPLINE.introTime - 0.5;
+          else {
+            p.vel = { x: 0, y: 0, z: 0 };
+            p.yaw = Math.atan2(p.pos.x - b.pos.x, p.pos.z - b.pos.z);
+            p.pitch = 0.35;
+          }
+        }
+        if (b.penrose) {
+          b.penrose.cinematic = !this.vantageSeen; // the first time: it builds itself, a bar at a time
+          this.vantageSeen = true;
+          if (!b.penrose.cinematic) b.t = PENROSE.introTime - 0.5;
+          else {
+            p.vel = { x: 0, y: 0, z: 0 };
+            p.yaw = Math.atan2(p.pos.x - b.pos.x, p.pos.z - b.pos.z);
+            p.pitch = 0.45;
+          }
+        }
+        if (b.scale) {
+          b.scale.cinematic = !this.scaleSeen; // the first time: it grows itself up out of the plaza
+          this.scaleSeen = true;
+          if (!b.scale.cinematic) b.t = SCALE.introTime - 0.6; // a retry: straight to it
+          else {
+            // Stood still, looking up at where it's growing
+            p.vel = { x: 0, y: 0, z: 0 };
+            p.yaw = Math.atan2(p.pos.x - b.pos.x, p.pos.z - b.pos.z);
+            p.pitch = 0.22;
+          }
+        }
         this.emit({ type: 'bossIntro', name: bossDef(b).name });
         this.closeArena(b);
       }
@@ -2470,6 +2772,36 @@ export class Sim {
       for (const bolt of out.bolts) {
         this.emit({ type: 'bolt', at: { ...bolt.pos } });
         if (boltHits(bolt, p.pos)) this.hurt(VOLT.strikeDamage, bolt.pos);
+      }
+      const sp = out.spline;
+      if (sp && b.spline) {
+        if (sp.laid) this.emit({ type: 'splineLaid' });
+        if (sp.faded) this.emit({ type: 'splineFaded' });
+        if (sp.dived) this.emit({ type: 'splineDive', at: { ...b.spline.head } });
+      }
+      const po = out.penrose;
+      if (po && b.penrose) {
+        if (po.wholeNow !== null) this.emit({ type: 'vantageWhole', whole: po.wholeNow });
+        if (po.turned) this.emit({ type: 'vantageTurned', at: penroseEye(b) });
+        if (po.marked) this.emit({ type: 'strikeMarked', at: po.marked });
+        for (const m of b.penrose.marks) {
+          if (penroseMarkHits(m, p.pos)) {
+            m.hit = true;
+            this.hurt(PENROSE.strike.damage, m.pos);
+          }
+        }
+      }
+      const so = out.scale;
+      if (so && b.scale) {
+        if (so.slam) this.emit({ type: 'scaleSlam', at: so.slam });
+        if (so.grow) this.emit({ type: 'scaleGrow', at: bossCentre(b) });
+        if (so.dashed) this.emit({ type: 'scaleDash', at: bossCentre(b) });
+        for (const w of b.scale.rings) {
+          if (scaleRingHits(w, p.pos)) {
+            w.hit = true;
+            this.hurt(SCALE.slam.damage, w.centre);
+          }
+        }
       }
       const vo = out.vertex;
       if (vo && b.vertex) {

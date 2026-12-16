@@ -573,8 +573,8 @@ describe('the end', () => {
     expect(HAULER.table9 && HAULER.back9 && HAULER.wall9).toBeTruthy();
   });
 
-  it('afterwards, all eleven missions can be played again, in order (the Depth Works after FACE, the flight before CULL)', () => {
-    expect(MISSIONS.map((m) => m.id)).toEqual(['mission1', 'mission2', 'mission3', 'depthworks', 'mission4', 'mission5', 'mission6', 'mission7', 'mission8', 'sortie', 'mission9']);
+  it('afterwards, every mission can be played again, in order (the Depth Works after FACE, the walker after NORMAL, the flight before CULL)', () => {
+    expect(MISSIONS.map((m) => m.id)).toEqual(['mission1', 'mission2', 'mission3', 'depthworks', 'mission4', 'railyard', 'mission5', 'mission6', 'walker', 'mission7', 'vantage', 'mission8', 'sortie', 'mission9']);
     // (The flight's boss is SKYBOX, in the flight sim: src/flight/skybox.ts)
     for (const m of MISSIONS) if (m.id !== 'sortie') expect(CHAPTERS[m.id].level.boss).toBeTruthy();
   });

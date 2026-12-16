@@ -92,16 +92,17 @@ export function firstHit(from: Vec3, to: Vec3, boxes: readonly Box[]): number | 
   return best;
 }
 
-export function placeBoom(pivot: Vec3, yaw: number, pitch: number, shoulder: number, solids: readonly Box[]): CameraPlace {
+export function placeBoom(pivot: Vec3, yaw: number, pitch: number, shoulder: number, solids: readonly Box[], size = 1): CameraPlace {
   const boxes = grown(solids, BOOM.margin);
   const sy = Math.sin(yaw), cy = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch);
   // right = (cos yaw, 0, -sin yaw); back = -look = (sin yaw * cos pitch, -sin pitch, cos yaw * cos pitch)
-  const side = BOOM.side * shoulder;
-  const shoulderPt = { x: pivot.x + cy * side, y: pivot.y + BOOM.up, z: pivot.z - sy * side };
+  // (Bigger for Rivet's walker: `size` times as far back, out and up)
+  const side = BOOM.side * shoulder * size, back = BOOM.back * size;
+  const shoulderPt = { x: pivot.x + cy * side, y: pivot.y + BOOM.up * size, z: pivot.z - sy * side };
   // First out to the shoulder (a wall right beside him stops it)...
   const s = lerp(pivot, shoulderPt, reach(pivot, shoulderPt, boxes));
   // ...then back behind him: the first floor or ceiling stops it; walls are noted, not stopped at.
-  const far = { x: s.x + sy * cp * BOOM.back, y: s.y - sp * BOOM.back, z: s.z + cy * cp * BOOM.back };
+  const far = { x: s.x + sy * cp * back, y: s.y - sp * back, z: s.z + cy * cp * back };
   const d = { x: far.x - s.x, y: far.y - s.y, z: far.z - s.z };
   let stop = 1;
   for (const b of boxes) {

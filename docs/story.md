@@ -96,6 +96,14 @@ with **rays**, **fog**, **normals** (which way a surface faces) and **clipping**
 
 You start with the **Ultra Gun** (the charge shot) and the **slide**. Everything else is earned.
 
+**Three more lieutenants**, each its own kind of game (round 107), with nothing to take but a trophy for the wall:
+
+| Boss | What it is | The stage, and the fight | Where |
+|---|---|---|---|
+| **SPLINE** | A curve: a serpent of a line, its head a control point with its handles out | **CONTINUITY**, a freight yard with nothing between its platforms but the rails: land on a rail and grind it. SPLINE lays rails over its yard with gold control nodes on them; shots glance off it, but grind through a node and it breaks | After RAY, before FOG |
+| **SCALE** | Size: a cube with three handles (red, green, blue), like the gizmo you resize things with | **OUT OF PROPORTION**, a town an hour north shrunk to a model railway, played in **Rivet's walker** (a mech: guns, a cannon, a stomp) striding through it like CULL's machines do: houses round her ankles. Break its handles to shrink it; then it's small and can be hurt | After NORMAL, before CLIP |
+| **VANTAGE** | A point of view: an impossible triangle that only meets from one place | **POINT OF VIEW**, a world that only makes sense from the right spot: bridges in bits that line up from an eye on the floor, a hall that loops till you walk it backwards. VANTAGE is only whole (and can only be hurt) seen from its eye | After CLIP, before the edge |
+
 The prototype's double jump moves behind VERTEX, and the Spark Ring and Bubble Bomb (from the first game's
 bosses) step aside. Their code could come back as later tool upgrades, if any fit.
 

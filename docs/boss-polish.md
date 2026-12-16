@@ -826,6 +826,61 @@ fortress) felt "short and limited" between its gravity-pad rooms.
 
 ---
 
+## Three new kinds of stage: Rivet's walker, an impossible stage, a rail yard (round 107) ☑
+
+Asked for: mech piloting, an impossible-geometry stage, and skating and grinding, each a new mission in the story,
+first as a playable proof of concept, then polished. In story order: the rail yard and SPLINE after RAY; Rivet's walker
+and SCALE after NORMAL (rotate, then scale); VANTAGE's impossible stage after CLIP. Built in the order walker,
+VANTAGE, SPLINE.
+
+- ☑ Mission order in one place (src/story/order.ts): the briefings' "MISSION n:" and the mission titles are worked
+  out from MISSIONS, and the table offers the first mission not done in story order (a save already past where a new
+  one goes is offered it first). The trophy wall's lines are worked out from what's done.
+- ☑ Rivet's walker (src/game/walker.ts): a level flag (`walker`). You're 4.2 m tall, slow to start and stop, a
+  1.5 m hop, no kit of your own; its armour takes 65% of every hit; fire is its guns (the Ultra Gun's bolts), the
+  blast button its cannon (1.1 s reload), the blade button a stomp (smashes machines round its feet, hurts a boss in
+  reach, chips barricades). Drawn by src/render/walker.ts: backward-kneed legs that walk, hop and stomp, the orange
+  pod with UltraGuy in it, gun pods, the cannon and its lamp; in first person, the cockpit's frame and its dash lights.
+  The third-person camera sits further back and over its roof.
+- ☑ OUT OF PROPORTION (src/levels/walker.ts), reworked (playtest: the robots should be the giants): SCALE's town,
+  shrunk ground and all to a model railway, sat in the hole it was scooped from (rock walls round it). Drawn as
+  instances (src/game/minicity.ts, src/render/minicity.ts): suburbs of little houses and trees, cars, a train and a
+  station, downtown shops and office blocks, glass skyscrapers, a church, a fountain, a bandstand. Anything no taller
+  than 1.5 m over her feet the walker walks straight through (it flattens to rubble, with a crunch); office blocks
+  (to her chest) take a stomp or the guns; a row of skyscrapers taller than her runs wall to wall across the town
+  (bring one down). CULL's machines are their usual size: giants here too. SCALE's fight in the town square.
+- ☑ SCALE (src/game/scale.ts, src/render/scale.ts): a scale gizmo. Big, it's armoured all over; it slams (a ring of
+  shock rolls out: hop it) and lobs cubes that grow as they fly. Its three handles (red X, green Y, blue Z) are what
+  to shoot: break one and it shrinks, open (shots, the cannon, the stomp); it dashes at you, then grows back with one
+  fewer. No handles left, it stays small till it breaks. Its cinematic: it grows itself up out of the plaza.
+- ☑ Story: the briefing, Rivet's lines along the way, SCALE's lines, coming home, its trophy (a red handle).
+- ☐ The walker in the Hauler's hold before the mission; more for the walker to smash; a playtest of SCALE's numbers.
+- ☑ POINT OF VIEW (src/levels/vantage.ts): VANTAGE's world, pale stone in a pastel sky. Vantage bridges
+  (src/game/vantage.ts, drawn by src/render/vantage.ts): a bridge's pieces hang scattered through the sky, each on the
+  line of sight from an eye painted on the floor; stand on the eye, look along, and they slide back along your line of
+  sight into place (keeping the shape you see) and are solid. The long hall: walk out of a stretch and you're at its
+  start (it's drawn eleven stretches long, the same every 20 m); walk it backwards and a door opens in its wall. A
+  stair to a platform high in the sky, the same way. Then VANTAGE's court.
+- ☑ VANTAGE (src/game/penrose.ts, src/render/penrose.ts): an impossible triangle, three bars along x, y and z, that
+  only meet seen along its diagonal. It hangs over its court, turning; its eye on the floor is where you stand to see
+  it whole (and then shots go in; anywhere else they go through the gap). Hurt enough, it turns away; it fires from its
+  corners and strikes its own eye; half beaten, faster. Its cinematic: it builds itself, turning.
+- ☑ Grinding (src/game/grind.ts): come down on a rail (feet within 0.75 m of it, falling or level) and you lock onto
+  it, whichever way you were going, at least 11 m/s; downhill speeds you up (to 24), uphill slows you (to 6); jump to
+  come off it, keeping the speed; off its end you fly (and keep your speed through the air). Sparks off your boots;
+  a GRIND note for a long one. Rails drawn by src/render/rails.ts.
+- ☑ CONTINUITY (src/levels/railyard.ts), Mission 6 (after RAY, before FOG): an old freight yard at sundown, the ground
+  between its platforms culled away. A handrail out over the first gap; tracks down the freight lines; a cable down
+  into the cut that snaps off at a pole, and another climbing out the far side (fly off one, catch the other); a rail
+  up onto the coal stage's gantry and a long one down off it into SPLINE's yard (or a walkway round).
+- ☑ SPLINE (src/game/spline.ts, src/render/spline.ts): a serpent of a curve, its head a control point with its two
+  handles out. Shots glance off. It flies a loop over its yard, low at one end and high round the middle, and the
+  loop stays behind it as a rail with three gold control nodes on it (a white ring at the low end: get on here).
+  Grind through a node and it breaks: a piece of SPLINE. The rail goes after 15 s (11 half beaten; it flickers
+  first), and it lays another. Between, it circles and fires fans of three, and every third volley dives at you.
+
+---
+
 ## Next
 
 <!-- Add notes here as you play. -->

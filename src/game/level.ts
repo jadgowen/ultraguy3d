@@ -9,6 +9,9 @@ import type { SweepSpec } from './sweep';
 import type { DriftSpec } from './drift';
 import type { RangeSpot } from './range';
 import type { PlateSpec } from './viewport';
+import type { MiniSpec } from './minicity';
+import type { LoopSpec, VantageSpec } from './vantage';
+import type { Rail } from './grind';
 
 export type BlockKind = 'floor' | 'wall' | 'platform' | 'block';
 
@@ -218,6 +221,15 @@ export interface Level {
   /** The Viewport Gun's in your hand instead of the blaster (Mission 8): fire and the blast button put up its
    *  two viewports. */
   viewports?: boolean;
+  /** You're in Rivet's walker (src/game/walker.ts): big, slow, armoured, a cannon and a stomp, no tools. */
+  walker?: boolean;
+  /** A town shrunk to a toy (SCALE's): src/render/minicity.ts draws it; its boxes are unseen blocks. */
+  minis?: MiniSpec[];
+  /** VANTAGE's world: bridges that are only there from one spot (forced perspective), and halls that loop. */
+  vantages?: VantageSpec[];
+  loops?: LoopSpec[];
+  /** Rails to grind (the rail yard): land on one from the air (src/game/grind.ts). */
+  rails?: Rail[];
   /** Cubes to carry about (their middles), and plates that open gates (src/game/viewport.ts). */
   cubes?: Vec3[];
   plates?: PlateSpec[];
