@@ -42,7 +42,7 @@ export interface FrameInput {
   wheelStick: { x: number; y: number } | null;
   /** E, pad Y (or the touch WPN button) with something in reach: talk to it, use it. */
   usePressed: boolean;
-  /** The Edge Blade: R, the right mouse button, pad RB (once you have it) or the touch CUT button. */
+  /** The Edge Blade: R, a mouse side button, pad RB (once you have it) or the touch CUT button. */
   meleePressed: boolean;
   meleeHeld: boolean;
   /** The Ray Line: G, the middle mouse button, pad LB (once you have it) or the touch LINE button. */

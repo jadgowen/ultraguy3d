@@ -3,6 +3,7 @@
 // can't know: raises the cannon arm to where you aim while you fire or charge (and lowers it after),
 // recolours him per weapon, glows the barrel as you charge.
 import * as THREE from 'three';
+import { type SuitLook, boxUVs, paintSuit } from './skins';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HeroKit, type KitBones, type KitState, NO_KIT, RIG_MARKS } from './kit';
 import { BASE_CLIPS, type BaseClip, BONE_ALIASES, type BoneName, MATERIALS, OPTIONAL_CLIPS, OVERLAY_CLIPS, type OverlayClip } from './modelContract';
@@ -102,6 +103,8 @@ export class HeroRig {
       const mesh = o as THREE.Mesh;
       const mat = mesh.material as THREE.MeshStandardMaterial | undefined;
       if (mat?.name && !this.mats.has(mat.name)) this.mats.set(mat.name, mat);
+      // (the armour, so a suit's pattern has somewhere to go: the model comes with no texture coordinates)
+      if (mesh.isMesh && [mesh.material].flat().some((m) => m?.name === MATERIALS.main)) boxUVs(mesh.geometry);
     });
     for (const bone of Object.keys(BONE_ALIASES) as BoneName[]) {
       const names = [bone, ...BONE_ALIASES[bone]];
@@ -174,10 +177,9 @@ export class HeroRig {
     this.overlay.get(name)?.reset().play();
   }
 
-  setColors(main: string, light: string): void {
-    // The cannon ('barrel') keeps its own colour whatever the weapon, as in the 2D game
-    this.mats.get(MATERIALS.main)?.color.set(main);
-    this.mats.get(MATERIALS.light)?.color.set(light);
+  setColors(main: string, light: string, look: Partial<SuitLook> = {}): void {
+    // The cannon ('barrel') keeps its own colour whatever the weapon (or suit), as in the 2D game
+    paintSuit(this.mats.get(MATERIALS.main), this.mats.get(MATERIALS.light), { ...look, main, light });
   }
 
   /** Where the cannon's mouth is, in the world (null if the model has no muzzle bone). */

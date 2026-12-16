@@ -8,6 +8,7 @@
 // when he's beaten. Built facing -Z with his feet at the origin, like the enemies. His right
 // shoulder and cannon match THIRD_ARM in sim.ts, so shots leave the muzzle you see.
 import * as THREE from 'three';
+import { type SuitLook, paintSuit } from './skins';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HeroRig } from './animator';
 import type { ToolId } from '../game/tools';
@@ -160,9 +161,8 @@ export class SimpleHero {
   }
 
   /** Recolours him for the equipped weapon, like the 2D game. */
-  setColors(main: string, light: string): void {
-    this.main.color.set(main);
-    this.light.color.set(light);
+  setColors(main: string, light: string, look: Partial<SuitLook> = {}): void {
+    paintSuit(this.main, this.light, { ...look, main, light });
   }
 
   /** Where the cannon's mouth is, in the world. */
@@ -248,7 +248,7 @@ export class SimpleHero {
 export class HeroModel {
   private readonly simple: SimpleHero;
   private rig: HeroRig | null = null;
-  private colors: [string, string] = ['#f28c28', '#ffc070'];
+  private colors: [string, string, Partial<SuitLook>] = ['#f28c28', '#ffc070', {}];
 
   constructor(private readonly scene: THREE.Object3D) {
     this.simple = new SimpleHero(scene);
@@ -266,10 +266,11 @@ export class HeroModel {
     this.scene.add(this.rig.root);
   }
 
-  setColors(main: string, light: string): void {
-    this.colors = [main, light];
-    this.simple.setColors(main, light);
-    this.rig?.setColors(main, light);
+  /** His colours (a weapon's), or a suit's: its colours and its pattern, shine and glow (`look`). */
+  setColors(main: string, light: string, look: Partial<SuitLook> = {}): void {
+    this.colors = [main, light, look];
+    this.simple.setColors(main, light, look);
+    this.rig?.setColors(main, light, look);
   }
 
   /** Where the cannon's mouth is, in the world (for the charge's swirl). */

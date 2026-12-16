@@ -8,7 +8,7 @@
 //  - seeker: a dark spiked ball with four fins, its red light pulsing faster as it nears you.
 //  - carrier: a long gunmetal ship, plated, its hangar lit amber under its nose, two engines burning.
 import * as THREE from 'three';
-import type { Craft, FlightSim, FlyerKind } from '../../flight/flight';
+import { type Craft, type FlightSim, type FlyerKind, GLIDER } from '../../flight/flight';
 import { skyTexture } from './sky';
 
 const DARK = new THREE.MeshStandardMaterial({ color: '#23252f', roughness: 0.4, metalness: 0.6, flatShading: true });
@@ -262,8 +262,13 @@ export class ShotMeshes {
   private readonly shots: THREE.InstancedMesh;
   private readonly turned: THREE.InstancedMesh;
   private readonly missiles: THREE.Mesh[] = [];
-  private readonly missileGeo = new THREE.OctahedronGeometry(0.7);
+  private readonly missileGeo = new THREE.OctahedronGeometry(1.5);
   private readonly missileMat = new THREE.MeshBasicMaterial({ color: '#ffb040' });
+  private readonly haloGeo = new THREE.SphereGeometry(2.6, 14, 10);
+  private readonly haloMat = new THREE.MeshBasicMaterial({ color: '#ff8a20', transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false });
+  /** Its fireballs, hanging where they burst: a hot core and a wider glow. */
+  private readonly fires: { core: THREE.Mesh; glow: THREE.Mesh; cm: THREE.MeshBasicMaterial; gm: THREE.MeshBasicMaterial }[] = [];
+  private readonly fireGeo = new THREE.IcosahedronGeometry(1, 2);
   private readonly m = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
   private readonly fwd = new THREE.Vector3(0, 0, 1);
@@ -307,6 +312,7 @@ export class ShotMeshes {
     this.turned.instanceMatrix.needsUpdate = true;
     while (this.missiles.length < sim.missiles.length) {
       const mesh = new THREE.Mesh(this.missileGeo, this.missileMat);
+      mesh.add(new THREE.Mesh(this.haloGeo, this.haloMat));
       this.parent.add(mesh);
       this.missiles.push(mesh);
     }
@@ -316,6 +322,32 @@ export class ShotMeshes {
       if (!ms) return;
       mesh.position.set(ms.pos.x + ms.vel.x * ahead, ms.pos.y + ms.vel.y * ahead, ms.pos.z + ms.vel.z * ahead);
       mesh.rotation.set(time * 9, time * 7, 0);
+      mesh.children[0].scale.setScalar(1 + Math.sin(time * 40) * 0.15);
+    });
+    // The fireballs: swelling out, then guttering, shrinking and fading as they go
+    const B = GLIDER.blast;
+    while (this.fires.length < sim.fireballs.length) {
+      const cm = new THREE.MeshBasicMaterial({ color: '#ffe080', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+      const gm = new THREE.MeshBasicMaterial({ color: '#ff6a10', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+      const core = new THREE.Mesh(this.fireGeo, cm), glow = new THREE.Mesh(this.fireGeo, gm);
+      this.parent.add(core, glow);
+      this.fires.push({ core, glow, cm, gm });
+    }
+    this.fires.forEach((f, i) => {
+      const fb = sim.fireballs[i];
+      f.core.visible = f.glow.visible = !!fb;
+      if (!fb) return;
+      const k = fb.t / B.linger;
+      const r = B.fire * (1 - 0.35 * k) * Math.min(1, 0.4 + fb.t * 6);
+      const flick = 1 + Math.sin(time * 23 + i) * 0.06;
+      f.glow.position.set(fb.pos.x, fb.pos.y, fb.pos.z);
+      f.core.position.copy(f.glow.position);
+      f.glow.scale.setScalar(r * flick);
+      f.core.scale.setScalar(r * 0.55 * flick);
+      f.glow.rotation.set(time * 0.7, time, 0);
+      f.core.rotation.set(-time, time * 0.5, 0);
+      f.gm.opacity = 0.42 * (1 - k);
+      f.cm.opacity = 0.75 * (1 - k * k);
     });
   }
 }

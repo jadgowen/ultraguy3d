@@ -5,6 +5,8 @@ import { RANGES, type Settings, type ToggleKey } from './settings';
 import type { ToolId } from './game/tools';
 import { TOOLS } from './game/tools';
 import { UPGRADES, UPGRADE_ORDER, type UpgradeId, canBuy } from './game/upgrades';
+import { SKINS, SKIN_ORDER, type SkinId, skinState } from './game/skins';
+import { patternTexture } from './render/skins';
 
 export type Screen = 'title' | 'select' | 'pause' | 'options' | 'controls' | 'missions' | 'bench';
 
@@ -21,6 +23,8 @@ export interface MenuHandlers {
   pickMission(id: string): void;
   /** Bought an upgrade at Rivet's bench. */
   buy(id: UpgradeId): void;
+  /** A suit at the bench: bought (and put on), or put on. */
+  suit(id: SkinId): void;
   resume(): void;
   restart(): void;
   /** Pause menu: back to the stage select (prototype stages) or the title (the story). */
@@ -242,9 +246,10 @@ export class Menus {
    * Rivet's bench: every upgrade, what it does and costs, and a button to buy it (greyed out if it's
    * fitted, needs a tool you haven't got, or you're short). `focus`: keep the pad's place after a buy.
    */
-  showBench(bolts: number, owned: readonly UpgradeId[], tools: readonly ToolId[], focus?: UpgradeId): void {
+  showBench(bolts: number, owned: readonly UpgradeId[], tools: readonly ToolId[], suits: { owned: readonly SkinId[]; wearing: SkinId }, focus?: UpgradeId | SkinId): void {
     const el = this.screens.get('bench')!;
-    el.innerHTML = `<h2>RIVET'S BENCH</h2><div class="sub"><i class="nut"></i>${bolts} BOLTS</div><div class="shop"></div><div class="buttons"></div>`;
+    const was = el.querySelector('.shelves')?.scrollTop ?? 0;
+    el.innerHTML = `<h2>RIVET'S BENCH</h2><div class="sub"><i class="nut"></i>${bolts} BOLTS</div><div class="shelves"><h3>UPGRADES</h3><div class="shop"></div><h3>SUITS</h3><div class="shop suits"></div></div><div class="buttons"></div>`;
     const shop = el.querySelector('.shop')!;
     let keep: HTMLButtonElement | null = null;
     for (const id of UPGRADE_ORDER) {
@@ -262,7 +267,27 @@ export class Menus {
       row.append(b);
       shop.append(row);
     }
+    // The suits: a swatch of each, what it is, and buy, wear, or worn
+    const rack = el.querySelector('.suits')!;
+    for (const id of SKIN_ORDER) {
+      const k = SKINS[id];
+      const state = skinState(id, bolts, suits.owned, suits.wearing);
+      const row = document.createElement('div');
+      row.className = `item suit ${state}`;
+      row.style.setProperty('--c', k.main === '#1c1c24' || k.main === '#0c140e' ? k.light : k.main);
+      const swatch = k.pattern
+        ? `url(${(patternTexture(k.pattern.kind, k.main, k.pattern.colour).image as HTMLCanvasElement).toDataURL()}) 0 0 / 28px 28px`
+        : `linear-gradient(135deg, ${k.main} 0 60%, ${k.light} 60% 100%)`;
+      row.innerHTML = `<i class="swatch${k.metal ? ' metal' : ''}${k.glow ? ' glow' : ''}" style="background: ${swatch}; --trim: ${k.light}"></i><div><b>${k.name}</b><span>${k.blurb}</span></div>`;
+      const b = this.button('', () => this.on.suit(id), 'buy');
+      b.innerHTML = state === 'wearing' ? 'WEARING' : state === 'owned' ? 'WEAR' : `<i class="nut"></i>${k.price}`;
+      b.disabled = state === 'wearing' || state === 'short';
+      if (id === focus) keep = b;
+      row.append(b);
+      rack.append(row);
+    }
     el.querySelector('.buttons')!.append(this.button('BACK', () => this.on.resume(), 'big'));
+    el.querySelector('.shelves')!.scrollTop = was;
     const opening = this.current !== 'bench';
     if (opening) this.show('bench');
     // Opening, it's BACK that's ready to press, not a purchase; after a buy, keep your place

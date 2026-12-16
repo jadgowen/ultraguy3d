@@ -31,7 +31,9 @@ export const GLIDER = {
   radius: 1.0,
   shield: 100,
   fire: { every: 0.085, speed: 200, life: 1.1, wing: 1.25, damage: 1, assist: 0.09, range: 230, tilt: 0.0065 },
-  blast: { cooldown: 2.6, speed: 120, turn: 6, life: 2.4, radius: 9, damage: 6, cone: 0.4, range: 220 },
+  /** The Ultra Blast: a big homing bolt (`size`: what it brushes past sets it off) that bursts wide, and its
+   *  fireball hangs there `linger` seconds, `fire` across: anything that flies into it takes `damage` too. */
+  blast: { cooldown: 2.6, speed: 120, turn: 6, life: 2.4, radius: 15, damage: 8, cone: 0.4, range: 220, size: 2.2, linger: 2.2, fire: 11 },
   roll: { time: 0.55, cool: 0.2, deflect: 3.2, side: 1.7 },
   /** The meter, per second: boosting or braking drains it, flying fills it. */
   meter: { drain: 0.5, fill: 0.28, again: 0.3 },
@@ -159,6 +161,13 @@ export interface Missile {
   target: Target | null;
 }
 
+/** An Ultra Blast's fireball, hanging where it burst: how long it's been there, and who it's had already. */
+export interface Fireball {
+  pos: Vec3;
+  t: number;
+  burnt: Set<number>;
+}
+
 export interface EnemyShot {
   pos: Vec3;
   vel: Vec3;
@@ -221,6 +230,7 @@ export class FlightSim {
   crafts: Craft[] = [];
   bolts: Bolt[] = [];
   missiles: Missile[] = [];
+  fireballs: Fireball[] = [];
   shots: EnemyShot[] = [];
   boss: Skybox | null = null;
   time = 0;
@@ -282,6 +292,7 @@ export class FlightSim {
     this.crafts = [];
     this.bolts = [];
     this.missiles = [];
+    this.fireballs = [];
     this.shots = [];
     this.strips.clear();
     this.chain = 0;
@@ -797,10 +808,22 @@ export class FlightSim {
         m.vel = add(m.vel, scale({ x: want.x - m.vel.x, y: want.y - m.vel.y, z: want.z - m.vel.z }, k));
       }
       m.pos = add(m.pos, scale(m.vel, dt));
-      const close = to && Math.hypot(to.x - m.pos.x, to.y - m.pos.y, to.z - m.pos.z) < 2.5;
-      if (close || m.life <= 0 || this.hitSomething(m.pos, 1.2, 0, 'probe') || this.inSolid(m.pos, 0.5)) this.burst(m);
+      const close = to && Math.hypot(to.x - m.pos.x, to.y - m.pos.y, to.z - m.pos.z) < B.size + 1.5;
+      if (close || m.life <= 0 || this.hitSomething(m.pos, B.size, 0, 'probe') || this.inSolid(m.pos, 0.5)) this.burst(m);
     }
     this.missiles = this.missiles.filter((m) => m.life > 0);
+    // Its fireballs: whatever flies into one burns (once each), and shots in it are gone
+    for (const f of this.fireballs) {
+      f.t += dt;
+      const r = B.fire * (1 - 0.35 * (f.t / B.linger));
+      for (const c of this.crafts) {
+        if (!c.alive || f.burnt.has(c.id) || dist(c.pos, f.pos) > r + CRAFT[c.kind].radius) continue;
+        f.burnt.add(c.id);
+        this.hurtCraft(c, B.damage);
+      }
+      for (const s of this.shots) if (!s.turned && dist(s.pos, f.pos) < r) s.life = 0;
+    }
+    this.fireballs = this.fireballs.filter((f) => f.t < B.linger);
   }
 
   /** An Ultra Blast bursts: everything in reach takes it. */
@@ -808,6 +831,9 @@ export class FlightSim {
     m.life = 0;
     const R = GLIDER.blast.radius;
     this.emit({ type: 'boom', at: { ...m.pos } });
+    // (what it got now doesn't burn again in its fireball)
+    const burnt = new Set(this.crafts.filter((c) => c.alive && dist(c.pos, m.pos) < R + CRAFT[c.kind].radius).map((c) => c.id));
+    this.fireballs.push({ pos: { ...m.pos }, t: 0, burnt });
     const cull = this.cullPos();
     if (cull && dist(cull, m.pos) < R + AMBUSH.radius) this.cullBlink(true);
     for (const c of this.crafts) if (c.alive && dist(c.pos, m.pos) < R + CRAFT[c.kind].radius) this.hurtCraft(c, GLIDER.blast.damage);
@@ -1162,6 +1188,7 @@ export class FlightSim {
     am.down = 1e-6;
     this.bolts = [];
     this.missiles = [];
+    this.fireballs = [];
     this.emit({ type: 'shotDown', at: this.gliderPos() });
   }
 
@@ -1222,8 +1249,9 @@ export class FlightSim {
     am.spawnWait -= dt;
     const army = this.crafts.filter((k) => k.alive && k.kind !== 'panel').length;
     if (army < AMBUSH.army && am.spawnWait <= 0) {
+      // (two at once when the Ultra Blast's cleared a hole in them)
       am.spawnWait = AMBUSH.refill;
-      this.spawnSoldier(this.rand() < 0.5);
+      for (let k = 0; k < (AMBUSH.army - army > 4 ? 2 : 1); k++) this.spawnSoldier(this.rand() < 0.5);
     }
   }
 

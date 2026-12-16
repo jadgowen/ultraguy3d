@@ -2,6 +2,7 @@
 // With the Edge Blade it's bigger (a housing round the barrel, an emitter at its mouth) and swings a
 // plasma blade out of the muzzle: three cuts, a wind-up, a lunge.
 import * as THREE from 'three';
+import { type SuitLook, paintSuit } from './skins';
 import { BLADE, type BladeState } from '../game/blade';
 import { TOOLS } from '../game/tools';
 import { ChargeSwirl } from './blasts';
@@ -154,9 +155,8 @@ export class ArmCannon {
   }
 
   /** Recolours the arm for the equipped weapon, the classic way to show it. */
-  setColors(main: string, light: string): void {
-    this.blue.color.set(main);
-    this.light.color.set(light);
+  setColors(main: string, light: string, look: Partial<SuitLook> = {}): void {
+    paintSuit(this.blue, this.light, { ...look, main, light });
   }
 
   /** Charging: the barrel glows, then flashes, faster at full charge (like the 2D game); light swirls in. */

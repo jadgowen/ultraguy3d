@@ -16,7 +16,7 @@ export const TOOLS: Record<ToolId, { name: string; blurb: string; how: string; c
   edgeBlade: {
     name: 'EDGE BLADE',
     blurb: "EDGE's sword: a sharpened edge of the world",
-    how: 'swing it (right mouse / R / pad RB): three cuts in a row; hold, then let go to lunge; swing as a shot arrives to send it back; swing mid-slide or mid-dash for a sword dash, which sends back shots from every side',
+    how: 'swing it (R, a mouse side button or pad RB): three cuts in a row; hold, then let go to lunge; swing as a shot arrives to send it back; swing mid-slide or mid-dash for a sword dash, which sends back shots from every side',
     colour: '#ff5a6a',
   },
   aegisShell: {
@@ -28,7 +28,7 @@ export const TOOLS: Record<ToolId, { name: string; blurb: string; how: string; c
   rayLine: {
     name: 'RAY LINE',
     blurb: "RAY's beam, on a reel",
-    how: 'G, middle mouse or pad LB at a glowing anchor: it pulls you there. At a small machine: it pulls it to you',
+    how: 'G, middle mouse or pad LB at a glowing anchor (up to 24 m off): it pulls you there, or in the rail yard, swings you. At a small machine: it pulls it to you',
     colour: '#ffcf3a',
   },
   scanVisor: {

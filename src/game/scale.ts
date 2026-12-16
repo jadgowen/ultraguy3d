@@ -40,6 +40,9 @@ export const SCALE = {
   smallTime: 7.5,
   /** Small: a dash at you (speed, how long), and the pause between. Faster when it can't grow any more. */
   dash: { speed: 13, time: 0.75, pause: [0.9, 0.55] as const },
+  /** Come down on it small (a dive, or the stomp after): it's knocked away from you (speed, for how long), and
+   *  it's a while before it dashes again; it can't hurt you while it's flying back. */
+  punt: { speed: 30, time: 0.55, stun: 1.6 },
   introTime: 5.5,
   dyingTime: 2.6,
 };
@@ -76,6 +79,8 @@ export interface ScaleState {
   wind: number;
   /** Seconds it's been small this time. */
   small: number;
+  /** Knocked back (which way, and how long left), or null. */
+  punt: { x: number; z: number; t: number } | null;
 }
 
 export interface ScaleOut {
@@ -104,6 +109,7 @@ export function createScale(pos: Vec3, arena: Vec3[]): ScaleState {
     lift: 0,
     wind: 0,
     small: 0,
+    punt: null,
   };
 }
 
@@ -170,9 +176,36 @@ const clampIn = (s: ScaleState, p: Vec3, pad: number) => {
   p.z = Math.max(s.min.z + pad, Math.min(s.max.z - pad, p.z));
 };
 
+/**
+ * Come down on it while it's small (the walker's dive, or the heavier stomp after one): it's knocked away from
+ * `from`, any dash it was on is over, and it waits a while before the next. True if it was knocked back.
+ */
+export function puntScale(b: Boss, from: Vec3): boolean {
+  const s = b.scale!;
+  if (s.size > 1.5 || !(b.mode === 'dazed' || b.mode === 'dash')) return false;
+  let dx = b.pos.x - from.x, dz = b.pos.z - from.z;
+  const d = Math.hypot(dx, dz);
+  if (d < 0.1) [dx, dz] = [-Math.sin(b.yaw), -Math.cos(b.yaw)]; // (right on top of it: back the way it faces)
+  const l = Math.hypot(dx, dz) || 1;
+  s.punt = { x: dx / l, z: dz / l, t: SCALE.punt.time };
+  s.dash = null;
+  s.next = Math.max(s.next, SCALE.punt.stun);
+  if (b.mode === 'dash') setMode(b, 'dazed');
+  return true;
+}
+
 export function stepScale(b: Boss, dt: number, ctx: BossContext): ScaleOut {
   const s = b.scale!;
   const out: ScaleOut = { shots: [], slam: null, shrink: false, grow: false, dashed: false, broke: null };
+  // Knocked back: sliding away, slowing
+  if (s.punt) {
+    const P = SCALE.punt, k = s.punt.t / P.time;
+    b.pos.x += s.punt.x * P.speed * k * dt;
+    b.pos.z += s.punt.z * P.speed * k * dt;
+    clampIn(s, b.pos, 1.5);
+    s.punt.t -= dt;
+    if (s.punt.t <= 0) s.punt = null;
+  }
   // Its rings roll on whatever it's doing
   for (const w of s.rings) w.r += SCALE.slam.ringSpeed * dt;
   s.rings = s.rings.filter((w) => w.r < SCALE.slam.ringMax);

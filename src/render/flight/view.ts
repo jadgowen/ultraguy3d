@@ -216,9 +216,10 @@ export class FlightView {
           this.impacts.spawn(e.at, '#9fffe8');
           break;
         case 'boom':
-          this.particles.burst(e.at, ['#ffb040', '#ffffff', '#ffe090', '#ff6a20'], 40, 16, 0.4, 0.8, 0);
+          this.particles.burst(e.at, ['#ffb040', '#ffffff', '#ffe090', '#ff6a20'], 70, 26, 0.6, 1.1, 0);
+          this.particles.burst(e.at, ['#ff6a20', '#5a3a30', '#ffd060'], 30, 10, 0.9, 1.8, -2);
           this.impacts.spawn(e.at, '#ffb040');
-          this.shake = Math.max(this.shake, 0.15);
+          this.shake = Math.max(this.shake, 0.3);
           break;
         case 'hurt':
           this.shake = Math.max(this.shake, 0.35);

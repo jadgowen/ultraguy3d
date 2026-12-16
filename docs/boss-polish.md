@@ -980,6 +980,38 @@ VANTAGE, SPLINE.
   boost or dash out of any side, and that wherever it can stand, SCALE (big or small) can reach it. Go down and
   the ring comes down with you.
 
+## The Ultra Blast's fireball; SCALE knocked flying (round 113) ☑
+
+- ☑ The UltraGlider's Ultra Blast (src/flight/flight.ts `GLIDER.blast`): a bigger bolt (a star twice the size in
+  a pulsing halo, and it goes off on anything it brushes within 2.2 m), a burst 15 m across (from 9) that does 8
+  (from 6), so it takes out a whole group.
+- ☑ Its fireball (`Fireball`): the burst hangs there 2.2 s, 11 m across and shrinking. Anything that flies into
+  it after burns (once each, the blast's full damage), and enemy shots in it are gone. Drawn as a white-hot core
+  in an orange glow, guttering out.
+- ☑ CULL's army refills two at a time when a blast clears a hole in it (the ambush still can't be won).
+- ☑ SCALE knocked flying (src/game/scale.ts `puntScale`): come down on it small (the walker's dive onto it, or
+  the heavier stomp when the dive lands beside it) and it's knocked away from you (about 8 m), any dash it was on
+  ends, and it waits 1.6 s before the next. It can't hurt you by touch while it's flying back. Big, a dive on a
+  handle doesn't move it.
+
+## Suits at Rivet's bench; the bench says what it means (round 114) ☑
+
+- ☑ Twelve suits for UltraGuy (src/game/skins.ts), on a SUITS shelf under the upgrades at Rivet's bench: CLASSIC
+  (free), MIDNIGHT, ARCTIC, ROSE GOLD, HAZARD, CAMO, CRIMSON, BUBBLEGUM, MISSING TEXTURE, WIREFRAME, CHROME and
+  SOLID GOLD (30 to 120 bolts). Each has a swatch and a line of Rivet's. Bought once, then WEAR any you own; the
+  save keeps them (`skins`, `skin`). Only the look.
+- ☑ Drawn by src/render/skins.ts `paintSuit`: the armour and trim colours, a pattern over the armour (stripes,
+  checks, camo, dots, bands, a wire grid: a tiling canvas), a metal finish (capped: full metal comes out black
+  without reflections) and a glowing trim. The model came with no texture coordinates, so the armour gets
+  box-projected ones on load (`boxUVs`). The suit shows with the Ultra Gun in hand, in third person and on the
+  first-person arm; another weapon paints him its colours, as before.
+- ☑ The bench's upgrade lines give the real numbers: the Ultra Blast back in 2 s, not 3; the double jump about
+  2 m, not 1.35; the shell refilling 1.5 s after a hit, not 3, twice as fast; the Ray Line 36 m, not 24 ("half
+  as far again" read as half as far); Pip's magnet 5 m. tests/skins.test.ts holds each line to its number.
+- ☑ The Edge Blade's how-to said right mouse (that's the Ultra Blast): it's R, a mouse side button or pad RB.
+  The Ray Line's mentions the rail yard's swings.
+- ☑ The bench scrolls (upgrades, then suits) without a sideways scrollbar.
+
 ## Next
 
 <!-- Add notes here as you play. -->

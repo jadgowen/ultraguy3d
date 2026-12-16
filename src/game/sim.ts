@@ -82,7 +82,7 @@ import { GRIND, type GrindState, type Rail, boostGrind, stepGrind, tryCatch } fr
 import { SPLINE, grindNodes, splineHurt } from './spline';
 import { GAZE, VANTAGE_VIEW, crossLoop, gazeWants, lookingAlong, onPad } from './vantage';
 import { PENROSE, inMagma, penroseEye, penroseMarkHits } from './penrose';
-import { AXES, SCALE, handlePos, handleRadius, handlesLeft, handlesUp, hitHandle, scaleRingHits, type Axis } from './scale';
+import { AXES, SCALE, handlePos, handleRadius, handlesLeft, handlesUp, hitHandle, puntScale, scaleRingHits, type Axis } from './scale';
 
 export interface SimInput {
   moveX: number;
@@ -171,6 +171,8 @@ export type SimEvent =
   | { type: 'diveHit'; at: Vec3 }
   | { type: 'rocketLaunch'; at: Vec3 }
   | { type: 'rocketBlast'; at: Vec3 }
+  /** SCALE, small, knocked flying by the walker coming down on it. */
+  | { type: 'scalePunted'; at: Vec3 }
   | { type: 'handleBroke'; at: Vec3; axis: Axis; left: number }
   | { type: 'restarted' }
   /** The STAGE CLEAR moment is over (when `restartAfterClear` is off): time to leave the stage. */
@@ -2488,7 +2490,11 @@ export class Sim {
     const b = this.boss;
     if (b && tangible(b)) {
       const c = bossCentre(b), r = bossRadius(b);
-      if (Math.hypot(c.x - at.x, c.z - at.z) < radius + r && c.y - r < at.y + S.reachUp) this.hitBoss(S.boss * power, 'buster', { x: c.x, y: c.y - r * 0.8, z: c.z });
+      if (Math.hypot(c.x - at.x, c.z - at.z) < radius + r && c.y - r < at.y + S.reachUp) {
+        this.hitBoss(S.boss * power, 'buster', { x: c.x, y: c.y - r * 0.8, z: c.z });
+        // The heavier stomp (down out of a dive) knocks SCALE away too, if it's small
+        if (b.scale && power > 1 && puntScale(b, at)) this.emit({ type: 'scalePunted', at: { ...c } });
+      }
     }
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * Math.PI * 2;
@@ -2525,6 +2531,8 @@ export class Sim {
       }
     }
     if (!hit) return;
+    // (on it small: it's knocked away, so it can't run straight back into you)
+    if (puntScale(b, feet)) this.emit({ type: 'scalePunted', at: { ...bossCentre(b) } });
     w.diving = false;
     p.vel.y = D.bounce;
     p.jumping = false;
@@ -3429,7 +3437,7 @@ export class Sim {
           }
         }
       }
-      if (bossTouches(b, bodyBox(p.pos, bodyOf(p)))) this.hurt(bossDef(b).contactDamage, b.pos);
+      if (!b.scale?.punt && bossTouches(b, bodyBox(p.pos, bodyOf(p)))) this.hurt(bossDef(b).contactDamage, b.pos); // (not SCALE, knocked flying)
       if (wasDying && b.mode === 'dead') this.victory();
       if (this.winning > 0) return;
     }

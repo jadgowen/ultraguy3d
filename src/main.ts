@@ -17,6 +17,8 @@ import { BOSS_D, LEGS } from './flight/course';
 import { FLIGHT_STEP, type FlightEvent, FlightSim, GLIDER } from './flight/flight';
 import { FlightView } from './render/flight/view';
 import { FALL, FallScene, fallLines } from './render/fall';
+import { skinLook } from './render/skins';
+import { SKINS, type SkinId, skinState } from './game/skins';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { AMBUSH } from './flight/ambush';
 import { FlightHud } from './flightHud';
@@ -542,9 +544,8 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   normalGlances = 0;
   vertexGlances = 0;
   lead = null;
-  arm.setColors(WEAPONS.buster.main, WEAPONS.buster.light);
+  dress('buster');
   if (sim.viewports) arm.setColors('#e8ecef', VIEWPORT.colours[0]); // (Rivet's Viewport Gun)
-  hero.setColors(WEAPONS.buster.main, WEAPONS.buster.light);
   started = false;
   beamT = null;
   beamedOut = false;
@@ -566,7 +567,7 @@ function setMode(m: Mode): void {
   document.body.classList.toggle('paused', m === 'paused' || m === 'missions' || m === 'bench');
   if (m === 'select') menus.showSelect(save.beaten, save.weapons.length);
   else if (m === 'missions') menus.showMissions();
-  else if (m === 'bench') menus.showBench(save.bolts, save.upgrades, save.tools);
+  else if (m === 'bench') menus.showBench(save.bolts, save.upgrades, save.tools, suits());
   else menus.show(m === 'title' ? 'title' : m === 'paused' ? 'pause' : null);
   if (m === 'title') menus.setContinue(save.chapter !== null);
   if (!playing) input.touch.reset();
@@ -781,7 +782,7 @@ function stepFit(dt: number): void {
 
 /** How a tool's used, for the note when it's fitted. */
 function toolHow(id: ToolId): string {
-  if (id === 'rayLine') return `${keysFor(settings.keys, 'line')}, middle mouse or pad LB at a glowing anchor`;
+  if (id === 'rayLine') return `${keysFor(settings.keys, 'line')}, middle mouse or pad LB at a glowing anchor: it pulls you there (or swings you, in the rail yard). At a small machine: it yanks it to you`;
   if (id === 'clipDash') return `in mid-air, press slide (${keysFor(settings.keys, 'slide')}, pad ${padName(settings.pad.slide[0] ?? 'B', padKindOf(input.padDevice?.id))}): a dash that shots and glitch walls go through`;
   if (id === 'edgeBlade') return `${keysFor(settings.keys, 'blade')}, a mouse side button or pad RB: tap to swing · hold to lunge · swing mid-slide: a sword dash that sends shots back`;
   return TOOLS[id].how;
@@ -1131,7 +1132,20 @@ const menus = new Menus(document.getElementById('menu')!, settings, {
     storeSave(save);
     sim.fit(id); // at once: try it on the beach
     sound.play('checkpoint', { volume: 0.7 });
-    menus.showBench(save.bolts, save.upgrades, save.tools, id);
+    menus.showBench(save.bolts, save.upgrades, save.tools, suits(), id);
+  },
+  suit: (id) => {
+    const state = skinState(id, save.bolts, save.skins, save.skin);
+    if (state === 'wearing' || state === 'short') return;
+    if (state === 'ok') {
+      save.bolts -= SKINS[id].price;
+      save.skins.push(id);
+      sound.play('checkpoint', { volume: 0.7 });
+    } else sound.synth('pop');
+    save.skin = id;
+    storeSave(save);
+    dress(sim.arsenal.equipped); // on at once: he's standing right there
+    menus.showBench(save.bolts, save.upgrades, save.tools, suits(), id);
   },
   pickMission: (id) => {
     dialogue.clear();
@@ -1688,6 +1702,13 @@ function present(): void {
         sound.play('whoosh', { volume: 0.9, rate: 0.75 });
         particles.burst({ ...ev.at, y: ev.at.y + 0.4 }, ['#d8c8a8', '#7fe8ff', '#ffffff'], 18, 5, 0.12, 0.4, 3);
         rumble(input.padDevice, 160, 0.5, 0.3);
+        break;
+      case 'scalePunted':
+        // Knocked flying: a clang off its cube and a trail of dust
+        particles.burst(ev.at, ['#ffffff', '#ff5a3a', '#3a8aff', '#5ad05a'], 30, 10, 0.14, 0.6, 3);
+        sound.synth('clang', { volume: 0.9 });
+        sound.play('whoosh', { volume: 0.7, rate: 0.6 });
+        rumble(input.padDevice, 200, 0.6, 0.9);
         break;
       case 'walkerDive':
         sound.play('whoosh', { volume: 0.9, rate: 0.5 });
@@ -2385,8 +2406,7 @@ function present(): void {
       }
       case 'weaponSwitched': {
         const w = WEAPONS[ev.id];
-        arm.setColors(w.main, w.light);
-        hero.setColors(w.main, w.light);
+        dress(ev.id);
         hud.note(w.name, w.blurb, 1.4, w.light);
         sound.play('select', { volume: 0.5 });
         break;
@@ -4033,6 +4053,26 @@ function fallFrame(dt: number): void {
   renderer.render(fall.scene, camera);
 }
 
+/**
+ * His colours: with the Ultra Gun in hand, the suit he's wearing (src/game/skins.ts); another weapon paints
+ * him its own, the classic way.
+ */
+function suits(): { owned: SkinId[]; wearing: SkinId } {
+  return { owned: save.skins, wearing: save.skin };
+}
+
+function dress(weapon: WeaponId): void {
+  if (weapon === 'buster') {
+    const look = skinLook(save.skin);
+    hero.setColors(look.main, look.light, look);
+    arm.setColors(look.main, look.light, look);
+  } else {
+    const w = WEAPONS[weapon];
+    hero.setColors(w.main, w.light);
+    arm.setColors(w.main, w.light);
+  }
+}
+
 /** Home from the fall: he's on the floor by Rivet's bench, dark; Rivet talks, then works, then he's back. */
 function startRepair(): void {
   const rivet = sim.level.npcs?.find((n) => n.id === 'rivet');
@@ -4084,7 +4124,7 @@ function stepRepair(dt: number): void {
   if (before < REPAIR.up && t >= REPAIR.up) {
     // Lights on
     const w = WEAPONS[sim.arsenal.equipped];
-    hero.setColors(w.main, w.light);
+    dress(sim.arsenal.equipped);
     hud.flashBeam();
     particles.burst({ x: p.x, y: p.y + 1, z: p.z }, ['#ffffff', '#5ef0c8', w.light], 40, 5, 0.08, 0.6, 2);
     sound.play('checkpoint', { volume: 0.9 });

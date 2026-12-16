@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { Vec3 } from '../src/game/collision';
 import { BOSS_D, BOX, LEGS, PIPE, RINGS, RING_RADIUS, SOLIDS, type Solid, WAVES, moveOff, railPoint, railX, solidAt } from '../src/flight/course';
 import { CRAFT, FLIGHT_STEP, type FlightEvent, type FlightInput, FlightSim, GLIDER, MACHINES, NO_INPUT } from '../src/flight/flight';
 import { AMBUSH } from '../src/flight/ambush';
@@ -214,6 +215,41 @@ describe('the UltraGlider', () => {
     expect(ev.filter((e) => e.type === 'blast').length).toBe(1); // (it has to cool)
     expect(ev.some((e) => e.type === 'boom')).toBe(true);
     expect(ev.some((e) => e.type === 'craftKilled')).toBe(true);
+  });
+
+  it('the Ultra Blast bursts wide: a whole group goes; and its fireball hangs there, burning what flies in after', () => {
+    const sim = new FlightSim(seeded(2));
+    sim.invulnerable = true;
+    sim.crafts = [];
+    const make = sim as unknown as { craft: (k: string, p: string) => import('../src/flight/flight').Craft };
+    const g = sim.glider;
+    const at = (d: number, ox: number, oy: number, kind = 'spinner') => {
+      const c = make.craft(kind, 'fixed');
+      [c.d, c.ox, c.oy] = [d, ox, oy];
+      c.pos = railPoint(d, ox, oy);
+      sim.crafts.push(c);
+      return c;
+    };
+    // A group of five spinners, spread over thirty metres, ahead (more than the old blast reached)
+    const d = g.d + 90;
+    const group = [at(d, g.x, g.y), at(d, g.x + 13, g.y), at(d, g.x - 13, g.y), at(d + 8, g.x + 5, g.y + 7), at(d - 8, g.x - 5, g.y - 7)];
+    let ev = run(sim, 1.5, { blastPressed: true });
+    const boom = ev.find((e) => e.type === 'boom') as { at: Vec3 } | undefined;
+    expect(boom).toBeDefined();
+    expect(group.every((c) => !c.alive)).toBe(true);
+    expect(sim.fireballs.length).toBe(1);
+    // Something flies into the fireball a second later: it's gone too
+    const late = make.craft('kite', 'fixed');
+    late.pos = { ...boom!.at, x: boom!.at.x + 4 };
+    late.d = -late.pos.z;
+    late.ox = late.pos.x - railX(late.d);
+    late.oy = late.pos.y;
+    sim.crafts.push(late);
+    ev = run(sim, 0.3);
+    expect(late.alive).toBe(false);
+    // ...and it's gone after its time
+    run(sim, GLIDER.blast.linger);
+    expect(sim.fireballs.length).toBe(0);
   });
 
   it('a roll knocks a shot back at what fired it', () => {

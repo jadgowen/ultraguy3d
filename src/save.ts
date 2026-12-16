@@ -1,6 +1,7 @@
 // What the player has won, kept in the browser between visits.
 import { BOSS_DEFS, type BossKind } from './game/boss';
 import { ALL_TOOLS, type ToolId } from './game/tools';
+import { SKINS, type SkinId } from './game/skins';
 import { UPGRADES, type UpgradeId } from './game/upgrades';
 import { WEAPONS, type WeaponId } from './game/weapons';
 import { CHAPTERS, type Chapter } from './levels';
@@ -24,6 +25,9 @@ export interface Save {
   /** Bolts to spend at Rivet's bench, and the upgrades he's fitted. */
   bolts: number;
   upgrades: UpgradeId[];
+  /** Suits bought at the bench (CLASSIC's always yours), and the one he's wearing. */
+  skins: SkinId[];
+  skin: SkinId;
   /** The range's best time (seconds), if it's been cleared (saved as beachBest: the wide beach's course; the
    *  old, smaller course's rangeBest is left behind). */
   rangeBest: number | null;
@@ -43,11 +47,13 @@ export function loadSave(): Save {
     const fitting = strings(raw.fitting).filter((t): t is ToolId => tools.includes(t as ToolId));
     const bolts = typeof raw.bolts === 'number' && Number.isFinite(raw.bolts) ? Math.max(0, Math.floor(raw.bolts)) : 0;
     const upgrades = strings(raw.upgrades).filter((u): u is UpgradeId => u in UPGRADES);
+    const skins = strings(raw.skins).filter((k): k is SkinId => k in SKINS);
+    const skin = typeof raw.skin === 'string' && raw.skin in SKINS && (raw.skin === 'classic' || skins.includes(raw.skin as SkinId)) ? (raw.skin as SkinId) : 'classic';
     const kept = (raw as { beachBest?: unknown }).beachBest;
     const rangeBest = typeof kept === 'number' && Number.isFinite(kept) && kept > 0 ? kept : null;
-    return { weapons, beaten, chapter, notes: strings(raw.notes), met: strings(raw.met), tools, fitting, done: strings(raw.done), bolts, upgrades, rangeBest };
+    return { weapons, beaten, chapter, notes: strings(raw.notes), met: strings(raw.met), tools, fitting, done: strings(raw.done), bolts, upgrades, skins, skin, rangeBest };
   } catch {
-    return { weapons: [], beaten: [], chapter: null, notes: [], met: [], tools: [], fitting: [], done: [], bolts: 0, upgrades: [], rangeBest: null };
+    return { weapons: [], beaten: [], chapter: null, notes: [], met: [], tools: [], fitting: [], done: [], bolts: 0, upgrades: [], skins: [], skin: 'classic', rangeBest: null };
   }
 }
 

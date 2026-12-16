@@ -17,12 +17,12 @@ export interface UpgradeDef {
 }
 
 export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
-  chargeCoil: { name: 'CHARGE COIL', blurb: 'The Ultra Blast comes back half as fast again.', price: 30, needs: null, colour: '#9fd8ff' },
-  springCoils: { name: 'SPRING COILS', blurb: 'A higher double jump.', price: 30, needs: 'springBoots', colour: '#c8f040' },
-  aegisCells: { name: 'AEGIS CELLS', blurb: 'The shell starts refilling sooner, and refills twice as fast.', price: 45, needs: 'aegisShell', colour: '#5fe0ff' },
-  longLine: { name: 'LONG LINE', blurb: 'The Ray Line reaches half as far again.', price: 40, needs: 'rayLine', colour: '#ffcf3a' },
-  plating: { name: 'ARMOUR PLATING', blurb: 'Every hit does a quarter less.', price: 60, needs: null, colour: '#ffb070' },
-  pipMagnet: { name: "PIP'S MAGNET", blurb: 'Pip pulls in capsules from a few metres away.', price: 25, needs: null, colour: '#ff6a5a' },
+  chargeCoil: { name: 'CHARGE COIL', blurb: 'The Ultra Blast is ready again in 2 seconds, not 3.', price: 30, needs: null, colour: '#9fd8ff' },
+  springCoils: { name: 'SPRING COILS', blurb: 'The double jump goes about 2 m up, not 1.35.', price: 30, needs: 'springBoots', colour: '#c8f040' },
+  aegisCells: { name: 'AEGIS CELLS', blurb: 'The shell starts refilling 1.5 seconds after a hit, not 3, and fills twice as fast.', price: 45, needs: 'aegisShell', colour: '#5fe0ff' },
+  longLine: { name: 'LONG LINE', blurb: 'The Ray Line reaches 36 m, not 24: 50% further.', price: 40, needs: 'rayLine', colour: '#ffcf3a' },
+  plating: { name: 'ARMOUR PLATING', blurb: 'Every hit does a quarter less damage.', price: 60, needs: null, colour: '#ffb070' },
+  pipMagnet: { name: "PIP'S MAGNET", blurb: "Pip pulls in what's dropped (capsules, bolts) from up to 5 m away.", price: 25, needs: null, colour: '#ff6a5a' },
 };
 
 export const UPGRADE_ORDER = Object.keys(UPGRADES) as UpgradeId[];

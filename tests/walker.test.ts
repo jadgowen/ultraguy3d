@@ -375,6 +375,49 @@ describe('SCALE', () => {
     expect(b.hp).toBeLessThan(hp);
   });
 
+  it("come down on it small and it's knocked flying: away from you, no dash straight back, no touch on the way", () => {
+    const sim = fight();
+    const b = sim.boss!;
+    for (const a of AXES) b.scale!.handles[a] = 0.1;
+    aimAt(sim, handlePos(b, AXES[0]));
+    for (let i = 0; i < 60 && b.mode !== 'dazed'; i++) run(sim, 0.1, { fireHeld: true, firePressed: true });
+    run(sim, SCALE.shrinkTime + 0.1);
+    // It's dashing at you as you come down on it (slightly to its near side)
+    b.scale!.dash = null;
+    b.scale!.next = 0.05;
+    const c = { x: b.pos.x, y: b.pos.y + SCALE.float, z: b.pos.z };
+    sim.player.pos = { x: c.x, y: c.y + 4, z: c.z + 0.6 };
+    sim.player.vel = { x: 0, y: 0, z: 0 };
+    sim.player.grounded = false;
+    sim.invuln = 0;
+    const was = { ...b.pos };
+    const ev = run(sim, 0.35, (t) => ({ linePressed: t < 0.01 }));
+    expect(ev.some((x) => x.type === 'diveHit')).toBe(true);
+    expect(ev.some((x) => x.type === 'scalePunted')).toBe(true);
+    // Away from where you came down (you were on its +z side), and some way
+    const after = [...ev, ...run(sim, SCALE.punt.time + 0.3)];
+    expect(b.pos.z).toBeLessThan(was.z - 4);
+    expect(Math.hypot(b.pos.x - sim.player.pos.x, b.pos.z - sim.player.pos.z)).toBeGreaterThan(6);
+    expect(after.some((x) => x.type === 'hurt')).toBe(false);
+    // ...and it waits before it comes at you again
+    expect(b.mode).toBe('dazed');
+  });
+
+  it("big, a dive on a handle doesn't knock it about", () => {
+    const sim = fight();
+    const b = sim.boss!;
+    b.scale!.next = 99;
+    const h = handlePos(b, 'x');
+    const was = { ...b.pos };
+    sim.player.pos = { x: h.x, y: h.y + 2.5, z: h.z };
+    sim.player.vel = { x: 0, y: 0, z: 0 };
+    sim.player.grounded = false;
+    const ev = run(sim, 0.6, (t) => ({ linePressed: t < 0.01 }));
+    expect(ev.some((x) => x.type === 'diveHit')).toBe(true);
+    expect(ev.some((x) => x.type === 'scalePunted')).toBe(false);
+    expect(Math.hypot(b.pos.x - was.x, b.pos.z - was.z)).toBeLessThan(0.5);
+  });
+
   it('small, it can be beaten', () => {
     const sim = fight();
     const b = sim.boss!;
