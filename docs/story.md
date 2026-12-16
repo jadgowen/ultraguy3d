@@ -72,7 +72,7 @@ of things, shadows), so the levels can play with them in ways a 2D game couldn't
 | **Rivet** | Mechanic, shopkeeper, mentor | Runs the home base, builds your tools from what bosses leave behind, does most of the talking |
 | **Black Jared** | The first game's convenience-store boss | Comic relief. In the new world he's running a hot dog **food truck**, and keeps turning up in the wrong place at the wrong time |
 | **The Creator** | Gone, but not silent | Leaves **developer notes** hidden in the levels (the collectibles): his plans for the 3D world, what he never finished, and why |
-| **CULL** | The villain | Lives in the space behind everything. Speaks in flat, clipped, all-caps lines. Seen only at the very end |
+| **CULL** | The villain | Lives in the space behind everything. Speaks in flat, clipped, all-caps lines. Seen first after SKYBOX, when it shoots the UltraGlider down; fought only at the very end |
 | **The lieutenants** | CULL's bosses | Each named for what 3D worlds are built from (below) |
 
 ---
@@ -315,6 +315,13 @@ shooters the way the first UltraGuy game nodded to the old games:
   (lines of light across the lane, through where you are). Its sun out, it unfolds flat into its net, a
   cross of skies, turning: a star hops on it (shoot the star), and when its edge lights up it rushes you (be in a
   corner). Beaten, it comes apart, and behind the sky is the middle of everything.
+- *Then CULL* (src/flight/ambush.ts). MISSION COMPLETE, and a moment's quiet... and CULL is there in the open sky
+  with an army. Shoot at it and it's gone before the shot lands; shoot its machines and more come. Nothing works:
+  its viewfinder closes round the glider and cuts it out of the sky. The first time you see CULL, it beats you
+  without trying, so you know what the last mission is.
+- *The fall* (src/render/fall.ts). Thrown clear, dark, falling through nothing, while Rivet calls and nobody
+  answers. A long way down, Pip's light: it finds him and holds on, and Rivet's beacon brings them home. On the
+  Hauler's floor Rivet reboots the suit, and then they go in after CULL together.
 
 **11. CULL.** At the centre of the backface, inside the camera's own view.
 - CULL **exists only where you aren't looking**. Look straight at it and it's gone; it attacks from the edges of

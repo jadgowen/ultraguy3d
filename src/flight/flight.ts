@@ -13,7 +13,9 @@
 //  - boost and brake, off one meter that fills back up.
 //  - its shield: hits take it down, rings put it back up. Out of shield, you crash, and fly again from
 //    the start of the leg you were on.
+// After SKYBOX: CULL's ambush (src/flight/ambush.ts), which can't be won; the glider goes down for good.
 import type { Vec3 } from '../game/collision';
+import { AMBUSH, type AmbushState, createAmbush } from './ambush';
 import { BOSS_D, BOX, CUES, type CraftKind, LEGS, type LegId, type Pattern, RINGS, RING_RADIUS, SOLIDS, type Solid, WAVES, type Wave, railPoint, railSlope, railX, solidAt } from './course';
 import { SKYBOX, type Skybox, type SkyboxEvent, coreAt, createSkybox, fighting, hitCore, hitStar, netCovers, skyboxHp, skyboxMax, hitTile, openTileAt, starAt, stepSkybox, tileAt } from './skybox';
 
@@ -165,7 +167,7 @@ export interface EnemyShot {
   turned: boolean;
 }
 
-export type Target = { kind: 'craft'; id: number } | { kind: 'tile'; i: number } | { kind: 'core' } | { kind: 'star' };
+export type Target = { kind: 'craft'; id: number } | { kind: 'tile'; i: number } | { kind: 'core' } | { kind: 'star' } | { kind: 'cull' };
 
 export type FlightEvent =
   | { type: 'fire'; at: Vec3 }
@@ -190,6 +192,14 @@ export type FlightEvent =
   | { type: 'chaser' }
   | { type: 'bossHit'; at: Vec3 }
   | { type: 'won' }
+  /** CULL's ambush: he's here; he blinks away (and back); his viewfinder closes on you; it cuts you down; the
+   *  glider's gone (the cinematic's turn). */
+  | { type: 'cullArrives'; at: Vec3 }
+  | { type: 'cullBlink'; at: Vec3; hit: boolean }
+  | { type: 'cullFire'; at: Vec3 }
+  | { type: 'cullSelect' }
+  | { type: 'shotDown'; at: Vec3 }
+  | { type: 'fallen' }
   /** Kills one after another: the chain's length (from three); and when it ends, its bonus. */
   | { type: 'chain'; n: number }
   | { type: 'chainEnd'; n: number; bonus: number }
@@ -221,8 +231,10 @@ export class FlightSim {
   rings = new Set<number>();
   /** The ACE's been said. */
   ace = false;
-  /** SKYBOX is down and gone: the way's open. */
+  /** SKYBOX is down and gone: the way's open. (Or so you'd think.) */
   won = false;
+  /** CULL's ambush, once SKYBOX is gone. */
+  ambush: AmbushState | null = null;
   private waveAt = 0;
   private cueAt = 0;
   private nextId = 1;
@@ -315,6 +327,21 @@ export class FlightSim {
     this.time += dt;
     this.moveSolids();
     const g = this.glider;
+    const am = this.ambush;
+    if (am && am.down > 0) {
+      // Going down, for good: it tumbles away under you, and then the cinematic
+      am.down += dt;
+      g.crashed += dt;
+      g.d += g.speed * 0.45 * dt;
+      g.y -= (6 + am.down * 9) * dt;
+      this.stepCrafts(dt);
+      this.stepShots(dt);
+      if (am.down >= AMBUSH.down && !am.fallen) {
+        am.fallen = true;
+        this.emit({ type: 'fallen' });
+      }
+      return;
+    }
     if (g.crashed > 0) {
       g.crashed += dt;
       g.d += g.speed * 0.5 * dt;
@@ -335,6 +362,7 @@ export class FlightSim {
     this.stepShots(dt);
     this.collide();
     this.stepBoss(dt);
+    if (this.ambush) this.stepAmbush(dt);
     this.places();
     // A chain ends: its bonus
     if (this.chain > 0 && this.time - this.lastKill > GLIDER.chain) {
@@ -608,8 +636,10 @@ export class FlightSim {
       if (fires && CRAFT[c.kind].fire > 0) {
         c.fireWait -= dt;
         if (c.fireWait <= 0) {
-          c.fireWait = CRAFT[c.kind].fire * (0.8 + this.rand() * 0.5);
-          this.shootAt(c.pos, 0);
+          // (CULL's army: far more of it, all at once, and sprayed so there's no slipping between)
+          const am = this.ambush?.arrived;
+          c.fireWait = CRAFT[c.kind].fire * (0.8 + this.rand() * 0.5) * (am ? AMBUSH.armyFire : 1);
+          this.shootAt(c.pos, am ? (this.rand() - 0.5) * 0.05 : 0);
           if (c.kind === 'kite') {
             this.shootAt(c.pos, -0.07);
             this.shootAt(c.pos, 0.07);
@@ -639,7 +669,9 @@ export class FlightSim {
     const at = this.gliderPos();
     const dist = Math.hypot(at.x - from.x, at.y - from.y, at.z - from.z);
     const tau = dist / (ENEMY_SHOT.speed + g.speed);
-    const lead = { x: at.x + g.vx * tau * 0.5, y: at.y + g.vy * tau * 0.5, z: at.z - g.speed * tau };
+    // (CULL's lot lead you all the way: they know where you'll be)
+    const k = this.ambush?.arrived ? 1 : 0.5;
+    const lead = { x: at.x + g.vx * tau * k, y: at.y + g.vy * tau * k, z: at.z - g.speed * tau };
     let dir = norm({ x: lead.x - from.x, y: lead.y - from.y, z: lead.z - from.z });
     if (spread) dir = norm({ x: dir.x + spread, y: dir.y, z: dir.z });
     this.shots.push({ pos: { ...from }, vel: scale(dir, ENEMY_SHOT.speed), life: ENEMY_SHOT.life, turned: false });
@@ -719,11 +751,14 @@ export class FlightSim {
       const c = starAt(b);
       out.push({ target: { kind: 'star' }, pos: railPoint(c.d, c.ox, c.oy) });
     }
+    const cull = this.cullPos();
+    if (cull) out.push({ target: { kind: 'cull' }, pos: cull });
     return out;
   }
 
   private targetPos(t: Target): Vec3 | null {
     if (t.kind === 'craft') return this.crafts.find((c) => c.id === t.id && c.alive)?.pos ?? null;
+    if (t.kind === 'cull') return this.cullPos();
     const b = this.boss;
     if (!b) return null;
     if (t.kind === 'tile') {
@@ -773,6 +808,8 @@ export class FlightSim {
     m.life = 0;
     const R = GLIDER.blast.radius;
     this.emit({ type: 'boom', at: { ...m.pos } });
+    const cull = this.cullPos();
+    if (cull && dist(cull, m.pos) < R + AMBUSH.radius) this.cullBlink(true);
     for (const c of this.crafts) if (c.alive && dist(c.pos, m.pos) < R + CRAFT[c.kind].radius) this.hurtCraft(c, GLIDER.blast.damage);
     for (const s of this.shots) if (dist(s.pos, m.pos) < R) s.life = 0;
     const b = this.boss;
@@ -802,6 +839,12 @@ export class FlightSim {
    * Returns true if it's spent.
    */
   private hitSomething(at: Vec3, r: number, damage: number, what: 'bolt' | 'probe'): boolean {
+    // CULL: never there when it lands
+    const cull = this.cullPos();
+    if (cull && dist(cull, at) < AMBUSH.radius + r) {
+      if (what === 'bolt') this.cullBlink(true);
+      return true;
+    }
     for (const c of this.crafts) {
       if (!c.alive || dist(c.pos, at) > CRAFT[c.kind].radius + r) continue;
       if (what === 'bolt') this.hurtCraft(c, damage);
@@ -1011,11 +1054,13 @@ export class FlightSim {
 
   private hurt(amount: number, at: Vec3): void {
     const g = this.glider;
-    if (g.invuln > 0 || g.crashed > 0 || this.invulnerable || this.won) return;
+    const am = this.ambush;
+    if (g.invuln > 0 || g.crashed > 0 || this.invulnerable || (this.won && !am?.arrived)) return;
     g.shield = Math.max(0, g.shield - amount);
-    g.invuln = GLIDER.hurtInvuln;
+    g.invuln = GLIDER.hurtInvuln * (am ? 0.6 : 1);
     this.emit({ type: 'hurt', amount, at: { ...at } });
-    if (g.shield <= 0) {
+    if (g.shield <= 0 && am) this.goDown();
+    else if (g.shield <= 0) {
       g.crashed = 1e-6;
       this.emit({ type: 'crashed', at: this.gliderPos() });
     }
@@ -1064,6 +1109,7 @@ export class FlightSim {
     }
     if (e.type === 'skyboxGone') {
       this.won = true;
+      this.ambush = createAmbush();
       this.emit({ type: 'won' });
     }
     this.emit(e);
@@ -1079,6 +1125,122 @@ export class FlightSim {
       this.hitsAtLeg = this.hits;
       this.emit({ type: 'leg', id: next.id, name: next.name });
     }
+  }
+
+  /** CULL, in the world, while he's there to be shot at (null: not here, or blinked away). */
+  cullPos(): Vec3 | null {
+    const am = this.ambush;
+    if (!am?.arrived || am.down > 0 || am.cull.shown < 0.5) return null;
+    return this.cullAt();
+  }
+
+  /** Where CULL is (or would be), shown or not. */
+  cullAt(): Vec3 {
+    const am = this.ambush!, g = this.glider;
+    return railPoint(g.d + am.cull.lead, am.cull.ox, am.cull.oy);
+  }
+
+  /** He's gone (and he'll be back somewhere else). */
+  private cullBlink(hit: boolean): void {
+    const c = this.ambush!.cull;
+    if (c.gone > 0) return;
+    this.emit({ type: 'cullBlink', at: this.cullAt(), hit });
+    c.shown = 0;
+    c.gone = AMBUSH.gone;
+    c.blink = AMBUSH.blink[0] + this.rand() * AMBUSH.blink[1];
+    c.ox = (this.rand() * 2 - 1) * (BOX.x + 6);
+    c.oy = BOX.yLo + 4 + this.rand() * (BOX.yHi - BOX.yLo);
+    c.lead = AMBUSH.lead * (0.7 + this.rand() * 0.6);
+  }
+
+  /** The glider's done: down it goes. */
+  private goDown(): void {
+    const g = this.glider, am = this.ambush!;
+    if (am.down > 0) return;
+    g.shield = 0;
+    g.crashed = 1e-6;
+    am.down = 1e-6;
+    this.bolts = [];
+    this.missiles = [];
+    this.emit({ type: 'shotDown', at: this.gliderPos() });
+  }
+
+  /** CULL's ambush, each step: the quiet, him and his army, his viewfinder, the end. */
+  private stepAmbush(dt: number): void {
+    const am = this.ambush!;
+    am.t += dt;
+    if (am.t < AMBUSH.calm) return;
+    const c = am.cull;
+    if (!am.arrived) {
+      am.arrived = true;
+      c.shown = 1;
+      this.emit({ type: 'cullArrives', at: this.cullAt() });
+      // Out of nowhere, all round you
+      for (let i = 0; i < AMBUSH.army; i++) this.spawnSoldier(i % 3 === 0);
+    }
+    const since = am.t - AMBUSH.calm;
+    // His viewfinder, closing round you: nothing gets you out of it
+    if (since >= AMBUSH.select.at) {
+      if (am.select < 0) {
+        am.select = 0;
+        if (c.gone > 0 || c.shown < 1) [c.gone, c.shown] = [0, 1];
+        this.emit({ type: 'cullSelect' });
+      }
+      am.select = Math.min(1, am.select + dt / AMBUSH.select.time);
+      if (am.select >= 1) {
+        this.goDown();
+        return;
+      }
+    } else {
+      // He blinks: by himself now and then, or the moment he's hit; back somewhere else
+      if (c.gone > 0) {
+        c.gone -= dt;
+        if (c.gone <= 0) {
+          c.shown = 1;
+          this.emit({ type: 'cullArrives', at: this.cullAt() });
+        }
+      } else {
+        c.blink -= dt;
+        if (c.blink <= 0) this.cullBlink(false);
+      }
+    }
+    // Drifting, ahead of you
+    c.ox += Math.sin(am.t * 0.7) * 3 * dt;
+    c.oy += Math.cos(am.t * 0.9) * 2 * dt;
+    // Firing on you
+    if (c.shown >= 1) {
+      c.fireWait -= dt;
+      if (c.fireWait <= 0) {
+        c.fireWait = AMBUSH.fire.every * (0.8 + this.rand() * 0.4);
+        const at = this.cullAt();
+        const F = AMBUSH.fire;
+        for (let k = 0; k < F.fan; k++) this.shootAt(at, (k - (F.fan - 1) / 2) * F.spread);
+        this.emit({ type: 'cullFire', at });
+      }
+    }
+    // His army: as many as you take down, back again
+    am.spawnWait -= dt;
+    const army = this.crafts.filter((k) => k.alive && k.kind !== 'panel').length;
+    if (army < AMBUSH.army && am.spawnWait <= 0) {
+      am.spawnWait = AMBUSH.refill;
+      this.spawnSoldier(this.rand() < 0.5);
+    }
+  }
+
+  /** One of CULL's machines: up from behind you, or already pacing ahead, firing. */
+  private spawnSoldier(behind: boolean): void {
+    const g = this.glider;
+    const r = this.rand();
+    const kind: FlyerKind = r < 0.5 ? 'dart' : r < 0.85 ? 'kite' : 'pylon';
+    const c = this.craft(kind, 'chase');
+    c.tx = (this.rand() * 2 - 1) * (BOX.x + 4);
+    c.ty = BOX.yLo + 2 + this.rand() * (BOX.yHi - BOX.yLo);
+    c.lead = 35 + this.rand() * 70;
+    if (behind) [c.d, c.ox, c.oy, c.phase] = [g.d - 25 - this.rand() * 25, c.tx * 0.5, 2, 0];
+    else [c.d, c.ox, c.oy, c.phase] = [g.d + c.lead + 60, c.tx, c.ty + 10, 1];
+    c.fireWait = 0.4 + this.rand() * 1.2;
+    c.pos = railPoint(c.d, c.ox, c.oy);
+    this.crafts.push(c);
   }
 
   /** The bar: SKYBOX's health, once it's fighting. */

@@ -16,6 +16,9 @@ import { CHAPTERS, type Chapter, STAGES, type StageInfo } from './levels';
 import { BOSS_D, LEGS } from './flight/course';
 import { FLIGHT_STEP, type FlightEvent, FlightSim, GLIDER } from './flight/flight';
 import { FlightView } from './render/flight/view';
+import { FALL, FallScene, fallLines } from './render/fall';
+import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { AMBUSH } from './flight/ambush';
 import { FlightHud } from './flightHud';
 import { Menus } from './menu';
 import { StrikeMeshes, TideMesh, VoltMesh } from './render/boss';
@@ -344,7 +347,13 @@ const shaking = new Map<string, number>();
 /** Your eyes were under water last frame. */
 let wasUnder = false;
 /** The sortie: the UltraGlider's flight, run instead of the sim on foot (src/flight/). */
-let flight: { sim: FlightSim; view: FlightView; acc: number; roll: boolean; blast: boolean; wonAt: number | null; crashes: number } | null = null;
+let flight: { sim: FlightSim; view: FlightView; acc: number; roll: boolean; blast: boolean; wonAt: number | null; crashes: number; fall: FallScene | null; cue: number } | null = null;
+/** The loaded hero model (the fall's UltraGuy is a copy of it). */
+let heroGltf: GLTF | null = null;
+/** Home after CULL's ambush: dark on the floor by Rivet's bench while he brings the suit back (t: seconds in, once he's started). */
+let repair: { t: number | null; wide: THREE.Vector3; wideLook: THREE.Vector3; cam: THREE.Vector3; look: THREE.Vector3 } | null = null;
+/** White (the fall) or black (the repair) over everything. */
+const veil = document.getElementById('veil')!;
 const flightHud = new FlightHud();
 
 function loadStage(info: StageInfo): void {
@@ -680,13 +689,15 @@ function beginChapter(): void {
     hud.note('HOME', 'back to the workshop', 4, '#ffb070');
   } else if (chapter === 'hauler') {
     // (Back from a boss with something of theirs: Rivet fits it first, and says the rest after)
-    welcome(arriving === 'homecoming' ? HAULER.arrive : arriving === 'depthworks' ? HAULER.backDepth : arriving === 'mission8' ? HAULER.back8 : arriving === 'sortie' ? HAULER.backSortie : arriving === 'walker' ? HAULER.backWalker : arriving === 'vantage' ? HAULER.backVantage : arriving === 'railyard' ? HAULER.backRail : arriving === 'mission9' ? HAULER.back9 : []);
+    welcome(arriving === 'homecoming' ? HAULER.arrive : arriving === 'depthworks' ? HAULER.backDepth : arriving === 'mission8' ? HAULER.back8 : arriving === 'walker' ? HAULER.backWalker : arriving === 'vantage' ? HAULER.backVantage : arriving === 'railyard' ? HAULER.backRail : arriving === 'mission9' ? HAULER.back9 : []);
+    if (arriving === 'sortie') startRepair();
     arriving = null;
     // CLIP's wall on the beach, once you can dash through it
     if (save.done.includes('mission7')) sim.restoreGroup('clipwallBeach');
     if (!save.met.includes('hauler')) hud.note('THE HAULER', `the new home base · talk to Rivet with ${useKey()}`, 5, '#2aa8a0');
   } else if (chapter === 'hub') {
     welcome(arriving === 'prologue' ? HUB.arrive : []);
+    if (arriving === 'sortie') startRepair();
     arriving = null;
     if (!save.met.includes('rivet')) hud.note("RIVET'S WORKSHOP", `walk up to Rivet and press ${useKey()} to talk`, 5, '#9fd8ff');
   }
@@ -1181,6 +1192,7 @@ if (new URLSearchParams(location.search).get('model') !== 'simple') {
   menus.setLoading(true);
   void loadModel(HERO_FILE).then((gltf) => {
     if (gltf) hero.useModel(gltf);
+    heroGltf = gltf;
     menus.setLoading(false);
   });
 }
@@ -3737,6 +3749,16 @@ function placeCamera(dt: number): void {
     camera.updateMatrixWorld();
     return;
   }
+  if (repair) {
+    // Rivet bringing him back: from beside the two of them, in close on him as the lights come on
+    setNear(BOOM.near);
+    const k = repair.t === null ? 0 : Math.min(1, repair.t / REPAIR.up);
+    const e = k * k * (3 - 2 * k);
+    camera.position.lerpVectors(repair.wide, repair.cam, e);
+    camera.lookAt(fitLook.lerpVectors(repair.wideLook, repair.look, e));
+    camera.updateMatrixWorld();
+    return;
+  }
   if (fit) {
     // Rivet's fitting something: beside the two of you, on the part
     setNear(BOOM.near);
@@ -3854,12 +3876,15 @@ function switchWeapons(f: FrameInput): void {
 /** Into the UltraGlider (the sortie), or out of it. */
 function setFlight(on: boolean): void {
   if (on && !flight) {
-    flight = { sim: new FlightSim(), view: new FlightView(), acc: 0, roll: false, blast: false, wonAt: null, crashes: 0 };
+    flight = { sim: new FlightSim(), view: new FlightView(), acc: 0, roll: false, blast: false, wonAt: null, crashes: 0, fall: null, cue: 0 };
     // Every shader made now, before take-off: nothing stutters the first time it shows
     flight.view.warm(renderer, camera);
     flightHud.setLegs(LEGS.filter((l) => l.d < BOSS_D).map((l) => ({ name: l.name, at: l.d / BOSS_D })).concat([{ name: 'SKYBOX', at: 1 }]));
   } else if (!on && flight) {
     flight.view.dispose();
+    flight.fall?.dispose();
+    veil.style.opacity = '0';
+    document.body.classList.remove('cinema');
     flight = null;
     hud.setBoss(null);
     camera.fov = fov;
@@ -3871,6 +3896,9 @@ function setFlight(on: boolean): void {
     flight.acc = 0;
     flight.wonAt = null;
     flight.crashes = 0;
+    flight.fall?.dispose();
+    flight.fall = null;
+    flight.cue = 0;
     if (stageRoot) stageRoot.visible = false;
   }
   flightHud.show(on);
@@ -3882,6 +3910,7 @@ function setFlight(on: boolean): void {
 function flightFrame(dt: number): void {
   const fl = flight!;
   const fs = fl.sim;
+  if (fl.fall) return fallFrame(dt);
   if (playing) dialogue.tick(dt);
   const talking = playing && dialogue.talking;
   document.body.classList.toggle('talking', talking);
@@ -3918,8 +3947,20 @@ function flightFrame(dt: number): void {
   const events = fs.drain();
   fl.view.events(events, fs);
   for (const e of events) flightEvent(e);
-  // Won: a moment flying on into the open, then home
-  if (fl.wonAt !== null && playing) {
+  // CULL's ambush: Rivet sees it going badly
+  const am = fs.ambush;
+  if (am?.arrived && playing && am.down <= 0) {
+    if (am.t > AMBUSH.calm + 7 && !said.has('cullArmy')) {
+      said.add('cullArmy');
+      dialogue.radio(SORTIE.cullArmy);
+    }
+    if (fs.glider.shield < GLIDER.shield * 0.45 && !said.has('cullShield')) {
+      said.add('cullShield');
+      dialogue.radio(SORTIE.cullShield, true);
+    }
+  }
+  // Won: a moment flying on into the open, then home (but past SKYBOX there's CULL: the fall goes home instead)
+  if (fl.wonAt !== null && playing && !fs.ambush) {
     fl.wonAt += dt;
     if (fl.wonAt >= 7) {
       if (!save.done.includes('sortie')) save.done.push('sortie');
@@ -3936,12 +3977,112 @@ function flightFrame(dt: number): void {
   flightHud.set({ shield: g.shield, max: GLIDER.shield, meter: g.meter, spent: g.spent, hits: fs.hits, ace: fs.ace, blastReady: g.blastWait <= 0 });
   flightHud.progress(g.d / BOSS_D, fs.chain, playing ? dt : 0);
   const bar = fs.bossBar();
-  hud.setBoss(bar ? { name: 'SKYBOX', ...bar } : null);
+  // (CULL's bar: full, and it stays full)
+  hud.setBoss(bar ? { name: 'SKYBOX', ...bar } : am?.arrived && am.down <= 0 ? { name: 'CULL', hp: 1, max: 1 } : null);
   // (Drawn where things will be by now, between the sim's steps: smooth whatever the screen's rate)
   fl.view.frame(fs, playing ? dt : 0, fs.time, camera, playing && !talking ? fl.acc : 0);
   renderer.clear();
   camera.layers.set(0);
   renderer.render(fl.view.scene, camera);
+}
+
+/** The fall, after CULL's ambush: the lines on their cues; home at the end, where Rivet brings him back. */
+function fallFrame(dt: number): void {
+  const fl = flight!;
+  const fall = fl.fall!;
+  if (playing) {
+    dialogue.tick(dt);
+    const f = input.read(dt, padTurnRate(settings));
+    if (f.pausePressed) pause();
+    fall.frame(dt, camera);
+    while (fl.cue < FALL.cues.length && fall.time >= FALL.cues[fl.cue].at) dialogue.radio(fallLines(FALL.cues[fl.cue++].id), true);
+    if (fall.time >= FALL.beam && fall.time - dt < FALL.beam) {
+      sound.play('chargeShot', { volume: 0.8, rate: 0.5 });
+      sound.play('zap', { volume: 0.7, rate: 0.6 });
+    }
+  } else menuInput(dt);
+  veil.style.background = '#ffffff';
+  veil.style.opacity = String(fall.white);
+  document.body.classList.toggle('talking', playing && dialogue.talking);
+  if (fall.done && playing) {
+    const fs = fl.sim;
+    if (!save.done.includes('sortie')) save.done.push('sortie');
+    save.bolts += fs.hits;
+    save.chapter = 'hub';
+    storeSave(save);
+    arriving = 'sortie';
+    dialogue.clear();
+    loadChapter('hub');
+    play();
+    return;
+  }
+  renderer.clear();
+  camera.layers.set(0);
+  renderer.render(fall.scene, camera);
+}
+
+/** Home from the fall: he's on the floor by Rivet's bench, dark; Rivet talks, then works, then he's back. */
+function startRepair(): void {
+  const rivet = sim.level.npcs?.find((n) => n.id === 'rivet');
+  const p = sim.player;
+  if (rivet) {
+    p.pos = { x: rivet.pos.x + 2.4, y: rivet.pos.y, z: rivet.pos.z + 1.1 };
+    p.yaw = Math.atan2(2.4, 1.1);
+  }
+  p.vel = { x: 0, y: 0, z: 0 };
+  p.pitch = 0;
+  p.grounded = true;
+  const to = rivet?.pos ?? { x: p.pos.x - Math.sin(p.yaw) * 2.6, y: p.pos.y, z: p.pos.z - Math.cos(p.yaw) * 2.6 };
+  const dx = to.x - p.pos.x, dz = to.z - p.pos.z;
+  const len = Math.hypot(dx, dz) || 1;
+  const side = { x: -dz / len, z: dx / len };
+  const wide = new THREE.Vector3(p.pos.x + dx * 0.5 + side.x * (len * 0.7 + 2.4), p.pos.y + 2.2, p.pos.z + dz * 0.5 + side.z * (len * 0.7 + 2.4));
+  const wideLook = new THREE.Vector3(p.pos.x + dx * 0.4, p.pos.y + 0.5, p.pos.z + dz * 0.4);
+  const cam = new THREE.Vector3(p.pos.x + side.x * 1.7, p.pos.y + 1.5, p.pos.z + side.z * 1.7);
+  const look = new THREE.Vector3(p.pos.x - Math.sin(p.yaw) * 0.6, p.pos.y + 0.3, p.pos.z - Math.cos(p.yaw) * 0.6);
+  repair = { t: null, wide, wideLook, cam, look };
+  hero.setColors('#3e3a3c', '#58524f');
+  veil.style.background = '#000000';
+  veil.style.opacity = '1';
+  dialogue.talk(HAULER.repair, () => {
+    if (repair) repair.t = 0;
+  });
+}
+
+const REPAIR = { weld: 4.2, up: 4.6, end: 7 };
+
+/** Rivet bringing the suit back: sparks, a boot count, then the lights come on and he's up. */
+function stepRepair(dt: number): void {
+  if (!repair) return;
+  if (repair.t === null) return;
+  const before = repair.t;
+  repair.t += dt;
+  const t = repair.t;
+  const p = sim.player.pos;
+  const at = { x: p.x - Math.sin(sim.player.yaw) * 0.5, y: p.y + 0.3, z: p.z - Math.cos(sim.player.yaw) * 0.5 };
+  if (t < REPAIR.weld && Math.floor(t / 0.1) !== Math.floor(before / 0.1)) {
+    particles.burst({ x: at.x + (Math.random() - 0.5) * 0.5, y: at.y + Math.random() * 0.2, z: at.z + (Math.random() - 0.5) * 0.5 }, ['#ffffff', '#fff3b0', '#ffb040', '#5ef0c8'], 8, 3, 0.04, 0.35, 6);
+    sound.play('hit', { volume: 0.3, rate: 1.5 + Math.random() * 0.5 });
+  }
+  for (const [k, n] of [[0.2, 1], [1.4, 23], [2.6, 71], [3.8, 100]] as const)
+    if (before < k && t >= k) {
+      hud.note('REBOOTING', `ULTRA SUIT ${n}%`, 1.4, n === 100 ? '#5ef0c8' : '#ffb040');
+      sound.play('select', { volume: 0.4, rate: 0.8 + n / 100 });
+    }
+  if (before < REPAIR.up && t >= REPAIR.up) {
+    // Lights on
+    const w = WEAPONS[sim.arsenal.equipped];
+    hero.setColors(w.main, w.light);
+    hud.flashBeam();
+    particles.burst({ x: p.x, y: p.y + 1, z: p.z }, ['#ffffff', '#5ef0c8', w.light], 40, 5, 0.08, 0.6, 2);
+    sound.play('checkpoint', { volume: 0.9 });
+    sound.play('zap', { volume: 0.6, rate: 1.2 });
+    hud.say('ONLINE', 2);
+  }
+  if (t >= REPAIR.end) {
+    repair = null;
+    dialogue.radio(HAULER.repaired);
+  }
 }
 
 /** What happened in the flight: sounds, lines, notes. */
@@ -4046,6 +4187,45 @@ function flightEvent(e: FlightEvent): void {
     case 'skyboxGone':
       sound.play('explode', { volume: 1, rate: 0.5 });
       sound.music('victory');
+      break;
+    case 'cullArrives':
+      if (!said.has('cullCame')) {
+        said.add('cullCame');
+        hud.say('CULL', 2.5);
+        sound.music('finalboss');
+        sound.play('glitch', { volume: 1, rate: 0.5 });
+        say(SORTIE.cull, true);
+      } else sound.play('glitch', { volume: 0.5, rate: 1.4, at: e.at, listener: ear });
+      break;
+    case 'cullBlink':
+      sound.play('glitch', { volume: 0.6, rate: 1.8, at: e.at, listener: ear });
+      if (e.hit && !said.has('cullBlink')) {
+        said.add('cullBlink');
+        say(SORTIE.cullBlink);
+      }
+      break;
+    case 'cullFire': sound.play('zap', { volume: 0.45, rate: 0.7, at: e.at, listener: ear }); break;
+    case 'cullSelect':
+      sound.play('select', { volume: 1, rate: 0.6 });
+      hud.note('SELECTED', '', 3, '#ff3a3a');
+      say(SORTIE.cullSelect, true);
+      break;
+    case 'shotDown':
+      sound.music(null);
+      sound.play('die', { volume: 1 });
+      sound.play('explode', { volume: 1, rate: 0.5 });
+      sound.play('crumble', { volume: 0.8, rate: 0.6 });
+      hud.setBoss(null);
+      say(SORTIE.shotDown, true);
+      break;
+    case 'fallen':
+      // Thrown clear, falling: the fall takes over
+      fl.fall = new FallScene(heroGltf);
+      fl.cue = 0;
+      flightHud.show(false);
+      hud.setBoss(null);
+      document.body.classList.add('cinema');
+      sound.play('explode', { volume: 0.8, rate: 0.4 });
       break;
     case 'won':
       fl.wonAt = 0;
@@ -4152,7 +4332,9 @@ function frame(now: number): void {
   if (playing) dialogue.tick(dt);
   const talking = playing && dialogue.talking;
   document.body.classList.toggle('talking', talking);
-  document.body.classList.toggle('fitting', !!fit);
+  document.body.classList.toggle('fitting', !!fit || !!repair);
+  // Home from the fall: out of the black as Rivet starts talking
+  if (repair && playing) veil.style.opacity = String(Math.max(0, Number(veil.style.opacity || 0) - dt * 0.45));
   input.useAvailable = playing && !talking && sim.useTarget !== null;
 
   if (playing && talking) {
@@ -4210,8 +4392,9 @@ function frame(now: number): void {
     // Home with something to fit: Rivet does it now
     startFit();
     stepFit(dt);
+    stepRepair(dt);
     // Held while he beams in (and while Rivet fits him); a weakness hit freezes the action for a moment.
-    if ((beamT !== null && beamHolds(beamT)) || fit) {
+    if ((beamT !== null && beamHolds(beamT)) || fit || repair) {
       acc = 0;
       pendingJump = pendingFire = pendingBlast = pendingSlide = pendingUse = pendingMelee = pendingLine = false;
     } else if (hitStop > 0) hitStop -= dt;
@@ -4335,7 +4518,7 @@ function frame(now: number): void {
     sound.play('whoosh', { volume: 0.6, rate: 1.3 });
   }
   const formed = (beamT === null || heroFormed(beamT)) && !gone;
-  arm.root.visible = inStage && !settings.thirdPerson && sim.dying === 0 && blinkOn && formed && !fit && !sim.cinema && !sim.walker;
+  arm.root.visible = inStage && !settings.thirdPerson && sim.dying === 0 && blinkOn && formed && !fit && !repair && !sim.cinema && !sim.walker;
   // Rivet's walker: drawn round you in third person, its cockpit round the view in first
   const inWalker = inStage && !!sim.walker && formed;
   walkerModel.update(playing ? dt : 0, sim.walker ? { pos: p.pos, yaw: p.yaw, pitch: p.pitch, speed: Math.hypot(p.vel.x, p.vel.z), grounded: p.grounded, vy: p.vel.y, state: sim.walker } : null, inWalker && ((settings.thirdPerson && boomDistance > BOOM.hideAt) || sim.cinema) && blinkOn);
@@ -4353,7 +4536,7 @@ function frame(now: number): void {
     sliding: p.slide > 0,
     chargeLevel: 0,
     charge: 0,
-    downFor: sim.dying > 0 ? DEATH_TIME - sim.dying : 0,
+    downFor: sim.dying > 0 ? DEATH_TIME - sim.dying : repair && (repair.t === null || repair.t < REPAIR.up) ? 5 : 0, // (dark on the floor, till Rivet's done)
     shown: blinkOn,
     time: sim.time,
     kit: {
@@ -4364,7 +4547,7 @@ function frame(now: number): void {
       dash: sim.clipDash.t,
       blade: hasBlade ? sim.blade : null,
     },
-  }, (inStage && !sim.walker && ((settings.thirdPerson && boomDistance > BOOM.hideAt) || !!fit || sim.cinema) && formed) || !!finishing); // the credits end on him (and he's in the walker's cockpit, in it)
+  }, (inStage && !sim.walker && ((settings.thirdPerson && boomDistance > BOOM.hideAt) || !!fit || !!repair || sim.cinema) && formed) || !!finishing); // the credits end on him (and he's in the walker's cockpit, in it)
   // The sim aims along the camera's line in third person
   sim.thirdPerson = settings.thirdPerson;
   sim.viewOrigin = settings.thirdPerson ? { x: camera.position.x, y: camera.position.y, z: camera.position.z } : null;
@@ -4486,7 +4669,7 @@ function frame(now: number): void {
       dialogue.radio(MISSION6.open, true);
     }
   }
-  document.body.classList.toggle('cinema', sim.cinema);
+  document.body.classList.toggle('cinema', sim.cinema || !!repair);
   if (arenaMeshes && sim.arena) {
     const b = sim.boss;
     const walls = sim.cinema && b ? Math.min(1, Math.max(0, (b.t - VOID.cine.wallsFrom) / (VOID.cine.wallsTo - VOID.cine.wallsFrom))) : sim.arena.broken ? 1 : 0;
@@ -4838,7 +5021,7 @@ function frame(now: number): void {
     }
   }
   updateLead(playing ? dt : 0, sim.time);
-  storyMeshes.update({ time: sim.time, dt: playing ? dt : 0, player: sim.player.pos, watch: sim.watch, notesTaken: sim.notesTaken, faceHim: !!fit, speaking: dialogue.speaking });
+  storyMeshes.update({ time: sim.time, dt: playing ? dt : 0, player: sim.player.pos, watch: sim.watch, notesTaken: sim.notesTaken, faceHim: !!fit || !!repair, speaking: dialogue.speaking });
   if (chapter === 'homecoming' && hauler === 'coming' && storyMeshes.haulerMoving) {
     // Its engines: a low roar, and the air shaking as it comes down
     engine -= dt;

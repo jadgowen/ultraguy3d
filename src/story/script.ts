@@ -931,6 +931,30 @@ export const SORTIE: Record<string, Line[]> = {
   ace: [R("That's a lot of hits! I'm putting it on the wall. An ACE, they used to call that.")],
   down: [X('...oh. There is something behind me. There always was.')],
   won: [R("It's open! Behind the sky... there it is. The middle of everything. CULL's in there."), R("Bring her home. We'll go in together, on foot, when you're ready."), P('BWEE!')],
+  // CULL's ambush (src/flight/ambush.ts): it can't be won
+  cull: [
+    R("...Hang on. Something's in front of you. Something that wasn't there a second ago."),
+    C('YOU LOOKED BEHIND THE SKY.'),
+    C('NOBODY LOOKS BEHIND THE SKY.'),
+    R("That's CULL. That's... all of them. UltraGuy, turn round! Get out of there!"),
+  ],
+  cullBlink: [R("It's not there when you shoot! It's never where you're looking!")],
+  cullArmy: [R("They just keep coming! You knock one down and there's two more!"), P('BWEE BWEE BWEE! (it is very frightened)')],
+  cullShield: [R("Your shield's going! I can't... there's too many of them!")],
+  cullSelect: [C('SELECTED.'), R("What's that round you? A box? It's got you in a box! Roll! Boost! ANYTHING!")],
+  shotDown: [C('DELETE.'), R('ULTRAGUY!')],
+};
+
+/** The fall, after CULL's ambush (src/render/fall.ts): Rivet calling, and nobody answering. Then Pip. */
+export const FALL_LINES: Record<string, Line[]> = {
+  call: [R('UltraGuy? ...UltraGuy, come in.')],
+  nothing: [R("Your suit's not sending anything. Not a beep. Not a light.")],
+  pip: [R('Pip? Pip, are you there? Anyone?')],
+  floor: [R("I can't come out after you. There's no out there. There's nothing to put the Hauler down on.")],
+  please: [R("Please. Just one beep. I'll know it's you.")],
+  bwee: [P('...bwee?')],
+  found: [P('BWEE! BWEE BWEE! (it has found him!)')],
+  hold: [R("Pip? PIP! You've got him?!"), R("Hold on to him! I'm locking onto your beacon. Don't you let go!")],
 };
 
 export const ENDING_CRAWL = [
@@ -1125,6 +1149,20 @@ export const HAULER = {
     R("So I built you something to fly. The UltraGlider! Out of the Hauler's spare parts. Mostly spare. Don't pull the orange lever."),
     R("Pip's going with you. There's a bubble behind the seat. It's the right size for Pip, nearly."),
     P('BWEE! (it is already in the bubble)'),
+  ] as Line[],
+  /** Home after CULL's ambush: Rivet brings him back (main.ts's repair), then this. */
+  repair: [
+    R("Easy... easy. Lie still. You're home. You're on the Hauler."),
+    R('Pip brought you back. Held on to you all the way across nothing. The little hero.'),
+    P('bwee. (it has not left your side)'),
+    R("Your suit's dark. Every light's out. Hold still. I'm going in."),
+  ] as Line[],
+  repaired: [
+    R('...There. THERE you are! Lights on. Eyes open. Welcome back.'),
+    P('BWEEEEEEE!'),
+    R("It didn't even fight you. CULL just... picked you out of the sky. Like a thing on a screen."),
+    R("So now we know what we're walking into. And we're still walking into it."),
+    R("I've patched the suit, better than before. And Pip's not leaving your side again. The table, whenever you're ready. We finish this."),
   ] as Line[],
   backSortie: [
     R("You flew it! And you brought it back in one piece. Two pieces. I can fix two pieces."),

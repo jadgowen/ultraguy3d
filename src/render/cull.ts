@@ -313,6 +313,51 @@ export class CullMesh {
   }
 
   /** `you`: the player's feet (it tips its lens down at you, from up high). */
+  /**
+   * CULL out of his own fight (the end of the sortie): hung at `at`, facing `to`, `size` times as big, `shown`
+   * (0..1) there, `charge` (0..1) winding up red. Hidden with `shown` 0.
+   */
+  stage(at: Vec3, to: Vec3, size: number, shown: number, charge: number, time: number): void {
+    this.shine.visible = this.lockRing.visible = false;
+    this.net.visible = false;
+    this.root.visible = shown > 0.01;
+    if (!this.root.visible) {
+      this.light.intensity = 0;
+      return;
+    }
+    this.root.position.set(at.x, at.y - CY * size, at.z);
+    this.root.scale.setScalar(size);
+    this.root.rotation.y = Math.atan2(-(to.x - at.x), -(to.z - at.z));
+    for (const f of this.fades) f.m.opacity = f.base * shown;
+    this.body.position.set((Math.random() - 0.5) * 0.06 * (1 - shown), Math.sin(time * 2) * 0.1, 0);
+    this.body.rotation.set(Math.max(-0.5, Math.min(0.5, Math.atan2(to.y - at.y, Math.hypot(to.x - at.x, to.z - at.z)))) * 0.8, 0, 0);
+    this.hull.color.copy(BLACK);
+    this.hull.emissive.set('#000000');
+    this.edge.color.copy(WHITE);
+    this.aperture = damp(this.aperture, 1 - charge * 0.75, 10, 1 / 60);
+    for (const p of this.blades) p.children[0].position.set(0.12 + this.aperture * 0.2, 0.1 + this.aperture * 0.06, 0);
+    this.lensMat.color.copy(WHITE).lerp(RED, charge);
+    this.lens.scale.setScalar(1 + charge * 0.9 * (1 + Math.sin(time * 40) * 0.2));
+    this.light.color.copy(this.lensMat.color);
+    this.light.intensity = (2 + charge * 10) * shown;
+    this.recMat.opacity = (Math.floor(time * 2) % 2 ? 1 : 0.15) * shown;
+    this.frustum.visible = true;
+    const sw = (time * (charge > 0 ? 1.6 : 0.6)) % 1;
+    this.sweep.position.z = -0.64 + sw * (-2.2 + 0.64);
+    this.sweep.scale.set(0.68 + sw * 1.42, 0.48 + sw * 0.96, 1);
+    this.view.color.copy(WHITE).lerp(RED, charge);
+    for (const [i, p] of this.slats.entries()) {
+      p.rotation.x = -0.22 + Math.sin(time * 1.7 + i * 0.9) * 0.12;
+      p.rotation.z = Math.sin(time * 1.3 + i * 1.7) * 0.07;
+    }
+    this.brackets.scale.setScalar(1 + Math.sin(time * 2.2) * 0.04 + charge * 0.1);
+    for (const [i, g] of this.bits.entries()) {
+      const a = time * 0.7 + (i / BITS) * Math.PI * 2;
+      g.position.set(Math.cos(a) * 1.6, CY + Math.sin(a * 2 + i) * 0.5, Math.sin(a) * 1.3);
+      g.rotation.set(time * 0.9 + i, time * 0.7 + i * 2, 0);
+    }
+  }
+
   sync(b: Boss | null, time: number, you?: { x: number; y: number; z: number }): void {
     const dt = this.last < 0 ? 1 / 60 : Math.min(0.1, Math.max(0, time - this.last));
     this.last = time;

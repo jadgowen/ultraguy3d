@@ -5,7 +5,9 @@
 import * as THREE from 'three';
 import { BOSS_D, LEGS, legAt, railPoint, railSlope, railX } from '../../flight/course';
 import { type FlightEvent, type FlightSim, GLIDER, type Target } from '../../flight/flight';
+import { AMBUSH } from '../../flight/ambush';
 import { SKYBOX } from '../../flight/skybox';
+import { CullMesh } from '../cull';
 import { ImpactFlashes, Particles } from '../effects';
 import { CraftMeshes, ShotMeshes } from './craft';
 import { GliderModel } from './glider';
@@ -86,6 +88,11 @@ export class FlightView {
   private readonly crafts: CraftMeshes;
   private readonly shots: ShotMeshes;
   private readonly skybox: SkyboxMesh;
+  /** CULL, at the end (his ambush), and his viewfinder closing round you. */
+  private readonly cull: CullMesh;
+  private readonly finder: THREE.LineSegments;
+  private readonly finderMat = new THREE.LineBasicMaterial({ color: '#ff3a3a', transparent: true, opacity: 0, depthTest: false });
+  private cullShown = 0;
   readonly particles: Particles;
   private readonly impacts: ImpactFlashes;
   private readonly sun = new THREE.DirectionalLight('#ffffff', 2);
@@ -127,6 +134,17 @@ export class FlightView {
     this.crafts = new CraftMeshes(this.world);
     this.shots = new ShotMeshes(this.world);
     this.skybox = new SkyboxMesh(this.world);
+    this.cull = new CullMesh(this.world);
+    // A camera's viewfinder: four corner brackets
+    const fp: THREE.Vector3[] = [];
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      fp.push(new THREE.Vector3(sx, sy, 0), new THREE.Vector3(sx * 0.6, sy, 0));
+      fp.push(new THREE.Vector3(sx, sy, 0), new THREE.Vector3(sx, sy * 0.6, 0));
+    }
+    this.finder = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(fp), this.finderMat);
+    this.finder.renderOrder = 11;
+    this.finder.visible = false;
+    this.scene.add(this.finder);
     this.particles = new Particles(this.scene);
     this.impacts = new ImpactFlashes(this.scene, 24);
     this.trails = [new Trail(this.world, 7, '#5ef0c8'), new Trail(this.world, 7, '#5ef0c8')];
@@ -237,6 +255,23 @@ export class FlightView {
           this.shake = 1;
           break;
         }
+        case 'cullArrives':
+          this.particles.burst(e.at, ['#ffffff', '#1a1a22', '#ff3a3a'], 40, 14, 0.5, 0.9, 0);
+          this.impacts.spawn(e.at, '#ffffff');
+          break;
+        case 'cullBlink':
+          // Gone: a flat white flash, an empty frame where he was
+          this.particles.burst(e.at, ['#ffffff', '#1a1a22'], e.hit ? 30 : 18, 10, 0.4, 0.6, 0);
+          this.impacts.spawn(e.at, e.hit ? '#ffffff' : '#9a9aa8');
+          break;
+        case 'cullFire':
+          this.impacts.spawn(e.at, '#ff3a3a');
+          break;
+        case 'shotDown':
+          for (let i = 0; i < 3; i++) this.particles.burst(e.at, ['#ff6a20', '#ffb040', '#ffffff', '#1a1a22', '#ff3a3a'], 60, 14 + i * 8, 0.6, 1.8, 6);
+          this.impacts.spawn(e.at, '#ffffff');
+          this.shake = 1.2;
+          break;
         case 'horizonHit':
           this.shake = Math.max(this.shake, 0.5);
           break;
@@ -314,6 +349,25 @@ export class FlightView {
     const closing = !b ? 0 : b.phase === 'approach' ? SKYBOX.closing : b.phase === 'net' && b.net.rush === 'rush' ? SKYBOX.net.rush.speed : b.phase === 'net' && b.net.rush === 'back' && b.ahead > SKYBOX.ahead[1] ? SKYBOX.net.rush.closing : 0;
     const bossShift = flying ? (g.speed - closing) * ahead : 0;
     this.skybox.sync(b, time, bossShift, SKYBOX.line.speed * ahead);
+    // CULL's ambush: him, big, ahead; and his viewfinder round you
+    const am = sim.ambush;
+    const cullUp = !!am?.arrived && am.down <= 0;
+    this.cullShown += ((cullUp && am!.cull.shown >= 1 ? 1 : 0) - this.cullShown) * Math.min(1, dt * (am && am.cull.shown >= 1 ? 14 : 30));
+    if (am?.arrived && this.cullShown > 0.01) {
+      const c = sim.cullAt();
+      c.z -= flying ? g.speed * ahead : 0;
+      const ch = am.select >= 0 ? am.select : am.cull.fireWait < 0.35 ? 1 - am.cull.fireWait / 0.35 : 0;
+      this.cull.stage(c, at, AMBUSH.size, this.cullShown, ch, time);
+    } else this.cull.stage(at, at, 1, 0, 0, time);
+    this.finder.visible = !!am && am.select >= 0 && am.down <= 0;
+    if (this.finder.visible) {
+      const k = am!.select;
+      const shut = k * k;
+      this.finder.position.set(at.x, at.y, at.z);
+      this.finder.quaternion.copy(camera.quaternion);
+      this.finder.scale.setScalar(14 - 11.5 * shut);
+      this.finderMat.opacity = k > 0.85 ? (Math.floor(time * 16) % 2 ? 1 : 0.3) : 0.5 + 0.5 * k;
+    }
     // The engines' trails: long and bright boosting, short braking
     this.glider.engines(this.eng[0], this.eng[1]);
     if (!this.trailsSet || g.crashed > 0) {

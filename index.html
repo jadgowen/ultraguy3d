@@ -192,6 +192,7 @@
         text-shadow: 0 0 12px #5fb4ff, 2px 2px 0 #000; display: none; }
       #ready.show { display: block; animation: blink 0.5s steps(2) infinite; }
       body.on-title #ready, body.paused #ready { display: none; }
+      #veil { inset: 0; opacity: 0; background: #fff; z-index: 4; }
       #beamflash { inset: 0; background: radial-gradient(circle at center, #e8f8ff 0%, #7fd0ffaa 40%, transparent 75%); opacity: 0; }
       #beamflash.go { animation: beamflash 0.45s ease-out; }
       @keyframes beamflash { from { opacity: 0.85; } to { opacity: 0; } }
@@ -383,6 +384,7 @@
     <div id="ports" class="hud"><i class="g"></i><i class="m"></i></div>
     <div id="banner" class="hud"></div>
     <div id="use" class="hud"></div>
+    <div id="veil" class="hud"></div>
     <div id="dialogue" class="hud"><img class="face" alt="" /><div class="who"></div><div class="text"></div></div>
     <div id="reader" class="hud"></div>
     <div id="crawl"></div>

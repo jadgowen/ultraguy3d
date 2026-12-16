@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BOSS_D, BOX, LEGS, PIPE, RINGS, RING_RADIUS, SOLIDS, type Solid, WAVES, moveOff, railPoint, railX, solidAt } from '../src/flight/course';
 import { CRAFT, FLIGHT_STEP, type FlightEvent, type FlightInput, FlightSim, GLIDER, MACHINES, NO_INPUT } from '../src/flight/flight';
+import { AMBUSH } from '../src/flight/ambush';
 import { SKYBOX, createSkybox, hitCore, hitStar, hitTile, netCovers, starAt, stepSkybox, tileAt, tileOn } from '../src/flight/skybox';
 
 const DT = FLIGHT_STEP;
@@ -544,11 +545,111 @@ describe('the whole way', () => {
     expect(legs).toEqual(['backface', 'pipeline', 'void', 'skybox']);
     expect(ev.some((e) => e.type === 'skyboxIntro')).toBe(true);
     expect(sim.won).toBe(true);
+    expect(sim.ambush).not.toBeNull(); // (and then CULL)
     expect(crashes).toBeLessThan(3);
     expect(sim.hits).toBeGreaterThan(60);
     // About three and a half minutes to the boss
     const to = BOSS_D / GLIDER.speed;
     expect(to).toBeGreaterThan(180);
     expect(to).toBeLessThan(240);
+  });
+});
+
+describe("CULL's ambush", () => {
+  /** SKYBOX just gone, in the open past it. */
+  function past(seed = 5): FlightSim {
+    const sim = new FlightSim(seeded(seed), LEGS.length - 1);
+    run(sim, 0.5);
+    (sim as unknown as { onBoss: (e: { type: 'skyboxGone' }) => void }).onBoss({ type: 'skyboxGone' });
+    sim.drain();
+    return sim;
+  }
+
+  it('shot down by SKYBOX (or before it), you crash and go again as always: no CULL, no fall', () => {
+    const sim = new FlightSim(seeded(3), LEGS.length - 1);
+    const ev: FlightEvent[] = [];
+    let crashedInFight = false;
+    // Sitting still, not shooting: SKYBOX gets you
+    for (let i = 0; i < 180 / DT && !ev.some((e) => e.type === 'respawned'); i++) {
+      sim.step(NO_INPUT, DT);
+      for (const e of sim.drain()) {
+        ev.push(e);
+        if (e.type === 'crashed' && sim.boss && sim.boss.phase !== 'approach') crashedInFight = true;
+      }
+    }
+    expect(crashedInFight).toBe(true);
+    const types = ev.map((e) => e.type);
+    expect(types).toContain('respawned');
+    for (const t of ['won', 'cullArrives', 'shotDown', 'fallen'] as const) expect(types).not.toContain(t);
+    expect(sim.won).toBe(false);
+    expect(sim.ambush).toBeNull();
+    expect(sim.glider.shield).toBe(GLIDER.shield);
+  });
+
+  it("a quiet moment (it's over, surely), then CULL, and his army all round you", () => {
+    const sim = past();
+    expect(sim.won).toBe(true);
+    const quiet = run(sim, AMBUSH.calm - 0.2);
+    expect(quiet.some((e) => e.type === 'cullArrives')).toBe(false);
+    expect(quiet.some((e) => e.type === 'hurt')).toBe(false);
+    const ev = run(sim, 0.5);
+    expect(ev.some((e) => e.type === 'cullArrives')).toBe(true);
+    expect(sim.crafts.filter((c) => c.alive).length).toBeGreaterThanOrEqual(AMBUSH.army - 1);
+  });
+
+  it("shoot at him and he's gone before it lands (and back somewhere else); he can't be hurt", () => {
+    const sim = past();
+    run(sim, AMBUSH.calm + 0.2);
+    sim.invulnerable = true;
+    let blinks = 0, hit = 0;
+    for (let i = 0; i < 6 / DT; i++) {
+      // Aim at him: steer under him
+      const am = sim.ambush!;
+      const g = sim.glider;
+      sim.step({ ...NO_INPUT, fireHeld: true, steerX: Math.sign(am.cull.ox - g.x) * Math.min(1, Math.abs(am.cull.ox - g.x) / 3), steerY: Math.sign(am.cull.oy - g.y) * Math.min(1, Math.abs(am.cull.oy - g.y) / 3) }, DT);
+      for (const e of sim.drain()) if (e.type === 'cullBlink') {
+        blinks++;
+        if (e.hit) hit++;
+      }
+    }
+    expect(hit).toBeGreaterThan(0);
+    expect(blinks).toBeGreaterThan(2);
+    expect(sim.ambush!.down).toBe(0);
+  });
+
+  it('shoot his machines down and more come', () => {
+    const sim = past();
+    run(sim, AMBUSH.calm + 0.2);
+    sim.invulnerable = true;
+    let kills = 0;
+    for (let i = 0; i < 8 / DT; i++) {
+      sim.step({ ...NO_INPUT, fireHeld: true, blastPressed: i % 300 === 0, steerX: Math.sin(i * DT * 0.8) }, DT);
+      for (const e of sim.drain()) if (e.type === 'craftKilled') kills++;
+    }
+    expect(kills).toBeGreaterThan(3);
+    expect(sim.crafts.filter((c) => c.alive).length).toBeGreaterThanOrEqual(AMBUSH.army - 4);
+  });
+
+  it('nothing saves you: even untouchable, his viewfinder closes round you and cuts you down; then the cinematic', () => {
+    const sim = past();
+    sim.invulnerable = true;
+    const ev = run(sim, AMBUSH.calm + AMBUSH.select.at + AMBUSH.select.time + AMBUSH.down + 1, { fireHeld: true, rollPressed: false, boostHeld: true });
+    const types = ev.map((e) => e.type);
+    expect(types).toContain('cullSelect');
+    expect(types).toContain('shotDown');
+    expect(types.filter((t) => t === 'fallen').length).toBe(1);
+    expect(types).not.toContain('respawned');
+    expect(sim.glider.shield).toBe(0);
+  });
+
+  it('and flown like anyone would, it is his army that gets you first (shield gone before his viewfinder)', () => {
+    const sim = past(9);
+    let down = -1;
+    for (let i = 0; i < (AMBUSH.calm + AMBUSH.select.at + 6) / DT && down < 0; i++) {
+      sim.step(pilot(sim, { roll: true }), DT);
+      for (const e of sim.drain()) if (e.type === 'shotDown') down = sim.ambush!.t;
+    }
+    expect(down).toBeGreaterThan(AMBUSH.calm);
+    expect(sim.glider.shield).toBe(0);
   });
 });

@@ -941,6 +941,27 @@ VANTAGE, SPLINE.
   into one. Drawn as glowing magma with a crust rim and shimmer, darkening as it cools.
 - ☑ Half beaten, its beam falls on you as well as on its eye (so the court fills with magma faster).
 
+## CULL's ambush, the fall, and Pip (round 111) ☑
+
+- ☑ After SKYBOX (src/flight/ambush.ts `AMBUSH`): MISSION COMPLETE, Rivet's lines, four and a half seconds of
+  quiet... then CULL, ahead of you in the open, and eighteen of his machines all round you. CULL's bar comes up
+  full and stays full.
+- ☑ CULL can't be hurt: a bolt or a blast that would reach him and he's gone (a white flash, an empty frame),
+  back somewhere else a moment later. He blinks by himself every 2 to 3.5 s anyway, and fires fans of five.
+- ☑ His army: every one you shoot is replaced within half a second, from behind you or ahead. They fire three
+  times as often as usual and lead you all the way, so weaving doesn't save you.
+- ☑ It can't be won: shield gone, the glider goes down for good (no respawn). Survive the army, and 17 s in his
+  viewfinder closes round the glider (SELECTED) and cuts it out of the sky anyway. Tests hold this for a pilot
+  who rolls, boosts and never stops shooting, and for an invulnerable one.
+- ☑ The fall (src/render/fall.ts): a white flash, the glider's bits tumbling away, Pip's bubble flung off the
+  other way, UltraGuy limp and dark, turning over and over. Rivet calls and nobody answers. Scraps of unfinished
+  world rush up past, fewer and fewer, then only dust in the dark, and the camera pulls back till he's tiny.
+- ☑ Pip: a teal light a long way off, coming closer; it finds him, holds on, Rivet locks onto its beacon, and a
+  column of light takes them both.
+- ☑ Home (src/main.ts `startRepair`): out of the black on the Hauler's floor by Rivet's bench, still dark. Rivet
+  talks, then works (sparks, REBOOTING 1%, 23%, 71%, 100%), the suit's colours come back, ONLINE, and he's up.
+  Rivet's lines send you to the table for CULL. The sortie's done; the next mission is CULL's.
+
 ## Next
 
 <!-- Add notes here as you play. -->
