@@ -36,11 +36,7 @@ live_js() { curl -fsS "$SITE" 2>/dev/null | grep -o 'assets/index-[^"]*\.js' | h
 
 echo "== Commit"
 git add -A
-git commit -q -F - <<EOF
-$MSG
-
-Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
-EOF
+git commit -q -m "$MSG"
 git log --oneline -1
 
 echo "== Push"
