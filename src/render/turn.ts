@@ -1,22 +1,34 @@
 // Turning rooms, drawn (Mission 6): each room's blocks hang off a pivot at its middle, and the pivot turns
 // through every turn the room has made (and the one going on). The sim turns the boxes themselves only at
 // the end of a turn; the meshes stay where the level built them, so the pivot's turn is the whole story.
-// Plus the switches on the walls: a ring with an arrow showing which way the room will go.
+// Plus the switches on the walls: a ring with an arrow showing which way the room will go. And the gravity
+// pads: a gold panel on a face, glowing while its face is a wall (walk into it), a square sinking into it
+// over and over; dim on the floor and the ceiling. A pad's turn tips the room about where you stand (the
+// sim's pivot), not its middle: you stay put and the wall comes down under you.
 import * as THREE from 'three';
 import type { Block } from '../game/level';
-import type { RoomState, SwitchSpec } from '../game/turn';
+import type { PadSpec, RoomState, SwitchSpec } from '../game/turn';
 
 const AXES = { x: new THREE.Vector3(1, 0, 0), z: new THREE.Vector3(0, 0, 1) };
+
+interface PadMesh {
+  mesh: THREE.Group;
+  fill: THREE.MeshBasicMaterial;
+  frame: THREE.MeshBasicMaterial;
+  sink: THREE.Mesh;
+}
 
 interface RoomMesh {
   pivot: THREE.Group;
   switches: { mesh: THREE.Group; mat: THREE.MeshBasicMaterial; spec: SwitchSpec }[];
+  pads: PadMesh[];
 }
 
 export class RoomMeshes {
   private readonly rooms: RoomMesh[] = [];
   private readonly q = new THREE.Quaternion();
   private readonly step = new THREE.Quaternion();
+  private readonly v = new THREE.Vector3();
 
   constructor(root: THREE.Object3D, states: readonly RoomState[]) {
     for (const r of states) {
@@ -37,10 +49,16 @@ export class RoomMeshes {
         pivot.add(mesh);
         return { mesh, mat, spec: s.spec };
       });
+      const pads = r.pads.map((p) => {
+        const m = padMesh(p.spec);
+        m.mesh.position.sub(new THREE.Vector3(c.x, c.y, c.z));
+        pivot.add(m.mesh);
+        return m;
+      });
       // A light inside, so you can see the switches
       const light = new THREE.PointLight('#d8b0ff', 12, r.spec.half * 3);
       pivot.add(light);
-      this.rooms.push({ pivot, switches });
+      this.rooms.push({ pivot, switches, pads });
     }
   }
 
@@ -49,24 +67,76 @@ export class RoomMeshes {
     states.forEach((r, i) => {
       const m = this.rooms[i];
       if (!m) return;
+      const on = live(r);
       // Every turn so far, each about the world's axes (so each one goes on the left)
       this.q.identity();
       for (const t of r.turns) {
         this.step.setFromAxisAngle(AXES[t.axis], (t.dir * Math.PI) / 2);
         this.q.premultiply(this.step);
       }
+      const c = r.spec.centre;
+      m.pivot.position.set(c.x, c.y, c.z);
       if (r.turning) {
         this.step.setFromAxisAngle(AXES[r.turning.axis], (r.turning.dir * Math.PI * progress(r)) / 2);
         this.q.premultiply(this.step);
+        // A pad's: about where you stand (the middle goes round that)
+        const x = r.turning.pivot;
+        if (x) m.pivot.position.copy(this.v.set(c.x - x.x, c.y - x.y, c.z - x.z).applyQuaternion(this.step)).add(this.v.set(x.x, x.y, x.z));
       }
       m.pivot.quaternion.copy(this.q);
-      const on = live(r);
+      r.pads.forEach((p, i) => {
+        const k = m.pads[i];
+        const wall = Math.abs(p.normal.y) < 0.5 && on;
+        const beat = (time * 1.2 + i * 0.37) % 1;
+        k.fill.color.set(wall ? '#ffc830' : '#5a4a90');
+        k.fill.opacity = wall ? 0.3 + Math.sin(time * 4) * 0.06 : 0.14;
+        k.frame.color.set(wall ? '#ffe070' : '#7a68b0');
+        k.sink.visible = wall;
+        k.sink.scale.set(1 - beat * 0.75, 1 - beat * 0.75, 1);
+        (k.sink.material as THREE.MeshBasicMaterial).opacity = (1 - beat) * 0.8;
+      });
       for (const s of m.switches) {
         s.mat.color.set(on ? (Math.floor(time * 3) % 2 ? '#ffe060' : '#ffb020') : r.turning ? '#ffffff' : '#4a4060');
         s.mesh.scale.setScalar(on ? 1 + Math.sin(time * 5) * 0.05 : 1);
       }
     });
   }
+}
+
+/**
+ * A gravity pad: a panel on the face, a frame round it, and a square inside that sinks into it over and over
+ * (made lying flat, its local +Y the face's normal, then stood on the face).
+ */
+function padMesh(p: PadSpec): PadMesh {
+  const b = p.box, n = p.normal;
+  const size = { x: b.max.x - b.min.x, y: b.max.y - b.min.y, z: b.max.z - b.min.z };
+  // The panel's two sides, across the face (whichever two of x, y, z it isn't thin in)
+  const [w, d] = Math.abs(n.x) > 0.5 ? [size.y, size.z] : Math.abs(n.y) > 0.5 ? [size.x, size.z] : [size.x, size.y];
+  const g = new THREE.Group();
+  const fill = new THREE.MeshBasicMaterial({ color: '#ffc830', transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide });
+  const frame = new THREE.MeshBasicMaterial({ color: '#ffe070' });
+  const panel = new THREE.Mesh(new THREE.PlaneGeometry(w, d), fill);
+  panel.rotation.x = -Math.PI / 2;
+  panel.position.y = 0.02;
+  g.add(panel);
+  const bar = 0.12;
+  for (const [x, z, bw, bd] of [[0, -d / 2, w, bar], [0, d / 2, w, bar], [-w / 2, 0, bar, d], [w / 2, 0, bar, d]]) {
+    const e = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.05, bd), frame);
+    e.position.set(x, 0.03, z);
+    g.add(e);
+  }
+  const sink = new THREE.Mesh(
+    new THREE.PlaneGeometry(w * 0.9, d * 0.9),
+    new THREE.MeshBasicMaterial({ color: '#fff0a0', transparent: true, opacity: 0.6, depthWrite: false, side: THREE.DoubleSide }),
+  );
+  sink.rotation.x = -Math.PI / 2;
+  sink.position.y = 0.04;
+  g.add(sink);
+  // On the face: in the middle of the box, on its wall side, local +Y along the normal
+  const up = new THREE.Vector3(n.x, n.y, n.z);
+  g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
+  g.position.set((b.min.x + b.max.x) / 2 - n.x * 0.05, (b.min.y + b.max.y) / 2 - n.y * 0.05, (b.min.z + b.max.z) / 2 - n.z * 0.05);
+  return { mesh: g, fill, frame, sink };
 }
 
 /** A round target on the wall, with a curved arrow round it showing which way it turns the room. */

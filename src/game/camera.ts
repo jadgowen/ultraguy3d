@@ -81,6 +81,17 @@ const lerp = (a: Vec3, b: Vec3, k: number): Vec3 => ({ x: a.x + (b.x - a.x) * k,
  * (yaw/pitch, as for the player's look) the whole way. Floors and ceilings on the way stop it short;
  * walls don't (they're cut away: see `near`). `shoulder` is +1 for the right shoulder, -1 for the left.
  */
+/** How far (0..1) along from `from` to `to` the first of these boxes starts, or null. */
+export function firstHit(from: Vec3, to: Vec3, boxes: readonly Box[]): number | null {
+  const d = { x: to.x - from.x, y: to.y - from.y, z: to.z - from.z };
+  let best: number | null = null;
+  for (const b of boxes) {
+    const e = entry(from, d, b);
+    if (e && (best === null || e.t < best)) best = e.t;
+  }
+  return best;
+}
+
 export function placeBoom(pivot: Vec3, yaw: number, pitch: number, shoulder: number, solids: readonly Box[]): CameraPlace {
   const boxes = grown(solids, BOOM.margin);
   const sy = Math.sin(yaw), cy = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch);

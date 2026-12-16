@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { type MusicName, Sound } from './audio';
 import { Dialogue } from './dialogue';
 import { Portraits } from './render/portraits';
-import { BOOM, placeBoom } from './game/camera';
+import { BOOM, firstHit, placeBoom } from './game/camera';
+import { rotatePoint } from './game/turn';
 import { applyLook, eyeHeight, inWater, lookDir } from './game/player';
 import { CLEAR_TIME, CORE, DEATH_TIME, SHELL, Sim, VICTORY_TIME } from './game/sim';
 import { WEAPONS, WHEEL, type WeaponId } from './game/weapons';
@@ -31,7 +32,7 @@ import { NormalMesh } from './render/normal';
 import { ChamberDressing } from './render/chamber';
 import { CrownDressing } from './render/crown';
 import { FoundryDressing } from './render/foundry';
-import { NORMAL } from './game/normal';
+import { NORMAL, normalOpen } from './game/normal';
 import { RoomMeshes } from './render/turn';
 import { ClipMesh, EdgeFront, MAGENTA as CLIP_MAGENTA, MINT as CLIP_MINT } from './render/clip';
 import { IslandDressing } from './render/island';
@@ -568,7 +569,7 @@ function beginChapter(): void {
     hud.note('MISSION 5', 'find Pip: follow its beeps', 4, '#b8f0d8');
   } else if (chapter === 'mission6') {
     dialogue.radio(MISSION6.start);
-    hud.note('MISSION 6', 'shoot the switches to turn the rooms · find the way through', 5, '#b080ff');
+    hud.note('MISSION 6', 'walk into a gold pad on a wall: that wall is the floor · find the way through', 5, '#b080ff');
   } else if (chapter === 'mission7') {
     dialogue.radio(MISSION7.start);
     hud.note('MISSION 7', "the world's edge is coming: run, and don't stop", 5, '#40ffd0');
@@ -1338,9 +1339,14 @@ function present(): void {
           said.add('vertexShell');
           dialogue.radio(MISSION1.shell);
         }
-        if (sim.boss?.normal && chapter === 'mission6' && !said.has('normalHint') && ++normalGlances >= 5) {
-          said.add('normalHint');
-          dialogue.radio(MISSION6.hint);
+        if (sim.boss?.normal && chapter === 'mission6') {
+          // Glancing off: in phase 1, wait for the slam; on the wall, get above it
+          const key = sim.boss.normal.phase === 2 ? 'below' : 'normalHint';
+          if (key === 'below' && normalGlances < 100) normalGlances = 100;
+          if (!said.has(key) && ++normalGlances >= (key === 'below' ? 104 : 5)) {
+            said.add(key);
+            dialogue.radio(MISSION6[key]);
+          }
         }
         if (ev.dir && sim.boss) ricochets.spawn(ev.at, ev.dir, bossCentre(sim.boss), ev.power);
         particles.burst(ev.at, ['#ffffff', '#c9cfd8'], 4, 7, 0.04, 0.15, 0);
@@ -1378,6 +1384,14 @@ function present(): void {
         sound.play('checkpoint', { volume: 0.6, rate: 0.8, at: ev.at, listener: ear });
         break;
       case 'turnStart':
+        if (ev.pad) {
+          // A gravity pad: a quick lurch, the room tipping round you
+          sound.play('door', { volume: 0.45, rate: 1.5 });
+          sound.play('jump', { volume: 0.5, rate: 0.7 });
+          rumble(input.padDevice, 250, 0.2, 0.35);
+          shake = Math.max(shake, 0.06);
+          break;
+        }
         // The whole room grinds round: a long rumble and a shake
         sound.play('crumble', { volume: 0.8, rate: 0.6 });
         sound.play('door', { volume: 0.6, rate: 0.5 });
@@ -1385,156 +1399,107 @@ function present(): void {
         shake = Math.max(shake, 0.2);
         break;
       case 'turnEnd':
+        if (ev.pad) {
+          sound.play('land', { volume: 0.5, rate: 0.9 });
+          break;
+        }
         sound.play('land', { volume: 0.8, rate: 0.6 });
         shake = Math.max(shake, 0.3);
-        if (chapter === 'mission6' && sim.boss?.mode === 'dazed' && !said.has('dazed')) {
-          said.add('dazed');
-          dialogue.radio(MISSION6.dazed);
-        }
         break;
       case 'spikeMarked': particles.burst({ ...ev.at, y: ev.at.y + 0.1 }, ['#ff3b5a', '#ffffff'], 6, 2, 0.05, 0.3, 0); break;
       case 'spikes':
         particles.burst({ ...ev.at, y: ev.at.y + 0.3 }, ['#d8c8ff', '#ffffff', '#b080ff'], 16, 6, 0.08, 0.4, 8);
         sound.play('punchBlock', { volume: 0.8, rate: 1.3, at: ev.at, listener: ear });
         break;
+      case 'normalBand':
+        // It points: a strip lights up (the way down's going to be along it)
+        sound.synth('whistle', { volume: 0.8, at: ev.at, listener: ear });
+        sound.play('select', { volume: 0.6, rate: 0.5 });
+        if (chapter === 'mission6') {
+          const key = ev.up ? 'pulled' : 'band';
+          if (!said.has(key)) {
+            said.add(key);
+            dialogue.radio(MISSION6[key], true);
+          }
+        }
+        break;
+      case 'normalPull':
+        sound.play('whoosh', { volume: 1, rate: 0.6 });
+        sound.synth('rumble', { volume: 0.6 });
+        shake = Math.max(shake, 0.15);
+        break;
+      case 'normalVolley':
+        particles.burst(ev.at, ['#ffe060', '#b080ff', '#ffffff'], 14, 6, 0.07, 0.35, 0);
+        sound.play('zap', { volume: 0.8, rate: 1.3, at: ev.at, listener: ear });
+        normalMesh.fire();
+        break;
       case 'normalSlam':
-        // NORMAL comes down head first, into the floor
-        particles.burst({ ...ev.at, y: ev.at.y + 0.2 }, ['#b080ff', '#ffffff', '#ffe060'], 34, 9, 0.1, 0.55, 6);
+        // NORMAL comes down on its base: the floor ripples out
+        particles.burst({ ...ev.at, y: ev.at.y + 0.2 }, ['#b080ff', '#ffffff', '#ff8a3a'], 40, 10, 0.11, 0.6, 6);
         sound.synth('bash', { volume: 1, at: ev.at, listener: ear });
-        sound.play('punch', { volume: 0.9, rate: 0.6, at: ev.at, listener: ear });
-        rumble(input.padDevice, 300, 0.5, 0.7);
-        shake = Math.max(shake, 0.45);
+        sound.play('punch', { volume: 1, rate: 0.5, at: ev.at, listener: ear });
+        rumble(input.padDevice, 350, 0.6, 0.8);
+        shake = Math.max(shake, 0.5);
         normalMesh.landed();
         if (chapter === 'mission6' && !said.has('stuck')) {
           said.add('stuck');
-          dialogue.radio(MISSION6.stuck);
+          dialogue.radio(MISSION6.stuck, true);
         }
         break;
-      case 'normalAim':
-        // Winding up its own turn of the room: the wall that'll be the floor lights up
-        particles.burst(ev.at, ['#ffe060', '#b080ff', '#ffffff'], 18, 4, 0.08, 0.5, 0);
-        sound.synth('whistle', { volume: 0.7, at: ev.at, listener: ear });
-        sound.play('door', { volume: 0.5, rate: 0.7 });
-        if (chapter === 'mission6' && !said.has('aim')) {
-          said.add('aim');
-          dialogue.radio(MISSION6.aim);
-        }
-        break;
-      case 'normalThrown':
-        particles.burst(ev.at, ['#ffffff', '#ffe060', '#b080ff'], 30, 8, 0.09, 0.5, 6);
+      case 'normalToppled':
+        // Its core shot: knocked off its base
+        particles.burst(ev.at, ['#ffffff', '#ffe060', '#b080ff'], 40, 9, 0.1, 0.6, 6);
         sound.synth('clang', { volume: 1, at: ev.at, listener: ear });
-        sound.play('weakHit', { volume: 0.7 });
-        shake = Math.max(shake, 0.35);
-        normalMesh.thrown();
-        break;
-      case 'normalRain':
-        particles.burst(ev.at, ['#b080ff', '#ffffff'], 14, 7, 0.06, 0.35, -6);
-        sound.play('zap', { volume: 0.7, rate: 1.5, at: ev.at, listener: ear });
-        normalMesh.fire();
-        break;
-      case 'normalFell':
-        particles.burst({ ...ev.at, y: ev.at.y + 0.1 }, ['#d8c8ff', '#b080ff'], 8, 4, 0.05, 0.25, 6);
-        sound.play('punchBlock', { volume: 0.35, rate: 1.6, at: ev.at, listener: ear });
-        break;
-      case 'normalDive':
-        particles.burst({ ...ev.at, y: ev.at.y + 0.2 }, ['#b080ff', '#ffffff'], 16, 6, 0.07, 0.35, 0);
-        sound.play('whoosh', { volume: 0.9, rate: 0.7, at: ev.at, listener: ear });
-        break;
-      case 'normalDrop':
-        sound.play('whoosh', { volume: 1, rate: 0.5, at: ev.at, listener: ear });
-        sound.synth('whistle', { volume: 0.5, at: ev.at, listener: ear });
-        break;
-      case 'ringHit':
-        particles.burst(ev.at, ['#ffe060', '#ffffff', '#b080ff'], 10, 5, 0.06, 0.3, 0);
-        sound.synth('clang', { volume: 0.5, at: ev.at, listener: ear });
-        break;
-      case 'ringBroken':
-        particles.burst(ev.at, ['#ffe060', '#ffffff', '#b080ff'], 34, 9, 0.1, 0.6, 4);
-        particles.burst(ev.well, ['#ffffff', '#ffe060'], 20, 4, 0.08, 0.5, 0);
-        sound.play('weakHit', { volume: 0.7 });
-        sound.synth('whistle', { volume: 0.6, at: ev.well, listener: ear });
-        hud.say('WELL OPEN', 1.4);
-        if (chapter === 'mission6' && !said.has('ringBroken')) {
-          said.add('ringBroken');
-          dialogue.radio(MISSION6.ringBroken, true);
-        }
-        break;
-      case 'ringLocked':
-        particles.burst(ev.at, ['#b080ff', '#ffffff'], 10, 3, 0.06, 0.3, 0);
-        sound.play('select', { volume: 0.5, rate: 0.6, at: ev.at, listener: ear });
-        break;
-      case 'gyroThrown':
-        sound.play('whoosh', { volume: 1, rate: 1.2, at: ev.at, listener: ear });
-        if (chapter === 'mission6' && !said.has('ringThrownLine')) {
-          said.add('ringThrownLine');
-          dialogue.radio(MISSION6.thrown, true);
-        }
-        break;
-      case 'wellLapsed':
-        sound.play('door', { volume: 0.4, rate: 1.2, at: ev.at, listener: ear });
-        if (chapter === 'mission6' && !said.has('lapsed')) {
-          said.add('lapsed');
-          dialogue.radio(MISSION6.lapsed, true);
-        }
-        break;
-      case 'wellPull':
-        particles.burst(ev.to, ['#ffffff', '#ffe060', '#b080ff'], 30, 8, 0.1, 0.5, 0);
-        sound.synth('rumble', { volume: 1, at: ev.to, listener: ear });
-        sound.play('whoosh', { volume: 1, rate: 0.5 });
-        shake = Math.max(shake, ev.braced ? 0.25 : 0.35);
-        if (ev.braced) {
-          particles.burst(ev.from, ['#ffe060', '#ffffff'], 24, 6, 0.08, 0.4, 0);
-          sound.synth('clang', { volume: 1, at: ev.from, listener: ear });
-        }
-        break;
-      case 'wellFar':
-        // Out of its reach: the well strains at NORMAL, and lets go (still primed)
-        particles.burst(ev.to, ['#b080ff', '#ffffff'], 14, 3, 0.07, 0.4, 0);
-        sound.synth('rumble', { volume: 0.4, at: ev.to, listener: ear });
-        hud.say('OUT OF REACH', 1.2);
-        if (chapter === 'mission6' && !said.has('wellFar')) {
-          said.add('wellFar');
-          dialogue.radio(MISSION6.far, true);
-        }
-        break;
-      case 'normalImpaled':
-        // Onto the spikes, back first
-        particles.burst(ev.at, ['#ffffff', '#ffe060', '#b080ff', '#d8c8ff'], 50, 11, 0.12, 0.7, 4);
-        sound.synth('bash', { volume: 1, at: ev.at, listener: ear });
-        sound.play('punchBlock', { volume: 1, rate: 0.5, at: ev.at, listener: ear });
         sound.play('weakHit', { volume: 0.9 });
+        sound.play('crumble', { volume: 0.7, rate: 0.7, at: ev.at, listener: ear });
         hitStop = WEAK_HIT_STOP;
-        shake = Math.max(shake, 0.6);
-        rumble(input.padDevice, 400, 0.9, 0.9);
-        hud.say(`-${ev.damage}`, 1);
-        if (chapter === 'mission6' && !said.has('impaled')) {
-          said.add('impaled');
-          dialogue.radio(MISSION6.impaled, true);
+        shake = Math.max(shake, 0.45);
+        rumble(input.padDevice, 300, 0.7, 0.8);
+        normalMesh.thrown();
+        hud.say('KNOCKED DOWN', 1.4);
+        if (chapter === 'mission6' && !said.has('toppled')) {
+          said.add('toppled');
+          dialogue.radio(MISSION6.toppled, true);
         }
         break;
-      case 'normalFreed':
+      case 'normalRighted':
         particles.burst({ ...ev.at, y: ev.at.y + 0.3 }, ['#b080ff', '#ffffff'], 20, 6, 0.08, 0.4, 6);
         sound.play('land', { volume: 1, rate: 0.6, at: ev.at, listener: ear });
-        if (chapter === 'mission6' && !said.has('freed')) {
-          said.add('freed');
-          dialogue.radio(MISSION6.freed, true);
-        }
         break;
-      case 'normalBraced':
-        particles.burst(ev.at, ['#ffe060', '#ffffff'], 26, 5, 0.08, 0.4, 0);
-        sound.synth('clang', { volume: 1, at: ev.at, listener: ear });
-        sound.play('punchBlock', { volume: 0.8, rate: 0.7, at: ev.at, listener: ear });
-        if (chapter === 'mission6' && !said.has('braced')) {
-          said.add('braced');
-          dialogue.radio(MISSION6.braced, true);
+      case 'normalClosed':
+        sound.play('door', { volume: 0.6, rate: 1.3, at: ev.at, listener: ear });
+        if (chapter === 'mission6' && !said.has('closed')) {
+          said.add('closed');
+          dialogue.radio(MISSION6.closed, true);
         }
         break;
       case 'normalPhase':
+        // Half beaten: up the wall, and the Boots fall out of it
         particles.burst(ev.at, ['#ffffff', '#ffe060', '#b080ff'], 40, 10, 0.1, 0.6, 0);
+        particles.burst(ev.boots, ['#ffe060', '#ffffff'], 24, 5, 0.08, 0.5, 4);
         sound.synth('rumble', { volume: 1, at: ev.at, listener: ear });
         sound.play('zap', { volume: 1, rate: 0.4, at: ev.at, listener: ear });
         normalMesh.flare();
         shake = Math.max(shake, 0.35);
+        if (chapter === 'mission6' && !said.has('half')) {
+          said.add('half');
+          dialogue.radio(MISSION6.half, true);
+        }
+        break;
+      case 'normalPerched':
+        particles.burst(ev.at, ['#b080ff', '#ffffff'], 30, 7, 0.1, 0.5, 0);
+        sound.synth('clang', { volume: 1, at: ev.at, listener: ear });
+        sound.play('punchBlock', { volume: 1, rate: 0.5, at: ev.at, listener: ear });
+        shake = Math.max(shake, 0.3);
+        break;
+      case 'bootsGot':
+        particles.burst({ ...ev.at, y: ev.at.y + 1 }, ['#ffe060', '#ffffff', '#b080ff'], 36, 7, 0.09, 0.6, 0);
+        sound.play('checkpoint', { volume: 0.9 });
+        hud.say('GRAVITY BOOTS', 2);
+        if (chapter === 'mission6' && !said.has('boots')) {
+          said.add('boots');
+          dialogue.radio(MISSION6.boots, true);
+        }
         break;
       case 'mineBoom': {
         particles.burst(ev.at, ['#ffffff', '#ffd23f', '#ff5a3c', '#2a2a30'], 30, 8, 0.12, 0.6, 4);
@@ -3230,41 +3195,29 @@ function normalShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | nu
   const floor = r.centre.y - r.half;
   const p = sim.player.pos;
   const it = new THREE.Vector3(b.pos.x, b.pos.y + NORMAL.centreY, b.pos.z);
-  const head = it.clone().setY(b.pos.y + NORMAL.height - 0.5);
+  const head = it.clone().setY(b.pos.y + NORMAL.height - 0.8);
   const toYou = new THREE.Vector3(p.x - it.x, 0, p.z - it.z).normalize();
   const side = new THREE.Vector3(-toYou.z, 0, toYou.x);
-  const east = n.wells[2]?.pos ?? r.centre; // the east wall's low well
   const k = (a: number, z: number) => Math.min(1, Math.max(0, (t - a) / (z - a)));
   const ease = (x: number) => x * x * (3 - 2 * x);
   return crossfade(t, [
     [0, () => {
-      // High in the corner behind you: the dark hall, the lights coming on, it standing there
-      const e = ease(k(0, C.spikes[0]));
-      return { pos: mid.clone().add(new THREE.Vector3(4.8 - e * 0.8, r.half - 1.4, r.half - 1.2)), look: it.clone().lerp(mid, 0.3 - e * 0.2) };
+      // Low behind you by the door: the dark hall, the lights coming on, it standing there, huge
+      const e = ease(k(0, C.sweep[0]));
+      return { pos: new THREE.Vector3(r.centre.x + 2.2 - e * 1, floor + 1.2 + e * 0.6, r.centre.z + r.half - 1.4), look: it.clone().setY(floor + 4 + e) };
     }],
-    [C.spikes[0] - 0.3, () => {
-      // Along the east wall as its spikes grind out
-      const e = ease(k(C.spikes[0] - 0.3, C.fling - 0.3));
-      const at = new THREE.Vector3(east.x, east.y, east.z);
-      return { pos: at.clone().add(new THREE.Vector3(-3.2 - e * 0.6, -1.2, 3.5 - e * 1.2)), look: at.clone().add(new THREE.Vector3(-0.2, 0, 0)) };
+    [C.sweep[0] - 0.3, () => {
+      // High over the south-west balcony, looking down on the floor: each wall's lane lighting up in turn
+      const e = ease(k(C.sweep[0] - 0.3, C.sweep[1]));
+      return { pos: new THREE.Vector3(r.centre.x - 9 + e * 2, floor + 15 - e, r.centre.z + 9 - e), look: new THREE.Vector3(r.centre.x, floor, r.centre.z).lerp(it, 0.3) };
     }],
-    [C.fling - 0.3, () => {
-      const e = ease(k(C.fling - 0.3, C.turn));
-      // Low by the door, wide: it in the middle, its four rings off to the wells either side
-      return { pos: new THREE.Vector3(r.centre.x + 1.6 - e * 1.2, floor + 1.4 + e * 0.8, r.centre.z + r.half - 1.2), look: new THREE.Vector3(r.centre.x, floor + 7 - e * 2, it.z) };
-    }],
-    [C.turn - 0.1, () => {
-      // Its hall turning round you and back, from near the middle (inside it, whichever way it turns): the
-      // walls, and the wells on them, going round
-      const e = ease(k(C.turn - 0.1, C.point - 0.2));
-      return { pos: mid.clone().add(new THREE.Vector3(-3 + e * 2, -3.5, 7 - e * 1.5)), look: it.clone().lerp(mid, 0.35) };
-    }],
-    [C.point - 0.2, () => {
-      // In close on its head, pointing at you
-      const e = ease(k(C.point - 0.2, C.end - 1.5));
-      return { pos: head.clone().addScaledVector(toYou, 3.4 - e * 0.6).addScaledVector(side, 0.9).setY(head.y - 0.2), look: head.clone().setY(head.y + 0.1) };
+    [C.sweep[1] - 0.2, () => {
+      // In close on its head, swinging round to point at you
+      const e = ease(k(C.sweep[1] - 0.2, C.end - 1.5));
+      return { pos: head.clone().addScaledVector(toYou, 7.5 - e * 1.5).addScaledVector(side, 3).setY(head.y - 1.2 + e * 0.4), look: it.clone().setY(it.y + 1.2) };
     }],
   ]);
+  void mid;
 }
 
 /**
@@ -3415,6 +3368,17 @@ function placeCamera(dt: number): void {
     camera.position.set(boom.pos.x + jx, boom.pos.y + jy, boom.pos.z);
     camera.rotation.set(p.pitch, p.yaw, 0);
     setNear(boom.near);
+    // A gravity pad's turn: the room tips round him (its boxes aren't solid while it does), its faces
+    // swinging through where the camera is. Find where they are now (turn the camera's line back into the
+    // room as it was), and cut away whatever's between the camera and him, as for a wall
+    const tipping = sim.padTurning ? sim.rooms.find((r) => r.turning?.pivot) : undefined;
+    if (tipping?.turning?.pivot) {
+      const t = tipping.turning, x = tipping.turning.pivot;
+      const a = -(t.dir * Math.PI * sim.turnProgress(tipping)) / 2;
+      const hit = firstHit(rotatePoint(eye, x, t.axis, a), rotatePoint(boom.pos, x, t.axis, a), tipping.boxes);
+      const len = boom.distance;
+      if (hit !== null) setNear(Math.max(boom.near, Math.min(len * (1 - hit) + 0.05, len - BOOM.keep)));
+    }
   } else {
     setNear(BOOM.near);
     // Dying: sink to the floor and tip over.
@@ -4013,7 +3977,7 @@ function frame(now: number): void {
   glitchFlicker(sim.time);
   for (const [g, until] of shaking) storyMeshes.jiggle(g, sim.time < until ? 0.18 : 0);
   normalMesh.sync(sim.boss, sim.time);
-  chamber?.sync(sim.boss, sim.time);
+  chamber?.sync(sim.boss, sim.boots, sim.time);
   crown?.sync(sim.boss, sim.time, dt, camera);
   foundry?.sync(sim.boss, sim.time, dt);
   roomMeshes.sync(sim.rooms, (r) => sim.turnable(r), (r) => sim.turnProgress(r), sim.time);
@@ -4038,22 +4002,20 @@ function frame(now: number): void {
   if (chapter === 'mission6') {
     const b = sim.boss;
     if (b?.normal && sim.cinema) {
-      // NORMAL's cinematic: a line to each beat; the music as it points at you
+      // NORMAL's cinematic: a line to each beat; a chime as each wall's lane lights; the music as it points at you
       const C = NORMAL.cine;
-      [C.lights[1] + 0.2, C.fling + 0.2, C.point + 0.1].forEach((at, i) => {
+      [C.lights[1] + 0.2, C.sweep[0] + 0.2, C.point + 0.1].forEach((at, i) => {
         if (b.t >= at && !said.has(`ncine${i}`)) {
           said.add(`ncine${i}`);
           dialogue.radio([MISSION6.intro[i]], true);
         }
       });
-      for (const [key, at] of [['ncineSpikes', C.spikes[0]], ['ncineFling', C.fling]] as const) {
-        if (b.t >= at && !said.has(key)) {
-          said.add(key);
-          if (key === 'ncineSpikes') {
-            sound.play('crumble', { volume: 0.8, rate: 0.5 });
-            sound.play('door', { volume: 0.7, rate: 0.6 });
-            shake = Math.max(shake, 0.2);
-          } else sound.play('whoosh', { volume: 1, rate: 0.6 });
+      const each = (C.sweep[1] - C.sweep[0]) / 4;
+      for (let w = 0; w < 4; w++) {
+        if (b.t >= C.sweep[0] + w * each && !said.has(`ncineWall${w}`)) {
+          said.add(`ncineWall${w}`);
+          sound.synth('whistle', { volume: 0.5 });
+          sound.play('door', { volume: 0.5, rate: 0.7 + w * 0.12 });
         }
       }
       if (b.t >= C.point && !said.has('ncineMusic')) {
@@ -4064,9 +4026,10 @@ function frame(now: number): void {
       said.add('ncineEnd');
       dialogue.radio(MISSION6.plan, true);
     }
-    if (b && b.hp <= NORMAL.hp / 2 && b.mode !== 'dying' && b.mode !== 'dead' && !said.has('half')) {
-      said.add('half');
-      dialogue.radio(MISSION6.half);
+    // On the wall: its back opening up to you, the first time
+    if (b?.normal && b.normal.phase === 2 && normalOpen(b) && !said.has('normalOpen')) {
+      said.add('normalOpen');
+      dialogue.radio(MISSION6.open, true);
     }
   }
   document.body.classList.toggle('cinema', sim.cinema);

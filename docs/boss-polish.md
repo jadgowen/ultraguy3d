@@ -675,6 +675,78 @@ were plain blocks.
 
 ---
 
+## Mission 6 reworked: gravity pads, then NORMAL (the rooms ☑, the fight ☑)
+
+**Round 102.** Playtest: turning the rooms was the most annoying part of the game: too much motion for too
+little payoff. You shot a switch, lost control while the whole room swung round its middle for over a second,
+then worked out where you were; and NORMAL's fight stacked the same on top of a long chain before a hit
+(break a ring's node, prime a well, lure it into reach, shoot the well). Decided: a full rework, and the
+level's mechanic is **gravity pads** (your own "up" changes, by walking, not the room by switches).
+
+**☑ The pads (src/game/turn.ts, sim.ts, render/turn.ts).**
+- A gold panel on a room's face. While its face is a wall, walk into it and that wall's the floor: in 0.45 s
+  (a switch's turn took 1.1), the room tipping round where you stand, not its middle. You're held still for
+  it and come out facing the way you were going, on across what was the wall. Pads on the floor or ceiling
+  are dim and do nothing.
+- Under the hood it's the same quarter turn of the room's boxes about its middle (so doors still line up
+  with the walkways), with you set down where the tip leaves you; only the drawing turns about you.
+- The camera cuts away the room's faces as they swing between it and you (worked out against the room as it
+  is mid-tip), like any wall.
+- A light lurch for the sound and the shake (not the old long grind).
+- **To judge:** whether 0.45 s is quick enough (or too quick to follow); whether the gold reads as "walk
+  into me" without the HUD note.
+
+**☑ The four rooms (src/levels/mission6.ts),** 10 m cubes, each with no way across its floor:
+- **A:** a wall across the middle, too tall to jump. Up the east wall and it's a wall you walk round; down
+  onto the floor's far half. (2 pads.)
+- **B:** the same wall, and the east wall's north half gone. Up the east wall, onto the ceiling (the wall
+  hangs down from it and you walk under), down the west wall, onto the floor. (4 pads, round the room.)
+- **C:** round it end over end the other way: the south wall (the door you came in by is a hole in it), the
+  ceiling (a hole in it), the north wall (the way out's a hole in it), the floor by the door. (4 pads.)
+- **D:** a whole floor, but its door's in the west wall, over nothing. Walk round the north-east corner (east
+  wall, north wall, floor) and the room comes round a quarter turn under you: the door's at your feet.
+- The tests walk every room by its pads, checking there's floor to walk from each landing to the next pad,
+  that the far door's open at the end, and that it isn't reachable without them.
+- **Mission 8's echo of NORMAL** is a pad room now too (room A's puzzle), not a switch.
+- Rivet's lines for the rooms rewritten.
+
+**☑ NORMAL's fight, rebuilt** (src/game/normal.ts, src/render/normal.ts, src/render/chamber.ts; the hall in
+src/levels/mission6.ts `hallBlocks`). Rings, wells, spikes and turning the hall are gone. Two phases, one loop
+each:
+- **On the floor.** It keeps its distance and, in turn: **points** (its head swings to point along a strip
+  through you; the strip lights, chevrons creeping; a second later down is that way in the strip, and you're
+  dragged along it into the wall unless you've stepped out); **fires a fan of arrows**; and every third move
+  **slams** (its base glows hot and it crouches, hops, comes down; the floor ripples out: jump it). The slam
+  cracks its base: its six plates fold right back and the core blazes for 2.6 s. Shoot the core and it's
+  knocked off its base: it lies on its side, open to anything, for 4.5 s. Otherwise its armour turns
+  everything.
+- **Half beaten.** It rises up the east wall and clamps on, standing straight out of it, and the **Gravity
+  Boots** fall out of it into the middle of the floor. Walk over them; walk into a striped pillar and climb
+  it to the balconies round the other three walls (11 m up). Its front's armour; from above, its back splits
+  open, glowing. It points its bands along your balcony now (off it, into the hall) or along the floor, and
+  keeps firing. Beaten, it falls.
+- **The hall** doesn't turn and has no switches or pads: a 24 m cube, balconies on three sides, six striped
+  pillars up to them, edge lights (gold while it's open).
+- **Its model:** a house-high arrow (5.4 m) on a heavy hex base; its head on a hinge (it swings to point at
+  what it means, eye and tip heating violet to gold before it fires); armour down its back that splits open.
+- **The cinematic:** the hall lights up edge by edge; it points at each wall in turn, and each wall's lane
+  lights up; then at you.
+- Rivet's lines for every step (the band, the slam, the core, too slow, half, the Boots, get above it).
+
+The plan it was built to, from the playtest talk:
+- **One short loop a phase:** something you do, then a window to hurt it (at most two steps).
+- **Gravity, read clearly:** it points its arrow and a lit band of floor or wall becomes "down" for a moment;
+  loose things slide along it, and you too if you're in it. Dodge by reading the arrow.
+- **The Boots mid-fight:** in phase two it tears the floor away or goes up a wall; you get the Gravity Boots
+  (dropped by it, or from Rivet) and climb the striped walls to its exposed back. The reward, learned by
+  using it.
+- **Its model:** still the arrow, bigger, with clear tells: the head swings to aim, the base glows before a
+  slam, its plates open on the weak spot; the hex base the piece you knock out from under it.
+- **Its hall:** pads, not switches (or none: the fight's about its gravity, not yours).
+- The room-turning code stays (SKYBOX's flight uses it).
+
+---
+
 ## Next
 
 <!-- Add notes here as you play. -->

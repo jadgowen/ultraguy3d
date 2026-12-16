@@ -13,7 +13,8 @@
 import type { Box, Vec3 } from '../game/collision';
 import type { EnemySpawn } from '../game/enemies';
 import type { Block, BlockKind, Checkpoint, Level, Trigger } from '../game/level';
-import { type RoomSpec, type SwitchSpec, type Turn, holeBefore, shellBoxes } from '../game/turn';
+import { type PadSpec, type RoomSpec, shellBoxes } from '../game/turn';
+import { across, pad } from './mission6';
 
 const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Box => ({
   min: { x: Math.min(x0, x1), y: Math.min(y0, y1), z: Math.min(z0, z1) },
@@ -40,9 +41,8 @@ export const GAP_ANCHOR: Vec3 = { x: 0, y: HIGH + 3.5, z: -69 };
 /** The last glitch wall, before the workshop. */
 export const LAST_WALL = box(-7, HIGH, -124.4 + ON, 7, HIGH + 6, -124 + ON);
 
-/** NORMAL's echo: one room, its way out on the ceiling; one turn puts it at your feet. */
+/** NORMAL's echo: one of its rooms (like Mission 6's first): a wall too tall to jump; up the east wall and round it. */
 export const ROOM: RoomSpec = { id: 'echo', centre: { x: 0, y: HIGH + 5, z: -88 + ON }, half: 5, solvedBy: 'outRoom' };
-export const ROOM_SOLUTION: Turn[] = [{ axis: 'x', dir: -1 }];
 const SHELL = 1;
 const DOOR = { half: 2, height: 4 };
 export function doorway(r: RoomSpec, side: 'north' | 'south'): Box {
@@ -52,11 +52,12 @@ export function doorway(r: RoomSpec, side: 'north' | 'south'): Box {
     ? box(c.x - DOOR.half, y0, c.z - o, c.x + DOOR.half, y0 + DOOR.height, c.z - h)
     : box(c.x - DOOR.half, y0, c.z + h, c.x + DOOR.half, y0 + DOOR.height, c.z + o);
 }
-const SWITCHES: SwitchSpec[] = [
-  { room: ROOM.id, pos: { x: ROOM.centre.x - ROOM.half + 0.05, y: ROOM.centre.y + 1, z: ROOM.centre.z }, normal: { x: 1, y: 0, z: 0 }, axis: 'x', dir: -1 },
+/** Its pads, in the order you use them. */
+export const ECHO_PADS: PadSpec[] = [pad(ROOM, 'east', [1, 4], [0, 3]), pad(ROOM, 'floor', [2, 5], [-4, -1])];
+const roomBlocks = [
+  ...shellBoxes(ROOM.centre, ROOM.half, SHELL, [doorway(ROOM, 'south'), doorway(ROOM, 'north')]).map((b) => block('wall', b, { room: ROOM.id })),
+  across(ROOM),
 ];
-const roomBlocks = shellBoxes(ROOM.centre, ROOM.half, SHELL, [doorway(ROOM, 'south'), holeBefore(doorway(ROOM, 'north'), ROOM.centre, ROOM_SOLUTION)])
-  .map((b) => block('wall', b, { room: ROOM.id }));
 
 /** The workshop's backface: MESH's arena. */
 export const ARENA = { x0: -12, x1: 12, z0: -158 + ON, z1: -132 + ON };
@@ -225,7 +226,7 @@ export const MISSION8: Level = {
     trophies: TROPHIES,
   },
   rooms: [ROOM],
-  switches: SWITCHES,
+  pads: ECHO_PADS,
   anchors: [GAP_ANCHOR],
   triggers: [
     trigger('crack', area(-6, 6, 0, 4, 0)),

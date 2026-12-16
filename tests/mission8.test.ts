@@ -8,8 +8,7 @@ import type { BossMode } from '../src/game/boss';
 import { FORMS, MESH, type MeshForm, type MeshShape, meshCentre, meshShard, meshTangible } from '../src/game/meshboss';
 import { type SimInput, Sim } from '../src/game/sim';
 import { ALL_TOOLS } from '../src/game/tools';
-import { quarterBox } from '../src/game/turn';
-import { ARENA, CASES, CRACK, GALLERY, GAP_ANCHOR, HALL, MISSION8, PILLARS, ROOM, ROOM_SOLUTION, TROPHIES, doorway } from '../src/levels/mission8';
+import { ARENA, CASES, CRACK, ECHO_PADS, GALLERY, GAP_ANCHOR, HALL, MISSION8, PILLARS, ROOM, TROPHIES, doorway } from '../src/levels/mission8';
 import { DIVE_WALL, ECHO_BARS, HIGH, POOL } from '../src/levels/mission8';
 import { CHAPTERS } from '../src/levels/index';
 import { ACT4_CRAWL, HAULER, MISSION8 as LINES, NOTES } from '../src/story/script';
@@ -53,16 +52,28 @@ describe('the way through the backface', () => {
     expect(solidAt(MISSION8.blocks, v3(GAP_ANCHOR.x, 7.5, GAP_ANCHOR.z - 1))).toBe(true); // ground under where it lets go
   });
 
-  it("NORMAL's room: its way out starts on the ceiling, and its switch turns it to the far door", () => {
+  it("NORMAL's room: a wall across it too tall to jump; its two pads take you round it, and leave the room as it was", () => {
     const sim = mission();
     const room = sim.rooms[0];
+    const c = ROOM.centre, floor = c.y - ROOM.half;
+    // The wall across: from the floor to 7 m up (too tall to jump), wall to wall
+    expect(solidAt(room.boxes, v3(c.x, floor + 6.5, c.z))).toBe(true);
+    expect(solidAt(room.boxes, v3(c.x - 4.8, floor + 1, c.z))).toBe(true);
+    expect(room.pads.map((p) => p.spec)).toEqual(ECHO_PADS);
+    // Walk into each in turn: the first's on the east wall, the second on the floor beyond the wall across
+    for (const k of room.pads) {
+      const m = v3((k.box.min.x + k.box.max.x) / 2, floor, (k.box.min.z + k.box.max.z) / 2);
+      sim.player.pos = v3(m.x + k.normal.x * 0.6, floor, m.z + k.normal.z * 0.6);
+      sim.player.yaw = Math.atan2(k.normal.x, k.normal.z);
+      run(sim, 0.2);
+      expect(run(sim, 1, { moveZ: 1 }).some((e) => e.type === 'turnEnd')).toBe(true);
+    }
+    expect(room.turns.length).toBe(2);
+    // Back as it was, and you're past the wall, by the door out
     const exit = doorway(ROOM, 'north');
-    const mid = v3((exit.min.x + exit.max.x) / 2, (exit.min.y + exit.max.y) / 2, (exit.min.z + exit.max.z) / 2);
-    expect(solidAt(room.boxes, mid)).toBe(true);
-    let boxes = room.boxes.map((b) => ({ min: { ...b.min }, max: { ...b.max } }));
-    for (const t of ROOM_SOLUTION) boxes = boxes.map((b) => quarterBox(b, ROOM.centre, t.axis, t.dir));
-    expect(solidAt(boxes, mid)).toBe(false);
-    expect(room.switches[0].spec).toMatchObject(ROOM_SOLUTION[0]);
+    expect(solidAt(room.boxes, v3(0, exit.min.y + 1, (exit.min.z + exit.max.z) / 2))).toBe(false);
+    expect(sim.player.pos.z).toBeLessThan(c.z - 0.5);
+    expect(sim.player.pos.y).toBeCloseTo(floor, 1);
   });
 
   it("FACE's echo: the wall across the water only leaves a way under it, and the step out is a jump in the water", () => {

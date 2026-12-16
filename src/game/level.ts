@@ -3,7 +3,7 @@
 import type { Box, Vec3 } from './collision';
 import type { BossSpawn } from './boss';
 import type { EnemySpawn } from './enemies';
-import type { RoomSpec, SwitchSpec } from './turn';
+import type { RoomSpec, SwitchSpec, PadSpec } from './turn';
 import type { CollapseSpec } from './collapse';
 import type { SweepSpec } from './sweep';
 import type { RangeSpot } from './range';
@@ -196,6 +196,8 @@ export interface Level {
   /** Turning rooms (Mission 6), and the switches on their walls that turn them. */
   rooms?: RoomSpec[];
   switches?: SwitchSpec[];
+  /** Gravity pads on turning rooms' faces (Mission 6). */
+  pads?: PadSpec[];
   /** The world's edge, collapsing toward you (Mission 7). */
   collapse?: CollapseSpec;
   /** CULL's sweep: the level deleted behind you a leg at a time, on the clock (Mission 2). */

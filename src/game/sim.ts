@@ -11,7 +11,7 @@ import { SPOTTER, stepSpotter } from './spotter';
 import { LINE, type LinePull, lineTarget } from './line';
 import { type Boss, VOLT, bossCentre, bossDef, bossRadius, bossTouches, boltHits, createBoss, damageBoss, startIntro, stepBoss, tangible } from './boss';
 import { FOG, fogFound, fogHidden, lightLantern } from './fog';
-import { NORMAL, hitRing, normalCentre, normalHeld, normalTurnWall, normalTurned, pullWell, spikeHits, wellsTurned, wellsTurning } from './normal';
+import { NORMAL, coreOpen, inBand, knockOver, normalCentre, normalCore } from './normal';
 import { type Grip, gripStep } from './boots';
 import { COLLAPSE, type CollapseState, clipBox, createCollapse, pastFront, resetCollapse, stepCollapse } from './collapse';
 import { type ClipDashState, createClipDash, ghosted, phasing, stepClipDash, tryClipDash } from './clipdash';
@@ -19,7 +19,7 @@ import { CLIP, TILE, copiesLeft, copyCentre, onIsland, popCopy } from './clip';
 import { MESH, type MeshForm, type MeshShape, meshRip, meshRowHits, meshShard, meshSpikeHits, meshTorn } from './meshboss';
 import { CULL, strikeReaches } from './cull';
 import { VOID, type VoidOut, type VoidPhase, type VoidState, type VoidTile, breakAtOnce, createVoid, emptyVoidOut, inVoid, isVoidLevel, resetHall, stepBreak, stepVoid, tileSolid, tileUnder, zapHits } from './cullArena';
-import { type RoomState, SEAL, TURN, type Turn, applyTurn, createRoom, insideRoom, quarterPoint, resetRoom, rotatePoint, startTurn, turnEase } from './turn';
+import { type PadState, type RoomState, SEAL, TURN, type Turn, applyTurn, createRoom, insideRoom, padPivot, padTurn, quarterPoint, resetRoom, rotatePoint, startTurn, turnEase } from './turn';
 import { type Box, type Vec3, bodyBox, boxesOverlap, moveAndCollide, rayVsBox, v3 } from './collision';
 import { type Door, createDoor, doorSolid, stepDoor } from './doors';
 import { type Enemy, type EnemyShot, COLLECTOR, DRONE, MINE, contactDamage, splitPieces, WARP_IN, createEnemy, damageEnemy, rammed, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
@@ -296,35 +296,23 @@ export type SimEvent =
   | { type: 'parried'; at: Vec3 }
   /** Mission 6: a switch was shot; a room started turning, and finished. `byYou`: a switch, not NORMAL. */
   | { type: 'switchHit'; at: Vec3 }
-  | { type: 'turnStart'; room: string; byYou: boolean }
-  | { type: 'turnEnd'; room: string }
-  /** NORMAL: a spike mark; spikes up; a stamp (its shockwave). */
+  | { type: 'turnStart'; room: string; byYou: boolean; pad?: boolean }
+  | { type: 'turnEnd'; room: string; pad?: boolean }
+  /** MESH (in NORMAL's form): a spike mark; spikes up. NORMAL: a band's warning (its strip lit, at `at`, down to be `dir`), and its pull; a volley; down from
+   *  a slam (the floor ripples); its base's core shot (it topples); it got up, or its core closed unshot.
+   *  Half beaten: up the wall (the Boots fall out of it, at `boots`); clamped on. You picked up the Boots. */
   | { type: 'spikeMarked'; at: Vec3 }
   | { type: 'spikes'; at: Vec3 }
+  | { type: 'normalBand'; at: Vec3; dir: Vec3; up: boolean }
+  | { type: 'normalPull'; at: Vec3; dir: Vec3 }
+  | { type: 'normalVolley'; at: Vec3 }
   | { type: 'normalSlam'; at: Vec3 }
-  /** NORMAL: winding up its own turn of the room, pointing at the wall that'll be the floor; you threw it (a turn mid-turn or mid-dive). */
-  | { type: 'normalAim'; at: Vec3; wall: Vec3 }
-  | { type: 'normalThrown'; at: Vec3 }
-  /** NORMAL: it fired up at the ceiling; an arrow came down; it leapt for the ceiling; it let go; it flared up (half health). */
-  | { type: 'normalRain'; at: Vec3 }
-  | { type: 'normalFell'; at: Vec3 }
-  | { type: 'normalDive'; at: Vec3 }
-  | { type: 'normalDrop'; at: Vec3 }
-  | { type: 'normalPhase'; at: Vec3 }
-  /** NORMAL's rings and wells: a ring's node hit, and broken (its well's primed); a ring locked back on;
-   *  one thrown at you (gyroThrown); a well's prime ran out. A well pulled it (or it was braced); it hit the spikes; it
-   *  came off them. It braced. */
-  | { type: 'ringHit'; at: Vec3; left: number }
-  | { type: 'ringBroken'; at: Vec3; well: Vec3 }
-  | { type: 'ringLocked'; at: Vec3 }
-  | { type: 'gyroThrown'; at: Vec3 }
-  | { type: 'wellLapsed'; at: Vec3 }
-  | { type: 'wellPull'; from: Vec3; to: Vec3; braced: boolean }
-  /** NORMAL: a primed well shot with it out of reach: it strains at it, and stays primed. */
-  | { type: 'wellFar'; from: Vec3; to: Vec3 }
-  | { type: 'normalImpaled'; at: Vec3; damage: number }
-  | { type: 'normalFreed'; at: Vec3 }
-  | { type: 'normalBraced'; at: Vec3 }
+  | { type: 'normalToppled'; at: Vec3 }
+  | { type: 'normalRighted'; at: Vec3 }
+  | { type: 'normalClosed'; at: Vec3 }
+  | { type: 'normalPhase'; at: Vec3; boots: Vec3 }
+  | { type: 'normalPerched'; at: Vec3 }
+  | { type: 'bootsGot'; at: Vec3 }
   /** A seeker mine blew up. */
   | { type: 'mineBoom'; at: Vec3 }
   /** The Gravity Boots took hold (climbing a wall, or hanging from a ceiling). */
@@ -525,7 +513,9 @@ export class Sim {
   /** Turning rooms (Mission 6): their boxes, switches and turns so far. */
   readonly rooms: RoomState[] = [];
   /** A room turning now with you (and NORMAL) inside: where you were when it started. */
-  private carry: { room: RoomState; chest: Vec3 | null; boss: Vec3 | null; wells: Vec3[] | null; byYou: boolean } | null = null;
+  private carry: { room: RoomState; chest: Vec3 | null; byYou: boolean; pad?: { from: Vec3; to: Vec3 } } | null = null;
+  /** NORMAL's hall: the Gravity Boots, dropped on the floor (half beaten), till you pick them up. */
+  boots: Vec3 | null = null;
   /** What the Gravity Boots are doing (null: nothing). */
   grip: Grip = null;
   /** The world's edge, on a level where it collapses (Mission 7). */
@@ -561,7 +551,7 @@ export class Sim {
     // Each turning room owns copies of its blocks (it turns them in place; the level stays as built)
     for (const spec of level.rooms ?? []) {
       const own = level.blocks.filter((b) => b.room === spec.id).map((b) => ({ ...b, min: { ...b.min }, max: { ...b.max } }));
-      this.rooms.push(createRoom(spec, own, level.switches ?? []));
+      this.rooms.push(createRoom(spec, own, level.switches ?? [], level.pads ?? []));
     }
     this.collapse = level.collapse ? createCollapse(level.collapse) : null;
     this.sweep = level.sweep ? createSweep(level.sweep) : null;
@@ -599,35 +589,80 @@ export class Sim {
 
   /** Can this room be turned now? */
   turnable(r: RoomState): boolean {
-    const b = this.boss;
-    if (b?.normal && b.normal.room.id === r.spec.id && normalHeld(b)) return false; // it's being pulled, or on the spikes
     return !r.turning && r.cool <= 0 && !this.solved(r);
   }
 
   /** How far through its turn a room is (0..1, eased), or 0 if it isn't turning. */
   turnProgress(r: RoomState): number {
-    return r.turning ? turnEase(r.turning.t / TURN.time) : 0;
+    return r.turning ? turnEase(r.turning.t / r.turning.time) : 0;
   }
 
   /** Turns a room (a switch shot, or NORMAL's doing). Anyone inside goes round with it. */
   turnRoom(r: RoomState, t: Turn, byYou: boolean): boolean {
     if (!this.turnable(r) || !startTurn(r, t.axis, t.dir)) return false;
     const chest = this.chest();
-    const b = this.boss;
-    this.carry = {
-      room: r,
-      chest: insideRoom(r.spec, chest, 1) ? chest : null,
-      boss: b?.normal && b.normal.room.id === r.spec.id ? { ...b.pos } : null,
-      // Its wells turn with the room (round the side walls' middles)
-      wells: b?.normal && b.normal.room.id === r.spec.id ? b.normal.wells.map((w) => ({ ...w.pos })) : null,
-      byYou,
-    };
+    this.carry = { room: r, chest: insideRoom(r.spec, chest, 1) ? chest : null, byYou };
     if (this.carry.chest) {
       this.player.vel = v3();
       this.line = null;
     }
     this.updateSolids();
     this.emit({ type: 'turnStart', room: r.spec.id, byYou });
+    return true;
+  }
+
+  /** Is a pad's turn going on (the room tipping round you)? */
+  get padTurning(): boolean {
+    return !!this.carry?.pad;
+  }
+
+  /** Walking into a gravity pad on a wall: that wall's the floor now (the room tips round you). */
+  private checkPads(input: { moveX: number; moveZ: number }): void {
+    const p = this.player;
+    if (this.carry || this.line || p.stun > 0) return;
+    const wish = wishDir(p.yaw, input.moveX, input.moveZ);
+    if (Math.hypot(wish.x, wish.z) < 0.3) return;
+    const chest = this.chest();
+    for (const r of this.rooms) {
+      if (!r.pads.length || !insideRoom(r.spec, chest) || !this.turnable(r)) continue;
+      const body = bodyBox(p.pos, bodyOf(p));
+      const pad = r.pads.find((k) => this.pushingInto(k, body, wish));
+      if (pad) {
+        this.padTurnRoom(r, pad);
+        return;
+      }
+    }
+  }
+
+  private pushingInto(k: PadState, body: Box, wish: { x: number; z: number }): boolean {
+    const n = k.normal;
+    if (Math.abs(n.y) > 0.5) return false; // on the floor or the ceiling: not a wall now
+    const l = Math.hypot(wish.x, wish.z);
+    if (-(wish.x * n.x + wish.z * n.z) / l < 0.5) return false; // not pushing into its wall
+    const r = TURN.padReach;
+    const probe: Box = {
+      min: { x: body.min.x - (n.x < 0 ? 0 : r) * Math.abs(n.x), y: body.min.y, z: body.min.z - (n.z < 0 ? 0 : r) * Math.abs(n.z) },
+      max: { x: body.max.x + (n.x < 0 ? r : 0) * Math.abs(n.x), y: body.max.y, z: body.max.z + (n.z < 0 ? r : 0) * Math.abs(n.z) },
+    };
+    return boxesOverlap(probe, k.box);
+  }
+
+  /** A pad's turn: quick, about where you stand; you come out on the pad's face, facing on across it. */
+  private padTurnRoom(r: RoomState, k: PadState): boolean {
+    const t = padTurn(k.normal);
+    const p = this.player;
+    const from = { ...p.pos };
+    // Where you'll stand, in the room as it is now: against the pad's face, as far off the floor as you are
+    // (and a little more, so the floor that's a wall next isn't in you)
+    const c = r.spec.centre, h = r.spec.half;
+    const to = { ...from, y: from.y + TURN.padClear };
+    if (Math.abs(k.normal.x) > 0.5) to.x = c.x - Math.sign(k.normal.x) * h;
+    else to.z = c.z - Math.sign(k.normal.z) * h;
+    if (!this.turnable(r) || !startTurn(r, t.axis, t.dir, TURN.padTime, padPivot(from, to, t))) return false;
+    this.carry = { room: r, chest: null, byYou: true, pad: { from, to } };
+    p.vel = v3();
+    this.updateSolids();
+    this.emit({ type: 'turnStart', room: r.spec.id, byYou: true, pad: true });
     return true;
   }
 
@@ -639,6 +674,22 @@ export class Sim {
       if (!t) continue;
       t.t += dt;
       const c = this.carry?.room === r ? this.carry : null;
+      if (c?.pad) {
+        // Held where you stood while the room tips round you; then set down on what's the floor now
+        this.player.pos = { ...c.pad.from };
+        this.player.vel = v3();
+        if (t.t < t.time) continue;
+        r.turning = null;
+        r.cool = TURN.padCool;
+        applyTurn(r, t);
+        this.updateSolids();
+        this.player.pos = quarterPoint(c.pad.to, r.spec.centre, t.axis, t.dir);
+        this.player.grounded = false;
+        this.lift();
+        this.carry = null;
+        this.emit({ type: 'turnEnd', room: r.spec.id, pad: true });
+        continue;
+      }
       const k = turnEase(t.t / TURN.time);
       const angle = (t.dir * Math.PI * k) / 2;
       const chestUp = this.chest().y - this.player.pos.y;
@@ -646,13 +697,6 @@ export class Sim {
         const q = rotatePoint(c.chest, r.spec.centre, t.axis, angle);
         this.player.pos = { x: q.x, y: q.y - chestUp, z: q.z };
       }
-      if (c?.boss && this.boss) {
-        const up = this.boss.normal?.inverted ? -NORMAL.centreY : NORMAL.centreY; // hanging from the ceiling, its middle's below
-        const from = { x: c.boss.x, y: c.boss.y + up, z: c.boss.z };
-        const q = rotatePoint(from, r.spec.centre, t.axis, angle);
-        this.boss.pos = { x: q.x, y: q.y - up, z: q.z };
-      }
-      if (c?.wells && this.boss?.normal) wellsTurning(this.boss.normal, c.wells, t.axis, angle);
       if (t.t < TURN.time) continue;
       // Done: the boxes where the turn leaves them
       r.turning = null;
@@ -666,14 +710,17 @@ export class Sim {
         this.player.grounded = false;
         this.unstick(r);
       }
-      if (c?.wells && this.boss?.normal) wellsTurned(this.boss.normal, c.wells, t);
-      if (c?.boss && this.boss?.normal) {
-        this.boss.pos = { ...c.boss };
-        normalTurned(this.boss, t, c.byYou);
-        if (this.boss.normal.thrown && this.boss.mode === 'dazed' && this.boss.t === 0) this.emit({ type: 'normalThrown', at: normalCentre(this.boss) });
-      }
       if (c) this.carry = null;
       this.emit({ type: 'turnEnd', room: r.spec.id });
+    }
+  }
+
+  /** Set down by a pad's turn: if anything's in you (it shouldn't be), up out of it. */
+  private lift(): void {
+    const p = this.player;
+    for (let i = 0; i < 40; i++) {
+      if (!this.solids.some((s) => boxesOverlap(bodyBox(p.pos, bodyOf(p)), s))) return;
+      p.pos = { ...p.pos, y: p.pos.y + 0.05 };
     }
   }
 
@@ -928,6 +975,7 @@ export class Sim {
     if (this.arena?.broken) breakAtOnce(this.arena);
     if (!this.culled.has(SEAL) && this.level.blocks.some((b) => b.group === SEAL)) this.cullGroup(SEAL, 'hidden');
     this.boss = this.level.boss ? createBoss(this.level.boss, this.coresLost, this.level.gaze) : null;
+    this.boots = null;
     this.updateSolids();
     this.line = null;
     this.collectorTimer = COLLECTORS.first;
@@ -1028,23 +1076,13 @@ export class Sim {
         return true;
       } });
     }
-    const nw = b?.normal;
-    if (nw && b && b.mode !== 'dormant' && b.mode !== 'dying' && b.mode !== 'dead') {
-      nw.wells.forEach((w, i) => {
-        out.push({ pos: w.ring.pos, radius: NORMAL.nodeRadius, alive: w.ring.state === 'lock' && !this.cinema, key: w.ring, hit: () => {
-          const r = hitRing(b, i);
-          if (r === 'hit') this.emit({ type: 'ringHit', at: { ...w.ring.pos }, left: w.ring.hp });
-          if (r === 'broke') this.emit({ type: 'ringBroken', at: { ...w.ring.pos }, well: { ...w.pos } });
-          return r === 'broke';
-        } });
-        out.push({ pos: w.pos, radius: NORMAL.wellRadius, alive: w.primed > 0 && !this.carry, key: w, hit: () => {
-          const from = normalCentre(b);
-          const r = pullWell(b, i);
-          if (r === 'far') this.emit({ type: 'wellFar', from, to: { ...w.pos } });
-          else if (r !== 'ignored') this.emit({ type: 'wellPull', from, to: { ...w.pos }, braced: r === 'braced' });
-          return r === 'pulled';
-        } });
-      });
+    // NORMAL's base's core, cracked open by its slam: shoot it and it topples
+    if (b?.normal) {
+      out.push({ pos: normalCore(b), radius: NORMAL.coreRadius, alive: coreOpen(b) && !this.cinema, key: b.normal, hit: () => {
+        if (!knockOver(b)) return false;
+        this.emit({ type: 'normalToppled', at: normalCore(b) });
+        return true;
+      } });
     }
     const ed = b?.edge;
     if (ed && b && b.mode !== 'dormant' && b.mode !== 'intro' && b.mode !== 'dying' && b.mode !== 'dead') {
@@ -2154,7 +2192,7 @@ export class Sim {
     // Player (or the Ray Line pulling him)
     this.lineCooldown = Math.max(0, this.lineCooldown - dt);
     if (input.linePressed) this.fireLine();
-    const carried = !!this.carry?.chest;
+    const carried = !!this.carry?.chest || !!this.carry?.pad;
     const still = { jumped: false, airJumped: false, landed: false, landSpeed: 0, slid: false, splash: null };
     // The Clip Dash: slide in mid-air. Glitch barriers aren't there for you while it lasts.
     if (!carried && !this.line && this.tools.has('clipDash') && tryClipDash(this.clipDash, p, input)) this.emit({ type: 'clipDash', at: { ...p.pos } });
@@ -2170,6 +2208,8 @@ export class Sim {
     }
     // The Gravity Boots: up grip walls, and hanging from grip ceilings
     const grip = !carried && !this.line && this.tools.has('gravityBoots') ? gripStep(p, input, dt, solids as readonly Block[]) : null;
+    // Gravity pads (Mission 6's rooms)
+    if (!carried && !this.cinema) this.checkPads(input);
     if (grip && grip !== this.grip) this.emit({ type: 'grip', how: grip });
     this.grip = grip;
     if (ev.splash) this.emit({ type: 'splash', at: { x: p.pos.x, y: this.waterSurfaceAt(p.pos), z: p.pos.z } });
@@ -2355,9 +2395,7 @@ export class Sim {
         this.closeArena(b);
       }
       const wasDying = b.mode === 'dying';
-      // NORMAL holds still while its room turns (it's going round with it)
-      const held = !!this.carry?.boss;
-      const out = held ? { shots: [], bolts: [], marked: false, vertex: null, edge: null, face: null, ray: null, fog: null, normal: null, clip: null, depth: null, mesh: null, cull: null } : stepBoss(b, dt, { feet: p.pos, chest: this.chest(), rng: this.rng, sight: (x, y) => this.sight(x, y), eye: this.eye(), look: lookDir(p.yaw, p.pitch) });
+      const out = stepBoss(b, dt, { feet: p.pos, chest: this.chest(), rng: this.rng, sight: (x, y) => this.sight(x, y), eye: this.eye(), look: lookDir(p.yaw, p.pitch) });
       for (const s of out.shots) {
         this.enemyShots.push(s);
         this.emit({ type: 'enemyFire', at: { ...s.pos } });
@@ -2460,55 +2498,38 @@ export class Sim {
       }
       const no = out.normal;
       if (no && b.normal) {
-        for (const at of no.marks) this.emit({ type: 'spikeMarked', at });
-        for (const at of no.rose) this.emit({ type: 'spikes', at });
-        for (const at of no.fell) this.emit({ type: 'normalFell', at });
-        if (no.rain) this.emit({ type: 'normalRain', at: no.rain });
-        if (no.dived) this.emit({ type: 'normalDive', at: { ...b.pos } });
-        if (no.dropped) this.emit({ type: 'normalDrop', at: normalCentre(b) });
-        if (no.phased) this.emit({ type: 'normalPhase', at: normalCentre(b) });
-        for (const i of no.locked) this.emit({ type: 'ringLocked', at: { ...b.normal.wells[i].ring.pos } });
-        if (no.thrownRing !== null) this.emit({ type: 'gyroThrown', at: normalCentre(b) });
-        if (no.ringHit) this.hurt(NORMAL.throwDamage, normalCentre(b));
-        for (const i of no.lapsed) this.emit({ type: 'wellLapsed', at: { ...b.normal.wells[i].pos } });
-        if (no.impaled) {
-          this.emit({ type: 'normalImpaled', at: no.impaled.at, damage: no.impaled.damage });
-          if (b.mode === 'dying') {
-            // The spikes finished it
-            this.enemyShots = [];
-            this.emit({ type: 'bossDefeated', at: no.impaled.at, name: bossDef(b).name, boss: b.kind });
-            if (this.boltDrops) this.emit({ type: 'boltsGot', n: BOLTS.boss, at: no.impaled.at });
+        const n = b.normal;
+        const mid = (k: { dir: Vec3; across: number; lo: number }) =>
+          Math.abs(k.dir.x) > 0.5 ? { x: p.pos.x, y: k.lo, z: k.across } : { x: k.across, y: k.lo, z: p.pos.z };
+        if (no.band) this.emit({ type: 'normalBand', at: mid(no.band), dir: { ...no.band.dir }, up: no.band.lo > n.room.centre.y - n.room.half + 1 });
+        if (no.pulling) this.emit({ type: 'normalPull', at: mid(no.pulling), dir: { ...no.pulling.dir } });
+        if (no.volley) this.emit({ type: 'normalVolley', at: no.volley });
+        if (no.slammed) this.emit({ type: 'normalSlam', at: no.slammed });
+        if (no.righted) this.emit({ type: 'normalRighted', at: no.righted });
+        if (no.closed) this.emit({ type: 'normalClosed', at: normalCore(b) });
+        if (no.phased && no.boots) {
+          this.boots = { ...no.boots };
+          this.emit({ type: 'normalPhase', at: normalCentre(b), boots: { ...no.boots } });
+        }
+        if (no.perched) this.emit({ type: 'normalPerched', at: no.perched });
+        // A band pulling: whatever's in its strip is dragged along it; into the wall, it hurts
+        for (const k of n.bands) {
+          if (k.warn > 0 || k.pull <= 0 || this.carry || !inBand(k, n.room, p.pos)) continue;
+          const want = { x: k.dir.x * NORMAL.bandSpeed * dt, y: 0, z: k.dir.z * NORMAL.bandSpeed * dt };
+          const from = { ...p.pos };
+          moveAndCollide(p.pos, bodyOf(p), want, this.solids);
+          const moved = Math.hypot(p.pos.x - from.x, p.pos.z - from.z);
+          if (!k.hit && moved < Math.hypot(want.x, want.z) * 0.3) {
+            k.hit = true;
+            this.hurt(NORMAL.bandDamage, { x: p.pos.x - k.dir.x, y: p.pos.y + 1, z: p.pos.z - k.dir.z });
           }
         }
-        if (no.freed) this.emit({ type: 'normalFreed', at: no.freed });
-        if (no.braced) this.emit({ type: 'normalBraced', at: { ...b.pos } });
-        if (no.landed) {
-          this.emit({ type: 'normalSlam', at: no.landed.at });
-          if (no.landed.hit) this.hurt(NORMAL.diveDamage, no.landed.at);
-        }
-        if (no.cineTurn) {
-          // Its cinematic: it turns the hall a quarter turn round you and back, to show you the wells going round
-          const hall = this.rooms.find((k) => k.spec.id === b.normal!.room.id);
-          const s = hall?.switches[0]?.spec;
-          if (hall && s) this.turnRoom(hall, { axis: s.axis, dir: (s.dir * no.cineTurn) as 1 | -1 }, false);
-        }
-        const room = no.reorient || no.turn ? this.rooms.find((k) => k.spec.id === b.normal!.room.id) : undefined;
-        if (no.reorient && room) {
-          // It picks a way to turn its room (one of the switches' turns), and points at the wall that'll be the floor
-          const sws = room.switches;
-          if (sws.length) {
-            const s = sws[Math.floor(this.rng() * sws.length)].spec;
-            b.normal.turnTo = { axis: s.axis, dir: s.dir };
-            const w = normalTurnWall(b.normal)!;
-            const c = room.spec.centre, h = room.spec.half;
-            this.emit({ type: 'normalAim', at: { x: c.x + w.x * h, y: c.y + w.y * h, z: c.z + w.z * h }, wall: w });
-          }
-        }
-        if (no.turn && room && b.normal.turnTo) {
-          // It turns its own room: it's ready for it (no daze), and lands firing
-          const t = b.normal.turnTo;
-          if (!this.turnRoom(room, t, false)) b.normal.turnTo = null;
-        }
+      }
+      // The Boots, on the floor: walk over them
+      if (this.boots && Math.hypot(p.pos.x - this.boots.x, p.pos.z - this.boots.z) < 1.3 && Math.abs(p.pos.y - this.boots.y) < 2) {
+        this.tools.add('gravityBoots');
+        this.emit({ type: 'bootsGot', at: { ...this.boots } });
+        this.boots = null;
       }
       const dpo = out.depth;
       if (dpo && b.depth) {
@@ -2630,12 +2651,6 @@ export class Sim {
           if (pop.hit) this.hurt(CLIP.echoDamage, pop.at);
         }
         if (co.shocked) this.hurt(CLIP.shockDamage, b.pos);
-      }
-      for (const s of b.normal?.spikes ?? []) {
-        if (spikeHits(s, p.pos)) {
-          s.hit = true;
-          this.hurt(NORMAL.spikeDamage, null);
-        }
       }
       for (const w of b.normal?.waves ?? []) {
         if (waveHits(w, p.pos)) {

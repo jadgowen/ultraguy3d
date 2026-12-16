@@ -215,17 +215,22 @@ light dim, shots passing through it). Lit lanterns burn the mist off and show it
 and it comes to snuff them (holding still while it does). From half health it breathes whiteouts, and at a third
 Pip fights back from inside it, its light staying on.
 
-**6. WHICH WAY IS UP** (NORMAL's turning fortress). **A puzzle fortress.** Rooms rotate a quarter turn when you
-hit switches; walls become floors. Get to the centre.
+**6. WHICH WAY IS UP** (NORMAL's turning fortress). **A puzzle fortress.** Gravity pads on the rooms' faces: walk
+into one on a wall and that wall's the floor. Get to the centre.
 *Boss: NORMAL, in a room that keeps turning. You get: GRAVITY BOOTS.*
 *As built:* the drop ship can't get close, so first the outer works: islands in the sky a double jump apart, gun
 posts, a Ray Line gap. Then four rooms, each turned a different way, the last with a switch that turns it the wrong
 way. Then NORMAL's. Below, a sea of cloud; out in the dusk, more of its rooms, turning.
-*The fight:* its room is a gimbal hall, a 24 m cube with plinths for cover, and four gravity wells, a low and a
-high one in each side wall, each set in a bank of spikes and locked by one of its gyro rings. Shoot a ring's node
-to break it and prime the well; shoot the well and it drags NORMAL onto the spikes, pinned and open, if it's in the
-well's reach. The wells turn with the hall, so a turn brings a high well down to where it can reach. From half health it braces when a well's primed, so catch it diving or
-turning the room.
+*Reworked (round 102):* the switches were too much motion for too little payoff. Now each room has gravity pads:
+walk into one on a wall and the room tips round you, quickly, and you walk on across what was the wall. Four rooms:
+a wall too tall to jump (walk round it on the side wall), the same with half that wall gone (round over the ceiling,
+under the wall hanging from it), end over end the other way past holes, and a door on the wrong wall that comes round
+to you when you walk round a corner.
+*The fight (reworked, round 102):* its gimbal hall is a 24 m cube that doesn't turn, with balconies round three
+sides on striped pillars. NORMAL points its head along a strip of floor and, a second later, down is that way in
+the strip: step out or be dragged into the wall. It fires fans of arrows, and slams down on its base (jump the
+ripple); the slam cracks its base open, and a shot to the core knocks it over, open. Half beaten it climbs the east
+wall and the Gravity Boots fall out of it: put them on, climb the pillars, and shoot its back from above.
 
 **7. NEAR PLANE** (the edge of the world). **An escape.** The world's edge is collapsing toward you, and CLIP
 keeps phasing through walls to cut you off. Run, climb, grapple; don't stop.

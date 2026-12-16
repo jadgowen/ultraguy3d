@@ -1,5 +1,7 @@
 // Turning rooms (Mission 6, NORMAL's fortress): hollow cubes that turn a quarter turn about a level axis
-// (east-west, X, or north-south, Z) when you shoot one of their switches. A quarter turn of an axis-aligned
+// (east-west, X, or north-south, Z). The fortress's rooms have gravity pads: walk into a pad on a wall and
+// that wall's the floor, quickly, the room tipping round where you stand (you keep facing the way you were
+// going, on across what was the wall). NORMAL's hall turns when you shoot one of its switches. A quarter turn of an axis-aligned
 // box about the cube's middle is another axis-aligned box, so the room's walls really do become its floor
 // and the usual collision just works on the turned boxes. Whoever's inside is carried round with it, then
 // drops onto whatever is the floor now. Pure: the sim keeps the rooms, the renderer turns their meshes.
@@ -9,8 +11,15 @@ export type TurnAxis = 'x' | 'z';
 export type TurnDir = 1 | -1;
 
 export const TURN = {
-  /** Seconds a quarter turn takes. */
+  /** Seconds a quarter turn takes (a switch's, or NORMAL's). */
   time: 1.1,
+  /** Seconds a gravity pad's takes, and how long after one before another. */
+  padTime: 0.45,
+  padCool: 0.25,
+  /** How close to a pad you have to be pushing (m). */
+  padReach: 0.15,
+  /** Where a pad sets you down: this far off what was the floor (and is a wall now). */
+  padClear: 0.45,
   /** After one, a room won't turn again for this long. */
   cool: 0.6,
   /** A switch is a target this big. */
@@ -35,6 +44,40 @@ export interface SwitchSpec {
   normal: Vec3;
   axis: TurnAxis;
   dir: TurnDir;
+}
+
+/**
+ * A gravity pad: a panel on the inside of a room's face. While its face is a wall, walk into it and the
+ * room turns so that face is the floor.
+ */
+export interface PadSpec {
+  room: string;
+  /** The panel: a thin box on the inside of the face (world space, as the room's built). */
+  box: Box;
+  /** Which way it faces (into the room). */
+  normal: Vec3;
+}
+
+/** The turn that brings a face facing `normal` (into the room) down to be the floor. */
+export function padTurn(normal: Vec3): Turn {
+  const axis: TurnAxis = Math.abs(normal.x) > 0.5 ? 'z' : 'x';
+  const up = quarterDir(normal, axis, 1);
+  return { axis, dir: up.y > 0.5 ? 1 : -1 };
+}
+
+/**
+ * Where a pad's turn puts the pivot, so the room tips round you: `from` is where you stand now, `to` where
+ * you'll stand on the pad's face (in the room as it is now). Turning about the pivot takes `to` to `from`.
+ */
+export function padPivot(from: Vec3, to: Vec3, t: Turn): Vec3 {
+  const s = t.dir as number; // sin of the quarter turn (its cos is 0)
+  // In the plane across the axis: (u, v) is (y, z) about X, (x, y) about Z (as rotatePoint)
+  const uv = (p: Vec3): [number, number] => (t.axis === 'x' ? [p.y, p.z] : [p.x, p.y]);
+  const [fu, fv] = uv(from), [tu, tv] = uv(to);
+  // w = from - R(to); pivot = (I - R)^-1 w
+  const wu = fu - (-s * tv), wv = fv - s * tu;
+  const pu = (wu - s * wv) / 2, pv = (s * wu + wv) / 2;
+  return t.axis === 'x' ? { x: from.x, y: pu, z: pv } : { x: pu, y: pv, z: from.z };
 }
 
 /** The group of a block that shuts a turning room's door once a fight's on in it (hidden till then). */
@@ -90,6 +133,12 @@ export interface Turn {
   dir: TurnDir;
 }
 
+export interface PadState {
+  spec: PadSpec;
+  box: Box;
+  normal: Vec3;
+}
+
 export interface SwitchState {
   spec: SwitchSpec;
   pos: Vec3;
@@ -104,19 +153,26 @@ export interface RoomState {
   /** How they started (for a fresh go after a death). */
   start: Box[];
   switches: SwitchState[];
+  pads: PadState[];
   /** Every turn so far, in order (the renderer replays them). */
   turns: Turn[];
-  /** The turn going on now, and how far through it (seconds). */
-  turning: (Turn & { t: number }) | null;
+  /**
+   * The turn going on now, how far through it (seconds) and how long it takes. A pad's turns the room's
+   * meshes about `pivot` (round you); the boxes always turn about the room's middle, at the end.
+   */
+  turning: (Turn & { t: number; time: number; pivot?: Vec3 }) | null;
   cool: number;
 }
 
-export function createRoom(spec: RoomSpec, boxes: Box[], switches: SwitchSpec[]): RoomState {
+const copyBox = (b: Box): Box => ({ min: { ...b.min }, max: { ...b.max } });
+
+export function createRoom(spec: RoomSpec, boxes: Box[], switches: SwitchSpec[], pads: PadSpec[] = []): RoomState {
   return {
     spec,
     boxes,
     start: boxes.map((b) => ({ min: { ...b.min }, max: { ...b.max } })),
     switches: switches.filter((s) => s.room === spec.id).map((s) => ({ spec: s, pos: { ...s.pos }, normal: { ...s.normal } })),
+    pads: pads.filter((p) => p.room === spec.id).map((p) => ({ spec: p, box: copyBox(p.box), normal: { ...p.normal } })),
     turns: [],
     turning: null,
     cool: 0,
@@ -124,9 +180,9 @@ export function createRoom(spec: RoomSpec, boxes: Box[], switches: SwitchSpec[])
 }
 
 /** Starts a quarter turn (unless it's already turning, or only just has). */
-export function startTurn(r: RoomState, axis: TurnAxis, dir: TurnDir): boolean {
+export function startTurn(r: RoomState, axis: TurnAxis, dir: TurnDir, time = TURN.time, pivot?: Vec3): boolean {
   if (r.turning || r.cool > 0) return false;
-  r.turning = { axis, dir, t: 0 };
+  r.turning = { axis, dir, t: 0, time, ...(pivot ? { pivot } : {}) };
   return true;
 }
 
@@ -142,6 +198,10 @@ export function applyTurn(r: RoomState, t: Turn): void {
     s.pos = quarterPoint(s.pos, c, t.axis, t.dir);
     s.normal = quarterDir(s.normal, t.axis, t.dir);
   }
+  for (const p of r.pads) {
+    p.box = quarterBox(p.box, c, t.axis, t.dir);
+    p.normal = quarterDir(p.normal, t.axis, t.dir);
+  }
   r.turns.push({ axis: t.axis, dir: t.dir });
 }
 
@@ -154,6 +214,10 @@ export function resetRoom(r: RoomState): void {
   for (const s of r.switches) {
     s.pos = { ...s.spec.pos };
     s.normal = { ...s.spec.normal };
+  }
+  for (const p of r.pads) {
+    p.box = copyBox(p.spec.box);
+    p.normal = { ...p.spec.normal };
   }
   r.turns = [];
   r.turning = null;

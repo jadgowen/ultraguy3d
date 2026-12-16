@@ -1,17 +1,18 @@
 // MISSION 6: WHICH WAY IS UP (docs/story.md). NORMAL's fortress: a chain of hollow cube rooms hanging in
-// the sky over nothing, joined by open walkways. Each room's way out starts in the wrong place: on the
-// ceiling, high on a side wall. Shoot the switches on its walls and the room turns a quarter turn (you
-// with it): a wall becomes the floor. Turn it until the way out is a door at your feet, on the far side.
+// the sky over nothing, joined by open walkways. NORMAL decides which way is up: each room has gravity pads
+// on its faces, and walking into one on a wall makes that wall the floor (the room tips round you, quickly,
+// and you walk on across what was the wall). Each room's floor won't take you across: a wall too tall to
+// jump, a floor that's gone, a door on the wrong wall. Walk its walls and ceiling round to the far door.
 // Before them, the outer works: the drop ship couldn't get close, so it's islands hanging in the sky, a
 // jump apart, gun posts on them, and a gap too wide to jump with an anchor over it for the Ray Line. Four
-// rooms (the last with a switch that turns it the wrong way), then NORMAL's.
+// rooms, then NORMAL's.
 // The last room is NORMAL's: it turns too, and that's how you beat it. Built in code (not a text map):
 // the rooms are boxes from src/game/turn.ts. Lines: MISSION6 in src/story/script.ts.
 import type { Box, Vec3 } from '../game/collision';
 import type { EnemySpawn } from '../game/enemies';
 import type { Block, BlockKind, Checkpoint, Level } from '../game/level';
-import { NORMAL } from '../game/normal';
-import { type RoomSpec, SEAL, type SwitchSpec, type Turn, holeBefore, quarterBox, shellBoxes } from '../game/turn';
+import { LEDGE } from '../game/normal';
+import { type PadSpec, type RoomSpec, SEAL, type Turn, holeBefore, shellBoxes } from '../game/turn';
 
 /** The rooms' walls are this thick. */
 export const SHELL = 1;
@@ -40,7 +41,7 @@ export const ROOM_C: RoomSpec = { id: 'c', centre: { x: 0, y: 5, z: -58 }, half:
 export const ROOM_D: RoomSpec = { id: 'd', centre: { x: 0, y: 5, z: -80 }, half: 5, solvedBy: 'outD' };
 /** NORMAL's room, and how much further on it is than it was before room D (everything round it moved too). */
 const ON = -24;
-/** Its gimbal hall: a 24 m cube (its south wall where the old, smaller room's was). */
+/** Its gimbal hall: a 24 m cube (its south wall where the old, smaller room's was). It doesn't turn. */
 export const ARENA: RoomSpec = { id: 'arena', centre: { x: 0, y: 12, z: -87 + ON }, half: 12 };
 
 /** The outer works: islands in the sky before the landing pad, and the Ray Line's anchor over the gap. */
@@ -53,70 +54,92 @@ export const ISLANDS: Box[] = [
 export const BUOY = box(-2, 1, 18, 2, 2, 22);
 export const OUTER_ANCHOR: Vec3 = { x: -1, y: 6.5, z: 21 };
 
-/** The turns that solve each room (the tests check they do). */
-export const SOLUTIONS: Record<string, Turn[]> = {
-  a: [{ axis: 'x', dir: -1 }],
-  b: [{ axis: 'z', dir: 1 }, { axis: 'x', dir: -1 }],
-  c: [{ axis: 'x', dir: 1 }, { axis: 'z', dir: -1 }, { axis: 'x', dir: 1 }],
-  // Its way out starts high on the east wall; a third switch turns it the wrong way
-  d: [{ axis: 'z', dir: 1 }, { axis: 'x', dir: -1 }, { axis: 'z', dir: 1 }],
-};
+/** Room D's door is on the west wall to start with, out over nothing: its three pads, in this order, walk you
+ * round the north-east corner of the room, and coming round a corner like that brings the room round a
+ * quarter turn under you: the door's in the north wall then, at your feet. (The tests check it.) */
+export const D_TURNS: Turn[] = [{ axis: 'z', dir: -1 }, { axis: 'x', dir: -1 }, { axis: 'z', dir: 1 }];
 
-/** A switch on a wall: `at` is its offset from the room's middle, on the inside of the wall `normal` faces out of. */
-function sw(r: RoomSpec, at: Vec3, normal: Vec3, axis: 'x' | 'z', dir: 1 | -1): SwitchSpec {
-  const c = r.centre;
-  return { room: r.id, pos: { x: c.x + at.x, y: c.y + at.y, z: c.z + at.z }, normal, axis, dir };
-}
-
-const W = (r: RoomSpec) => -r.half + 0.05; // just off the west wall
-const E = (r: RoomSpec) => r.half - 0.05;
-const S = (r: RoomSpec) => r.half - 0.05;
-
-export const SWITCHES: SwitchSpec[] = [
-  // A: one switch, to learn what they do
-  sw(ROOM_A, { x: W(ROOM_A), y: 1, z: 0 }, { x: 1, y: 0, z: 0 }, 'x', -1),
-  // B: two
-  sw(ROOM_B, { x: 3, y: 1.5, z: S(ROOM_B) }, { x: 0, y: 0, z: -1 }, 'z', 1),
-  sw(ROOM_B, { x: W(ROOM_B), y: 1, z: 0 }, { x: 1, y: 0, z: 0 }, 'x', -1),
-  // C: two, the other ways round, and it takes three turns
-  sw(ROOM_C, { x: -3, y: 1.5, z: S(ROOM_C) }, { x: 0, y: 0, z: -1 }, 'z', -1),
-  sw(ROOM_C, { x: W(ROOM_C), y: 1, z: 0 }, { x: 1, y: 0, z: 0 }, 'x', 1),
-  // D: one on the north wall, one on the east, and one (on the west) that turns it the wrong way
-  sw(ROOM_D, { x: 3, y: 1.5, z: -ROOM_D.half + 0.05 }, { x: 0, y: 0, z: 1 }, 'z', 1),
-  sw(ROOM_D, { x: E(ROOM_D), y: 1, z: 2 }, { x: -1, y: 0, z: 0 }, 'x', -1),
-  sw(ROOM_D, { x: W(ROOM_D), y: 1, z: -2 }, { x: 1, y: 0, z: 0 }, 'z', -1),
-  // NORMAL's hall: two each side wall, one each way (they stay side walls: it only turns about X), on the
-  // diagonals between the wells' spike banks (a turn swings them round, from diagonal to diagonal, never into
-  // a bank). Low to start with, so you can reach them; a turn sends one of each pair high.
-  sw(ARENA, { x: W(ARENA), y: -6, z: 6 }, { x: 1, y: 0, z: 0 }, 'x', -1),
-  sw(ARENA, { x: W(ARENA), y: -6, z: -6 }, { x: 1, y: 0, z: 0 }, 'x', 1),
-  sw(ARENA, { x: E(ARENA), y: -6, z: -6 }, { x: -1, y: 0, z: 0 }, 'x', 1),
-  sw(ARENA, { x: E(ARENA), y: -6, z: 6 }, { x: -1, y: 0, z: 0 }, 'x', -1),
-];
+type Face = 'floor' | 'ceiling' | 'east' | 'west' | 'north' | 'south';
 
 /**
- * Cover in NORMAL's hall: two plinths on the floor, either side of the middle, and the same on every face a
- * turn brings down (the north wall, the ceiling, the south wall), so whichever is the floor, it's the same.
- * Up on the walls they're ledges.
+ * A box in a room's own terms: x and z from its middle, y up from its floor (all four rooms are 10 m cubes:
+ * x and z from -5 to 5, y from 0 to 10).
  */
-export function hallCover(r: RoomSpec): Box[] {
-  const c = r.centre, k = NORMAL.cover, y0 = c.y - r.half;
-  const out: Box[] = [];
-  for (const side of [-1, 1]) {
-    let b = box(c.x + side * k.x - k.half, y0, c.z - k.half, c.x + side * k.x + k.half, y0 + k.height, c.z + k.half);
-    for (let q = 0; q < 4; q++) {
-      out.push(b);
-      b = quarterBox(b, c, 'x', 1);
-    }
-  }
-  return out;
+export function inRoom(r: RoomSpec, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Box {
+  const c = r.centre, f = c.y - r.half;
+  return box(c.x + x0, f + y0, c.z + z0, c.x + x1, f + y1, c.z + z1);
 }
 
+/**
+ * A gravity pad on a face: on a wall, `a` is along it (x on the north and south walls, z on the east and
+ * west) and `b` is up it; on the floor or ceiling, `a` is x and `b` is z.
+ */
+export function pad(r: RoomSpec, face: Face, a: [number, number], b: [number, number]): PadSpec {
+  const k = r.half, d = 0.1;
+  const [a0, a1] = a, [b0, b1] = b;
+  const at = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, normal: Vec3): PadSpec => ({ room: r.id, box: inRoom(r, x0, y0, z0, x1, y1, z1), normal });
+  switch (face) {
+    case 'east': return at(k - d, b0, a0, k, b1, a1, { x: -1, y: 0, z: 0 });
+    case 'west': return at(-k, b0, a0, -k + d, b1, a1, { x: 1, y: 0, z: 0 });
+    case 'north': return at(a0, b0, -k, a1, b1, -k + d, { x: 0, y: 0, z: 1 });
+    case 'south': return at(a0, b0, k - d, a1, b1, k, { x: 0, y: 0, z: -1 });
+    case 'floor': return at(a0, 0, b0, a1, d, b1, { x: 0, y: 1, z: 0 });
+    case 'ceiling': return at(a0, 2 * k - d, b0, a1, 2 * k, b1, { x: 0, y: -1, z: 0 });
+  }
+}
 
-function roomBlocks(r: RoomSpec, exit: Box | null): Block[] {
-  const holes = [doorway(r, 'south')];
-  if (exit) holes.push(exit);
-  return shellBoxes(r.centre, r.half, SHELL, holes).map((b) => block('wall', b, { room: r.id }));
+/**
+ * The rooms' pads, in the order you use them. The tests walk each room by them, and check that the way on
+ * comes out at the north door, and that it doesn't without them.
+ *  - A: a wall across the middle too tall to jump. Up the east wall and the wall's a wall you walk round;
+ *    then down onto the floor's far half.
+ *  - B: the same wall, and the east wall's north half gone. Round the room the other way: up the east wall,
+ *    onto the ceiling (the wall hangs from it, and you walk under it), down the west wall, onto the floor.
+ *  - C: no way across the floor; round it end over end, the other way: the south wall (the door you came in
+ *    by a hole in it), the ceiling (with a hole in it), the north wall (with the way out a hole in it), and
+ *    down onto the floor by the door.
+ *  - D: a whole floor, but its door's on the west wall, over nothing. Walk round the north-east corner, east
+ *    wall, north wall, floor: the room comes round under you and the door's at your feet.
+ */
+export const PAD_ROUTES: Record<string, PadSpec[]> = {
+  a: [pad(ROOM_A, 'east', [1, 4], [0, 3]), pad(ROOM_A, 'floor', [2, 5], [-4, -1])],
+  b: [pad(ROOM_B, 'east', [1, 4], [0, 3]), pad(ROOM_B, 'ceiling', [2, 5], [1, 4]), pad(ROOM_B, 'west', [-4, -1], [7, 10]), pad(ROOM_B, 'floor', [-5, -2], [-4, -1])],
+  c: [pad(ROOM_C, 'south', [2.5, 4.5], [0, 3]), pad(ROOM_C, 'ceiling', [1, 4], [2, 5]), pad(ROOM_C, 'north', [-4, -1], [7, 10]), pad(ROOM_C, 'floor', [-5, -3], [-5, -2])],
+  d: [pad(ROOM_D, 'east', [1, 4], [0, 3]), pad(ROOM_D, 'north', [2, 5], [0, 3]), pad(ROOM_D, 'floor', [-5, -2], [-5, -2])],
+};
+export const PADS: PadSpec[] = Object.values(PAD_ROUTES).flat();
+
+/**
+ * NORMAL's hall (its gimbal hall: a 24 m cube, it doesn't turn): balconies round three sides (not the east,
+ * where it perches, half beaten), their top `LEDGE.top` up, `LEDGE.depth` deep; under them, striped pillars
+ * (two a side) that the Gravity Boots climb. On the floor, the pillars are cover too.
+ */
+export function hallBlocks(r: RoomSpec): Block[] {
+  const c = r.centre, h = r.half, f = c.y - h, top = f + LEDGE.top, under = top - LEDGE.thick, d = LEDGE.depth;
+  const ledges = [
+    box(c.x - h, under, c.z - h, c.x - h + d, top, c.z + h), // west
+    box(c.x - h + d, under, c.z - h, c.x + h - 3, top, c.z - h + d), // north
+    box(c.x - h + d, under, c.z + h - d, c.x + h - 3, top, c.z + h), // south
+  ];
+  // (up to the balconies' top, so you climb straight up over the lip)
+  const pillars = [
+    box(c.x - h, f, c.z - 7, c.x - h + d, top, c.z - 5),
+    box(c.x - h, f, c.z + 5, c.x - h + d, top, c.z + 7),
+    ...[-6, 6].flatMap((x) => [box(c.x + x - 1, f, c.z - h, c.x + x + 1, top, c.z - h + d), box(c.x + x - 1, f, c.z + h - d, c.x + x + 1, top, c.z + h)]),
+  ];
+  return [
+    ...shellBoxes(c, h, SHELL, [doorway(r, 'south')]).map((b) => block('wall', b)),
+    ...ledges.map((b) => block('floor', b)),
+    ...pillars.map((b) => block('block', b, { grip: true })),
+  ];
+}
+
+/** The wall across the middle of rooms A to C: floor to 7 m (too tall to jump), wall to wall. */
+export const across = (r: RoomSpec): Block => block('wall', inRoom(r, -5, 0, -0.5, 5, 7, 0.5), { room: r.id });
+
+/** A pad room: its shell, its holes (each a box over one face), anything inside. */
+function padRoom(r: RoomSpec, holes: Box[], inside: Block[]): Block[] {
+  return [...shellBoxes(r.centre, r.half, SHELL, [doorway(r, 'south'), ...holes]).map((b) => block('wall', b, { room: r.id })), ...inside];
 }
 
 /**
@@ -173,19 +196,20 @@ const blocks: Block[] = [
   block('platform', box(-14, 1, 2, -9, 2, 7)),
   block('platform', box(9, 1, 2, 14, 2, 7)),
   ...walkway(shellZ(ROOM_A, 'south'), 0),
-  ...roomBlocks(ROOM_A, holeBefore(doorway(ROOM_A, 'north'), ROOM_A.centre, SOLUTIONS.a)),
+  ...padRoom(ROOM_A, [doorway(ROOM_A, 'north')], [across(ROOM_A)]),
   // Halfway along each: a wider bit, for the rammers
   ...walkway(shellZ(ROOM_B, 'south'), shellZ(ROOM_A, 'north'), [-28, -24]),
-  ...roomBlocks(ROOM_B, holeBefore(doorway(ROOM_B, 'north'), ROOM_B.centre, SOLUTIONS.b)),
+  // (the east wall's north half: gone)
+  ...padRoom(ROOM_B, [doorway(ROOM_B, 'north'), inRoom(ROOM_B, 5, 0, -5, 6, 10, 0)], [across(ROOM_B)]),
   ...walkway(shellZ(ROOM_C, 'south'), shellZ(ROOM_B, 'north'), [-50, -46]),
-  ...roomBlocks(ROOM_C, holeBefore(doorway(ROOM_C, 'north'), ROOM_C.centre, SOLUTIONS.c)),
+  // (a hole in the ceiling, west of the middle)
+  ...padRoom(ROOM_C, [doorway(ROOM_C, 'north'), inRoom(ROOM_C, -5, 10, -2, -1, 11, 2)], [across(ROOM_C)]),
   ...walkway(shellZ(ROOM_D, 'south'), shellZ(ROOM_C, 'north'), [-72, -68]),
-  ...roomBlocks(ROOM_D, holeBefore(doorway(ROOM_D, 'north'), ROOM_D.centre, SOLUTIONS.d)),
+  ...padRoom(ROOM_D, [holeBefore(doorway(ROOM_D, 'north'), ROOM_D.centre, D_TURNS)], []),
   ...walkway(shellZ(ARENA, 'south'), shellZ(ROOM_D, 'north')),
-  ...roomBlocks(ARENA, null),
-  ...hallCover(ARENA).map((b) => block('block', b, { room: ARENA.id })),
+  ...hallBlocks(ARENA),
   // NORMAL's door, shut behind you when the fight starts (hidden till then)
-  block('wall', doorway(ARENA, 'south'), { room: ARENA.id, group: SEAL }),
+  block('wall', doorway(ARENA, 'south'), { group: SEAL }),
 ];
 
 const area = (z0: number, z1: number): Box => box(-3.5, -1, Math.min(z0, z1), 3.5, 3, Math.max(z0, z1));
@@ -259,9 +283,9 @@ export const MISSION6: Level = {
   water: [],
   goal: null,
   boss: { kind: 'normal', pos: { x: 0, y: 0, z: ARENA.centre.z - 4 }, arena: [], room: ARENA },
-  rooms: [ROOM_A, ROOM_B, ROOM_C, ROOM_D, ARENA],
+  rooms: [ROOM_A, ROOM_B, ROOM_C, ROOM_D],
   anchors: [OUTER_ANCHOR],
-  switches: SWITCHES,
+  pads: PADS,
   triggers: [
     trigger('fortress', box(-8, -1, 0, 8, 3, 7)),
     trigger('roomA', inside(ROOM_A)),

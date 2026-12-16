@@ -379,16 +379,16 @@ export const MISSION6: Record<string, Line[]> = {
   ],
   fortress: [R("Gun posts on those ledges. CULL's new toys. They fire in threes: count them, then move.")],
   roomA: [
-    R("See that switch on the wall? Shoot it. I'm fairly sure the room will turn. I'm a LITTLE sure."),
-    R("The way out's up on the ceiling. Turn the room until it's a door you can walk through."),
+    R("That wall's too tall to jump. But see the gold panel on the side wall? Pip says walk right into it."),
+    R("I'm told the wall becomes the floor. I'm told a lot of things. Go on, I'll watch."),
   ],
   outA: [
-    R("You turned a ROOM. With you in it. My stomach turned with it, and I'm not even there."),
+    R("You walked up a WALL. And the room just... went with you. My stomach went with it, and I'm not even there."),
     R("Big bot on the walkway! It charges in a straight line: step aside and let it hit the wall. Then it's open."),
   ],
-  roomB: [R("Two switches this time. One turns it one way, one the other. Think it through: where does the door have to end up?")],
+  roomB: [R("Half that side wall's gone. Up it, then onto the ceiling. The wall in the middle hangs down from up there: walk under it.")],
   outB: [R("Rammers ahead, and something on the walkway. Shoot it from a distance.")],
-  roomC: [R("Three turns for this one, I reckon. If you get lost, keep going: four of the same turn brings it back round.")],
+  roomC: [R("No way across this floor. Go round it end over end: the wall behind you, the ceiling, the far wall, and down. Mind the holes.")],
   islands: [
     R("The drop ship couldn't get any closer than this. You'll have to hop it: those islands, one to the next."),
     R("Double jump for the far ones. And there's a gun post on the second. Of course there is."),
@@ -396,41 +396,38 @@ export const MISSION6: Record<string, Line[]> = {
   gap: [R("That gap's too wide. But see the light over that little buoy? Ray Line to it, then on to the landing pad.")],
   outC: [R("More rammers. Same trick: step aside, let them hit something.")],
   roomD: [
-    R("Three switches in this one. Careful: I think one of them turns it the wrong way."),
-    R("The door's up high on the side wall. Work out where it has to go before you shoot anything."),
+    R("A whole floor, and the door's in the west wall, over nothing. That's just rude."),
+    R("Pip thinks: east wall, north wall, back down. Walk round the corner, and the corner turns the room round under you."),
   ],
   outD: [R("Those floating ones are mines. They come to you. Shoot them before they get close, or they go up in your face.")],
-  /** Its cinematic, a line to a beat: the lights; its rings flung to the wells; pointing at you. (A retry: `retry`.) */
+  /** Its cinematic, a line to a beat: the lights; pointing at each wall in turn; at you. (A retry: `retry`.) */
   intro: [
     N('YOU HAVE BEEN STANDING THE WRONG WAY UP.'),
-    N('MY RINGS HOLD THE WELLS. THE WELLS HOLD THE SPIKES. NOTHING HOLDS ME. AND I DECIDE WHERE THEY ARE.'),
+    N('THAT WAY IS DOWN. AND THAT WAY. AND THAT WAY. WHICHEVER WAY I POINT.'),
     N('I AM HERE TO CORRECT YOU.'),
   ],
   plan: [
-    R("Shots bounce right off it! But look at the walls: two wells a side, ringed with spikes, and its rings are locking them."),
-    R("Break a ring, then shoot that well, and it should yank NORMAL onto the spikes. If it's close enough: they can't pull far."),
-    R("The low ones reach most of the floor. The high ones won't reach anything... unless you turn the room and bring one down."),
+    R("Shots bounce right off it. Watch its head: wherever it points, that strip of floor goes sideways. Get out of the light!"),
+    R("And when its base glows, it's going to slam. Jump the ripple, then shoot the core in its base while it's cracked open."),
   ],
-  retry: [R("Same plan: break a ring on a low well, get NORMAL over by it, shoot the well, and let the room do the hitting.")],
-  // A primed well shot with NORMAL out of its reach
-  far: [R("Too far! It can't pull it from there. Get NORMAL closer to that wall, it follows you. Or turn the room and bring the well down to it.")],
-  aim: [R("It's pointing at a wall: it's going to turn the room! Shoot a switch before it does, and turn it on IT!")],
-  stuck: [R("It's stuck head first in the floor! Armoured, though... unless something pulled it out.")],
-  hint: [R("Nothing gets through while it's on its feet. Shoot the glowing node on one of its rings, three times!")],
-  dazed: [R("It's down! Hit it while it's off its feet!")],
-  ringBroken: [R("Ring's off! That well's open: shoot it, quick, before the ring goes back!")],
-  impaled: [R("Right onto the spikes! It's stuck up there with its core showing: hit it!")],
-  freed: [R("It's off the wall, and it's furious. Hang on to something!")],
-  lapsed: [R("Too slow: the ring's back on. Break it again!")],
-  braced: [
-    N('NO.'),
-    R("It's clamped itself to the floor! It's wise to the wells now. Wait till it dives, or starts turning the room, THEN pull!"),
+  retry: [R("Same as before: out of the strips it points along, jump its slam, then shoot the core in its base.")],
+  band: [R("It's pointing! That strip's about to fall sideways. Get out of it!")],
+  slam: [R("Its base is glowing. It's going to slam! Jump the ripple!")],
+  stuck: [R("Its base cracked open! Shoot the core, quick, before it shuts!")],
+  toppled: [R("Knocked clean off its base! Everything you've got, now!")],
+  closed: [R("Too slow, it's shut again. Next slam, hit that core straight away.")],
+  hint: [R("Nothing gets through that armour. Wait for it to slam, then shoot the glowing core in its base.")],
+  half: [
+    N('ENOUGH. I WILL DECIDE WHICH WAY IS UP.'),
+    R("It's going up the wall! And something fell out of it. Those are its BOOTS. Grab them!"),
   ],
-  thrown: [R("It's throwing its rings at you! Jump them!")],
-  half: [N('ENOUGH. I WILL DECIDE WHICH WAY IS UP.')],
+  boots: [R("Gravity Boots! Push into anything striped and you walk straight up it. The pillars! Up to the balconies, above it.")],
+  below: [R("Its front's all armour. Get above it! Its back's opening up, I can see it from here.")],
+  open: [R("There, its back's open! Pour it on!")],
+  pulled: [R("It's pointing along your balcony! Move, or it'll pull you off!")],
   won: [
     N('...WHICH WAY... IS... UP...?'),
-    R("Ha! Whichever way YOU say, now. Grab its boots. I want to see you walk up a wall."),
+    R("Whichever way YOU say, now. And you keep the boots. I want to see you walk up a lot more walls."),
   ],
 };
 
@@ -584,7 +581,7 @@ export const MISSION8: Record<string, Line[]> = {
   ],
   normalEcho: [
     N('WHICH... WAY...'),
-    R("One of NORMAL's rooms! The way out's on the ceiling again. You know what to do: the switch."),
+    R("One of NORMAL's rooms! A wall too tall to jump. You know what to do: up the side, and round it."),
   ],
   outRoom: [R("Ha! Still got it. Your stomach okay? Mine's not, and I'm in the Hauler.")],
   clipEcho: [
