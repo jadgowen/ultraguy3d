@@ -77,7 +77,7 @@ export const THIRD_ARM = { side: 0.33, below: 0.43, reach: 0.81 };
 /** The arm's muzzle relative to the eye, in view space (x right, y up, -z forward). */
 export const MUZZLE_OFFSET = v3(0.2, -0.2, -0.65);
 
-import { MINI_VALUE, type MiniSpec } from './minicity';
+import { FUEL, MINI_VALUE, TOPPLE, type MiniSpec, miniFall, toppleTime } from './minicity';
 import { DROPSHIP, type Dropship, createDropship, dropPoint, hitDropship, shipUp, stepDropship } from './dropship';
 import { type Rocket, WALKER, type WalkerState, createWalker, launchRocket, steerRocket, stepBoost, stepWalker, tryDash, walkerHit } from './walker';
 import { GRIND, type GrindState, type Rail, boostGrind, stepGrind, tryCatch } from './grind';
@@ -303,7 +303,10 @@ export type SimEvent =
   | { type: 'lineFired'; from: Vec3; to: Vec3; yank: boolean; miss?: boolean }
   | { type: 'lineEnd' }
   /** A barricade was shot down (its group is gone). */
-  | { type: 'broken'; group: string; at: Vec3; boxes: Box[] }
+  | { type: 'broken'; group: string; at: Vec3; boxes: Box[]; fall?: { x: number; z: number } }
+  /** SCALE's town: a toppled tower (or crane) has landed, `len` long the way it went; a fuel tank's gone up. */
+  | { type: 'toppled'; at: Vec3; dir: { x: number; z: number }; len: number; n: number }
+  | { type: 'fuelBoom'; at: Vec3 }
   /** A group taken away without a trace (the Hauler's ramp, until it's down). */
   | { type: 'hidden'; group: string }
   /** Shots knocked a chip off a barricade. */
@@ -1056,6 +1059,8 @@ export class Sim {
     this.shipsSent.clear();
     this.carried = null;
     this.thrown = [];
+    this.falling = [];
+    this.fuelling = [];
     this.pieces = [];
     this.pickups = this.level.pickups.map((p) => placedPickup(p.pos, p.big));
     this.doors = this.level.doors.map(createDoor);
@@ -1604,9 +1609,17 @@ export class Sim {
     for (const e of this.enemies) if (e.alive && over(e.pos)) e.alive = false;
     this.pickups = this.pickups.filter((k) => !over(k.pos));
     if (how === 'broken') {
-      this.emit({ type: 'broken', group, at: at ?? { ...boxes[0].min }, boxes });
-      // SCALE's town: what it was worth goes on the tally
+      // SCALE's town: what it was worth goes on the tally; a tall thin thing falls over, away from you (and
+      // lands on whatever's that way); a fuel tank goes up
       const m = this.level.minis?.find((k) => k.group === group);
+      let fall: { x: number; z: number } | undefined;
+      if (m && miniFall(m.kind) === 'topple') {
+        const dx = m.pos.x - this.player.pos.x, dz = m.pos.z - this.player.pos.z, l = Math.hypot(dx, dz);
+        fall = l > 0.01 ? { x: dx / l, z: dz / l } : { x: 0, z: -1 };
+        this.falling.push({ spec: m, dir: fall, t: toppleTime(m.h) });
+      }
+      if (m?.kind === 'fuel') this.fuelling.push({ at: { x: m.pos.x, y: m.h * 0.5, z: m.pos.z }, t: FUEL.delay });
+      this.emit({ type: 'broken', group, at: at ?? { ...boxes[0].min }, boxes, ...(fall ? { fall } : {}) });
       if (m) this.collateral += MINI_VALUE[m.kind];
     }
     else if (how === 'hidden') this.emit({ type: 'hidden', group });
@@ -2478,6 +2491,47 @@ export class Sim {
   /** ...and what it's thrown, in the air. */
   thrown: { spec: MiniSpec; pos: Vec3; vel: Vec3; spin: number }[] = [];
 
+  /** SCALE's town: towers (and cranes) on their way over, and the time till each lands; fuel tanks about to go. */
+  falling: { spec: MiniSpec; dir: { x: number; z: number }; t: number }[] = [];
+  fuelling: { at: Vec3; t: number }[] = [];
+
+  /** The town coming down: a toppled thing lands along its length, a fuel tank bursts (and one sets off the next). */
+  private updateFalls(dt: number): void {
+    for (const f of this.falling) {
+      f.t -= dt;
+      if (f.t > 0) continue;
+      const m = f.spec, half = Math.max(m.w, m.d) / 2, len = half + m.h;
+      const from = { x: m.pos.x, z: m.pos.z };
+      let n = 0;
+      // Down its length, a pace at a time: every building there comes down, every machine there takes it
+      for (let k = half; k <= len; k += 1.2) {
+        const q = { x: from.x + f.dir.x * k, y: 0.5, z: from.z + f.dir.z * k };
+        const before = this.culled.size;
+        this.chipAround(q, half * 0.9, TOPPLE.damage);
+        n += this.culled.size - before;
+      }
+      for (const e of this.enemies) {
+        if (!e.alive) continue;
+        // (its distance from the line it fell along, on the ground)
+        const rx = e.pos.x - from.x, rz = e.pos.z - from.z, along = rx * f.dir.x + rz * f.dir.z;
+        if (along < 0 || along > len + e.radius) continue;
+        if (Math.abs(rx * f.dir.z - rz * f.dir.x) < half + e.radius && e.pos.y < 4) this.hitEnemy(e, TOPPLE.enemyDamage, { ...e.pos });
+      }
+      const mid = len / 2;
+      this.emit({ type: 'toppled', at: { x: from.x + f.dir.x * mid, y: 0, z: from.z + f.dir.z * mid }, dir: { ...f.dir }, len, n });
+    }
+    this.falling = this.falling.filter((f) => f.t > 0);
+    const boom = this.fuelling.filter((b) => (b.t -= dt) <= 0);
+    this.fuelling = this.fuelling.filter((b) => b.t > 0);
+    for (const b of boom) {
+      for (const e of this.enemies) {
+        if (e.alive && Math.hypot(e.pos.x - b.at.x, e.pos.y - b.at.y, e.pos.z - b.at.z) < FUEL.radius + e.radius) this.hitEnemy(e, FUEL.enemyDamage, { ...e.pos });
+      }
+      this.chipAround(b.at, FUEL.radius, FUEL.damage);
+      this.emit({ type: 'fuelBoom', at: { ...b.at } });
+    }
+  }
+
   /** Where the walker holds what it's carrying: up off its right shoulder, a little out in front (in sight). */
   carryPoint(): Vec3 {
     const p = this.player.pos, y = this.player.yaw;
@@ -2696,6 +2750,7 @@ export class Sim {
     this.updateRockets(input, dt);
     this.updateBeam(input, dt);
     this.updateDropships(dt);
+    this.updateFalls(dt);
   }
 
   /** A ring of shock round its feet (`reach`: how much further than a stomp's; `power`: how much harder). */

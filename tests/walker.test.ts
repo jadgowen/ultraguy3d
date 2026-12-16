@@ -2,7 +2,7 @@
 // got through in the walker), and SCALE (its handles, shrinking, growing back, beaten small).
 import { describe, expect, it } from 'vitest';
 import type { Box, Vec3 } from '../src/game/collision';
-import { MINI_VALUE, miniBoxes, money } from '../src/game/minicity';
+import { FUEL, MINI_VALUE, miniBoxes, miniFall, money, toppleTime } from '../src/game/minicity';
 import { type SimInput, Sim } from '../src/game/sim';
 import { AXES, SCALE, handlePos, handlesLeft, scaleTouches } from '../src/game/scale';
 import { bodyBox } from '../src/game/collision';
@@ -514,6 +514,78 @@ describe('the walker, made for a rampage', () => {
   it('there are more machines, and more health, than there were', () => {
     expect(WALKER_LEVEL.enemies.length).toBeGreaterThanOrEqual(30);
     expect(WALKER_LEVEL.pickups.length).toBeGreaterThanOrEqual(14);
+  });
+});
+
+describe('SCALE\'s town, coming down', () => {
+  it('has the new kinds: flats, factories, a tank farm, silos, cranes, billboards', () => {
+    for (const k of ['apartment', 'factory', 'fuel', 'silo', 'crane', 'billboard'] as const) expect(MINIS.some((m) => m.kind === k && m.group)).toBe(true);
+    expect(MINIS.filter((m) => m.kind === 'fuel').length).toBeGreaterThanOrEqual(5);
+    expect(miniFall('crane')).toBe('topple');
+    expect(miniFall('apartment')).toBe('sink');
+    expect(miniFall('house')).toBe('squash');
+  });
+
+  it('no machine starts inside a building', () => {
+    const boxes = MINIS.flatMap((m) => miniBoxes(m));
+    for (const e of WALKER_LEVEL.enemies) {
+      const at = e.pos;
+      expect(boxes.some((b) => at.x > b.min.x && at.x < b.max.x && at.y > b.min.y && at.y < b.max.y && at.z > b.min.z && at.z < b.max.z), `${e.kind} at ${at.x},${at.z}`).toBe(false);
+    }
+  });
+
+  /** A tower downtown with something breakable on the far side of it (from the south). */
+  function towerWithNeighbour() {
+    for (const t of MINIS) {
+      if (t.kind !== 'tower' || !t.group?.startsWith('mini')) continue;
+      const half = Math.max(t.w, t.d) / 2;
+      const n = MINIS.find((m) => m !== t && m.group && miniBoxes(m).some((b) =>
+        b.max.x > t.pos.x - half * 0.5 && b.min.x < t.pos.x + half * 0.5 && b.max.z > t.pos.z - half - t.h + 0.5 && b.min.z < t.pos.z - half));
+      if (n) return { t, n };
+    }
+    throw new Error('no tower with a neighbour north of it');
+  }
+
+  it('a tower falls away from you, lands when it should, and takes what it lands on with it', () => {
+    const sim = quiet(walker());
+    const { t, n } = towerWithNeighbour();
+    sim.player.pos = { x: t.pos.x, y: 0, z: t.pos.z + 8 };
+    run(sim, 0.2);
+    sim.cullGroup(t.group!, 'broken');
+    const broke = sim.drain().find((e) => e.type === 'broken');
+    expect(broke?.type === 'broken' && broke.fall!.z).toBeLessThan(-0.9);
+    const early = run(sim, toppleTime(t.h) - 0.1);
+    expect(early.some((e) => e.type === 'toppled')).toBe(false);
+    expect(sim.culled.has(n.group!)).toBe(false);
+    const ev = run(sim, 0.2);
+    expect(ev.some((e) => e.type === 'toppled')).toBe(true);
+    expect(sim.culled.has(n.group!)).toBe(true);
+  });
+
+  it("a toppled tower lands on CULL's machines too", () => {
+    const sim = quiet(walker());
+    const { t } = towerWithNeighbour();
+    sim.player.pos = { x: t.pos.x, y: 0, z: t.pos.z + 8 };
+    run(sim, 0.2);
+    const e = sim.enemies.find((k) => k.kind === 'rammer')!;
+    e.alive = true;
+    e.hp = 10;
+    e.pos = { x: t.pos.x, y: 0.6, z: t.pos.z - t.h * 0.6 };
+    e.spawn = { ...e.pos };
+    sim.cullGroup(t.group!, 'broken');
+    run(sim, toppleTime(t.h) + 0.1);
+    expect(e.alive).toBe(false);
+  });
+
+  it('a fuel tank goes up, and sets off the tank next to it, one after another', () => {
+    const sim = quiet(walker());
+    sim.player.pos = { x: 0, y: 0, z: 60 };
+    run(sim, 0.2);
+    const tanks = MINIS.filter((m) => m.kind === 'fuel' && m.pos.x > 10);
+    sim.cullGroup(tanks[0].group!, 'broken');
+    const ev = run(sim, FUEL.delay * 6);
+    expect(ev.filter((e) => e.type === 'fuelBoom').length).toBeGreaterThanOrEqual(3);
+    for (const k of tanks) expect(sim.culled.has(k.group!)).toBe(true);
   });
 });
 

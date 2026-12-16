@@ -7,7 +7,9 @@
 // Pure: the level (src/levels/walker.ts) lays the town out and turns it into blocks.
 import type { Box, Vec3 } from './collision';
 
-export type MiniKind = 'house' | 'shop' | 'office' | 'tower' | 'tree' | 'car' | 'train' | 'church' | 'fountain' | 'bandstand' | 'station';
+export type MiniKind =
+  | 'house' | 'shop' | 'office' | 'tower' | 'tree' | 'car' | 'train' | 'church' | 'fountain' | 'bandstand' | 'station'
+  | 'apartment' | 'factory' | 'fuel' | 'silo' | 'crane' | 'billboard';
 
 export interface MiniSpec {
   kind: MiniKind;
@@ -33,6 +35,7 @@ export interface MiniSpec {
 export const MINI_HP: Record<MiniKind, number> = {
   house: 1, shop: 2, tree: 1, car: 1, train: 1, fountain: 3, bandstand: 2, station: 3,
   office: 10, church: 12, tower: 18,
+  apartment: 8, factory: 9, fuel: 2, silo: 2, crane: 5, billboard: 1,
 };
 
 /**
@@ -42,7 +45,26 @@ export const MINI_HP: Record<MiniKind, number> = {
 export const MINI_VALUE: Record<MiniKind, number> = {
   tree: 4_000, car: 28_000, house: 420_000, shop: 650_000, fountain: 250_000, bandstand: 180_000, train: 1_800_000,
   station: 6_500_000, office: 14_000_000, church: 9_000_000, tower: 85_000_000,
+  apartment: 26_000_000, factory: 19_000_000, fuel: 3_200_000, silo: 600_000, crane: 11_000_000, billboard: 90_000,
 };
+
+/**
+ * How each kind comes down (src/render/minicity.ts animates it): the small things are squashed flat; the big
+ * blocks shake and sink into their own dust; the tall thin things topple over, away from you, and whatever
+ * they land on comes down too (src/game/sim.ts). A fuel tank goes up, and takes what's near it with it.
+ */
+export type MiniFall = 'squash' | 'sink' | 'topple';
+export function miniFall(kind: MiniKind): MiniFall {
+  if (kind === 'tower' || kind === 'crane') return 'topple';
+  if (kind === 'office' || kind === 'church' || kind === 'station' || kind === 'apartment' || kind === 'factory') return 'sink';
+  return 'squash';
+}
+
+/** A toppling thing: it shakes a moment, then goes over, faster and faster, and lands this long after it broke. */
+export const TOPPLE = { shake: 0.35, fall: (h: number) => 0.85 + h * 0.07, damage: 25, enemyDamage: 14 };
+export const toppleTime = (h: number) => TOPPLE.shake + TOPPLE.fall(h);
+/** A fuel tank going up: a moment after it breaks; how far, how hard (buildings, machines). */
+export const FUEL = { delay: 0.22, radius: 5.5, damage: 14, enemyDamage: 10 };
 
 /** The tally's milestones: as it passes each, Rivet says the line for it (WALKER.collateral in the script). */
 export const COLLATERAL_STEPS = [1_000_000, 10_000_000, 50_000_000, 250_000_000, 1_000_000_000];
@@ -71,6 +93,17 @@ export function miniBoxes(m: MiniSpec): Box[] {
     case 'church': {
       // Its nave, and its steeple at the front
       return [box(x, y, z, hx, m.h * 0.45, hz), box(x, y, z + (m.turn ? 0 : hz * 0.7), Math.min(hx, hz) * 0.32, m.h, Math.min(hx, hz) * 0.32)];
+    }
+    case 'crane':
+      // Just its mast (the jib's up out of reach)
+      return [box(x, y, z, 0.32, m.h, 0.32)];
+    case 'billboard':
+      // The board, up on its legs
+      return [box(x, y + m.h * 0.45, z, hx, m.h * 0.55, hz)];
+    case 'factory': {
+      // Its shed, and the chimney at one end (where src/render/minicity.ts puts it: along its width, turned with it)
+      const a = (m.turn ? Math.PI / 2 : 0) + (m.flip ? Math.PI : 0);
+      return [box(x, y, z, hx, m.h * 0.55, hz), box(x + Math.cos(a) * m.w * 0.3, y, z - Math.sin(a) * m.w * 0.3, 0.3, m.h, 0.3)];
     }
     default:
       return [box(x, y, z, hx, m.h, hz)];

@@ -481,8 +481,25 @@ export const WALKER: Record<string, Line[]> = {
     R("Shoot it down before it drops the lot. Or throw a car at it. I'd throw a car at it."),
   ],
   dropship2: [R("Another drop-ship! CULL really doesn't want you near SCALE.")],
-  dropship3: [R("Here comes the last one. A big wave in this one. Bring it down on the towers for me.")],
+  dropship3: [R("Another one, over the works! Bring it down on the fuel tanks. Go on. For me.")],
+  dropship4: [R("Drop-ship, downtown! It's a busy afternoon for CULL.")],
+  dropship5: [R("Here comes the last one. A big wave in this one. Bring it down on the towers for me.")],
   shipDown: [R("DOWN IT GOES! Mind where it lands. Actually, don't. It's CULL's town now, apparently.")],
+  /** A tower (or crane) toppled, the first time; then one that took three or more with it. */
+  timber: [
+    R("TIMBER! Look at it go! And it landed on the next one. Things fall AWAY from you, by the way. Aim your demolition."),
+    P('bwee!! (it is doing the falling-tree noise. badly)'),
+  ],
+  domino: [R("Dominoes! One knocks the next knocks the next. I'd tell you that's not how buildings work, but it is today.")],
+  /** A fuel tank going up, the first time. */
+  fuel: [R("Fuel tanks! They go BANG, and they set off the next one. Lure CULL's machines over there and light one up.")],
+  /** A rampage of twenty or more. */
+  rampage: [
+    R("Twenty in one go! That's not demolition, that's a weather event."),
+    P('bwee... (it has started a second box of apology cards)'),
+  ],
+  walkerWorks: [R("Factory on the right. See those white tanks? Fuel. Shoot one and stand well back. Or don't. She's armoured.")],
+  walkerSite: [R("A building site. Those cranes are taller than you, and they'll fall over the way you push them. Have a think about what's on the other side.")],
   walkerSuburbs: [R("Suburbs next. Little houses, little gardens. Little rammers coming up the street, too, except they aren't little.")],
   /** The COLLATERAL tally passing each of its milestones (COLLATERAL_STEPS in src/game/minicity.ts). */
   collateral1: [R("That's a million dollars of town under your feet already. Don't look at the counter. I'm not looking at the counter.")],

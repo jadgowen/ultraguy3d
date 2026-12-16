@@ -290,6 +290,9 @@ const said = new Set<string>();
 /** Mission 1: VERTEX leading you over the roofs (before the fight). Where it is, where it's hopping to. */
 /** The walker mission's COLLATERAL milestones Rivet's passed (COLLATERAL_STEPS). */
 let collateralSaid = 0;
+/** SCALE's town: a rampage, things brought down one on the heels of the last (how many; time left to keep it going; the bill when it started). */
+const RAMPAGE_WINDOW = 2.2;
+const rampage = { n: 0, t: 0, from: 0 };
 let lead: { pos: Vec3; from: Vec3; to: Vec3 | null; t: number; squash: number } | null = null;
 let sim!: Sim;
 let stageRoot: THREE.Group | null = null;
@@ -546,6 +549,8 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   vantageMeshes = info.level.vantages ? new VantageMeshes(root, info.level.vantages, info.level.gazes) : null;
   miniMeshes?.dispose();
   miniMeshes = info.level.minis ? new MiniMeshes(root, info.level.minis) : null;
+  rampage.n = 0;
+  rampage.t = 0;
   walkerToys?.dispose();
   walkerToys = info.level.minis ? new WalkerToys(root) : null;
   shaking.clear();
@@ -1789,6 +1794,43 @@ function present(): void {
         sound.play('whoosh', { volume: 0.9, rate: 0.7 });
         rumble(input.padDevice, 120, 0.5, 0.3);
         break;
+      case 'toppled': {
+        // A tower (or a crane) down across the town: a long crash, a shudder through the ground
+        const d = Math.hypot(ev.at.x - sim.player.pos.x, ev.at.z - sim.player.pos.z);
+        const near = Math.max(0.3, 1 - d / 70);
+        sound.play('explode', { volume: 0.9, rate: 0.5, at: ev.at, listener: ear });
+        sound.play('crumble', { volume: 1, rate: 0.55, at: ev.at, listener: ear });
+        sound.play('land', { volume: 1, rate: 0.4 });
+        shake = Math.max(shake, 0.5 * near);
+        rumble(input.padDevice, 450, 0.9 * near, 0.7 * near);
+        if (ev.n >= 2) hud.note(`DOMINO ×${ev.n + 1}`, 'it took the neighbours with it', 2, '#ffb040');
+        if (!said.has('timber')) {
+          said.add('timber');
+          dialogue.radio(WALKER.timber);
+        } else if (ev.n >= 3 && !said.has('domino')) {
+          said.add('domino');
+          dialogue.radio(WALKER.domino);
+        }
+        break;
+      }
+      case 'fuelBoom': {
+        // A fuel tank goes up: a fireball, black smoke, a ring of flame along the ground
+        const d = Math.hypot(ev.at.x - sim.player.pos.x, ev.at.z - sim.player.pos.z);
+        const near = Math.max(0.3, 1 - d / 60);
+        particles.burst(ev.at, ['#ffffff', '#fff0a0', '#ffd040', '#ff7a20', '#ff4a10'], 90, 16, 0.4, 0.9, -2);
+        particles.burst({ ...ev.at, y: 0.3 }, ['#ff7a20', '#ffd040', '#ff4a10'], 40, 12, 0.25, 0.5, 0);
+        particles.burst(ev.at, ['#1a1616', '#3a3434', '#5a5050'], 40, 5, 0.7, 2, -3);
+        impacts.spawn(ev.at, '#ffb040');
+        impacts.spawn({ ...ev.at, y: ev.at.y + 1 }, '#ffffff');
+        sound.play('explode', { volume: 1, rate: 0.75 + Math.random() * 0.15, at: ev.at, listener: ear });
+        shake = Math.max(shake, 0.4 * near);
+        rumble(input.padDevice, 260, 0.9 * near, 1 * near);
+        if (!said.has('fuel')) {
+          said.add('fuel');
+          dialogue.radio(WALKER.fuel);
+        }
+        break;
+      }
       case 'smashed': {
         // A car (or a tree) landing hard: a fireball for a car, splinters for a tree; and bits of it
         const d = Math.hypot(ev.at.x - sim.player.pos.x, ev.at.z - sim.player.pos.z);
@@ -1815,7 +1857,8 @@ function present(): void {
         }
         break;
       case 'shipDrop':
-        // A machine beamed down: a red column, a flash on the ground
+        // A machine beamed down: a red column, a flash on the ground (and its model: it's a new machine)
+        enemyMeshes.build(sim.enemies);
         particles.burst(ev.at, ['#ff2a3a', '#ffffff', '#ff8a9a'], 24, 6, 0.12, 0.5, 2);
         impacts.spawn(ev.at, '#ff2a3a');
         sound.play('glitch', { volume: 0.5, rate: 0.7, at: ev.at, listener: ear });
@@ -2637,7 +2680,13 @@ function present(): void {
       }
       case 'broken': {
         storyMeshes.gone(ev.group);
-        miniMeshes?.gone(ev.group);
+        miniMeshes?.collapse(ev.group, ev.fall);
+        if (chapter === 'walker') {
+          // A rampage: everything brought down close on the heels of the last
+          if (rampage.t <= 0) rampage.from = sim.collateral;
+          rampage.n++;
+          rampage.t = RAMPAGE_WINDOW;
+        }
         const b = ev.boxes[0];
         const mid = b ? { x: (b.min.x + b.max.x) / 2, y: (b.min.y + b.max.y) / 2, z: (b.min.z + b.max.z) / 2 } : ev.at;
         for (const box of ev.boxes) {
@@ -4654,7 +4703,23 @@ function frame(now: number): void {
       collateralSaid = passed;
       if (!sim.cinema) dialogue.radio(WALKER[`collateral${passed}`] ?? []);
     }
-    hud.setScore(sim.collateral > 0 ? `COLLATERAL ${money(sim.collateral)}` : '');
+    if (rampage.t > 0) {
+      rampage.t -= dt;
+      if (rampage.t <= 0) {
+        // It's over: how big it got, and what it cost
+        if (rampage.n >= 8 && !sim.cinema) {
+          hud.note(`RAMPAGE ×${rampage.n}`, `${money(sim.collateral - rampage.from)} in one go`, 2.4, '#ff5a3a');
+          sound.play('ready', { volume: 0.5, rate: 0.8 });
+          if (rampage.n >= 20 && !said.has('rampage')) {
+            said.add('rampage');
+            dialogue.radio(WALKER.rampage);
+          }
+        }
+        rampage.n = 0;
+      }
+    }
+    const going = rampage.t > 0 && rampage.n >= 3;
+    hud.setScore(sim.collateral > 0 ? `COLLATERAL ${money(sim.collateral)}${going ? `  ·  RAMPAGE ×${rampage.n}` : ''}` : '');
   }
   if (sim.cores.length) hud.setScore(`CORES BROKEN ${sim.coresBroken}/${sim.cores.length}${sim.coresLost ? ` · FACE HAS ${sim.coresLost}` : ''}`);
   // The Edge Blade: on pads, RB swings it; on phones, a CUT button
@@ -4758,6 +4823,13 @@ function frame(now: number): void {
   sim.viewOrigin = settings.thirdPerson ? { x: camera.position.x, y: camera.position.y, z: camera.position.z } : null;
   particles.update(dt);
   debris.update(dt);
+  for (const t of miniMeshes?.update(dt, camera.quaternion) ?? []) {
+    // Something big of the town's hit the ground (or sunk out of sight): felt, more the nearer and bigger
+    const d = Math.hypot(t.at.x - sim.player.pos.x, t.at.z - sim.player.pos.z);
+    const k = Math.min(1, t.size / 6) * Math.max(0, 1 - d / 60);
+    shake = Math.max(shake, 0.35 * k);
+    if (k > 0.05) sound.play('land', { volume: 0.4 + 0.6 * k, rate: 0.45 + Math.random() * 0.1 });
+  }
   impacts.update(dt);
   arcs.update(dt);
   if (walkerToys) {

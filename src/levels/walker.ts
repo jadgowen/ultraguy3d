@@ -6,6 +6,8 @@
 //    farm on one side (fields, barns, an orchard), a retail park on the other (big-box stores, a full car park,
 //    a water tower with a gun post on it). Hoppers in the fields, rammers down the motorway, drones.
 //  - The suburbs: streets of little houses and trees, cars on the main street. Drones, a hopper. Walk through.
+//    East of them, the works (factories, a tank farm of fuel that goes up one tank after another) and a building
+//    site (flats going up, cranes that topple the way you push them, a gun post up on the tallest flats).
 //  - The railway: a train set across the town (it was a real train), the station. Rammers up the main street.
 //  - Downtown: office blocks up to her chest (stomp them, shoot them, or take the streets), shops along the
 //    main street, a skyscraper with a gun post on its roof, bombers.
@@ -42,6 +44,8 @@ export const RING = { half: 31, z0: -64, z1: -129.5 };
 export const SCALE_HOME: Vec3 = { x: 0, y: 0, z: -100 };
 /** The outskirts, before the suburbs: the motorway's jam, the farm (west), the retail park (east). */
 export const OUTSKIRTS = { z0: 144, z1: 80 };
+/** The works and the building site, east of the suburbs (the houses stop short of them). */
+export const WORKS = { x0: 14, z0: 70, z1: 39 };
 /** The water tower in the retail park, with a gun post on top (it doesn't come down). */
 export const WATER_TOWER = { x: 24, z: 100, w: 2.6, h: 5.5 };
 /** The skyscraper with a gun post on its roof (it doesn't come down). */
@@ -71,6 +75,10 @@ for (let z = OUTSKIRTS.z0 - 6; z > OUTSKIRTS.z1 + 2; z -= 2.5) {
 // The farm, west of it: two fields (drawn as floor), barns and a farmhouse, an orchard in rows
 for (const [x, z] of [[-14, 132], [-26, 124], [-10, 96]] as const) put('house', x, z, 2.6, 3.4, 1.4, '#a8302a', { roof: '#5a3a2a', turn: rand() < 0.5 });
 put('house', -24, 104, 2, 2, 1.1, '#f4ead8', { roof: '#6a6a72' });
+// Grain silos by the barns
+for (const [x, z] of [[-18.2, 135], [-18.2, 132.4], [-30, 126.5]] as const) put('silo', x, z, 1.5, 1.5, 2.2, '#c8ccd0', { roof: '#9aa0a8' });
+// Billboards along the motorway, facing the traffic (Rivet's adverts: walk through them)
+for (const z of [138, 122, 106, 90]) put('billboard', -MAIN.half - 1.2, z, 2.4, 0.12, 1.6, '#ffffff', { flip: true });
 for (let x = -30; x <= -18; x += 2.4) for (let z = 90; z >= 82; z -= 2.6) put('tree', x, z, 1, 1, 1.1, pick(LEAVES));
 // The retail park, east: big-box stores (office-sized: stomp or shoot them), a row of shops, a car park full
 for (const [x, z] of [[14, 132], [26, 132], [30, 118]] as const) put('office', x, z, 5, 4, between(1.8, 2.2), pick(OFFICES));
@@ -79,6 +87,7 @@ for (let x = 11; x < HOLE.half - 3; x += 1.7) for (let z = 124; z > 104; z -= 3)
 put('tower', WATER_TOWER.x, WATER_TOWER.z, WATER_TOWER.w, WATER_TOWER.w, WATER_TOWER.h, '#c8d0d8', { hp: 0 });
 // Where the outskirts meet the suburbs: a petrol station and a row of trees
 put('shop', -MAIN.half - 2.4, 84, 3, 2.2, 0.9, '#f2c230', { roof: '#d83a30', turn: true });
+for (const z of [86.6, 81.4]) put('fuel', -MAIN.half - 5.6, z, 1.5, 1.5, 1.1, '#f0f0ec');
 for (let x = MAIN.half + 3; x < HOLE.half - 2; x += 3) put('tree', x, 80, 1.1, 1.1, 1.2, pick(LEAVES));
 for (let x = -HOLE.half + 3; x < -MAIN.half - 6; x += 3) put('tree', x, 79, 1.1, 1.1, 1.2, pick(LEAVES));
 
@@ -88,6 +97,7 @@ for (const side of [-1, 1]) {
   for (let z = 71; z > 39; z -= 3.4, row++) {
     if (row % 3 === 2) continue; // a cross street
     for (let x = MAIN.half + 2.2; x < HOLE.half - 2; x += 3.3) {
+      if (side > 0 && x >= WORKS.x0) continue; // (the works and the building site, east)
       if (rand() < 0.14) {
         put('tree', side * (x + between(-0.4, 0.4)), z + between(-0.4, 0.4), 1.1, 1.1, between(1, 1.4), pick(LEAVES));
         continue;
@@ -98,6 +108,17 @@ for (const side of [-1, 1]) {
   // Trees along the main street
   for (let z = 72; z > 40; z -= 6) put('tree', side * (MAIN.half + 0.6), z, 1, 1, 1.2, pick(LEAVES));
 }
+// East of the suburbs, the works: two factories, and a tank farm of fuel (one sets off the next)
+put('factory', 22, 66.5, 8, 5, 2.6, '#b8a890', { roof: '#6a6e76' });
+put('factory', 31, 60, 7, 5, 2.4, '#a8b0b8', { roof: '#5a5e66', turn: true });
+for (const [x, z] of [[17.2, 59.5], [19.8, 59.5], [22.4, 59.5], [18.5, 56.8], [21.1, 56.8]] as const) put('fuel', x, z, 2.1, 2.1, 1.5, '#f0f0ec');
+// ...and south of it, a building site: flats going up, two cranes over them (they fall the way you push them)
+put('apartment', 17, 48.5, 3.4, 3.2, 3.8, '#e8dcc8');
+put('apartment', 17, 42, 3.4, 3.2, 3, '#d8c8b8');
+put('apartment', 31.5, 50, 3.2, 3.4, 4.4, '#c8d0d8');
+put('crane', 24, 46, 2.6, 2.6, 7.6, '#f2b233');
+put('crane', 30, 41, 2.6, 2.6, 6.8, '#f2b233');
+put('billboard', MAIN.half + 1.6, 64, 2.4, 0.12, 1.6, '#ffffff', { turn: true });
 // Cars on the main street (and parked)
 for (const [x, z, turn] of [[2.5, 60, false], [-2.5, 52, false], [3, 44, false], [-3.2, 20, false], [2.8, 8, false], [-2, -14, false], [3, -30, false], [-6, 36, true]] as const) {
   put('car', x, z, 0.5, 1.1, 0.55, pick(CARS), { turn });
@@ -119,6 +140,7 @@ for (const side of [-1, 1]) {
       const at = { x: side * x, z: z - 1.2 };
       if (Math.hypot(at.x - GUN_TOWER.x, at.z - GUN_TOWER.z) < 5) continue;
       if (x > 22 && rand() < 0.5) put('tower', at.x, at.z, 3.4, 3.4, between(4.5, 7), pick(TOWER_GLASS));
+      else if (rand() < 0.25) put('apartment', at.x, at.z, 3.4, 3.4, between(3, 4.2), pick(WALLS));
       else put('office', at.x, at.z, 3.4, 3.4, between(1.8, 3), pick(OFFICES));
     }
   }
@@ -196,6 +218,10 @@ const enemies: EnemySpawn[] = [
   { kind: 'bomber', pos: { x: 18, y: 11, z: 112 } },
   { kind: 'drone', pos: { x: 20, y: 7, z: 92 } },
   { kind: 'splitter', pos: { x: 0, y: 0.65, z: 88 } },
+  { kind: 'drone', pos: { x: -20, y: 8, z: 136 } },
+  { kind: 'rammer', pos: { x: 3, y: 0.6, z: 128 } },
+  { kind: 'hopper', pos: { x: -28, y: 0.5, z: 96 } },
+  { kind: 'bomber', pos: { x: -16, y: 12, z: 104 } },
   // The suburbs
   { kind: 'drone', pos: { x: -4, y: 6, z: 50 } },
   { kind: 'drone', pos: { x: 6, y: 7, z: 46 } },
@@ -203,6 +229,15 @@ const enemies: EnemySpawn[] = [
   { kind: 'hopper', pos: { x: 14, y: 0.5, z: 62 } },
   { kind: 'drone', pos: { x: -14, y: 8, z: 64 } },
   { kind: 'bomber', pos: { x: 0, y: 11, z: 42 } },
+  { kind: 'hopper', pos: { x: -20, y: 0.5, z: 54 } },
+  { kind: 'rammer', pos: { x: 0, y: 0.6, z: 66 } },
+  // The works and the building site: drones over the tanks, a hopper in the yard, a gun post on the tallest of
+  // the flats (bring it down and the gun comes with it), a warden on the site
+  { kind: 'drone', pos: { x: 24, y: 7, z: 62 } },
+  { kind: 'drone', pos: { x: 18, y: 8, z: 52 } },
+  { kind: 'hopper', pos: { x: 25.5, y: 0.5, z: 54 } },
+  { kind: 'sentry', pos: { x: 31.5, y: 5, z: 50 } },
+  { kind: 'warden', pos: { x: 22, y: 1, z: 40 } },
   // The railway: rammers up the main street
   { kind: 'rammer', pos: { x: 2, y: 0.6, z: 26 } },
   { kind: 'rammer', pos: { x: -2, y: 0.6, z: 22 } },
@@ -215,6 +250,11 @@ const enemies: EnemySpawn[] = [
   { kind: 'rammer', pos: { x: 2, y: 0.6, z: -4 } },
   { kind: 'drone', pos: { x: 14, y: 8, z: 12 } },
   { kind: 'hopper', pos: { x: -2, y: 0.5, z: -30 } },
+  { kind: 'rammer', pos: { x: -2, y: 0.6, z: 10 } },
+  { kind: 'splitter', pos: { x: -1, y: 0.65, z: 0 } },
+  { kind: 'drone', pos: { x: -18, y: 8, z: -20 } },
+  { kind: 'drone', pos: { x: 20, y: 9, z: -30 } },
+  { kind: 'bomber', pos: { x: 8, y: 11, z: -28 } },
   // Before the skyscrapers
   { kind: 'warden', pos: { x: 0, y: 1, z: -40 } },
   { kind: 'drone', pos: { x: 4, y: 8, z: -44 } },
@@ -252,11 +292,13 @@ export const WALKER_LEVEL: Level = {
   killY: -20,
   checkpoints,
   enemies,
-  // CULL's drop-ships: one over the retail park's car park, one as you cross the railway, one before the
-  // towers. Each beams down a wave; shoot it down first and the rest never come
+  // CULL's drop-ships: one over the retail park's car park, one by the works, one as you cross the railway, one
+  // downtown, one before the towers. Each beams down a wave; shoot it down first and the rest never come
   dropships: [
     { area: box(-HOLE.half, -1, 104, HOLE.half, 12, 108), at: { x: 14, y: 0, z: 100 }, from: { x: 80, y: 45, z: 150 }, kinds: ['hopper', 'rammer', 'hopper', 'drone', 'rammer'] },
+    { area: box(-HOLE.half, -1, 52, HOLE.half, 12, 56), at: { x: -2, y: 0, z: 42 }, from: { x: 90, y: 45, z: 90 }, kinds: ['hopper', 'rammer', 'drone', 'hopper', 'splitter'] },
     { area: box(-HOLE.half, -1, 26, HOLE.half, 12, 30), at: { x: -2, y: 0, z: 12 }, from: { x: -90, y: 50, z: 0 }, kinds: ['rammer', 'splitter', 'hopper', 'drone', 'hopper', 'rammer'] },
+    { area: box(-HOLE.half, -1, 4, HOLE.half, 12, 8), at: { x: 0, y: 0, z: -12 }, from: { x: -90, y: 50, z: -40 }, kinds: ['drone', 'rammer', 'hopper', 'rammer', 'drone'] },
     { area: box(-HOLE.half, -1, -26, HOLE.half, 12, -22), at: { x: 6, y: 0, z: -38 }, from: { x: 90, y: 55, z: -70 }, kinds: ['warden', 'rammer', 'bomber', 'splitter', 'hopper', 'drone'] },
   ],
   pickups: [
@@ -267,6 +309,9 @@ export const WALKER_LEVEL: Level = {
     { pos: { x: -10, y: 0.6, z: 84 }, big: true },
     // The suburbs, the railway, downtown
     { pos: { x: 0, y: 0.6, z: 58 }, big: false },
+    { pos: { x: -20, y: 0.6, z: 54 }, big: true },
+    { pos: { x: 12, y: 0.6, z: 54 }, big: false },
+    { pos: { x: 25.5, y: 0.6, z: 51 }, big: true },
     { pos: { x: -20, y: 0.6, z: 46 }, big: true },
     { pos: { x: 0, y: 0.6, z: 36 }, big: true },
     { pos: { x: 22, y: 0.6, z: 8 }, big: false },
@@ -291,6 +336,8 @@ export const WALKER_LEVEL: Level = {
     trigger('walkerDrop', box(-MAIN.half, -1, 132, MAIN.half, 6, 140)),
     trigger('walkerJam', box(-HOLE.half, -1, 112, HOLE.half, 8, 120)),
     trigger('walkerSuburbs', box(-HOLE.half, -1, 70, HOLE.half, 8, 76)),
+    trigger('walkerWorks', box(-HOLE.half, -1, 60, HOLE.half, 8, 64)),
+    trigger('walkerSite', box(-HOLE.half, -1, 44, HOLE.half, 8, 48)),
     trigger('walkerRail', box(-HOLE.half, -1, 33, HOLE.half, 8, 40)),
     trigger('walkerTown', box(-HOLE.half, -1, 16, HOLE.half, 8, 24)),
     trigger('walkerTowers', box(-HOLE.half, -1, TOWERS.z + 3, HOLE.half, 8, TOWERS.z + 12)),

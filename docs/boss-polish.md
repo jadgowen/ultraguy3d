@@ -1086,6 +1086,36 @@ VANTAGE, SPLINE.
   side as it walks, and breathes standing still.
 - ☑ First person: the rotary cannons' tips in the bottom corners of the cockpit, spinning as you fire.
 
+## SCALE's town, coming down (round 118) ☑
+
+- ☑ Nothing just vanishes any more (src/render/minicity.ts `collapse`, src/game/minicity.ts `miniFall`). The small
+  things (houses, shops, cars, trees, silos, billboards) are squashed flat, bulging as they go. The big blocks
+  (offices, flats, factories, the church, the station) shudder, then sink into the ground leaning, faster and
+  faster, in a billow of dust round their feet with bits coming off their tops; you feel them go. Towers and
+  cranes topple: a shudder, then over, away from you, about their far edge. They land with a crash and a line of
+  dust their whole length, then sink into it. Dust is soft clouds facing the camera, and rubble is lumps that
+  bounce and lie there. All of it is instanced, so it costs two draws.
+- ☑ What a tower lands on comes down too (src/game/sim.ts `updateFalls`, `TOPPLE`): every building along its
+  length, and any of CULL's machines under it. One tower takes the next, and that takes the next: DOMINO ×n.
+  Things fall away from you, so aim your demolition.
+- ☑ New buildings: flats (balconies, a lift housing), factories (a saw-tooth roof and a striped chimney), fuel
+  tanks, grain silos, tower cranes (a jib, a counter-jib and a hook) and billboards (RIVET'S SCRAP: WE BUY
+  ANYTHING). They make a new corner east of the suburbs (src/levels/walker.ts `WORKS`): the works (two factories
+  and a tank farm) and a building site (flats going up, two cranes, a gun post on the tallest flats). There are
+  silos on the farm, billboards along the motorway, fuel at the petrol station, and flats among the offices
+  downtown.
+- ☑ Fuel tanks go up (`FUEL`): a fireball, black smoke and a ring of flame. They hurt the machines and buildings
+  near them, and one sets off the next, so the tank farm goes off tank after tank and takes the factories with
+  it.
+- ☑ RAMPAGE: everything you bring down within a couple of seconds of the last counts up on the HUD beside the
+  COLLATERAL. When it ends at eight or more, the bill for it comes up.
+- ☑ The drop-ships' machines are seen: they were beamed down, real and shooting, but never drawn (main.ts never
+  built their models). Fixed.
+- ☑ More machines: 49 now (they were 32), and five drop-ships (they were three), the new ones by the works and
+  downtown. There are three more health pickups.
+- ☑ Rivet on the first topple (TIMBER), on a domino of three or more, on the first fuel tank, on a rampage of
+  twenty, on reaching the works and the building site, and on drop-ships four and five.
+
 ## Next
 
 <!-- Add notes here as you play. -->
