@@ -21,6 +21,21 @@ const block = (kind: BlockKind, b: Box, extra: Partial<Block> = {}): Block => ({
 /** A slab of walkway, its top at `top`, from z0 to z1. */
 const deck = (x0: number, x1: number, z0: number, z1: number, top: number, kind: BlockKind = 'platform') => block(kind, box(x0, top - 1, z0, x1, top, z1));
 
+/** Under a scrap of the world, the rock it was torn off with, narrowing to a point (deeper, `deep`). */
+function underside(b: Box, deep = 1, group?: string): Block[] {
+  const out: Block[] = [];
+  let { x: x0, z: z0 } = b.min, { x: x1, z: z1 } = b.max, y = b.min.y;
+  for (const drop of [1.2, 1.7, 2.3].map((d) => d * deep)) {
+    const inX = Math.min(0.9, (x1 - x0) / 5), inZ = Math.min(0.9, (z1 - z0) / 5);
+    x0 += inX; x1 -= inX; z0 += inZ; z1 -= inZ;
+    out.push(block('block', box(x0, y - drop, z0, x1, y, z1), { look: 'rock', ...(group ? { group } : {}) }));
+    y -= drop;
+  }
+  return out;
+}
+/** A slab of the world, dressed, with its rock under it. */
+const scrap = (b: Block, look: NonNullable<Block['look']>, deep = 1): Block[] => [{ ...b, look }, ...underside(b, deep)];
+
 /** The upper level (after the cliff) is this high. */
 export const HIGH = 6;
 /** Where the collapse stops: the south edge of the landing before the island. */
@@ -60,10 +75,12 @@ function tile(x: number, z: number, wall?: 'x' | 'z'): void {
   const i = TILES.length;
   const centre = { x, y: HIGH, z };
   TILES.push(centre);
-  tiles.push(deck(x - h, x + h, z - h, z + h, HIGH, 'floor'));
-  tiles[tiles.length - 1].group = `${TILE}${i}`;
-  if (wall === 'x') tiles.push(block('block', box(x - 1.2, HIGH, z - 0.25, x + 1.2, HIGH + 2.2, z + 0.25), { group: `${TILE}${i}` }));
-  if (wall === 'z') tiles.push(block('block', box(x - 0.25, HIGH, z - 1.2, x + 0.25, HIGH + 2.2, z + 1.2), { group: `${TILE}${i}` }));
+  // Old paving, the last of a square; a broken bit of stone wall on some (each with a shard of rock under it,
+  // gone with it when it goes)
+  const top = { ...deck(x - h, x + h, z - h, z + h, HIGH, 'floor'), look: 'paving' as const, group: `${TILE}${i}` };
+  tiles.push(top, ...underside(top, 0.5, `${TILE}${i}`).slice(0, 2));
+  if (wall === 'x') tiles.push(block('block', box(x - 1.2, HIGH, z - 0.25, x + 1.2, HIGH + 2.2, z + 0.25), { group: `${TILE}${i}`, look: 'cobbles' }));
+  if (wall === 'z') tiles.push(block('block', box(x - 0.25, HIGH, z - 1.2, x + 0.25, HIGH + 2.2, z + 1.2), { group: `${TILE}${i}`, look: 'cobbles' }));
 }
 /** The island's walls: [column, row, along]: a ring of them, some across, some along. */
 const ISLAND_WALLS: [number, number, 'x' | 'z'][] = [
@@ -143,39 +160,40 @@ const blocks: Block[] = [
   block('block', box(-1, 7.2, 86, 0.2, 8.8, 87.2)),
   block('block', box(-5, 6.4, 77, -3.8, 7.8, 78.2)),
   // The ravine: too far to jump. A pillar with an anchor over it (Ray Line), then down to a bridge
-  block('block', PILLAR),
-  deck(-3, 3, 14, 33, 0),
-  // 1. The run: the pad at the end of the bridge, then a causeway with gaps
-  deck(-7, 7, 0, 14, 0, 'floor'),
-  deck(-3, 3, -14, 0, 0),
-  deck(-3, 3, -28, -17, 0),
-  deck(-3, 3, -56, -33.5, 0), // after the long jump (double jump it)
+  { ...PILLAR, kind: 'block', look: 'rock' },
+  { ...deck(-3, 3, 14, 33, 0), look: 'planks' }, // a plank bridge
+  // 1. The run: the pad at the end of the bridge, then the old road on out, in torn-off scraps
+  ...scrap(deck(-7, 7, 0, 14, 0, 'floor'), 'paving', 1.4),
+  ...scrap(deck(-3, 3, -14, 0, 0), 'cobbles'),
+  ...scrap(deck(-3, 3, -28, -17, 0), 'cobbles'),
+  ...scrap(deck(-3, 3, -56, -33.5, 0), 'cobbles', 1.2), // after the long jump (double jump it)
   block('wall', WALLS.slide, { glitch: true, group: `${CLIP_WALL}0` }),
-  // 2. The climb: a striped cliff, then the upper deck
+  // 2. The climb: a striped cliff, then the upper deck (the top of the cliff: rock)
   block('wall', box(-3, -1, -60, 3, HIGH, -56), { grip: true }),
-  deck(-3, 3, -82, -60, HIGH, 'floor'),
+  ...scrap(deck(-3, 3, -82, -60, HIGH, 'floor'), 'rock', 1.6),
   block('wall', WALLS.swing, { glitch: true, group: `${CLIP_WALL}1` }),
-  // Stepping stones over nothing
-  deck(-2, 2, -88, -84.5, HIGH),
-  deck(1, 5, -94, -90.5, HIGH + 0.6),
-  deck(-3, 1, -100, -96.5, HIGH),
-  // The hanging crossing: a gap too wide to jump, and a striped ceiling over it to hang from
-  deck(-4, 4, -114, -102, HIGH, 'floor'),
+  // Stepping stones over nothing: boulders
+  ...scrap(deck(-2, 2, -88, -84.5, HIGH), 'rock', 0.6),
+  ...scrap(deck(1, 5, -94, -90.5, HIGH + 0.6), 'rock', 0.6),
+  ...scrap(deck(-3, 1, -100, -96.5, HIGH), 'rock', 0.6),
+  // The hanging crossing: a gap too wide to jump, and a striped ceiling over it to hang from (what's left
+  // of a building: concrete floors)
+  ...scrap(deck(-4, 4, -114, -102, HIGH, 'floor'), 'concrete'),
   block('wall', CEILING, { grip: true }),
-  deck(-4, 4, -140, -126, HIGH),
-  deck(-2, 2, -148, -143, HIGH + 1.2),
-  // A pad (a checkpoint), then the wide bit with a rammer on it
-  deck(-5, 5, -158, -152, HIGH, 'floor'),
-  deck(-7, 7, -172, -158, HIGH),
-  // Gun posts off the sides
-  deck(-12, -9, -168, -162, HIGH + 2),
-  deck(9, 12, -168, -162, HIGH + 2),
-  // 3. The bridge, CLIP's third wall across it, and a ledge to go round by
-  deck(-3, 3, -190, -172, HIGH),
+  ...scrap(deck(-4, 4, -140, -126, HIGH), 'concrete'),
+  ...scrap(deck(-2, 2, -148, -143, HIGH + 1.2), 'rock', 0.6),
+  // A pad (a checkpoint), then the wide bit with a rammer on it: a car park's last corner
+  ...scrap(deck(-5, 5, -158, -152, HIGH, 'floor'), 'paving'),
+  ...scrap(deck(-7, 7, -172, -158, HIGH), 'asphalt', 1.3),
+  // Gun posts off the sides: rusted steel
+  { ...deck(-12, -9, -168, -162, HIGH + 2), look: 'rust' },
+  { ...deck(9, 12, -168, -162, HIGH + 2), look: 'rust' },
+  // 3. The bridge (steel girders), CLIP's third wall across it, and a ledge to go round by
+  { ...deck(-3, 3, -190, -172, HIGH), look: 'girder' },
   block('wall', WALLS.round, { glitch: true, group: `${CLIP_WALL}2` }),
-  deck(4.5, 8, -182, -174, HIGH + 1),
+  { ...deck(4.5, 8, -182, -174, HIGH + 1), look: 'rust' },
   // The landing (the collapse stops at its south edge), then the island
-  deck(-4, 4, ISLAND.z0, EDGE_END, HIGH, 'floor'),
+  ...scrap(deck(-4, 4, ISLAND.z0, EDGE_END, HIGH, 'floor'), 'paving'),
   ...tiles,
 ];
 

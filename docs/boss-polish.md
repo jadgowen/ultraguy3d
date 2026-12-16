@@ -774,6 +774,21 @@ look held by the gun.
 
 ---
 
+## Mission 8's run to the edge and CLIP's island (NEAR PLANE past the town) (round 104) ☑
+
+Past the town it was yellow-green checker slabs floating in the void.
+- ☑ **The scraps of the world:** the old road on out of town, torn off in pieces, each with the rock it came
+  away with hanging under it: a plank bridge over the ravine (its pillar rock), a paved pad, cobbled causeway
+  slabs, the cliff's top in rock, boulders for stepping stones, a ruined building's concrete floors either side
+  of the hanging crossing, a car park's last corner (paving, asphalt), rusted gun posts, a steel girder bridge,
+  a paved landing.
+- ☑ **CLIP's island:** paving on its tiles, broken stone walls, a shard of rock under each tile (it goes when
+  the tile does).
+- ☑ **Bug:** dressed surfaces (looks) were never cut by the edge of the world: the town's paving and cobbles
+  hung on after everything round them was gone. Look materials now take the collapse's clipping plane.
+
+---
+
 ## Next
 
 <!-- Add notes here as you play. -->

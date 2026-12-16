@@ -610,6 +610,11 @@ export function buildWorld(root: THREE.Object3D, scene: THREE.Scene, level: Leve
       if (b.look === 'rack') Object.assign(m, { emissive: new THREE.Color('#ffffff'), emissiveMap: map, emissiveIntensity: 0.6 });
       looks.set(key, m);
     }
+    // The edge of the world cuts these too (Mission 7's town and road)
+    if (level.collapse && !m.clippingPlanes?.includes(COLLAPSE_PLANE)) {
+      m.clippingPlanes = [COLLAPSE_PLANE];
+      m.clipShadows = true;
+    }
     return m;
   };
   resetWalls();
