@@ -28,7 +28,7 @@ const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: num
 const block = (kind: BlockKind, b: Box, extra: Partial<Block> = {}): Block => ({ kind, ...b, ...extra });
 
 /** The hole the town sits in: its floor, from side to side and south to north. */
-export const HOLE = { half: 36, z0: 214, z1: -136, rim: 9 };
+export const HOLE = { half: 36, z0: 214, z1: -136, rim: 14 };
 /** The main street (kept clear but for cars), south to north. */
 export const MAIN = { half: 5, z0: 210, z1: -60 };
 /** The row of skyscrapers across the town: where, each one's width, how many, how tall. */
@@ -41,7 +41,19 @@ export const PLAZA = { half: 32, z0: -62, z1: -132 };
  */
 export const RING = { half: 31, z0: -64, z1: -129.5 };
 /** Where SCALE waits (it grows up out of the paving here). */
-export const SCALE_HOME: Vec3 = { x: 0, y: 0, z: -100 };
+/**
+ * The climb: the town goes uphill the whole way, a terrace at a time, to SCALE's square at the top. Each tier
+ * from where it starts (the edge on its south side) and its height: the outskirts down at the bottom, the
+ * suburbs (the motorway runs on, level, off its embankment onto them), downtown up a flight of steps over the
+ * railway, the towers up another, and the square up a grand stair behind the towers.
+ */
+export const TIER = {
+  suburbs: { z: 98.3, y: 2 },
+  downtown: { z: 24, y: 4 },
+  towers: { z: -15.2, y: 6 },
+  square: { z: -61.8, y: 8.5 },
+};
+export const SCALE_HOME: Vec3 = { x: 0, y: TIER.square.y, z: -100 };
 /** The outskirts, before the suburbs: the motorway's jam, the farm (west), the retail park (east). */
 export const OUTSKIRTS = { z0: 144, z1: 80 };
 /** The works and the building site, east of the suburbs (the houses stop short of them). */
@@ -63,7 +75,7 @@ export const GUN_TOWER = { x: -12, z: 2, w: 4, h: 5 };
  * step (WALKER.stepUp) is a cliff: boost up it, or find the stair.
  */
 export const HILL = { half: 17, z0: 192, z1: 158, h: 3 };
-export const BANK = { half: 6, z0: 154, z1: 104, h: 2 };
+export const BANK = { half: 6, z0: 154, z1: TIER.suburbs.z, h: TIER.suburbs.y };
 interface Rise { b: Box; look: Block['look'] }
 const rises: Rise[] = [];
 const rise = (x0: number, z0: number, x1: number, z1: number, top: number, look: Block['look'] = 'paving') => rises.push({ b: box(x0, -1, z0, x1, top, z1), look });
@@ -82,35 +94,54 @@ rise(-MAIN.half, HILL.z1, MAIN.half, HILL.z0, HILL.h + 0.04, 'asphalt');
 stair(0, 204, 0, -1, 10, 6, 0.5, 0.5);
 rise(-MAIN.half - 1, BANK.z0, MAIN.half + 1, HILL.z1, 2.5, 'concrete');
 for (const side of [-1, 1]) stair(side * (HILL.half + 10), 175, -side, 0, 6, 5, 0.5, 0.5);
-// The embankment: the motorway up on it, down a stair at its north end
+// The embankment: the motorway up on it, running on level onto the suburbs' tier at its north end
 rise(-BANK.half, BANK.z1, BANK.half, BANK.z0, BANK.h, 'gravel');
 rise(-MAIN.half, BANK.z1, MAIN.half, BANK.z0, BANK.h + 0.04, 'asphalt');
-stair(0, BANK.z1, 0, -1, 12, 3, 1.5, -0.5);
 // ...and a stair down each side, by the farm and the retail park
 for (const side of [-1, 1]) stair(side * (BANK.half + 6), 140, -side, 0, 4, 3, 0.5, 0.5);
+// The tiers, the town climbing to the square: each the main street (asphalt) and the town either side of it,
+// from its edge north to the next one's flight of steps
+const tier = (z0: number, z1: number, y: number, look: Block['look'] = 'paving') => {
+  rise(-HOLE.half, z1, -MAIN.half, z0, y, look);
+  rise(MAIN.half, z1, HOLE.half, z0, y, look);
+  rise(-MAIN.half, z1, MAIN.half, z0, y, 'asphalt');
+};
+tier(TIER.suburbs.z, 30, TIER.suburbs.y);
+tier(TIER.downtown.z, -10.4, TIER.downtown.y);
+tier(TIER.towers.z, -54.6, TIER.towers.y);
+rise(-HOLE.half, HOLE.z1, HOLE.half, TIER.square.z, TIER.square.y, 'cobbles');
+// Up onto the suburbs from the farm and the retail park (the tier's edge is a wall either side of the embankment)
+for (const x of [-16, 16]) stair(x, TIER.suburbs.z + 6, 0, -1, 6, 3, 0.5, 0.5);
+// The flights, wall to wall: over the railway up into downtown, up to the towers (a street left clear for them),
+// and the grand stair behind the towers up to the square
+stair(0, 30.6, 0, -1, HOLE.half * 2, 3, TIER.suburbs.y + 0.5, 0.5, 2.2);
+stair(0, -10.4, 0, -1, HOLE.half * 2, 3, TIER.downtown.y + 0.5, 0.5, 1.6);
+stair(0, -54.6, 0, -1, HOLE.half * 2, 4, TIER.towers.y + 0.5, 0.5, 1.8);
 // The west suburbs, up a step on their terrace; the railway on its bank
-rise(-HOLE.half, 40, -MAIN.half - 1, 80, 1, 'paving');
-rise(-HOLE.half, 30.6, HOLE.half, 32.4, 0.6, 'gravel');
+const S = TIER.suburbs.y;
+rise(-HOLE.half, 40, -MAIN.half - 1, 80, S + 1, 'paving');
+rise(-HOLE.half, 30.6, HOLE.half, 32.4, S + 0.5, 'gravel'); // (level with the flight's first step)
 // SCALE's square: steps up round its edges (inside its ring), the churchyard up another, the monuments, the dais
 // (stands, two tiers, along both sides and across the far end)
-rise(-31, -129.5, -25, -70, 1, 'marble');
-rise(25, -129.5, 31, -70, 1, 'marble');
-rise(-31, -129.5, 31, -121, 1, 'marble');
-rise(-31, -129.5, -28, -76, 2, 'marble');
-rise(28, -129.5, 31, -76, 2, 'marble');
-rise(-31, -129.5, 31, -125.5, 2, 'marble');
-rise(-28, -129.5, -15.5, -115, 2, 'cobbles');
-rise(-26.5, -127.5, -17.5, -117, 3, 'cobbles');
+const Q = TIER.square.y;
+rise(-31, -129.5, -25, -70, Q + 1, 'marble');
+rise(25, -129.5, 31, -70, Q + 1, 'marble');
+rise(-31, -129.5, 31, -121, Q + 1, 'marble');
+rise(-31, -129.5, -28, -76, Q + 2, 'marble');
+rise(28, -129.5, 31, -76, Q + 2, 'marble');
+rise(-31, -129.5, 31, -125.5, Q + 2, 'marble');
+rise(-28, -129.5, -15.5, -115, Q + 2, 'cobbles');
+rise(-26.5, -127.5, -17.5, -117, Q + 3, 'cobbles');
 // (low ones out on the square: a garden round the fountain, a broad step across its far side; low enough
 // that the shockwaves still catch you on them)
-rise(-18, -88, -10, -80, 0.5, 'paving');
-rise(-20, -120.5, 20, -116, 0.5, 'paving');
+rise(-18, -88, -10, -80, Q + 0.5, 'paving');
+rise(-20, -120.5, 20, -116, Q + 0.5, 'paving');
 for (const [x, z] of [[-12, -112], [12, -108]] as const) {
-  rise(x - 3.5, z - 3.5, x + 3.5, z + 3.5, 0.9, 'marble');
-  rise(x - 2.2, z - 2.2, x + 2.2, z + 2.2, 1.8, 'marble');
-  rise(x - 1, z - 1, x + 1, z + 1, 2.7, 'marble');
+  rise(x - 3.5, z - 3.5, x + 3.5, z + 3.5, Q + 0.9, 'marble');
+  rise(x - 2.2, z - 2.2, x + 2.2, z + 2.2, Q + 1.8, 'marble');
+  rise(x - 1, z - 1, x + 1, z + 1, Q + 2.7, 'marble');
 }
-rise(13.5, -88.5, 18.5, -83.5, 0.6, 'marble');
+rise(13.5, -88.5, 18.5, -83.5, Q + 0.6, 'marble');
 
 /** The ground's height at a point (0 where nothing's raised it). */
 export function groundAt(x: number, z: number): number {
@@ -133,6 +164,10 @@ const between = (a: number, b: number) => a + (b - a) * rand();
 const minis: MiniSpec[] = [];
 function put(kind: MiniKind, x: number, z: number, w: number, d: number, h: number, colour: string, extra: Partial<MiniSpec> = {}): void {
   const hp = extra.hp ?? MINI_HP[kind];
+  // (Nothing goes across the edge of a tier, half on it and half in the air)
+  const hx = (extra.turn ? d : w) / 2, hz = (extra.turn ? w : d) / 2;
+  const corners = [groundAt(x - hx, z - hz), groundAt(x + hx, z - hz), groundAt(x - hx, z + hz), groundAt(x + hx, z + hz)];
+  if (Math.max(...corners) - Math.min(...corners) > 0.6) return;
   minis.push({ kind, pos: { x, y: groundAt(x, z), z }, w, d, h, colour, hp, ...(hp > 0 ? { group: `mini${minis.length}` } : {}), ...extra });
 }
 
@@ -218,7 +253,7 @@ put('crane', 24, 46, 2.6, 2.6, 7.6, '#f2b233');
 put('crane', 30, 41, 2.6, 2.6, 6.8, '#f2b233');
 put('billboard', MAIN.half + 1.6, 64, 2.4, 0.12, 1.6, '#ffffff', { turn: true });
 // Cars on the main street (and parked)
-for (const [x, z, turn] of [[2.5, 60, false], [-2.5, 52, false], [3, 44, false], [-3.2, 20, false], [2.8, 8, false], [-2, -14, false], [3, -30, false], [-6, 36, true]] as const) {
+for (const [x, z, turn] of [[2.5, 60, false], [-2.5, 52, false], [3, 44, false], [-3.2, 20, false], [2.8, 8, false], [-2, -20, false], [3, -30, false], [-6, 36, true]] as const) {
   put('car', x, z, 0.5, 1.1, 0.55, pick(CARS), { turn });
 }
 // The railway: a line across the town, a train on it, the station by the main street
@@ -228,7 +263,8 @@ for (let x = 14; x < HOLE.half - 2; x += 3.4) put('house', x, 36, 1.8, 1.6, 0.9,
 for (let x = -HOLE.half + 3; x < -MAIN.half - 2; x += 3.4) if (x < -24 || x > -10) put('tree', x, 36, 1.1, 1.1, 1.3, pick(LEAVES));
 // Downtown: blocks of offices, shops along the main street, skyscrapers out at the sides
 for (const side of [-1, 1]) {
-  for (let z = 22; z > -44; z -= 4.8) {
+  for (let row = 0, z = 22; z > -44; row++, z -= 4.8) {
+    if (row === 7) continue; // (a street left clear: the flight up to the towers)
     // Shops on the main street
     // (Their fronts to the street)
     put('shop', side * (MAIN.half + 1.3), z, 2.2, 1.8, between(1, 1.25), pick(WALLS), { roof: pick(ROOFS), turn: true, flip: side > 0 });
@@ -251,7 +287,7 @@ for (let i = 0; i < TOWERS.columns; i++) {
   const x = -HOLE.half + TOWERS.size / 2 + i * TOWERS.size;
   const group = `towers${i}`;
   towerGroups.push(group);
-  minis.push({ kind: 'tower', pos: { x, y: 0, z: TOWERS.z }, w: TOWERS.size, d: 4, h: TOWERS.h + (i % 3) * 0.6, colour: TOWER_GLASS[i % TOWER_GLASS.length], group, hp: 8 });
+  minis.push({ kind: 'tower', pos: { x, y: TIER.towers.y, z: TOWERS.z }, w: TOWERS.size, d: 4, h: TOWERS.h + (i % 3) * 0.6, colour: TOWER_GLASS[i % TOWER_GLASS.length], group, hp: 8 });
 }
 // The town square: its edges (houses and shops, trees), the church, the fountain, the bandstand, offices for cover
 for (const side of [-1, 1]) {
@@ -279,7 +315,7 @@ const blocks: Block[] = [
   block('floor', box(-HOLE.half, -1, HOLE.z1, HOLE.half, 0, PLAZA.z0), { look: 'cobbles' }),
   // The farm's fields (ploughed, and green), and the retail park's car park
   block('floor', box(-HOLE.half, 0, 112, -MAIN.half - 3, 0.04, 140), { look: 'mud' }),
-  block('floor', box(-HOLE.half, 0, 92, -MAIN.half - 3, 0.04, 110), { look: 'leaves' }),
+  block('floor', box(-HOLE.half, 0, TIER.suburbs.z, -MAIN.half - 3, 0.04, 110), { look: 'leaves' }),
   block('floor', box(MAIN.half + 3, 0, 102, HOLE.half, 0.04, 126), { look: 'asphalt' }),
   // The lie of the land (hills, banks, terraces, steps)
   ...rises.map((r) => block('floor', r.b, { look: r.look })),
@@ -376,9 +412,9 @@ for (const e of enemies) e.pos.y += groundAt(e.pos.x, e.pos.z);
 const checkpoints: Checkpoint[] = [
   { area: null, spawn: { x: 0, y: 0, z: 208 }, yaw: 0 },
   { area: box(-MAIN.half, BANK.h - 1, 146, MAIN.half, BANK.h + 5, 152), spawn: { x: 0, y: BANK.h + 0.1, z: 148 }, yaw: 0 },
-  { area: box(-MAIN.half, -1, 74, MAIN.half, 5, 78), spawn: { x: 0, y: 0, z: 76 }, yaw: 0 },
-  { area: box(-MAIN.half, -1, 24, MAIN.half, 5, 28), spawn: { x: 0, y: 0, z: 26 }, yaw: 0 },
-  { area: box(-MAIN.half, -1, PLAZA.z0, MAIN.half, 5, TOWERS.z - 3), spawn: { x: 0, y: 0, z: -58 }, yaw: 0 },
+  { area: box(-MAIN.half, -1, 74, MAIN.half, 40, 78), spawn: { x: 0, y: groundAt(0, 76), z: 76 }, yaw: 0 },
+  { area: box(-MAIN.half, -1, 33, MAIN.half, 40, 37), spawn: { x: 0, y: groundAt(0, 35), z: 35 }, yaw: 0 },
+  { area: box(-MAIN.half, -1, PLAZA.z0, MAIN.half, 40, TOWERS.z - 3), spawn: { x: 0, y: groundAt(0, -58), z: -58 }, yaw: 0 },
 ];
 
 const trigger = (id: string, b: Box) => ({ id, areas: [b] });
@@ -407,12 +443,12 @@ export const WALKER_LEVEL: Level = {
   // CULL's drop-ships: one over the retail park's car park, one by the works, one as you cross the railway, one
   // downtown, one before the towers. Each beams down a wave; shoot it down first and the rest never come
   dropships: [
-    { area: box(-HOLE.half, -1, 168, HOLE.half, 12, 172), at: { x: 0, y: HILL.h, z: 162 }, from: { x: -90, y: 50, z: 230 }, kinds: ['hopper', 'rammer', 'drone', 'hopper'] },
-    { area: box(-HOLE.half, -1, 104, HOLE.half, 12, 108), at: { x: 14, y: 0, z: 100 }, from: { x: 80, y: 45, z: 150 }, kinds: ['hopper', 'rammer', 'hopper', 'drone', 'rammer'] },
-    { area: box(-HOLE.half, -1, 52, HOLE.half, 12, 56), at: { x: -2, y: 0, z: 42 }, from: { x: 90, y: 45, z: 90 }, kinds: ['hopper', 'rammer', 'drone', 'hopper', 'splitter'] },
-    { area: box(-HOLE.half, -1, 26, HOLE.half, 12, 30), at: { x: -2, y: 0, z: 12 }, from: { x: -90, y: 50, z: 0 }, kinds: ['rammer', 'splitter', 'hopper', 'drone', 'hopper', 'rammer'] },
-    { area: box(-HOLE.half, -1, 4, HOLE.half, 12, 8), at: { x: 0, y: 0, z: -12 }, from: { x: -90, y: 50, z: -40 }, kinds: ['drone', 'rammer', 'hopper', 'rammer', 'drone'] },
-    { area: box(-HOLE.half, -1, -26, HOLE.half, 12, -22), at: { x: 6, y: 0, z: -38 }, from: { x: 90, y: 55, z: -70 }, kinds: ['warden', 'rammer', 'bomber', 'splitter', 'hopper', 'drone'] },
+    { area: box(-HOLE.half, -1, 168, HOLE.half, 40, 172), at: { x: 0, y: 0, z: 162 }, from: { x: -90, y: 50, z: 230 }, kinds: ['hopper', 'rammer', 'drone', 'hopper'] },
+    { area: box(-HOLE.half, -1, 104, HOLE.half, 40, 108), at: { x: 16, y: 0, z: 110 }, from: { x: 80, y: 45, z: 150 }, kinds: ['hopper', 'rammer', 'hopper', 'drone', 'rammer'] },
+    { area: box(-HOLE.half, -1, 52, HOLE.half, 40, 56), at: { x: -2, y: 0, z: 42 }, from: { x: 90, y: 45, z: 90 }, kinds: ['hopper', 'rammer', 'drone', 'hopper', 'splitter'] },
+    { area: box(-HOLE.half, -1, 26, HOLE.half, 40, 30), at: { x: -2, y: 0, z: 12 }, from: { x: -90, y: 50, z: 0 }, kinds: ['rammer', 'splitter', 'hopper', 'drone', 'hopper', 'rammer'] },
+    { area: box(-HOLE.half, -1, 4, HOLE.half, 40, 8), at: { x: 0, y: 0, z: -4 }, from: { x: -90, y: 50, z: -40 }, kinds: ['drone', 'rammer', 'hopper', 'rammer', 'drone'] },
+    { area: box(-HOLE.half, -1, -26, HOLE.half, 40, -22), at: { x: 6, y: 0, z: -38 }, from: { x: 90, y: 55, z: -70 }, kinds: ['warden', 'rammer', 'bomber', 'splitter', 'hopper', 'drone'] },
   ],
   pickups: [
     // The hill: on top, and in each lane
@@ -446,21 +482,21 @@ export const WALKER_LEVEL: Level = {
   doors: [],
   water: [],
   goal: null,
-  boss: { kind: 'scale', pos: SCALE_HOME, arena: [{ x: -RING.half, y: 0, z: RING.z0 }, { x: RING.half, y: 0, z: RING.z1 }] },
+  boss: { kind: 'scale', pos: SCALE_HOME, arena: [{ x: -RING.half, y: TIER.square.y, z: RING.z0 }, { x: RING.half, y: TIER.square.y, z: RING.z1 }] },
   walker: true,
   minis: MINIS as MiniSpec[],
   triggers: [
-    trigger('walkerDrop', box(-HOLE.half, -1, 198, HOLE.half, 8, 205)),
-    trigger('walkerHill', box(-HOLE.half, -1, 184, HOLE.half, 10, 190)),
-    trigger('walkerBank', box(-HOLE.half, -1, 144, HOLE.half, 10, 150)),
-    trigger('walkerJam', box(-HOLE.half, -1, 112, HOLE.half, 8, 120)),
-    trigger('walkerSuburbs', box(-HOLE.half, -1, 70, HOLE.half, 8, 76)),
-    trigger('walkerWorks', box(-HOLE.half, -1, 60, HOLE.half, 8, 64)),
-    trigger('walkerSite', box(-HOLE.half, -1, 44, HOLE.half, 8, 48)),
-    trigger('walkerRail', box(-HOLE.half, -1, 33, HOLE.half, 8, 40)),
-    trigger('walkerTown', box(-HOLE.half, -1, 16, HOLE.half, 8, 24)),
-    trigger('walkerTowers', box(-HOLE.half, -1, TOWERS.z + 3, HOLE.half, 8, TOWERS.z + 12)),
-    trigger('walkerPlaza', box(-HOLE.half, -1, PLAZA.z0 - 4, HOLE.half, 8, PLAZA.z0 + 2)),
+    trigger('walkerDrop', box(-HOLE.half, -1, 198, HOLE.half, 40, 205)),
+    trigger('walkerHill', box(-HOLE.half, -1, 184, HOLE.half, 40, 190)),
+    trigger('walkerBank', box(-HOLE.half, -1, 144, HOLE.half, 40, 150)),
+    trigger('walkerJam', box(-HOLE.half, -1, 112, HOLE.half, 40, 120)),
+    trigger('walkerSuburbs', box(-HOLE.half, -1, 70, HOLE.half, 40, 76)),
+    trigger('walkerWorks', box(-HOLE.half, -1, 60, HOLE.half, 40, 64)),
+    trigger('walkerSite', box(-HOLE.half, -1, 44, HOLE.half, 40, 48)),
+    trigger('walkerRail', box(-HOLE.half, -1, 33, HOLE.half, 40, 40)),
+    trigger('walkerTown', box(-HOLE.half, -1, 16, HOLE.half, 40, 24)),
+    trigger('walkerTowers', box(-HOLE.half, -1, TOWERS.z + 3, HOLE.half, 40, TOWERS.z + 12)),
+    trigger('walkerPlaza', box(-HOLE.half, -1, PLAZA.z0 - 4, HOLE.half, 40, PLAZA.z0 + 2)),
   ],
   props: [],
   // Out past the rim of the hole: hills, birds; no skyline (the town's down here, small)
@@ -468,3 +504,5 @@ export const WALKER_LEVEL: Level = {
 };
 // (The pickups too: up on the ground where each is)
 for (const p of WALKER_LEVEL.pickups) p.pos.y += groundAt(p.pos.x, p.pos.z);
+// (...and where each drop-ship sets its wave down)
+for (const d of WALKER_LEVEL.dropships ?? []) d.at.y = groundAt(d.at.x, d.at.z);

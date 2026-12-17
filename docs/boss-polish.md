@@ -1139,6 +1139,26 @@ VANTAGE, SPLINE.
   pickups and the drop-ships' drops. Rubble and the flattened remains land on that ground, not under it, and a
   falling tower or a fuel tank hits at its own height.
 
+## SCALE's town, uphill all the way (round 120) ☑
+
+- ☑ The town climbs to SCALE. After the hill, each district stands a tier above the last (src/levels/walker.ts
+  `TIER`): the outskirts at the bottom (0), the suburbs at 2 m, downtown at 4, the towers at 6, and SCALE's square
+  at the top, at 8.5. The square's stands, churchyard and monuments rise from there, so the top of the churchyard
+  is 11.5 m up.
+- ☑ The motorway's embankment runs level straight onto the suburbs' tier, with no stair down. From the farm and
+  the retail park the tier's edge is a 2 m wall, with a stair up on each side.
+- ☑ Each climb is a flight of steps across the whole town, half a metre a step: over the railway (its bed is level
+  with the first step) into downtown, then up a street left clear between the office blocks to the towers, then
+  the grand stair behind the towers to the square. The main street never goes downhill from the bank to the
+  square (there's a test for it).
+- ☑ The hole is deeper (its rock rim is now 14 m, up from 9), so the square still sits well down inside it. SCALE
+  fights on its own floor (`SCALE_HOME.y`), so its shockwaves roll along the raised square, and the stands still
+  lift you over them.
+- ☑ Nothing in the town hangs off a tier's edge: anything placed across one is left out. All the landmarks are
+  still there (a test checks). The checkpoints, triggers, drop-ship landings, machines and pickups all sit on
+  their own tier.
+- ☑ Rivet points out the climb at the railway, the hilltop square behind the towers, and the steps up to it.
+
 ## Next
 
 <!-- Add notes here as you play. -->

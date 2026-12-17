@@ -7,7 +7,7 @@ import { type SimInput, Sim } from '../src/game/sim';
 import { AXES, SCALE, handlePos, handlesLeft, scaleRingHits, scaleTouches } from '../src/game/scale';
 import { bodyBox } from '../src/game/collision';
 import { WALKER } from '../src/game/walker';
-import { BANK, HILL, HOLE, MAIN, MINIS, PLAZA, RING, SCALE_HOME, TOWERS, WALKER_LEVEL, groundAt } from '../src/levels/walker';
+import { BANK, GUN_TOWER, HILL, HOLE, MAIN, MINIS, PLAZA, RING, SCALE_HOME, TIER, TOWERS, WALKER_LEVEL, WATER_TOWER, groundAt } from '../src/levels/walker';
 
 const DT = 1 / 120;
 const idle: SimInput = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, firePressed: false, fireHeld: false, slidePressed: false };
@@ -91,7 +91,7 @@ describe("Rivet's walker", () => {
   it("the boosters can't lift it out of the hole", () => {
     const sim = quiet(walker());
     run(sim, 0.3);
-    sim.player.pos = { x: HOLE.half - 2, y: 0, z: 0 };
+    sim.player.pos = { x: HOLE.half - 2, y: groundAt(HOLE.half - 2, 0), z: 0 };
     run(sim, 0.3);
     run(sim, 4, (t) => ({ jumpPressed: t < 0.01, jumpHeld: true, moveX: 1 }));
     run(sim, 3, { moveX: 1 });
@@ -170,7 +170,7 @@ describe("Rivet's walker", () => {
 
 describe("SCALE's town", () => {
   it('the main street is clear where you start, but for cars', () => {
-    const start = { min: { x: -1.2, y: 0, z: 66 }, max: { x: 1.2, y: 4, z: 72 } };
+    const start = { min: { x: -1.2, y: groundAt(0, 70), z: 66 }, max: { x: 1.2, y: groundAt(0, 70) + 4, z: 72 } };
     for (const m of MINIS) if (m.kind !== 'car') for (const b of miniBoxes(m)) expect(overlaps(b, start)).toBe(false);
   });
 
@@ -210,11 +210,11 @@ describe("SCALE's town", () => {
     expect(Math.min(...towers.map((b) => b.max.y))).toBeGreaterThan(5);
     const sim = quiet(walker());
     const x = -36 + TOWERS.size * 8.5; // (the one over the main street's middle)
-    sim.player.pos = { x, y: 0, z: TOWERS.z + 9 };
+    sim.player.pos = { x, y: groundAt(x, TOWERS.z + 9), z: TOWERS.z + 9 };
     run(sim, 0.3);
     const ev = [];
     for (let i = 0; i < 6; i++) {
-      aimAt(sim, { x, y: 1.5, z: TOWERS.z + 2.1 });
+      aimAt(sim, { x, y: groundAt(x, TOWERS.z + 9) + 1.5, z: TOWERS.z + 2.1 });
       ev.push(...run(sim, 1.2, { blastPressed: true }));
       ev.push(...run(sim, 0.05));
     }
@@ -226,7 +226,7 @@ describe("SCALE's town", () => {
 
   it('walking into the plaza wakes SCALE', () => {
     const sim = quiet(walker());
-    sim.player.pos = { x: 0, y: 0, z: PLAZA.z0 + 1 };
+    sim.player.pos = { x: 0, y: groundAt(0, PLAZA.z0 + 1), z: PLAZA.z0 + 1 };
     run(sim, 0.2);
     const ev = run(sim, 2, { moveZ: 1 });
     expect(ev.some((x) => x.type === 'bossIntro')).toBe(true);
@@ -237,7 +237,7 @@ describe("SCALE's town", () => {
 describe('SCALE', () => {
   function fight() {
     const sim = quiet(walker());
-    sim.player.pos = { x: 0, y: 0, z: SCALE_HOME.z + 20 };
+    sim.player.pos = { x: 0, y: SCALE_HOME.y, z: SCALE_HOME.z + 20 };
     run(sim, 0.2);
     run(sim, SCALE.introTime + 0.5);
     expect(sim.boss!.mode).toBe('idle');
@@ -272,7 +272,7 @@ describe('SCALE', () => {
       const pad = size * SCALE.core + 1; // (how far in from its arena's edge it keeps its middle)
       for (const x of xs)
         for (const z of zs) {
-          const feet = { x, y: 0, z };
+          const feet = { x, y: groundAt(x, z), z };
           // As close as it can come
           b.pos = { x: Math.max(s.min.x + pad, Math.min(s.max.x - pad, x)), y: b.pos.y, z: Math.max(s.min.z + pad, Math.min(s.max.z - pad, z)) };
           expect(scaleTouches(b, bodyBox(feet, WALKER.body)), `size ${size} at ${x}, ${z}`).toBe(true);
@@ -286,7 +286,7 @@ describe('SCALE', () => {
     sim.hurt(100, null);
     run(sim, 6);
     expect(sim.boss!.mode).toBe('dormant');
-    sim.player.pos = { x: RING.half + 3, y: 0, z: -100 };
+    sim.player.pos = { x: RING.half + 3, y: SCALE_HOME.y, z: -100 };
     run(sim, 0.1, { moveX: 1 });
     expect(sim.player.pos.x).toBeGreaterThan(RING.half);
   });
@@ -459,7 +459,7 @@ describe('the walker, made for a rampage', () => {
 
   it('its shell is big, and bursts in an electric explosion: a whole group takes it, and the arcs find them', () => {
     const sim = quiet(walker());
-    sim.player.pos = { x: 0, y: 0, z: -56 };
+    sim.player.pos = { x: 0, y: groundAt(0, -56), z: -56 };
     run(sim, 0.3);
     const drones = sim.enemies.filter((e) => e.kind === 'drone').slice(0, 3);
     expect(drones.length).toBe(3);
@@ -467,7 +467,7 @@ describe('the walker, made for a rampage', () => {
     drones.forEach((e, i) => {
       e.alive = true;
       e.hp = 20;
-      e.pos = { x: (i - 1) * 5, y: 3, z: -80 };
+      e.pos = { x: (i - 1) * 5, y: SCALE_HOME.y + 3, z: -80 };
       e.spawn = { ...e.pos }; // (they keep to where they were put)
     });
     aimAt(sim, drones[1].pos);
@@ -523,20 +523,68 @@ describe('the walker, made for a rampage', () => {
     expect(groundAt(-26, 175)).toBeLessThan(1); // (a lane, on the stair's foot)
     expect(groundAt(0, 120)).toBeCloseTo(BANK.h + 0.04);
     expect(groundAt(20, 120)).toBe(0);
-    expect(groundAt(-20, 60)).toBe(1);
-    expect(groundAt(-26, -100)).toBe(1); // (the steps round SCALE's square)
-    expect(groundAt(-30, -100)).toBe(2);
-    expect(groundAt(-12, -112)).toBeCloseTo(2.7);
-    expect(groundAt(SCALE_HOME.x, SCALE_HOME.z)).toBe(0); // (SCALE's own ground stays flat)
+    expect(groundAt(-20, 60)).toBe(TIER.suburbs.y + 1);
+    const Q = TIER.square.y;
+    expect(groundAt(-26, -100)).toBe(Q + 1); // (the steps round SCALE's square)
+    expect(groundAt(-30, -100)).toBe(Q + 2);
+    expect(groundAt(-12, -112)).toBeCloseTo(Q + 2.7);
+    expect(groundAt(SCALE_HOME.x, SCALE_HOME.z)).toBe(Q); // (SCALE's own ground stays flat)
+    expect(SCALE_HOME.y).toBe(Q);
     // Every rise you can walk up is a step the walker takes; the rest are cliffs to boost up
     expect(WALKER.stepUp).toBeGreaterThan(1);
   });
 
+  it("the whole way's a climb: the main street only ever goes up from the bank to SCALE's square, a step at a time", () => {
+    let last = groundAt(0, BANK.z0 - 2);
+    for (let z = BANK.z0 - 2; z > PLAZA.z0 - 4; z -= 0.25) {
+      if (Math.abs(z - TOWERS.z) < 2.5) continue; // (the towers across it)
+      const y = groundAt(0, z);
+      expect(y, `at z ${z}`).toBeGreaterThanOrEqual(last - 0.05);
+      expect(y - last, `at z ${z}`).toBeLessThan(WALKER.stepUp);
+      last = y;
+    }
+    expect(SCALE_HOME.y).toBeGreaterThan(8);
+    expect(TIER.suburbs.y).toBeLessThan(TIER.downtown.y);
+    expect(TIER.downtown.y).toBeLessThan(TIER.towers.y);
+    expect(TIER.towers.y).toBeLessThan(TIER.square.y);
+  });
+
+  it("walk up the town: through the suburbs, up over the railway into downtown, up to the towers", () => {
+    const sim = quiet(walker());
+    sim.player.pos = { x: 0, y: groundAt(0, 90) + 0.1, z: 90 };
+    run(sim, 0.3);
+    for (let t = 0; t < 40 && sim.player.pos.z > TOWERS.z + 6; t += 0.5) run(sim, 0.5, { moveZ: 1 });
+    expect(sim.player.pos.z).toBeLessThan(TOWERS.z + 6);
+    expect(sim.player.pos.y).toBeCloseTo(TIER.towers.y, 0);
+  });
+
+  it("and behind the towers, the grand stair up to the square", () => {
+    const sim = quiet(walker());
+    sim.player.pos = { x: 0, y: TIER.towers.y + 0.1, z: TOWERS.z - 3 };
+    run(sim, 0.3);
+    for (let t = 0; t < 8 && sim.player.pos.z > PLAZA.z0 - 3; t += 0.25) run(sim, 0.25, { moveZ: 1 });
+    expect(sim.player.pos.z).toBeLessThan(PLAZA.z0 - 3);
+    expect(sim.player.pos.y).toBeCloseTo(TIER.square.y, 0);
+  });
+
+  it("nothing in the town hangs off a tier's edge, and its landmarks are all still there", () => {
+    for (const m of MINIS) {
+      const hx = (m.turn ? m.d : m.w) / 2, hz = (m.turn ? m.w : m.d) / 2;
+      for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) expect(Math.abs(groundAt(m.pos.x + dx * hx, m.pos.z + dz * hz) - m.pos.y), `${m.kind} at ${m.pos.x}, ${m.pos.z}`).toBeLessThanOrEqual(0.6);
+    }
+    const at = (kind: string, x: number, z: number) => MINIS.some((m) => m.kind === kind && Math.hypot(m.pos.x - x, m.pos.z - z) < 0.5);
+    expect(at('tower', WATER_TOWER.x, WATER_TOWER.z)).toBe(true);
+    expect(at('tower', GUN_TOWER.x, GUN_TOWER.z)).toBe(true);
+    for (const kind of ['church', 'fountain', 'bandstand', 'station', 'crane', 'factory']) expect(MINIS.filter((m) => m.kind === kind).length, kind).toBeGreaterThan(0);
+    expect(MINIS.filter((m) => m.kind === 'church').length).toBe(2);
+  });
+
   it("SCALE's shockwaves roll along the ground: up on the arena's steps they pass under you", () => {
-    const ring = { centre: { x: 0, y: 0, z: -100 }, r: 28, hit: false };
-    expect(scaleRingHits(ring, { x: 0, y: 0, z: -72 })).toBe(true);
+    const Q = TIER.square.y;
+    const ring = { centre: { x: 0, y: Q, z: -100 }, r: 28, hit: false };
+    expect(scaleRingHits(ring, { x: 0, y: Q, z: -72 })).toBe(true);
     expect(scaleRingHits(ring, { x: 0, y: groundAt(-26, -100), z: -72 })).toBe(false);
-    expect(scaleRingHits(ring, { x: 0, y: 0.5, z: -72 })).toBe(true); // (not on the low steps)
+    expect(scaleRingHits(ring, { x: 0, y: Q + 0.5, z: -72 })).toBe(true); // (not on the low steps)
   });
 
   it('keeps the bill: what the town it smashes was worth goes on the COLLATERAL tally (and a restart clears it)', () => {
@@ -627,7 +675,7 @@ describe('SCALE\'s town, coming down', () => {
 
   it('a fuel tank goes up, and sets off the tank next to it, one after another', () => {
     const sim = quiet(walker());
-    sim.player.pos = { x: 0, y: 0, z: 60 };
+    sim.player.pos = { x: 0, y: groundAt(0, 60), z: 60 };
     run(sim, 0.2);
     const tanks = MINIS.filter((m) => m.kind === 'fuel' && m.pos.x > 10 && m.pos.z < 100); // (the works')
     sim.cullGroup(tanks[0].group!, 'broken');
@@ -640,7 +688,7 @@ describe('SCALE\'s town, coming down', () => {
 describe("the walker's beam", () => {
   function facingCar() {
     const sim = quiet(walker());
-    sim.player.pos = { x: 0, y: 0, z: 100 };
+    sim.player.pos = { x: 0, y: groundAt(0, 100), z: 100 };
     run(sim, 0.3);
     const car = MINIS.find((m) => m.kind === 'car' && m.pos.x > 12 && m.pos.z > 108)!;
     aimAt(sim, { x: car.pos.x, y: car.pos.y + car.h / 2, z: car.pos.z });
@@ -677,7 +725,7 @@ describe("the walker's beam", () => {
     const e = sim.enemies.find((k) => k.kind === 'rammer')!;
     e.alive = true;
     e.hp = 20;
-    e.pos = { x: 0, y: 0.6, z: 80 };
+    e.pos = { x: 0, y: groundAt(0, 80) + 0.6, z: 80 };
     e.spawn = { ...e.pos };
     aimAt(sim, e.pos);
     run(sim, 0.05, (t) => ({ usePressed: t === 0 }));

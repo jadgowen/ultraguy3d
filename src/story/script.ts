@@ -517,10 +517,10 @@ export const WALKER: Record<string, Line[]> = {
     R("One. Billion. Dollars. You've flattened a billion dollars of town in a walker made of tape."),
     P('bwee... (it has run out of card)'),
   ],
-  walkerRail: [R("A train set! It used to be a real train. Step over it or through it. And mind the rammers coming up the main street: they're the size they always were.")],
+  walkerRail: [R("A train set! It used to be a real train. Step over it or through it, then up the steps: the whole town climbs from here, uphill all the way to the square. And mind the rammers coming down the main street: they're the size they always were.")],
   walkerTown: [R("Downtown. The office blocks come up to her chest: too tall to walk through. STOMP them, shoot them, or take the streets round.")],
-  walkerTowers: [R("Skyscrapers, wall to wall across the town. Taller than you! Well. Just. Bring one down with the cannon, or walk up and STOMP till it goes.")],
-  walkerPlaza: [R("The square's up ahead. Pip's readings are off the scale. Ha. Off the SCALE. Sorry. Go carefully.")],
+  walkerTowers: [R("Skyscrapers, wall to wall across the town, and the square up on the top of the hill behind them. Taller than you! Well. Just. Bring one down with the cannon, or walk up and STOMP till it goes.")],
+  walkerPlaza: [R("The square's up these steps, right at the top of the town. Pip's readings are off the scale. Ha. Off the SCALE. Sorry. Go carefully.")],
   /** Its cinematic: it grows itself up out of a street lamp's worth of nothing. (A retry: `retry`.) */
   intro: [
     S('oh. you brought a bigger toy.'),
