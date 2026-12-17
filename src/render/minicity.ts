@@ -90,7 +90,7 @@ function puffTexture(): THREE.CanvasTexture {
 }
 
 /** A ground-level puff of dust, or a lump of rubble flung off something coming down. */
-interface Mote { pos: THREE.Vector3; vel: THREE.Vector3; life: number; max: number; size: number; spin: THREE.Vector3; rot: THREE.Euler; c: THREE.Color }
+interface Mote { pos: THREE.Vector3; vel: THREE.Vector3; life: number; max: number; size: number; spin: THREE.Vector3; rot: THREE.Euler; c: THREE.Color; floor: number }
 
 /** Something of the town on its way down (see `collapse`). */
 interface Fall {
@@ -108,6 +108,8 @@ interface Fall {
   dir: THREE.Vector3;
   landed: boolean;
   puff: number;
+  /** The ground it stood on (rubble lands there). */
+  ground: number;
 }
 
 /** Something hitting the ground hard, for main.ts to shake the camera and thump: where, and how big. */
@@ -355,7 +357,7 @@ export class MiniMeshes {
     const a = Math.random() * Math.PI * 2;
     const dir = style === 'topple' && fall ? new THREE.Vector3(fall.x, 0, fall.z) : new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
     const dur = style === 'squash' ? 0.22 + s.h * 0.08 : style === 'sink' ? 1.1 + s.h * 0.22 : TOPPLE.shake + TOPPLE.fall(s.h) + 0.7;
-    const f: Fall = { group, style, t: 0, dur, foot: new THREE.Vector3(s.pos.x, s.pos.y, s.pos.z), h: s.h, hx, hz, colours, dir, landed: false, puff: 0 };
+    const f: Fall = { group, style, t: 0, dur, foot: new THREE.Vector3(s.pos.x, s.pos.y, s.pos.z), h: s.h, hx, hz, colours, dir, landed: false, puff: 0, ground: s.pos.y };
     this.falls.set(group, f);
     // Straight off: a jolt of dust round its foot, bits off it
     this.dustRing(f, style === 'squash' ? 6 : 10, style === 'squash' ? 0.35 : 0.6);
@@ -376,7 +378,7 @@ export class MiniMeshes {
   private puffAt(at: THREE.Vector3, vel: THREE.Vector3, size: number, life: number): void {
     if (this.dusts.length >= DUST_MAX) this.dusts.shift();
     const g = 0.72 + Math.random() * 0.2;
-    this.dusts.push({ pos: at.clone(), vel, life, max: life, size: size * 1.3, spin: new THREE.Vector3(), rot: new THREE.Euler(Math.random(), Math.random(), 0), c: new THREE.Color(g, g * 0.93, g * 0.84) });
+    this.dusts.push({ pos: at.clone(), vel, life, max: life, size: size * 1.3, spin: new THREE.Vector3(), rot: new THREE.Euler(Math.random(), Math.random(), 0), c: new THREE.Color(g, g * 0.93, g * 0.84), floor: 0 });
   }
 
   /** Lumps of it flung off, from up to `top` high. */
@@ -388,7 +390,7 @@ export class MiniMeshes {
       const vel = new THREE.Vector3(Math.cos(a) * (1.5 + Math.random() * 3), 2 + Math.random() * 4, Math.sin(a) * (1.5 + Math.random() * 3));
       const c = f.colours[Math.floor(Math.random() * f.colours.length)].clone();
       const size = 0.08 + Math.random() * 0.16 * Math.min(2, 0.6 + f.h * 0.3);
-      this.lumps.push({ pos: at, vel, life: 1.6 + Math.random() * 0.8, max: 2.4, size, spin: new THREE.Vector3(Math.random() * 10, Math.random() * 10, Math.random() * 10), rot: new THREE.Euler(), c });
+      this.lumps.push({ pos: at, vel, life: 1.6 + Math.random() * 0.8, max: 2.4, size, spin: new THREE.Vector3(Math.random() * 10, Math.random() * 10, Math.random() * 10), rot: new THREE.Euler(), c, floor: f.ground });
     }
   }
 
@@ -519,9 +521,9 @@ export class MiniMeshes {
       }
       c.vel.y -= 18 * dt;
       c.pos.addScaledVector(c.vel, dt);
-      if (c.pos.y < c.size / 2) {
+      if (c.pos.y < c.floor + c.size / 2) {
         // Bounces once or twice, and lies there
-        c.pos.y = c.size / 2;
+        c.pos.y = c.floor + c.size / 2;
         c.vel.y = Math.abs(c.vel.y) < 1.2 ? 0 : -c.vel.y * 0.3;
         c.vel.x *= 0.5;
         c.vel.z *= 0.5;
@@ -549,7 +551,8 @@ export class MiniMeshes {
     for (const { mesh, i, m, c } of this.groups.get(group) ?? []) {
       // (Squashed down onto the ground, and spread a little: about its own foot)
       const at = new THREE.Vector3().setFromMatrixPosition(m);
-      const toFoot = new THREE.Matrix4().makeTranslation(-at.x, 0, -at.z), back = new THREE.Matrix4().makeTranslation(at.x, 0, at.z);
+      const y0 = this.specs.get(group)?.pos.y ?? 0; // (down onto the ground it stood on: a hill's, a terrace's)
+      const toFoot = new THREE.Matrix4().makeTranslation(-at.x, -y0, -at.z), back = new THREE.Matrix4().makeTranslation(at.x, y0, at.z);
       mesh.setMatrixAt(i, back.clone().multiply(flat).multiply(toFoot).multiply(m));
       mesh.setColorAt(i, dark.copy(c).multiplyScalar(0.5));
       mesh.instanceMatrix.needsUpdate = true;

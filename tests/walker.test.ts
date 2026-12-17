@@ -4,10 +4,10 @@ import { describe, expect, it } from 'vitest';
 import type { Box, Vec3 } from '../src/game/collision';
 import { FUEL, MINI_VALUE, miniBoxes, miniFall, money, toppleTime } from '../src/game/minicity';
 import { type SimInput, Sim } from '../src/game/sim';
-import { AXES, SCALE, handlePos, handlesLeft, scaleTouches } from '../src/game/scale';
+import { AXES, SCALE, handlePos, handlesLeft, scaleRingHits, scaleTouches } from '../src/game/scale';
 import { bodyBox } from '../src/game/collision';
 import { WALKER } from '../src/game/walker';
-import { HOLE, MAIN, MINIS, PLAZA, RING, SCALE_HOME, TOWERS, WALKER_LEVEL } from '../src/levels/walker';
+import { BANK, HILL, HOLE, MAIN, MINIS, PLAZA, RING, SCALE_HOME, TOWERS, WALKER_LEVEL, groundAt } from '../src/levels/walker';
 
 const DT = 1 / 120;
 const idle: SimInput = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, firePressed: false, fireHeld: false, slidePressed: false };
@@ -490,16 +490,58 @@ describe('the walker, made for a rampage', () => {
     expect(ev.filter((e) => e.type === 'broken').length).toBeGreaterThanOrEqual(4);
   });
 
-  it('the stage is longer: it starts out on the motorway, and the jam is walked right through to the suburbs', () => {
+  it("the stage is longer: up the hill, over the top, down onto the motorway's bank, through the jam to the suburbs", () => {
     const sim = quiet(walker());
-    expect(sim.player.pos.z).toBeGreaterThan(140);
+    expect(sim.player.pos.z).toBeGreaterThan(200);
     run(sim, 0.3);
-    run(sim, 14, { moveZ: 1 });
+    let top = 0, onBank = false;
+    for (let t = 0; t < 30 && sim.player.pos.z > 80; t += 0.5) {
+      run(sim, 0.5, { moveZ: 1 });
+      top = Math.max(top, sim.player.pos.y);
+      if (sim.player.pos.z < BANK.z0 - 4 && sim.player.pos.z > BANK.z1 + 4 && sim.player.pos.y > BANK.h - 0.1) onBank = true;
+    }
+    expect(top).toBeGreaterThan(HILL.h - 0.1); // (up the stair, over the hill)
+    expect(onBank).toBe(true);
     expect(sim.player.pos.z).toBeLessThan(80);
+  });
+
+  it('or the low road: round the foot of the hill, through the allotments, to the farm, never up', () => {
+    const sim = quiet(walker());
+    sim.player.pos = { x: -28, y: 0, z: 208 };
+    run(sim, 0.3);
+    let top = 0;
+    for (let t = 0; t < 20 && sim.player.pos.z > 140; t += 0.5) {
+      run(sim, 0.5, { moveZ: 1 });
+      top = Math.max(top, sim.player.pos.y);
+    }
+    expect(sim.player.pos.z).toBeLessThan(140);
+    expect(top).toBeLessThan(1);
+  });
+
+  it("the land has its ups and downs: a hill, the bank, the terrace, the arena's steps and monuments", () => {
+    expect(groundAt(0, 175)).toBeGreaterThan(HILL.h);
+    expect(groundAt(-26, 175)).toBeLessThan(1); // (a lane, on the stair's foot)
+    expect(groundAt(0, 120)).toBeCloseTo(BANK.h + 0.04);
+    expect(groundAt(20, 120)).toBe(0);
+    expect(groundAt(-20, 60)).toBe(1);
+    expect(groundAt(-26, -100)).toBe(1); // (the steps round SCALE's square)
+    expect(groundAt(-30, -100)).toBe(2);
+    expect(groundAt(-12, -112)).toBeCloseTo(2.7);
+    expect(groundAt(SCALE_HOME.x, SCALE_HOME.z)).toBe(0); // (SCALE's own ground stays flat)
+    // Every rise you can walk up is a step the walker takes; the rest are cliffs to boost up
+    expect(WALKER.stepUp).toBeGreaterThan(1);
+  });
+
+  it("SCALE's shockwaves roll along the ground: up on the arena's steps they pass under you", () => {
+    const ring = { centre: { x: 0, y: 0, z: -100 }, r: 28, hit: false };
+    expect(scaleRingHits(ring, { x: 0, y: 0, z: -72 })).toBe(true);
+    expect(scaleRingHits(ring, { x: 0, y: groundAt(-26, -100), z: -72 })).toBe(false);
+    expect(scaleRingHits(ring, { x: 0, y: 0.5, z: -72 })).toBe(true); // (not on the low steps)
   });
 
   it('keeps the bill: what the town it smashes was worth goes on the COLLATERAL tally (and a restart clears it)', () => {
     const sim = quiet(walker());
+    sim.player.pos = { x: 0, y: groundAt(0, 140) + 0.1, z: 140 }; // (the jam)
     run(sim, 0.3);
     const ev = run(sim, 6, { moveZ: 1 });
     const broken = ev.filter((e) => e.type === 'broken');
@@ -570,7 +612,13 @@ describe('SCALE\'s town, coming down', () => {
     const e = sim.enemies.find((k) => k.kind === 'rammer')!;
     e.alive = true;
     e.hp = 10;
-    e.pos = { x: t.pos.x, y: 0.6, z: t.pos.z - t.h * 0.6 };
+    // (somewhere clear along the way it'll fall)
+    const boxes = MINIS.filter((m) => m !== t).flatMap((m) => miniBoxes(m));
+    const half = Math.max(t.w, t.d) / 2;
+    let z = t.pos.z - half - 0.8;
+    while (boxes.some((b) => t.pos.x > b.min.x - 0.6 && t.pos.x < b.max.x + 0.6 && z > b.min.z - 0.6 && z < b.max.z + 0.6)) z -= 0.25;
+    expect(z).toBeGreaterThan(t.pos.z - half - t.h + 0.5);
+    e.pos = { x: t.pos.x, y: 0.6, z };
     e.spawn = { ...e.pos };
     sim.cullGroup(t.group!, 'broken');
     run(sim, toppleTime(t.h) + 0.1);
@@ -581,7 +629,7 @@ describe('SCALE\'s town, coming down', () => {
     const sim = quiet(walker());
     sim.player.pos = { x: 0, y: 0, z: 60 };
     run(sim, 0.2);
-    const tanks = MINIS.filter((m) => m.kind === 'fuel' && m.pos.x > 10);
+    const tanks = MINIS.filter((m) => m.kind === 'fuel' && m.pos.x > 10 && m.pos.z < 100); // (the works')
     sim.cullGroup(tanks[0].group!, 'broken');
     const ev = run(sim, FUEL.delay * 6);
     expect(ev.filter((e) => e.type === 'fuelBoom').length).toBeGreaterThanOrEqual(3);

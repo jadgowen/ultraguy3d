@@ -28,9 +28,9 @@ const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: num
 const block = (kind: BlockKind, b: Box, extra: Partial<Block> = {}): Block => ({ kind, ...b, ...extra });
 
 /** The hole the town sits in: its floor, from side to side and south to north. */
-export const HOLE = { half: 36, z0: 150, z1: -136, rim: 9 };
+export const HOLE = { half: 36, z0: 214, z1: -136, rim: 9 };
 /** The main street (kept clear but for cars), south to north. */
-export const MAIN = { half: 5, z0: 146, z1: -60 };
+export const MAIN = { half: 5, z0: 210, z1: -60 };
 /** The row of skyscrapers across the town: where, each one's width, how many, how tall. */
 export const TOWERS = { z: -52, size: 4.5, columns: 16, h: 6.5 };
 /** The town square. */
@@ -51,6 +51,74 @@ export const WATER_TOWER = { x: 24, z: 100, w: 2.6, h: 5.5 };
 /** The skyscraper with a gun post on its roof (it doesn't come down). */
 export const GUN_TOWER = { x: -12, z: 2, w: 4, h: 5 };
 
+
+/**
+ * The lie of the land: SCALE scooped up the ground with the town, hills and all. Where you start, a hill with
+ * the old village on top (the main road climbs it by a stair of terraces; lanes go round its foot either side,
+ * and stairs join them up its flanks); off its far side, the motorway on an embankment, high over the farm and
+ * the retail park, down a stair into the suburbs. The west suburbs stand on a terrace, the railway on a bank,
+ * and SCALE's square has steps up round its edge (the shockwaves roll along the ground: they pass under you up
+ * there), a raised churchyard, two stepped monuments to dive from and a dais for the bandstand.
+ * Each piece: its box (from the floor up to its top) and what it's made of. Anything taller than the walker's
+ * step (WALKER.stepUp) is a cliff: boost up it, or find the stair.
+ */
+export const HILL = { half: 17, z0: 192, z1: 158, h: 3 };
+export const BANK = { half: 6, z0: 154, z1: 104, h: 2 };
+interface Rise { b: Box; look: Block['look'] }
+const rises: Rise[] = [];
+const rise = (x0: number, z0: number, x1: number, z1: number, top: number, look: Block['look'] = 'paving') => rises.push({ b: box(x0, -1, z0, x1, top, z1), look });
+/** A stair of `n` steps of `rise` each, from `from` (its first step's top) up the way (dx, dz), `w` wide, `depth` deep each. */
+function stair(cx: number, cz: number, dx: number, dz: number, w: number, n: number, from: number, step: number, depth = 2, look: Block['look'] = 'concrete') {
+  for (let k = 0; k < n; k++) {
+    const a = k * depth, b = (k + 1) * depth;
+    if (dx === 0) rise(cx - w / 2, cz + dz * a, cx + w / 2, cz + dz * b, from + step * k, look);
+    else rise(cx + dx * a, cz - w / 2, cx + dx * b, cz + w / 2, from + step * k, look);
+  }
+}
+// The hill: its top, the road's stair up its south face and down its north one (onto the embankment), the
+// stairs up its flanks from the lanes
+rise(-HILL.half, HILL.z1, HILL.half, HILL.z0, HILL.h, 'leaves');
+rise(-MAIN.half, HILL.z1, MAIN.half, HILL.z0, HILL.h + 0.04, 'asphalt');
+stair(0, 204, 0, -1, 10, 6, 0.5, 0.5);
+rise(-MAIN.half - 1, BANK.z0, MAIN.half + 1, HILL.z1, 2.5, 'concrete');
+for (const side of [-1, 1]) stair(side * (HILL.half + 10), 175, -side, 0, 6, 5, 0.5, 0.5);
+// The embankment: the motorway up on it, down a stair at its north end
+rise(-BANK.half, BANK.z1, BANK.half, BANK.z0, BANK.h, 'gravel');
+rise(-MAIN.half, BANK.z1, MAIN.half, BANK.z0, BANK.h + 0.04, 'asphalt');
+stair(0, BANK.z1, 0, -1, 12, 3, 1.5, -0.5);
+// ...and a stair down each side, by the farm and the retail park
+for (const side of [-1, 1]) stair(side * (BANK.half + 6), 140, -side, 0, 4, 3, 0.5, 0.5);
+// The west suburbs, up a step on their terrace; the railway on its bank
+rise(-HOLE.half, 40, -MAIN.half - 1, 80, 1, 'paving');
+rise(-HOLE.half, 30.6, HOLE.half, 32.4, 0.6, 'gravel');
+// SCALE's square: steps up round its edges (inside its ring), the churchyard up another, the monuments, the dais
+// (stands, two tiers, along both sides and across the far end)
+rise(-31, -129.5, -25, -70, 1, 'marble');
+rise(25, -129.5, 31, -70, 1, 'marble');
+rise(-31, -129.5, 31, -121, 1, 'marble');
+rise(-31, -129.5, -28, -76, 2, 'marble');
+rise(28, -129.5, 31, -76, 2, 'marble');
+rise(-31, -129.5, 31, -125.5, 2, 'marble');
+rise(-28, -129.5, -15.5, -115, 2, 'cobbles');
+rise(-26.5, -127.5, -17.5, -117, 3, 'cobbles');
+// (low ones out on the square: a garden round the fountain, a broad step across its far side; low enough
+// that the shockwaves still catch you on them)
+rise(-18, -88, -10, -80, 0.5, 'paving');
+rise(-20, -120.5, 20, -116, 0.5, 'paving');
+for (const [x, z] of [[-12, -112], [12, -108]] as const) {
+  rise(x - 3.5, z - 3.5, x + 3.5, z + 3.5, 0.9, 'marble');
+  rise(x - 2.2, z - 2.2, x + 2.2, z + 2.2, 1.8, 'marble');
+  rise(x - 1, z - 1, x + 1, z + 1, 2.7, 'marble');
+}
+rise(13.5, -88.5, 18.5, -83.5, 0.6, 'marble');
+
+/** The ground's height at a point (0 where nothing's raised it). */
+export function groundAt(x: number, z: number): number {
+  let y = 0;
+  for (const r of rises) if (x >= r.b.min.x && x <= r.b.max.x && z >= r.b.min.z && z <= r.b.max.z) y = Math.max(y, r.b.max.y);
+  return y;
+}
+
 const WALLS = ['#f4ead8', '#f8f4ec', '#f2dca0', '#c8dcf0', '#f0c8b8', '#d8e8c8', '#e8d8f0'];
 const ROOFS = ['#b84a3a', '#8a4a30', '#6a6a72', '#a8583a', '#4a5a6a'];
 const CARS = ['#d83a30', '#3a6ad0', '#f0f0f0', '#40a060', '#f2c230', '#30343c'];
@@ -65,8 +133,38 @@ const between = (a: number, b: number) => a + (b - a) * rand();
 const minis: MiniSpec[] = [];
 function put(kind: MiniKind, x: number, z: number, w: number, d: number, h: number, colour: string, extra: Partial<MiniSpec> = {}): void {
   const hp = extra.hp ?? MINI_HP[kind];
-  minis.push({ kind, pos: { x, y: 0, z }, w, d, h, colour, hp, ...(hp > 0 ? { group: `mini${minis.length}` } : {}), ...extra });
+  minis.push({ kind, pos: { x, y: groundAt(x, z), z }, w, d, h, colour, hp, ...(hp > 0 ? { group: `mini${minis.length}` } : {}), ...extra });
 }
+
+// The hill: the old village on top, either side of the road (a church, a brewery, cottages round them)
+put('church', -11, 173, 3.6, 6, 4.6, '#d8d0c0', { roof: '#4a4a52' });
+put('factory', 11, 173, 6, 4.4, 2.4, '#c8a888', { roof: '#6a4a3a' });
+for (const side of [-1, 1]) {
+  for (let z = 189; z > 160; z -= 3.6) {
+    if (Math.abs(z - 173) < 5.5) continue; // (the church, the brewery)
+    for (const x of [7.6, 11, 14.4]) {
+      if (rand() < 0.18) put('tree', side * x, z, 1.1, 1.1, between(1.1, 1.4), pick(LEAVES));
+      else put('house', side * x, z, between(1.5, 1.9), between(1.5, 1.8), between(0.8, 1.05), pick(WALLS), { roof: pick(ROOFS), turn: rand() < 0.5 });
+    }
+  }
+}
+for (const z of [190, 180, 168, 160]) for (const side of [-1, 1]) put('tree', side * (MAIN.half + 0.8), z, 1, 1, 1.2, pick(LEAVES));
+put('car', 2.6, 184, 0.5, 1.1, 0.55, pick(CARS));
+put('car', -2.4, 166, 0.5, 1.1, 0.55, pick(CARS));
+// Round its foot, the lanes. West: allotments, rows of greenhouses and sheds, an orchard, a silo
+for (let z = 206; z > 152; z -= 4.2) {
+  if (z < 180 && z > 170) continue; // (the stair up the hill)
+  for (const x of [-33, -28.5, -22]) {
+    if (rand() < 0.3) put('tree', x + between(-0.5, 0.5), z, 1.1, 1.1, between(1, 1.4), pick(LEAVES));
+    else put('shop', x, z, 2.6, 1.6, 0.8, '#d8f0e8', { roof: '#a8d8c8' });
+  }
+}
+put('silo', -34, 168, 1.6, 1.6, 2.4, '#c8ccd0', { roof: '#9aa0a8' });
+// East: a lorry park (trailers in rows, a depot, a tank farm) and billboards facing the road
+put('factory', 27, 199, 7, 5, 2.4, '#a8b0b8', { roof: '#5a5e66' });
+for (let z = 192; z > 180; z -= 3.2) for (const x of [21, 23.2, 25.4, 30, 32.2]) if (rand() < 0.8) put('train', x, z, 0.9, 2.6, 0.95, pick(['#f0f0f0', '#d83a30', '#3a6ad0', '#f2c230']), { turn: false });
+for (const [x, z] of [[28, 166], [30.6, 166], [33.2, 166], [29.3, 163.4], [31.9, 163.4]] as const) put('fuel', x, z, 2.1, 2.1, 1.5, '#f0f0ec');
+for (const z of [196, 162]) put('billboard', MAIN.half + 4, z, 2.4, 0.12, 1.6, '#ffffff', { turn: true });
 
 // The outskirts. The motorway: four lanes, nose to tail, every car left where it stopped (walk through the lot)
 for (let z = OUTSKIRTS.z0 - 6; z > OUTSKIRTS.z1 + 2; z -= 2.5) {
@@ -78,7 +176,7 @@ put('house', -24, 104, 2, 2, 1.1, '#f4ead8', { roof: '#6a6a72' });
 // Grain silos by the barns
 for (const [x, z] of [[-18.2, 135], [-18.2, 132.4], [-30, 126.5]] as const) put('silo', x, z, 1.5, 1.5, 2.2, '#c8ccd0', { roof: '#9aa0a8' });
 // Billboards along the motorway, facing the traffic (Rivet's adverts: walk through them)
-for (const z of [138, 122, 106, 90]) put('billboard', -MAIN.half - 1.2, z, 2.4, 0.12, 1.6, '#ffffff', { flip: true });
+for (const z of [130, 114, 90]) put('billboard', -BANK.half - 1.6, z, 2.4, 0.12, 1.6, '#ffffff', { flip: true });
 for (let x = -30; x <= -18; x += 2.4) for (let z = 90; z >= 82; z -= 2.6) put('tree', x, z, 1, 1, 1.1, pick(LEAVES));
 // The retail park, east: big-box stores (office-sized: stomp or shoot them), a row of shops, a car park full
 for (const [x, z] of [[14, 132], [26, 132], [30, 118]] as const) put('office', x, z, 5, 4, between(1.8, 2.2), pick(OFFICES));
@@ -160,7 +258,7 @@ for (const side of [-1, 1]) {
   for (let z = -68; z > PLAZA.z1 + 2; z -= 3.6) put(rand() < 0.3 ? 'tree' : 'house', side * (PLAZA.half + 1.4), z, 1.8, 1.8, between(0.8, 1.1), pick(WALLS), { roof: pick(ROOFS), turn: true });
 }
 for (let x = -PLAZA.half + 2; x < PLAZA.half - 1; x += 3.6) if (Math.abs(x) > 4) put('house', x, PLAZA.z1 + 1.4, 1.8, 1.8, between(0.8, 1.1), pick(WALLS), { roof: pick(ROOFS) });
-put('church', -22, -122, 4, 7, 5, '#e8e0d0', { roof: '#5a5a62' });
+put('church', -22, -122.2, 4, 7, 5, '#e8e0d0', { roof: '#5a5a62' });
 put('fountain', -14, -84, 2.4, 2.4, 1.1, '#c8c4bc');
 put('bandstand', 16, -86, 3, 3, 1.6, '#ffffff', { roof: '#3a7a5a' });
 put('office', 20, -112, 3.6, 3.6, 2.4, pick(OFFICES));
@@ -183,8 +281,8 @@ const blocks: Block[] = [
   block('floor', box(-HOLE.half, 0, 112, -MAIN.half - 3, 0.04, 140), { look: 'mud' }),
   block('floor', box(-HOLE.half, 0, 92, -MAIN.half - 3, 0.04, 110), { look: 'leaves' }),
   block('floor', box(MAIN.half + 3, 0, 102, HOLE.half, 0.04, 126), { look: 'asphalt' }),
-  // The railway's bed
-  block('floor', box(-HOLE.half, 0, 30.6, HOLE.half, 0.05, 32.4), { look: 'gravel' }),
+  // The lie of the land (hills, banks, terraces, steps)
+  ...rises.map((r) => block('floor', r.b, { look: r.look })),
   // The sides of the hole: rock, too steep to climb
   block('wall', box(-HOLE.half - 6, -1, HOLE.z1 - 6, -HOLE.half, ROCK, HOLE.z0 + 6), { look: 'rock' }),
   block('wall', box(HOLE.half, -1, HOLE.z1 - 6, HOLE.half + 6, ROCK, HOLE.z0 + 6), { look: 'rock' }),
@@ -205,6 +303,16 @@ const blocks: Block[] = [
 ];
 
 const enemies: EnemySpawn[] = [
+  // The hill: on the road over the top, in both lanes round its foot (heights here are over the ground)
+  { kind: 'drone', pos: { x: -8, y: 7, z: 186 } },
+  { kind: 'rammer', pos: { x: 2, y: 0.6, z: 178 } },
+  { kind: 'hopper', pos: { x: -2, y: 0.5, z: 164 } },
+  { kind: 'hopper', pos: { x: -26, y: 0.5, z: 196 } },
+  { kind: 'drone', pos: { x: -28, y: 7, z: 166 } },
+  { kind: 'rammer', pos: { x: -24, y: 0.6, z: 156 } },
+  { kind: 'hopper', pos: { x: 27, y: 0.5, z: 176 } },
+  { kind: 'drone', pos: { x: 28, y: 8, z: 158 } },
+  { kind: 'bomber', pos: { x: 24, y: 12, z: 186 } },
   // The outskirts: drones over the jam, hoppers in the fields, rammers down the motorway, a gun post on the
   // water tower, bombers over the retail park
   { kind: 'drone', pos: { x: -3, y: 7, z: 126 } },
@@ -262,8 +370,12 @@ const enemies: EnemySpawn[] = [
   { kind: 'warden', pos: { x: -8, y: 1, z: -36 } },
 ];
 
+// (Up on the ground where each stands)
+for (const e of enemies) e.pos.y += groundAt(e.pos.x, e.pos.z);
+
 const checkpoints: Checkpoint[] = [
-  { area: null, spawn: { x: 0, y: 0, z: 142 }, yaw: 0 },
+  { area: null, spawn: { x: 0, y: 0, z: 208 }, yaw: 0 },
+  { area: box(-MAIN.half, BANK.h - 1, 146, MAIN.half, BANK.h + 5, 152), spawn: { x: 0, y: BANK.h + 0.1, z: 148 }, yaw: 0 },
   { area: box(-MAIN.half, -1, 74, MAIN.half, 5, 78), spawn: { x: 0, y: 0, z: 76 }, yaw: 0 },
   { area: box(-MAIN.half, -1, 24, MAIN.half, 5, 28), spawn: { x: 0, y: 0, z: 26 }, yaw: 0 },
   { area: box(-MAIN.half, -1, PLAZA.z0, MAIN.half, 5, TOWERS.z - 3), spawn: { x: 0, y: 0, z: -58 }, yaw: 0 },
@@ -295,6 +407,7 @@ export const WALKER_LEVEL: Level = {
   // CULL's drop-ships: one over the retail park's car park, one by the works, one as you cross the railway, one
   // downtown, one before the towers. Each beams down a wave; shoot it down first and the rest never come
   dropships: [
+    { area: box(-HOLE.half, -1, 168, HOLE.half, 12, 172), at: { x: 0, y: HILL.h, z: 162 }, from: { x: -90, y: 50, z: 230 }, kinds: ['hopper', 'rammer', 'drone', 'hopper'] },
     { area: box(-HOLE.half, -1, 104, HOLE.half, 12, 108), at: { x: 14, y: 0, z: 100 }, from: { x: 80, y: 45, z: 150 }, kinds: ['hopper', 'rammer', 'hopper', 'drone', 'rammer'] },
     { area: box(-HOLE.half, -1, 52, HOLE.half, 12, 56), at: { x: -2, y: 0, z: 42 }, from: { x: 90, y: 45, z: 90 }, kinds: ['hopper', 'rammer', 'drone', 'hopper', 'splitter'] },
     { area: box(-HOLE.half, -1, 26, HOLE.half, 12, 30), at: { x: -2, y: 0, z: 12 }, from: { x: -90, y: 50, z: 0 }, kinds: ['rammer', 'splitter', 'hopper', 'drone', 'hopper', 'rammer'] },
@@ -302,6 +415,10 @@ export const WALKER_LEVEL: Level = {
     { area: box(-HOLE.half, -1, -26, HOLE.half, 12, -22), at: { x: 6, y: 0, z: -38 }, from: { x: 90, y: 55, z: -70 }, kinds: ['warden', 'rammer', 'bomber', 'splitter', 'hopper', 'drone'] },
   ],
   pickups: [
+    // The hill: on top, and in each lane
+    { pos: { x: 0, y: 0.6, z: 176 }, big: true },
+    { pos: { x: -30, y: 0.6, z: 186 }, big: true },
+    { pos: { x: 32, y: 0.6, z: 178 }, big: false },
     // The outskirts: on the farm, on the water tower (by the gun post), in the car park, by the petrol station
     { pos: { x: -24, y: 0.6, z: 128 }, big: true },
     { pos: { x: WATER_TOWER.x - 1, y: WATER_TOWER.h + 0.6, z: WATER_TOWER.z }, big: true },
@@ -333,7 +450,9 @@ export const WALKER_LEVEL: Level = {
   walker: true,
   minis: MINIS as MiniSpec[],
   triggers: [
-    trigger('walkerDrop', box(-MAIN.half, -1, 132, MAIN.half, 6, 140)),
+    trigger('walkerDrop', box(-HOLE.half, -1, 198, HOLE.half, 8, 205)),
+    trigger('walkerHill', box(-HOLE.half, -1, 184, HOLE.half, 10, 190)),
+    trigger('walkerBank', box(-HOLE.half, -1, 144, HOLE.half, 10, 150)),
     trigger('walkerJam', box(-HOLE.half, -1, 112, HOLE.half, 8, 120)),
     trigger('walkerSuburbs', box(-HOLE.half, -1, 70, HOLE.half, 8, 76)),
     trigger('walkerWorks', box(-HOLE.half, -1, 60, HOLE.half, 8, 64)),
@@ -347,3 +466,5 @@ export const WALKER_LEVEL: Level = {
   // Out past the rim of the hole: hills, birds; no skyline (the town's down here, small)
   scenery: { seed: 11, wallsFrom: 99, skyline: false, mesas: true, birds: 6, dust: '#fff0d8' },
 };
+// (The pickups too: up on the ground where each is)
+for (const p of WALKER_LEVEL.pickups) p.pos.y += groundAt(p.pos.x, p.pos.z);

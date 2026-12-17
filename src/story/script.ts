@@ -461,10 +461,16 @@ export const WALKER: Record<string, Line[]> = {
     R("Hold jump and her boosters lift her. Slide to dash. The fuel's the same for both, and it only fills back up on the ground, so watch the gauge."),
   ],
   walkerDrop: [
-    R("Look down. LOOK DOWN. That's a whole town round your ankles. SCALE shrank it, ground and all, and left it sat in a hole."),
+    R("Look down. LOOK DOWN. That's a whole town round your ankles. SCALE shrank it, ground and all, and left it sat in a hole. Hills and all."),
     R("Pip checked: everybody got out when it started shrinking. Nobody's home. So don't tiptoe. Anything lower than her knees, walk right through."),
     P('bwee... (it is apologising to the houses in advance)'),
   ],
+  /** Up on the hill, the first look over SCALE's town; and off its far side, onto the motorway's bank. */
+  walkerHill: [
+    R("SCALE scooped up the hill with the town. Village and all. You can see the whole place from up here."),
+    R("Road goes over the top. Lanes go round the bottom, either side, and there are stairs between. Your call."),
+  ],
+  walkerBank: [R("The motorway's up on its bank from here. Stay up top with the traffic, or take the stairs down to the farm or the shops. Big drop either side, mind. Boost back up if you change your mind.")],
   walkerJam: [
     R("The motorway into town. Everybody left their cars when it started shrinking. Nose to tail, all the way in."),
     R("They're insured. Probably. Walk through."),
@@ -482,8 +488,9 @@ export const WALKER: Record<string, Line[]> = {
   ],
   dropship2: [R("Another drop-ship! CULL really doesn't want you near SCALE.")],
   dropship3: [R("Another one, over the works! Bring it down on the fuel tanks. Go on. For me.")],
-  dropship4: [R("Drop-ship, downtown! It's a busy afternoon for CULL.")],
-  dropship5: [R("Here comes the last one. A big wave in this one. Bring it down on the towers for me.")],
+  dropship4: [R("Drop-ship over the railway! It's a busy afternoon for CULL.")],
+  dropship5: [R("Downtown, another one. I've stopped counting. Pip hasn't.")],
+  dropship6: [R("Here comes the last one. A big wave in this one. Bring it down on the towers for me.")],
   shipDown: [R("DOWN IT GOES! Mind where it lands. Actually, don't. It's CULL's town now, apparently.")],
   /** A tower (or crane) toppled, the first time; then one that took three or more with it. */
   timber: [
@@ -525,7 +532,7 @@ export const WALKER: Record<string, Line[]> = {
     R("Or boost up over one and STOMP in the air: you'll dive. Come down on a handle with all two tonnes of you!"),
   ],
   retry: [R("Back at it. Shoot a handle off, then hit it while it's small. And hop the rings!")],
-  ring: [R("Shockwave! Hop it, or boost right over it!")],
+  ring: [R("Shockwave! Hop it, boost over it, or get up the steps round the edge: they roll along the ground, so they go under you up there!")],
   volley: [R("It's throwing things! They get bigger as they come. Keep moving!")],
   shrink: [
     S('no. no no no. not SMALL.'),

@@ -1116,6 +1116,29 @@ VANTAGE, SPLINE.
 - ☑ Rivet on the first topple (TIMBER), on a domino of three or more, on the first fuel tank, on a rampage of
   twenty, on reaching the works and the building site, and on drop-ships four and five.
 
+## SCALE's town, with hills (round 119) ☑
+
+- ☑ Longer: a new first stretch, 64 m of it (src/levels/walker.ts `HILL`). SCALE scooped the hill up with the
+  town. The road climbs its south face by a stair of terraces to the old village on top (cottages, a church, a
+  brewery), and goes down its far side onto the motorway. Round its foot are two lanes, each with its own way
+  north: allotments, greenhouses and a silo on the west; a lorry park with trailers, a depot and a tank farm on
+  the east. Stairs up both flanks join the lanes to the top. There are nine more machines, a drop-ship over the
+  hilltop, three pickups, and Rivet on the view from the top.
+- ☑ Not one road any more. The motorway runs on an embankment (`BANK`), 2 m up over the farm and the retail park,
+  with stairs down to each side and down into the suburbs. Stay up with the jam, or drop down a side; it's a
+  cliff back up, so boost if you change your mind. Each lane at the hill's foot leads to its own side. There's a
+  checkpoint on the bank, and Rivet explains the choice.
+- ☑ Ups and downs further in: the west suburbs stand on a terrace a step up, and the railway runs on a bank.
+- ☑ SCALE's square isn't flat. There are stands round three sides, two tiers high; a churchyard up three steps
+  with the church on top; two stepped monuments (2.7 m) to boost off and dive from; a dais for the bandstand;
+  a low garden round the fountain; and a broad low step across the far side. SCALE's shockwaves roll along the
+  ground, so on the stands they pass under you, though not on the low steps out on the square. Rivet says so
+  when the first one comes. SCALE's own ground in the middle stays flat.
+- ☑ Every rise is either a step the walker just walks up (half a metre, or one at most: its step is 1.05 m) or a
+  cliff you boost up. The town stands on whatever ground is under it (`groundAt`), and so do the machines, the
+  pickups and the drop-ships' drops. Rubble and the flattened remains land on that ground, not under it, and a
+  falling tower or a fuel tank hits at its own height.
+
 ## Next
 
 <!-- Add notes here as you play. -->

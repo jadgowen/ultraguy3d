@@ -1618,7 +1618,7 @@ export class Sim {
         fall = l > 0.01 ? { x: dx / l, z: dz / l } : { x: 0, z: -1 };
         this.falling.push({ spec: m, dir: fall, t: toppleTime(m.h) });
       }
-      if (m?.kind === 'fuel') this.fuelling.push({ at: { x: m.pos.x, y: m.h * 0.5, z: m.pos.z }, t: FUEL.delay });
+      if (m?.kind === 'fuel') this.fuelling.push({ at: { x: m.pos.x, y: m.pos.y + m.h * 0.5, z: m.pos.z }, t: FUEL.delay });
       this.emit({ type: 'broken', group, at: at ?? { ...boxes[0].min }, boxes, ...(fall ? { fall } : {}) });
       if (m) this.collateral += MINI_VALUE[m.kind];
     }
@@ -2505,7 +2505,7 @@ export class Sim {
       let n = 0;
       // Down its length, a pace at a time: every building there comes down, every machine there takes it
       for (let k = half; k <= len; k += 1.2) {
-        const q = { x: from.x + f.dir.x * k, y: 0.5, z: from.z + f.dir.z * k };
+        const q = { x: from.x + f.dir.x * k, y: m.pos.y + 0.5, z: from.z + f.dir.z * k };
         const before = this.culled.size;
         this.chipAround(q, half * 0.9, TOPPLE.damage);
         n += this.culled.size - before;
@@ -2515,10 +2515,10 @@ export class Sim {
         // (its distance from the line it fell along, on the ground)
         const rx = e.pos.x - from.x, rz = e.pos.z - from.z, along = rx * f.dir.x + rz * f.dir.z;
         if (along < 0 || along > len + e.radius) continue;
-        if (Math.abs(rx * f.dir.z - rz * f.dir.x) < half + e.radius && e.pos.y < 4) this.hitEnemy(e, TOPPLE.enemyDamage, { ...e.pos });
+        if (Math.abs(rx * f.dir.z - rz * f.dir.x) < half + e.radius && e.pos.y < m.pos.y + 4) this.hitEnemy(e, TOPPLE.enemyDamage, { ...e.pos });
       }
       const mid = len / 2;
-      this.emit({ type: 'toppled', at: { x: from.x + f.dir.x * mid, y: 0, z: from.z + f.dir.z * mid }, dir: { ...f.dir }, len, n });
+      this.emit({ type: 'toppled', at: { x: from.x + f.dir.x * mid, y: m.pos.y, z: from.z + f.dir.z * mid }, dir: { ...f.dir }, len, n });
     }
     this.falling = this.falling.filter((f) => f.t > 0);
     const boom = this.fuelling.filter((b) => (b.t -= dt) <= 0);
