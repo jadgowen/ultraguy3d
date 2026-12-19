@@ -24,6 +24,7 @@ import { type Box, type Vec3, bodyBox, boxesOverlap, moveAndCollide, rayVsBox, v
 import { type Door, createDoor, doorSolid, stepDoor } from './doors';
 import { type Enemy, type EnemyShot, COLLECTOR, DRONE, MINE, contactDamage, splitPieces, WARP_IN, createEnemy, damageEnemy, rammed, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
 import type { Block, Checkpoint, Level } from './level';
+import { currentOn } from './level';
 import { type Pickup, healAmount, placedPickup, rollDrop, stepPickup, touchesPlayer } from './pickups';
 import { type DriftSpec, driftAt } from './drift';
 import { RANGE, type RangeState, createRange, hitRange, startRange, stepRange, targetsLeft } from './range';
@@ -3207,8 +3208,12 @@ export class Sim {
     stepClipDash(this.clipDash, p, dt, this.glitchNow);
     // A current (Mission 3) carries you along while you're in it, in the water
     if (!carried && !this.line && p.inWater && this.level.currents) {
-      const c = this.level.currents.find(({ box: b }) => p.pos.x > b.min.x && p.pos.x < b.max.x && p.pos.z > b.min.z && p.pos.z < b.max.z && p.pos.y + 0.9 > b.min.y && p.pos.y < b.max.y);
-      if (c) moveAndCollide(p.pos, bodyOf(p), { x: c.push.x * dt, y: c.push.y * dt, z: c.push.z * dt }, mine);
+      const c = this.level.currents.find((k) => { const b = k.box; return p.pos.x > b.min.x && p.pos.x < b.max.x && p.pos.z > b.min.z && p.pos.z < b.max.z && p.pos.y + 0.9 > b.min.y && p.pos.y < b.max.y && currentOn(k, this.time); });
+      // A vent lifts you (like a lift band); a current carries you along
+      if (c && c.push.y > 0) {
+        p.vel.y = Math.max(p.vel.y, c.push.y);
+        p.grounded = false;
+      } else if (c) moveAndCollide(p.pos, bodyOf(p), { x: c.push.x * dt, y: c.push.y * dt, z: c.push.z * dt }, mine);
     }
     // NORMAL's gravity bands (Mission 6's walkways): lit, they push you along them, or lift you up them
     const drift = !carried && !this.line && !this.cinema && this.level.drifts ? driftAt(this.level.drifts, p.pos, this.time) : null;

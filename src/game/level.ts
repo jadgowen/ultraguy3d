@@ -163,6 +163,8 @@ export interface SceneryPlan {
   street?: { y: number; colour: string };
   /** The open sea, out to the horizon all round the stage (not over it), at this height. */
   sea?: { y: number; colour: string };
+  /** A rocky coast round the stage (Mission 3's reef): crags along its walls, islands, headlands (src/render/coast.ts). */
+  coast?: { shore: number };
   /** Kelp swaying up off the floor where the water's deep (this colour), and bubbles rising. */
   kelp?: string;
   /** The reef's life on the sea floor: coral, anemones, starfish, schools of fish, shafts of light (src/render/reef.ts). */
@@ -224,8 +226,9 @@ export interface Level {
   range?: RangeSpot[];
   /** Houses on the walls, a skyline past them, birds... */
   scenery?: SceneryPlan;
-  /** Currents in the water (Mission 3): in one of these boxes, in the water, you're carried along. */
-  currents?: { box: Box; push: Vec3 }[];
+  /** Currents in the water (Mission 3): in one of these boxes, in the water, you're carried along. One that
+   *  pushes up (a vent) lifts you; one with a `pulse` is only on for `on` seconds out of every `every`. */
+  currents?: Current[];
   /** Spikes (the bottom of a pit): touch them and it's as if you fell. */
   spikes?: Box[];
   /** The Viewport Gun's in your hand instead of the blaster (Mission 8): fire and the blast button put up its
@@ -324,3 +327,17 @@ export const TEST_LEVEL: Level = {
   goal: null,
   boss: null,
 };
+
+/** A current in the water (Mission 3's, and its vents). */
+export interface Current {
+  box: Box;
+  push: Vec3;
+  pulse?: { every: number; on: number; at: number };
+}
+
+/** Is this current running at this time? */
+export function currentOn(c: Current, time: number): boolean {
+  if (!c.pulse) return true;
+  const k = (((time + c.pulse.at) % c.pulse.every) + c.pulse.every) % c.pulse.every;
+  return k < c.pulse.on;
+}

@@ -6,7 +6,8 @@ import { v3, type Vec3 } from '../src/game/collision';
 import { createEnemy } from '../src/game/enemies';
 import { FACE, domePower, livePods, panelAt, panelBuilt, panelWorld } from '../src/game/face';
 import { COLLECTORS, CORE, SHELL, type SimInput, Sim } from '../src/game/sim';
-import { CURRENT, DOME_FLOOR, DOME_ROWS, MISSION3, MISSION3_SOURCE, PIT_FLOOR, SURFACE, TOWER_TOP } from '../src/levels/mission3';
+import { BASIN, COTTAGE, CURRENT, DOME_FLOOR, DOME_ROWS, MISSION3, MISSION3_SOURCE, PIT_FLOOR, STEEPLE, SURFACE, TOWER_TOP, VENT } from '../src/levels/mission3';
+import { currentOn } from '../src/game/level';
 import { MISSION3 as LINES, NOTES } from '../src/story/script';
 
 const DT = 1 / 120;
@@ -46,7 +47,7 @@ describe('the reef', () => {
     expect(MISSION3.water.length).toBeGreaterThan(10);
     for (const t of MISSION3.triggers!) expect(LINES[t.id]).toBeDefined();
     expect(NOTES[MISSION3.notes![0].id]).toBeDefined();
-    expect(MISSION3.checkpoints.length).toBe(4);
+    expect(MISSION3.checkpoints.length).toBe(7);
   });
 });
 
@@ -131,7 +132,7 @@ describe('the way through', () => {
 
   it('the tunnel: through the ridge with a roof over you, and a side passage to the core', () => {
     const x = find('X'), t = find('t');
-    expect(walk(x, t, ['r', 'm'])).toBe(true);
+    expect(walk(x, t, ['r', 'm', '<'])).toBe(true); // (through the village)
     expect(walk(find('J'), find('z'), ['m'])).toBe(true);
     // Its roof: something solid over the tunnel's floor
     const z = at(find('z'), -6);
@@ -567,5 +568,152 @@ describe('the Aegis Shell', () => {
     const hp = sim.hp;
     sim.hurt(3, null);
     expect(sim.hp).toBe(hp - 3);
+  });
+});
+
+describe('the longer way', () => {
+  const rows = MISSION3_SOURCE.rows;
+  const cell = MISSION3_SOURCE.cell;
+  const ground = (r: number, c: number) => MISSION3_SOURCE.things[rows[r][c]]?.on ?? rows[r][c];
+  const find = (ch: string) => {
+    for (let r = 0; r < rows.length; r++) {
+      const c = rows[r].indexOf(ch);
+      if (c >= 0) return { r, c };
+    }
+    throw new Error(ch);
+  };
+  const centre = (r: number, c: number) => ({ x: (c + 0.5) * cell, z: (r + 0.5) * cell });
+  const walk = (a: { r: number; c: number }, b: { r: number; c: number }, ok: string[]) => {
+    const seen = new Set([`${a.r},${a.c}`]);
+    const todo = [a];
+    while (todo.length) {
+      const { r, c } = todo.shift()!;
+      if (r === b.r && c === b.c) return true;
+      for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const k = `${r + dr},${c + dc}`;
+        if (rows[r + dr]?.[c + dc] && ok.includes(ground(r + dr, c + dc)) && !seen.has(k)) {
+          seen.add(k);
+          todo.push({ r: r + dr, c: c + dc });
+        }
+      }
+    }
+    return false;
+  };
+  /** Head for a spot (on the level), jumping first if asked; what happened on the way. */
+  const go = (sim: Sim, r: number, c: number, jump = false, max = 6) => {
+    const to = centre(r, c);
+    const ev: ReturnType<Sim['drain']> = [];
+    if (jump) ev.push(...run(sim, DT, { jumpPressed: true, jumpHeld: true }));
+    for (let t = 0; t < max; t += DT) {
+      const p = sim.player.pos;
+      const dx = to.x - p.x, dz = to.z - p.z;
+      if (Math.hypot(dx, dz) < 0.5) break;
+      sim.player.yaw = Math.atan2(-dx, -dz);
+      ev.push(...run(sim, DT, { moveZ: 1, jumpHeld: jump }));
+    }
+    return ev;
+  };
+  const hurt = (ev: { type: string }[]) => ev.some((e) => e.type === 'spiked' || e.type === 'pit' || e.type === 'died');
+
+  it('is longer: about 245 m of it, seven checkpoints, a line for each new stretch', () => {
+    expect(rows.length * cell).toBeGreaterThanOrEqual(240);
+    for (const id of ['harbour', 'vents', 'village']) {
+      expect(LINES[id]?.length).toBeGreaterThan(0);
+      expect(MISSION3.triggers!.some((t) => t.id === id)).toBe(true);
+    }
+    expect(MISSION3.checkpoints.length).toBe(7);
+  });
+
+  it('the harbour: a basin too deep to jump out of in one, mines over it, a pier across (a gap in it), guns on the quay', () => {
+    expect(-6 - BASIN).toBeGreaterThan(3.4);
+    expect(-6 - BASIN).toBeLessThan(6);
+    const mines = MISSION3.enemies.filter((e) => e.kind === 'mine');
+    expect(mines.length).toBeGreaterThanOrEqual(4);
+    const a = find('α'), u = find('U');
+    // The pier, on its own, doesn't go all the way (there's a gap to jump), but the quay does
+    expect(walk({ r: a.r - 1, c: 4 }, { r: u.r + 1, c: 4 }, [';'])).toBe(false);
+    expect(walk(a, u, [',', 'r'])).toBe(true);
+    // On the pier: across, jumping its gap, dry of the basin
+    const sim = mission(['springBoots']);
+    const start = { r: a.r - 1, c: 4 };
+    sim.player.pos = v3(centre(start.r, start.c).x, -6, centre(start.r, start.c).z);
+    run(sim, 0.4);
+    const ev: ReturnType<Sim['drain']> = [];
+    // Up it, over its gap, round the boat (it jogs east and back), off onto the far quay
+    const r = start.r;
+    const way: [number, number, boolean?][] = [[r - 1, 4], [r - 3, 4, true], [r - 4, 4], [r - 5, 4], [r - 5, 6], [r - 6, 6], [r - 7, 6], [r - 8, 6], [r - 8, 4], [r - 9, 4], [r - 10, 4], [r - 11, 4]];
+    expect(rows[r - 2][4]).toBe('%'); // the gap
+    for (const [rr, cc, j] of way) {
+      if (!j) expect(rows[rr][cc]).toBe(rr === r - 11 ? ',' : ';');
+      ev.push(...go(sim, rr, cc, j));
+    }
+    expect(hurt(ev)).toBe(false);
+    expect(sim.player.pos.y).toBeGreaterThan(-6.5); // never in the basin
+    expect(rows[Math.floor(sim.player.pos.z / cell)][4]).toBe(',');
+    // The guns: on the quay
+    expect(MISSION3.enemies.filter((e) => e.kind === 'sentry' && ground(Math.floor(e.pos.z / cell), Math.floor(e.pos.x / cell)) === ',').length).toBe(2);
+  });
+
+  it('a vent lifts you to the surface while it is on, and lets you sink while it is off', () => {
+    const vent = MISSION3.currents!.find((c) => c.push.y > 0)!;
+    expect(vent.pulse!.on).toBeLessThan(vent.pulse!.every);
+    const sim = mission();
+    const x = (vent.box.min.x + vent.box.max.x) / 2, z = (vent.box.min.z + vent.box.max.z) / 2;
+    sim.player.pos = v3(x, PIT_FLOOR + 0.1, z);
+    // Wait for it to come on
+    while (!currentOn(vent, sim.time)) run(sim, DT);
+    run(sim, 1.8);
+    expect(sim.player.pos.y).toBeGreaterThan(-4);
+    // Then off: down you go
+    while (currentOn(vent, sim.time)) run(sim, DT);
+    const top = sim.player.pos.y;
+    run(sim, (VENT.every - VENT.on) * 0.9);
+    expect(sim.player.pos.y).toBeLessThan(top - 3);
+  });
+
+  it('the chasm: no walking across it; off a vent, the spikes', () => {
+    const i = find('ι'), k = find('κ'), cp = find('C');
+    expect(walk(k, cp, ['r', '"'])).toBe(false);
+    expect(walk(k, cp, ['r', '"', '@'])).toBe(true);
+    // Over a spike cell, nothing holds you up
+    const sim = mission();
+    const r = i.r - 4, c = rows[r].indexOf('~');
+    sim.player.pos = v3(centre(r, c).x, -2, centre(r, c).z);
+    expect(run(sim, 4).some((e) => e.type === 'spiked')).toBe(true);
+  });
+
+  it('a bot riding the vents (west side) gets across the chasm without touching the spikes', () => {
+    const sim = mission(['springBoots']);
+    const k = find('κ');
+    sim.player.pos = v3(centre(k.r, 4).x, -6, centre(k.r, 4).z);
+    run(sim, 0.3);
+    const v = find('ι').r - 13; // the chasm's first row (its north rim's just above)
+    // Up the west side: vents, the ledges, vents, across one spike cell, up to the rim
+    const way: [number, number][] = [[v + 11, 4], [v + 10, 4], [v + 9, 4], [v + 9, 2], [v + 8, 2], [v + 7, 2], [v + 6, 2], [v + 5, 2], [v + 4, 2], [v + 3, 2], [v + 3, 3], [v + 3, 5], [v + 2, 5], [v + 1, 5], [v, 5]];
+    for (const [r, c] of way) expect(rows[r][c]).not.toBe('~');
+    const ev: ReturnType<Sim['drain']> = [];
+    for (const [r, c] of way) {
+      // Wait at a vent for it to carry you up before going on (like you would)
+      ev.push(...go(sim, r, c));
+      for (let t = 0; t < VENT.every && rows[r][c] === '@' && sim.player.pos.y < -3; t += DT) ev.push(...run(sim, DT));
+    }
+    expect(hurt(ev)).toBe(false);
+    expect(Math.floor(sim.player.pos.z / cell)).toBe(v);
+    expect(sim.player.pos.y).toBeGreaterThan(-6.5);
+  });
+
+  it('the village: cottage walls more than a jump high (not a double), lanes through, a gun up the church tower', () => {
+    expect(COTTAGE - -6).toBeGreaterThan(3.4);
+    expect(COTTAGE - -6).toBeLessThan(6.5);
+    expect(walk(find('π'), find('t'), ['<', 'r'])).toBe(true);
+    const tower = MISSION3.enemies.find((e) => e.kind === 'sentry' && e.pos.y > SURFACE)!;
+    expect(tower).toBeDefined();
+    expect(tower.pos.y).toBeGreaterThan(STEEPLE - 0.1);
+    expect(tower.pos.y).toBeLessThan(STEEPLE + 1);
+    expect(MISSION3.enemies.filter((e) => e.kind === 'hopper' || e.kind === 'splitter' || e.kind === 'burrower').length).toBeGreaterThan(6);
+  });
+
+  it('round it, a rocky coast instead of open sea', () => {
+    expect(MISSION3.scenery!.coast!.shore).toBe(rows.findIndex((r) => r.includes('/')) * cell);
   });
 });

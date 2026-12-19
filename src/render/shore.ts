@@ -53,7 +53,7 @@ function frondGeo(len: number): THREE.BufferGeometry {
 }
 
 /** A palm: its trunk in rings, leaning, and a crown of fronds that droop; `update` sways it. */
-function palm(h: number, height = 6): THREE.Group {
+export function palm(h: number, height = 6): THREE.Group {
   const root = new THREE.Group();
   const sway = new THREE.Group();
   root.add(sway);

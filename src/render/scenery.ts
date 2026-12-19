@@ -9,8 +9,9 @@
 // Level.scenery says which (src/game/level.ts). Drawn with instancing: a handful of draw calls in all.
 import * as THREE from 'three';
 import { type ReefSpot, reefLife } from './reef';
+import { buildCoast } from './coast';
 import { Box3 } from 'three';
-import type { Block, Level, SceneryPlan, Theme } from '../game/level';
+import { type Block, type Current, type Level, type SceneryPlan, type Theme, currentOn } from '../game/level';
 import { COLLAPSE_PLANE } from './world';
 
 /** A small seeded random (so a stage looks the same every time). */
@@ -425,6 +426,8 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
     root.add(sea);
   }
 
+  const coast = plan.coast ? buildCoast(root, lo, hi, plan.coast, rand) : null;
+
   // Chunks of the world adrift in the void round the stage, turning slowly, keeping clear of the way through
   const drift: { m: THREE.Matrix4; at: THREE.Vector3; spin: THREE.Vector3; size: THREE.Vector3; phase: number }[] = [];
   const debrisMats = [theme.floor, theme.wall, theme.block].map((c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, flatShading: true }));
@@ -519,7 +522,8 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
   let kelpMesh: THREE.InstancedMesh | null = null;
   const bubbles: { x: number; z: number; y0: number; y1: number; phase: number }[] = [];
   const streaks: { box: Box3; push: THREE.Vector3; seed: THREE.Vector3 }[] = [];
-  let bubbleGeo: THREE.BufferGeometry | null = null, streakGeo: THREE.BufferGeometry | null = null;
+  let bubbleGeo: THREE.BufferGeometry | null = null, streakGeo: THREE.BufferGeometry | null = null, ventGeo: THREE.BufferGeometry | null = null;
+  const vented: { c: Current; x: number; z: number; y0: number; y1: number; phase: number }[] = [];
   if (plan.kelp) {
     const deepWater = level.water.filter((w) => {
       const floor = groundAt((w.min.x + w.max.x) / 2, (w.min.z + w.max.z) / 2, w.min.y + 0.01);
@@ -565,10 +569,30 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
     if (bubbles.length) bubbleGeo = pts(bubbles.length, '#e8ffff', 0.12, 0.7);
     for (const c of level.currents ?? []) {
       const b = c.box;
+      if (c.push.y > 0) continue; // a vent: its own bubbles (below)
       const n = Math.ceil(((b.max.x - b.min.x) * (b.max.z - b.min.z)) / 1.2);
       for (let i = 0; i < n; i++) streaks.push({ box: new Box3(new THREE.Vector3(b.min.x, b.min.y, b.min.z), new THREE.Vector3(b.max.x, b.max.y, b.max.z)), push: new THREE.Vector3(c.push.x, c.push.y, c.push.z), seed: new THREE.Vector3(rand(), rand(), rand()) });
     }
     if (streaks.length) streakGeo = pts(streaks.length, '#f0ffff', 0.2, 0.8);
+    // The vents: a chimney of rock at the bottom of each, glowing in its mouth, and a column of bubbles
+    // rushing up out of it while it's on
+    const chimneys = new Batch(new THREE.CylinderGeometry(0.45, 0.95, 1, 7, 1, true), new THREE.MeshStandardMaterial({ color: '#4a4440', roughness: 1, flatShading: true, side: THREE.DoubleSide }));
+    const mouths = new Batch(new THREE.CircleGeometry(0.45, 7).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#ff8a3a', emissive: '#ff6a1a', emissiveIntensity: 1.6 }));
+    for (const c of level.currents ?? []) {
+      if (c.push.y <= 0) continue;
+      const b = c.box, x = (b.min.x + b.max.x) / 2, z = (b.min.z + b.max.z) / 2;
+      o.rotation.set(0, rand() * 3, 0);
+      o.position.set(x, b.min.y + 0.6, z);
+      o.scale.set(1, 1.2, 1);
+      chimneys.add(o);
+      o.position.set(x, b.min.y + 1.15, z);
+      o.scale.set(1, 1, 1);
+      mouths.add(o);
+      for (let i = 0; i < 26; i++) vented.push({ c, x: x + (rand() - 0.5) * 1.4, z: z + (rand() - 0.5) * 1.4, y0: b.min.y + 1.2, y1: b.max.y, phase: rand() });
+    }
+    chimneys.build(root);
+    mouths.build(root);
+    if (vented.length) ventGeo = pts(vented.length, '#ffffff', 0.32, 0.85);
   }
 
   // The reef's life over every patch of sea floor that isn't too deep to see (not the trench's spikes)
@@ -681,6 +705,7 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
         cubeMesh.instanceMatrix.needsUpdate = true;
       }
       reef?.update(time);
+      coast?.update(time);
       if (kelpMesh) {
         kelp.forEach((k, i) => {
           turn.makeRotationZ(Math.sin(time * 0.9 + k.phase) * 0.18);
@@ -704,6 +729,16 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
           // Carried along with the current, round again at its end
           const fx = (((s.seed.x * w + s.push.x * time) % w) + w) % w, fz = (((s.seed.z * d + s.push.z * time) % d) + d) % d;
           a.setXYZ(i, b.min.x + fx, b.min.y + 0.3 + s.seed.y * (b.max.y - b.min.y - 0.6), b.min.z + fz);
+        });
+        a.needsUpdate = true;
+      }
+      if (ventGeo) {
+        const a = ventGeo.attributes.position as THREE.BufferAttribute;
+        vented.forEach((v, i) => {
+          // Rushing up while it's on; off, gone (parked far below)
+          if (!currentOn(v.c, time)) return a.setXYZ(i, v.x, -999, v.z);
+          const k = (time * 0.75 + v.phase) % 1;
+          a.setXYZ(i, v.x + Math.sin(time * 5 + i) * 0.12 * k, v.y0 + k * (v.y1 - v.y0), v.z);
         });
         a.needsUpdate = true;
       }

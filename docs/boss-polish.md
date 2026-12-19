@@ -1267,6 +1267,30 @@ Playtest: "now do the same for EDGE's level": longer, and the open feel gone.
 - ☑ Each with a checkpoint and radio lines (scrap, sheds, gas). The bot's run through the whole way still
   gets to the foundry in a fifth to a third of the clock.
 
+## Mission 3, longer, and closed in (round 126) ☑
+
+Playtest: "now do the same for mission 3": longer, and the open feel gone.
+- ☑ **Why it felt open:** from above the waterline the reef was a long stone box out in a flat sea: its
+  walls a straight, even edge, nothing past them but water to the horizon.
+- ☑ **A rocky coast** (SceneryPlan.coast, src/render/coast.ts): crags along both walls and across the far
+  end, ragged and higher than the walls (none reaching in past a wall's thickness); islands out past them,
+  green on top, palms on the low ones, sea stacks between; tall headlands far out on three sides; and the
+  beach a cove, the crags going down both sides of it.
+- ☑ **Three new stretches** (about 245 m instead of 162; seven checkpoints instead of four; still seven cores):
+  - the sunken harbour (after the shallows): a basin deeper than one jump, sea mines over it level with a
+    pier (a gap in it to jump, a jog round a sunken patrol boat, a big pickup in its open stern), or the east
+    quay, with two gun posts on it;
+  - the vents (after the current): a chasm with spikes, vents in it that carry you up while they're on and
+    let you sink when they're off (a wave runs across them), rock ledges to rest on, drones and a hopper;
+  - the drowned village (out of the tunnel, before the trench): roofless cottages (walls more than a jump,
+    lofts in them with pickups), the square, hoppers, a splitter, a burrower, a drone, and a gun up the
+    church tower out of the water.
+- ☑ **Vents** (Current.pulse, currentOn): a current that pushes up lifts you like a lift band; one with a
+  pulse is only on part of the time. Their chimneys glow at the bottom, and their bubbles rush up only while
+  they're on.
+- ☑ **A hole fixed:** the reef floor and the quays now go down to the pits' bottoms, so nobody walks under
+  them from a vent or the basin and falls out of the world.
+
 ## Next
 
 <!-- Add notes here as you play. -->

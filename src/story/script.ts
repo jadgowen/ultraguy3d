@@ -254,6 +254,20 @@ export const MISSION3: Record<string, Line[]> = {
   ],
   reef: [J('He can breathe under there, right? Rivet? He can breathe?'), R("He's a robot, Jared."), J('That is NOT a yes, man.')],
   deep: [R("That's the deep reef. Watch for the collectors: little blue fish things with a claw. They go straight for the cores.")],
+  harbour: [
+    R("That's the old navy harbour. It sank with the sea wall. Those round things over the basin are mines, and they've noticed you."),
+    R("The pier still goes across, mostly. Or stay on the quay, but the guns on it still work."),
+    J("Who mines their own harbour, man?"),
+  ],
+  vents: [
+    R("Vents! Hot water coming up out of the rock. Get in one and it'll carry you up. It comes and goes, though."),
+    R("When it stops, you sink. Don't sink anywhere that isn't a vent. That's spikes down there."),
+  ],
+  village: [
+    R("There's a whole village down here. The sea took it before the wall went up. The roofs are gone."),
+    J("Is that a church? Is there a gun on the church?"),
+    R("There's a gun on the church."),
+  ],
   seawall: [
     R("That's the old sea wall. The cores came from these defences. There's one up on that tower, I'd bet."),
     R("And careful: those gun posts on top still work. Nobody told them the war's over."),
