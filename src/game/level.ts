@@ -156,7 +156,7 @@ export interface SceneryPlan {
    * blocks behind them, towers behind those, and the ends closed off, so the stage is in the city, not
    * floating over a plain.
    */
-  city?: { alley: number };
+  city?: { alley: number; lift?: number };
   /** Big cubes hanging far out round the stage (how many), turning slowly: more rooms like these. */
   cubes?: number;
   /** The street, far below everything, this high. */

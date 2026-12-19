@@ -306,7 +306,7 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
   skyline.build(root, true);
   skyWin.build(root);
 
-  if (plan.city) buildCity(root, plan.city.alley, lo, hi, plan.street?.y ?? -20, town, rand, box, pane);
+  if (plan.city) buildCity(root, plan.city.alley, lo, hi, plan.street?.y ?? -20, town, rand, box, pane, plan.city.lift ?? 0, (z0, z1) => wet((z0 + z1) / 2, z1 - z0));
 
   const mesaMat = new THREE.MeshStandardMaterial({ color: theme.wall, roughness: 1, flatShading: true });
   const mesas = new Batch(new THREE.CylinderGeometry(0.75, 1, 1, 7), mesaMat);
@@ -725,7 +725,7 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
  * ends closed off. The first ring is across an alley from the stage, its roofs about level with it: water
  * tanks, air conditioners, parapets, so looking across you see rooftops like your own, not a plain far below.
  */
-function buildCity(root: THREE.Object3D, alley: number, lo: THREE.Vector3, hi: THREE.Vector3, street: number, town: readonly string[], rand: () => number, box: THREE.BoxGeometry, pane: THREE.Material): void {
+function buildCity(root: THREE.Object3D, alley: number, lo: THREE.Vector3, hi: THREE.Vector3, street: number, town: readonly string[], rand: () => number, box: THREE.BoxGeometry, pane: THREE.Material, lift = 0, wet: (z0: number, z1: number) => boolean = () => false): void {
   const pick = <T,>(xs: readonly T[]) => xs[Math.floor(rand() * xs.length)];
   const o = new THREE.Object3D();
   const body = new Batch(box, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.95 }), true);
@@ -740,6 +740,8 @@ function buildCity(root: THREE.Object3D, alley: number, lo: THREE.Vector3, hi: T
 
   /** A block: x0..x1 by z0..z1, its roof at `top`. Windows down its faces; a parapet; things on the roof. */
   const block = (x0: number, x1: number, z0: number, z1: number, top: number, dressed: boolean) => {
+    if (wet(z0, z1)) return; // (not in a river)
+    top += lift;
     const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     const colour = pick(town);
     o.rotation.set(0, 0, 0);

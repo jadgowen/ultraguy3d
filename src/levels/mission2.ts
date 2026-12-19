@@ -3,11 +3,17 @@
 // the clock (SWEEP_LEGS; src/game/sweep.ts). Read it bottom to top:
 //  - The depot street, north. Its barricade, or round through the side yard (its gates at either end).
 //  - The rail yard, east. A barricade between two strings of freight cars: shoot it, or climb the cars.
+//  - The scrapyard: heaps of scrap, burrowers in the gravel, a wall of containers barricaded in the middle;
+//    round by the far end (mined), or over the containers off a drum.
 //  - Two alleys, north: each barricaded at a different place, and a cut-through between them past both
 //    (mined). Sentries on the roofs.
+//  - The sheds: a yard of low sheds, rammers and mines between them, or up the crates and over their roofs
+//    (a jump between each, a long one in the middle), drones up there.
 //  - The market square, west: rammers, splitters, stalls. Out by its barricade, or the passage through the
 //    warehouse (a rammer in it).
 //  - The canal: the road bridge (barricaded at the far end), or the pipe bridge, a step wide.
+//  - The gasworks: two gas holders, pipes along the ground to hop, a wall with a barricaded gate, or round by
+//    the pump house's gap at the east end.
 //  - The foundry yard (nothing deleted past here), and the foundry: EDGE's floor, two drop hammers on it, the
 //    casting pit behind its rail, Jared's truck hanging from the crane over it. The gate shuts behind you.
 // Lines: MISSION2 in src/story/script.ts.
@@ -29,6 +35,11 @@ const deck = (group: string): BlockSpec[] => [{ kind: 'floor', bottom: -0.6, top
 export const CELL = 2;
 export const FOUNDRY_WALL = 9;
 export const PIT_RAIL = 1;
+/** Scrap heaps (a double jump), the sheds' roofs (a step up off the crates), the gas holders, the pipes (a hop). */
+export const JUNK = 2;
+export const SHED = 3.2;
+export const HOLDER = 16;
+export const PIPE = 0.9;
 
 export const MISSION2_SOURCE: GridLevelSource = {
   name: 'CUTTING EDGE',
@@ -75,6 +86,23 @@ export const MISSION2_SOURCE: GridLevelSource = {
     '=': deck('st5'), // the road bridge
     p: [{ kind: 'floor', bottom: -0.5, top: 0, group: 'st5' }], // the pipe bridge
     '|': [{ kind: 'floor', bottom: -20, top: 0 }, { kind: 'block', bottom: 0, top: PIT_RAIL }], // the pit's rail
+    // The scrapyard (between the rail yard and the alleys)
+    n: road('st6', 'gravel'),
+    N: [...road('st6', 'gravel'), { kind: 'block', bottom: 0, top: JUNK, group: 'st6', look: 'rust' }], // heaps of scrap
+    R: [...road('st6', 'gravel'), { kind: 'block', bottom: 0, top: 2.6, group: 'st6', look: 'boxcar' }], // a wall of containers
+    t: barricade(road('st6', 'gravel'), 'bar7'),
+    '0': drums('st6', 'gravel'),
+    // The sheds (between the alleys and the market): the yard, and the sheds' roofs
+    ':': road('st7'),
+    ';': [...road('st7'), { kind: 'block', bottom: 0, top: SHED, group: 'st7', look: 'concrete' }], // (the roof drawn; the sides: DRESSING)
+    '+': [...road('st7'), { kind: 'block', bottom: 0, top: 2.2, group: 'st7', look: 'wood' }], // crates, a step up
+    '9': drums('st7'),
+    // The gasworks (between the canal and the foundry yard)
+    '.': road('st8', 'concrete'),
+    '8': [...road('st8', 'concrete'), { kind: 'wall', bottom: 0, top: HOLDER, group: 'st8', unseen: true }], // gas holders (drawn: DRESSING)
+    '-': [...road('st8', 'concrete'), { kind: 'block', bottom: 0, top: PIPE, group: 'st8', look: 'rust' }], // pipes along the ground: hop them
+    '[': barricade(road('st8', 'concrete'), 'bar8'),
+    ']': drums('st8', 'concrete'),
   },
   things: {
     S: { on: 'a', spawn: true },
@@ -122,6 +150,35 @@ export const MISSION2_SOURCE: GridLevelSource = {
     '*': { on: 'd', trigger: 'market' },
     '~': { on: 'e', trigger: 'canal' },
     '^': { on: 'f', trigger: 'foundry' },
+    // The scrapyard
+    'α': { on: 'n', trigger: 'scrap' },
+    'β': { on: 'n', checkpoint: true },
+    'γ': { on: 'n', enemy: 'burrower' },
+    'δ': { on: 'n', enemy: 'hopper' },
+    'ε': { on: 'n', enemy: 'splitter' },
+    'ζ': { on: 'n', enemy: 'rammer' },
+    'η': { on: 'n', enemy: 'mine', height: 2 },
+    'θ': { on: 'n', enemy: 'drone', height: 3 },
+    'ι': { on: 'n', pickup: 'small' },
+    // The sheds: rammers and mines down in the yard, drones and a hopper up on the roofs
+    'κ': { on: ':', trigger: 'sheds' },
+    'λ': { on: ':', checkpoint: true },
+    'μ': { on: ':', enemy: 'rammer' },
+    'ν': { on: ':', enemy: 'mine', height: 2 },
+    'ξ': { on: ':', enemy: 'splitter' },
+    'π': { on: ':', pickup: 'small' },
+    'ρ': { on: ';', enemy: 'drone', height: 3 },
+    'σ': { on: ';', enemy: 'hopper' },
+    'τ': { on: ';', pickup: 'big' },
+    // The gasworks
+    'φ': { on: '.', trigger: 'gas' },
+    'χ': { on: '.', checkpoint: true },
+    'ψ': { on: '.', enemy: 'drone', height: 4 },
+    'ω': { on: '.', enemy: 'hopper' },
+    'Δ': { on: '.', enemy: 'rammer' },
+    'Σ': { on: '.', enemy: 'splitter' },
+    'Φ': { on: '.', enemy: 'burrower' },
+    'Π': { on: '.', pickup: 'small' },
   },
   rows: [
     '################################',
@@ -146,6 +203,19 @@ export const MISSION2_SOURCE: GridLevelSource = {
     '##ffffffffffffffffffffqqffffff##',
     '##ffffrfffffffffffffffffffffff##',
     '##ffffffffffffffffffffffffffff##',
+    '#############......#############',
+    '##.........................Π..##',
+    '##.ψ.88888.........88888......##',
+    '##...88888...ω.....88888...ψ..##',
+    '##...88888.........88888......##',
+    '##...88888....Δ....88888......##',
+    '##...88888.........88888......##',
+    '##############[[[[#######..#####',
+    '##.--.......---........Φ...--.##',
+    '##.Σ....]...........ω.........##',
+    '##----..----------..-------...##',
+    '##...χ.......................]##',
+    '##φφφφφφφφφφφφφφφφφφφφφφφφφφφφ##',
     '## uuuu     p                 ##',
     '## ====     p                 ##',
     '## ====     p                 ##',
@@ -167,6 +237,24 @@ export const MISSION2_SOURCE: GridLevelSource = {
     '##ddkdddTddddddddddYddddkddddd##',
     '##d7ddddddddDdddddddddJdkddddd##',
     '##ddddddddddddddd****dddd****d##',
+    '#################::::####::::###',
+    '##::::π:::::::::::::::::::::::##',
+    '##::::::;;;;;;;;;;;;;;;;::μ:::##',
+    '##:ν::::;;;;;;;;;;;ρ;;;;::::::##',
+    '##::::::;;;;τ;;;;;;;;;;;:::ξ::##',
+    '##::::::::::::::::::::::::::::##',
+    '##::μ:::;;;;;;;;;;;;;;;;::::::##',
+    '##::::::;;;;;;;;;;;;σ;;;::ν:::##',
+    '##:::ν::;;;;;;;;;;;;;;;;::::::##',
+    '##::::::9:::::::::::::::::::::##',
+    '##::::::+:::::::::::::::::::::##',
+    '##::::::;;;;;;;;ρ;;;;;;;::::::##',
+    '##::ξ:::;;;;;;;;;;;;;;;;:::μ::##',
+    '##::::::;;;;;;;;;;;;;;;;::::::##',
+    '##::::::+:::::::::::::::+:::::##',
+    '##::::::9:::::λ:::::::::9:::::##',
+    '##::::::::::::::::::::::::::::##',
+    '##κκκκκκκκκκκκκκκκκκκκκκκκκκκκ##',
     '#################cccc####cccc###',
     '#################ccIc####ccmc###',
     '#################zzzz####cccc###',
@@ -182,6 +270,19 @@ export const MISSION2_SOURCE: GridLevelSource = {
     '#################cccc###QccOc###',
     '#################&&&&####&&&&###',
     '###########Q#####cccc####cccc###',
+    '##nnnnιnnnnnnnnnnnnnnnnnnnnnnn##',
+    '##nnNNnnnnθnnnnNNnnnnnnnδnnnnn##',
+    '##nnNNnnnnnnnnnNNnnεnnnnnnnNNn##',
+    '##nnnnnnnNNnnnnnnnnnnnnnnnnNNn##',
+    '##nnRRRRRRRRRRRRRRRRttttRRRRRR##',
+    '##nηnnnnnnnnn0nnnnnnnnnnnnnnnn##',
+    '##nnηnnNNNnnnnnnγnnnnnNNNnnnnn##',
+    '##nnnnnNNNnnδnnnnnnnnnNNNnnζnn##',
+    '##nnγnnnnnnnnnnnNNnnnnnnnnnnnn##',
+    '##nnnnNNnnnnnnnnNNnnnθnnnnNNnn##',
+    '##nnnnNNnnnnnβnnnnnnnnnnnnNNnn##',
+    '##αααααααααααααααααααααααααααα##',
+    '######Q########bbbbbbbbbb#######',
     '##b2bbbbbbbbbFbbbbbbbbbbbbbbbi##',
     '##bbFFFFFbbbbFbbbbbFFFFFbbHbbb##',
     '##bbFFFFFbbbiFbbbbbFFFFFbbbbbb##',
@@ -219,21 +320,35 @@ export const SWEEP_LEGS: SweepSpec = {
   legs: [
     { groups: ['st1', 'bar1'], time: 30 },
     { groups: ['st2', 'bar2'], time: 24 },
+    { groups: ['st6', 'bar7'], time: 24 },
     { groups: ['st3', 'bar3', 'bar4'], time: 24 },
+    { groups: ['st7'], time: 24 },
     { groups: ['st4', 'bar5'], time: 24 },
     { groups: ['st5', 'bar6'], time: 20 },
+    { groups: ['st8', 'bar8'], time: 22 },
   ],
 };
 
 const built0 = buildGridLevel(MISSION2_SOURCE);
 /** The drums drawn on their blocks (stalls in the market). */
-const DRESSED: Record<string, string> = { h: 'drums', i: 'drums', j: 'drums', k: 'stall', l: 'drums', q: 'drums' };
+const DRESSED: Record<string, string> = { h: 'drums', i: 'drums', j: 'drums', k: 'stall', l: 'drums', q: 'drums', '0': 'drums', '9': 'drums', ']': 'drums' };
 const built: Level = {
   ...built0,
   props: [
     ...(built0.props ?? []),
     ...MISSION2_SOURCE.rows.flatMap((row, r) =>
       [...row].flatMap((ch, c) => (DRESSED[ch] ? [{ id: DRESSED[ch], pos: { x: (c + 0.5) * CELL, y: 0, z: (r + 0.5) * CELL }, yaw: ((r * 7 + c * 3) % 4) * (Math.PI / 2) }] : [])),
+    ),
+    // The gas holders and the sheds: one drawn over each rectangle of '8's or ';'s (from its top-left corner)
+    ...MISSION2_SOURCE.rows.flatMap((row, r) =>
+      [...row].flatMap((ch, c) => {
+        if ((ch !== '8' && ch !== ';') || MISSION2_SOURCE.rows[r - 1]?.[c] === ch || row[c - 1] === ch) return [];
+        let w = 0;
+        while (row[c + w] === ch) w++;
+        let d = 0;
+        while (MISSION2_SOURCE.rows[r + d]?.[c] === ch) d++;
+        return [{ id: ch === ';' ? `shed:${w * CELL}:${d * CELL}:${SHED}` : `gasholder:${w * CELL}:${HOLDER}`, pos: { x: (c + w / 2) * CELL, y: 0, z: (r + d / 2) * CELL }, yaw: 0 }];
+      }),
     ),
   ],
 };
@@ -280,5 +395,6 @@ export const MISSION2: Level = {
   boss: built.boss ? { ...built.boss, perches: [{ x: TRUCK.pos.x, y: TRUCK.roof, z: TRUCK.pos.z }], stand: { x: (FOUNDRY.gate.x0 + FOUNDRY.gate.x1) / 2, y: 0, z: FOUNDRY.z1 - 1.5 } } : null,
   sweep: SWEEP_LEGS,
   // Warehouse fronts, wires over the streets, the city and its smokestacks round it, the canal below
-  scenery: { seed: 2, wallsFrom: 8, trim: '#b8a898', wireEvery: 9, birds: 8, mesas: false, stacks: 9, river: { y: -9, colour: '#3a7890', z0: canal.lo, z1: canal.hi }, dust: '#ffe8d0' },
+  // (and close round it: the district's roofs over the warehouse walls, taller blocks and towers behind, the ends shut)
+  scenery: { seed: 2, wallsFrom: 8, trim: '#b8a898', wireEvery: 9, birds: 8, mesas: false, stacks: 9, skyline: false, city: { alley: 3, lift: FOUNDRY_WALL }, river: { y: -9, colour: '#3a7890', z0: canal.lo, z1: canal.hi }, dust: '#ffe8d0' },
 };

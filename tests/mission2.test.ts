@@ -14,7 +14,7 @@ import { type SimInput, Sim } from '../src/game/sim';
 import { SWEEP, createSweep, resetSweep, stepSweep, sweepDone } from '../src/game/sweep';
 import { SEAL } from '../src/game/turn';
 import { WARP_IN } from '../src/game/enemies';
-import { FOUNDRY, MISSION2, MISSION2_SOURCE, SWEEP_LEGS, TRUCK } from '../src/levels/mission2';
+import { FOUNDRY, HOLDER, JUNK, MISSION2, MISSION2_SOURCE, PIPE, SHED, SWEEP_LEGS, TRUCK } from '../src/levels/mission2';
 import { MISSION2 as LINES, NOTES } from '../src/story/script';
 
 const DT = 1 / 120;
@@ -58,13 +58,13 @@ function walkTo(sim: Sim, to: { x: number; z: number }, max = 30) {
 }
 
 describe('the district', () => {
-  it('is a race: no convoy, a sweep in five legs, six barricades, EDGE in his foundry', () => {
+  it('is a race: no convoy, a sweep in eight legs, eight barricades, EDGE in his foundry', () => {
     expect((MISSION2 as { path?: unknown }).path).toBeUndefined();
     expect(MISSION2.spawners).toBeUndefined();
     expect(MISSION2.sweep).toBe(SWEEP_LEGS);
-    expect(SWEEP_LEGS.legs.length).toBe(5);
+    expect(SWEEP_LEGS.legs.length).toBe(8);
     const bars = new Set(MISSION2.blocks.filter((b) => b.breakable).map((b) => b.group));
-    expect([...bars].sort()).toEqual(['bar1', 'bar2', 'bar3', 'bar4', 'bar5', 'bar6']);
+    expect([...bars].sort()).toEqual(['bar1', 'bar2', 'bar3', 'bar4', 'bar5', 'bar6', 'bar7', 'bar8']);
     // Every barricade, and every stretch of street, goes with a leg of the sweep
     const swept = SWEEP_LEGS.legs.flatMap((l) => l.groups);
     for (const g of bars) expect(swept).toContain(g);
@@ -73,7 +73,7 @@ describe('the district', () => {
     expect(MISSION2.boss!.hammers!.length).toBe(2);
     for (const t of MISSION2.triggers!) expect(LINES[t.id]).toBeDefined();
     expect(NOTES[MISSION2.notes![0].id]).toBeDefined();
-    expect(MISSION2.checkpoints.length).toBe(6);
+    expect(MISSION2.checkpoints.length).toBe(9);
     expect(MISSION2.enemies.length).toBeGreaterThan(40);
   });
 
@@ -81,7 +81,7 @@ describe('the district', () => {
     // A walk over the map's cells: barricades shut; cars climbable or not
     const rows = MISSION2_SOURCE.rows;
     const reach = (cars: boolean) => {
-      const blocked = new Set(['#', ' ', '|', 'x', 'y', 'z', 'w', 'v', 'u', ...(cars ? [] : ['F'])]);
+      const blocked = new Set(['#', ' ', '|', 'x', 'y', 'z', 'w', 'v', 'u', 't', '[', 'R', '8', 'Q', ...(cars ? [] : ['F'])]);
       const s = rows.findIndex((r) => r.includes('S'));
       const seen = new Set<string>([`${s},${rows[s].indexOf('S')}`]);
       const q = [[s, rows[s].indexOf('S')]];
@@ -105,7 +105,7 @@ describe('the district', () => {
   it('the freight cars can be got over: off a drum, a double jump clears them', () => {
     const sim = mission(['springBoots']);
     calm(sim);
-    const drum = at(60, 12);
+    const drum = at(104, 12);
     sim.player.pos = v3(drum.x, 1.2, drum.z);
     sim.player.yaw = -Math.PI / 2; // facing east (+x)
     run(sim, 0.2);
@@ -116,7 +116,7 @@ describe('the district', () => {
     run(sim, 0.4);
     // Over the string of cars (a car wide) and down the far side, the barricade still up
     expect(sim.player.grounded).toBe(true);
-    expect(sim.player.pos.x).toBeGreaterThan(at(60, 14).x);
+    expect(sim.player.pos.x).toBeGreaterThan(at(104, 14).x);
     expect(sim.culled.has('bar2')).toBe(false);
   });
 
@@ -135,6 +135,64 @@ describe('the district', () => {
     expect(sim.solids.some((k) => TRUCK.pos.x > k.min.x && TRUCK.pos.x < k.max.x && TRUCK.pos.z > k.min.z && TRUCK.pos.z < k.max.z)).toBe(false);
     // The gate's open till the fight starts
     expect(sim.culled.has(SEAL)).toBe(true);
+  });
+});
+
+describe('the longer way', () => {
+  const rows = MISSION2_SOURCE.rows;
+  /** Climbs straight north (−z) from a cell: a jump at each step, a double jump if `double`. Where it ends up. */
+  const climb = (sim: Sim, from: { x: number; y?: number; z: number }, seconds: number, double = false) => {
+    sim.player.pos = v3(from.x, (from.y ?? 0) + 0.01, from.z);
+    sim.player.yaw = 0;
+    run(sim, 0.2);
+    for (let t = 0; t < seconds; t += 0.5) {
+      run(sim, DT, { moveZ: 1, jumpPressed: true, jumpHeld: true });
+      run(sim, 0.22, { moveZ: 1, jumpHeld: true });
+      if (double) run(sim, DT, { moveZ: 1, jumpPressed: true, jumpHeld: true });
+      run(sim, 0.28 - (double ? DT : 0), { moveZ: 1, jumpHeld: true });
+    }
+    return { ...sim.player.pos };
+  };
+
+  it('is half as long again, the district: eight legs of it, near 260 m', () => {
+    expect(rows.length * 2).toBeGreaterThanOrEqual(255);
+    expect(MISSION2.enemies.length).toBeGreaterThan(60);
+    // Each new stretch has its own leg, checkpoint and lines
+    for (const id of ['scrap', 'sheds', 'gas']) expect(LINES[id]?.length).toBeGreaterThan(0);
+    for (const g of ['st6', 'st7', 'st8']) expect(MISSION2.checkpoints.some(({ spawn: c }) => MISSION2.blocks.some((b) => b.group === g && c.x > b.min.x && c.x < b.max.x && c.z > b.min.z && c.z < b.max.z))).toBe(true);
+  });
+
+  it('the scrapyard: heaps a double jump clears; a wall of containers, its barricade, and a way round at the far end', () => {
+    expect(JUNK).toBeLessThan(3);
+    const wall = rows.find((r) => r.includes('tttt'))!;
+    expect(wall.slice(2, 4)).toBe('nn'); // (the gap, past the mines)
+  });
+
+  it("the sheds: up off a drum and the crates onto the roofs with single jumps, and along them over the gaps to the far end", () => {
+    const sim = mission(['springBoots']);
+    calm(sim);
+    const drumRow = rows.findIndex((r) => r.includes('λ'));
+    const col = rows[drumRow].indexOf('9');
+    const up = climb(sim, at(drumRow + 1, col), 1.5);
+    expect(up.y).toBeCloseTo(SHED, 1);
+    // Along the roofs: the short gap with a jump, the long one with a double jump
+    const end = climb(sim, up, 5, true);
+    // ...and off the far end (the sheds' last roof behind: walls the yard side, so it was over them, not round)
+    const lastRoof = rows.findIndex((r) => r.includes(';'));
+    expect(end.z).toBeLessThan(at(lastRoof, col).z - 1);
+  });
+
+  it('the gasworks: holders you can only go round, pipes a hop, a gate barricaded and the pump house gap', () => {
+    expect(HOLDER).toBeGreaterThan(10);
+    expect(PIPE).toBeLessThan(1.4);
+    const wall = rows.find((r) => r.includes('[[[['))!;
+    expect(wall).toMatch(/#\.\.#/);
+    expect(MISSION2.props!.filter((p) => p.id.startsWith('gasholder:')).length).toBe(2);
+  });
+
+  it('the city stands close round the district, over its walls', () => {
+    expect(MISSION2.scenery?.city?.lift).toBeGreaterThan(0);
+    expect(MISSION2.scenery?.skyline).toBe(false);
   });
 });
 
@@ -194,8 +252,8 @@ describe("CULL's sweep", () => {
     calm(sim);
     sim.startSweep();
     sim.cullGroup('bar1', 'broken');
-    walkTo(sim, at(66, 5));
-    walkTo(sim, at(62, 6));
+    walkTo(sim, at(110, 5));
+    walkTo(sim, at(106, 6));
     expect(sim.time).toBeLessThan(SWEEP_LEGS.legs[0].time);
     const ev = run(sim, SWEEP_LEGS.legs[0].time - sim.time + 0.5);
     expect(ev.some((e) => e.type === 'sweepGone')).toBe(true);
@@ -226,7 +284,8 @@ describe("CULL's sweep", () => {
     sim.startSweep();
     // Down the depot street, through the yard's barricade, up the west alley, across the market and out
     // through the passage, over the pipe bridge, into the yard and through the gate
-    const way: [number, number, string?][] = [[75, 5, 'bar1'], [68, 5], [62, 6], [62, 12, 'bar2'], [62, 18], [46, 18, 'bar3'], [42, 18], [42, 11], [31, 11], [28, 12], [26, 12], [21, 12], [17, 15], [15, 15], [13, 15]];
+    // (and the new stretches: the scrapyard's barricade, the sheds' yard round their east side, the gasworks' gate)
+    const way: [number, number, string?][] = [[119, 5, 'bar1'], [112, 5], [106, 6], [106, 12, 'bar2'], [106, 17], [102, 17], [101, 17], [100, 17], [100, 20], [94, 20], [93, 21, 'bar7'], [89, 21], [89, 18], [88, 18], [77, 18, 'bar3'], [73, 18], [72, 18], [72, 26], [57, 26], [56, 26], [55, 26], [55, 11], [44, 11], [41, 12], [39, 12], [34, 12], [33, 18], [31, 18], [30, 16], [29, 16, 'bar8'], [22, 16], [21, 16], [17, 15], [15, 15], [13, 15]];
     let gone = 0;
     for (const [r, c, bar] of way) {
       for (const e of sim.enemies) e.alive = false;

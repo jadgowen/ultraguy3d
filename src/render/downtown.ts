@@ -586,6 +586,75 @@ function neonSign(label: string, pattern: string, legs: number, colour: string):
   return root;
 }
 
+/**
+ * A gas holder (Mission 2's gasworks): the round tank, its rings of rivets, a walkway round its crown, and the
+ * steel guide frame round it, a column at each corner of its square (the block it stands on is square).
+ */
+function gasholder(size: number, tall: number): THREE.Group {
+  const root = new THREE.Group();
+  const r = size / 2 - 0.4;
+  const shell = mat('#6a7a70', { roughness: 0.8, metalness: 0.3 });
+  const rib = mat('#4a5650', { roughness: 0.7, metalness: 0.4 });
+  const frame = mat('#a8442a', { roughness: 0.6, metalness: 0.4 });
+  add(root, new THREE.CylinderGeometry(r, r, tall * 0.82, 28), shell, 0, tall * 0.41, 0);
+  add(root, new THREE.CylinderGeometry(r * 0.96, r, 1.2, 28), rib, 0, tall * 0.82 + 0.6, 0); // the crown
+  for (let y = 2; y < tall * 0.82; y += 2.6) add(root, new THREE.CylinderGeometry(r + 0.06, r + 0.06, 0.18, 28), rib, 0, y, 0);
+  // The guide frame: a column at each corner, rings of girders round them at three heights
+  const c = size / 2 - 0.25;
+  for (const [x, z] of [[-c, -c], [c, -c], [-c, c], [c, c], [0, -c], [0, c], [-c, 0], [c, 0]]) add(root, new THREE.BoxGeometry(0.4, tall, 0.4), frame, x, tall / 2, z);
+  for (const y of [tall * 0.35, tall * 0.68, tall - 0.2]) {
+    for (const z of [-c, c]) add(root, new THREE.BoxGeometry(size - 0.1, 0.3, 0.3), frame, 0, y, z);
+    for (const x of [-c, c]) add(root, new THREE.BoxGeometry(0.3, 0.3, size - 0.1), frame, x, y, 0);
+  }
+  // A ladder up its side (facing south, the way you come)
+  for (let y = 0.4; y < tall * 0.82; y += 0.5) add(root, new THREE.BoxGeometry(0.6, 0.06, 0.06), rib, 0, y, r + 0.15);
+  return root;
+}
+
+/**
+ * A shed in Mission 2's yard of sheds (its block is the solid part; this is how it looks): corrugated sides,
+ * roller doors, a lip round the flat roof you run along, skylights and vents up there.
+ */
+function shed(w: number, d: number, h: number): THREE.Group {
+  const root = new THREE.Group();
+  const ribs = tex('shedribs', 64, 64, (g, tw, th) => {
+    g.fillStyle = '#6a8090';
+    g.fillRect(0, 0, tw, th);
+    for (let x = 0; x < tw; x += 8) {
+      g.fillStyle = '#56697a';
+      g.fillRect(x, 0, 3, th);
+      g.fillStyle = '#7e94a4';
+      g.fillRect(x + 4, 0, 2, th);
+    }
+  });
+  const side = (len: number) => {
+    const t = ribs.clone();
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(len / 1.2, 1);
+    t.needsUpdate = true;
+    return new THREE.MeshStandardMaterial({ map: t, roughness: 0.6, metalness: 0.35 });
+  };
+  const e = 0.02;
+  for (const z of [-d / 2 - e, d / 2 + e]) add(root, new THREE.PlaneGeometry(w, h), side(w), 0, h / 2, z).rotation.y = z < 0 ? Math.PI : 0;
+  for (const x of [-w / 2 - e, w / 2 + e]) add(root, new THREE.PlaneGeometry(d, h), side(d), x, h / 2, 0).rotation.y = x < 0 ? -Math.PI / 2 : Math.PI / 2;
+  // Roller doors on the long sides, each with a hazard stripe over it
+  const door = mat('#8a8e94', { roughness: 0.5, metalness: 0.5 });
+  const stripe = mat('#f2b233', { roughness: 0.7 });
+  for (let x = -w / 2 + 4; x <= w / 2 - 4; x += 8) {
+    for (const z of [-1, 1]) {
+      add(root, new THREE.BoxGeometry(3.2, 2.4, 0.08), door, x, 1.2, z * (d / 2 + 0.05));
+      add(root, new THREE.BoxGeometry(3.4, 0.22, 0.1), stripe, x, 2.55, z * (d / 2 + 0.06));
+    }
+  }
+  // The roof's lip, low enough to step over, and skylights and vents (flush and small: nothing to trip on)
+  const lip = mat('#3e4a54', { roughness: 0.6, metalness: 0.4 });
+  for (const z of [-d / 2, d / 2]) add(root, new THREE.BoxGeometry(w + 0.1, 0.16, 0.16), lip, 0, h + 0.08, z);
+  for (const x of [-w / 2, w / 2]) add(root, new THREE.BoxGeometry(0.16, 0.16, d + 0.1), lip, x, h + 0.08, 0);
+  const glass = mat('#a8d0e0', { roughness: 0.2, metalness: 0.6 });
+  for (let x = -w / 2 + 3; x <= w / 2 - 3; x += 6) add(root, new THREE.BoxGeometry(2.2, 0.03, d * 0.5), glass, x, h + 0.015, 0);
+  return root;
+}
+
 /** Rooftop clutter: a vent stack, a satellite dish, an aerial, a hatch (small, by the roof's edge). */
 function rooftop(kind: string, h: number): THREE.Group {
   const root = new THREE.Group();
@@ -1078,6 +1147,14 @@ export function streetProp(id: string, at: { x: number; z: number }): THREE.Grou
     return crates(w, d, l);
   }
   if (id.startsWith('billboard:')) return billboard(Number(id.slice(10)));
+  if (id.startsWith('shed:')) {
+    const [, w, d, h] = id.split(':').map(Number);
+    return shed(w, d, h);
+  }
+  if (id.startsWith('gasholder:')) {
+    const [, size, tall] = id.split(':').map(Number);
+    return gasholder(size, tall);
+  }
   if (id.startsWith('neonsign:')) {
     const [, label, pattern, legs, colour] = id.split(':');
     return neonSign(label, pattern, Number(legs), colour);

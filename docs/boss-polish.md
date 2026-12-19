@@ -1250,6 +1250,23 @@ floating assets inside of it".
   on each, radio lines for each.
 - ☑ The skybridge stands on steel columns like the girders (SceneryPlan.girders takes a list now).
 
+## Mission 2, longer, and closed in (round 125) ☑
+
+Playtest: "now do the same for EDGE's level": longer, and the open feel gone.
+- ☑ **Why it felt open:** at street level the warehouse walls (9 m) close it in, but over them the skyline
+  stood well back with gaps, so the sky showed through between towers all the way along.
+- ☑ **The close city** (SceneryPlan.city, now with `lift`): Mission 1's city round the district, its roofs
+  lifted over the warehouse walls, and kept out of the canal. Stacks still smoke among it.
+- ☑ **Three new stretches** (eight legs of the sweep, about 260 m; the double jump as before, no blade):
+  - the scrapyard (after the rail yard, leg st6/bar7): scrap heaps (a double jump), burrowers in the
+    gravel, a wall of containers with a barricade; round by the far end past mines, or over off a drum;
+  - the sheds (after the alleys, leg st7): rammers, mines and splitters on the ground between corrugated
+    sheds, or up a drum and crates onto the roofs (single jumps) and along them over the gaps, one long;
+  - the gasworks (after the canal, leg st8/bar8): two gas holders in their guide frames, pipes to hop, a
+    wall with a barricaded gate, or the pump house's gap at the east end.
+- ☑ Each with a checkpoint and radio lines (scrap, sheds, gas). The bot's run through the whole way still
+  gets to the foundry in a fifth to a third of the clock.
+
 ## Next
 
 <!-- Add notes here as you play. -->

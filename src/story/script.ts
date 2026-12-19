@@ -195,12 +195,26 @@ export const MISSION2: Record<string, Line[]> = {
   yard: [
     R("The rail yard. There's a barricade between those freight cars. Shoot through it, or climb the cars: drums first, then jump."),
   ],
+  scrap: [
+    R("The scrapyard. Stay off the gravel where it's moving: CULL's got burrowers under there."),
+    R("Containers across the middle, barricaded. Shoot it, go round by the far end, or there's a drum by the containers. Up and over."),
+    J("Half my old fridges are in here, man."),
+  ],
   alley: [
     R("Two alleys. Both barricaded, but not in the same place, and there's a cut-through between them."),
     R("The cut-through's mined. And watch the roofs: CULL's put guns up there."),
   ],
+  sheds: [
+    R("A yard of sheds. Down between them it's all rammers and mines. Or get up on the roofs: crates by the first one."),
+    R("There's a long jump between two of them up there. Take a run at it."),
+  ],
   market: [J("The market! I used to park right there. Best pitch in town, man."), R("Out the far side. The road's barricaded, but there's a passage through that warehouse.")],
   canal: [R("The canal. The road bridge is barricaded at the far end. The pipe bridge isn't, but it's one step wide."), J("Don't look down, man. There's nothing down there to look at.")],
+  gas: [
+    R("The old gasworks. The foundry's just past it. The gate in that wall's barricaded, but the pump house at the east end has a hole in it."),
+    J("Don't shoot the big round things, man! ...They're empty, right? Rivet? They're empty?"),
+    R("They're empty, Jared."),
+  ],
   foundry: [
     R("That's it. The foundry. Nothing's deleting past here, I think he wants you to get there."),
     J("I can SMELL her, man. The onions. She's in there."),
