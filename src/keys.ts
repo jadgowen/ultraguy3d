@@ -5,7 +5,7 @@
 
 export type Action =
   | 'forward' | 'back' | 'left' | 'right'
-  | 'jump' | 'fire' | 'blast' | 'ultra' | 'slide' | 'use'
+  | 'jump' | 'fire' | 'blast' | 'ultra' | 'inspect' | 'slide' | 'use'
   | 'blade' | 'line'
   | 'prevWeapon' | 'nextWeapon' | 'wheel'
   | 'view' | 'shoulder' | 'mute';
@@ -22,6 +22,7 @@ export const ACTIONS: { id: Action; label: string }[] = [
   { id: 'fire', label: 'FIRE (HOLD: AUTOMATIC)' },
   { id: 'blast', label: 'ULTRA BLAST' },
   { id: 'ultra', label: 'OVERDRIVE (WHEN IT\'S FULL)' },
+  { id: 'inspect', label: 'LOOK OVER THE CANNON' },
   { id: 'slide', label: 'SLIDE' },
   { id: 'use', label: 'TALK / USE (ELSE NEXT WEAPON)' },
   { id: 'blade', label: 'EDGE BLADE' },
@@ -45,6 +46,7 @@ export const DEFAULT_KEYS: Bindings = {
   fire: ['KeyJ'],
   blast: ['KeyF'],
   ultra: ['KeyZ'],
+  inspect: ['KeyT'],
   slide: ['ShiftLeft', 'KeyC'],
   use: ['KeyE'],
   blade: ['KeyR'],
@@ -96,7 +98,7 @@ function bindAny<A extends string>(keys: Record<A, string[]>, order: readonly { 
 
 /** Fills in anything missing or broken with the defaults; drops duplicates (first action listed keeps a key). */
 export function cleanKeys(raw: unknown): Bindings {
-  return cleanAny(newAction(newAction(raw, 'blast', DEFAULT_KEYS.blast), 'ultra', DEFAULT_KEYS.ultra), ACTIONS, DEFAULT_KEYS, reserved, (c) => !!c);
+  return cleanAny(newAction(newAction(newAction(raw, 'blast', DEFAULT_KEYS.blast), 'ultra', DEFAULT_KEYS.ultra), 'inspect', DEFAULT_KEYS.inspect), ACTIONS, DEFAULT_KEYS, reserved, (c) => !!c);
 }
 
 /**
@@ -160,7 +162,7 @@ export function keysFor(keys: Bindings, action: Action): string {
 export const PAD_BUTTONS = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'BACK', 'START', 'L3', 'R3', 'UP', 'DOWN', 'LEFT', 'RIGHT'] as const;
 export type PadButton = (typeof PAD_BUTTONS)[number];
 
-export type PadAction = 'jump' | 'fire' | 'blast' | 'ultra' | 'slide' | 'use' | 'blade' | 'line' | 'prevWeapon' | 'nextWeapon' | 'wheel' | 'view' | 'shoulder';
+export type PadAction = 'jump' | 'fire' | 'blast' | 'ultra' | 'inspect' | 'slide' | 'use' | 'blade' | 'line' | 'prevWeapon' | 'nextWeapon' | 'wheel' | 'view' | 'shoulder';
 export type PadBindings = Record<PadAction, string[]>;
 
 export const PAD_ACTIONS: { id: PadAction; label: string }[] = [
@@ -168,6 +170,7 @@ export const PAD_ACTIONS: { id: PadAction; label: string }[] = [
   { id: 'fire', label: 'FIRE (HOLD: AUTOMATIC)' },
   { id: 'blast', label: 'ULTRA BLAST' },
   { id: 'ultra', label: 'OVERDRIVE (WHEN IT\'S FULL)' },
+  { id: 'inspect', label: 'LOOK OVER THE CANNON' },
   { id: 'slide', label: 'SLIDE' },
   { id: 'use', label: 'TALK / USE' },
   { id: 'blade', label: 'EDGE BLADE (NEXT WEAPON BEFORE IT)' },
@@ -184,6 +187,7 @@ export const DEFAULT_PAD: PadBindings = {
   fire: ['RT'],
   blast: ['X'],
   ultra: ['UP'],
+  inspect: ['DOWN'],
   slide: ['B', 'L3'],
   use: ['Y'],
   blade: ['RB'],
@@ -201,7 +205,7 @@ export const padReserved = (b: string) => b === 'START';
 export const defaultPad = (): PadBindings => Object.fromEntries(PAD_ACTIONS.map((a) => [a.id, [...DEFAULT_PAD[a.id]]])) as PadBindings;
 
 export function cleanPad(raw: unknown): PadBindings {
-  return cleanAny(newAction(newAction(raw, 'blast', DEFAULT_PAD.blast), 'ultra', DEFAULT_PAD.ultra), PAD_ACTIONS, DEFAULT_PAD, padReserved, (c) => (PAD_BUTTONS as readonly string[]).includes(c));
+  return cleanAny(newAction(newAction(newAction(raw, 'blast', DEFAULT_PAD.blast), 'ultra', DEFAULT_PAD.ultra), 'inspect', DEFAULT_PAD.inspect), PAD_ACTIONS, DEFAULT_PAD, padReserved, (c) => (PAD_BUTTONS as readonly string[]).includes(c));
 }
 
 export function bindPad(pad: PadBindings, action: PadAction, slot: number, button: string): PadAction | null {

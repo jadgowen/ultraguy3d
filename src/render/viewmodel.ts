@@ -12,6 +12,31 @@ export const VIEW_LAYER = 1;
 const HEAT_GLOW = new THREE.Color('#ff6a1a');
 
 const REST = new THREE.Vector3(0.21, -0.2, -0.44);
+/** The heat gauge's lights: cool cyan, then orange, then red. */
+const LED = [new THREE.Color('#38d8ff'), new THREE.Color('#38d8ff'), new THREE.Color('#ffb020'), new THREE.Color('#ff6a1a'), new THREE.Color('#ff2a10')];
+/** How long a look over the cannon takes (s), and how long standing still before he does it on his own. */
+export const INSPECT = { time: 2.4, idle: 9 };
+
+/** A damped spring toward zero (or a target): kicked by impulses, it settles with a wobble. */
+export class Spring {
+  x = 0;
+  v = 0;
+  constructor(private readonly k: number, private readonly damping: number) {}
+  kick(by: number): void {
+    this.v += by;
+  }
+  step(dt: number, target = 0): number {
+    // (in small steps: a stiff spring and a long frame shouldn't blow up)
+    const n = Math.max(1, Math.ceil(dt / 0.008));
+    const h = dt / n;
+    const c = 2 * Math.sqrt(this.k) * this.damping;
+    for (let i = 0; i < n; i++) {
+      this.v += (-this.k * (this.x - target) - c * this.v) * h;
+      this.x += this.v * h;
+    }
+    return this.x;
+  }
+}
 
 export class ArmCannon {
   readonly root = new THREE.Group();
@@ -24,6 +49,29 @@ export class ArmCannon {
   /** A charged shot's ring of light, thrown off the muzzle as it goes. */
   private readonly burst: THREE.Mesh;
   private kick = 0;
+  /** Recoil: springs that each shot knocks (back, up, a little sideways and round), which settle with a wobble. */
+  private readonly recoil = { z: new Spring(260, 0.55), pitch: new Spring(220, 0.5), yaw: new Spring(200, 0.5), roll: new Spring(180, 0.5) };
+  /** Sway: the cannon trails a moment behind the view as you turn, and leans as you strafe. */
+  private readonly sway = { x: new Spring(90, 0.8), y: new Spring(90, 0.8), roll: new Spring(70, 0.8) };
+  private lastYaw: number | null = null;
+  private lastPitch = 0;
+  /** The detail: barrel slide, heat fins, the heat gauge on top, a core window, vent flaps. */
+  private readonly slide = new THREE.Group();
+  private readonly finMat: THREE.MeshStandardMaterial;
+  private readonly coreMat: THREE.MeshStandardMaterial;
+  private readonly leds: THREE.MeshStandardMaterial[] = [];
+  private readonly flaps: THREE.Object3D[] = [];
+  private coreGlow = 0;
+  private overheated = false;
+  /** Overheated, the cannon drops and turns to vent: 0..1, eased. */
+  private vent = 0;
+  private readonly steamMat = new THREE.MeshBasicMaterial({ color: '#f2f4f8', transparent: true, opacity: 0, depthWrite: false });
+  private steamWait = 0;
+  /** OVERDRIVE: red-hot, and it shakes with the power. */
+  private overdrive = false;
+  /** Inspect: turned up to look it over (T, D-pad down, or on its own after a while standing still). */
+  private inspectT = -1;
+  private idle = 0;
   private flashTime = 0;
   private flashLength = 0.06;
   private flashSize = 1;
@@ -72,7 +120,53 @@ export class ArmCannon {
     const bore = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.02, 16), dark);
     bore.rotation.x = Math.PI / 2;
     bore.position.set(0, 0, -0.31);
-    this.gun.add(forearm, cuff, barrel, bore);
+    this.gun.add(forearm, cuff, this.slide);
+    // The barrel, its rings and its mouth ride a slide that snaps back with each shot
+    this.slide.add(barrel, bore);
+    const ringGeo = new THREE.TorusGeometry(0.083, 0.008, 6, 24);
+    for (const z of [-0.07, -0.25]) {
+      const ring = new THREE.Mesh(ringGeo, dark);
+      ring.position.z = z;
+      this.slide.add(ring);
+    }
+    // Heat fins round the back of the barrel: dark steel that glows orange, then red, as it heats
+    const finMat = (this.finMat = new THREE.MeshStandardMaterial({ color: '#3a3e4a', roughness: 0.35, metalness: 0.7 }));
+    const finGeo = new THREE.BoxGeometry(0.012, 0.045, 0.1);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+      if (Math.abs(Math.sin(a) - 1) < 0.2) continue; // (none on top, where the gauge is)
+      const fin = new THREE.Mesh(finGeo, finMat);
+      fin.position.set(Math.cos(a) * 0.098, Math.sin(a) * 0.098, -0.05);
+      fin.rotation.z = a - Math.PI / 2;
+      this.gun.add(fin);
+    }
+    // A window down the side of the barrel onto its core: the weapon's light, flaring as it fires
+    const coreMat = (this.coreMat = new THREE.MeshStandardMaterial({ color: '#202838', emissive: '#7fd0ff', emissiveIntensity: 0.6, roughness: 0.2 }));
+    const core = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.022, 0.16), coreMat);
+    core.position.set(-0.078, 0.012, -0.17);
+    this.slide.add(core);
+    // The heat gauge along the top of the forearm: five lights that fill cyan, orange, red
+    const ledGeo = new THREE.BoxGeometry(0.022, 0.012, 0.026);
+    const gauge = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.014, 0.19), dark);
+    gauge.position.set(0, 0.078, 0.06);
+    this.gun.add(gauge);
+    for (let i = 0; i < 5; i++) {
+      const m = new THREE.MeshStandardMaterial({ color: '#10141c', emissive: '#000000', roughness: 0.3 });
+      const led = new THREE.Mesh(ledGeo, m);
+      led.position.set(0, 0.087, 0.13 - i * 0.034);
+      this.gun.add(led);
+      this.leds.push(m);
+    }
+    // Two vent flaps on top of the barrel, hinged at the back: they lift to let the heat out
+    for (const x of [-0.03, 0.03]) {
+      const hinge = new THREE.Group();
+      hinge.position.set(x, 0.07, -0.08);
+      const flap = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.008, 0.1), light);
+      flap.position.z = -0.05;
+      hinge.add(flap);
+      this.slide.add(hinge);
+      this.flaps.push(hinge);
+    }
 
     this.muzzle.position.set(0, 0, -0.34);
     this.gun.add(this.muzzle);
@@ -123,7 +217,7 @@ export class ArmCannon {
 
     // The smoke: a few puffs, used over and over; the spark: a flicker of hot light at the mouth
     const puff = new THREE.SphereGeometry(0.03, 8, 6);
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 24; i++) {
       const mesh = new THREE.Mesh(puff, this.smokeMat.clone());
       mesh.visible = false;
       this.gun.add(mesh);
@@ -163,16 +257,48 @@ export class ArmCannon {
   /** The blaster's heat: the barrel glows orange to red as it heats; overheated, it blinks red while it vents. */
   setHeat(heat: number, overheated: boolean, time: number, dt = 0): void {
     this.swirl.update(dt, 0, 0, time);
+    this.overheated = overheated;
     const glow = this.barrelMat.emissive;
-    if (overheated) glow.set(Math.floor(time * 8) % 2 ? '#ff2a10' : '#601000');
+    if (this.overdrive) glow.set('#ff3010').multiplyScalar(0.55 + 0.25 * Math.sin(time * 30));
+    else if (overheated) glow.set(Math.floor(time * 8) % 2 ? '#ff2a10' : '#601000');
     else if (heat < 0.25) glow.set('#000000');
     else glow.set('#000000').lerp(HEAT_GLOW, ((heat - 0.25) / 0.75) * 0.9);
+    // The fins: from dark steel through orange to red-hot (and past white-hot in OVERDRIVE: it blooms)
+    const f = this.overdrive ? 1.4 : overheated ? 1 : Math.max(0, (heat - 0.15) / 0.85);
+    this.finMat.emissive.set('#000000').lerp(HEAT_GLOW, Math.min(1, f));
+    this.finMat.emissiveIntensity = f * 1.6;
+    // The gauge: a light per fifth of the heat; overheated, they all blink red; OVERDRIVE, all red, steady
+    this.leds.forEach((m, i) => {
+      const lit = this.overdrive || (overheated ? Math.floor(time * 8) % 2 === 0 : heat > i / 5 + 0.02);
+      m.emissive.copy(this.overdrive || overheated ? LED[4] : LED[i]);
+      m.emissiveIntensity = lit ? 2.2 : 0;
+    });
+  }
+
+  /** OVERDRIVE on or off: red-hot, shaking with power. */
+  setOverdrive(on: boolean): void {
+    this.overdrive = on;
+  }
+
+  /** Looks the cannon over (a press, or on its own when he's been standing still a while). */
+  inspect(): void {
+    if (this.inspectT < 0 && !this.overheated) this.inspectT = 0;
   }
 
   /** A shot: the cannon kicks and flashes; a charged one flashes blue, bigger, and throws a ring off. A
    *  `colour` flashes that instead (the Viewport Gun's shots: bigger, a ring off them too). */
   fire(level = 0, colour?: string): void {
     this.kick = 1;
+    this.inspectT = -1;
+    this.idle = 0;
+    // Recoil: a charged shot or a blast kicks much harder; in OVERDRIVE, lighter but rattling fast
+    const big = level === 2 ? 2.6 : level === 1 || colour ? 1.7 : this.overdrive ? 0.65 : 1;
+    const r = () => Math.random() * 2 - 1;
+    this.recoil.z.kick(1.1 * big);
+    this.recoil.pitch.kick((5 + r()) * big);
+    this.recoil.yaw.kick(r() * 2.2 * big);
+    this.recoil.roll.kick(r() * 3 * big);
+    this.coreGlow = Math.min(1.6, this.coreGlow + 0.5 * big);
     this.flashLength = this.flashTime = level || colour ? 0.1 : 0.06;
     this.flashSize = level === 2 ? 2.4 : level === 1 || colour ? 1.6 : 1;
     this.flashMat.color.set(colour ?? (level ? '#9fdcff' : '#fff6a0'));
@@ -202,8 +328,41 @@ export class ArmCannon {
     this.landDip = Math.min(1, speed / 20);
   }
 
-  update(dt: number, groundSpeed: number, grounded: boolean): void {
+  update(dt: number, groundSpeed: number, grounded: boolean, side = 0, still = false): void {
     this.kick = Math.max(0, this.kick - dt * 9);
+    // Turning: the cannon lags behind the view a little, and comes round after it
+    const cam = this.root.parent;
+    let turnX = 0, turnY = 0;
+    if (cam && dt > 0) {
+      if (this.lastYaw !== null) {
+        let dy = cam.rotation.y - this.lastYaw;
+        dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+        turnX = Math.max(-0.06, Math.min(0.06, -dy * 0.35));
+        turnY = Math.max(-0.05, Math.min(0.05, (cam.rotation.x - this.lastPitch) * 0.35));
+      }
+      this.lastYaw = cam.rotation.y;
+      this.lastPitch = cam.rotation.x;
+    }
+    const sx = this.sway.x.step(dt, turnX);
+    const sy = this.sway.y.step(dt, turnY);
+    const sroll = this.sway.roll.step(dt, Math.max(-1, Math.min(1, side / 7)) * -0.09 - turnX * 1.5);
+    const rback = this.recoil.z.step(dt), rp = this.recoil.pitch.step(dt), ryaw = this.recoil.yaw.step(dt), rroll = this.recoil.roll.step(dt);
+    // Overheated: it drops and turns over to vent; the flaps lift and steam pours out
+    const ventTo = this.overheated && !this.overdrive ? 1 : 0;
+    this.vent += (ventTo - this.vent) * Math.min(1, dt * (ventTo ? 7 : 9));
+    for (const f of this.flaps) f.rotation.x = this.vent * 0.9;
+    this.stepSteam(dt);
+    // The core window: the weapon's light, flaring with each shot and fading back
+    this.coreGlow = Math.max(0, this.coreGlow - dt * 3);
+    this.coreMat.emissiveIntensity = this.overdrive ? 2.4 : 0.5 + this.coreGlow * 1.8;
+    if (this.overdrive) this.coreMat.emissive.set('#ff3a20');
+    else this.coreMat.emissive.copy(this.light.color);
+    // Standing still a while, he looks it over on his own
+    this.idle = still && grounded ? this.idle + dt : 0;
+    if (this.idle > INSPECT.idle) {
+      this.idle = -INSPECT.idle * 1.5; // (then not again for a good while)
+      this.inspect();
+    }
     this.flashTime = Math.max(0, this.flashTime - dt);
     this.landDip = Math.max(0, this.landDip - dt * 5);
 
@@ -212,12 +371,15 @@ export class ArmCannon {
     this.bobPhase += dt * (6 + groundSpeed * 0.9);
 
     const k = this.kick * this.kick;
+    this.slide.position.z = k * 0.06; // (the barrel snaps back on its slide)
+    const shake = this.overdrive ? 0.004 : 0;
     this.root.position.set(
-      REST.x + Math.cos(this.bobPhase) * 0.012 * this.bobAmount,
-      REST.y - Math.abs(Math.sin(this.bobPhase)) * 0.018 * this.bobAmount - this.landDip * 0.05,
-      REST.z + k * 0.07,
+      REST.x + Math.cos(this.bobPhase) * 0.012 * this.bobAmount + sx * 0.5 + (Math.random() - 0.5) * shake,
+      REST.y - Math.abs(Math.sin(this.bobPhase)) * 0.018 * this.bobAmount - this.landDip * 0.05 + sy * 0.5 - this.vent * 0.07 + (Math.random() - 0.5) * shake,
+      REST.z + rback * 0.012,
     );
-    this.gun.rotation.set(k * 0.18, 0, 0);
+    this.gun.rotation.set(rp * 0.012 + sy * 1.2 + this.vent * 0.25, ryaw * 0.012 - sx * 1.5 + this.vent * 0.35, rroll * 0.012 + sroll + this.vent * 0.9);
+    this.stepInspect(dt);
 
     // The plasma blade: cuts sweep the cannon across the view (right to left, back, then down from overhead)
     this.swingT += dt;
@@ -265,6 +427,49 @@ export class ArmCannon {
     }
   }
 
+  /** Inspect: up and turned to show its side, round to show the other, a look down the barrel, and back. */
+  private stepInspect(dt: number): void {
+    if (this.inspectT < 0) return;
+    if (this.overheated) {
+      this.inspectT = -1;
+      return;
+    }
+    this.inspectT += dt;
+    const t = this.inspectT / INSPECT.time;
+    if (t >= 1) {
+      this.inspectT = -1;
+      return;
+    }
+    const ease = (a: number) => a * a * (3 - 2 * a);
+    const env = ease(Math.min(1, t / 0.15)) * ease(Math.min(1, (1 - t) / 0.18)); // in and out
+    const turn = ease(Math.max(0, Math.min(1, (t - 0.3) / 0.25))); // over to the other side
+    const peek = Math.sin(Math.max(0, Math.min(1, (t - 0.62) / 0.2)) * Math.PI); // a look down its length
+    this.root.position.x += env * -0.07;
+    this.root.position.y += env * 0.06;
+    this.root.position.z += env * 0.05;
+    this.gun.rotation.x += env * (0.35 + peek * 0.2);
+    this.gun.rotation.y += env * (0.9 - turn * 1.3 - peek * 0.25);
+    this.gun.rotation.z += env * (-0.5 + turn * 1.6);
+  }
+
+  /** Venting: puffs of steam off the flaps, rising and spreading. */
+  private stepSteam(dt: number): void {
+    this.steamWait -= dt;
+    if (this.vent > 0.5 && this.steamWait <= 0) {
+      this.steamWait = 0.05;
+      const p = this.smoke.find((q) => !q.mesh.visible);
+      if (p) {
+        p.age = 0;
+        p.life = 0.6 + Math.random() * 0.4;
+        p.drift.set((Math.random() - 0.5) * 0.12, 0.22 + Math.random() * 0.1, (Math.random() - 0.5) * 0.08);
+        p.mesh.position.set((Math.random() - 0.5) * 0.06, 0.08, -0.1 - Math.random() * 0.1);
+        (p.mesh.material as THREE.MeshBasicMaterial).color.copy(this.steamMat.color);
+        p.mesh.userData.steam = true;
+        p.mesh.visible = true;
+      }
+    }
+  }
+
   /** Broken: a puff off the muzzle every so often, rising, swelling and thinning; a spark now and then. */
   private stepSmoke(dt: number): void {
     this.smokeWait -= dt;
@@ -276,6 +481,8 @@ export class ArmCannon {
         p.life = 1.4 + Math.random() * 0.8;
         p.drift.set((Math.random() - 0.5) * 0.04, 0.09 + Math.random() * 0.05, 0.03 + Math.random() * 0.03);
         p.mesh.position.set(this.muzzle.position.x + (Math.random() - 0.5) * 0.03, this.muzzle.position.y + 0.03, this.muzzle.position.z + 0.02);
+        (p.mesh.material as THREE.MeshBasicMaterial).color.copy(this.smokeMat.color);
+        p.mesh.userData.steam = false;
         p.mesh.visible = true;
       }
     }
@@ -290,7 +497,7 @@ export class ArmCannon {
       p.mesh.position.addScaledVector(p.drift, dt);
       p.drift.x += Math.sin(p.age * 3 + p.life * 7) * dt * 0.03; // (it curls)
       p.mesh.scale.setScalar(0.6 + t * 2.4);
-      (p.mesh.material as THREE.MeshBasicMaterial).opacity = 0.32 * Math.min(1, t * 6) * (1 - t);
+      (p.mesh.material as THREE.MeshBasicMaterial).opacity = (p.mesh.userData.steam ? 0.3 : 0.32) * Math.min(1, t * 6) * (1 - t);
     }
     this.sparkWait -= dt;
     this.sparkTime = Math.max(0, this.sparkTime - dt);

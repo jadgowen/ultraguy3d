@@ -82,6 +82,8 @@ import { HeroModel } from './render/hero';
 import { HERO_FILE } from './render/modelContract';
 import { loadModel } from './render/models';
 import { ArmCannon, VIEW_LAYER } from './render/viewmodel';
+import { PostFx } from './render/post';
+import { SPEED_LINES, SpeedLines } from './render/speedLines';
 import { BlastMeshes, ChargeSwirl, Ricochets } from './render/blasts';
 import { BeamIn } from './render/beam';
 import { BEAM_TOTAL, beamHolds, beamOutAt, beamsIn, beamsOut, heroFormed, heroStays } from './game/beamin';
@@ -140,11 +142,17 @@ const camera = new THREE.PerspectiveCamera(settings.fov, 1, 0.05, 500);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
 
+/** Bloom and outlines (src/render/post.ts), each switchable in OPTIONS. */
+const post = new PostFx(renderer);
+/** Draws a frame through the post-processing. */
+const drawFrame = (world: () => void, overlay?: () => void) => post.present(world, camera, { bloom: settings.bloom, outlines: settings.outlines }, overlay);
+
 function resize(): void {
   const w = container.clientWidth, h = container.clientHeight;
   renderer.setSize(w, h);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  post.resize();
 }
 addEventListener('resize', resize);
 resize();
@@ -154,6 +162,11 @@ const hud = new Hud();
 /** Hitmarkers, damage numbers, OVERDRIVE's meter and lock (src/feel.ts). */
 const feel = new Feel();
 const arm = new ArmCannon(camera); // first person
+/** Streaks round the edge of the view at speed (src/render/speedLines.ts). */
+const speedLines = new SpeedLines(container);
+/** Venting in third person: steam off the barrel, a puff every so often. */
+let steamWait = 0;
+const steamAt = new THREE.Vector3();
 const hero = new HeroModel(scene); // third person
 const walkerModel = new WalkerModel(scene); // Rivet's walker (third person)
 const cockpit = new Cockpit(camera); // ...and its cockpit (first person)
@@ -4253,9 +4266,14 @@ function flightFrame(dt: number): void {
   hud.setBoss(bar ? { name: 'SKYBOX', ...bar } : am?.arrived && am.down <= 0 ? { name: 'CULL', hp: 1, max: 1 } : null);
   // (Drawn where things will be by now, between the sim's steps: smooth whatever the screen's rate)
   fl.view.frame(fs, playing ? dt : 0, fs.time, camera, playing && !talking ? fl.acc : 0);
-  renderer.clear();
-  camera.layers.set(0);
-  renderer.render(fl.view.scene, camera);
+  // The glider's boost: its cruise is no lines, its full boost is all of them
+  const flown = SPEED_LINES.from + ((g.speed - 36) / 20) * (SPEED_LINES.full - SPEED_LINES.from);
+  speedLines.update(dt, flown, playing && !talking && settings.speedLines);
+  drawFrame(() => {
+    renderer.clear();
+    camera.layers.set(0);
+    renderer.render(fl.view.scene, camera);
+  });
 }
 
 /** The fall, after CULL's ambush: the lines on their cues; home at the end, where Rivet brings him back. */
@@ -4288,9 +4306,11 @@ function fallFrame(dt: number): void {
     play();
     return;
   }
-  renderer.clear();
-  camera.layers.set(0);
-  renderer.render(fall.scene, camera);
+  drawFrame(() => {
+    renderer.clear();
+    camera.layers.set(0);
+    renderer.render(fall.scene, camera);
+  });
 }
 
 /**
@@ -4569,7 +4589,7 @@ if (import.meta.env.DEV) {
   Object.assign(window, {
     __ug: {
       get sim() { return sim; }, // the current stage's (it changes when you pick another)
-      debug, renderer, scene, sound, settings, save, hero, start: play, pause, loadStage, loadChapter, dialogue, STAGES, get lead() { return lead; }, get flight() { return flight; },
+      debug, renderer, scene, sound, settings, save, hero, post, start: play, pause, loadStage, loadChapter, dialogue, STAGES, get lead() { return lead; }, get flight() { return flight; },
     },
   });
 }
@@ -4679,6 +4699,7 @@ function frame(now: number): void {
     pendingMelee ||= f.meleePressed;
     pendingLine ||= f.linePressed;
     pendingUltra ||= f.ultraPressed;
+    if (f.inspectPressed && !settings.thirdPerson) arm.inspect();
     // Beaming in: look round all you like, but nothing moves until he's here
     if (beamT !== null) {
       const before = beamT;
@@ -4829,7 +4850,23 @@ function frame(now: number): void {
     finishing.place(camera);
   }
   // The blaster's heat, on its barrel
+  arm.setOverdrive(sim.overdrive > 0);
   arm.setHeat(sim.heat, sim.overheated, sim.time, playing ? dt : 0);
+  hero.setHeat(sim.heat, sim.overheated, sim.overdrive > 0, sim.time);
+  if (playing && settings.thirdPerson && sim.overheated && !sim.walker) {
+    steamWait -= dt;
+    if (steamWait <= 0) {
+      steamWait = 0.07;
+      hero.muzzleWorld(steamAt);
+      particles.burst({ x: steamAt.x, y: steamAt.y + 0.08, z: steamAt.z }, ['#f2f4f8', '#d6dae2'], 2, 1.1, 0.07, 0.55, -2.5);
+    }
+  }
+  {
+    // Speed lines: running is none; a slide a few; a dash, a lunge, a long fall, the walker's boost, plenty
+    const v = sim.player.vel; // (in the walker, the walker's)
+    const fast = Math.hypot(v.x, v.z) * (sim.walker ? 1.25 : 1) + Math.max(0, -v.y - 9) * 0.7;
+    speedLines.update(dt, fast, playing && !sim.cinema && !sim.dying && settings.speedLines);
+  }
   // FACE's last flash went back down the Ultra Gun's barrel: it smokes from FACE's end till Rivet fits the Viewport Gun
   const gunBroken =
     (chapter === 'mission3' && sim.boss?.mode === 'dead') ||
@@ -4851,7 +4888,7 @@ function frame(now: number): void {
   }
   const p = sim.player;
   arm.setBlade(hasBlade, sim.blade);
-  arm.update(playing ? dt : 0, Math.hypot(p.vel.x, p.vel.z), p.grounded);
+  arm.update(playing ? dt : 0, Math.hypot(p.vel.x, p.vel.z), p.grounded, p.vel.x * Math.cos(p.yaw) - p.vel.z * Math.sin(p.yaw), Math.hypot(p.vel.x, p.vel.z) < 0.3 && !fireHeldNow && !talking);
   // Blink while invulnerable after a hit, like the 2D game.
   const inStage = mode === 'playing' || mode === 'paused' || mode === 'missions' || mode === 'bench';
   const blinkOn = sim.invuln === 0 || Math.floor(sim.time * 15) % 2 === 0;
@@ -5443,12 +5480,17 @@ function frame(now: number): void {
 
   // World first, then the arm on a cleared depth buffer so it never sinks into walls.
   viewportMeshes?.renderViews(renderer, scene, camera, sim.viewports);
-  renderer.clear();
-  camera.layers.set(0);
-  renderer.render(scene, camera);
-  renderer.clearDepth();
-  camera.layers.set(VIEW_LAYER);
-  renderer.render(scene, camera);
+  drawFrame(
+    () => {
+      renderer.clear();
+      camera.layers.set(0);
+      renderer.render(scene, camera);
+    },
+    () => {
+      camera.layers.set(VIEW_LAYER);
+      renderer.render(scene, camera);
+    },
+  );
   if (between) Object.assign(here, real);
 }
 requestAnimationFrame(frame);

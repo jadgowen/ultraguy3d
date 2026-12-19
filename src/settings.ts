@@ -23,6 +23,12 @@ export interface Settings {
   damageNumbers: boolean;
   /** The pad rumbles (hits, kills, OVERDRIVE, getting hurt). */
   vibration: boolean;
+  /** Glowing things glow (src/render/post.ts). */
+  bloom: boolean;
+  /** A thin dark line round shapes (src/render/post.ts). */
+  outlines: boolean;
+  /** Streaks round the edge of the view at speed. */
+  speedLines: boolean;
   /** The keyboard's bindings (OPTIONS > CONTROLS). */
   keys: Bindings;
   /** The pad's bindings (OPTIONS > CONTROLS). */
@@ -43,13 +49,16 @@ export const DEFAULTS: Settings = {
   leftShoulder: false,
   damageNumbers: true,
   vibration: true,
+  bloom: true,
+  outlines: true,
+  speedLines: true,
   keys: defaultKeys(),
   pad: defaultPad(),
   v: 2,
 };
 
 /** The on/off settings (shown as toggles). */
-export type ToggleKey = 'invertY' | 'aimAssist' | 'thirdPerson' | 'leftShoulder' | 'damageNumbers' | 'vibration';
+export type ToggleKey = 'invertY' | 'aimAssist' | 'thirdPerson' | 'leftShoulder' | 'damageNumbers' | 'vibration' | 'bloom' | 'outlines' | 'speedLines';
 
 /** What each setting's range is, for the menu's sliders. */
 export const RANGES = {
@@ -84,6 +93,9 @@ export function clean(raw: unknown): Settings {
     leftShoulder: bool('leftShoulder'),
     damageNumbers: bool('damageNumbers'),
     vibration: bool('vibration'),
+    bloom: bool('bloom'),
+    outlines: bool('outlines'),
+    speedLines: bool('speedLines'),
     keys: cleanKeys(r.keys),
     pad: cleanPad(r.pad),
     v: 2,

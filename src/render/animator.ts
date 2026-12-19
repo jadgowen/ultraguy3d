@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { type SuitLook, boxUVs, paintSuit } from './skins';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HeroKit, type KitBones, type KitState, NO_KIT, RIG_MARKS } from './kit';
+import { type Heat, heatGlow } from './heatGlow';
 import { BASE_CLIPS, type BaseClip, BONE_ALIASES, type BoneName, MATERIALS, OPTIONAL_CLIPS, OVERLAY_CLIPS, type OverlayClip } from './modelContract';
 
 /** What he's doing, as far as choosing a clip goes. */
@@ -332,12 +333,17 @@ export class HeroRig {
     arm.updateMatrixWorld(true);
   }
 
+  /** The blaster's heat (the barrel glows with it). */
+  heat: Heat = { heat: 0, overheated: false, overdrive: false, time: 0 };
+
   /** Charging: the barrel glows, then flashes faster (as in first person). */
   private glow(p: RigPose): void {
     const mat = this.mats.get(MATERIALS.barrel) ?? this.mats.get(MATERIALS.light);
     if (!mat) return;
     const g = mat.emissive;
-    if (p.charge < 0.15) g.set('#000000');
+    if (p.charge < 0.15) {
+      if (!heatGlow(g, this.heat)) g.set('#000000');
+    }
     else if (p.chargeLevel === 0) g.set('#000000').lerp(CHARGE_GLOW, Math.min(1, p.charge / 0.5) * 0.5);
     else if (p.chargeLevel === 1) g.set(Math.floor(p.time * 10) % 2 ? '#5fb4ff' : '#1a4a8a');
     else g.set(['#ffffff', '#7fffd4', '#ffd23f'][Math.floor(p.time * 20) % 3]);

@@ -419,6 +419,9 @@ export class Menus {
     toggle('aimAssist', 'AIM ASSIST', 'assist-only');
     toggle('damageNumbers', 'DAMAGE NUMBERS');
     toggle('vibration', 'VIBRATION', 'pad-only');
+    toggle('bloom', 'BLOOM');
+    toggle('outlines', 'OUTLINES');
+    toggle('speedLines', 'SPEED LINES');
 
     // Erasing the save takes two presses.
     const erase = this.button('ERASE SAVE', () => {

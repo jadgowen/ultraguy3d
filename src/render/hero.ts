@@ -7,6 +7,7 @@
 // code: run, jump, double jump, slide, firing kick, the charge glow, blinking after a hit, falling
 // when he's beaten. Built facing -Z with his feet at the origin, like the enemies. His right
 // shoulder and cannon match THIRD_ARM in sim.ts, so shots leave the muzzle you see.
+import { type Heat, heatGlow } from './heatGlow';
 import * as THREE from 'three';
 import { type SuitLook, paintSuit } from './skins';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -84,6 +85,8 @@ export class SimpleHero {
   private readonly barrel: THREE.MeshStandardMaterial;
   private phase = 0;
   private kick = 0;
+  /** The blaster's heat (the barrel glows with it). */
+  heat: Heat = { heat: 0, overheated: false, overdrive: false, time: 0 };
   private flashTime = 0;
   readonly kit: HeroKit;
 
@@ -232,7 +235,9 @@ export class SimpleHero {
 
     // Charging: the barrel glows, then flashes faster
     const glow = this.barrel.emissive;
-    if (p.charge < 0.15) glow.set('#000000');
+    if (p.charge < 0.15) {
+      if (!heatGlow(glow, this.heat)) glow.set('#000000');
+    }
     else if (p.chargeLevel === 0) glow.set('#000000').lerp(CHARGE_GLOW, Math.min(1, p.charge / 0.5) * 0.5);
     else if (p.chargeLevel === 1) glow.set(Math.floor(p.time * 10) % 2 ? '#5fb4ff' : '#1a4a8a');
     else glow.set(['#ffffff', '#7fffd4', '#ffd23f'][Math.floor(p.time * 20) % 3]);
@@ -276,6 +281,13 @@ export class HeroModel {
   /** Where the cannon's mouth is, in the world (for the charge's swirl). */
   muzzleWorld(target: THREE.Vector3): THREE.Vector3 {
     return this.rig?.muzzleWorld(target) ?? this.simple.muzzleWorld(target);
+  }
+
+  /** The blaster's heat, glowing on the barrel. */
+  setHeat(heat: number, overheated: boolean, overdrive: boolean, time: number): void {
+    const h = { heat, overheated, overdrive, time };
+    this.simple.heat = h;
+    if (this.rig) this.rig.heat = h;
   }
 
   /** A shot (`chargeLevel` 1 or 2 for charged shots, which kick harder). */

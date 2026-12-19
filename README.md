@@ -19,17 +19,17 @@ npm run blender:export  # export it to the game's hero model, then check it
 ## Controls
 The title screen has START (a new game: the opening crawl, then the Prologue), CONTINUE (back to where the story's up to),
 PROTOTYPE STAGES (the stage select with the first rounds' Volt and Tide stages) and OPTIONS (music and effects volume, mouse or controller look speed, field of view,
-third person view, left shoulder, invert look, damage numbers, and with a pad aim assist and vibration, erase save, and CONTROLS: every key and button rebindable, two per action, with the mouse and pad layouts listed). Esc pauses: RESUME, OPTIONS,
+third person view, left shoulder, invert look, damage numbers, bloom, outlines, speed lines, and with a pad aim assist and vibration, erase save, and CONTROLS: every key and button rebindable, two per action, with the mouse and pad layouts listed). Esc pauses: RESUME, OPTIONS,
 RESTART STAGE (or CHAPTER), STAGE SELECT (or TITLE SCREEN in the story). E (Y on a pad) talks to
 someone or uses something in reach; in a conversation any press moves it on.
 
 Keyboard and mouse (the default keys; change them in OPTIONS > CONTROLS): WASD move, mouse look (click to lock the pointer; drag to look where it won't lock), Space jump (hold for
-higher), click or J fire (hold for automatic fire; it heats up and overheats), right click or F the Ultra Blast (on a cooldown), Z OVERDRIVE (when its meter's full), a mouse side button or R the Edge Blade, Shift or C slide, Q / E or the mouse
+higher), click or J fire (hold for automatic fire; it heats up and overheats), right click or F the Ultra Blast (on a cooldown), Z OVERDRIVE (when its meter's full), T look over the cannon (first person), a mouse side button or R the Edge Blade, Shift or C slide, Q / E or the mouse
 wheel or 1-9 switch weapons, hold Tab for the weapon wheel (time slows; move the mouse toward a weapon and let
 go), V first / third person, X swap shoulders (third person), M sound on/off, Esc pause.
 
 Game pads (any the browser maps to the standard layout: Xbox, PlayStation, Switch Pro...): left stick
-move, right stick look, A jump, RT fire (hold for automatic fire), X the Ultra Blast, D-pad up OVERDRIVE, B or L3 slide, LB / RB weapons (RB swings the Edge Blade and LB fires the Ray Line once you have them; hold LT for
+move, right stick look, A jump, RT fire (hold for automatic fire), X the Ultra Blast, D-pad up OVERDRIVE, D-pad down look over the cannon, B or L3 slide, LB / RB weapons (RB swings the Edge Blade and LB fires the Ray Line once you have them; hold LT for
 the wheel and point the right stick), Back first / third person, R3 swap shoulders, Start pause. In the
 menus: D-pad or left stick, A, B, Start. Aim assist bends shots a few degrees toward an enemy near the crosshair
 and slows looking over one; the pad rumbles; CONTROLLER LOOK SPEED, AIM ASSIST and VIBRATION in OPTIONS. (Browsers don't count a pad press as a click for starting sound: click or press a key once.)
@@ -77,7 +77,7 @@ game pad connected to it works.
 - `art/blender/`: `ultraguy-v2.blend`, Ultraguy's model, built by `make_v2.py` and `v2_clips.py` from the 2D
   sprite's look; `ultraguy.blend`, a simpler starter file (`make_starter.py`); `export_hero.py` exports to the
   game; `render_views.py` renders turnarounds and poses. See docs/models.md, "Working in Blender".
-- `src/render/`: Three.js. `world.ts` builds lit, world-aligned tiled blocks, sky, a sun whose shadows follow you, shutter doors and the goal; `viewmodel.ts` is the arm cannon (drawn in a second pass so it never clips into walls); `effects.ts` has pellets, drones and particles.
+- `src/render/`: Three.js. `world.ts` builds lit, world-aligned tiled blocks, sky, a sun whose shadows follow you, shutter doors and the goal; `viewmodel.ts` is the arm cannon (drawn in a second pass so it never clips into walls; recoil, sway, heat, venting, inspect); `post.ts` the bloom and outlines; `speedLines.ts` the streaks at speed; `effects.ts` has pellets, drones and particles.
 - `src/main.ts`: runs the sim at a fixed 120 Hz, turns its events into particles and banners, draws.
 - `src/input.ts`, `src/hud.ts`: keyboard/mouse with pointer lock; DOM HUD (life, weapon energy and boss bars, weapon card, weapon wheel, crosshair, FPS, enemy count).
 - `src/audio.ts`: music and sound effects (Web Audio), plus a synthesized charge hum. M mutes (remembered).
@@ -559,3 +559,4 @@ Mistakes (uneven rows, unknown characters, no spawn) throw with the row and colu
 120. **SCALE's town, uphill all the way** (`docs/boss-polish.md`; src/levels/walker.ts): the town climbs in tiers, the suburbs, downtown and the towers each a flight of steps above the last, up to SCALE's square at the top (8.5 m up, its stands higher still); the embankment runs straight onto the suburbs; the hole is deeper.
 121. **Hits that feel like hits, and OVERDRIVE** (`docs/boss-polish.md`; src/feel.ts, src/game/overdrive.ts): hitmarkers, CRITs (a machine's top or back, double damage), damage numbers, kill freeze-frames and pad rumble throughout; OVERDRIVE, the ultimate: a meter that fills as you fight, then 6 s of lock-on, every shot homing to the target till it's scrap and then the next, no heat, triple damage.
 122. **No phone controls** (`docs/boss-polish.md`; src/input.ts, src/main.ts, src/menu.ts): the touch controls are gone; on a phone or tablet the title screen says they aren't supported (a game pad connected to one still works). The pad's options (look speed, aim assist, vibration) now show whenever a pad is plugged in.
+123. **A sharper look** (`docs/boss-polish.md`; src/render/viewmodel.ts, src/render/post.ts, src/render/speedLines.ts, src/render/enemyModels.ts, src/render/heatGlow.ts): the first-person cannon is rebuilt with heat fins, a five-light heat gauge, a core window in the weapon's colour and vent flaps; recoil on springs (kick, wobble, settle), sway as you turn and strafe; overheated it rolls over to vent, flaps up, steam pouring; T or D-pad down looks it over (and he does on his own, standing still a while); OVERDRIVE makes it red-hot and shaking. In third person his cannon glows with the heat too and steams when it vents. Bloom on everything that glows, thin outlines round shapes, speed lines at a slide, a dash or a boost, and each machine's role in a rim of colour: red shoots, orange charges, cyan shields, yellow explodes, violet calls the others or carries things off. Bloom, outlines and speed lines can each be turned off in OPTIONS.

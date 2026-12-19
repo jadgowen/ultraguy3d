@@ -6,7 +6,7 @@ import { PICKUP, type Pickup } from '../game/pickups';
 import { RING, type SparkRing, sparkPositions } from '../game/ring';
 import { SHOT } from '../game/shots';
 import type { Debris } from './debris';
-import { type EnemyModel, MODELS } from './enemyModels';
+import { type EnemyModel, MODELS, roleRim } from './enemyModels';
 
 function glowTexture(inner: string, mid: string, outer: string): THREE.Texture {
   const c = document.createElement('canvas');
@@ -282,6 +282,7 @@ export class EnemyMeshes {
     for (const e of enemies) {
       const m = MESHES[e.kind](e);
       m.root.traverse((o) => { o.castShadow = !m.noShadow?.includes(o); });
+      for (const f of m.flashMats) roleRim(f.mat, e.kind); // (its role, in a rim of colour)
       this.scene.add(m.root);
       this.meshes.push(m);
       const w = e.spawned && (e.warp ?? 0) > 0 ? new WarpFx() : null;

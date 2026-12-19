@@ -1196,6 +1196,35 @@ VANTAGE, SPLINE.
 - ☑ Fixed on the way: the pad's own options (CONTROLLER LOOK SPEED, AIM ASSIST, VIBRATION) were only ever
   shown on touch screens. They now show whenever a pad is plugged in.
 
+## A sharper look (round 123) ☑
+
+From the ideas list's "models and visuals" (not boss intros: the cinematics already do that).
+- ☑ **The first-person cannon**, the model you look at all the time: heat fins round the barrel (dark steel to
+  orange to red-hot), a heat gauge of five lights along the top (cyan, orange, red; all blinking red when it
+  overheats), a window onto the core in the weapon's light colour that flares with each shot, two rings and a
+  slide the barrel snaps back on, and two vent flaps.
+- ☑ **Recoil** on springs: each shot knocks it back, up, a little sideways and round, and it wobbles back past
+  rest and settles. A blast or a charged shot kicks much harder; OVERDRIVE rattles it lighter and faster.
+- ☑ **Sway**: it trails a moment behind the view as you turn and leans as you strafe.
+- ☑ **Venting** (the blaster has no reload; this is its reload): overheated, it drops and rolls over, the flaps
+  lift and steam pours out; it comes back when it's cool.
+- ☑ **Inspect**: T (pad D-pad down) turns it up to look it over, round to the other side and down its length;
+  he does it on his own after standing still a while. Firing cancels it.
+- ☑ **OVERDRIVE** on the cannon: the core, fins and gauge red-hot, and a tremble.
+- ☑ Third person: his cannon glows with the heat (and OVERDRIVE) the same way, and steams when it vents.
+- ☑ **Bloom** on whatever's brighter than white: shots, muzzle flashes, glowing vents, the core window, the
+  rims below. The frame is drawn into an HDR target for it (src/render/post.ts).
+- ☑ **Outlines**: a thin dark line where shapes end, from the depth buffer (the second difference of 1/z: zero
+  across any flat surface, big at a silhouette or a crease), fading out with distance so the far city doesn't
+  fizz. The cannon goes on after, so the world's depth is what's outlined.
+- ☑ **Speed lines**: streaks rushing out past the edges at a slide, a dash, a lunge, a long fall, the walker's
+  boost and the glider's boost; never near the middle.
+- ☑ **Machine roles, at a glance**: a rim of colour round each machine's shell, by what it does. Red: it
+  shoots (drone, sentry, bomber). Orange: it comes at you (hopper, rammer, burrower, splitter). Cyan: it's
+  shielded (warden). Yellow: it blows up (mine). Violet: it calls the others or carries things off (spotter,
+  collector).
+- ☑ OPTIONS: BLOOM, OUTLINES and SPEED LINES, each on by default, each switchable.
+
 ## Next
 
 <!-- Add notes here as you play. -->

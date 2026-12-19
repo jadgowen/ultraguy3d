@@ -45,6 +45,8 @@ export interface FrameInput {
   linePressed: boolean;
   /** OVERDRIVE: Z or pad D-pad up. */
   ultraPressed: boolean;
+  /** Look over the cannon: T or pad D-pad down. */
+  inspectPressed: boolean;
 }
 
 
@@ -61,6 +63,7 @@ export class Input {
   private meleeLatch = false;
   private lineLatch = false;
   private ultraLatch = false;
+  private inspectLatch = false;
   private mouseDown = false;
   private rightDown = false;
   private lookX = 0;
@@ -111,6 +114,7 @@ export class Input {
       if (act === 'blade') this.meleeLatch = true;
       if (act === 'line') this.lineLatch = true;
       if (act === 'ultra') this.ultraLatch = true;
+      if (act === 'inspect') this.inspectLatch = true;
       // Keys the browser would use for itself (scrolling, focus), while playing
       if (act && (this.active || e.code === 'Space' || e.code.startsWith('Arrow') || act === 'wheel') && !e.metaKey && !e.ctrlKey) e.preventDefault();
       if (act === 'prevWeapon') this.weaponStep--;
@@ -221,10 +225,11 @@ export class Input {
       usePressed: this.useLatch || pa('use'),
       linePressed: this.lineLatch || (pa('line') && this.lineOnPad),
       ultraPressed: this.ultraLatch || pa('ultra'),
+      inspectPressed: this.inspectLatch || pa('inspect'),
       meleePressed: this.meleeLatch || (pa('blade') && this.bladeOnPad),
       meleeHeld: this.rightDown || this.held('blade') || (ph('blade') && this.bladeOnPad),
     };
-    this.jumpLatch = this.fireLatch = this.blastLatch = this.useLatch = this.meleeLatch = this.lineLatch = this.ultraLatch = this.slideLatch = this.muteLatch = this.viewLatch = this.shoulderLatch = false;
+    this.jumpLatch = this.fireLatch = this.blastLatch = this.useLatch = this.meleeLatch = this.lineLatch = this.ultraLatch = this.inspectLatch = this.slideLatch = this.muteLatch = this.viewLatch = this.shoulderLatch = false;
     this.lookX = this.lookY = 0;
     this.weaponStep = 0;
     this.weaponKey = null;

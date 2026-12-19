@@ -41,6 +41,51 @@ export function flashable(color: string, extra: THREE.MeshStandardMaterialParame
   return { mat, color: new THREE.Color(color) };
 }
 
+// --- roles: what each kind of machine does, shown as a rim of colour round its shell -----------------------
+
+/** Each machine's role, readable at a glance (as in Overwatch): its rim light shows it whatever the lighting. */
+export const ROLES = {
+  /** Shoots you: keep moving. */
+  shooter: { colour: '#ff3b30', kinds: ['drone', 'sentry', 'bomber'] },
+  /** Comes at you: back off, or meet it. */
+  charger: { colour: '#ff9a1f', kinds: ['hopper', 'rammer', 'burrower', 'splitter'] },
+  /** Shielded: get round it. */
+  guard: { colour: '#3ad8ff', kinds: ['warden'] },
+  /** Blows up: keep clear, or shoot it from afar. */
+  hazard: { colour: '#ffe23a', kinds: ['mine'] },
+  /** Calls the others, or carries things off: get it first. */
+  support: { colour: '#c27bff', kinds: ['spotter', 'collector'] },
+} as const satisfies Record<string, { colour: string; kinds: readonly Enemy['kind'][] }>;
+
+export type Role = keyof typeof ROLES;
+
+export function roleOf(kind: Enemy['kind']): Role {
+  for (const [role, r] of Object.entries(ROLES) as [Role, (typeof ROLES)[Role]][]) if ((r.kinds as readonly string[]).includes(kind)) return role;
+  return 'shooter';
+}
+
+/** How strong the rim is: its edge-on glow. */
+export const RIM = { strength: 1.5, power: 2.6 };
+
+/** Gives a machine's shell its role's rim: a glow where it turns away from you, so its outline reads. */
+export function roleRim(mat: THREE.MeshStandardMaterial, kind: Enemy['kind']): void {
+  const colour = new THREE.Color(ROLES[roleOf(kind)].colour);
+  mat.userData.rim = colour;
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.rimColour = { value: colour };
+    shader.uniforms.rimStrength = { value: RIM.strength };
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 rimColour;\nuniform float rimStrength;')
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        float rimEdge = 1.0 - max(0.0, dot(normalize(normal), normalize(vViewPosition)));
+        totalEmissiveRadiance += rimColour * pow(rimEdge, ${RIM.power.toFixed(2)}) * rimStrength;`,
+      );
+  };
+  mat.customProgramCacheKey = () => 'role-rim';
+}
+
 // --- shared bits ---------------------------------------------------------------------------------------
 
 const geos = new Map<string, THREE.BufferGeometry>();
