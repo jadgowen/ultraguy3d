@@ -5,7 +5,7 @@ import { v3 } from '../src/game/collision';
 import { BOSS_TOUGHNESS, bossTouches, createBoss, damageBoss, stepBoss } from '../src/game/boss';
 import { type SimInput, Sim } from '../src/game/sim';
 import { VERTEX, bankPath, vertexCentre, vertexOpen, waveHits } from '../src/game/vertex';
-import { CHASE, MISSION1, MISSION1_SOURCE, TALL_TOP, TOWER_HALL } from '../src/levels/mission1';
+import { CHASE, HEDGE, MISSION1, MISSION1_SOURCE, SIGN, TALL_TOP, TOWER_HALL } from '../src/levels/mission1';
 import { MISSION1 as LINES, NOTES } from '../src/story/script';
 
 const DT = 1 / 120;
@@ -44,18 +44,18 @@ function enterTower(sim: Sim) {
 
 describe('the rooftops', () => {
   it('has the chase laid out: VERTEX marks on each roof, a trigger and a checkpoint per roof, a note', () => {
-    expect(MISSION1.props!.map((p) => p.id).filter((id) => id.startsWith('vertex')).sort()).toEqual(['vertex0', 'vertex1', 'vertex2', 'vertex3', 'vertex4', 'vertex5', 'vertex6']);
+    expect(MISSION1.props!.map((p) => p.id).filter((id) => id.startsWith('vertex')).sort()).toEqual(Array.from({ length: 10 }, (_, i) => `vertex${i}`));
     // The roofs' dressing: an air conditioner on every unit, the billboard
     expect(MISSION1.props!.filter((p) => p.id === 'aircon').length).toBe(MISSION1_SOURCE.rows.join('').split('').filter((ch) => 'mou'.includes(ch)).length);
     expect(MISSION1.props!.some((p) => p.id.startsWith('billboard:'))).toBe(true);
-    expect(MISSION1.triggers!.map((t) => t.id).sort()).toEqual(['girders', 'hop1', 'roof2', 'roof3', 'roof4', 'tall', 'tower']);
+    expect(MISSION1.triggers!.map((t) => t.id).sort()).toEqual(['bridge', 'garden', 'girders', 'hop1', 'neon', 'roof2', 'roof3', 'roof4', 'tall', 'tower']);
     for (const t of MISSION1.triggers!) {
       expect(LINES[t.id]).toBeDefined();
       expect(CHASE[t.id]).toBeDefined();
     }
     // Every mark VERTEX goes to is on the map
     for (const [mark] of Object.values(CHASE)) if (mark) expect(MISSION1.props!.some((p) => p.id === mark)).toBe(true);
-    expect(MISSION1.checkpoints.length).toBe(6);
+    expect(MISSION1.checkpoints.length).toBe(9);
     expect(NOTES[MISSION1.notes![0].id]).toBeDefined();
     expect(MISSION1.boss?.kind).toBe('vertex');
   });
@@ -143,6 +143,77 @@ describe('the way', () => {
     run(sim, 1.5, { moveZ: 1, jumpHeld: true });
     expect(sim.player.pos.y).toBeCloseTo(0, 1);
     expect(sim.player.pos.z).toBeLessThan(roof4.max.z);
+  });
+});
+
+describe('the longer way', () => {
+  /** Whether you can walk (no jumping) from row `from` to row `to` over the cells `ok` allows. */
+  const walk = (ok: (ch: string) => boolean, from: number, to: number) => {
+    const seen = new Set<string>();
+    const todo = [...rows[from]].flatMap((ch, c) => (ok(ch) ? [{ r: from, c }] : []));
+    for (const t of todo) seen.add(`${t.r},${t.c}`);
+    while (todo.length) {
+      const { r, c } = todo.shift()!;
+      if (r === to) return true;
+      for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const nr = r + dr, nc = c + dc;
+        if (!ok(rows[nr]?.[nc] ?? ' ') || seen.has(`${nr},${nc}`)) continue;
+        seen.add(`${nr},${nc}`);
+        todo.push({ r: nr, c: nc });
+      }
+    }
+    return false;
+  };
+
+  it('is a good deal longer than it was: ten roofs and the way between, 220 m of it', () => {
+    expect(rows.length * MISSION1_SOURCE.cell).toBeGreaterThanOrEqual(220);
+    expect(MISSION1.enemies.length).toBeGreaterThanOrEqual(22);
+  });
+
+  it('VERTEX leads you section by section, and each one you reach deletes the one you came from', () => {
+    const order = ['hop1', 'roof2', 'garden', 'girders', 'roof3', 'bridge', 'tall', 'roof4', 'neon', 'tower'];
+    const groups = ['roof1', 'roof2', 'garden', 'girders', 'roof3', 'bridge', 'tall', 'roof4', 'neon'];
+    order.forEach((id, i) => {
+      expect(CHASE[id][0]).toBe(id === 'tower' ? null : `vertex${i + 1}`);
+      expect(CHASE[id][1]).toBe(i === 0 ? null : groups[i - 1]);
+    });
+  });
+
+  it('the roof garden: hedges a jump clears, and a way through between them on foot', () => {
+    expect(HEDGE).toBeLessThan(1.5);
+    const top = rows.findIndex((r) => r.includes('0')), bottom = find('-').r;
+    expect(walk((ch) => '-+0pAz$'.includes(ch) && ch !== ' ', bottom, top)).toBe(true);
+    // ...but not straight: the hedges are in the way
+    const straight = rows.slice(top, bottom + 1).every((r) => 'B' !== r[9]);
+    expect(straight).toBe(false);
+  });
+
+  it("the sign roof: steel too tall to hop, and a slalom through it", () => {
+    expect(SIGN).toBeGreaterThan(2);
+    const top = rows.findIndex((r) => r.includes('%')), bottom = find('q').r;
+    expect(walk((ch) => 'eqUyw~%'.includes(ch) && ch !== ' ', bottom, top)).toBe(true);
+  });
+
+  it('the skybridge: a span gone in the middle, and a run and a jump carries you over it', () => {
+    const t = find('t').r;
+    let gap = t - 1;
+    while (rows[gap][9] !== ' ') gap--;
+    expect(rows[gap - 1][9]).not.toBe(' '); // a single span: one cell
+    const sim = mission();
+    const from = at(gap + 4, 9);
+    sim.player.pos = v3(from.x, 0.01, from.z);
+    sim.player.yaw = 0;
+    run(sim, 0.2);
+    const edge = at(gap + 1, 9).z - 0.6;
+    for (let i = 0; i < 240 && sim.player.pos.z > edge; i++) sim.step({ ...idle, moveZ: 1, jumpHeld: true }, DT);
+    sim.step({ ...idle, moveZ: 1, jumpHeld: true, jumpPressed: true }, DT);
+    run(sim, 1, { moveZ: 1 });
+    expect(sim.player.pos.y).toBeCloseTo(0, 1);
+    expect(sim.player.pos.z).toBeLessThan(at(gap - 1, 9).z + 1);
+  });
+
+  it('the city stands close round it, not far off over a plain', () => {
+    expect(MISSION1.scenery?.city?.alley).toBeLessThanOrEqual(8);
   });
 });
 

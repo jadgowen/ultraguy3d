@@ -172,7 +172,7 @@ describe('the splitter', () => {
     const level = { ...CHAPTERS.mission1.level, enemies: [{ kind: 'splitter' as const, pos: v3(0, -50, 0) }] };
     const sim = new Sim(level, () => 0.5, []);
     const e = sim.enemies[0];
-    e.pos = { ...sim.player.pos, z: sim.player.pos.z - 30 };
+    e.pos = { ...sim.player.pos, y: sim.player.pos.y + 1, z: sim.player.pos.z - 30 }; // (over a roof, not in it)
     e.hp = 1;
     // Hit it through the sim's own path
     (sim as unknown as { hitEnemy: (e: Enemy, d: number, at: Vec3) => void }).hitEnemy(e, 5, e.pos);

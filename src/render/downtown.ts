@@ -532,6 +532,60 @@ function billboard(width: number): THREE.Group {
   return root;
 }
 
+/**
+ * An old rooftop sign (Mission 1's sign roof): steel lattice legs where `pattern` has a 'P' (a 2 m cell
+ * each, the row centred on the prop), standing `legs` high, and the sign across the top, its neon letters
+ * still lit (they glow: bright enough to bloom), a tube or two out. The legs are the solid part (blocks).
+ */
+function neonSign(label: string, pattern: string, legs: number, colour: string): THREE.Group {
+  const root = new THREE.Group();
+  const steel = mat('#4a4248', { metalness: 0.6, roughness: 0.55 });
+  const rust = mat('#8a4a30', { roughness: 0.8 });
+  const n = pattern.length, width = n * 2;
+  [...pattern].forEach((ch, i) => {
+    if (ch !== 'P') return;
+    const x = (i - (n - 1) / 2) * 2;
+    // Four uprights and cross braces: a lattice leg
+    for (const [dx, dz] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) add(root, new THREE.BoxGeometry(0.16, legs, 0.16), steel, x + dx, legs / 2, dz);
+    // Rungs round it, and a diagonal across each face between them (zigzagging up)
+    const gap = legs / 3, span = 1.6, diag = Math.hypot(span, gap), lean = Math.atan2(gap, span);
+    for (let k = 0; k < 3; k++) {
+      const y = k * gap;
+      for (const dz of [-0.8, 0.8]) add(root, new THREE.BoxGeometry(span, 0.08, 0.08), rust, x, y + gap, dz);
+      for (const dx of [-0.8, 0.8]) add(root, new THREE.BoxGeometry(0.08, 0.08, span), rust, x + dx, y + gap, 0);
+      const flip = k % 2 ? 1 : -1;
+      for (const dz of [-0.8, 0.8]) add(root, new THREE.BoxGeometry(diag, 0.07, 0.07), rust, x, y + gap / 2, dz).rotation.z = flip * lean;
+      for (const dx of [-0.8, 0.8]) add(root, new THREE.BoxGeometry(0.07, 0.07, diag), rust, x + dx, y + gap / 2, 0).rotation.x = flip * lean;
+    }
+  });
+  // The sign: a long box on the legs, its face to the south (where you come from), letters in neon
+  const H = 3.2;
+  add(root, new THREE.BoxGeometry(width, H, 0.5), mat('#1e1a24', { roughness: 0.8 }), 0, legs + H / 2, 0);
+  add(root, new THREE.BoxGeometry(width + 0.2, 0.2, 0.7), steel, 0, legs + H, 0);
+  add(root, new THREE.BoxGeometry(width + 0.2, 0.2, 0.7), steel, 0, legs, 0);
+  const face = tex(`neon:${label}:${colour}`, 1024, 128, (g, w, h) => {
+    g.fillStyle = '#1e1a24';
+    g.fillRect(0, 0, w, h);
+    g.shadowColor = colour;
+    g.shadowBlur = 18;
+    g.font = `bold 86px "Press Start 2P", monospace`;
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.strokeStyle = colour;
+    g.lineWidth = 5;
+    g.strokeText(label, w / 2, h / 2 + 4);
+    g.shadowBlur = 0;
+    g.fillStyle = '#2a1a2a';
+    g.fillText(label, w / 2, h / 2 + 4);
+  });
+  const glow = new THREE.MeshStandardMaterial({ map: face, emissiveMap: face, emissive: '#ffffff', emissiveIntensity: 1.15, roughness: 0.5 });
+  for (const side of [1, -1]) {
+    const plane = add(root, new THREE.PlaneGeometry(width - 0.4, H - 0.5), glow, 0, legs + H / 2, side * 0.26);
+    if (side < 0) plane.rotation.y = Math.PI;
+  }
+  return root;
+}
+
 /** Rooftop clutter: a vent stack, a satellite dish, an aerial, a hatch (small, by the roof's edge). */
 function rooftop(kind: string, h: number): THREE.Group {
   const root = new THREE.Group();
@@ -1024,6 +1078,10 @@ export function streetProp(id: string, at: { x: number; z: number }): THREE.Grou
     return crates(w, d, l);
   }
   if (id.startsWith('billboard:')) return billboard(Number(id.slice(10)));
+  if (id.startsWith('neonsign:')) {
+    const [, label, pattern, legs, colour] = id.split(':');
+    return neonSign(label, pattern, Number(legs), colour);
+  }
   if (id.startsWith('roof:')) return rooftop(id.slice(5), h);
   if (id === 'stall') return stall(h);
   if (id.startsWith('canopy:')) return canopy(id.slice(7));

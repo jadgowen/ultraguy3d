@@ -149,7 +149,14 @@ export interface SceneryPlan {
   /** The blocks this high are dead trees: bare branches out of their tops. */
   snags?: number;
   /** This group's platforms are a building's steel going up: columns under them down to the street. */
-  girders?: string;
+  girders?: string | string[];
+  /**
+   * A close-packed city round the stage instead of the far skyline (Mission 1's rooftops): the blocks next
+   * door across an alley this wide, their roofs about level with the stage's (some under, some over), taller
+   * blocks behind them, towers behind those, and the ends closed off, so the stage is in the city, not
+   * floating over a plain.
+   */
+  city?: { alley: number };
   /** Big cubes hanging far out round the stage (how many), turning slowly: more rooms like these. */
   cubes?: number;
   /** The street, far below everything, this high. */

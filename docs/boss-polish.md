@@ -1225,6 +1225,31 @@ From the ideas list's "models and visuals" (not boss intros: the cinematics alre
   collector).
 - ☑ OPTIONS: BLOOM, OUTLINES and SPEED LINES, each on by default, each switchable.
 
+## Mission 1, longer, and in the city (round 124) ☑
+
+Playtest: the levels are too short; start with VERTEX's. And it felt like "a giant wide open area with some
+floating assets inside of it".
+- ☑ **Why it felt open:** the run is a strip of roofs 22 m wide, and the skyline started past the stage's
+  edges, a quarter of it skipped at random, with the ends open. So the street 20 m down read as one flat
+  floor out to the horizon, and the roofs as slabs floating over it.
+- ☑ **The city, close round it** (SceneryPlan.city, src/render/scenery.ts `buildCity`): across an alley (6 m
+  past the stage, about 10 m from the roofs) a row of blocks with roofs about level with the run, from a
+  couple of storeys under to a storey or two over, each with a parapet and stone band, air conditioners, a
+  stair hut, and often a water tank up on legs. Behind them taller blocks, behind those towers up to 60 m,
+  and both ends closed off by blocks across a street and towers past them. Not solid: the alley's wide
+  enough that a jump off the side can't land on a roof that isn't there.
+- ☑ **Longer: three new sections** (ten in all, about 225 m; single jumps and slides only):
+  - the roof garden (after roof 2): hedges a jump high in rows, a maze with ways round, two hoppers and two
+    drones among them;
+  - the skybridge (after roof 3): roof 3's building to the tall one's, a walkway between steel rails on
+    columns down to the street, two drones and a hopper, and a span gone in the middle to jump;
+  - the sign roof (before the planks to the tower): two old rooftop signs, QUIK MART (Black Jared's) and FIZZ,
+    neon still lit, on rusty lattice legs too tall to hop: a slalom through the legs, cover from two hoppers
+    and a drone.
+- ☑ VERTEX waits on each new section too (ten marks), each section deletes the one before it, a checkpoint
+  on each, radio lines for each.
+- ☑ The skybridge stands on steel columns like the girders (SceneryPlan.girders takes a list now).
+
 ## Next
 
 <!-- Add notes here as you play. -->

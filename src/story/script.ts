@@ -140,12 +140,24 @@ export const MISSION1: Record<string, Line[]> = {
     R("A building going up. Well, the steel of one. Those beams are a step wide, so watch your feet."),
     J("Don't look down, man. ...I looked down. It's SO far down."),
   ],
+  garden: [
+    R("A roof garden. Somebody up here likes hedges. ...So do the machines, look. Use them for cover."),
+    R("They're only a jump high, if you'd rather go over."),
+  ],
   roof3: [R("There's a billboard across this roof. Slide under it!")],
+  bridge: [
+    R("A skybridge, over to the next tower! Well... most of one. There's a span gone in the middle. Run and jump it."),
+    J("Drones on the bridge, man! Nowhere to hide on a bridge!"),
+  ],
   tall: [
     R("That one's taller. There are steps up the side, at the end there. Air conditioners, but steps."),
     R("And VERTEX is on the next roof over... from up there. Get a run at it and JUMP."),
   ],
   roof4: [R("It's slowing down. I think we've got it cornered.")],
+  neon: [
+    R("An old rooftop sign. Just the steel's left. Get behind it when they shoot!"),
+    R("And that's the water tower past it. That's where VERTEX is headed."),
+  ],
   tower: [R("It went into the old water tower! The door's open..."), R('...which is never a good sign. Careful.')],
   intro: [
     V('YOU LOOKED AT ME. NOBODY LOOKS AT A VERTEX.'),

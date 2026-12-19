@@ -306,6 +306,8 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
   skyline.build(root, true);
   skyWin.build(root);
 
+  if (plan.city) buildCity(root, plan.city.alley, lo, hi, plan.street?.y ?? -20, town, rand, box, pane);
+
   const mesaMat = new THREE.MeshStandardMaterial({ color: theme.wall, roughness: 1, flatShading: true });
   const mesas = new Batch(new THREE.CylinderGeometry(0.75, 1, 1, 7), mesaMat);
   const mid = new THREE.Vector3((lo.x + hi.x) / 2, 0, (lo.z + hi.z) / 2);
@@ -359,14 +361,14 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
   }
 
   // Steel columns under a building's girders, down to the street (going with them when they go)
-  if (plan.girders) {
+  for (const girders of plan.girders === undefined ? [] : [plan.girders].flat()) {
     const node = new THREE.Group();
     root.add(node);
-    groupNodes.set(plan.girders, node);
+    groupNodes.set(girders, node);
     const steel = new Batch(box, new THREE.MeshStandardMaterial({ color: '#c8502a', roughness: 0.6, metalness: 0.4 }));
     const down = plan.street?.y ?? -40;
     const seen = new Set<string>();
-    for (const b of blocks.filter((k) => k.group === plan.girders)) {
+    for (const b of blocks.filter((k) => k.group === girders)) {
       // A column every other cell along it (at the cell's corners), and a cross brace on some
       for (let x = b.min.x; x <= b.max.x + 0.01; x += 4) {
         for (let z = b.min.z; z <= b.max.z + 0.01; z += 4) {
@@ -716,4 +718,122 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
       dustGeo.attributes.position.needsUpdate = true;
     },
   };
+}
+
+/**
+ * The city close round a stage (SceneryPlan.city): rings of blocks out from it, each ring taller, and the
+ * ends closed off. The first ring is across an alley from the stage, its roofs about level with it: water
+ * tanks, air conditioners, parapets, so looking across you see rooftops like your own, not a plain far below.
+ */
+function buildCity(root: THREE.Object3D, alley: number, lo: THREE.Vector3, hi: THREE.Vector3, street: number, town: readonly string[], rand: () => number, box: THREE.BoxGeometry, pane: THREE.Material): void {
+  const pick = <T,>(xs: readonly T[]) => xs[Math.floor(rand() * xs.length)];
+  const o = new THREE.Object3D();
+  const body = new Batch(box, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.95 }), true);
+  const wins = new Batch(box, pane);
+  const trim = new Batch(box, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9 }), true);
+  const kit = new Batch(box, new THREE.MeshStandardMaterial({ color: '#9aa2ac', roughness: 0.6, metalness: 0.4 }));
+  const tankMat = new THREE.MeshStandardMaterial({ color: '#7a5a40', roughness: 0.9 });
+  const tanks = new Batch(new THREE.CylinderGeometry(1, 1, 1, 12), tankMat);
+  const tankRoofs = new Batch(new THREE.ConeGeometry(1.1, 1, 12), tankMat);
+  const legs = new Batch(box, new THREE.MeshStandardMaterial({ color: '#3a3a40', roughness: 0.7 }));
+  const base = street - 6;
+
+  /** A block: x0..x1 by z0..z1, its roof at `top`. Windows down its faces; a parapet; things on the roof. */
+  const block = (x0: number, x1: number, z0: number, z1: number, top: number, dressed: boolean) => {
+    const w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+    const colour = pick(town);
+    o.rotation.set(0, 0, 0);
+    o.position.set(cx, (top + base) / 2, cz);
+    o.scale.set(w, top - base, d);
+    body.add(o, colour);
+    // Window rows, a floor every 3.2 m, on each face
+    for (let y = top - 2; y > street + 1; y -= 3.2) {
+      for (const [fx, fz, fw, fd] of [[cx, z0, w * 0.82, 0.12], [cx, z1, w * 0.82, 0.12], [x0, cz, 0.12, d * 0.82], [x1, cz, 0.12, d * 0.82]] as const) {
+        if (rand() < 0.15) continue;
+        o.position.set(fx, y, fz);
+        o.scale.set(fw, 1.1, fd);
+        wins.add(o);
+      }
+    }
+    // A stone band round the top, and the parapet
+    const lip = '#d8d0c0';
+    for (const [fx, fz, fw, fd] of [[cx, z0, w + 0.3, 0.3], [cx, z1, w + 0.3, 0.3], [x0, cz, 0.3, d + 0.3], [x1, cz, 0.3, d + 0.3]] as const) {
+      o.position.set(fx, top + 0.35, fz);
+      o.scale.set(fw, 0.7, fd);
+      trim.add(o, lip);
+    }
+    if (!dressed) return;
+    // On the roof: air conditioners, a stair hut, and often a water tank up on legs
+    const n = 1 + Math.floor(rand() * 3);
+    for (let i = 0; i < n; i++) {
+      const s = 1 + rand() * 1.6;
+      o.position.set(x0 + 1.5 + rand() * (w - 3), top + s * 0.4, z0 + 1.5 + rand() * (d - 3));
+      o.scale.set(s, s * 0.8, s * 1.2);
+      kit.add(o);
+    }
+    if (rand() < 0.5) {
+      o.position.set(x0 + 2 + rand() * (w - 4), top + 1.4, z0 + 2 + rand() * (d - 4));
+      o.scale.set(2.4, 2.8, 2.4);
+      body.add(o, pick(town));
+    }
+    if (rand() < 0.45 && w > 6 && d > 6) {
+      const tx = x0 + 3 + rand() * (w - 6), tz = z0 + 3 + rand() * (d - 6), r = 1.3 + rand() * 0.6, h = 2.6 + rand(), lift = 2.2;
+      for (const [lx, lz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+        o.position.set(tx + lx * r * 0.6, top + lift / 2, tz + lz * r * 0.6);
+        o.scale.set(0.18, lift, 0.18);
+        legs.add(o);
+      }
+      o.position.set(tx, top + lift + h / 2, tz);
+      o.scale.set(r, h, r);
+      tanks.add(o);
+      o.position.set(tx, top + lift + h + 0.4, tz);
+      o.scale.set(r, 0.8, r);
+      tankRoofs.add(o);
+    }
+  };
+
+  /** A row of blocks along z, from x `from` outward (`side` -1 or 1), `wide` deep, roofs between lo and hi. */
+  const row = (from: number, side: number, wide: number, low: number, high: number, z0: number, z1: number, dressed: boolean) => {
+    for (let z = z0; z < z1; ) {
+      const d = 8 + rand() * 9;
+      const w = wide * (0.7 + rand() * 0.3);
+      const xa = from, xb = from + side * w;
+      block(Math.min(xa, xb), Math.max(xa, xb), z, z + d, low + rand() * (high - low), dressed);
+      z += d + 2.5 + rand() * 2.5; // (a gap between: an alley's worth)
+    }
+  };
+  /** The same across x, at an end of the stage (`side` -1: past its north end, 1: its south). */
+  const across = (from: number, side: number, deep: number, low: number, high: number, x0: number, x1: number, dressed: boolean) => {
+    for (let x = x0; x < x1; ) {
+      const w = 8 + rand() * 9;
+      const d = deep * (0.7 + rand() * 0.3);
+      const za = from, zb = from + side * d;
+      block(x, x + w, Math.min(za, zb), Math.max(za, zb), low + rand() * (high - low), dressed);
+      x += w + 2.5 + rand() * 2.5;
+    }
+  };
+
+  const z0 = lo.z - 70, z1 = hi.z + 70;
+  // Across the alley: rooftops about level with the stage's, some a storey or two under, some over
+  row(lo.x - alley, -1, 14, -6, 9, lo.z - 10, hi.z + 10, true);
+  row(hi.x + alley, 1, 14, -6, 9, lo.z - 10, hi.z + 10, true);
+  // Behind them, taller; behind those, the towers
+  row(lo.x - alley - 18, -1, 16, 8, 26, z0, z1, true);
+  row(hi.x + alley + 18, 1, 16, 8, 26, z0, z1, true);
+  row(lo.x - alley - 38, -1, 22, 22, 60, z0, z1, false);
+  row(hi.x + alley + 38, 1, 22, 22, 60, z0, z1, false);
+  // The ends closed off: blocks across a street past each, then towers behind
+  const xa = lo.x - alley - 60, xb = hi.x + alley + 60;
+  across(lo.z - alley - 4, -1, 16, 6, 24, xa, xb, true);
+  across(hi.z + alley + 4, 1, 16, 2, 20, xa, xb, true);
+  across(lo.z - alley - 26, -1, 22, 24, 62, xa, xb, false);
+  across(hi.z + alley + 26, 1, 22, 22, 56, xa, xb, false);
+
+  body.build(root, true);
+  wins.build(root);
+  trim.build(root);
+  kit.build(root, true);
+  tanks.build(root, true);
+  tankRoofs.build(root, true);
+  legs.build(root);
 }
