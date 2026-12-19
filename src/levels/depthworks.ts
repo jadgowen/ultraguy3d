@@ -1,5 +1,5 @@
 // Mission 4: DEPTH OF FIELD (docs/story.md). The Ultra Gun's broken (FACE's dome burst back into its focus),
-// so it's the Depth Works with Rivet's Viewport Gun (src/game/viewport.ts): eight chambers, then DEPTH's hall.
+// so it's the Depth Works with Rivet's Viewport Gun (src/game/viewport.ts): eleven chambers, then DEPTH's hall.
 //   0. Arrival: two screen panels to try it on.
 //   1. Through the glass: a glass wall across the room. The gun shoots through glass; you don't walk through it.
 //   2. Up: a ledge too high to jump; a screen panel over it.
@@ -15,6 +15,15 @@
 //      in through the floor, out of the ceiling onto it); the other's by the door, its cube up on a shelf (in
 //      through the floor, out of the wall onto the shelf). A belt down the middle runs back into the field:
 //      put a cube down on it and it's taken back.
+//   9. The well: a ledge, a deep pit, a shelf high on the far side with the way on. A panel on the pit's floor
+//      below the lip, a pedestal (its top a panel) down at the shelf's foot. Jump in from the ledge and you come
+//      up out of the pedestal as high as you fell: over the shelf's edge.
+//  10. The hold: two plates, one gate. The cube's plate by the gate; the other up on a balcony, for you. Both
+//      down, the gate's open and, from the balcony, you can see a panel past it: a viewport on that, one on the
+//      wall by you, and step through before you get off the plate (the gate shuts as you do).
+//  11. The fall: a chasm too wide to jump, the far floor lower. A panel on the floor by the lip, one in the
+//      ceiling right over it: fall through one, out of the other, and again, faster and faster. Then, falling,
+//      put one on the wall behind you, high up: next time down you fly out of it, across.
 //   DEPTH's hall: the tower in the middle, a screen ceiling over all of it, a chute in each corner, a screen
 //   panel on the floor by each.
 // Y is up; the way on is -Z. Rooms are 14 m wide (x -7..7); each way on is a doorway at the right (x 3.5..6).
@@ -83,6 +92,14 @@ const R6 = { z0: -134, z1: -160, y: -3, h: 10, glassX: -2, beltEnd: -152, panelF
 const R7 = { z0: -161, z1: -183, y: -3, h: 9, field: -172 };
 /** 8. The line: z -184 .. -214; the field across near the way in; the ledge (west), the shelf (east). */
 const R8 = { z0: -184, z1: -214, y: -3, h: 12, field: -190, ledge: 5, shelf: 4.5 };
+/** 9. The well: z -215 .. -247; the ledge to the lip, the pit's floor 8 m down, a pedestal at the shelf's
+ *  foot (its top a panel), the shelf up at the far end with the way on in its wall. */
+export const R9 = { z0: -215, z1: -247, y: -3, h: 12, lip: -223, pit: -11, pedestal: -5, shelf: 2, shelfZ: -241 };
+/** 10. The hold: z -248 .. -272, at the shelf's height; the balcony (east, in line with the gate) by the way in, its plate; the
+ *  cube's plate by the gate. */
+export const R10 = { z0: -248, z1: -272, y: 2, h: 9, balcony: 5.5 };
+/** 11. The fall: z -273 .. -311; the near floor to the lip at the shelf's height, the far floor 5 m down. */
+export const R11 = { z0: -273, z1: -311, y: 2, h: 14, lip: -283, far: -297, farY: -3 };
 /** The sorting belts' speed (m/s). */
 export const BELT_SPEED = 2.4;
 /** The scrub fields (a metre thick, wall to wall, floor to ceiling). */
@@ -91,7 +108,7 @@ export const FIELDS: Box[] = [
   box(-W, R8.y, R8.field - 0.5, W, R8.y + R8.h, R8.field + 0.5),
 ];
 /** DEPTH's hall: 36 m square, past a short way in. */
-export const HALL = { x0: -18, x1: 18, z0: R8.z1 - 3, z1: R8.z1 - 39, y: -3, h: 16 };
+export const HALL = { x0: -18, x1: 18, z0: R11.z1 - 3, z1: R11.z1 - 39, y: -3, h: 16 };
 export const DEPTH_POS: Vec3 = { x: 0, y: HALL.y, z: (HALL.z0 + HALL.z1) / 2 };
 
 /** The hall ceiling's panels: one over each of DEPTH's quarters (in QUARTERS' order), a little gap between. */
@@ -109,6 +126,7 @@ export const CUBE_HOMES = {
   scrub: { x: -4.5, y: R7.y + 0.45, z: R7.z1 + 3 },
   ledge: { x: 0, y: R8.y + 0.45, z: R8.z0 - 2.5 },
   shelf: { x: 5.5, y: R8.y + R8.shelf + 0.45, z: -196.5 },
+  hold: { x: -4, y: R10.y + 0.45, z: R10.z0 - 3 },
 };
 export const CHUTES: Vec3[] = [
   [-14, HALL.z0 - 6],
@@ -128,6 +146,16 @@ export const PANELS = {
   lineCeiling: box(-6.1, R8.y + R8.h - 0.2, -203, -4.1, R8.y + R8.h, -201),
   shelfFloor: box(3.5, R8.y - 0.3, -205, 6.5, R8.y + 0.02, -201),
   shelfWall: box(W - 0.2, R8.y + R8.shelf, -198.5, W, R8.y + R8.shelf + 4, -194.5),
+  // The well: the pit's floor below the lip, the pedestal's top at the shelf's foot
+  wellFloor: box(-3, R9.pit - 0.3, R9.lip - 6, 3, R9.pit + 0.02, R9.lip - 2),
+  pedestal: box(-2, R9.pit, R9.shelfZ, 2, R9.pedestal, R9.shelfZ + 4),
+  // The hold: the wall over the balcony, and the floor past the gate (in the fall's room, just in)
+  holdWall: box(W - 0.2, R10.balcony, R10.z0 - 7.5, W, R10.balcony + 4, R10.z0 - 2.5),
+  holdFar: box(3.5, R11.y - 0.3, R11.z0 - 5.5, 6.5, R11.y + 0.02, R11.z0 - 1.5),
+  // The fall: the floor by the lip, the ceiling right over it, the wall behind (the way in's), high up
+  fallFloor: box(-4.5, R11.y - 0.3, R11.lip + 1.5, -1.5, R11.y + 0.02, R11.lip + 4.5),
+  fallCeiling: box(-4.5, R11.y + R11.h - 0.2, R11.lip + 1.5, -1.5, R11.y + R11.h, R11.lip + 4.5),
+  fallWall: box(-6, R11.y + 3, R11.z0 - 0.2, -1, R11.y + 8, R11.z0),
 };
 
 /** The plates (drawn flat on the floor; not blocks): fetch's (on this side of the glass; it opens the far door), drop's (up on its pillar). */
@@ -140,6 +168,9 @@ export const PLATES: PlateSpec[] = [
   //    The line's two: up on the ledge, and by the door
   { box: box(-6.3, R8.y + R8.ledge, -203.2, -3.9, R8.y + R8.ledge + 0.05, -200.8), gate: 'gate:line', cubeOnly: true },
   { box: box(-5, R8.y, -211.4, -2.6, R8.y + 0.05, -209), gate: 'gate:line', cubeOnly: true },
+  //    The hold's two: the cube's by the gate, yours up on the balcony
+  { box: box(0, R10.y, R10.z1 + 3, 2.4, R10.y + 0.05, R10.z1 + 5.4), gate: 'gate:hold', cubeOnly: true },
+  { box: box(3.8, R10.balcony, R10.z0 - 6.2, 6.2, R10.balcony + 0.05, R10.z0 - 3.8), gate: 'gate:hold' },
 ];
 
 const blocks: Block[] = [
@@ -234,11 +265,46 @@ const blocks: Block[] = [
   screen(PANELS.shelfFloor),
   ...across(R8.z1, R8.y, R8.h, R8.y, 'gate:line'),
 
+  // 9. The well: the ledge; the pit's walls and floor (a panel in it below the lip), steps back up out of it
+  //    by the east wall; the pedestal at the shelf's foot; the shelf, the way on in the wall over it
+  block('floor', box(-W, R9.y - 1, R9.lip, W, R9.y, R9.z0)),
+  block('wall', box(-W - 1, R9.pit - 1, R9.z1 - 1, -W, R9.y + R9.h + 1, R9.z0)),
+  block('wall', box(W, R9.pit - 1, R9.z1 - 1, W + 1, R9.y + R9.h + 1, R9.z0)),
+  block('wall', box(-W - 1, R9.y + R9.h, R9.z1 - 1, W + 1, R9.y + R9.h + 1, R9.z0)),
+  block('wall', box(-W, R9.pit - 1, R9.lip, W, R9.y - 1, R9.lip + 0.5)),
+  block('floor', box(-W, R9.pit - 1, R9.shelfZ, W, R9.pit, R9.lip)),
+  screen(PANELS.wellFloor),
+  ...Array.from({ length: 5 }, (_, i) => block('platform', box(4, R9.pit, R9.lip - 1 - i, W, R9.y - 0.5 - 1.5 * i, R9.lip - i))),
+  screen(PANELS.pedestal),
+  block('block', box(-W, R9.pit - 1, R9.z1, W, R9.shelf, R9.shelfZ)),
+  ...across(R9.z1, R9.y, R9.h, R9.shelf),
+
+  // 10. The hold: the balcony (a step up to it), its plate, the wall panel over it; the cube; the gate
+  ...room(R10.z0, R10.z1, R10.y, R10.h),
+  block('block', box(3, R10.y, R10.z0 - 8, W, R10.balcony, R10.z0 - 2)),
+  block('platform', box(1.5, R10.y, R10.z0 - 7, 3, R10.y + 1.5, R10.z0 - 4)),
+  screen(PANELS.holdWall),
+  ...across(R10.z1, R10.y, R10.h, R10.y, 'gate:hold'),
+
+  // 11. The fall: the near floor and its panel, the ceiling's panel right over it, the wall's high on the way
+  //     in's; the chasm; the far floor, 5 m down
+  block('floor', box(-W, R11.y - 1, R11.lip, W, R11.y, R11.z0)),
+  block('wall', box(-W - 1, R11.farY - 1, R11.z1 - 1, -W, R11.y + R11.h + 1, R11.z0)),
+  block('wall', box(W, R11.farY - 1, R11.z1 - 1, W + 1, R11.y + R11.h + 1, R11.z0)),
+  block('wall', box(-W - 1, R11.y + R11.h, R11.z1 - 1, W + 1, R11.y + R11.h + 1, R11.z0)),
+  block('wall', box(-W, R10.y + R10.h, R11.z0 - 0.01, W, R11.y + R11.h, R11.z0 + 1)),
+  screen(PANELS.holdFar),
+  screen(PANELS.fallFloor),
+  screen(PANELS.fallCeiling),
+  screen(PANELS.fallWall),
+  block('floor', box(-W, R11.farY - 1, R11.z1, W, R11.farY, R11.far)),
+  ...across(R11.z1, R11.farY, R11.y + R11.h - R11.farY),
+
   // The way into DEPTH's hall
-  block('floor', box(DOOR.x0 - 1, HALL.y - 1, HALL.z0, DOOR.x1 + 1, HALL.y, R8.z1 - 1)),
-  block('wall', box(DOOR.x0 - 1, HALL.y, HALL.z0, DOOR.x0, HALL.y + 4, R8.z1 - 1)),
-  block('wall', box(DOOR.x1, HALL.y, HALL.z0, DOOR.x1 + 1, HALL.y + 4, R8.z1 - 1)),
-  block('wall', box(DOOR.x0 - 1, HALL.y + 3, HALL.z0, DOOR.x1 + 1, HALL.y + 4, R8.z1 - 1)),
+  block('floor', box(DOOR.x0 - 1, HALL.y - 1, HALL.z0, DOOR.x1 + 1, HALL.y, R11.z1 - 1)),
+  block('wall', box(DOOR.x0 - 1, HALL.y, HALL.z0, DOOR.x0, HALL.y + 4, R11.z1 - 1)),
+  block('wall', box(DOOR.x1, HALL.y, HALL.z0, DOOR.x1 + 1, HALL.y + 4, R11.z1 - 1)),
+  block('wall', box(DOOR.x0 - 1, HALL.y + 3, HALL.z0, DOOR.x1 + 1, HALL.y + 4, R11.z1 - 1)),
 
   // DEPTH's hall: floor, walls, a screen ceiling, a panel on the floor by each chute; its tower (drawn by its own render)
   block('floor', box(HALL.x0, HALL.y - 1, HALL.z1, HALL.x1, HALL.y, HALL.z0)),
@@ -275,6 +341,9 @@ export const WORKS = {
     { n: 6, ...R6 },
     { n: 7, ...R7 },
     { n: 8, ...R8 },
+    { n: 9, z0: R9.z0, z1: R9.z1, y: R9.pit, h: R9.y + R9.h - R9.pit },
+    { n: 10, ...R10 },
+    { n: 11, z0: R11.z0, z1: R11.z1, y: R11.farY, h: R11.y + R11.h - R11.farY },
   ],
   doors: [
     { n: 1, z: A.z1, dy: A.y },
@@ -286,6 +355,9 @@ export const WORKS = {
     { n: 7, z: R6.z1, dy: R6.y },
     { n: 8, z: R7.z1, dy: R7.y },
     { n: 9, z: R8.z1, dy: R8.y },
+    { n: 10, z: R9.z1, dy: R9.shelf },
+    { n: 11, z: R10.z1, dy: R10.y },
+    { n: 12, z: R11.z1, dy: R11.farY },
   ],
   door: DOOR,
   width: W,
@@ -304,7 +376,10 @@ const checkpoints: Checkpoint[] = [
   { area: area(R6.glassX + 0.4, W, R6.z0, R6.z0 - 3, R6.y), spawn: { x: 3, y: R6.y, z: R6.z0 - 1.5 }, yaw: 0 },
   { area: area(-W, W, R7.z0, R7.z0 - 3, R7.y), spawn: { x: 3, y: R7.y, z: R7.z0 - 1.5 }, yaw: 0 },
   { area: area(-W, W, R8.z0, R8.z0 - 3, R8.y), spawn: { x: 3, y: R8.y, z: R8.z0 - 1.5 }, yaw: 0 },
-  { area: area(DOOR.x0, DOOR.x1, R8.z1 - 1, HALL.z0, HALL.y), spawn: { x: (DOOR.x0 + DOOR.x1) / 2, y: HALL.y, z: HALL.z0 + 1.5 }, yaw: 0 },
+  { area: area(-W, W, R9.z0, R9.z0 - 3, R9.y), spawn: { x: 0, y: R9.y, z: R9.z0 - 1.5 }, yaw: 0 },
+  { area: area(-W, W, R10.z0, R10.z0 - 3, R10.y), spawn: { x: 3, y: R10.y, z: R10.z0 - 1.5 }, yaw: 0 },
+  { area: area(-W, W, R11.z0, R11.z0 - 3, R11.y), spawn: { x: 3, y: R11.y, z: R11.z0 - 1.5 }, yaw: 0 },
+  { area: area(DOOR.x0, DOOR.x1, R11.z1 - 1, HALL.z0, HALL.y), spawn: { x: (DOOR.x0 + DOOR.x1) / 2, y: HALL.y, z: HALL.z0 + 1.5 }, yaw: 0 },
 ];
 
 export const MISSION8_DEPTH: Level = {
@@ -338,7 +413,7 @@ export const MISSION8_DEPTH: Level = {
   goal: null,
   boss: { kind: 'depth', pos: DEPTH_POS, arena: CHUTES },
   viewports: true,
-  cubes: [CUBE_HOMES.fetch, CUBE_HOMES.drop, CUBE_HOMES.belt, CUBE_HOMES.scrub, CUBE_HOMES.ledge, CUBE_HOMES.shelf, ...CHUTES],
+  cubes: [CUBE_HOMES.fetch, CUBE_HOMES.drop, CUBE_HOMES.belt, CUBE_HOMES.scrub, CUBE_HOMES.ledge, CUBE_HOMES.shelf, CUBE_HOMES.hold, ...CHUTES],
   plates: PLATES,
   fields: FIELDS,
   triggers: [
@@ -352,7 +427,12 @@ export const MISSION8_DEPTH: Level = {
     trigger('belt', area(R6.glassX + 0.4, W, R6.z0, R6.z0 - 4, R6.y)),
     trigger('scrub', area(-W, W, R7.z0, R7.z0 - 4, R7.y)),
     trigger('line', area(-W, W, R8.z0, R8.z0 - 3, R8.y)),
-    trigger('hall', area(DOOR.x0, DOOR.x1, R8.z1 - 1, HALL.z0, HALL.y)),
+    trigger('well', area(-W, W, R9.z0, R9.z0 - 4, R9.y)),
+    trigger('welled', area(-W, W, R9.shelfZ, R9.z1, R9.shelf)),
+    trigger('hold', area(-W, W, R10.z0, R10.z0 - 4, R10.y)),
+    trigger('fall', area(-W, W, R11.z0, R11.z0 - 4, R11.y)),
+    trigger('fell', area(-W, W, R11.far, R11.z1, R11.farY)),
+    trigger('hall', area(DOOR.x0, DOOR.x1, R11.z1 - 1, HALL.z0, HALL.y)),
   ],
   scenery: { seed: 85, skyline: false, mesas: false, birds: 0, debris: 0 },
 };

@@ -1451,6 +1451,29 @@ flight, already lengthened in round 88): longer, and the open feel gone.
 - **Still to do:** your playtest. Things to judge: the wire hops (sideways in the air off a rail), the
   crawl up the spiral without boosting, the stack's size between the crane's hooks.
 
+## The Depth Works (DEPTH), longer (round 134) ☑
+
+Playtest: "now do the same for DEPTH's depthworks": longer, and the open feel gone.
+- ☑ **No open feel to fix here:** unlike the others it's indoors all the way, every chamber walled and roofed;
+  the only void is outside the building, where you never are. So no new backdrop: the round's the chambers.
+- ☑ **Three new chambers** (9 to 11, between the line and DEPTH's hall: about 320 m from the start to the
+  hall's door instead of 220, eleven chambers instead of eight, twelve checkpoints instead of nine; the hall
+  moved on, the numbers over the doors with it):
+  - 9, the well: a ledge, a pit 8 m down, the way on up in the wall over a shelf at the far end, 5 m above the
+    ledge. A panel on the pit's floor below the lip, a pedestal at the shelf's foot with a panel for a top.
+    You come out as fast as you go in: jump off the ledge into the pit's, and you come up out of the
+    pedestal as high as you fell, over the shelf's edge. Steps up the east wall if you fall in without.
+  - 10, the hold: two plates on one gate, one cube. The cube's goes by the gate; the other's up on a balcony,
+    in line with the gate, for you. On it, the gate's open, and through it there's a floor panel just inside
+    the next room: a viewport on that, one on the wall by the balcony, and step through (off the plate, the
+    gate shuts).
+  - 11, the fall: a chasm too wide to jump, the far floor 5 m down. A floor panel by the lip, a ceiling panel
+    right over it: fall through one, out of the other, again and again, to full speed; then, still falling,
+    put one on the wall behind you, high up, and next time down you fly out of it, across. (Out of the
+    wall from just walking in, you drop short.)
+- **Still to do:** your playtest. Things to judge: hitting the pit's viewport off the ledge, and whether the
+  fall's wall shot (turning round while you drop) is readable without Rivet's hint.
+
 ## Next
 
 <!-- Add notes here as you play. -->

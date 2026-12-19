@@ -851,9 +851,23 @@ export const DEPTHWORKS: Record<string, Line[]> = {
     R("And it won't let a cube through: it sends it back where it came from. But a viewport shot goes over it. Two pale walls, one each side..."),
   ],
   line: [
-    R("Last room before the back. Two plates this time, and the door wants both of them down."),
+    R("Two plates this time, and the door wants both of them down."),
     R("One's up on that ledge, one's by the door. One cube this side of the field, one up on that shelf. And don't put either on the belt: it runs straight into the field."),
   ],
+  well: [
+    R("A pit, and the way on's up on that shelf at the far end. Too high to jump. Way too high."),
+    R("Pale floor down there under the lip, and a pale top on that post by the shelf. Here's the thing: you come out going as fast as you went in. So go in from as high as you can. Jump!"),
+  ],
+  welled: [R("Up and over! See? Fall far enough and you can fall UP.")],
+  hold: [
+    R("Two plates again, one cube. The cube's goes by the door, and the other's up on that balcony. That one's yours."),
+    R("Stand on it and the door opens. Step off and it shuts. So don't step off. Look through the door from up there, there's a pale patch past it..."),
+  ],
+  fall: [
+    R("Too wide to jump, and nothing to stand on half way. You need speed, lots of it. And you know where speed comes from. Falling."),
+    R("Pale floor by the edge, pale ceiling right over it. One in each and you'll fall forever, faster and faster. Then, while you're falling, put one on the wall behind you. High up."),
+  ],
+  fell: [R("You fell sideways! Across a whole room! HA!")],
   scrubbed: [R("Scrubbed! It's gone back where it started. Cubes go round the field, not through it.")],
   hall: [
     P('bweep... (it has gone very quiet)'),

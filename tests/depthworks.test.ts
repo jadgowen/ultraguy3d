@@ -4,9 +4,11 @@ import { type Vec3, v3 } from '../src/game/collision';
 import { DEPTH, QUARTERS, depthTop, hatchOpen } from '../src/game/depth';
 import { type SimEvent, type SimInput, Sim } from '../src/game/sim';
 import type { ToolId } from '../src/game/tools';
-import { BELT_SPEED, CEILING_TILES, CHUTES, CUBE_HOMES, DEPTH_POS, FIELDS, HALL, MISSION8_DEPTH, PANELS, PILLAR, PLATES } from '../src/levels/depthworks';
+import { BELT_SPEED, CEILING_TILES, CHUTES, CUBE_HOMES, DEPTH_POS, FIELDS, HALL, MISSION8_DEPTH, PANELS, PILLAR, PLATES, R9, R10, R11 } from '../src/levels/depthworks';
+import { DEPTHWORKS } from '../src/story/script';
 import { CUBE } from '../src/game/viewport';
 
+const W_ = 7;
 const R7_FIELD = (FIELDS[0].min.z + FIELDS[0].max.z) / 2;
 
 const DT = 1 / 120;
@@ -234,7 +236,7 @@ describe('the new chambers: belts, scrub fields, two plates', () => {
     const blocks = MISSION8_DEPTH.blocks;
     const solidAt = (p: Vec3) => blocks.some((b) => !b.glass && p.x > b.min.x && p.x < b.max.x && p.y > b.min.y && p.y < b.max.y && p.z > b.min.z && p.z < b.max.z);
     const doorways = blocks.filter((b) => b.kind === 'floor' && b.max.x - b.min.x === 2.5 && b.max.z - b.min.z === 1);
-    expect(doorways.length).toBe(9);
+    expect(doorways.length).toBe(12);
     for (const d of doorways) {
       for (const x of [3.6, 4.75, 5.9]) {
         for (const z of [d.max.z + 0.2, d.min.z - 0.2]) expect(solidAt(v3(x, d.max.y - 0.1, z)), `${x}, ${d.max.y}, ${z}`).toBe(true);
@@ -533,6 +535,116 @@ describe('DEPTH', () => {
     const ev = run(sim, 6, {}, () => { sim.invuln = 100; });
     expect(ev.some((e) => e.type === 'depthFlush')).toBe(true);
     expect(sim.viewports!.ports[0]).toBeNull();
+  });
+});
+
+describe('the deep end: the well, the hold, the fall', () => {
+  const mid = (b: { min: Vec3; max: Vec3 }) => v3((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2);
+  const top = (b: { min: Vec3; max: Vec3 }) => v3((b.min.x + b.max.x) / 2, b.max.y, (b.min.z + b.max.z) / 2);
+
+  it("9. the well: jump in off the ledge, through the pit's floor, up out of the pedestal and over onto the shelf", () => {
+    const sim = mission();
+    sim.player.pos = v3(0, R9.y, R9.lip + 0.5);
+    run(sim, 0.3);
+    expect(placed(shoot(sim, top(PANELS.wellFloor), 0), 0)).toBe(true);
+    expect(placed(shoot(sim, top(PANELS.pedestal), 1), 1)).toBe(true);
+    // A running jump off the lip, steering for the viewport, then for the shelf
+    const green = sim.viewports!.ports[0]!.at;
+    sim.player.pos = v3(green.x, R9.y, R9.lip + 3);
+    run(sim, 0.2);
+    const ev: SimEvent[] = [];
+    let through = false;
+    for (let i = 0; i < 120 * 4; i++) {
+      const p = sim.player;
+      const want = through ? v3(0, 0, R9.z1 + 2) : green;
+      p.yaw = Math.atan2(-(want.x - p.pos.x), -(want.z - p.pos.z));
+      const over = !through && Math.hypot(green.x - p.pos.x, green.z - p.pos.z) < 0.3;
+      const jump = p.grounded && p.pos.z < R9.lip + 0.6 && !through;
+      const e = run(sim, DT, { moveZ: over ? 0 : 1, jumpPressed: jump, jumpHeld: true });
+      ev.push(...e);
+      if (e.some((k) => k.type === 'viewportThrough')) through = true;
+      if (through && p.grounded) break;
+    }
+    expect(through).toBe(true);
+    expect(ev.some((e) => e.type === 'pit')).toBe(false);
+    expect(sim.player.pos.y).toBeCloseTo(R9.shelf, 1);
+    expect(sim.player.pos.z).toBeLessThan(R9.shelfZ);
+  });
+
+  it("the well: without it, the shelf's out of reach from the pit or the pedestal, and the steps take you back up to the ledge", () => {
+    expect(R9.shelf - R9.pedestal).toBeGreaterThan(4); // (more than a double jump)
+    const sim = mission();
+    sim.player.pos = v3(5.5, R9.pit, R9.lip - 6);
+    sim.player.yaw = Math.PI; // (facing back, +z)
+    run(sim, 0.2);
+    for (let i = 0; i < 7; i++) {
+      run(sim, DT, { moveZ: 1, jumpPressed: true, jumpHeld: true });
+      run(sim, 0.45, { moveZ: 1, jumpHeld: true });
+      run(sim, 0.2, { moveZ: 0.4 });
+    }
+    expect(sim.player.pos.y).toBeCloseTo(R9.y, 1);
+    expect(sim.player.pos.z).toBeGreaterThan(R9.lip);
+  });
+
+  it('10. the hold: cube on the gate\'s plate, you on the balcony\'s: the gate opens, and from up there you go through', () => {
+    const sim = mission();
+    const cube = sim.cubes.find((c) => c.home.z === CUBE_HOMES.hold.z)!;
+    const plateA = PLATES.find((p) => p.gate === 'gate:hold' && p.cubeOnly)!.box;
+    cube.held = false;
+    cube.pos = v3(mid(plateA).x, R10.y + 0.5, mid(plateA).z);
+    cube.vel = v3();
+    // Off the balcony, the gate's shut: no seeing past it
+    sim.player.pos = v3(-1, R10.y, R10.z0 - 10);
+    run(sim, 0.6);
+    expect(placed(shoot(sim, top(PANELS.holdFar), 0), 0)).toBe(false);
+    // On it, open
+    sim.player.pos = v3(5, R10.balcony, R10.z0 - 5);
+    const on = run(sim, 0.5);
+    expect(on.some((e) => e.type === 'gateOpen' || (e.type === 'plateDown' && e.gate === 'gate:hold'))).toBe(true);
+    expect(placed(shoot(sim, top(PANELS.holdFar), 0), 0)).toBe(true);
+    expect(placed(shoot(sim, v3(W_ - 0.1, R10.balcony + 2, R10.z0 - 5), 1), 1)).toBe(true);
+    const ev = walkTo(sim, v3(8, R10.balcony, R10.z0 - 5), 3, 0.1);
+    expect(ev.some((e) => e.type === 'viewportThrough')).toBe(true);
+    run(sim, 1, { moveZ: 1 }); // (still walking: off the floor viewport you came up out of)
+    expect(sim.player.pos.z).toBeLessThan(R10.z1 - 1);
+    expect(sim.player.pos.y).toBeCloseTo(R11.y, 1);
+  });
+
+  it('11. the fall: a floor viewport under a ceiling one, fall and keep falling; put one on the wall behind, and fly across', () => {
+    const sim = mission();
+    sim.player.pos = v3(-3, R11.y, R11.lip + 8);
+    run(sim, 0.3);
+    expect(placed(shoot(sim, top(PANELS.fallFloor), 0), 0)).toBe(true);
+    expect(placed(shoot(sim, v3(mid(PANELS.fallCeiling).x, PANELS.fallCeiling.min.y, mid(PANELS.fallCeiling).z), 1), 1)).toBe(true);
+    const green = sim.viewports!.ports[0]!.at;
+    walkTo(sim, green, 4, 0.05);
+    run(sim, 1.5);
+    expect(-sim.player.vel.y).toBeGreaterThan(25); // (falling, fast, still)
+    expect(placed(shoot(sim, mid(PANELS.fallWall), 1), 1)).toBe(true);
+    const ev = run(sim, 4);
+    expect(ev.some((e) => e.type === 'pit')).toBe(false);
+    expect(sim.player.pos.z).toBeLessThan(R11.far);
+    expect(sim.player.pos.y).toBeCloseTo(R11.farY, 1);
+  });
+
+  it("the fall: out of the wall from just walking in (no falling first), you don't get across", () => {
+    const sim = mission();
+    sim.player.pos = v3(-3, R11.y, R11.lip + 8);
+    run(sim, 0.3);
+    expect(placed(shoot(sim, top(PANELS.fallFloor), 0), 0)).toBe(true);
+    expect(placed(shoot(sim, mid(PANELS.fallWall), 1), 1)).toBe(true);
+    walkTo(sim, sim.viewports!.ports[0]!.at, 4, 0.05);
+    const ev = run(sim, 4);
+    // (out of the wall slowly, down onto the near floor again, or into the chasm: never the far side)
+    expect(ev.some((e) => e.type === 'pit') || sim.player.pos.z > R11.lip).toBe(true);
+  });
+
+  it('every new chamber has its lines', () => {
+    for (const id of ['well', 'welled', 'hold', 'fall', 'fell']) {
+      expect(MISSION8_DEPTH.triggers!.some((t) => t.id === id)).toBe(true);
+      expect(DEPTHWORKS[id]?.length).toBeGreaterThan(0);
+    }
+    expect(MISSION8_DEPTH.checkpoints.length).toBe(12);
   });
 });
 
