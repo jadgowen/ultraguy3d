@@ -24,10 +24,16 @@ import type { Vec3 } from '../game/collision';
 
 /** The water's surface, everywhere in the marsh. */
 export const MARSH_SURFACE = 0;
+/** How far down everything solid goes: the deep water's bed (nothing walks under the shallows, or out
+ *  under a wall, from the deep water). */
+const BED = -9;
+/** The deep water's floor: over your head, but a double jump off it gets you out (onto the shallows, or back
+ *  up onto a boardwalk). */
+export const DEEP_FLOOR = -5;
 
-const ground: BlockSpec[] = [{ kind: 'floor', bottom: -2, top: MARSH_SURFACE, look: 'mud' }];
-const shallows: BlockSpec[] = [{ kind: 'floor', bottom: -2, top: -1, look: 'mud' }, { kind: 'water', bottom: -1, top: MARSH_SURFACE }];
-const deep: BlockSpec[] = [{ kind: 'floor', bottom: -9, top: -7, look: 'mud' }, { kind: 'water', bottom: -7, top: MARSH_SURFACE }];
+const ground: BlockSpec[] = [{ kind: 'floor', bottom: BED, top: MARSH_SURFACE, look: 'mud' }];
+const shallows: BlockSpec[] = [{ kind: 'floor', bottom: BED, top: -1, look: 'mud' }, { kind: 'water', bottom: -1, top: MARSH_SURFACE }];
+const deep: BlockSpec[] = [{ kind: 'floor', bottom: BED, top: DEEP_FLOOR, look: 'mud' }, { kind: 'water', bottom: DEEP_FLOOR, top: MARSH_SURFACE }];
 /** How high the huts' roofs are, the reeds, and the dead trees (the scenery goes by these). */
 export const HUT_TOP = 5.5;
 export const REED_TOP = 4.5;
@@ -68,31 +74,31 @@ export const MISSION5_SOURCE: GridLevelSource = {
   doorHeight: 4,
   doorThickness: 0.6,
   terrain: {
-    '#': [{ kind: 'wall', bottom: -2, top: 12, look: 'bark' }],
+    '#': [{ kind: 'wall', bottom: BED, top: 12, look: 'bark' }],
     '.': ground,
     ',': shallows, // waist deep: slow
     '~': deep, // swim it if you must
     '=': [{ kind: 'platform', bottom: 0, top: 0.4, look: 'planks' }, ...shallows], // the boardwalk
-    T: [{ kind: 'block', bottom: -2, top: TREE_TOP, look: 'bark' }], // dead trees
-    h: [{ kind: 'block', bottom: -2, top: HUT_TOP, look: 'planks' }], // the village's huts, on their stilts
-    r: [{ kind: 'block', bottom: -2, top: REED_TOP, look: 'reeds' }], // reeds, too tall to see over
+    T: [{ kind: 'block', bottom: BED, top: TREE_TOP, look: 'bark' }], // dead trees
+    h: [{ kind: 'block', bottom: BED, top: HUT_TOP, look: 'planks' }], // the village's huts, on their stilts
+    r: [{ kind: 'block', bottom: BED, top: REED_TOP, look: 'reeds' }], // reeds, too tall to see over
     p: [{ kind: 'platform', bottom: POST_TOP - 0.4, top: POST_TOP, look: 'planks' }, { kind: 'block', bottom: -9, top: POST_TOP - 0.4, look: 'bark' }], // an old post
-    o: [{ kind: 'floor', bottom: -2, top: -1.2, look: 'mud' }, { kind: 'water', bottom: -1.2, top: MARSH_SURFACE }], // FOG's pond
-    X: [{ kind: 'block', bottom: -2, top: STONE_TOP, look: 'rock' }], // the grove's standing stones
+    o: [{ kind: 'floor', bottom: BED, top: -1.2, look: 'mud' }, { kind: 'water', bottom: -1.2, top: MARSH_SURFACE }], // FOG's pond
+    X: [{ kind: 'block', bottom: BED, top: STONE_TOP, look: 'rock' }], // the grove's standing stones
     L: ground, // a tussock with a lantern on a post
     // The ghost boardwalk: planks over deep water, some only there while you look at them; old solid ones
     // (the planks first: what's put on them stands on them)
     '¬': [{ kind: 'platform', bottom: 0, top: 0.4, look: 'planks' }, ...deep],
     '°': [{ kind: 'platform', bottom: 0, top: 0.4, look: 'planks', watched: true }, ...deep],
     // The peat diggings: banks of cut peat
-    'Π': [{ kind: 'block', bottom: -2, top: PEAT_TOP, look: 'mud' }],
+    'Π': [{ kind: 'block', bottom: BED, top: PEAT_TOP, look: 'mud' }],
     // The sluice: its pump house (walls, floor, a grating over the channel inside), the channel
-    'Ø': [{ kind: 'block', bottom: -2, top: PUMP_TOP, look: 'cobbles' }],
+    'Ø': [{ kind: 'block', bottom: BED, top: PUMP_TOP, look: 'cobbles' }],
     // (its floor's an inch under the water, and a step up to it at each door: you walk in)
-    _: [{ kind: 'floor', bottom: -2, top: PUMP_FLOOR, look: 'concrete' }, { kind: 'water', bottom: PUMP_FLOOR, top: MARSH_SURFACE }, PUMP_ROOF],
-    '-': [{ kind: 'floor', bottom: -2, top: PUMP_FLOOR - 0.4, look: 'concrete' }, { kind: 'water', bottom: PUMP_FLOOR - 0.4, top: MARSH_SURFACE }],
-    g: [{ kind: 'platform', bottom: PUMP_FLOOR - 0.3, top: PUMP_FLOOR, look: 'girder' }, { kind: 'floor', bottom: -4, top: -2, look: 'mud' }, { kind: 'water', bottom: -2, top: MARSH_SURFACE }, PUMP_ROOF],
-    j: [{ kind: 'floor', bottom: -4, top: -2, look: 'mud' }, { kind: 'water', bottom: -2, top: MARSH_SURFACE }],
+    _: [{ kind: 'floor', bottom: BED, top: PUMP_FLOOR, look: 'concrete' }, { kind: 'water', bottom: PUMP_FLOOR, top: MARSH_SURFACE }, PUMP_ROOF],
+    '-': [{ kind: 'floor', bottom: BED, top: PUMP_FLOOR - 0.4, look: 'concrete' }, { kind: 'water', bottom: PUMP_FLOOR - 0.4, top: MARSH_SURFACE }],
+    g: [{ kind: 'platform', bottom: PUMP_FLOOR - 0.3, top: PUMP_FLOOR, look: 'girder' }, { kind: 'floor', bottom: BED, top: -2, look: 'mud' }, { kind: 'water', bottom: -2, top: MARSH_SURFACE }, PUMP_ROOF],
+    j: [{ kind: 'floor', bottom: BED, top: -2, look: 'mud' }, { kind: 'water', bottom: -2, top: MARSH_SURFACE }],
   },
   things: {
     // CULL's newer machines (see src/game/enemies.ts): mines drifting out of the fog
@@ -109,8 +115,8 @@ export const MISSION5_SOURCE: GridLevelSource = {
     D: { on: '~', enemy: 'drone', height: 3 },
     // Bombers up in the fog: you see the red ring where a bomb will land before you see them
     B: { on: ',', enemy: 'bomber' },
-    // The Ray Line's way over the deep water: 4 m over the surface (the deep water's floor is 7 m down)
-    A: { on: '~', anchor: true, height: 7 + 4 },
+    // The Ray Line's way over the deep water: 4 m over the surface (over its floor, that is, DEEP_FLOOR down)
+    A: { on: '~', anchor: true, height: MARSH_SURFACE - DEEP_FLOOR + 4 },
     k: { on: ',', pickup: 'small' },
     P: { on: '.', pickup: 'big' },
     n: { on: '.', note: 'distance' },

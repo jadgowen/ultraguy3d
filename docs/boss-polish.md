@@ -1330,6 +1330,11 @@ Playtest: "now do the same for mission 5": longer, and the open feel gone.
   - the ghost boardwalk (after the reed maze): out over deep water, its planks only there while you look at
     them (CULL's watched ground, in fog), solid at its ends and in the middle; look away on one and you're
     swimming with the mines.
+- ☑ **A hole fixed, and a way out of the deep water:** everything solid in the marsh stopped 2 m down and
+  the deep water's floor was 7 m down, so off its floor you walked under the shallows (or out under a
+  wall) and fell out of the world: that was the only way out, since a double jump off that floor peaked
+  just under the shore. Now everything goes down to the bed, and the deep water is 5 m deep: a double jump
+  off its floor gets you up onto the shore. Falling in costs time and the mines, not a life.
 
 ## Next
 

@@ -7,7 +7,7 @@ import { BLAST, SHOT } from '../src/game/shots';
 import { v3 } from '../src/game/collision';
 import { FOG, fogCentre, fogFound, fogHidden } from '../src/game/fog';
 import { type SimInput, Sim } from '../src/game/sim';
-import { GROVE_SEAL, HUT_TOP, MARSH_SURFACE, MISSION5, MISSION5_SOURCE, PEAT_TOP, POST_TOP, PUMP_FLOOR, PUMP_TOP, SLUICE } from '../src/levels/mission5';
+import { GROVE_SEAL, HUT_TOP, MARSH_SURFACE, MISSION5, MISSION5_SOURCE, DEEP_FLOOR, PEAT_TOP, POST_TOP, PUMP_FLOOR, PUMP_TOP, SLUICE } from '../src/levels/mission5';
 import { LINE, clearLine } from '../src/game/line';
 import { MISSION5 as LINES, NOTES } from '../src/story/script';
 import { TOOLS } from '../src/game/tools';
@@ -554,6 +554,23 @@ describe('the longer way', () => {
     run(s1, DT, { jumpPressed: true, jumpHeld: true, moveZ: 1 });
     run(s1, 1.2, { jumpHeld: true, moveZ: 1 });
     expect(s1.player.pos.y).toBeLessThan(0);
+  });
+
+  it("fall in the deep water and you can get out: a double jump off its floor onto the shore (and nobody walks out under the shallows)", () => {
+    for (const ch of ['δ', 'O']) {
+      const r = find(ch).r;
+      const sim = mission(['springBoots']);
+      sim.player.pos = v3(5, DEEP_FLOOR, (r - 2 + 0.5) * cell); // (two rows out, in the deep water)
+      sim.player.yaw = Math.PI; // south, at the shore
+      run(sim, 0.6, { moveZ: 1 });
+      expect(sim.player.pos.y).toBeCloseTo(DEEP_FLOOR, 1); // (against it, not under it)
+      run(sim, DT, { jumpPressed: true, jumpHeld: true, moveZ: 1 });
+      run(sim, 0.5, { jumpHeld: true, moveZ: 1 });
+      run(sim, DT, { jumpPressed: true, jumpHeld: true, moveZ: 1 });
+      run(sim, 1.5, { jumpHeld: true, moveZ: 1 });
+      expect(sim.player.pos.y).toBeCloseTo(-1, 1); // up in the shallows
+      expect(sim.player.pos.z).toBeGreaterThan(r * cell - 2);
+    }
   });
 
   it("the ghost boardwalk: keep your eyes on it and it's there all the way; look away on it and you're in the water", () => {
