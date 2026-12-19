@@ -313,6 +313,11 @@ export const MISSION4: Record<string, Line[]> = {
     R("If that beam finds you, RAY fires right down it, and every machine near it wakes up. Go round it, go under it, or shoot it down."),
   ],
   lobby: [R("We're in. Stairs are in the far corner. Every floor's stairs are in a different corner, so you'll have to cross every floor. Of course they are.")],
+  trading: [
+    R("A trading floor. There are two relays hanging off the ceiling in here: one off the lifts, one down the far side."),
+    R("Keep the desks between you and them. Or go straight across the front and hope."),
+    J("Buy low, man. Sell... also low. Everything's low. Stay low."),
+  ],
   offices: [
     R("Offices. Keep low behind the desks: there's a relay on the roof across the alley, looking in the windows."),
     J("Somebody left their lunch in here, man. Since before the world was deleted."),
@@ -327,6 +332,16 @@ export const MISSION4: Record<string, Line[]> = {
     R("Whoa. This floor's half gone. No walls, the sky right there, and the floor's split clean across."),
     R("Those planks over the gap are only there while you look at them. Keep your eyes on them. Or jump it, Spring Boots!"),
     J("Don't look down, man. Look at the planks. Then look down a little bit."),
+  ],
+  ledge: [
+    R("The ceiling's come down. The stairs up are on the other side of all that, and there's no way through."),
+    R("...Except outside. There's a ledge round the tower. Out the window, round the corner, and back in on the north side."),
+    J("Out the WINDOW? We're like forty floors up, man!"),
+    R("Nine. And the floors under you are going. So, quickly. There are relays on the roofs next door, too."),
+  ],
+  plant: [
+    R("The plant room. All the tower's machinery. There's a relay hanging over the floor, and mines down there."),
+    R("Or up the steps onto the catwalk. There's a gun on that, though."),
   ],
   alarm: [R("Uh oh. That's an alarm! Everything round here just woke up!"), J("It's a car alarm, man. A car alarm with teeth.")],
   spotted: [R('It sees you! Break the line!')],

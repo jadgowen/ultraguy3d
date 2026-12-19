@@ -133,7 +133,8 @@ export const MISSION3_SOURCE: GridLevelSource = {
     // The drowned village: its lanes, its cottages' walls, their lofts, the church tower
     '<': [{ kind: 'floor', bottom: -8, top: -6, look: 'cobbles' }, { kind: 'water', bottom: -6, top: SURFACE }],
     '>': [{ kind: 'wall', bottom: -8, top: COTTAGE, look: 'cobbles' }, { kind: 'water', bottom: COTTAGE, top: SURFACE }],
-    '{': [{ kind: 'floor', bottom: -8, top: -6, look: 'cobbles' }, { kind: 'platform', bottom: LOFT - 0.5, top: LOFT, look: 'planks' }, { kind: 'water', bottom: -6, top: SURFACE }],
+    // (the loft first: what's put on it stands on it, not on the lane under it)
+    '{': [{ kind: 'platform', bottom: LOFT - 0.5, top: LOFT, look: 'planks' }, { kind: 'floor', bottom: -8, top: -6, look: 'cobbles' }, { kind: 'water', bottom: -6, top: SURFACE }],
     '}': [{ kind: 'wall', bottom: -8, top: STEEPLE, look: 'cobbles' }],
   },
   things: {

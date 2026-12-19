@@ -11,7 +11,7 @@ import { RAY, hopTime, rayEye, rayOpen } from '../src/game/ray';
 import { COVER, MIRROR, type SimInput, Sim } from '../src/game/sim';
 import { SPOTTER } from '../src/game/spotter';
 import { HAULER } from '../src/levels/hauler';
-import { DAIS, FLOOR_CULLS, FLOORS, MEZZANINE, MIRRORS, MISSION4, STAIRS, STEP, STOREY, TOWER, TOWER_TOP } from '../src/levels/mission4';
+import { CATWALK, CRADLE, DAIS, FLOOR_CULLS, FLOORS, LEDGE, MEZZANINE, MIRRORS, MISSION4, STAIRS, STEP, STOREY, TOWER, TOWER_TOP } from '../src/levels/mission4';
 import { MISSION4 as LINES, NOTES } from '../src/story/script';
 
 const DT = 1 / 120;
@@ -55,6 +55,32 @@ function walk(sim: Sim, x: number, z: number, jump = false) {
 function climb(sim: Sim, s: { c: number; r: number }) {
   const { c, r } = s;
   return [[c + 1.5, r + 11.5], [c + 1.5, r + 10.5], [c + 1.5, r + 1.5], [c + 3.5, r + 1.5], [c + 3.5, r + 10.5], [c + 3.5, r + 11.5]].flatMap(([x, z]) => walk(sim, x, z));
+}
+
+/** The ledge floor (7): from the head of the stairs, out of the east window, up the ledge (its gaps jumped),
+ *  along the north side (down into the cradle and up out of it, a gap), in at the north window, to the foot
+ *  of the stairs up (north-west). */
+function ledgeWay(sim: Sim) {
+  const x = LEDGE.x0 + 0.5, z = LEDGE.z0 + 0.5;
+  return [
+    ...walk(sim, 36.5, 35.5),
+    ...walk(sim, x, 35.5),
+    ...walk(sim, x, 28.4),
+    ...walk(sim, x, 25.4, true),
+    ...walk(sim, x, 15.4),
+    ...walk(sim, x, 12.4, true),
+    ...walk(sim, x, z),
+    ...walk(sim, 29.5, z),
+    ...walk(sim, CRADLE.x0 + 1.5, z),
+    ...run(sim, 0.4), // (down in it)
+    ...walk(sim, CRADLE.x0 - 1.5, z, true),
+    ...walk(sim, 20.4, z),
+    ...walk(sim, 17.4, z, true),
+    ...walk(sim, 15.5, z),
+    ...walk(sim, 15.5, 7.5),
+    ...walk(sim, 15.5, 19.5),
+    ...walk(sim, 10.5, 19.5),
+  ];
 }
 
 /** Where you come up onto RAY's floor: the head of the stairs, south-east. */
@@ -122,7 +148,10 @@ describe('the tower', () => {
     const sim = mission();
     sim.invuln = 1e9;
     const ev = [
-      ...[[25.5, 52], [21.5, 45], [21.5, 37], [21.5, 34.5], [29.5, 28.5], [29.5, 19.6]].flatMap(([x, z]) => walk(sim, x, z)),
+      ...[[25.5, 52], [21.5, 45], [21.5, 37], [21.5, 34.5], [14.5, 34.5], [14.5, 19.5]].flatMap(([x, z]) => walk(sim, x, z)),
+      ...climb(sim, STAIRS.nw),
+      // The trading floor: across the front of the core
+      ...[[12.5, 22.5], [32.5, 22.5]].flatMap(([x, z]) => walk(sim, x, z)),
       ...climb(sim, STAIRS.ne),
       ...[[29.5, 19.5], [29.5, 10.5], [15.5, 10.5], [15.5, 19.5]].flatMap(([x, z]) => walk(sim, x, z)),
       ...climb(sim, STAIRS.nw),
@@ -139,10 +168,15 @@ describe('the tower', () => {
       // The gutted floor: over the planks (looking at them)
       ...[[14.5, 35.5], [16.5, 35.5], [16.5, 22.5], [24.5, 22.5], [26.5, 25.5], [29.5, 25.5], [29.5, 35.5]].flatMap(([x, z]) => walk(sim, x, z)),
       ...climb(sim, STAIRS.se),
+      ...ledgeWay(sim),
+      ...climb(sim, STAIRS.nw),
+      // The plant room: along the floor, under the catwalk, round to the stairs
+      ...[[12.5, 23.5], [18.5, 23.5], [18.5, 36.5], [32.5, 36.5]].flatMap(([x, z]) => walk(sim, x, z)),
+      ...climb(sim, STAIRS.se),
     ];
     expect(ev.some((e) => e.type === 'pit')).toBe(false);
     const fired = ev.filter((e) => e.type === 'trigger').map((e) => ('id' in e ? e.id : ''));
-    expect(fired).toEqual(['street', 'lobby', 'offices', 'servers', 'atrium', 'balcony', 'gutted']);
+    expect(fired).toEqual(['street', 'lobby', 'trading', 'offices', 'servers', 'atrium', 'balcony', 'gutted', 'ledge', 'plant']);
     expect(ev.filter((e) => e.type === 'checkpoint').length).toBe(FLOORS);
     expect(ev.find((e) => e.type === 'bossIntro')).toMatchObject({ name: 'RAY' });
     expect(sim.player.pos.y).toBeCloseTo(TOWER_TOP);
@@ -151,51 +185,54 @@ describe('the tower', () => {
   it('the planks over the split are only there while you look at them', () => {
     const plank = MISSION4.blocks.find((b) => b.watched)!;
     expect(plank).toBeDefined();
-    expect(plank.max.y).toBeCloseTo(5 * STOREY);
+    expect(plank.max.y).toBeCloseTo(6 * STOREY);
   });
 
   it('off the tower is a fall: back to the checkpoint, not down on the street', () => {
     const sim = mission();
     // On the gutted floor, its south wall gone: off the edge
-    sim.player.pos = v3(12.5, 5 * STOREY, 35.5);
+    sim.player.pos = v3(12.5, 6 * STOREY, 35.5);
     run(sim, 0.1);
     const ev = [...walk(sim, 12.5, 42), ...run(sim, 2)];
     expect(ev.some((e) => e.type === 'pit')).toBe(true);
-    expect(sim.player.pos.y).toBeGreaterThan(5 * STOREY - 1);
+    expect(sim.player.pos.y).toBeGreaterThan(6 * STOREY - 1);
   });
 
   it("dropping into the atrium off the balcony (a floor down) isn't", () => {
     const sim = mission();
-    sim.player.pos = v3(23.5, 4 * STOREY + 1.5, 26.5); // over the hole (clear of the trees)
+    sim.player.pos = v3(23.5, 5 * STOREY + 1.5, 26.5); // over the hole (clear of the trees)
     const ev = run(sim, 2);
     expect(ev.some((e) => e.type === 'pit')).toBe(false);
-    expect(sim.player.pos.y).toBeCloseTo(3 * STOREY, 0);
+    expect(sim.player.pos.y).toBeCloseTo(4 * STOREY, 0);
   });
 
   it('CULL deletes the floors behind you: two floors down and more, whole', () => {
-    const at: Record<string, number> = { balcony: 4, gutted: 5 };
+    const at: Record<string, number> = { balcony: 5, gutted: 6, ledge: 7, plant: 8 };
     for (const [id, groups] of Object.entries(FLOOR_CULLS)) {
       expect(MISSION4.triggers!.some((t) => t.id === id)).toBe(true);
       for (const g of groups) expect(Number(g.slice(3))).toBeLessThanOrEqual(at[id] - 2);
     }
     const sim = mission();
-    sim.player.pos = v3(25.5, 4 * STOREY, 33.5);
+    sim.player.pos = v3(25.5, 5 * STOREY, 33.5);
     run(sim, 0.1);
     const before = sim.solids.length;
     sim.cullGroup('lvl0');
     run(sim, 0.05);
     expect(sim.solids.length).toBeLessThan(before);
     expect(sim.solids.some((b) => (b as { group?: string }).group === 'lvl0')).toBe(false);
-    expect(sim.player.pos.y).toBeCloseTo(4 * STOREY); // (you're fine)
+    expect(sim.player.pos.y).toBeCloseTo(5 * STOREY); // (you're fine)
   });
 });
+
+/** The one on the roof across the alley, looking in at the offices (floor 2). */
+const alley = (sim: Sim) => sim.enemies.find((k) => k.kind === 'spotter' && k.pos.x > TOWER.x1 + 1 && k.pos.y > STOREY && k.pos.y < 3 * STOREY)!;
 
 /** The spotters, from the street up. */
 const spotters = () => MISSION4.enemies.filter((e) => e.kind === 'spotter').sort((a, b) => a.pos.y - b.pos.y);
 
 describe("RAY's spotters", () => {
-  it('there are five on the way up, and each sweeps floor you can stand on', () => {
-    expect(spotters().length).toBe(5);
+  it('there are ten on the way up, and each sweeps floor you can stand on', () => {
+    expect(spotters().length).toBe(10);
     const sim = new Sim(MISSION4, () => 0.5, [], { tools: [] });
     for (const e of sim.enemies.filter((k) => k.kind === 'spotter')) {
       const s = e.spot!;
@@ -240,16 +277,16 @@ describe("RAY's spotters", () => {
   it('the one across the alley sees in through the office windows', () => {
     const sim = new Sim(MISSION4, () => 0.5, [], { tools: [] });
     for (const k of sim.enemies) if (k.kind !== 'spotter') k.alive = false;
-    const e = sim.enemies.filter((k) => k.kind === 'spotter').sort((a, b) => a.pos.y - b.pos.y)[1];
+    const e = alley(sim);
     expect(e.pos.x).toBeGreaterThan(TOWER.x1 + 1);
     expect(e.spot!.gaze.x).toBeLessThan(TOWER.x1);
-    sim.player.pos = v3(e.spot!.gaze.x, STOREY, e.spot!.gaze.z);
+    sim.player.pos = v3(e.spot!.gaze.x, 2 * STOREY, e.spot!.gaze.z);
     expect(run(sim, 0.05).some((k) => k.type === 'spotted')).toBe(true);
   });
 
   it("can't see through a floor", () => {
     const sim = new Sim(MISSION4, () => 0.5, [], { tools: [] });
-    const e = sim.enemies.filter((k) => k.kind === 'spotter').sort((a, b) => a.pos.y - b.pos.y)[1];
+    const e = alley(sim);
     // On the floor under it, right where its beam would land
     expect(sim.sight(e.pos, v3(e.spot!.gaze.x, 1.1, e.spot!.gaze.z)).clear).toBe(false);
   });
@@ -721,5 +758,71 @@ describe('the Ray Line', () => {
     sim.player.pitch = 0;
     run(sim, DT, { linePressed: true });
     expect(drone.pos.z).toBeGreaterThan(wall.max.z);
+  });
+});
+
+describe('the new floors', () => {
+  it('the trading floor: the core stands between the stairs; across its front is in sight of a spotter', () => {
+    const y = STOREY;
+    const core = MISSION4.blocks.find((b) => b.min.y < y + 1 && b.max.y > y + 5 && b.min.x <= 15 && b.max.x >= 29 && b.min.z <= 7 && b.max.z >= 22);
+    expect(core).toBeDefined();
+    const sim = new Sim(MISSION4, () => 0.5, [], { tools: [] });
+    const hung = sim.enemies.filter((k) => k.kind === 'spotter' && k.pos.y > y && k.pos.y < y + STOREY && k.pos.x < TOWER.x1);
+    expect(hung.length).toBe(2);
+  });
+
+  it('the ledge floor: no way through inside; out on the ledge and back in, and off it is a fall', () => {
+    const sim = mission();
+    sim.invuln = 1e9;
+    const y = 7 * STOREY;
+    sim.player.pos = v3(STAIRS.se.c + 3.5, y, STAIRS.se.r + 11.5);
+    run(sim, 0.1);
+    // Straight for the stairs up, inside: the rubble stops you
+    walk(sim, 15.5, 19.5);
+    expect(sim.player.pos.x).toBeGreaterThan(25);
+    sim.player.pos = v3(STAIRS.se.c + 3.5, y, STAIRS.se.r + 11.5);
+    run(sim, 0.1);
+    const ev = ledgeWay(sim);
+    expect(ev.some((e) => e.type === 'pit')).toBe(false);
+    expect(sim.player.pos.y).toBeCloseTo(y);
+    expect(Math.hypot(sim.player.pos.x - 10.5, sim.player.pos.z - 19.5)).toBeLessThan(0.5);
+    // The cradle hangs under the ledge (a drop in, a hop out)
+    const cradle = MISSION4.blocks.find((b) => b.min.x === CRADLE.x0 && b.max.y < y - 0.5 && b.max.y > y - 2)!;
+    expect(cradle).toBeDefined();
+    // Off the ledge: a fall
+    sim.player.pos = v3(LEDGE.x1 + 0.5, y, 30.5);
+    run(sim, 0.1);
+    expect([...walk(sim, 44, 30.5), ...run(sim, 3)].some((e) => e.type === 'pit')).toBe(true);
+    // And the spotters on the roofs next door look at the ledge
+    const next = new Sim(MISSION4, () => 0.5, [], { tools: [] }).enemies.filter((k) => k.kind === 'spotter' && Math.abs(k.pos.y - (y + 2.7)) < 0.5);
+    expect(next.length).toBe(2);
+  });
+
+  it('the plant room: up the steps onto the catwalk, along it and down the far end, past its gun', () => {
+    const sim = mission();
+    sim.invuln = 1e9;
+    const y = 8 * STOREY;
+    sim.player.pos = v3(STAIRS.nw.c + 3.5, y, STAIRS.nw.r + 11.5);
+    run(sim, 0.1);
+    const C = CATWALK;
+    const z = C.z0 + 1;
+    // (Each hop, then a moment to land)
+    const hop = (x: number) => [...walk(sim, x, z, true), ...run(sim, 0.4)];
+    const ev = [...walk(sim, 13.5, z), ...hop(15), ...hop(17), ...hop(C.x0 + 1)];
+    expect(sim.player.pos.y).toBeCloseTo(y + C.top, 1);
+    ev.push(...walk(sim, C.x1, z), ...walk(sim, C.x1, C.z1));
+    expect(sim.player.pos.y).toBeCloseTo(y + C.top, 1);
+    ev.push(...walk(sim, C.x1, C.z1 + 3), ...walk(sim, STAIRS.se.c + 1.5, STAIRS.se.r + 11.5));
+    expect(ev.some((e) => e.type === 'pit')).toBe(false);
+    expect(sim.player.pos.y).toBeCloseTo(y, 1);
+    expect(MISSION4.enemies.some((e) => e.kind === 'sentry' && Math.abs(e.pos.y - (y + C.top)) < 1.5)).toBe(true);
+    expect(MISSION4.enemies.filter((e) => e.kind === 'mine' && e.pos.y > y).length).toBe(3);
+    expect(MISSION4.pickups.some((k) => k.big && k.pos.y > y + C.top - 0.1 && k.pos.y < y + C.top + 2)).toBe(true);
+  });
+
+  it('the city stands close round the tower, down to the street', () => {
+    expect(MISSION4.scenery!.city).toBeDefined();
+    expect(MISSION4.scenery!.street!.y).toBeLessThan(0);
+    expect(MISSION4.scenery!.skyline).toBe(false);
   });
 });

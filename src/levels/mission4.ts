@@ -4,19 +4,30 @@
 // (see src/game/spotter.ts). Seen by one, RAY fires down its beam, and the machines sleeping near it wake (the
 // alarm). Right under a mast is safe; and they break. The way, bottom to top (each floor 6 m):
 //  0. THE STREET and THE LOBBY. A street between the towers to the lobby's doors (a spotter on the roof of the
-//     tower across the street sweeps it); the lobby: a reception desk, columns, planters. Stairs, north-east.
-//  1. THE OFFICES. Rows of cubicles (cover, if you keep low) and meeting rooms; windows down both sides, and a
+//     tower across the street sweeps it); the lobby: a reception desk, columns, planters.
+//     Stairs, north-west.
+//  1. THE TRADING FLOOR. The lifts' core in the middle of the north half, rows of desks south of it, and two
+//     spotters hung from the ceiling: one off the core, sweeping the desks, one down the east side, looking
+//     up it at the stairs. Across the front of the core, or through the desks. Stairs, north-east.
+//  2. THE OFFICES. Rows of cubicles (cover, if you keep low) and meeting rooms; windows down both sides, and a
 //     spotter on the roof of the tower across the alley to the east, looking in through them. Stairs, north-west.
-//  2. THE SERVER FLOOR. Rows of racks, aisles between them; no windows; a spotter hung from the ceiling at the
+//  3. THE SERVER FLOOR. Rows of racks, aisles between them; no windows; a spotter hung from the ceiling at the
 //     north end, sweeping down the aisles; mines. Stairs, south-west.
-//  3. THE ATRIUM. A garden under a hole up through the next floor: trees, benches, and a spotter on the
+//  4. THE ATRIUM. A garden under a hole up through the next floor: trees, benches, and a spotter on the
 //     balcony above sweeping it. Across it, corner to corner. Stairs, north-east.
-//  4. THE BALCONY. A ring round the atrium, broken in places (jump the gaps), past the spotter. Stairs,
+//  5. THE BALCONY. A ring round the atrium, broken in places (jump the gaps), past the spotter. Stairs,
 //     south-west. Behind you, CULL starts deleting the floors below.
-//  5. THE GUTTED FLOOR. Open to the sky on the south and the east (its walls gone), split wall to wall
+//  6. THE GUTTED FLOOR. Open to the sky on the south and the east (its walls gone), split wall to wall
 //     where the slab's fallen in: planks across it you have to watch (or a double jump); a spotter on a
 //     crane outside. Stairs, south-east.
-//  6. THE TOP FLOOR: RAY's, the whole top of the tower, open to the sky (a parapet round it). A mezzanine
+//  7. THE LEDGE. The ceiling's come down inside: the stairs up are in a room you can't get to from these. So
+//     out of a smashed window onto the ledge round the outside of the tower, up the east side and along the
+//     north (gaps to jump, a window cleaner's cradle hung low in one), past spotters on the roofs next door,
+//     and in at a smashed window on the north side. A fall is a long way. Stairs, north-west.
+//  8. THE PLANT ROOM. The tower's machinery: chillers, the fan's housing, pipes along the floor to hop, a
+//     spotter hung over the floor with mines in it; or up the steps onto the catwalk over it all, past a gun
+//     on it. Stairs, south-east.
+//  9. THE TOP FLOOR: RAY's, the whole top of the tower, open to the sky (a parapet round it). A mezzanine
 //     along the north side (RAY starts up there), a stepped dais in the middle, gantries east and west, and
 //     eight mirrors across it, all turned to face it (its shots come back off them). Pillars (cover; its shots
 //     break them) and planters.
@@ -29,7 +40,7 @@ import { COVER } from '../game/sim';
 /** How high each floor is (floor to floor). */
 export const STOREY = 6;
 /** The floors, from the street. */
-export const FLOORS = 7;
+export const FLOORS = 10;
 /** RAY's floor (the top). */
 export const TOP_FLOOR = FLOORS - 1;
 export const TOWER_TOP = TOP_FLOOR * STOREY;
@@ -179,14 +190,14 @@ const pillar = (group?: string, look?: BlockSpec['look'], floor: BlockSpec = sla
 const spotter = (look: number, arc: number, reach: number, height: number, aim?: number) => ({ enemy: 'spotter', look, arc, reach, height, ...(aim !== undefined ? { aim } : {}) });
 
 /** 0: the street, and the lobby. */
-function ground(): Floor {
-  const f = new Floor(0, 64, 'lvl0');
+function ground(n: number): Floor {
+  const f = new Floor(n, 64, `lvl${n}`);
   // The street, south of the tower (and the alleys round it); the towers either side of it, and across it
   f.fill(TOWER.x0 - 2, 0, TOWER.x1 + 2, 61, [{ kind: 'floor', bottom: -14, top: 0, look: 'paving' }]);
   // The road down the middle of it, asphalt (the pavements either side and along the tower's front, paving)
   f.fill(6, TOWER.z1 + 3, 37, 61, [{ kind: 'floor', bottom: -14, top: 0, look: 'asphalt' }]);
   f.fill(0, 0, 3, 63, [{ kind: 'block', bottom: -14, top: 52, group: undefined }]);
-  f.fill(40, 0, 45, 30, [{ kind: 'block', bottom: -14, top: 9, group: undefined }]); // across the alley: the spotter on its roof looks in at the offices
+  f.fill(40, 0, 45, 30, [{ kind: 'block', bottom: -14, top: 2 * STOREY + 3, group: undefined }]); // across the alley: the spotter on its roof looks in at the offices
   f.fill(40, 31, 45, 63, [{ kind: 'block', bottom: -14, top: 7, group: undefined }]);
   f.fill(4, 62, 39, 63, [{ kind: 'block', bottom: -14, top: 20, group: undefined }]);
   shell(f, { n: windows, w: windows, e: windows, s: [wallTo(FULL)] }, [{ ...slab, look: 'marble' }]);
@@ -228,17 +239,17 @@ function ground(): Floor {
   f.put(21, TOWER.z1 + 1, { prop: 'canopy:LUMEN TOWER', shift: [0.5, -0.5] });
   // The lobby: marble; columns, a reception desk, planters (a tree in each)
   const marble = (top: number, kind: BlockSpec['kind'] = 'block'): CellSpec => [{ ...slab, look: 'marble' }, { kind, bottom: 0, top, look: 'marble' }];
-  for (const x of [12, 19, 24, 31]) for (const z of [14, 22, 30]) if (!(x === 31 && z === 14)) f.fill(x, z, x, z, marble(FULL));
+  for (const x of [12, 19, 24, 31]) for (const z of [14, 22, 30]) if (!(x === 12 && z === 14)) f.fill(x, z, x, z, marble(FULL));
   f.fill(16, 26, 27, 26, marble(1.1));
-  for (const [x, z] of [[9, 33], [33, 33], [9, 20]]) {
+  for (const [x, z] of [[9, 33], [33, 33], [33, 19]]) {
     f.fill(x, z, x + 1, z + 1, [{ ...slab, look: 'marble' }, { kind: 'block', bottom: 0, top: 0.9, unseen: true }]);
     f.put(x, z, { prop: 'tub', shift: [0.5, 0.5] });
   }
-  stairsUp(f, STAIRS.ne);
+  stairsUp(f, STAIRS.nw);
   // On the roof across the street, sweeping it; on the roof across the alley, looking in at the offices'
   // east windows (low, to see in under the lintels); asleep round the lobby
   f.put(41, 50, spotter(Math.PI / 2, 1.9, 13, 1.5, 0));
-  f.put(41, 21, spotter(Math.PI / 2, 1.0, 13.5, 0.6, STOREY));
+  f.put(41, 21, spotter(Math.PI / 2, 1.0, 13.5, 0.6, 2 * STOREY));
   f.put(17, 31, { enemy: 'hopper', alarm: true });
   f.put(27, 31, { enemy: 'hopper', alarm: true });
   f.put(22, 20, { enemy: 'rammer', alarm: true });
@@ -254,9 +265,9 @@ function ground(): Floor {
   return f;
 }
 
-/** 1: the offices. */
-function offices(): Floor {
-  const f = new Floor(1, 40, 'lvl1');
+/** 2: the offices. */
+function offices(n: number): Floor {
+  const f = new Floor(n, 40, `lvl${n}`);
   shell(f, { n: windows, s: windows, w: windows, e: windows }, [carpet]);
   stairsIn(f, STAIRS.ne);
   // Cubicles: rows of low partitions (fabric on aluminium), west half
@@ -288,9 +299,42 @@ function offices(): Floor {
   return f;
 }
 
-/** 2: the server floor. */
-function servers(): Floor {
-  const f = new Floor(2, 40, 'lvl2');
+/** 1: the trading floor. */
+function trading(n: number): Floor {
+  const f = new Floor(n, 40, `lvl${n}`);
+  shell(f, { n: windows, s: windows, w: windows, e: windows }, [carpet]);
+  stairsIn(f, STAIRS.nw);
+  // The core (the lifts, the washrooms), to the ceiling, in the middle of the north half
+  f.fill(15, 7, 28, 21, [{ kind: 'wall', bottom: -SLAB, top: FULL, look: 'marble' }]);
+  // Rows of desks south of it, each a long bench of screens (hop them, or keep low behind them); a way
+  // down the middle and round the ends
+  for (const z of [24, 28, 32]) {
+    f.fill(9, z, 19, z, low(1.1, 'wood', carpet));
+    f.fill(23, z, 33, z, low(1.1, 'wood', carpet));
+  }
+  stairsUp(f, STAIRS.ne);
+  // Hung from the ceiling: off the core's front, sweeping the desks; and down the east side, looking up it
+  f.fill(21, 22, 21, 22, [carpet, { kind: 'block', bottom: 4.6, top: FULL }]);
+  f.put(21, 23, spotter(Math.PI, 2.0, 11, 4.4, 0));
+  f.fill(35, 32, 35, 32, [carpet, { kind: 'block', bottom: 4.6, top: FULL }]);
+  f.put(35, 31, spotter(0, 0.3, 9, 4.4, 0));
+  f.put(12, 30, { enemy: 'sentry' });
+  f.put(26, 34, { enemy: 'sentry' });
+  f.put(17, 26, { enemy: 'hopper', alarm: true });
+  f.put(30, 26, { enemy: 'hopper', alarm: true });
+  f.put(8, 35, { enemy: 'rammer', alarm: true });
+  f.put(33, 21, { enemy: 'drone', height: 2.5 });
+  f.put(22, 35, { pickup: 'small' });
+  f.put(35, 35, { pickup: 'small' });
+  const top = stairTop(STAIRS.nw);
+  f.put(top.x, top.z + 1, { checkpoint: true });
+  for (const x of [top.x - 1, top.x]) f.put(x, top.z, { trigger: 'trading' });
+  return f;
+}
+
+/** 3: the server floor. */
+function servers(n: number): Floor {
+  const f = new Floor(n, 40, `lvl${n}`);
   shell(f, { n: [wallTo(FULL)], s: [wallTo(FULL)], w: [wallTo(FULL)], e: [wallTo(FULL)] });
   stairsIn(f, STAIRS.nw);
   // Racks: long rows north to south, a way across the middle
@@ -318,9 +362,9 @@ function servers(): Floor {
 /** The atrium: the hole up through floor 4, over floor 3's garden. */
 export const ATRIUM = { x0: 14, x1: 29, z0: 13, z1: 29 };
 
-/** 3: the atrium's garden. */
-function atrium(): Floor {
-  const f = new Floor(3, 40, 'lvl3');
+/** 4: the atrium's garden. */
+function atrium(n: number): Floor {
+  const f = new Floor(n, 40, `lvl${n}`);
   shell(f, { n: windows, s: windows, w: windows, e: windows }, [paved]);
   stairsIn(f, STAIRS.sw);
   // Trees (a trunk, a canopy of leaves you can stand on), benches, beds
@@ -344,9 +388,9 @@ function atrium(): Floor {
   return f;
 }
 
-/** 4: the balcony round the atrium. */
-function balcony(): Floor {
-  const f = new Floor(4, 40, 'lvl4');
+/** 5: the balcony round the atrium. */
+function balcony(n: number): Floor {
+  const f = new Floor(n, 40, `lvl${n}`);
   shell(f, { n: windows, s: windows, w: windows, e: windows }, [carpet]);
   const A = ATRIUM;
   // The hole, a rail round it
@@ -370,9 +414,9 @@ function balcony(): Floor {
   return f;
 }
 
-/** 5: the gutted floor. */
-function gutted(): Floor {
-  const f = new Floor(5, 48, 'lvl5');
+/** 6: the gutted floor. */
+function gutted(n: number): Floor {
+  const f = new Floor(n, 48, `lvl${n}`);
   // No walls south or east: open to the sky; girders stand where they were
   shell(f, { n: windows, w: windows, s: null, e: null }, [bare]);
   for (let x = TOWER.x0; x <= TOWER.x1; x += 5) f.fill(x, TOWER.z1, x, TOWER.z1, pillar(undefined, 'girder', bare));
@@ -400,6 +444,99 @@ function gutted(): Floor {
   return f;
 }
 
+/** The ledge round the outside of floor 7: up the east side (columns), along the north (rows). */
+export const LEDGE = { x0: 38, x1: 39, z0: 4, z1: 5 };
+/** The window cleaner's cradle, hung in a gap in the north ledge (columns), this far under the ledge. */
+export const CRADLE = { x0: 26, x1: 28, drop: 1.0 };
+
+/** 7: the ledge. */
+function ledge(n: number): Floor {
+  const f = new Floor(n, 40, `lvl${n}`);
+  const solid: CellSpec = [wallTo(FULL)];
+  shell(f, { n: solid, s: solid, w: solid, e: solid }, [bare]);
+  stairsIn(f, STAIRS.se);
+  // The ceiling's down: rubble to the ceiling round the stairs you come up, a hole through to the floor
+  // below south-west, and the stairs up walled off in the north-west
+  const rubble: CellSpec = [{ kind: 'wall', bottom: -SLAB, top: FULL, look: 'rock' }];
+  f.fill(7, 23, 24, 36, []);
+  f.fill(25, 7, 25, 36, rubble);
+  f.fill(7, 22, 24, 22, rubble);
+  f.fill(26, 7, 36, 20, rubble);
+  stairsUp(f, STAIRS.nw);
+  // Smashed windows: out on the east side, by the stairs; back in on the north
+  f.fill(TOWER.x1, 35, TOWER.x1, 36, [bare]);
+  f.fill(15, TOWER.z0, 16, TOWER.z0, [bare]);
+  // The ledge: a cornice two cells wide, no rail; gaps where it's broken off, and the cradle hung in one
+  const L = LEDGE;
+  const sill: CellSpec = [{ kind: 'floor', bottom: -0.7, top: 0, look: 'concrete' }];
+  f.fill(L.x0, L.z0, L.x1, TOWER.z1 - 1, sill);
+  f.fill(TOWER.x0 + 2, L.z0, L.x1, L.z1, sill);
+  f.fill(L.x0, 26, L.x1, 27, []);
+  f.fill(L.x0, 13, L.x1, 14, []);
+  f.fill(18, L.z0, 19, L.z1, []);
+  f.fill(CRADLE.x0, L.z0, CRADLE.x1, L.z1, [{ kind: 'platform', bottom: -CRADLE.drop - 0.3, top: -CRADLE.drop, look: 'girder', group: `lvl${n}` }]);
+  // The roofs next door, a spotter on each: east, looking across at the ledge; north, the same
+  f.fill(42, 16, 45, 25, [{ kind: 'block', bottom: -9 * STOREY, top: 1.5, group: undefined }]);
+  f.put(43, 20, spotter(Math.PI / 2, 1.2, 4.5, 1.2, 0));
+  f.fill(30, 0, 36, 1, [{ kind: 'block', bottom: -9 * STOREY, top: 1.5, group: undefined }]);
+  f.put(33, 0, spotter(Math.PI, 1.2, 4.5, 1.2, 0));
+  // Out there: drones, a bomber; in the room with the stairs up, things asleep
+  f.put(38, 30, { enemy: 'drone', height: 2 });
+  f.put(22, 4, { enemy: 'drone', height: 2 });
+  f.put(39, 8, { enemy: 'bomber', height: 4, alarm: true });
+  f.put(20, 12, { enemy: 'hopper', alarm: true });
+  f.put(15, 18, { enemy: 'rammer', alarm: true });
+  f.put(22, 9, { pickup: 'big' });
+  f.put(39, 20, { pickup: 'small' });
+  const top = stairTop(STAIRS.se);
+  f.put(top.x, top.z + 1, { checkpoint: true });
+  for (const x of [top.x - 1, top.x]) f.put(x, top.z, { trigger: 'ledge' });
+  return f;
+}
+
+/** The plant room's catwalk: how high, and where it runs (along a row from the west, then down a column). */
+export const CATWALK = { top: 2.6, x0: 18, x1: 29, z0: 19, z1: 33 };
+
+/** 8: the plant room. */
+function plant(n: number): Floor {
+  const f = new Floor(n, 40, `lvl${n}`);
+  shell(f, { n: [wallTo(FULL)], s: windows, w: [wallTo(FULL)], e: windows }, [bare]);
+  stairsIn(f, STAIRS.nw);
+  // Pipes along the floor (hop them), chillers, the fan's housing
+  const pipe = low(0.8, 'rust', bare);
+  f.fill(14, 21, 27, 21, pipe);
+  f.fill(24, 7, 24, 16, pipe);
+  f.fill(7, 25, 12, 25, pipe);
+  for (const [x0, z0, x1, z1] of [[15, 9, 17, 12], [25, 9, 28, 12], [8, 27, 11, 31], [13, 25, 16, 28]]) f.fill(x0, z0, x1, z1, tall(3.0, 'girder', bare));
+  f.fill(19, 15, 22, 18, tall(4.2, 'rack', bare));
+  // The catwalk: steps up at its west end, along, down the east side, steps down at its south end
+  const C = CATWALK;
+  // (the walkway first: what's put on it stands on it, not on the floor under it)
+  const walkway: CellSpec = [{ kind: 'platform', bottom: C.top - 0.4, top: C.top, look: 'girder' }, bare];
+  f.fill(14, C.z0, 15, C.z0 + 1, low(0.9, 'girder', bare));
+  f.fill(16, C.z0, 17, C.z0 + 1, low(1.75, 'girder', bare));
+  f.fill(C.x0, C.z0, C.x1, C.z0 + 1, walkway);
+  f.fill(C.x1 - 1, C.z0 + 2, C.x1, C.z1, walkway);
+  f.fill(C.x1 - 1, C.z1 + 1, C.x1, C.z1 + 1, low(1.75, 'girder', bare));
+  f.fill(C.x1 - 1, C.z1 + 2, C.x1, C.z1 + 2, low(0.9, 'girder', bare));
+  stairsUp(f, STAIRS.se);
+  // Hung over the floor, sweeping it; mines down there; a gun on the catwalk
+  f.fill(21, 23, 21, 23, [bare, { kind: 'block', bottom: 4.6, top: FULL }]);
+  f.put(21, 24, spotter(Math.PI, 1.2, 9, 4.4, 0));
+  for (const [x, z] of [[17, 23], [23, 28], [12, 34]]) f.put(x, z, { enemy: 'mine', height: 1.5 });
+  f.put(C.x1, 27, { enemy: 'sentry' });
+  f.put(20, 31, { enemy: 'hopper', alarm: true });
+  f.put(33, 20, { enemy: 'hopper', alarm: true });
+  f.put(25, 35, { enemy: 'rammer', alarm: true });
+  f.put(30, 12, { enemy: 'drone', height: 3 });
+  f.put(20, C.z0, { pickup: 'big' }); // (up on the catwalk)
+  f.put(34, 9, { pickup: 'small' });
+  const top = stairTop(STAIRS.nw);
+  f.put(top.x, top.z + 1, { checkpoint: true });
+  for (const x of [top.x - 1, top.x]) f.put(x, top.z, { trigger: 'plant' });
+  return f;
+}
+
 /** RAY's floor: where its eight mirrors stand (columns, rows). */
 export const MIRRORS: [number, number][] = [
   [21, 17], [15, 16], [28, 16], [11, 24],
@@ -409,9 +546,9 @@ export const MIRRORS: [number, number][] = [
 export const MEZZANINE = { x0: 12, x1: 31, z0: 7, z1: 12, top: 3, wall: 7.5 };
 export const DAIS = { x0: 16, x1: 27, z0: 18, z1: 28 };
 
-/** 6: the top floor. */
-function top(): Floor {
-  const f = new Floor(6, 40, 'lvl6');
+/** 9: the top floor. */
+function top(n: number): Floor {
+  const f = new Floor(n, 40, `lvl${n}`);
   // Open to the sky: a parapet round the edge, a column at each corner
   shell(f, { n: [wallTo(1.0)], s: [wallTo(1.0)], w: [wallTo(1.0)], e: [wallTo(1.0)] }, [paved]);
   for (const [x, z] of [[TOWER.x0, TOWER.z0], [TOWER.x1, TOWER.z0], [TOWER.x0, TOWER.z1], [TOWER.x1, TOWER.z1]]) f.fill(x, z, x, z, [wallTo(4)]);
@@ -464,13 +601,15 @@ export const CROWN_LAYOUT = {
 /** Its ceilings' lights (src/render/skyscraper.ts). */
 export const SKYSCRAPER = { storey: STOREY, floors: FLOORS, slab: SLAB, x0: TOWER.x0 + 1, x1: TOWER.x1, z0: TOWER.z0 + 1, z1: TOWER.z1, prefix: 'lvl' };
 
-const FLOOR_PLANS = [ground, offices, servers, atrium, balcony, gutted, top];
+const FLOOR_PLANS = [ground, trading, offices, servers, atrium, balcony, gutted, ledge, plant, top];
 
 /** The story triggers that send CULL after the floors below: deleted there and then (two floors down and
  *  more, so you'd only see them go out of a window). */
 export const FLOOR_CULLS: Record<string, string[]> = {
-  balcony: ['lvl0', 'lvl1'],
-  gutted: ['lvl2', 'lvl3'],
+  balcony: ['lvl0', 'lvl1', 'lvl2'],
+  gutted: ['lvl3', 'lvl4'],
+  ledge: ['lvl5'],
+  plant: ['lvl6'],
 };
 
 export const MISSION4_THEME = {
@@ -487,13 +626,25 @@ export const MISSION4_THEME = {
 };
 
 export const MISSION4_FLOORS: GridLevelSource[] = FLOOR_PLANS.map((plan, n) =>
-  plan().source(n === 0 ? 'LINE OF SIGHT' : `LINE OF SIGHT ${n}`, n === 0 ? { part: false, theme: MISSION4_THEME, killY: -20 } : {}),
+  plan(n).source(n === 0 ? 'LINE OF SIGHT' : `LINE OF SIGHT ${n}`, n === 0 ? { part: false, theme: MISSION4_THEME, killY: -20 } : {}),
 );
 
 export const MISSION4: Level = {
   ...stackLevels(MISSION4_FLOORS.map((src, n) => raiseLevel(buildGridLevel(src), n * STOREY))),
   fallFar: 10, // (off the tower, or down two floors: back to the last checkpoint)
-  // Downtown: the city all round, birds, dust in the sun
+  // Downtown: the city close all round (blocks across the alleys, taller ones behind, towers over the top of
+  // this one), down to the street everywhere (no floating), birds, dust in the sun
   // (no facades on the tower's own walls: wallsFrom past the top of it)
-  scenery: { seed: 4, wallsFrom: 999, housesFrom: 6.5, trim: '#f0dcb4', birds: 14, dust: '#fff0c8', mesas: false },
+  scenery: {
+    seed: 4,
+    wallsFrom: 999,
+    housesFrom: 6.5,
+    trim: '#f0dcb4',
+    birds: 14,
+    dust: '#fff0c8',
+    mesas: false,
+    skyline: false,
+    city: { alley: 5, lift: 20 },
+    street: { y: -0.05, colour: '#6a6660' },
+  },
 };

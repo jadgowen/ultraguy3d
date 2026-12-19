@@ -711,6 +711,10 @@ describe('the longer way', () => {
     expect(tower.pos.y).toBeGreaterThan(STEEPLE - 0.1);
     expect(tower.pos.y).toBeLessThan(STEEPLE + 1);
     expect(MISSION3.enemies.filter((e) => e.kind === 'hopper' || e.kind === 'splitter' || e.kind === 'burrower').length).toBeGreaterThan(6);
+    // The pickups in the lofts are up in them
+    const lofts = MISSION3.pickups.filter((k) => ground(Math.floor(k.pos.z / cell), Math.floor(k.pos.x / cell)) === '{');
+    expect(lofts.length).toBe(3);
+    for (const k of lofts) expect(k.pos.y).toBeGreaterThan(-3);
   });
 
   it('round it, a rocky coast instead of open sea', () => {

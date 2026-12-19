@@ -1291,6 +1291,28 @@ Playtest: "now do the same for mission 3": longer, and the open feel gone.
 - ☑ **A hole fixed:** the reef floor and the quays now go down to the pits' bottoms, so nobody walks under
   them from a vent or the basin and falls out of the world.
 
+## Mission 4, longer, and closed in (round 127) ☑
+
+Playtest: "now do the same for mission 4": longer, and the open feel gone.
+- ☑ **Why it felt open:** from up the tower, a thin skyline well below you and a lot of sky; from outside,
+  the city a little square of blocks floating over nothing.
+- ☑ **The close city** (SceneryPlan.city, lifted 20 m, and a street under it all): blocks across the
+  alleys, taller ones behind, towers over the top of RAY's, the ends closed off, and the ground under them
+  everywhere.
+- ☑ **Three new floors** (ten instead of seven, a checkpoint on each; RAY's roof at 54 m; the lobby's stairs
+  moved to the north-west for them):
+  - the trading floor (1, over the lobby): the lifts' core in the north half, rows of desks south of it, two
+    spotters hung from the ceiling (one off the core over the desks, one down the east side);
+  - the ledge (7, over the gutted floor): the ceiling's down inside, so out of a smashed window and round the
+    outside of the tower on its ledge (two gaps, the window cleaner's cradle hung low in a third), past
+    spotters on the roofs next door, and in at a smashed window on the north side;
+  - the plant room (8): chillers, the fan's housing, pipes to hop, a spotter over the floor with mines in it,
+    or up the steps onto the catwalk past a gun.
+- ☑ **CULL** deletes further behind you: the balcony takes the bottom three floors, the gutted floor two
+  more, the ledge the balcony (you see it go from out there), the plant room the gutted floor.
+- ☑ **Things on platforms stand on them** (the catwalk's gun and pickup; Mission 3's loft pickups): a
+  thing stands on its cell's first block, so the platform goes first.
+
 ## Next
 
 <!-- Add notes here as you play. -->
