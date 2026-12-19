@@ -1400,6 +1400,27 @@ Playtest: "now do the same for mission 8": longer, and the open feel gone.
     cutting the back of the world away, over five scraps of it to the last glitch wall. Caught, you're back
     at the deck's end, as in Mission 7.
 
+## Mission 9, longer, and closed in (round 132) ☑
+
+Playtest: "now do the same for mission 9": longer, and the open feel gone.
+- ☑ **Why it felt open:** a way through the dark, chunks of everything adrift in it, nothing round it.
+- ☑ **The camera's view round it, from the inside** (SceneryPlan.view, src/render/viewframe.ts): frames
+  round the way every 14 m, each wider than the last (the view widening away from the eye), four lines
+  from the eye behind you out through all their corners, and between the frames, down both sides and over
+  the top, the depth buffer's slices, three layers deep, dark panels with their edges lit; the far plane
+  across the end, past CULL's hall. The broken field's inside it too.
+- ☑ **Three new stretches** (about 255 m to CULL's hall instead of 140, six checkpoints instead of three;
+  everything past each moved on, the hall with it: VOID.nearZ):
+  - the blind spot (off the hang's ledge): shy stones over the void, there only while you aren't looking
+    at them; turn round, look back the way you came, and walk backwards across (src/render/vantage.ts
+    draws them now on any level with gazes, not only ones with vantages);
+  - the occluders: a walkway between four gun posts, pillars on it to hide behind (each hides you from at
+    least one gun), a hopper and a splitter on it;
+  - the mip chain (after the lens): seven platforms over the void, each smaller to the middle one, then
+    each bigger again, to a landing at the hall's door; drones off both sides, a bomber over.
+- ☑ **A bug the move turned up:** CULL's zaps leave you a safe tile within reach when they're picked, but a
+  cull straight after could take the last of them. Culls now keep one too while a zap's marked.
+
 ## Next
 
 <!-- Add notes here as you play. -->

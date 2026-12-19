@@ -29,7 +29,7 @@ export const VOID = {
   /** Tile centres this far apart, edge to edge, in the hall. */
   pitch: 4.4,
   /** The near row's centre (by the lens deck), the middle column's x. */
-  nearZ: -143.2,
+  nearZ: -255.2, // (-143.2 before Mission 9 grew: the blind spot, the occluders and the mip chain before it)
   /** Broken: how much further apart they spread, how wide each is then, how far up or down they settle. */
   spread: 1.35,
   size: 3.4,
@@ -446,6 +446,14 @@ export function stepVoid(v: VoidState, dt: number, phase: VoidPhase, ctx: { feet
     // Yours, every other time or so (not the near row: that's your way back on)
     if (ctx.standing && can.includes(ctx.standing) && ctx.standing.row !== VOID.rows - 1 && ctx.rng() < 0.45) picks.push(ctx.standing);
     while (picks.length < VOID.cullCount[p] && pool.length) picks.push(...pool.splice(Math.floor(ctx.rng() * pool.length), 1));
+    // While a zap's marked, leave a safe tile within reach of you, as the zap's own pick did (a cull just
+    // after it took the last of them once)
+    if (v.tiles.some((t) => t.zap >= 0)) {
+      const refuge = (t: VoidTile) => safe(t) && t !== ctx.standing && dist(t, ctx.feet) < VOID.zap.safeReach;
+      for (let i = picks.length - 1; i >= 0; i--) {
+        if (v.tiles.filter((k) => refuge(k) && !picks.includes(k)).length < 1) picks.splice(i, 1);
+      }
+    }
     for (const t of picks) {
       t.state = 'warn';
       t.t = 0;

@@ -562,7 +562,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   railMeshes?.dispose();
   railMeshes = info.level.rails ? new RailMeshes(root, info.level.rails) : null;
   vantageMeshes?.dispose();
-  vantageMeshes = info.level.vantages ? new VantageMeshes(root, info.level.vantages, info.level.gazes) : null;
+  vantageMeshes = info.level.vantages || info.level.gazes ? new VantageMeshes(root, info.level.vantages ?? [], info.level.gazes) : null;
   miniMeshes?.dispose();
   miniMeshes = info.level.minis ? new MiniMeshes(root, info.level.minis) : null;
   rampage.n = 0;

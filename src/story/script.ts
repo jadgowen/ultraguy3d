@@ -982,11 +982,23 @@ export const MISSION9: Record<string, Line[]> = {
     R("Stripes up, a gap with a light over it, stripes overhead. Boots, Ray Line, boots. You've done all of these."),
     J("He's done all of them, man. He's like a greatest hits."),
   ],
+  blind: [
+    C('WHAT YOU LOOK AT, I TAKE.'),
+    R("Those pink stones are only there when you're NOT looking at them. So don't! Turn round, look back at me, and walk backwards across."),
+    P('bwee? (it turns round to watch the stones for you)'),
+  ],
+  occluders: [
+    R("Gun posts down both sides, and pillars in the middle. Pip says they're occluders: they block the view. So get behind them!"),
+  ],
+  mips: [
+    R("Little platforms, then littler, then little again, then bigger. Pip says it's a mip chain. I say it's stepping stones. Mind the drones."),
+    J("Small, smaller, smallest... man, it's like my apartment."),
+  ],
   frustum: [
     R("Pip says this is the camera's view. What CULL can see. Everything in here is... aimed. At you."),
     C('YOU ARE IN VIEW.'),
   ],
-  lens: [R('Stripes! Up the wall. The door at the top: that light behind it is where CULL is.')],
+  lens: [R('Stripes! Up the wall. Past the top, and over to the door: that light behind it is where CULL is.')],
   door: [
     R("Listen. CULL's only ever where you're NOT looking. You can't hit it there. But Pip can see it."),
     R("Pip's built a net. Keep your eyes OFF it, and Pip locks on: the beeps get faster. When it's locked, Pip throws the net, and CULL has to be somewhere. Then turn round and let it have it!"),

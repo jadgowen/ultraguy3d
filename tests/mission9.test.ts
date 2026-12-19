@@ -8,7 +8,7 @@ import { CULL, cullCentre, cullShown, cullTangible } from '../src/game/cull';
 import { DROPPED, FIELD_MIDDLE, TILE_GROUP, VOID, WALL_GROUP, tileSolid } from '../src/game/cullArena';
 import { type SimInput, Sim } from '../src/game/sim';
 import { ALL_TOOLS } from '../src/game/tools';
-import { ARENA, DEPTH_WALL, HANG, HIGH, LAYER_ANCHOR, LAYER_WALL, LEDGE, MISSION9 } from '../src/levels/mission9';
+import { ARENA, BLIND, BLIND_DECK, COVER, DEPTH_WALL, GUN_POSTS, HANG, HIGH, LAYER_ANCHOR, LAYER_WALL, LEDGE, MIP_GAP, MIP_LANDING, MIP_START, MIPS, MISSION9, OCCLUDERS } from '../src/levels/mission9';
 import { LINE, clearLine } from '../src/game/line';
 import { CHAPTERS, MISSIONS } from '../src/levels/index';
 import { ENDING_CRAWL, HAULER, MISSION9 as LINES, NOTES } from '../src/story/script';
@@ -110,11 +110,11 @@ describe('the way to the middle', () => {
 
   it('the lens wall can be climbed (Gravity Boots) to the door', () => {
     const sim = mission();
-    sim.player.pos = v3(0, 0, -124);
+    sim.player.pos = v3(0, 0, MIP_START + 13 + 2 + 4);
     sim.player.yaw = 0;
     run(sim, 3, { moveZ: 1 });
-    expect(sim.player.pos.y).toBeGreaterThanOrEqual(MISSION9.checkpoints[1].spawn.y - 0.01);
-    expect(sim.player.pos.z).toBeLessThan(-128);
+    expect(sim.player.pos.y).toBeGreaterThanOrEqual(HIGH - 0.01);
+    expect(sim.player.pos.z).toBeLessThan(MIP_START + 13);
   });
 });
 
@@ -577,5 +577,81 @@ describe('the end', () => {
     expect(MISSIONS.map((m) => m.id)).toEqual(['mission1', 'mission2', 'mission3', 'depthworks', 'mission4', 'railyard', 'mission5', 'mission6', 'walker', 'mission7', 'vantage', 'mission8', 'sortie', 'mission9']);
     // (The flight's boss is SKYBOX, in the flight sim: src/flight/skybox.ts)
     for (const m of MISSIONS) if (m.id !== 'sortie') expect(CHAPTERS[m.id].level.boss).toBeTruthy();
+  });
+});
+
+describe('the longer way', () => {
+  it('the blind spot: look at the stones and they go; look back the way you came, walk backwards, and you cross', () => {
+    // Looking at them: the first stone goes, and you fall
+    const look = mission();
+    look.player.pos = v3(0, HIGH, LEDGE.min.z + 0.5);
+    look.player.yaw = 0;
+    look.player.pitch = -0.5;
+    run(look, 0.5);
+    expect(look.gazeOn[0][0]).toBe(false);
+    run(look, 2, { moveZ: 1 });
+    expect(look.player.pos.y).toBeLessThan(HIGH - 3);
+    // Looking back: they stay, and you get over
+    const back = mission();
+    back.player.pos = v3(0, HIGH, LEDGE.min.z + 0.5);
+    back.player.yaw = Math.PI;
+    run(back, 0.3);
+    for (let t = 0; t < 8 && back.player.pos.z > BLIND_DECK.z0 - 2; t += DT) {
+      // (steer onto the stones as they weave: keep over the one under you or the next)
+      const next = BLIND.stones.find((b) => b.min.z < back.player.pos.z - 0.5 && b.max.z > back.player.pos.z - 3) ?? BLIND.stones.at(-1)!;
+      const dx = (next.min.x + next.max.x) / 2 - back.player.pos.x;
+      run(back, DT, { moveZ: -1, moveX: Math.max(-1, Math.min(1, -dx * 2)) });
+    }
+    run(back, 0.3);
+    expect(back.player.pos.y).toBeCloseTo(HIGH, 1);
+    expect(back.player.pos.z).toBeLessThan(BLIND_DECK.z0 - 1);
+    // Too far to jump without them
+    expect(LEDGE.min.z - BLIND_DECK.z0).toBeGreaterThan(15);
+  });
+
+  it('the occluders: a gun on each post can see the walkway, and every pillar hides you from some of them', () => {
+    for (const [x] of GUN_POSTS) expect(Math.abs(x)).toBeGreaterThan(OCCLUDERS.half);
+    expect(MISSION9.enemies.filter((e) => e.kind === 'sentry' && e.pos.z < OCCLUDERS.z0 && e.pos.z > OCCLUDERS.z1).length).toBe(GUN_POSTS.length);
+    for (const [cx, cz] of COVER) {
+      const behind = GUN_POSTS.filter(([gx, gz]) => {
+        // You, crouched behind the pillar on the side away from this gun
+        const sx = cx - Math.sign(gx) * 1.4, sz = cz - Math.sign(gz - cz) * 0.4;
+        return !clearLine(v3(sx, HIGH + 1, sz), v3(gx, HIGH + 3.6, gz), MISSION9.blocks);
+      });
+      expect(behind.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('the mip chain: each a jump from the last, smaller to the middle and bigger again, to the hall', () => {
+    let edge = MIP_START;
+    let top = HIGH;
+    const sizes = MIPS.map(([w]) => w);
+    expect(Math.min(...sizes)).toBe(sizes[Math.floor(sizes.length / 2)]);
+    for (const [w, t] of MIPS) {
+      expect(MIP_GAP).toBeLessThan(3.6);
+      expect(t - top).toBeLessThan(1);
+      edge -= MIP_GAP + w;
+      top = t;
+    }
+    expect(edge - MIP_GAP).toBeCloseTo(MIP_LANDING.z0, 5);
+    expect(MIP_LANDING.z1).toBeCloseTo(ARENA.z1, 5);
+    // From the lens deck's edge, a running jump lands you on the first
+    const sim = mission();
+    sim.player.pos = v3(0, HIGH, MIP_START + 2);
+    sim.player.yaw = 0;
+    run(sim, 0.25, { moveZ: 1 });
+    run(sim, DT, { moveZ: 1, jumpPressed: true, jumpHeld: true });
+    run(sim, 0.35, { moveZ: 1, jumpHeld: true });
+    run(sim, 0.6);
+    expect(sim.player.pos.y).toBeCloseTo(MIPS[0][1], 1);
+  });
+
+  it('is longer: about 255 m to the hall instead of 140, six checkpoints instead of three, lines for each new stretch', () => {
+    expect(-ARENA.z1).toBeGreaterThan(250);
+    expect(MISSION9.checkpoints.length).toBe(6);
+    for (const id of ['blind', 'occluders', 'mips']) {
+      expect(LINES[id]?.length).toBeGreaterThan(0);
+      expect(MISSION9.triggers!.some((t) => t.id === id)).toBe(true);
+    }
   });
 });

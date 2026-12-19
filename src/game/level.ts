@@ -178,6 +178,9 @@ export interface SceneryPlan {
    *  both sides; the world's underside for a ceiling, rods down from it to what hangs lower
    *  (src/render/backface.ts). */
   backface?: { clear: number; ceiling: number; hangs: { x: number; y: number; z: number }[] };
+  /** The camera's view round the way, from the inside (Mission 9's): frames widening away from the eye, lines
+   *  from it through their corners, the depth buffer's slices between (src/render/viewframe.ts). */
+  view?: { clear: number; widen: number };
   /** Kelp swaying up off the floor where the water's deep (this colour), and bubbles rising. */
   kelp?: string;
   /** The reef's life on the sea floor: coral, anemones, starfish, schools of fish, shafts of light (src/render/reef.ts). */

@@ -4,7 +4,11 @@
 //    through, a striped wall up to the next layer, a gap with an anchor over it for the Ray Line, a
 //    striped ceiling to hang from over a drop, and down into...
 //  - the frustum: the camera's view, a hall that widens as you go, CULL's machines in it
+//  - the blind spot: off the ledge, stones over the void that are there only while you aren't looking at them:
+//    cross looking back the way you came
+//  - the occluders: a walkway between gun posts, pillars on it to hide behind
 //  - the lens: a striped wall to climb on the Gravity Boots, and the door at the top
+//  - the mip chain: platforms over the void, each smaller than the last, then each bigger, to the door
 //  - the middle of everything: a tall hall with a polished floor (you can see CULL in it), and CULL, which
 //    is only ever where you aren't looking. It culls the hall the moment you walk in: the walls go, and the
 //    floor breaks into platforms over the void that drift, slide and vanish under you (src/game/cullArena.ts).
@@ -13,6 +17,7 @@ import type { Box } from '../game/collision';
 import type { EnemySpawn } from '../game/enemies';
 import type { Block, BlockKind, Checkpoint, Level, Trigger } from '../game/level';
 import { FIELD, HALL, hallTiles, hallWalls } from '../game/cullArena';
+import type { GazeSpec } from '../game/vantage';
 
 const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Box => ({
   min: { x: Math.min(x0, x1), y: Math.min(y0, y1), z: Math.min(z0, z1) },
@@ -24,8 +29,40 @@ const deck = (x0: number, x1: number, z0: number, z1: number, top: number, kind:
 
 /** The top of the lens wall, and the arena's floor. */
 export const HIGH = 6;
-/** How much further on everything from the frustum is than it was before the depth buffer. */
-const ON = -40;
+/** The blind spot (round 132), off the hang's ledge: shy stones over the void, there only while you're not
+ *  looking at them (cross looking back the way you came), to a deck. */
+export const BLIND: GazeSpec = {
+  stones: Array.from({ length: 8 }, (_, i) => {
+    const z = -82.3 - i * 2.6, dx = (i % 2 ? 1 : -1) * 0.9 * Math.min(1, i);
+    return box(dx - 1.4, HIGH - 0.5, z - 2.3, dx + 1.4, HIGH, z);
+  }),
+  group: 'blind',
+  shy: true,
+};
+export const BLIND_DECK = { z0: -103, z1: -110 };
+/** The occluders: a walkway with gun posts down both sides and pillars on it to hide behind. */
+export const OCCLUDERS = { z0: -110, z1: -140, half: 6 };
+export const COVER: [number, number][] = [[-2.5, -115], [2.5, -121], [-1.5, -127], [2.5, -132], [-2.5, -136.5]];
+export const GUN_POSTS: [number, number][] = [[-8, -118], [8, -124], [-8, -130], [8, -137]];
+/** How much further on everything from the frustum is than it was before the depth buffer (and the
+ *  blind spot and the occluders, now, between). */
+const ON = -40 + (OCCLUDERS.z1 - -82);
+/** The mip chain (after the lens): platforms over the void, each smaller, then each bigger again; [size, top]. */
+export const MIPS: [number, number][] = [[5, HIGH], [3.5, HIGH + 0.8], [2.5, HIGH + 1.4], [2, HIGH + 1.8], [2.5, HIGH + 1.4], [3.5, HIGH + 0.8], [5, HIGH]];
+export const MIP_GAP = 3;
+/** Where the chain starts (the lens deck's far edge), and its landing at the hall's door. */
+export const MIP_START = -101 + ON;
+const MIP_LEN = MIPS.reduce((a, [w]) => a + w + MIP_GAP, 0) + MIP_GAP;
+export const MIP_LANDING = { z0: MIP_START - MIP_LEN, z1: HALL.z1 };
+function mipChain(): Block[] {
+  let z = MIP_START - MIP_GAP;
+  const out = MIPS.map(([w, top]) => {
+    const b = block('platform', box(-w / 2, top - 1, z - w, w / 2, top, z));
+    z -= w + MIP_GAP;
+    return b;
+  });
+  return [...out, deck(-5, 5, MIP_LANDING.z1, MIP_LANDING.z0, HIGH, 'floor')];
+}
 /** The depth buffer: its glitch wall, the striped wall up, the Ray Line's anchor, the ceiling to hang from. */
 export const DEPTH_WALL = box(-5, 0, -42.4, 5, 6, -42);
 export const LAYER_WALL = box(-5, -1, -52, 5, HIGH, -50);
@@ -76,6 +113,13 @@ const blocks: Block[] = [
   deck(-3, 3, -73, -66, HIGH),
   block('wall', HANG, { grip: true }),
   block('platform', LEDGE),
+  // The blind spot: shy stones (drawn by src/render/vantage.ts), then a deck
+  ...BLIND.stones.map((b, i) => block('platform', b, { unseen: true, group: `${BLIND.group}${i}` })),
+  deck(-4, 4, BLIND_DECK.z1, BLIND_DECK.z0, HIGH),
+  // The occluders: a walkway, gun posts off both sides, pillars on it for cover
+  deck(-OCCLUDERS.half, OCCLUDERS.half, OCCLUDERS.z1, OCCLUDERS.z0, HIGH),
+  ...COVER.map(([x, z]) => block('block', box(x - 0.8, HIGH, z - 0.8, x + 0.8, HIGH + 2.6, z + 0.8))),
+  ...GUN_POSTS.map(([x, z]) => block('wall', box(x - 1.2, -6, z - 1.2, x + 1.2, HIGH + 2.4, z + 1.2))),
   // The frustum: the camera's view, widening
   deck(-FRUSTUM.far, FRUSTUM.far, FRUSTUM.z1, FRUSTUM.z0, 0, 'floor'),
   ...frustumWalls(),
@@ -84,6 +128,8 @@ const blocks: Block[] = [
   // The lens: a striped wall up to the door
   block('wall', box(-FRUSTUM.far - 1, -1, -88 + ON, FRUSTUM.far + 1, HIGH, -86 + ON), { grip: true }),
   deck(-5, 5, -101 + ON, -88 + ON, HIGH, 'floor'),
+  // The mip chain, to the hall's door
+  ...mipChain(),
   // The middle of everything: a hall of tall panels round a floor of tiles (CULL takes it apart)
   ...hallTiles(),
   ...hallWalls(2),
@@ -103,7 +149,10 @@ const area = (x0: number, x1: number, z0: number, z1: number, top: number): Box 
 const checkpoints: Checkpoint[] = [
   { area: area(-5, 5, -42, -33, 0), spawn: { x: 0, y: 0, z: -37 }, yaw: 0 },
   { area: area(-5, 5, -60, -53, HIGH), spawn: { x: 0, y: HIGH, z: -56 }, yaw: 0 },
+  { area: area(-4, 4, BLIND_DECK.z1, BLIND_DECK.z0, HIGH), spawn: { x: 0, y: HIGH, z: -106.5 }, yaw: 0 },
+  { area: area(-5, 5, -48 + ON, -42 + ON, 0), spawn: { x: 0, y: 0, z: -45 + ON }, yaw: 0 },
   { area: area(-5, 5, -100 + ON, -89 + ON, HIGH), spawn: { x: 0, y: HIGH, z: -94 + ON }, yaw: 0 },
+  { area: area(-5, 5, MIP_LANDING.z1 + 1, MIP_LANDING.z0, HIGH), spawn: { x: 0, y: HIGH, z: MIP_LANDING.z0 - 2 }, yaw: 0 },
 ];
 
 const enemies: EnemySpawn[] = [
@@ -114,6 +163,16 @@ const enemies: EnemySpawn[] = [
   { kind: 'drone', pos: { x: 3, y: HIGH + 4, z: -64 } },
   { kind: 'drone', pos: { x: -3, y: HIGH + 1, z: -77 } },
   { kind: 'splitter', pos: { x: 3, y: HIGH + 0.65, z: -70 } },
+  // The blind spot: a drone, to make you look
+  { kind: 'drone', pos: { x: 3, y: HIGH + 3, z: -96 } },
+  // The occluders: guns on the posts, and things on the walkway
+  ...GUN_POSTS.map(([x, z]): EnemySpawn => ({ kind: 'sentry', pos: { x, y: HIGH + 3, z } })),
+  { kind: 'hopper', pos: { x: 0, y: HIGH + 0.6, z: -125 } },
+  { kind: 'splitter', pos: { x: 1, y: HIGH + 0.65, z: -134 } },
+  // The mip chain: drones off both sides
+  { kind: 'drone', pos: { x: -4, y: HIGH + 3, z: MIP_START - 12 } },
+  { kind: 'drone', pos: { x: 4, y: HIGH + 4, z: MIP_START - 30 } },
+  { kind: 'bomber', pos: { x: 0, y: HIGH + 8, z: MIP_START - 22 } },
   // The frustum
   { kind: 'drone', pos: { x: -3, y: 3.5, z: -52 + ON } },
   { kind: 'sentry', pos: { x: 0, y: 0.6, z: -64 + ON } },
@@ -153,7 +212,11 @@ export const MISSION9: Level = {
     { pos: { x: 0, y: 0.5, z: -36 }, big: false },
     { pos: { x: 0, y: HIGH + 0.5, z: -70 }, big: false },
     { pos: { x: -8, y: 0.5, z: -84 + ON }, big: false },
-    { pos: { x: 0, y: HIGH + 0.5, z: -92 + ON }, big: true },
+    { pos: { x: 0, y: HIGH + 0.5, z: -92 + ON }, big: false },
+    { pos: { x: 0, y: HIGH + 0.5, z: -106.5 }, big: false },
+    { pos: { x: COVER[2][0], y: HIGH + 3.1, z: COVER[2][1] }, big: false },
+    { pos: { x: 0, y: MIPS[3][1] + 0.5, z: MIP_START - MIP_GAP * 4 - 5 - 3.5 - 2.5 - 1 }, big: false },
+    { pos: { x: 0, y: HIGH + 0.5, z: MIP_LANDING.z0 - 2 }, big: true },
   ],
   doors: [],
   water: [],
@@ -170,11 +233,16 @@ export const MISSION9: Level = {
     trigger('layers', area(-5, 5, -60, -54, HIGH)),
     trigger('frustum', area(-6, 6, -48 + ON, -43 + ON, 0)),
     trigger('lens', area(-10, 10, -85 + ON, -80 + ON, 0)),
-    trigger('door', area(-5, 5, -99 + ON, -95 + ON, HIGH)),
+    trigger('door', area(-5, 5, MIP_LANDING.z0 - 4, MIP_LANDING.z0, HIGH)),
+    trigger('blind', area(-3, 3, -82, -80, HIGH)),
+    trigger('occluders', area(-4, 4, BLIND_DECK.z1 + 3, BLIND_DECK.z1, HIGH)),
+    trigger('mips', area(-5, 5, -101 + ON + 4, -101 + ON, HIGH)),
   ],
   notes: [{ id: 'frustum', pos: { x: -8, y: 1.5, z: -84.5 + ON }, yaw: 0 }],
   props: [],
   anchors: [LAYER_ANCHOR],
-  // The middle of everything: the dark, chunks of all of it adrift, nothing else
-  scenery: { seed: 9, wallsFrom: 99, skyline: false, mesas: false, birds: 0, debris: 50, cubes: 10, dust: '#c8c8e0' },
+  gazes: [BLIND],
+  // The middle of everything: the camera's view round it, from the inside (frames, the lines from the eye,
+  // the depth buffer's slices), a few chunks of it all adrift in it
+  scenery: { seed: 9, wallsFrom: 99, skyline: false, mesas: false, birds: 0, debris: 20, cubes: 6, dust: '#c8c8e0', view: { clear: 15, widen: 0.11 } },
 };
