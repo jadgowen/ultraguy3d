@@ -1313,6 +1313,24 @@ Playtest: "now do the same for mission 4": longer, and the open feel gone.
 - ☑ **Things on platforms stand on them** (the catwalk's gun and pickup; Mission 3's loft pickups): a
   thing stands on its cell's first block, so the platform goes first.
 
+## Mission 5, longer, and closed in (round 128) ☑
+
+Playtest: "now do the same for mission 5": longer, and the open feel gone.
+- ☑ **Why it felt open:** in the fog you couldn't see it, but past the bark walls there was nothing: flat
+  fog over their straight top edge, and from outside, a box of marsh floating over a dark void.
+- ☑ **More marsh round it** (SceneryPlan.bog, src/render/bog.ts): marsh water out to the horizon, dead
+  trees crowding the walls (taller than them, leaning, so their tops aren't an edge), and out past them
+  hummocks with reeds and a dead tree on some, and a dead forest thinning into the fog.
+- ☑ **Three new stretches** (about 220 m instead of 136, seven checkpoints instead of four):
+  - the sluice (after the dead trees): a channel across the marsh, its current running hard west into the
+    mill race with mines in it; wade it and get carried, or go through the pump house over it (a roof, a
+    grating over the channel, a step up at each door), past a rammer inside and a gun on its roof;
+  - the peat diggings (after the village): flooded channels zig-zag between banks of cut peat, burrowers,
+    rammers and a hopper down them, or a double jump up and along the bank tops, past a gun up there;
+  - the ghost boardwalk (after the reed maze): out over deep water, its planks only there while you look at
+    them (CULL's watched ground, in fog), solid at its ends and in the middle; look away on one and you're
+    swimming with the mines.
+
 ## Next
 
 <!-- Add notes here as you play. -->

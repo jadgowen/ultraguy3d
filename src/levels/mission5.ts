@@ -1,8 +1,15 @@
 // MISSION 5: DRAW DISTANCE (docs/story.md). FOG's marsh. Read it bottom to top, in from the south, where
 // the Hauler stopped. You can barely see: you go by Pip's beeps, and its light blinking through the fog.
 //  - The dead trees: shallows, slow going, and things in the fog.
+//  - The sluice: a channel across the marsh, its current running hard west into the mill race (mines in
+//    it); wade across and get carried, or through the pump house over it, past what's inside and the gun
+//    on its roof.
 //  - The drowned village: huts on stilts, boardwalks between them, a gunner up on a roof.
+//  - The peat diggings: flooded channels zig-zag between banks of cut peat, burrowers and rammers down
+//    them; or a double jump up, and over the banks (a gun up there).
 //  - The reed beds: a maze of reeds taller than you, a mine and a hopper somewhere in it.
+//  - The ghost boardwalk: out over deep water, its planks only there while you look at them (in fog).
+//    Fall in and it's a swim, with the mines.
 //  - The lantern water: deep, wide, a few old posts sticking up out of it, and a light out over the
 //    middle (the Ray Line's way across). Or swim it, with the mines.
 //  - The deep water and the old boardwalk, then the island, and FOG's grove at the top: a hollow of dead
@@ -11,7 +18,7 @@
 //    pond, with Pip inside it.
 // Lines: MISSION5 in src/story/script.ts.
 import { type BlockSpec, type GridLevelSource, buildGridLevel } from '../game/gridLevel';
-import type { Block, Level } from '../game/level';
+import type { Block, Current, Level } from '../game/level';
 import { SEAL } from '../game/turn';
 import type { Vec3 } from '../game/collision';
 
@@ -32,6 +39,14 @@ export const LANTERN_Y = 2.6;
 export const GROVE_ROWS = 12;
 /** The old posts out of the lantern water: their tops. */
 export const POST_TOP = 0.8;
+/** The peat diggings' banks (a double jump up from the channels' water); the pump house's walls. */
+export const PEAT_TOP = 1.4;
+export const PUMP_TOP = 5;
+export const PUMP_FLOOR = -0.2;
+/** The pump house's roof (over its floor: its doors are open to the sky). */
+const PUMP_ROOF: BlockSpec = { kind: 'block', bottom: PUMP_TOP - 1.2, top: PUMP_TOP, look: 'cobbles' };
+/** The sluice's current: which way, how hard (you wade at about 6). */
+export const SLUICE: Vec3 = { x: -5, y: 0, z: 0 };
 
 export const MISSION5_SOURCE: GridLevelSource = {
   name: 'DRAW DISTANCE',
@@ -65,6 +80,19 @@ export const MISSION5_SOURCE: GridLevelSource = {
     o: [{ kind: 'floor', bottom: -2, top: -1.2, look: 'mud' }, { kind: 'water', bottom: -1.2, top: MARSH_SURFACE }], // FOG's pond
     X: [{ kind: 'block', bottom: -2, top: STONE_TOP, look: 'rock' }], // the grove's standing stones
     L: ground, // a tussock with a lantern on a post
+    // The ghost boardwalk: planks over deep water, some only there while you look at them; old solid ones
+    // (the planks first: what's put on them stands on them)
+    '¬': [{ kind: 'platform', bottom: 0, top: 0.4, look: 'planks' }, ...deep],
+    '°': [{ kind: 'platform', bottom: 0, top: 0.4, look: 'planks', watched: true }, ...deep],
+    // The peat diggings: banks of cut peat
+    'Π': [{ kind: 'block', bottom: -2, top: PEAT_TOP, look: 'mud' }],
+    // The sluice: its pump house (walls, floor, a grating over the channel inside), the channel
+    'Ø': [{ kind: 'block', bottom: -2, top: PUMP_TOP, look: 'cobbles' }],
+    // (its floor's an inch under the water, and a step up to it at each door: you walk in)
+    _: [{ kind: 'floor', bottom: -2, top: PUMP_FLOOR, look: 'concrete' }, { kind: 'water', bottom: PUMP_FLOOR, top: MARSH_SURFACE }, PUMP_ROOF],
+    '-': [{ kind: 'floor', bottom: -2, top: PUMP_FLOOR - 0.4, look: 'concrete' }, { kind: 'water', bottom: PUMP_FLOOR - 0.4, top: MARSH_SURFACE }],
+    g: [{ kind: 'platform', bottom: PUMP_FLOOR - 0.3, top: PUMP_FLOOR, look: 'girder' }, { kind: 'floor', bottom: -4, top: -2, look: 'mud' }, { kind: 'water', bottom: -2, top: MARSH_SURFACE }, PUMP_ROOF],
+    j: [{ kind: 'floor', bottom: -4, top: -2, look: 'mud' }, { kind: 'water', bottom: -2, top: MARSH_SURFACE }],
   },
   things: {
     // CULL's newer machines (see src/game/enemies.ts): mines drifting out of the fog
@@ -103,6 +131,27 @@ export const MISSION5_SOURCE: GridLevelSource = {
     u: { on: '=', trigger: 'deep' },
     t: { on: '.', trigger: 'close' },
     y: { on: '.', trigger: 'pond' },
+    // The ghost boardwalk
+    Ξ: { on: ',', trigger: 'ghost' },
+    δ: { on: ',', checkpoint: true },
+    // The peat diggings
+    ω: { on: ',', trigger: 'peat' },
+    ψ: { on: ',', checkpoint: true },
+    ρ: { on: ',', enemy: 'burrower' },
+    υ: { on: ',', enemy: 'burrower' },
+    σ: { on: ',', enemy: 'rammer' }, // down a channel: it has the length of it to charge
+    τ: { on: ',', enemy: 'hopper' },
+    φ: { on: 'Π', enemy: 'sentry' }, // up on a bank
+    χ: { on: ',', pickup: 'small' },
+    // The sluice
+    μ: { on: ',', trigger: 'sluice' },
+    λ: { on: ',', checkpoint: true },
+    ν: { on: 'Ø', enemy: 'sentry' }, // on the pump house's roof
+    θ: { on: ',', enemy: 'drone', height: 3 },
+    ι: { on: ',', enemy: 'mine', height: 1.5 }, // in the mill race, where the current takes you
+    η: { on: '_', pickup: 'small' },
+    ζ: { on: '_', enemy: 'rammer' }, // in the pump house
+    κ: { on: ',', enemy: 'bomber' },
   },
   rows: [
     '#################',
@@ -141,7 +190,21 @@ export const MISSION5_SOURCE: GridLevelSource = {
     '#,,,,,,,O,,,,,,,#',
     '#,,,,,,,,,,,,,,,#',
     '#,k,,,,,,,,,,,,,#',
-    '#rrrrrrrcrrrrrrr#',
+    '#ccccccccccccccc#', // the ghost boardwalk: planks only there while you look at them, over deep water
+    '#~~~~~~~¬~~~~~~~#',
+    '#~~~~~~~°~~~~Q~~#',
+    '#~~~~~~~°~~~~~~~#',
+    '#~~~D~~~°°°°~~~~#',
+    '#~~~~~~~~~~°~~~~#',
+    '#~~Q~~~~~~~°~~~~#',
+    '#~~~~°°°°°°°~~~~#',
+    '#~~~~°~~~~~~~~D~#',
+    '#~~~~°~~~~~~Q~~~#',
+    '#~~~~¬¬¬~~~~~~~~#',
+    '#~~~~~~¬~~~~~~~~#',
+    '#,,,,,,¬,,,,,,,,#',
+    '#,,,,,,δ,,,,,,,,#',
+    '#rrrrrrrΞrrrrrrr#',
     '#r,,,,,r,r,,,,,r#',
     '#r,rrr,r,r,rrr,r#',
     '#r,r,,,,,,,,,r,r#',
@@ -152,6 +215,20 @@ export const MISSION5_SOURCE: GridLevelSource = {
     '#r,rrrrr,rrrrr,r#',
     '#r,k,,,,,,,,,,,r#',
     '#rrrrrrrerrrrrrr#',
+    '#,,,,,,,,,,,,,,,#',
+    '#ΠΠΠΠΠΠΠΠΠΠΠΠΠ,,#', // the peat diggings: channels zig-zag between banks of cut peat (a double jump up onto them)
+    '#,,ρ,,,,,,,,σ,,,#',
+    '#,,ΠΠΠΠΠΠΠΠΠΠΠΠΠ#',
+    '#,,,,,τ,,,,,,,,,#',
+    '#ΠΠΠΠΠΠΠΠΠΠΠΠΠ,,#',
+    '#,,,,,,,,,,υ,,,,#',
+    '#,,ΠΠΠΠφΠΠΠΠΠΠΠΠ#',
+    '#,,,,σ,,,,,,,,,,#',
+    '#ΠΠΠΠΠΠΠΠΠΠΠΠΠ,,#',
+    '#,,,,,,,,,,,,,,,#',
+    '#,,,χ,,,,,,,,G,,#',
+    '#,,,,,,,ψ,,,,,,,#',
+    '#ωωωωωωωωωωωωωωω#',
     '#T,,hh,,,,,hh,,T#',
     '#,,,hI=====hh,,,#',
     '#,,,,,=,,,,,,,,,#',
@@ -161,6 +238,20 @@ export const MISSION5_SOURCE: GridLevelSource = {
     '#,,hh,,=,B,,hh,,#',
     '#,,hh===N=====hh#',
     '#Twwwwwwwwwwwwww#',
+    '#,,,,,,,,,,,,,,,#',
+    '#,,T,,,,,,,,,T,,#', // the sluice: a channel, its current running west into the mill race; the pump house over it
+    '#,,,,,Ø--Ø,,,,,,#',
+    '#,,,,,ν__Øθ,,,,,#',
+    '#,ι,,,Ø_ηØ,,,,,,#',
+    '#jjjjjØggØjjjjjj#',
+    '#jjjjjØggØjjjjjj#',
+    '#jjjjjØggØjjjjjj#',
+    '#,ι,,,Ø_ζØ,,,,,,#',
+    '#,,,,,Ø__Ø,,κ,,,#',
+    '#,,T,,Ø--Ø,,,,T,#',
+    '#,,,,,,,,,,,,,,,#',
+    '#,,,,,,,λ,,,,,,,#',
+    '#μμμμμμμμμμμμμμμ#',
     '#TT,,,,,T.,,,TTT#',
     '#T,,TT,,TT,,G,,T#',
     '#T,H,T,,m,,TT,,T#',
@@ -183,6 +274,24 @@ export function lanterns(src: GridLevelSource = MISSION5_SOURCE): Vec3[] {
   return out;
 }
 
+/** The sluice's current: over every channel cell ('j'), in the water, running west. */
+export function sluice(src: GridLevelSource = MISSION5_SOURCE): Current[] {
+  const out: Current[] = [];
+  const C = src.cell;
+  src.rows.forEach((row, r) => {
+    let from = -1;
+    for (let c = 0; c <= row.length; c++) {
+      const on = row[c] === 'j';
+      if (on && from < 0) from = c;
+      if (!on && from >= 0) {
+        out.push({ box: { min: { x: from * C, y: -2, z: r * C }, max: { x: c * C, y: MARSH_SURFACE, z: (r + 1) * C } }, push: { ...SLUICE } });
+        from = -1;
+      }
+    }
+  });
+  return out;
+}
+
 const BUILT = buildGridLevel(MISSION5_SOURCE);
 
 /** The grove's mouth (between its last row and the checkpoint row): the dead trees close in across it once
@@ -198,7 +307,8 @@ export const MISSION5: Level = {
   ...BUILT,
   blocks: [...BUILT.blocks, GROVE_SEAL],
   boss: BUILT.boss ? { ...BUILT.boss, lanterns: lanterns() } : null,
-  // Reeds and branches on what the map has; no city, no mesas: nothing past the fog
+  currents: sluice(),
+  // Reeds and branches on what the map has; no city, no mesas; more marsh round it, into the fog
   scenery: {
     seed: 5,
     wallsFrom: 99,
@@ -211,5 +321,6 @@ export const MISSION5: Level = {
     reeds: { top: REED_TOP, colour: '#7a8a4a' },
     snags: TREE_TOP,
     dust: '#e8f0e0',
+    bog: { y: MARSH_SURFACE, water: '#3e5a4a' },
   },
 };

@@ -165,6 +165,9 @@ export interface SceneryPlan {
   sea?: { y: number; colour: string };
   /** A rocky coast round the stage (Mission 3's reef): crags along its walls, islands, headlands (src/render/coast.ts). */
   coast?: { shore: number };
+  /** More marsh round the stage (Mission 5's): its water out to the horizon, dead trees crowding the walls,
+   *  hummocks and dead forest out past them (src/render/bog.ts). */
+  bog?: { y: number; water: string };
   /** Kelp swaying up off the floor where the water's deep (this colour), and bubbles rising. */
   kelp?: string;
   /** The reef's life on the sea floor: coral, anemones, starfish, schools of fish, shafts of light (src/render/reef.ts). */

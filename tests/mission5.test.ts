@@ -7,7 +7,7 @@ import { BLAST, SHOT } from '../src/game/shots';
 import { v3 } from '../src/game/collision';
 import { FOG, fogCentre, fogFound, fogHidden } from '../src/game/fog';
 import { type SimInput, Sim } from '../src/game/sim';
-import { GROVE_SEAL, HUT_TOP, MARSH_SURFACE, MISSION5, MISSION5_SOURCE, POST_TOP } from '../src/levels/mission5';
+import { GROVE_SEAL, HUT_TOP, MARSH_SURFACE, MISSION5, MISSION5_SOURCE, PEAT_TOP, POST_TOP, PUMP_FLOOR, PUMP_TOP, SLUICE } from '../src/levels/mission5';
 import { LINE, clearLine } from '../src/game/line';
 import { MISSION5 as LINES, NOTES } from '../src/story/script';
 import { TOOLS } from '../src/game/tools';
@@ -74,7 +74,7 @@ describe('the marsh', () => {
     expect(MISSION5.theme!.fogFar).toBeLessThan(40);
     for (const t of MISSION5.triggers!) expect(LINES[t.id]).toBeDefined();
     expect(NOTES[MISSION5.notes![0].id]).toBeDefined();
-    expect(MISSION5.checkpoints.length).toBe(4);
+    expect(MISSION5.checkpoints.length).toBe(7);
     expect(TOOLS.scanVisor.name).toBe('SCAN VISOR');
   });
 
@@ -105,7 +105,7 @@ describe('the way through', () => {
   };
   /** Can you wade or walk from one to the other, without swimming? */
   const wade = (a: { r: number; c: number }, b: { r: number; c: number }) => {
-    const ok = (r: number, c: number) => ['.', ',', '='].includes(ground(r, c));
+    const ok = (r: number, c: number) => ['.', ',', '=', 'j', '_', '-', 'g'].includes(ground(r, c));
     const seen = new Set([`${a.r},${a.c}`]);
     const todo = [a];
     while (todo.length) {
@@ -129,7 +129,8 @@ describe('the way through', () => {
   it('from the Hauler through the village and the reed maze to the lantern water, on foot', () => {
     expect(wade(find('S'), find('N'))).toBe(true); // the village's boardwalk
     expect(wade(find('N'), find('e'))).toBe(true); // into the reeds
-    expect(wade(find('e'), find('c'))).toBe(true); // through them
+    expect(wade(find('e'), find('Ξ'))).toBe(true); // through them
+    expect(wade(find('Ξ'), find('c'))).toBe(false); // (the ghost boardwalk's out over deep water)
     expect(wade(find('c'), find('O'))).toBe(true); // the shore of the lantern water
     // ...but the lantern water itself is too wide to wade
     expect(wade(find('O'), find('l'))).toBe(false);
@@ -448,5 +449,147 @@ describe('FOG', () => {
     const ev = run(sim, FOG.dyingTime + 0.5);
     expect(ev.find((e) => e.type === 'toolGot')).toMatchObject({ id: 'scanVisor' });
     expect(ev.some((e) => e.type === 'pipBeep')).toBe(false);
+  });
+});
+
+describe('the longer way', () => {
+  const rows = MISSION5_SOURCE.rows;
+  const cell = MISSION5_SOURCE.cell;
+  const ground = (r: number, c: number) => MISSION5_SOURCE.things[rows[r][c]]?.on ?? rows[r][c];
+  const find = (ch: string) => {
+    for (let r = 0; r < rows.length; r++) {
+      const c = rows[r].indexOf(ch);
+      if (c >= 0) return { r, c };
+    }
+    throw new Error(ch);
+  };
+  const centre = (r: number, c: number) => ({ x: (c + 0.5) * cell, z: (r + 0.5) * cell });
+  /** The shortest way on foot (these cells), in cells; -1 if there's none. */
+  const steps = (a: { r: number; c: number }, b: { r: number; c: number }, ok: string[]) => {
+    const seen = new Map([[`${a.r},${a.c}`, 0]]);
+    const todo = [a];
+    while (todo.length) {
+      const { r, c } = todo.shift()!;
+      const d = seen.get(`${r},${c}`)!;
+      if (r === b.r && c === b.c) return d;
+      for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const k = `${r + dr},${c + dc}`;
+        if (rows[r + dr]?.[c + dc] && ok.includes(ground(r + dr, c + dc)) && !seen.has(k)) {
+          seen.set(k, d + 1);
+          todo.push({ r: r + dr, c: c + dc });
+        }
+      }
+    }
+    return -1;
+  };
+  /** Head for a spot, looking at the ground a few metres ahead. */
+  const go = (sim: Sim, r: number, c: number, max = 8) => {
+    const to = centre(r, c);
+    const ev: ReturnType<Sim['drain']> = [];
+    for (let t = 0; t < max; t += DT) {
+      const p = sim.player.pos;
+      const dx = to.x - p.x, dz = to.z - p.z;
+      if (Math.hypot(dx, dz) < 0.4) break;
+      sim.player.yaw = Math.atan2(-dx, -dz);
+      sim.player.pitch = -0.35;
+      ev.push(...run(sim, DT, { moveZ: 1 }));
+    }
+    return ev;
+  };
+
+  it('is longer: about 220 m, seven checkpoints, a line for each new stretch', () => {
+    expect(rows.length * cell).toBeGreaterThanOrEqual(215);
+    for (const id of ['sluice', 'peat', 'ghost']) {
+      expect(LINES[id]?.length).toBeGreaterThan(0);
+      expect(MISSION5.triggers!.some((t) => t.id === id)).toBe(true);
+    }
+  });
+
+  it('the sluice: its current carries you west into the mill race; the pump house is the dry way over, a gun on its roof', () => {
+    expect(MISSION5.currents!.length).toBe(6); // (three rows, each either side of the pump house)
+    const sim = mission();
+    const j = rows.findIndex((r) => r.includes('jjjjj'));
+    const start = centre(j + 1, 13);
+    sim.player.pos = v3(start.x, -2, start.z);
+    run(sim, 1);
+    expect(sim.player.pos.x).toBeLessThan(start.x + SLUICE.x * 0.8);
+    // Through the pump house, dry: in at its south door, over the grating, out of the north door
+    const out = rows.map((_, r) => r).filter((r) => rows[r].includes('Ø--Ø'));
+    const c = rows[out[0]].indexOf('-');
+    const south = Math.max(...out), north = Math.min(...out);
+    const s2 = mission();
+    s2.player.pos = v3(centre(south + 1, c).x, MARSH_SURFACE, centre(south + 1, c).z);
+    run(s2, 0.2);
+    go(s2, south, c);
+    go(s2, north - 1, c, 10);
+    expect(s2.player.pos.z).toBeLessThan(centre(north, c).z);
+    expect(s2.player.pos.y).toBeGreaterThan(PUMP_FLOOR - 0.5); // (on its step, not in the channel)
+    expect(MISSION5.enemies.some((e) => e.kind === 'sentry' && e.pos.y > PUMP_TOP)).toBe(true);
+    expect(MISSION5.enemies.filter((e) => e.kind === 'mine' && e.pos.x < 3 * cell).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('the peat diggings: the channels wind back and forth; the banks are a double jump up, not one', () => {
+    expect(PEAT_TOP - -1).toBeGreaterThan(1.8); // (a jump out of the water is about 1.7)
+    expect(PEAT_TOP - -1).toBeLessThan(2.9); // (a double about 3)
+    const a = find('ω'), b = find('ρ');
+    const n = steps(a, { r: b.r - 2, c: 7 }, [',']);
+    expect(n).toBeGreaterThan(60); // (back and forth: much more than the 12 rows straight up)
+    // Up a bank with a double jump
+    const sim = mission(['springBoots']);
+    const bank = rows.findIndex((r, i) => i > a.r - 6 && r.includes('ΠΠΠΠΠΠΠΠΠΠΠΠΠ,,'));
+    const under = centre(bank + 1, 5);
+    sim.player.pos = v3(under.x, -1, under.z);
+    sim.player.yaw = 0; // north, at the bank
+    run(sim, 0.3);
+    run(sim, DT, { jumpPressed: true, jumpHeld: true, moveZ: 1 });
+    run(sim, 0.25, { jumpHeld: true, moveZ: 1 }); // (near the top of it)
+    run(sim, DT, { jumpPressed: true, jumpHeld: true, moveZ: 1 });
+    for (let t = 0; t < 1.5 && !sim.player.grounded; t += DT) run(sim, DT, { jumpHeld: true, moveZ: 1 });
+    expect(sim.player.pos.y).toBeCloseTo(PEAT_TOP, 1); // (on top: it's one cell across, so stop there)
+    // One jump isn't enough
+    const s1 = mission();
+    s1.player.pos = v3(under.x, -1, under.z);
+    s1.player.yaw = 0;
+    run(s1, 0.3);
+    run(s1, DT, { jumpPressed: true, jumpHeld: true, moveZ: 1 });
+    run(s1, 1.2, { jumpHeld: true, moveZ: 1 });
+    expect(s1.player.pos.y).toBeLessThan(0);
+  });
+
+  it("the ghost boardwalk: keep your eyes on it and it's there all the way; look away on it and you're in the water", () => {
+    expect(MISSION5.blocks.filter((k) => k.watched).length).toBeGreaterThan(4);
+    const start = find('δ');
+    const sim = mission();
+    sim.player.pos = v3(centre(start.r - 1, start.c).x, 0.4, centre(start.r - 1, start.c).z); // (up on its first plank)
+    sim.player.pitch = -0.35;
+    run(sim, 0.2);
+    // Up it: the solid end, the ghost planks (round each corner), the solid middle, more, the far end
+    const way: [number, number][] = [];
+    const on = (r: number, c: number) => '¬°'.includes(ground(r, c));
+    // Follow the boardwalk from its south end (a walk along it, cell to cell)
+    let r = start.r - 1, c = start.c, prev = '';
+    while (on(r, c)) {
+      way.push([r, c]);
+      const next = [[r - 1, c], [r, c - 1], [r, c + 1]].find(([rr, cc]) => on(rr, cc) && `${rr},${cc}` !== prev)!;
+      if (!next) break;
+      prev = `${r},${c}`;
+      [r, c] = next;
+    }
+    expect(way.length).toBeGreaterThan(15);
+    const ev: ReturnType<Sim['drain']> = [];
+    for (const [rr, cc] of way) ev.push(...go(sim, rr, cc));
+    expect(sim.player.pos.y).toBeGreaterThan(0.3); // up on the planks all the way
+    expect(rows[Math.floor(sim.player.pos.z / cell)][Math.floor(sim.player.pos.x / cell)]).toBe('¬');
+    // On a ghost plank, looking back the way you came (away from it): it goes, and in you go
+    const g = way.find(([rr, cc]) => ground(rr, cc) === '°' && way.some(([r2, c2]) => r2 === rr + 1 && c2 === cc && ground(r2, c2) === '°'))!;
+    const s2 = mission();
+    s2.player.pos = v3(centre(g[0], g[1]).x, 0.4, centre(g[0], g[1]).z);
+    s2.player.yaw = 0;
+    s2.player.pitch = -0.35;
+    run(s2, 0.5);
+    expect(s2.player.pos.y).toBeGreaterThan(0.3);
+    s2.player.pitch = 0.6; // (up into the fog: not at the planks)
+    run(s2, 2);
+    expect(s2.player.pos.y).toBeLessThan(-1);
   });
 });

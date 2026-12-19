@@ -375,6 +375,18 @@ export const MISSION5: Record<string, Line[]> = {
     J('Follow the beep, man. Like a smoke alarm. A good smoke alarm.'),
   ],
   marsh: [R("Can't see a thing. Go by the beeps: louder is closer. And watch for its light blinking through the fog.")],
+  sluice: [
+    R("Water's moving here. It's a sluice: there's a channel, and it runs hard. It'll carry you into the mill race, and there's mines in that."),
+    R("Or go through the pump house. Something's in there, though. And on the roof."),
+  ],
+  peat: [
+    R("Peat diggings. Somebody cut channels all through here. They wind back and forth, and things are down in them."),
+    J("Or jump up on the banks, man. High ground. Can't burrow up at you if you're on top. Probably."),
+  ],
+  ghost: [
+    R("A boardwalk, out over deep water. Hang on... the planks aren't all there. Some of them only show up while you're looking at them."),
+    R("So look where you're going. And in this fog, that means really LOOK."),
+  ],
   village: [
     R("Huts. On stilts. Somebody lived out here, before the fog. Before there was nothing past it."),
     R("Stay on the boardwalks if you can. And look up: CULL likes a rooftop."),
