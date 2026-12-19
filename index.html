@@ -88,8 +88,6 @@
       body.boss-on #dialogue { bottom: calc(7% + 48px); }
       body.boss-on #card { bottom: calc(14% + 40px); }
       body.boss-on:has(#dialogue.show) #card { bottom: calc(7% + 158px); }
-      body.touch #boss { bottom: auto; top: 14px; width: min(420px, 56vw); }
-      body.touch.boss-on #dialogue { bottom: 7%; }
 
       /* Weapon name card */
       #card { left: 50%; bottom: 14%; transform: translateX(-50%); text-align: center; opacity: 0; transition: opacity 0.2s; }
@@ -155,7 +153,6 @@
         body.boss-on:has(#dialogue.show) #abilities { bottom: calc(7% + 160px); }
       }
       body.on-title #abilities { display: none; }
-      body.touch #abilities { right: auto; left: calc(16px + env(safe-area-inset-left)); bottom: auto; top: 14px; gap: 8px; transform: scale(0.8); transform-origin: top left; }
       .ab { --fill: 1; --charge: 0; --tint: #bfe8ff; display: flex; flex-direction: column; align-items: center; gap: 4px; }
       .ab.blade { --tint: #ff7a86; }
       .ab.line { --tint: #ffd86a; }
@@ -204,7 +201,6 @@
 
       /* On the title screen the game HUD hides; the camera orbits behind the menu. */
       body.on-title #gauge, body.on-title #boss, body.on-title #crosshair, body.on-title #score, body.on-title #clock, body.on-title #bolts, body.on-title #card { display: none; }
-      body.on-title #touch, body.paused #touch { display: none !important; }
 
       body.paused #banner, body.paused #card { display: none; }
 
@@ -234,7 +230,10 @@
       #menu .row output { text-align: right; color: #ffd23f; }
       #menu .row input[type=range] { width: 100%; accent-color: #ffd23f; }
       #menu .row.toggle input { justify-self: start; width: 22px; height: 22px; accent-color: #ffd23f; }
-      #menu .rotate { display: none; color: #ff8a70; }
+      #menu .phone-note { display: none; max-width: 30em; margin: 18px auto 0; padding: 10px 14px; border: 2px solid #ff8a70; color: #ffd8cc; background: #2a0e0ac0; font-size: 13px; line-height: 1.5; letter-spacing: 0.04em; }
+      #menu .phone-note b { display: block; color: #ff8a70; letter-spacing: 0.12em; margin-bottom: 4px; }
+      body.phone #menu .phone-note { display: block; }
+      body.phone.pad #menu .phone-note { display: none; }
       #menu h3 { margin: 4px 0 6px; font-size: 16px; color: #5fb4ff; letter-spacing: 2px; }
       #menu .bind-section { display: flex; flex-direction: column; align-items: center; gap: 8px; }
       #menu .bind-rows { display: flex; flex-direction: column; gap: 4px; min-width: min(520px, 92vw); }
@@ -284,38 +283,10 @@
       #menu .tile.locked { opacity: 0.35; }
       #menu .tile.me { --c: #5fb4ff; border-style: dashed; }
       @media (max-height: 480px) { #menu .tile { min-height: 64px; padding: 4px; } #menu .tile .face { width: 26px; height: 26px; font-size: 14px; } #menu h2 { font-size: 20px; } }
-      .touch-only, .pad-only, .assist-only { display: none !important; }
-      body.touch .touch-only, body.pad .pad-only, body.touch .assist-only, body.pad .assist-only { display: grid !important; }
+      .pad-only, .assist-only { display: none !important; }
       body.pad #menu .keys.desktop-only { display: none !important; }
-      body.touch .desktop-only { display: none !important; }
-      @media (orientation: portrait) { body.touch #menu .rotate { display: block; } }
 
       /* Touch controls: stick on the left, look on the right, buttons by the right thumb */
-      #touch { position: fixed; inset: 0; display: none; }
-      body.touch #touch { display: block; }
-      body.touch #crosshair { opacity: 0.8; }
-      #touch .zone { position: absolute; top: 0; bottom: 0; }
-      #touch .zone.move { left: 0; width: 45%; }
-      #touch .zone.look { right: 0; width: 55%; }
-      #touch .stick { position: absolute; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%;
-        border: 2px solid #ffffff55; background: #ffffff14; display: none; pointer-events: none; }
-      #touch .stick.on { display: block; }
-      #touch .knob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; border-radius: 50%;
-        background: #5fb4ffaa; border: 2px solid #fff; transform: translate(-50%, -50%); }
-      #touch .tb { position: absolute; font: inherit; font-size: 13px; letter-spacing: 1px; color: #fff; border-radius: 50%;
-        border: 2px solid #ffffff88; background: #1a244088; touch-action: none; padding: 0; }
-      #touch .tb.held { background: #2a6fdbcc; border-color: #fff; }
-      #touch .fire { right: calc(28px + env(safe-area-inset-right)); bottom: 40px; width: 96px; height: 96px; border-color: #ffd23f; color: #ffd23f; font-size: 16px; }
-      #touch .blast { right: calc(40px + env(safe-area-inset-right)); bottom: 222px; width: 62px; height: 62px; font-size: 11px; border-color: #7fd0ff; color: #7fd0ff; }
-      #touch .jump { right: calc(136px + env(safe-area-inset-right)); bottom: 24px; width: 76px; height: 76px; }
-      #touch .slide { right: calc(142px + env(safe-area-inset-right)); bottom: 112px; width: 58px; height: 58px; font-size: 11px; }
-      #touch .weapon { right: calc(44px + env(safe-area-inset-right)); bottom: 150px; width: 58px; height: 58px; font-size: 12px; }
-      #touch .blade { right: calc(206px + env(safe-area-inset-right)); bottom: 96px; width: 62px; height: 62px; font-size: 12px; border-color: #ff5a6a; color: #ff5a6a; display: none; }
-      body.blade #touch .blade { display: block; }
-      #touch .line { right: calc(206px + env(safe-area-inset-right)); bottom: 170px; width: 58px; height: 58px; font-size: 12px; border-color: #ffcf3a; color: #ffcf3a; display: none; }
-      body.line #touch .line { display: block; }
-      #touch .pause { right: calc(16px + env(safe-area-inset-right)); top: 56px; width: 44px; height: 44px; border-radius: 8px; }
-      body.touch #fps { display: none; }
 
       /* The story: radio lines and conversations at the bottom, the use prompt, the opening crawl */
       #dialogue { left: 50%; bottom: 7%; transform: translateX(-50%); width: min(720px, 92vw); box-sizing: border-box; padding: 12px 16px 14px;
@@ -402,7 +373,6 @@
     <div id="dialogue" class="hud"><img class="face" alt="" /><div class="who"></div><div class="text"></div></div>
     <div id="reader" class="hud"></div>
     <div id="crawl"></div>
-    <div id="touch"></div>
     <div id="menu"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

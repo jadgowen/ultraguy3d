@@ -52,6 +52,9 @@ export interface Shot {
   size?: number;
   /** It bursts where it hits (the walker's shell): src/game/sim.ts. */
   burst?: boolean;
+  /** Fired in OVERDRIVE: it homes in on what it's locked on to, and hits this much harder. */
+  seek?: boolean;
+  power?: { other: number; boss: number };
 }
 
 /** Anything a shot can hit besides walls. */

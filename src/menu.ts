@@ -63,7 +63,6 @@ const LABELS: Record<keyof typeof RANGES, string> = {
   music: 'MUSIC',
   sfx: 'EFFECTS',
   mouseSpeed: 'MOUSE SPEED',
-  touchSpeed: 'TOUCH LOOK SPEED',
   padSpeed: 'CONTROLLER LOOK SPEED',
   fov: 'FIELD OF VIEW',
 };
@@ -327,7 +326,7 @@ export class Menus {
       <h1>ULTRAGUY <span>3D</span></h1>
       <div class="sub">${stageName}</div>
       <div class="buttons"></div>
-      <div class="rotate">Turn your phone sideways for a bigger view</div>`;
+      <div class="phone-note"><b>PHONES AND TABLETS AREN'T SUPPORTED.</b> Ultraguy 3D is made for a keyboard and mouse, or a game pad: connect a controller to play here, or come back on a computer.</div>`;
     // With a story to continue, NEW GAME starts it all over (tools, bolts, everything): it takes two presses
     const start = this.button('START', () => {
       if (start.dataset.label === 'NEW GAME' && !start.dataset.armed) {
@@ -378,7 +377,7 @@ export class Menus {
     for (const key of Object.keys(RANGES) as (keyof typeof RANGES)[]) {
       const [lo, hi, step] = RANGES[key];
       const row = document.createElement('label');
-      row.className = `row${key === 'touchSpeed' ? ' touch-only' : key === 'mouseSpeed' ? ' desktop-only' : key === 'padSpeed' ? ' pad-only' : ''}`;
+      row.className = `row${key === 'mouseSpeed' ? ' desktop-only' : key === 'padSpeed' ? ' pad-only' : ''}`;
       row.innerHTML = `<span>${LABELS[key]}</span><input type="range" min="${lo}" max="${hi}" step="${step}"><output></output>`;
       const input = row.querySelector('input')!;
       const out = row.querySelector('output')!;
@@ -418,6 +417,8 @@ export class Menus {
     toggle('leftShoulder', 'LEFT SHOULDER');
     toggle('invertY', 'INVERT LOOK');
     toggle('aimAssist', 'AIM ASSIST', 'assist-only');
+    toggle('damageNumbers', 'DAMAGE NUMBERS');
+    toggle('vibration', 'VIBRATION', 'pad-only');
 
     // Erasing the save takes two presses.
     const erase = this.button('ERASE SAVE', () => {
@@ -442,7 +443,7 @@ export class Menus {
     return el;
   }
 
-  // --- CONTROLS: the keyboard's bindings (click a key, press the new one), and what the pad and touch do ---
+  // --- CONTROLS: the keyboard's bindings (click a key, press the new one), and what the pad does ---
 
   /** The slot waiting for a key (or a pad button), if any. */
   private listening: { device: 'key' | 'pad'; action: string; slot: number; button: HTMLButtonElement } | null = null;
@@ -587,17 +588,6 @@ export class Menus {
           <b>LEFT / RIGHT STICK</b><span>move / look (the weapon wheel: point with the right stick)</span>
           <b class="pad-start">START</b><span>pause</span>
           <b>MENUS</b><span>D-pad or left stick to move, <span class="pad-a">A</span> to choose, <span class="pad-b">B</span> to go back</span>
-        </div>
-      </div>
-      <div class="touch-only bind-section">
-        <h3>TOUCH</h3>
-        <div class="keys">
-          <b>LEFT THUMB</b><span>move (the stick appears where you touch)</span>
-          <b>RIGHT THUMB</b><span>drag to look</span>
-          <b>FIRE</b><span>hold for automatic fire; drag on it to aim</span>
-          <b>BLAST</b><span>the Ultra Blast (then a few seconds to come back)</span>
-          <b>JUMP / SLIDE / WPN</b><span>jump (again in the air), slide, switch weapon (or talk, near someone)</span>
-          <b>CUT / LINE</b><span>the Edge Blade and the Ray Line, once you have them</span>
         </div>
       </div>
       <div class="buttons"></div>`;

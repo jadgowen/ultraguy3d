@@ -1,7 +1,6 @@
-// Keyboard + mouse with pointer lock, merged with the touch controls. Edges (jump, fire) are
+// Keyboard + mouse with pointer lock, merged with the game pad. Edges (jump, fire) are
 // latched until the game reads them.
 import { PAD_TURN, type PadFrame, type PadLike, PadReader } from './gamepad';
-import { TouchState } from './touch';
 import { type Action, type Bindings, type PadAction, type PadBindings, type PadKind, actionOf, padKindOf } from './keys';
 
 export interface FrameInput {
@@ -26,10 +25,7 @@ export interface FrameInput {
   slideHeld: boolean;
   /** M: sound on/off. */
   mutePressed: boolean;
-  /** Finger drag to look (separate from the mouse: it turns at its own speed). */
-  touchLookX: number;
-  touchLookY: number;
-  /** The on-screen pause button. */
+  /** Pause (the pad's START; Esc is handled by the pointer lock). */
   pausePressed: boolean;
   /** V: first / third person. */
   viewPressed: boolean;
@@ -40,13 +36,15 @@ export interface FrameInput {
   padLookY: number;
   /** Weapon wheel open on the pad: where the right stick points (else null). */
   wheelStick: { x: number; y: number } | null;
-  /** E, pad Y (or the touch WPN button) with something in reach: talk to it, use it. */
+  /** E or pad Y with something in reach: talk to it, use it. */
   usePressed: boolean;
-  /** The Edge Blade: R, a mouse side button, pad RB (once you have it) or the touch CUT button. */
+  /** The Edge Blade: R, a mouse side button or pad RB (once you have it). */
   meleePressed: boolean;
   meleeHeld: boolean;
-  /** The Ray Line: G, the middle mouse button, pad LB (once you have it) or the touch LINE button. */
+  /** The Ray Line: G, the middle mouse button or pad LB (once you have it). */
   linePressed: boolean;
+  /** OVERDRIVE: Z or pad D-pad up. */
+  ultraPressed: boolean;
 }
 
 
@@ -62,6 +60,7 @@ export class Input {
   private useLatch = false;
   private meleeLatch = false;
   private lineLatch = false;
+  private ultraLatch = false;
   private mouseDown = false;
   private rightDown = false;
   private lookX = 0;
@@ -70,17 +69,16 @@ export class Input {
   private weaponKey: number | null = null;
   private wheelTicks = 0;
   locked = false;
-  readonly touch = new TouchState();
   readonly pad = new PadReader();
   /** This frame's pad reading (menus read their presses from it). */
   padFrame: PadFrame | null = null;
   /** The pad in use, for rumble. */
   padDevice: PadLike | null = null;
-  /** The pad was used more recently than the mouse and keyboard (aim assist is for pads and touch). */
+  /** The pad was used more recently than the mouse and keyboard (aim assist is for pads). */
   padActive = false;
   /** The game is running (with or without pointer lock). */
   active = false;
-  /** Something's in reach to talk to or use: E (and touch's WPN button) use it instead of switching weapons. */
+  /** Something's in reach to talk to or use: E uses it instead of switching weapons. */
   useAvailable = false;
   /** He has the Edge Blade: pad RB swings it instead of stepping through weapons. */
   bladeOnPad = false;
@@ -112,6 +110,7 @@ export class Input {
       if (act === 'shoulder') this.shoulderLatch = true;
       if (act === 'blade') this.meleeLatch = true;
       if (act === 'line') this.lineLatch = true;
+      if (act === 'ultra') this.ultraLatch = true;
       // Keys the browser would use for itself (scrolling, focus), while playing
       if (act && (this.active || e.code === 'Space' || e.code.startsWith('Arrow') || act === 'wheel') && !e.metaKey && !e.ctrlKey) e.preventDefault();
       if (act === 'prevWeapon') this.weaponStep--;
@@ -185,7 +184,6 @@ export class Input {
   /** Reads this frame's input and clears the one-shot edges and mouse movement. */
   /** `dt`: seconds since the last read (for the pad's look speed); `padTurn`: its turn rate at full tilt. */
   read(dt = 1 / 60, padTurn = PAD_TURN): FrameInput {
-    const t = this.touch.read();
     const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? [...navigator.getGamepads()] : [];
     const gp = this.pad.pick(pads as (PadLike | null)[]);
     const pf = (this.padFrame = this.pad.read(gp, dt, padTurn));
@@ -198,38 +196,35 @@ export class Input {
     const ph = (a: PadAction) => pb[a].some((b) => pf.held.has(b as never));
     const padMoving = pf.moveX !== 0 || pf.moveZ !== 0;
     if (padMoving || pf.lookX || pf.lookY || pf.pressed.size || pf.fireHeld) this.padActive = true;
-    const tp = (b: Parameters<TouchState['isHeld']>[0]) => t.pressed.has(b);
-    const stick = this.touch.stick;
     const f: FrameInput = {
-      moveX: stick.on ? stick.x : padMoving ? pf.moveX : (this.held('right') ? 1 : 0) - (this.held('left') ? 1 : 0),
-      moveZ: stick.on ? -stick.y : padMoving ? pf.moveZ : (this.held('forward') ? 1 : 0) - (this.held('back') ? 1 : 0),
-      jumpHeld: this.held('jump') || this.touch.isHeld('jump') || ph('jump'),
-      jumpPressed: this.jumpLatch || tp('jump') || pa('jump'),
-      fireHeld: this.mouseDown || this.held('fire') || this.touch.isHeld('fire') || ph('fire'),
-      firePressed: this.fireLatch || tp('fire') || pa('fire'),
-      blastPressed: this.blastLatch || tp('blast') || pa('blast'),
+      moveX: padMoving ? pf.moveX : (this.held('right') ? 1 : 0) - (this.held('left') ? 1 : 0),
+      moveZ: padMoving ? pf.moveZ : (this.held('forward') ? 1 : 0) - (this.held('back') ? 1 : 0),
+      jumpHeld: this.held('jump') || ph('jump'),
+      jumpPressed: this.jumpLatch || pa('jump'),
+      fireHeld: this.mouseDown || this.held('fire') || ph('fire'),
+      firePressed: this.fireLatch || pa('fire'),
+      blastPressed: this.blastLatch || pa('blast'),
       lookX: this.lookX,
       lookY: this.lookY,
-      weaponStep: this.weaponStep + (tp('weapon') && !this.useAvailable ? 1 : 0) + (pa('nextWeapon') ? 1 : 0) - (pa('prevWeapon') ? 1 : 0) + (pa('blade') && !this.bladeOnPad ? 1 : 0) - (pa('line') && !this.lineOnPad ? 1 : 0),
+      weaponStep: this.weaponStep + (pa('nextWeapon') ? 1 : 0) - (pa('prevWeapon') ? 1 : 0) + (pa('blade') && !this.bladeOnPad ? 1 : 0) - (pa('line') && !this.lineOnPad ? 1 : 0),
       weaponKey: this.weaponKey,
       wheelHeld: this.held('wheel') || ph('wheel'),
-      slidePressed: this.slideLatch || tp('slide') || pa('slide'),
-      slideHeld: this.held('slide') || this.touch.isHeld('slide') || ph('slide'),
+      slidePressed: this.slideLatch || pa('slide'),
+      slideHeld: this.held('slide') || ph('slide'),
       mutePressed: this.muteLatch,
-      touchLookX: t.lookX,
-      touchLookY: t.lookY,
-      pausePressed: tp('pause') || pp('START'),
+      pausePressed: pp('START'),
       viewPressed: this.viewLatch || pa('view'),
       shoulderPressed: this.shoulderLatch || pa('shoulder'),
       padLookX: pf.lookX,
       padLookY: pf.lookY,
       wheelStick: ph('wheel') ? { x: pf.stickX, y: pf.stickY } : null,
-      usePressed: this.useLatch || pa('use') || (tp('weapon') && this.useAvailable),
-      linePressed: this.lineLatch || tp('line') || (pa('line') && this.lineOnPad),
-      meleePressed: this.meleeLatch || tp('blade') || (pa('blade') && this.bladeOnPad),
-      meleeHeld: this.rightDown || this.held('blade') || this.touch.isHeld('blade') || (ph('blade') && this.bladeOnPad),
+      usePressed: this.useLatch || pa('use'),
+      linePressed: this.lineLatch || (pa('line') && this.lineOnPad),
+      ultraPressed: this.ultraLatch || pa('ultra'),
+      meleePressed: this.meleeLatch || (pa('blade') && this.bladeOnPad),
+      meleeHeld: this.rightDown || this.held('blade') || (ph('blade') && this.bladeOnPad),
     };
-    this.jumpLatch = this.fireLatch = this.blastLatch = this.useLatch = this.meleeLatch = this.lineLatch = this.slideLatch = this.muteLatch = this.viewLatch = this.shoulderLatch = false;
+    this.jumpLatch = this.fireLatch = this.blastLatch = this.useLatch = this.meleeLatch = this.lineLatch = this.ultraLatch = this.slideLatch = this.muteLatch = this.viewLatch = this.shoulderLatch = false;
     this.lookX = this.lookY = 0;
     this.weaponStep = 0;
     this.weaponKey = null;

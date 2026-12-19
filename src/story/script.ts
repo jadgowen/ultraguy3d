@@ -75,6 +75,12 @@ export const PROLOGUE: Record<string, Line[]> = {
 };
 
 /** In the workshop. */
+/** OVERDRIVE (src/game/overdrive.ts): the first time its meter fills, and the first time it's on. */
+export const OVERDRIVE_LINES = {
+  ready: [R("See that dial by your hand? It's full. That's OVERDRIVE! Hit it and the blaster locks on to whatever's nearest your sights, and every shot goes to it till it's scrap. Then the next. And it won't overheat. Go wild.")],
+  first: [P('Locked on! Everything you fire finds it!')],
+};
+
 export const HUB = {
   arrive: [P('BWEE!'), R('There he is!')],
   rivetFirst: [

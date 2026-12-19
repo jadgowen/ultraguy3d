@@ -136,7 +136,14 @@ export class PadReader {
   }
 }
 
+/** OPTIONS > VIBRATION (main.ts keeps it in step with the settings). */
+let rumbling = true;
+export function setRumble(on: boolean): void {
+  rumbling = on;
+}
+
 /** A short rumble, if the pad can (strong 0..1 is the low, heavy motor; weak the high, buzzy one). */
 export function rumble(pad: PadLike | null, ms: number, strong: number, weak: number): void {
+  if (!rumbling) return;
   void pad?.vibrationActuator?.playEffect?.('dual-rumble', { duration: ms, strongMagnitude: strong, weakMagnitude: weak })?.catch(() => {});
 }

@@ -1159,6 +1159,43 @@ VANTAGE, SPLINE.
   their own tier.
 - ☑ Rivet points out the climb at the railway, the hilltop square behind the towers, and the steps up to it.
 
+## Hits that feel like hits, and OVERDRIVE (round 121) ☑
+
+- ☑ Hitmarkers (src/feel.ts): a white X round the crosshair on a hit, a gold one on a CRIT, and a bigger red
+  one on a kill. Each has its own sound: the hit, a bright ding for a CRIT, a thump and a ding for a kill.
+- ☑ CRITs (src/game/overdrive.ts `CRIT`): a shot on a machine's top (its eye, its head) or in its back (the
+  unfinished backface CULL's things are made with) does double. It's the game's theme as a weak spot. CRITs
+  spark gold.
+- ☑ Damage numbers (OPTIONS > DAMAGE NUMBERS, on by default): they pop off what you hit and float up. Hits on
+  the same thing in quick succession add up into one number, and CRITs show in gold with a "!". They show the
+  sim's damage times ten, so a bolt is a 5.
+- ☑ Kills have weight: a freeze-frame of a few hundredths of a second (longer for a CRIT or a blast's kill,
+  shorter in the walker), a kick of the camera, and a rumble. It doesn't freeze again for a moment, so a
+  rampage doesn't stutter.
+- ☑ Rumble (OPTIONS > VIBRATION, pads only): every bolt ticks in the hands (more as the blaster heats up), and
+  hits, CRITs, kills, boss hits, OVERDRIVE, a lock-on and its end each have their own.
+- ☑ OVERDRIVE, UltraGuy's ultimate (Z, pad D-pad up; rebindable). A dial bottom
+  left fills as you deal damage (and a little as you take it). Full, it pulses and says so, and Rivet explains
+  it the first time. On, for 6 seconds:
+  - The blaster locks on to the machine nearest the crosshair that it can see (within about 50 degrees). That
+    includes a boss, its pods and lanterns, the shield cores and the drop-ships.
+  - Every shot goes to that target, homing in even when you aim elsewhere, until it's destroyed, and then it
+    locks on to the next. It lets go of a target that's been out of sight for most of a second.
+  - No heat at all and a faster rate of fire. Bolts hit three times as hard (1.6 times on a boss) and fly
+    red-hot.
+  - A red rim round the screen, a spinning LOCKED reticle on the target, and a roar, a kick and a big rumble to
+    start. Going down ends it.
+
+## No phone controls (round 122) ☑
+
+- ☑ The touch controls are gone: the on-screen stick, the buttons, touch look speed, the fullscreen and
+  landscape request. A first-person action game can't fairly be promised on thumbs and glass.
+- ☑ On a phone or tablet (a finger and no mouse), the title screen says so plainly: PHONES AND TABLETS AREN'T
+  SUPPORTED, use a keyboard and mouse or a game pad. Connect a pad and the notice goes, and the game plays
+  with it.
+- ☑ Fixed on the way: the pad's own options (CONTROLLER LOOK SPEED, AIM ASSIST, VIBRATION) were only ever
+  shown on touch screens. They now show whenever a pad is plugged in.
+
 ## Next
 
 <!-- Add notes here as you play. -->

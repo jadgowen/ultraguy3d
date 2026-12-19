@@ -5,7 +5,6 @@ import { assistTarget } from '../src/game/shots';
 import { MAX_HP, Sim, type SimInput } from '../src/game/sim';
 import { STAGE1 } from '../src/levels/stage1';
 import { DEFAULTS, clean, mouseSensitivity } from '../src/settings';
-import { TouchState, stickAxes } from '../src/touch';
 
 const DT = 1 / 120;
 const idle: SimInput = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, firePressed: false };
@@ -19,30 +18,6 @@ describe('settings', () => {
   it('mouse speed 5 keeps the original feel, and higher turns faster', () => {
     expect(mouseSensitivity(DEFAULTS)).toBeCloseTo(0.0022);
     expect(mouseSensitivity({ ...DEFAULTS, mouseSpeed: 8 })).toBeGreaterThan(mouseSensitivity(DEFAULTS));
-  });
-});
-
-describe('touch', () => {
-  it('the stick has a small dead zone and tops out at full speed', () => {
-    expect(stickAxes(3, 0, 60)).toEqual({ x: 0, y: 0 });
-    expect(stickAxes(30, 0, 60).x).toBeCloseTo(0.5);
-    const far = stickAxes(300, 400, 60);
-    expect(Math.hypot(far.x, far.y)).toBeCloseTo(1);
-  });
-
-  it('a button press reads once, while held stays held, and look drags add up', () => {
-    const t = new TouchState();
-    t.down('jump');
-    t.look(5, -2);
-    t.look(3, 1);
-    let r = t.read();
-    expect(r.pressed.has('jump')).toBe(true);
-    expect([r.lookX, r.lookY]).toEqual([8, -1]);
-    r = t.read();
-    expect(r.pressed.has('jump')).toBe(false);
-    expect(t.isHeld('jump')).toBe(true);
-    t.up('jump');
-    expect(t.isHeld('jump')).toBe(false);
   });
 });
 

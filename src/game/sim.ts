@@ -33,6 +33,7 @@ import { type WatchState, createWatch, seesBox, stepWatch } from './culling';
 import { BUBBLE, type BubbleBomb, createBubble, splashed, stepBubble } from './bubble';
 import { type SparkRing, RING, createRing, ringMayHit, ringTouches, stepRing, throwRing } from './ring';
 import { BLAST, CHARGE, type ChargeLevel, HEAT, type Hittable, SHOT, type Shot, aimFromMuzzle, assistTarget, castRay, createShot, stepShot } from './shots';
+import { CRIT, type Lockable, OVERDRIVE, inSight, isCrit, pickLock, steer, toward } from './overdrive';
 import { type Arsenal, MAX_ENERGY, type WeaponId, createArsenal, cycled, energyOf, neediest, spend } from './weapons';
 import { DEPTH, depthImpact, depthTop, markHits, ringHits } from './depth';
 import { CUBE, type Cube, type PortId, VIEWPORT, type Viewport, type ViewportState, aimViewport, beltUnder, createCube, createViewports, cubeBox, inField, onPlate, setViewport, stepCube, throughViewport } from './viewport';
@@ -105,6 +106,8 @@ export interface SimInput {
   meleeHeld?: boolean;
   /** The Ray Line's button (G, middle mouse, pad LB). */
   linePressed?: boolean;
+  /** OVERDRIVE's button (Z, pad D-pad up, the touch ULTRA button): when the meter's full, into overdrive. */
+  ultraPressed?: boolean;
 }
 
 export type SimEvent =
@@ -113,8 +116,9 @@ export type SimEvent =
   | { type: 'airJump'; at: Vec3 }
   | { type: 'land'; speed: number }
   | { type: 'shotWall'; at: Vec3 }
-  | { type: 'enemyHit'; at: Vec3 }
-  | { type: 'enemyKilled'; at: Vec3; kind: Enemy['kind'] }
+  /** A machine hit: how hard (`dmg`), a CRIT or not, and which one (`key`: hits on one add up on screen). */
+  | { type: 'enemyHit'; at: Vec3; dmg?: number; crit?: boolean; key?: unknown }
+  | { type: 'enemyKilled'; at: Vec3; kind: Enemy['kind']; crit?: boolean; big?: boolean }
   | { type: 'enemyFire'; at: Vec3 }
   | { type: 'enemyShotWall'; at: Vec3; look?: EnemyShot['look']; dir?: Vec3 }
   | { type: 'hurt'; amount: number }
@@ -192,7 +196,7 @@ export type SimEvent =
   /** The STAGE CLEAR moment is over (when `restartAfterClear` is off): time to leave the stage. */
   | { type: 'stageDone' }
   | { type: 'bossIntro'; name: string }
-  | { type: 'bossHit'; at: Vec3; weak: boolean }
+  | { type: 'bossHit'; at: Vec3; weak: boolean; dmg?: number }
   /** A hit that did nothing (armour, a shut lens, between hits): `dir` the shot's way, `power` its damage. */
   | { type: 'deflected'; at: Vec3; dir?: Vec3; power?: number }
   | { type: 'bossDefeated'; at: Vec3; name: string; boss: Boss['kind'] }
@@ -224,6 +228,11 @@ export type SimEvent =
   /** The blaster: overheated (locked out), and cooled back down; the Ultra Blast ready again, or not yet. */
   | { type: 'overheat' }
   | { type: 'vented' }
+  /** OVERDRIVE: the meter's full; it's on; it's locked on to something (new); it's over. */
+  | { type: 'ultraReady' }
+  | { type: 'overdrive' }
+  | { type: 'locked'; at: Vec3 }
+  | { type: 'overdriveEnd' }
   | { type: 'blastReady' }
   | { type: 'blastWait' }
   | { type: 'slide' }
@@ -532,6 +541,11 @@ export class Sim {
   finished = false;
   /** Aim assist (phones): radians off the crosshair a target can be and still pull your shots. 0 = off. */
   aimAssist = 0;
+  /** OVERDRIVE's meter, 0..1 (full: ready); seconds of it left while it's on; what it's locked on to. */
+  ultra = 0;
+  overdrive = 0;
+  lock: Lockable | null = null;
+  private lockLost = 0;
   /** The blaster's heat, 0..1; overheated (locked out till it's cooled all the way). */
   heat = 0;
   overheated = false;
@@ -832,9 +846,9 @@ export class Sim {
   }
 
   /** What a player hit at this index in hittables() is. */
-  private hitTarget(index: number, damage: number, weapon: WeaponId, at: Vec3, dir?: Vec3): 'killed' | 'other' {
+  private hitTarget(index: number, damage: number, weapon: WeaponId, at: Vec3, dir?: Vec3, crit = false): 'killed' | 'other' {
     const n = this.enemies.length;
-    if (index < n) return this.hitEnemy(this.enemies[index], damage, at, dir) === 'killed' ? 'killed' : 'other';
+    if (index < n) return this.hitEnemy(this.enemies[index], damage, at, dir, crit) === 'killed' ? 'killed' : 'other';
     if (index === n) {
       if (this.boss) this.hitBoss(damage, weapon, at, dir);
       return 'other';
@@ -852,7 +866,8 @@ export class Sim {
       if (core) return this.hitCore(core, damage, at) ? 'killed' : 'other';
       const ship = this.dropships[i - extras.length - this.cores.length];
       if (ship) {
-        this.emit({ type: 'enemyHit', at });
+        this.emit({ type: 'enemyHit', at, dmg: damage, key: ship });
+        this.chargeUltra(damage * OVERDRIVE.perDamage);
         if (!hitDropship(ship, damage)) return 'other';
         this.emit({ type: 'dropshipDown', at: { ...ship.pos } });
         if (this.boltDrops) this.emit({ type: 'boltsGot', n: 6, at: { ...ship.pos } });
@@ -1110,6 +1125,8 @@ export class Sim {
     this.bubbles = [];
     this.heat = 0;
     this.overheated = false;
+    this.overdrive = 0;
+    this.lock = null;
     this.blastWait = 0;
     this.shots = [];
     this.enemyShots = [];
@@ -1166,7 +1183,8 @@ export class Sim {
   }
 
   /** Damage from the player's weapons to an enemy. */
-  private hitEnemy(e: Enemy, damage: number, at: Vec3, dir?: Vec3): 'hit' | 'killed' | 'ignored' {
+  private hitEnemy(e: Enemy, damage: number, at: Vec3, dir?: Vec3, crit = false): 'hit' | 'killed' | 'ignored' {
+    if (crit) damage *= CRIT.mult;
     // Which way the hit came (a warden's shield takes it from in front): the shot's way, else from you
     const c = this.chest();
     const way = dir ?? { x: e.pos.x - c.x, y: 0, z: e.pos.z - c.z };
@@ -1176,9 +1194,10 @@ export class Sim {
       return 'ignored';
     }
     if (r === 'ignored') return r;
-    this.emit({ type: 'enemyHit', at });
+    this.chargeUltra(damage * OVERDRIVE.perDamage);
+    this.emit({ type: 'enemyHit', at, dmg: damage, crit, key: e });
     if (r !== 'killed') return r;
-    this.emit({ type: 'enemyKilled', at: { ...e.pos }, kind: e.kind });
+    this.emit({ type: 'enemyKilled', at: { ...e.pos }, kind: e.kind, crit, big: damage >= BLAST.damage });
     this.blowMine(e);
     this.pieces.push(...splitPieces(e));
     const drop = rollDrop(e.pos, this.rng, this.arsenal.owned.length > 1);
@@ -1279,7 +1298,8 @@ export class Sim {
     if (r === 'stirred') this.emit({ type: 'fogStirred', at: { ...at } });
     if (r === 'flushed') this.emit({ type: 'fogFlushed', at: bossCentre(b) });
     if (r === 'ripped' && b.mesh) this.emit({ type: 'meshRipped', at: meshShard(b), form: b.mesh.ripped.at(-1)!, left: b.mesh.shards.length, line: false });
-    if (r === 'hit' || r === 'weak') this.emit({ type: 'bossHit', at, weak: r === 'weak' });
+    if (r === 'hit' || r === 'weak' || r === 'killed') this.chargeUltra(damage * OVERDRIVE.perDamage);
+    if (r === 'hit' || r === 'weak') this.emit({ type: 'bossHit', at, weak: r === 'weak', dmg: damage });
     if (r === 'killed') {
       this.enemyShots = [];
       this.emit({ type: 'bossDefeated', at: bossCentre(b), name: bossDef(b).name, boss: b.kind });
@@ -1489,6 +1509,7 @@ export class Sim {
     if (amount > 0) {
       this.healing = 0;
       this.emit({ type: 'hurt', amount });
+      this.chargeUltra(amount * OVERDRIVE.perHurt);
     }
     const p = this.player;
     if (from) {
@@ -1503,6 +1524,7 @@ export class Sim {
       p.stun = KNOCKBACK.stun;
     }
     if (this.hp === 0) {
+      this.endOverdrive();
       this.dying = DEATH_TIME;
       this.emit({ type: 'died', at: this.chest() });
     }
@@ -1859,11 +1881,14 @@ export class Sim {
     if (level === 0 && (this.fireCooldown > 0 || this.overheated || this.shots.length >= SHOT.maxOnScreen)) return;
     const from = this.aimFrom();
     const look = this.aim();
+    // In overdrive: straight at what it's locked on to (and the shots home in on it)
+    const lock = this.overdrive > 0 ? this.lock : null;
+    const aimAt = (m: Vec3) => (lock ? toward(m, lock.pos) : aimFromMuzzle(from, look, m, this.solids, this.hittables(true)));
     // (The walker's shell: out of the railgun on its spine)
     let m = this.walker && level === 2 ? this.railMuzzle() : this.muzzle();
     // Hugging a wall? The muzzle may be inside it: fire from the head instead.
     if (this.solids.some((s) => m.x > s.min.x && m.x < s.max.x && m.y > s.min.y && m.y < s.max.y && m.z > s.min.z && m.z < s.max.z)) m = this.eye();
-    const shot = createShot(m, aimFromMuzzle(from, look, m, this.solids, this.hittables(true)), level);
+    const shot = createShot(m, aimAt(m), level);
     if (this.walker && level === 2) {
       // The walker's shell: a big ball of lightning, faster, that bursts where it lands
       const S = WALKER.shell, sp = S.speed / Math.hypot(shot.vel.x, shot.vel.y, shot.vel.z);
@@ -1872,19 +1897,22 @@ export class Sim {
       shot.burst = true;
     }
     this.shots.push(shot);
+    if (this.overdrive > 0) this.overdriven(shot);
     if (this.walker && level === 0) {
       // Its left arm's cannon too, in step with the right (one bolt's heat for the pair)
       let l = this.muzzle(-1);
       if (this.solids.some((s) => l.x > s.min.x && l.x < s.max.x && l.y > s.min.y && l.y < s.max.y && l.z > s.min.z && l.z < s.max.z)) l = this.eye();
-      this.shots.push(createShot(l, aimFromMuzzle(from, look, l, this.solids, this.hittables(true)), level));
+      const left = createShot(l, aimAt(l), level);
+      if (this.overdrive > 0) this.overdriven(left);
+      this.shots.push(left);
     }
     this.emit({ type: 'fire' });
     if (level > 0) {
       this.emit({ type: 'chargeShot', level });
       return;
     }
-    this.fireCooldown = SHOT.cooldown;
-    if (this.walker) return; // (the walker's guns never overheat)
+    this.fireCooldown = this.overdrive > 0 ? OVERDRIVE.cooldown : SHOT.cooldown;
+    if (this.walker || this.overdrive > 0) return; // (the walker's guns never overheat, nor does it in overdrive)
     // Each bolt heats it; full, it overheats
     this.heat = Math.min(1, this.heat + HEAT.perBolt);
     this.sinceBolt = 0;
@@ -1892,6 +1920,81 @@ export class Sim {
       this.overheated = true;
       this.emit({ type: 'overheat' });
     }
+  }
+
+  /** OVERDRIVE's meter fills (not while it's on). Full: 'ultraReady'. */
+  chargeUltra(by: number): void {
+    if (this.overdrive > 0 || this.ultra >= 1 || by <= 0) return;
+    this.ultra = Math.min(1, this.ultra + by);
+    if (this.ultra >= 1) this.emit({ type: 'ultraReady' });
+  }
+
+  /** What OVERDRIVE can lock on to: the machines, the boss, what's the boss's to shoot, the cores, the drop-ships. */
+  private lockables(): Lockable[] {
+    const out: Lockable[] = [];
+    for (const e of this.enemies) if (e.alive && !e.under) out.push({ key: e, pos: e.pos, radius: e.radius, alive: true });
+    const b = this.boss;
+    if (b && tangible(b) && !(b.fog && fogHidden(b) && !fogFound(b))) out.push({ key: b, pos: bossCentre(b), radius: bossRadius(b), alive: true });
+    for (const x of this.bossExtras()) if (x.alive) out.push({ key: x.key, pos: x.pos, radius: x.radius, alive: true });
+    for (const c of this.cores) if (c.state === 'here') out.push({ key: c, pos: c.pos, radius: CORE.radius, alive: true });
+    for (const d of this.dropships) if (shipUp(d)) out.push({ key: d, pos: d.pos, radius: DROPSHIP.radius, alive: true });
+    return out;
+  }
+
+  /** Can it go into overdrive now? (Not between missions, not in a cutscene, not with the Viewport Gun.) */
+  get canOverdrive(): boolean {
+    return this.ultra >= 1 && this.overdrive <= 0 && !this.cinema && !this.viewports && this.dying <= 0;
+  }
+
+  /** Into overdrive (the button, with the meter full), and while it's on: the lock, and the clock. */
+  private stepOverdrive(input: SimInput, dt: number): void {
+    if (input.ultraPressed && this.canOverdrive) {
+      this.ultra = 0;
+      this.overdrive = OVERDRIVE.time;
+      this.heat = 0;
+      this.overheated = false;
+      this.lock = null;
+      if (!this.walker && this.arsenal.owned.includes('buster')) this.equip('buster');
+      this.emit({ type: 'overdrive' });
+    }
+    if (this.overdrive <= 0) return;
+    if (this.overdrive <= dt) {
+      this.endOverdrive();
+      return;
+    }
+    this.overdrive -= dt;
+    const options = this.lockables();
+    const eye = this.aimFrom();
+    // Locked on: it stays on that one till it's gone (or it's been out of sight a while)
+    if (this.lock) {
+      const now = options.find((o) => o.key === this.lock!.key);
+      if (now) {
+        this.lock = now;
+        this.lockLost = inSight(eye, now.pos, this.solids, now.radius) ? 0 : this.lockLost + dt;
+        if (this.lockLost < OVERDRIVE.lostAfter && Math.hypot(now.pos.x - eye.x, now.pos.y - eye.y, now.pos.z - eye.z) <= OVERDRIVE.range * 1.2) return;
+      }
+      this.lock = null;
+    }
+    const next = pickLock(eye, lookDir(this.player.yaw, this.player.pitch), options, this.solids);
+    if (next) {
+      this.lock = next;
+      this.lockLost = 0;
+      this.emit({ type: 'locked', at: { ...next.pos } });
+    }
+  }
+
+  /** Out of overdrive (its time's up, or you went down). */
+  private endOverdrive(): void {
+    if (this.overdrive <= 0 && !this.lock) return;
+    this.overdrive = 0;
+    this.lock = null;
+    this.emit({ type: 'overdriveEnd' });
+  }
+
+  /** A shot fired in overdrive: it homes in, and it hits hard. */
+  private overdriven(shot: Shot): void {
+    shot.seek = true;
+    shot.power = { other: OVERDRIVE.power, boss: OVERDRIVE.bossPower };
   }
 
   /** The blaster cools (a moment after the last bolt); overheated, it vents all the way down first. The Ultra Blast comes back. */
@@ -1917,6 +2020,7 @@ export class Sim {
       return;
     }
     this.stepHeat(dt);
+    this.stepOverdrive(input, dt);
     if (input.blastPressed) {
       if (this.blastWait > 0) this.emit({ type: 'blastWait' });
       else {
@@ -3188,22 +3292,29 @@ export class Sim {
 
     // Player shots
     const targets = this.hittables();
+    const homing = this.overdrive > 0 && this.lock?.alive ? this.lock.pos : null;
     for (let i = this.shots.length - 1; i >= 0; i--) {
       const shot = this.shots[i];
+      if (homing && shot.seek) shot.vel = steer(shot.vel, shot.pos, homing, dt);
       const hit = stepShot(shot, dt, solids, targets);
       if (!hit) continue;
-      const damage = CHARGE.damage[shot.level];
+      const n = this.enemies.length;
+      const onBoss = hit.kind === 'target' && hit.index === n;
+      const damage = CHARGE.damage[shot.level] * (shot.power ? (onBoss ? shot.power.boss : shot.power.other) : 1);
+      // On a machine's top, or in its back: a CRIT
+      const foe = hit.kind === 'target' && hit.index < n ? this.enemies[hit.index] : null;
+      const crit = !!foe && isCrit(hit.point, shot.vel, foe.pos, foe.radius, foe.yaw);
       if (shot.burst) {
         // The walker's shell: whatever it hit takes the shell, then everything round it the burst
         this.shots.splice(i, 1);
-        if (hit.kind === 'target') this.hitTarget(hit.index, damage, 'buster', hit.point, shot.vel);
+        if (hit.kind === 'target') this.hitTarget(hit.index, damage, 'buster', hit.point, shot.vel, crit);
         this.shellBurst(hit.point);
         continue;
       }
       let pierce = false;
       if (hit.kind === 'wall' && !this.chipBarricade(hit.point, damage)) this.emit({ type: 'shotWall', at: hit.point });
       // A full charge blasts straight through anything it destroys.
-      if (hit.kind === 'target') pierce = this.hitTarget(hit.index, damage, 'buster', hit.point, shot.vel) === 'killed' && shot.level === 2;
+      if (hit.kind === 'target') pierce = this.hitTarget(hit.index, damage, 'buster', hit.point, shot.vel, crit) === 'killed' && shot.level === 2;
       if (!pierce) this.shots.splice(i, 1);
     }
     this.updateRing(dt);

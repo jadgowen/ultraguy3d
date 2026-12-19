@@ -189,7 +189,7 @@ interface BlastSlot {
   level: number;
 }
 
-type FlyingShot = { pos: Vec3; vel: Vec3; level: number; life: number; size?: number; burst?: boolean };
+type FlyingShot = { pos: Vec3; vel: Vec3; level: number; life: number; size?: number; burst?: boolean; seek?: boolean };
 
 const Z = new THREE.Vector3(0, 0, 1);
 /** A laser bolt's streak, metres. */
@@ -210,10 +210,12 @@ export class BlastMeshes {
     const yellow = glow('255,220,90', 0.65);
     const blue = glow('70,160,255', 0.75);
     const deep = glow('40,120,255', 0.85);
-    this.cores = ['#fff7b0', '#e4f6ff', '#ffffff'].map((color) => new THREE.MeshBasicMaterial({ color }));
-    this.halos = [yellow, blue, deep].map((map) => new THREE.SpriteMaterial({ map, ...additive }));
-    this.trails = [yellow, blue, deep].map((map, l) =>
-      Array.from({ length: BLAST_LOOK[l].trail }, (_, k) => new THREE.SpriteMaterial({ map, ...additive, opacity: 0.7 * (1 - k / BLAST_LOOK[l].trail) })),
+    // (and a fourth look: an OVERDRIVE bolt, red-hot, homing)
+    const hot = glow('255,70,40', 0.8);
+    this.cores = ['#fff7b0', '#e4f6ff', '#ffffff', '#ffe8d8'].map((color) => new THREE.MeshBasicMaterial({ color }));
+    this.halos = [yellow, blue, deep, hot].map((map) => new THREE.SpriteMaterial({ map, ...additive }));
+    this.trails = [yellow, blue, deep, hot].map((map, l) =>
+      Array.from({ length: BLAST_LOOK[Math.min(l, 2)].trail }, (_, k) => new THREE.SpriteMaterial({ map, ...additive, opacity: 0.7 * (1 - k / BLAST_LOOK[Math.min(l, 2)].trail) })),
     );
     this.sparkMat = new THREE.SpriteMaterial({ map: glow('180,230,255', 0.9), ...additive });
     const ringMat = new THREE.MeshBasicMaterial({ color: '#6fc0ff', ...additive, opacity: 0.8, side: THREE.DoubleSide });
@@ -249,7 +251,8 @@ export class BlastMeshes {
       if (!s) return;
       const level = Math.max(0, Math.min(2, s.level));
       const look = BLAST_LOOK[level];
-      if (slot.level !== level) this.dress(slot, level);
+      const dressed = s.seek && level === 0 ? 3 : level;
+      if (slot.level !== dressed) this.dress(slot, dressed);
       slot.root.position.set(s.pos.x, s.pos.y, s.pos.z);
       // Bigger (the walker's shell); and a shell that'll burst crackles, its glow jumping about
       slot.root.scale.setScalar(s.size ?? 1);
@@ -299,12 +302,13 @@ export class BlastMeshes {
     });
   }
 
+  /** `level`: its look (3: an OVERDRIVE bolt, drawn as a bolt but red-hot). */
   private dress(slot: BlastSlot, level: number): void {
     slot.level = level;
     slot.core.material = this.cores[level];
     slot.halo.material = slot.haloMats[level];
     slot.trail.forEach((t, k) => { t.material = this.trails[level][Math.min(k, this.trails[level].length - 1)]; });
-    const look = BLAST_LOOK[level];
+    const look = BLAST_LOOK[level === 3 ? 0 : level];
     slot.spin.visible = look.rings + look.sparks > 0;
   }
 }

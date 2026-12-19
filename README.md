@@ -18,26 +18,25 @@ npm run blender:export  # export it to the game's hero model, then check it
 
 ## Controls
 The title screen has START (a new game: the opening crawl, then the Prologue), CONTINUE (back to where the story's up to),
-PROTOTYPE STAGES (the stage select with the first rounds' Volt and Tide stages) and OPTIONS (music and effects volume, mouse or touch look speed, field of view,
-third person view, left shoulder, invert look, aim assist on phones, erase save, and CONTROLS: every key rebindable, two per action, with the mouse, pad and touch layouts listed). Esc (or the II button on phones) pauses: RESUME, OPTIONS,
-RESTART STAGE (or CHAPTER), STAGE SELECT (or TITLE SCREEN in the story). E (Y on a pad, WPN on a phone) talks to
+PROTOTYPE STAGES (the stage select with the first rounds' Volt and Tide stages) and OPTIONS (music and effects volume, mouse or controller look speed, field of view,
+third person view, left shoulder, invert look, damage numbers, and with a pad aim assist and vibration, erase save, and CONTROLS: every key and button rebindable, two per action, with the mouse and pad layouts listed). Esc pauses: RESUME, OPTIONS,
+RESTART STAGE (or CHAPTER), STAGE SELECT (or TITLE SCREEN in the story). E (Y on a pad) talks to
 someone or uses something in reach; in a conversation any press moves it on.
 
 Keyboard and mouse (the default keys; change them in OPTIONS > CONTROLS): WASD move, mouse look (click to lock the pointer; drag to look where it won't lock), Space jump (hold for
-higher), click or J fire (hold for automatic fire; it heats up and overheats), right click or F the Ultra Blast (on a cooldown), a mouse side button or R the Edge Blade, Shift or C slide, Q / E or the mouse
+higher), click or J fire (hold for automatic fire; it heats up and overheats), right click or F the Ultra Blast (on a cooldown), Z OVERDRIVE (when its meter's full), a mouse side button or R the Edge Blade, Shift or C slide, Q / E or the mouse
 wheel or 1-9 switch weapons, hold Tab for the weapon wheel (time slows; move the mouse toward a weapon and let
 go), V first / third person, X swap shoulders (third person), M sound on/off, Esc pause.
 
 Game pads (any the browser maps to the standard layout: Xbox, PlayStation, Switch Pro...): left stick
-move, right stick look, A jump, RT fire (hold for automatic fire), X the Ultra Blast, B or L3 slide, LB / RB weapons (RB swings the Edge Blade and LB fires the Ray Line once you have them; hold LT for
+move, right stick look, A jump, RT fire (hold for automatic fire), X the Ultra Blast, D-pad up OVERDRIVE, B or L3 slide, LB / RB weapons (RB swings the Edge Blade and LB fires the Ray Line once you have them; hold LT for
 the wheel and point the right stick), Back first / third person, R3 swap shoulders, Start pause. In the
-menus: D-pad or left stick, A, B, Start. Aim assist and rumble as on phones; CONTROLLER LOOK SPEED in
-OPTIONS. (Browsers don't count a pad press as a click for starting sound: click or press a key once.)
+menus: D-pad or left stick, A, B, Start. Aim assist bends shots a few degrees toward an enemy near the crosshair
+and slows looking over one; the pad rumbles; CONTROLLER LOOK SPEED, AIM ASSIST and VIBRATION in OPTIONS. (Browsers don't count a pad press as a click for starting sound: click or press a key once.)
 
-Phones and tablets: a stick appears under your left thumb wherever you touch; drag anywhere on the right to
-look; FIRE (hold for automatic fire, drag on it to aim), BLAST (the Ultra Blast), JUMP (again in the air to double jump), SLIDE, WPN (next weapon)
-and II (pause). Aim assist bends shots a few degrees toward an enemy near the crosshair and slows looking
-over one. The game goes fullscreen and asks for landscape when you start.
+Phones and tablets aren't supported: there are no touch controls (a game like this can't be played well with
+thumbs on glass, and pretending otherwise wouldn't be fair). On a phone or tablet the title screen says so; a
+game pad connected to it works.
 
 ## Layout
 - `src/game/`: pure game logic, no Three.js, so Vitest can run it in Node.
@@ -87,7 +86,6 @@ over one. The game goes fullscreen and asks for landscape when you start.
   name to `SFX` or `MUSIC` in `src/audio.ts`). A missing file just stays silent.
 - `src/gamepad.ts`: game pads (PadReader is plain logic, tested with made-up pads).
 - `src/menu.ts`, `src/settings.ts`: the title, pause and OPTIONS screens; settings in localStorage (`ultraguy3d.settings`).
-- `src/touch.ts`: phone controls (TouchState is plain logic; mountTouch wires the DOM).
 - `scripts/deploy.mjs`: `npm run deploy`, the same GitHub Pages publish as the 2D game.
 - `src/save.ts`: the weapons you've won and the bosses you've beaten, in localStorage (`ultraguy3d.save`; delete it to start fresh).
 
@@ -559,3 +557,5 @@ Mistakes (uneven rows, unknown characters, no spawn) throw with the row and colu
 118. **SCALE's town, coming down** (`docs/boss-polish.md`; src/render/minicity.ts, src/game/sim.ts): buildings squash, sink into their dust or topple instead of vanishing; a toppled tower brings down what it lands on (dominoes); flats, factories, fuel tanks that chain-explode, silos, cranes and billboards; a works and a building site; RAMPAGE combos; the drop-ships' machines drawn at last; 49 machines and five drop-ships.
 119. **SCALE's town, with hills** (`docs/boss-polish.md`; src/levels/walker.ts): a new hill at the start (the village over the top, lanes round its foot, stairs between); the motorway on an embankment over the farm and the retail park; the suburbs on a terrace, the railway on a bank; SCALE's square with stands, a churchyard, monuments to dive from (its shockwaves pass under you up on the stands).
 120. **SCALE's town, uphill all the way** (`docs/boss-polish.md`; src/levels/walker.ts): the town climbs in tiers, the suburbs, downtown and the towers each a flight of steps above the last, up to SCALE's square at the top (8.5 m up, its stands higher still); the embankment runs straight onto the suburbs; the hole is deeper.
+121. **Hits that feel like hits, and OVERDRIVE** (`docs/boss-polish.md`; src/feel.ts, src/game/overdrive.ts): hitmarkers, CRITs (a machine's top or back, double damage), damage numbers, kill freeze-frames and pad rumble throughout; OVERDRIVE, the ultimate: a meter that fills as you fight, then 6 s of lock-on, every shot homing to the target till it's scrap and then the next, no heat, triple damage.
+122. **No phone controls** (`docs/boss-polish.md`; src/input.ts, src/main.ts, src/menu.ts): the touch controls are gone; on a phone or tablet the title screen says they aren't supported (a game pad connected to one still works). The pad's options (look speed, aim assist, vibration) now show whenever a pad is plugged in.

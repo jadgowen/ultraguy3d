@@ -8,19 +8,21 @@ export interface Settings {
   sfx: number;
   /** Mouse look speed, 1..10 (5 is the default feel). */
   mouseSpeed: number;
-  /** Touch look speed, 1..10. */
-  touchSpeed: number;
   /** Game pad (right stick) look speed, 1..10. */
   padSpeed: number;
   invertY: boolean;
   /** Field of view in degrees. */
   fov: number;
-  /** Phones and game pads: shots bend a little toward an enemy near the crosshair, and looking slows over one. */
+  /** Game pads: shots bend a little toward an enemy near the crosshair, and looking slows over one. */
   aimAssist: boolean;
   /** Over-the-shoulder view instead of first person (V switches in play). */
   thirdPerson: boolean;
   /** Third person: camera over the left shoulder instead of the right (X switches in play). */
   leftShoulder: boolean;
+  /** Numbers that pop off what you hit (CRITs in gold). */
+  damageNumbers: boolean;
+  /** The pad rumbles (hits, kills, OVERDRIVE, getting hurt). */
+  vibration: boolean;
   /** The keyboard's bindings (OPTIONS > CONTROLS). */
   keys: Bindings;
   /** The pad's bindings (OPTIONS > CONTROLS). */
@@ -33,27 +35,27 @@ export const DEFAULTS: Settings = {
   music: 7,
   sfx: 8,
   mouseSpeed: 5,
-  touchSpeed: 5,
   padSpeed: 5,
   invertY: false,
   fov: 75,
   aimAssist: true,
   thirdPerson: true, // over the shoulder; first person is an option
   leftShoulder: false,
+  damageNumbers: true,
+  vibration: true,
   keys: defaultKeys(),
   pad: defaultPad(),
   v: 2,
 };
 
 /** The on/off settings (shown as toggles). */
-export type ToggleKey = 'invertY' | 'aimAssist' | 'thirdPerson' | 'leftShoulder';
+export type ToggleKey = 'invertY' | 'aimAssist' | 'thirdPerson' | 'leftShoulder' | 'damageNumbers' | 'vibration';
 
 /** What each setting's range is, for the menu's sliders. */
 export const RANGES = {
   music: [0, 10, 1],
   sfx: [0, 10, 1],
   mouseSpeed: [1, 10, 1],
-  touchSpeed: [1, 10, 1],
   padSpeed: [1, 10, 1],
   fov: [60, 100, 5],
 } as const;
@@ -73,7 +75,6 @@ export function clean(raw: unknown): Settings {
     music: num('music'),
     sfx: num('sfx'),
     mouseSpeed: num('mouseSpeed'),
-    touchSpeed: num('touchSpeed'),
     padSpeed: num('padSpeed'),
     fov: num('fov'),
     invertY: bool('invertY'),
@@ -81,6 +82,8 @@ export function clean(raw: unknown): Settings {
     // Saved before third person was the default: it is now (once; after that, what you pick stays)
     thirdPerson: r.v === 2 ? bool('thirdPerson') : true,
     leftShoulder: bool('leftShoulder'),
+    damageNumbers: bool('damageNumbers'),
+    vibration: bool('vibration'),
     keys: cleanKeys(r.keys),
     pad: cleanPad(r.pad),
     v: 2,
@@ -95,11 +98,6 @@ export function mouseSensitivity(s: Settings): number {
 /** The right stick's turn rate at full tilt, radians per second. Speed 5 is PAD_TURN. */
 export function padTurnRate(s: Settings): number {
   return 3.2 * Math.pow(1.25, s.padSpeed - 5);
-}
-
-/** Radians of turn per pixel of finger drag. */
-export function touchSensitivity(s: Settings): number {
-  return 0.006 * Math.pow(1.25, s.touchSpeed - 5);
 }
 
 export function loadSettings(): Settings {

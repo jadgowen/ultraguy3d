@@ -11,6 +11,8 @@ import { CLEAR_TIME, CORE, DEATH_TIME, SHELL, Sim, VICTORY_TIME } from './game/s
 import { WEAPONS, WHEEL, type WeaponId } from './game/weapons';
 import { DEFAULT_THEME, type Level } from './game/level';
 import { Hud } from './hud';
+import { Feel } from './feel';
+import { OVERDRIVE } from './game/overdrive';
 import { type FrameInput, Input } from './input';
 import { CHAPTERS, type Chapter, STAGES, type StageInfo } from './levels';
 import { BOSS_D, LEGS } from './flight/course';
@@ -88,7 +90,7 @@ import { StoryMeshes } from './render/story';
 import { type Scenery, buildScenery } from './render/scenery';
 import { COLLAPSE_PLANE, DoorMeshes, GoalMesh, buildWorld, disposeTree, mistSky, glitchFlicker, waterSeenFrom } from './render/world';
 import { chipWall } from './render/walls';
-import { ACT2_CRAWL, ACT3_CRAWL, ACT4_CRAWL, CORE_BROKEN, CRAWL, FIT, HAULER, HINTS, HOMECOMING, HUB, type Line, DEPTHWORKS, MISSION1, MISSION2, MISSION3, MISSION4, MISSION5, MISSION6, MISSION7, MISSION8, MISSION9, SORTIE, WALKER, VANTAGE, RAILYARD, ENDING_CRAWL, MACHINES, NOTES, PROLOGUE } from './story/script';
+import { ACT2_CRAWL, ACT3_CRAWL, ACT4_CRAWL, CORE_BROKEN, CRAWL, FIT, HAULER, HINTS, HOMECOMING, HUB, type Line, DEPTHWORKS, MISSION1, MISSION2, MISSION3, MISSION4, MISSION5, MISSION6, MISSION7, MISSION8, MISSION9, SORTIE, WALKER, VANTAGE, RAILYARD, ENDING_CRAWL, MACHINES, NOTES, OVERDRIVE_LINES, PROLOGUE } from './story/script';
 import { RAMP_GROUP, WORKSHOP_GROUP } from './levels/homecoming';
 import { CHASE } from './levels/mission1';
 import { CROWN_LAYOUT, FLOOR_CULLS, SKYSCRAPER } from './levels/mission4';
@@ -108,17 +110,18 @@ import { UPGRADES, canBuy } from './game/upgrades';
 import { PAD_BUTTONS, keysFor, padKindOf, padName } from './keys';
 import type { Vec3 } from './game/collision';
 import { loadSave, storeSave } from './save';
-import { loadSettings, mouseSensitivity, padTurnRate, storeSettings, touchSensitivity } from './settings';
-import { rumble } from './gamepad';
-import { mountTouch } from './touch';
+import { loadSettings, mouseSensitivity, padTurnRate, storeSettings } from './settings';
+import { rumble, setRumble } from './gamepad';
 
 const STEP = 1 / 120;
 const AIM_ASSIST = 0.07; // radians (about 4 degrees) a target can be off the crosshair and still pull shots
 const AIM_FRICTION = { angle: 0.12, factor: 0.55 }; // looking slows to this over a target
 const WEAK_HIT_STOP = 0.1; // a weakness hit freezes the action this long, like the 2D game
+/** A kill freezes it a beat too (a CRIT or a blast's, longer); not again for a moment, so a rampage doesn't stutter. */
+const KILL_STOP = { plain: 0.035, big: 0.06, walker: 0.025, gap: 0.22 };
 
-/** Phones and tablets: touch controls, a lighter renderer, aim assist. */
-const touchDevice = matchMedia('(pointer: coarse)').matches;
+/** Phones and tablets (a finger, and no mouse): not supported. The title screen says so, and they get a lighter renderer. */
+const touchDevice = matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
 const settings = loadSettings();
 const save = loadSave();
 
@@ -148,6 +151,8 @@ resize();
 
 const input = new Input(renderer.domElement, () => settings.keys, () => settings.pad);
 const hud = new Hud();
+/** Hitmarkers, damage numbers, OVERDRIVE's meter and lock (src/feel.ts). */
+const feel = new Feel();
 const arm = new ArmCannon(camera); // first person
 const hero = new HeroModel(scene); // third person
 const walkerModel = new WalkerModel(scene); // Rivet's walker (third person)
@@ -162,7 +167,6 @@ function abilityKeys(): Partial<Record<AbilityId, string>> {
     const pad = (a: 'fire' | 'blast' | 'blade' | 'line' | 'slide') => (settings.pad[a][0] ? padName(settings.pad[a][0], kind) : '');
     return { blaster: pad('fire'), blast: pad('blast'), blade: pad('blade'), line: pad('line'), dash: pad('slide'), rockets: pad('blade'), stomp: pad('line') };
   }
-  if (input.touch.used || touchDevice) return {}; // (the buttons are on the screen)
   const first = (k: string) => k.split(' / ')[0];
   return { blaster: 'LMB', blast: 'RMB', blade: first(keysFor(settings.keys, 'blade')), line: first(keysFor(settings.keys, 'line')), dash: first(keysFor(settings.keys, 'slide')), rockets: first(keysFor(settings.keys, 'blade')), stomp: first(keysFor(settings.keys, 'line')) };
 }
@@ -241,9 +245,7 @@ const portraits = new Portraits(renderer);
 dialogue.faces = (who) => portraits.get(who);
 portraits.warm();
 sound.setVolumes(settings.music, settings.sfx);
-mountTouch(document.getElementById('touch')!, input.touch);
-const showTouch = (on: boolean) => document.body.classList.toggle('touch', on);
-showTouch(touchDevice);
+document.body.classList.toggle('phone', touchDevice);
 
 // --- The stage: its sim and everything drawn for it ---
 let stage: { level: Level; music: MusicName } = STAGES[0];
@@ -478,6 +480,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   scenery = info.level.scenery ? buildScenery(root, info.level, info.level.scenery) : null;
   enemyMeshes = new EnemyMeshes(root);
   enemyMeshes.build(sim.enemies);
+  feel.clear();
   debris.clear();
   pickupMeshes = new PickupMeshes(root);
   voltMesh = new VoltMesh(root);
@@ -589,19 +592,12 @@ function setMode(m: Mode): void {
   else if (m === 'bench') menus.showBench(save.bolts, save.upgrades, save.tools, suits());
   else menus.show(m === 'title' ? 'title' : m === 'paused' ? 'pause' : null);
   if (m === 'title') menus.setContinue(save.chapter !== null);
-  if (!playing) input.touch.reset();
 }
 
 /** Starts or resumes play. Called from a click or tap, which is what lets audio, pointer lock and fullscreen start. */
 function play(): void {
   sound.start();
-  if (input.touch.used || touchDevice) {
-    // Phones: fill the screen, sideways if the browser allows it.
-    void document.documentElement.requestFullscreen?.().catch(() => {});
-    void (screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }).lock?.('landscape').catch(() => {});
-  } else {
-    input.requestLock();
-  }
+  input.requestLock();
   menus.setStory(chapter !== null);
   if (!started) {
     started = true;
@@ -835,7 +831,7 @@ function continueGame(): void {
 
 /** What to press to talk or use, on what you're playing with. */
 function useKey(): string {
-  return input.padActive ? 'Y' : input.touch.used ? 'WPN' : keysFor(settings.keys, 'use').split(' / ')[0];
+  return input.padActive ? 'Y' : keysFor(settings.keys, 'use').split(' / ')[0];
 }
 
 const USE_LABELS: Record<string, string> = {
@@ -1247,9 +1243,6 @@ input.onLockChange = (locked) => {
   if (!locked) pause(); // Esc released the lock
 };
 input.onPause = pause;
-// A finger on the screen switches to touch controls; a mouse moving switches back.
-addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') showTouch(true); });
-addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && e.movementX + e.movementY !== 0 && !touchDevice) showTouch(false); });
 
 // --- What the simulation reports, shown ---
 const SPARK = ['#fff7b0', '#ffd23f'];
@@ -1258,6 +1251,25 @@ const ZAP = ['#ffffff', '#fff27a', '#9fd8ff'];
 const WATER = ['#ffffff', '#bff0ff', '#5fd0f0'];
 let shake = 0;
 let hitStop = 0;
+let killStopWait = 0;
+/** OVERDRIVE's lines: said once a session (the first time it's ready, the first time it's on). */
+const odSaid = new Set<string>();
+
+/** OVERDRIVE's key, as the player knows it (the pad's button with a pad; nothing on a phone: it's a button there). */
+function ultraKey(): string {
+  if (input.padActive) return settings.pad.ultra[0] ? padName(settings.pad.ultra[0], padKindOf(input.padDevice?.id)) : '';
+  return keysFor(settings.keys, 'ultra').split(' / ')[0];
+}
+
+/** A kill's freeze-frame, kick and rumble. */
+function killFeel(big: boolean): void {
+  if (killStopWait <= 0) {
+    hitStop = Math.max(hitStop, sim.walker ? KILL_STOP.walker : big ? KILL_STOP.big : KILL_STOP.plain);
+    killStopWait = KILL_STOP.gap;
+  }
+  shake = Math.max(shake, big ? 0.12 : 0.06);
+  rumble(input.padDevice, big ? 140 : 90, big ? 0.6 : 0.4, big ? 0.5 : 0.3);
+}
 
 /** The first time one of CULL's newer machines notices you, Rivet says how to beat it (once a save). */
 function machineTips(): void {
@@ -1329,7 +1341,13 @@ function present(): void {
         }
         arm.fire(chargeShot?.level ?? 0);
         if (!charged) hero.fire();
-        if (!charged && sim.arsenal.equipped === 'buster') sound.play('shoot', { volume: 0.32, rate: 1.15 + Math.random() * 0.15 + sim.heat * 0.2 });
+        if (!charged && sim.arsenal.equipped === 'buster') {
+          const od = sim.overdrive > 0;
+          sound.play('shoot', { volume: od ? 0.4 : 0.32, rate: od ? 1.55 + Math.random() * 0.1 : 1.15 + Math.random() * 0.15 + sim.heat * 0.2 });
+          // Each bolt: a tick in the hands (in overdrive, a heavier one)
+          rumble(input.padDevice, 40, od ? 0.25 : 0.03, od ? 0.45 : 0.16 + sim.heat * 0.2);
+          if (od) shake = Math.max(shake, 0.03);
+        }
         if (sim.arsenal.equipped === 'bubble') sound.play('bubble', { volume: 0.6 });
         break;
       case 'chargeShot':
@@ -1346,6 +1364,44 @@ function present(): void {
         particles.burst(sim.muzzle(), ['#ff6a1a', '#ffffff', '#888888'], 10, 2, 0.05, 0.5, -2);
         break;
       case 'vented': sound.play('select', { volume: 0.3, rate: 1.4 }); break;
+      case 'ultraReady':
+        sound.play('ready', { volume: 0.6, rate: 0.9 });
+        sound.play('chargeShot', { volume: 0.35, rate: 1.6 });
+        rumble(input.padDevice, 120, 0.2, 0.7);
+        hud.note('OVERDRIVE READY', ultraKey() ? `press ${ultraKey()}` : 'the ULTRA button', 2.2, '#ff4a3a');
+        if (!odSaid.has('ready')) {
+          odSaid.add('ready');
+          dialogue.radio(OVERDRIVE_LINES.ready);
+        }
+        break;
+      case 'overdrive':
+        // Into overdrive: a roar, a kick, the screen goes red at the edges
+        sound.play('chargeShot', { volume: 1, rate: 0.6 });
+        sound.play('zap', { volume: 0.7, rate: 0.8 });
+        sound.play('explode', { volume: 0.4, rate: 1.6 });
+        shake = Math.max(shake, 0.3);
+        hitStop = Math.max(hitStop, 0.08);
+        rumble(input.padDevice, 450, 1, 1);
+        arm.land(14);
+        hud.say('OVERDRIVE!', 1.2);
+        particles.burst(sim.chest(), ['#ff4a3a', '#ffd23f', '#ffffff'], 30, 7, 0.1, 0.5, 0);
+        if (!odSaid.has('first')) {
+          odSaid.add('first');
+          dialogue.radio(OVERDRIVE_LINES.first, true);
+        }
+        break;
+      case 'locked':
+        feel.setLock(ev.at, true);
+        sound.play('select', { volume: 0.55, rate: 2.2 });
+        sound.play('zap', { volume: 0.25, rate: 2.4 });
+        rumble(input.padDevice, 60, 0.15, 0.6);
+        break;
+      case 'overdriveEnd':
+        feel.setLock(null);
+        sound.play('glitch', { volume: 0.35, rate: 1.2 });
+        sound.play('select', { volume: 0.3, rate: 0.9 });
+        rumble(input.padDevice, 120, 0.3, 0.2);
+        break;
       case 'blastReady': sound.play('ready', { volume: 0.35, rate: 1.3 }); break;
       case 'blastWait': sound.play('punchBlock', { volume: 0.25, rate: 1.6 }); break;
       case 'jump': sound.play('jump', { volume: 0.35 }); break;
@@ -1364,10 +1420,24 @@ function present(): void {
       case 'slide': sound.play('whoosh', { volume: 0.5, rate: 1.2 }); break;
       case 'shotWall': particles.burst(ev.at, SPARK, 5, 4, 0.05, 0.25, 6); break;
       case 'enemyHit':
-        particles.burst(ev.at, ['#ffffff', '#fff7b0'], 6, 5, 0.06, 0.2, 4);
+        particles.burst(ev.at, ev.crit ? ['#ffd23f', '#ffffff', '#f28c28'] : ['#ffffff', '#fff7b0'], ev.crit ? 10 : 6, ev.crit ? 7 : 5, 0.06, 0.2, 4);
         sound.play('hit', { volume: 0.5, at: ev.at, listener: ear });
+        if (ev.dmg !== undefined) {
+          feel.hit(ev.crit ? 'crit' : 'hit');
+          if (settings.damageNumbers) feel.number(ev.at, ev.dmg, !!ev.crit, ev.key, sim.overdrive > 0);
+          if (ev.crit) {
+            // A CRIT: a bright ding over the hit, and a buzz
+            sound.play('weakHit', { volume: 0.28, rate: 1.7 + Math.random() * 0.1 });
+            rumble(input.padDevice, 50, 0.1, 0.45);
+          } else rumble(input.padDevice, 30, 0.04, 0.2);
+        }
         break;
       case 'enemyKilled':
+        // The kill: a red X, a thump and a ding, a freeze-frame
+        feel.hit('kill');
+        sound.play('punch', { volume: 0.45, rate: 1.35 + Math.random() * 0.1 });
+        sound.play('select', { volume: 0.35, rate: ev.crit ? 2 : 1.7 });
+        killFeel(!!ev.crit || !!ev.big);
         particles.burst(ev.at, DEBRIS[ev.kind] ?? ['#4caf50', '#2e7d32', '#9aa3ad', '#ffffff'], 16, 9, 0.1, 0.6);
         // It breaks into its own parts
         enemyMeshes.shatter(ev.at, ev.kind, debris, floorUnder(ev.at.x, ev.at.y, ev.at.z));
@@ -1500,6 +1570,9 @@ function present(): void {
         if (chapter === 'mission9' && !sim.cinema) dialogue.radio(MISSION9.again, true);
         break;
       case 'bossHit':
+        feel.hit(ev.weak ? 'crit' : 'hit');
+        if (settings.damageNumbers && ev.dmg !== undefined) feel.number(ev.at, ev.dmg, ev.weak, sim.boss, sim.overdrive > 0);
+        rumble(input.padDevice, ev.weak ? 120 : 40, ev.weak ? 0.6 : 0.1, ev.weak ? 0.6 : 0.3);
         if (ev.weak) {
           // A weakness hit lands hard: a freeze, a shake, a big burst
           particles.burst(ev.at, ['#ffffff', '#fff27a', '#7fffd4'], 20, 9, 0.1, 0.4, 2);
@@ -4027,6 +4100,7 @@ let pendingSlide = false;
 let pendingUse = false;
 let pendingMelee = false;
 let pendingLine = false;
+let pendingUltra = false;
 
 // The weapon wheel: hold Tab, move the mouse toward a weapon, let go. Time slows while it's open.
 const WHEEL_SLOW = 0.25;
@@ -4126,8 +4200,8 @@ function flightFrame(dt: number): void {
     // The mouse flies it too: a nudge, a metre for every 30 pixels (up is up, unless you've inverted it)
     const flip = settings.invertY ? -1 : 1;
     const steps = Math.max(1, Math.floor((fl.acc + dt) / FLIGHT_STEP));
-    const nx = (f.lookX * 0.035 + f.touchLookX * 0.05) / steps;
-    const ny = (-(f.lookY * 0.035 + f.touchLookY * 0.05) * flip) / steps;
+    const nx = (f.lookX * 0.035) / steps;
+    const ny = (-(f.lookY * 0.035) * flip) / steps;
     // The pad's right stick steers as well as the left
     const sx = Math.max(-1, Math.min(1, f.moveX + (f.padLookX ? Math.sign(f.padLookX) * Math.min(1, Math.abs(f.padLookX) * 30) : 0)));
     const sy = Math.max(-1, Math.min(1, f.moveZ - (f.padLookY ? Math.sign(f.padLookY) * Math.min(1, Math.abs(f.padLookY) * 30) * flip : 0)));
@@ -4550,6 +4624,8 @@ function frame(now: number): void {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   hud.tick(dt);
+  // A pad plugged in: its options show (and on a phone, the title screen's notice goes: play on with the pad)
+  document.body.classList.toggle('pad', !!navigator.getGamepads?.().some((g) => !!g));
   if (flight) {
     flightFrame(dt);
     return;
@@ -4575,14 +4651,13 @@ function frame(now: number): void {
     if (f.pausePressed) pause();
     updateWheel(f);
     if (!wheelOpen) switchWeapons(f);
-    // Phones and pads: shots bend toward a target near the crosshair, and looking slows over one.
-    const assist = (input.touch.used || input.padActive) && settings.aimAssist;
+    // Pads: shots bend toward a target near the crosshair, and looking slows over one.
+    const assist = input.padActive && settings.aimAssist;
     sim.aimAssist = assist ? AIM_ASSIST : 0;
     if (sim.dying === 0 && !wheelOpen) {
       const flip = settings.invertY ? -1 : 1;
       applyLook(sim.player, f.lookX, f.lookY * flip, mouseSensitivity(settings));
       const slow = assist && sim.onTarget(AIM_FRICTION.angle) ? AIM_FRICTION.factor : 1;
-      if (f.touchLookX || f.touchLookY) applyLook(sim.player, f.touchLookX, f.touchLookY * flip, touchSensitivity(settings) * slow);
       // The right stick: already in radians for this frame
       if (f.padLookX || f.padLookY) applyLook(sim.player, f.padLookX, f.padLookY * flip, slow);
     }
@@ -4603,6 +4678,7 @@ function frame(now: number): void {
     pendingUse ||= f.usePressed;
     pendingMelee ||= f.meleePressed;
     pendingLine ||= f.linePressed;
+    pendingUltra ||= f.ultraPressed;
     // Beaming in: look round all you like, but nothing moves until he's here
     if (beamT !== null) {
       const before = beamT;
@@ -4623,18 +4699,19 @@ function frame(now: number): void {
     if ((beamT !== null && beamHolds(beamT)) || fit || repair) {
       acc = 0;
       Object.assign(stepFrom, { x: sim.player.pos.x, y: sim.player.pos.y, z: sim.player.pos.z }); // (held: drawn where he is)
-      pendingJump = pendingFire = pendingBlast = pendingSlide = pendingUse = pendingMelee = pendingLine = false;
+      pendingJump = pendingFire = pendingBlast = pendingSlide = pendingUse = pendingMelee = pendingLine = pendingUltra = false;
     } else if (hitStop > 0) hitStop -= dt;
     else acc += wheelOpen ? dt * WHEEL_SLOW : dt;
+    killStopWait = Math.max(0, killStopWait - dt);
     while (acc >= STEP) {
       stepFrom.x = sim.player.pos.x;
       stepFrom.y = sim.player.pos.y;
       stepFrom.z = sim.player.pos.z;
       sim.step(
-        { moveX: f.moveX, moveZ: f.moveZ, jumpHeld: f.jumpHeld, jumpPressed: pendingJump, firePressed: pendingFire, blastPressed: pendingBlast, fireHeld: (fireHeldNow = f.fireHeld && !wheelOpen), slidePressed: pendingSlide, usePressed: pendingUse, meleePressed: pendingMelee, meleeHeld: f.meleeHeld, linePressed: pendingLine },
+        { moveX: f.moveX, moveZ: f.moveZ, jumpHeld: f.jumpHeld, jumpPressed: pendingJump, firePressed: pendingFire, blastPressed: pendingBlast, fireHeld: (fireHeldNow = f.fireHeld && !wheelOpen), slidePressed: pendingSlide, usePressed: pendingUse, meleePressed: pendingMelee, meleeHeld: f.meleeHeld, linePressed: pendingLine, ultraPressed: pendingUltra },
         STEP,
       );
-      pendingJump = pendingFire = pendingBlast = pendingSlide = pendingUse = pendingMelee = pendingLine = false;
+      pendingJump = pendingFire = pendingBlast = pendingSlide = pendingUse = pendingMelee = pendingLine = pendingUltra = false;
       acc -= STEP;
     }
     if (debug.input) debug.input = { ...debug.input, jumpPressed: false, firePressed: false, usePressed: false };
@@ -4921,6 +4998,11 @@ function frame(now: number): void {
   voltMesh.sync(sim.boss, sim.time);
   strikeMeshes.sync(sim.boss, sim.time);
   enemyMeshes.sync(sim.enemies, camera.position, sim.time);
+  setRumble(settings.vibration);
+  feel.setUltra(inStageNow() && chapter !== 'hub' && chapter !== 'hauler' && !sim.viewports && !sim.cinema, sim.ultra, sim.overdrive > 0 ? sim.overdrive / OVERDRIVE.time : null, ultraKey());
+  if (sim.overdrive > 0 && sim.lock) feel.setLock(sim.lock.pos);
+  else feel.setLock(null);
+  feel.update(dt, camera, settings.damageNumbers);
   pickupMeshes.sync(sim.pickups, sim.time);
   doorMeshes.sync(sim.doors);
   vertexMesh.sync(sim.boss, sim.time);
