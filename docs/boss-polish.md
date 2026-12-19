@@ -1421,6 +1421,36 @@ Playtest: "now do the same for mission 9": longer, and the open feel gone.
 - ☑ **A bug the move turned up:** CULL's zaps leave you a safe tile within reach when they're picked, but a
   cull straight after could take the last of them. Culls now keep one too while a zap's marked.
 
+## The rail yard (SPLINE), longer, and closed in (round 133) ☑
+
+Playtest: "now do the same for mission 10" (the rail yard, the one asked for: the table's Mission 10 is the
+flight, already lengthened in round 88): longer, and the open feel gone.
+- ☑ **Why it felt open:** platforms adrift over an orange haze, nothing under the gaps but the street a long
+  way down, nothing overhead.
+- ☑ **The viaduct, culled, round it** (SceneryPlan.viaduct, src/render/viaduct.ts): the yard's up on a
+  viaduct over the town. Both sides, its other lines: a deck on brick arches down to the street, rails, a
+  parapet, wagons left standing, masts and wires, here and there a span culled out with stubs left; goods
+  sheds past them. Under the way, its own line's piers and arches, some still bridged, some broken off.
+  Over it, signal gantries across the whole width, signals lit red or green. It keeps out past the level's
+  widest blocks (none beside the roundhouse, its walls close it in). Debris gone.
+- ☑ **Three new stretches** (about 590 m from the start to SPLINE's door instead of 380, ten checkpoints
+  instead of six; everything past each moved on: WIRES_LEN, CRANES_LEN, TOWER_LEN, sh()):
+  - the wires (out of the cut): the substation, then no deck at all, only the overhead line on its masts.
+    Up the stay onto the west wire; both wires are snapped, in different places, too far apart to jump, so
+    hop across to the east one before yours ends, and back to the west one past its snap; its dropper takes
+    you down onto the coal stage. (3 m apart: a hop at a crawl just makes it.)
+  - the cranes (past the water tower): the overflow pipe across to a deck of stacked containers, then a
+    gantry crane over the drop with two hooks under its boom. Ray Line the first, swing, let go onto a
+    stack under its middle (a gun on it), then the second, into the switch yard.
+  - the coaling tower (past the bridge; its end's 10 m longer, as you come off the chords fast): a rail
+    off the bridge's end, round the tower twice, up (uphill: boost; about 7 s boosting, 17 at a crawl),
+    and straight down the coal chute off the top onto the apron at SPLINE's door. One rail, so going fast
+    over the top doesn't throw you off it. A gun on the bunker, drones round it.
+- ☑ **Also fixed:** the mesas stand on a ring round the stage's middle; on a stage this long some stood
+  across the way itself. Any that would now go out to the side instead (no change where none did).
+- **Still to do:** your playtest. Things to judge: the wire hops (sideways in the air off a rail), the
+  crawl up the spiral without boosting, the stack's size between the crane's hooks.
+
 ## Next
 
 <!-- Add notes here as you play. -->

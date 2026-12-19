@@ -15,6 +15,7 @@ import { buildFortress } from './fortress';
 import { buildEdge } from './worldedge';
 import { buildBackface } from './backface';
 import { buildViewFrame } from './viewframe';
+import { buildViaduct } from './viaduct';
 import { Box3 } from 'three';
 import { type Block, type Current, type Level, type SceneryPlan, type Theme, currentOn } from '../game/level';
 import { COLLAPSE_PLANE } from './world';
@@ -321,7 +322,12 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
     const a = (i / 14) * Math.PI * 2 + rand() * 0.3;
     const r = 200 + rand() * 90;
     const rad = 25 + rand() * 45, h = 50 + rand() * 70;
-    o.position.set(mid.x + Math.cos(a) * r, h / 2 - 10, mid.z + Math.sin(a) * r);
+    let x = mid.x + Math.cos(a) * r;
+    const z = mid.z + Math.sin(a) * r;
+    // (a long stage reaches out past the ring: one that would stand over it goes out to the side instead)
+    const halfX = (hi.x - lo.x) / 2;
+    if (z > lo.z - rad - 10 && z < hi.z + rad + 10 && Math.abs(x - mid.x) < halfX + rad + 10) x = mid.x + (x < mid.x ? -1 : 1) * (halfX + rad + 60 + rand() * 40);
+    o.position.set(x, h / 2 - 10, z);
     o.rotation.set(0, rand() * 3, 0);
     o.scale.set(rad, h, rad);
     mesas.add(o);
@@ -437,6 +443,7 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
   if (plan.edge) buildEdge(root, lo, hi, plan.edge, rand);
   if (plan.backface) buildBackface(root, lo, hi, plan.backface, rand);
   if (plan.view) buildViewFrame(root, lo, hi, plan.view, rand);
+  if (plan.viaduct) buildViaduct(root, lo, hi, plan.viaduct, rand, level.blocks);
 
   // Chunks of the world adrift in the void round the stage, turning slowly, keeping clear of the way through
   const drift: { m: THREE.Matrix4; at: THREE.Vector3; spin: THREE.Vector3; size: THREE.Vector3; phase: number }[] = [];

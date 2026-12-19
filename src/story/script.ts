@@ -651,15 +651,27 @@ export const RAILYARD: Record<string, Line[]> = {
     R("Big gap. The cable goes down into it and snaps off at a pole halfway. There's another one climbing out the far side."),
     R("Fly off the end of the first. Land on the second. Easy! For somebody."),
   ],
+  railWires: [
+    R("End of the deck. The substation's still standing, and the overhead line's still up on its masts. Nothing under it, mind."),
+    R("Up the stay onto a wire. They're both snapped, in different places. When yours runs out, hop across to the other one. Then back again."),
+  ],
   railCoal: [R("The coal stage. A rail up onto the gantry, uphill. Crouch down and boost it, or it'll slow you to a crawl.")],
   railSwing: [
     R("End of the gantry, and nothing past it but a long way down. See the hook of light up high? Ray Line it."),
     R("It won't pull you in, not here: you SWING. Hold forward to swing harder, and jump to let go at the top. The water tower's below."),
   ],
+  railCranes: [
+    R("The container yard. That crane's boom's got two hooks under it, and a stack of boxes halfway along."),
+    R("Run off the end, Ray Line the first hook, swing, let go at the top onto the stack. Then the same again off the second."),
+  ],
   railSwitch: [R("The switch yard! Rails everywhere, points and all. Ride the hump if you're brave. There's a gun on the signal box.")],
   railBridge: [
     R("The old bridge. The deck's gone; just its top girders left, and they're broken in the middle."),
     R("Grind one, fly off the break, and there's a hook over the gap. Swing across and drop onto the far half. Boost it and you won't need the hook."),
+  ],
+  railTower: [
+    R("The coaling tower. There's a rail goes round and round it, all the way up, and the coal chute comes off the top."),
+    R("Hop on at the bottom. It's uphill twice round, so boost, boost, boost. Then hang on for the way down. The roundhouse door's at the bottom."),
   ],
   railYard: [R("The roundhouse. Something in there is drawing lines in the air. Pip says they're very smooth lines. Too smooth. The door'll shut behind you.")],
   /** Its cinematic: it draws itself in. (A retry: `retry`.) */

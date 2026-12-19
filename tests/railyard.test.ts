@@ -5,7 +5,8 @@ import type { Vec3 } from '../src/game/collision';
 import { GRIND, railAt, railLength, stepGrind, tryCatch } from '../src/game/grind';
 import { type SimInput, Sim } from '../src/game/sim';
 import { SPLINE, splineLoop } from '../src/game/spline';
-import { APRON, CABLE_DOWN, CABLE_UP, CHORD_UP, COAL, FREIGHT, GANTRY, GANTRY_UP, HANDRAIL, OVERFLOW, RAILYARD_LEVEL, SPLINE_POS, SWING_BRIDGE, SWING_TOWER, SWITCH, TANK, YARD } from '../src/levels/railyard';
+import { APRON, BRIDGE_END, CABLE_DOWN, CABLE_UP, CHORD_UP, CHUTE_FROM, COAL, FREIGHT, GANTRY, GANTRY_UP, HANDRAIL, ISLAND, OVERFLOW, RAILYARD_LEVEL, SPIRAL, SPLINE_POS, STACKS, SUBSTATION, SWING_BRIDGE, SWING_CRANE, SWING_TOWER, SWITCH, TANK, TOWER, WIRE_E, WIRE_W, WIRE_W2, YARD, YARD_DOOR } from '../src/levels/railyard';
+import { RAILYARD } from '../src/story/script';
 
 const DT = 1 / 120;
 const idle: SimInput = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, firePressed: false, fireHeld: false, slidePressed: false };
@@ -78,14 +79,14 @@ describe('grinding', () => {
     expect(Math.hypot(sim.player.vel.x, sim.player.vel.z)).toBeGreaterThan(GRIND.min);
   });
 
-  it('over the cut: down the cable, off the snapped pole, onto the one up the far side, and over to the coal stage', () => {
+  it('over the cut: down the cable, off the snapped pole, onto the one up the far side, and over to the substation', () => {
     const sim = yard();
     run(sim, 0.2);
     dropOn(sim, CABLE_DOWN, 1, 12);
     const ev = run(sim, 6);
     const starts = ev.filter((e) => e.type === 'grindStart').length;
     expect(starts).toBeGreaterThanOrEqual(2);
-    expect(sim.player.pos.z).toBeLessThan(COAL.max.z);
+    expect(sim.player.pos.z).toBeLessThan(SUBSTATION.max.z);
     expect(sim.player.pos.y).toBeGreaterThan(-0.5);
     expect(CABLE_UP.points[0].z).toBeLessThan(CABLE_DOWN.points.at(-1)!.z);
   });
@@ -129,13 +130,14 @@ describe('the long way to SPLINE', () => {
 
   it("the gantry's end: jump, Ray Line the hook, swing out over the drop, let go at the top: down onto the tank", () => {
     const sim = withLine();
-    sim.player.pos = { x: 6, y: 6.4, z: -160 };
+    const E = GANTRY.min.z; // (the gantry's end)
+    sim.player.pos = { x: 6, y: 6.4, z: E + 8 };
     let fired = false, released = false, swung = false;
     for (let i = 0; i < 700; i++) {
       const p = sim.player;
       let inp: Partial<SimInput> = { moveZ: 1 };
-      if (p.pos.z < -166 && p.grounded && !fired) inp = { ...inp, jumpPressed: true, jumpHeld: true };
-      if (!fired && !p.grounded && p.pos.z < -166.5) {
+      if (p.pos.z < E + 2 && p.grounded && !fired) inp = { ...inp, jumpPressed: true, jumpHeld: true };
+      if (!fired && !p.grounded && p.pos.z < E + 1.5) {
         aimAt(sim, SWING_TOWER);
         inp = { ...inp, linePressed: true };
         fired = true;
@@ -153,11 +155,11 @@ describe('the long way to SPLINE', () => {
     expect(swung).toBe(true);
     expect(sim.player.pos.z).toBeLessThan(TANK.max.z);
     expect(sim.player.pos.y).toBeGreaterThan(TANK.max.y - 0.2);
-    // Off the tank, down the overflow into the switch yard
+    // Off the tank, along the overflow pipe onto the container deck
     dropOn(sim, OVERFLOW, 0.5, 8);
     run(sim, 4);
-    expect(sim.player.pos.z).toBeLessThan(SWITCH.max.z);
-    expect(sim.player.pos.y).toBeGreaterThan(-0.2);
+    expect(sim.player.pos.z).toBeLessThan(STACKS.max.z);
+    expect(sim.player.pos.y).toBeGreaterThan(STACKS.max.y - 0.2);
   });
 
   for (const boost of [false, true]) {
@@ -181,9 +183,9 @@ describe('the long way to SPLINE', () => {
         if (fired) p.yaw = 0;
         sim.step({ ...idle, ...inp }, DT);
         for (const e of sim.drain()) if (e.type === 'grindEnd') ended = true;
-        if (p.pos.z < APRON.max.z && p.grounded) break;
+        if (p.pos.z < BRIDGE_END.max.z && p.grounded) break;
       }
-      expect(sim.player.pos.z).toBeLessThan(APRON.max.z);
+      expect(sim.player.pos.z).toBeLessThan(BRIDGE_END.max.z);
       expect(sim.player.pos.y).toBeGreaterThan(-0.2);
     });
   }
@@ -287,3 +289,153 @@ describe('SPLINE', () => {
 });
 
 export const _unused: Vec3 | null = null;
+
+describe('the longer way (the wires, the cranes, the coaling tower)', () => {
+  /** Grind the wires from the stay's foot: hop across to the other wire where yours is about to end (or don't). */
+  function wires(hop: boolean, boost: boolean) {
+    const sim = yard();
+    run(sim, 0.2);
+    dropOn(sim, WIRE_W, 0.5, 9);
+    let hops = 0, side = 0, onEast = false, onWest2 = false;
+    for (let i = 0; i < 120 * 14; i++) {
+      const p = sim.player, g = sim.grind;
+      let inp: Partial<SimInput> = {};
+      if (boost && g && i % 100 === 10) inp.slidePressed = true;
+      if (hop && g?.rail === WIRE_W && p.pos.z < -137 && hops === 0) { inp.jumpPressed = true; side = 1; hops++; }
+      if (hop && g?.rail === WIRE_E && p.pos.z < -156 && hops === 1) { inp.jumpPressed = true; side = -1; hops++; }
+      // In the air: hold jump and forward, steer for the other wire
+      if (!g && side) inp = { ...inp, jumpHeld: true, moveZ: 1, moveX: Math.max(-1, Math.min(1, (side * 1.5 - p.pos.x) * 1.5 - p.vel.x * 0.4)) };
+      p.yaw = 0;
+      sim.step({ ...idle, ...inp }, DT);
+      if (sim.drain().some((e) => e.type === 'grindStart')) side = 0;
+      if (sim.grind?.rail === WIRE_E) onEast = true;
+      if (sim.grind?.rail === WIRE_W2) onWest2 = true;
+      if ((p.grounded && p.pos.z < COAL.max.z) || p.pos.y < -8) break;
+    }
+    return { sim, onEast, onWest2 };
+  }
+
+  it('the wires: both snapped, in different places, over nothing; the stay goes up from the substation', () => {
+    expect(WIRE_W.points[0].z).toBeLessThan(SUBSTATION.max.z);
+    expect(WIRE_W.points[0].z).toBeGreaterThan(SUBSTATION.min.z);
+    const end = (r: typeof WIRE_W) => r.points.at(-1)!.z;
+    expect(WIRE_E.points[0].z).toBeGreaterThan(end(WIRE_W)); // (the east one starts before the west one snaps)
+    expect(WIRE_W2.points[0].z).toBeGreaterThan(end(WIRE_E)); // (and the west one starts again before the east one snaps)
+    expect(end(WIRE_W) - WIRE_W2.points[0].z).toBeGreaterThan(8); // (too far to just jump the snap)
+    expect(Math.abs(WIRE_E.points[0].x - WIRE_W.points[0].x)).toBeGreaterThan(GRIND.reach * 3);
+    // Nothing under them
+    const under = RAILYARD_LEVEL.blocks.filter((b) => b.kind === 'floor' && b.max.z < SUBSTATION.min.z && b.min.z > COAL.max.z);
+    expect(under).toEqual([]);
+  });
+
+  it("stay on the one wire and you go off its snap into nothing", () => {
+    const { sim, onEast } = wires(false, false);
+    expect(onEast).toBe(false);
+    expect(sim.player.pos.y).toBeLessThan(-5);
+  });
+
+  for (const boost of [false, true]) {
+    it(`hop across to the other wire and back: along them, and down the dropper onto the coal stage (${boost ? 'boosting' : 'not boosting'})`, () => {
+      const { sim, onEast, onWest2 } = wires(true, boost);
+      expect(onEast).toBe(true);
+      expect(onWest2).toBe(true);
+      expect(sim.player.grounded).toBe(true);
+      expect(sim.player.pos.z).toBeLessThan(COAL.max.z);
+      expect(sim.player.pos.y).toBeGreaterThan(-0.2);
+    });
+  }
+
+  /** Run off this edge, Ray Line the hook, swing, let go past it: grounded where? */
+  function swing(sim: Sim, edge: number, hook: Vec3) {
+    let fired = false, released = false, swung = false;
+    for (let i = 0; i < 900; i++) {
+      const p = sim.player;
+      let inp: Partial<SimInput> = { moveZ: 1 };
+      if (p.pos.z < edge + 2 && p.grounded && !fired) inp = { ...inp, jumpPressed: true, jumpHeld: true };
+      if (!fired && !p.grounded && p.pos.z < edge + 1.5) {
+        aimAt(sim, hook);
+        inp = { ...inp, linePressed: true };
+        fired = true;
+      }
+      if (sim.line?.swing) swung = true;
+      if (fired && !released && sim.line && p.pos.z < hook.z - 4 && p.vel.y < 3) {
+        inp = { ...inp, jumpPressed: true };
+        released = true;
+      }
+      if (released) p.yaw = 0;
+      sim.step({ ...idle, ...inp }, DT);
+      sim.drain();
+      if (released && (p.grounded || sim.grind)) break;
+    }
+    return swung;
+  }
+
+  it('the cranes: the pipe onto the container deck; swing from the first hook onto the stack, from the second into the switch yard', () => {
+    const sim = withLine();
+    sim.player.pos = { x: 0, y: STACKS.max.y, z: STACKS.min.z + 8 };
+    run(sim, 0.2);
+    expect(swing(sim, STACKS.min.z, SWING_CRANE[0])).toBe(true);
+    expect(sim.player.pos.z).toBeLessThan(ISLAND.max.z);
+    expect(sim.player.pos.z).toBeGreaterThan(ISLAND.min.z);
+    expect(sim.player.pos.y).toBeGreaterThan(ISLAND.max.y - 0.2);
+    sim.player.pos = { x: 0, y: ISLAND.max.y, z: ISLAND.max.z - 2 };
+    sim.player.vel = { x: 0, y: 0, z: 0 };
+    run(sim, 0.2);
+    expect(swing(sim, ISLAND.min.z, SWING_CRANE[1])).toBe(true);
+    expect(sim.player.pos.z).toBeLessThan(SWITCH.max.z);
+    expect(sim.player.pos.y).toBeGreaterThan(-0.2);
+    // Between them, a drop: nothing to walk on from the deck to the stack, or from the stack to the switch yard
+    const floors = RAILYARD_LEVEL.blocks.filter((b) => b.kind !== 'wall' && b.max.y > -3 && ((b.max.z < STACKS.min.z && b.min.z > ISLAND.max.z) || (b.max.z < ISLAND.min.z && b.min.z > SWITCH.max.z)));
+    expect(floors).toEqual([]);
+  });
+
+  for (const boost of [false, true]) {
+    it(`the coaling tower: hop onto the rail's foot, round and round up the tower, down the chute onto the apron (${boost ? 'boosting' : 'not boosting'})`, () => {
+      const sim = yard();
+      sim.player.pos = { x: TOWER.x - TOWER.r, y: 0, z: BRIDGE_END.max.z - 3 };
+      run(sim, 0.2);
+      let top = -Infinity, east = false;
+      for (let i = 0; i < 120 * 30; i++) {
+        const p = sim.player;
+        const inp: Partial<SimInput> = { moveZ: sim.grind ? 0 : 1, jumpHeld: !sim.grind && !p.grounded };
+        if (!sim.grind && p.grounded && p.pos.z < BRIDGE_END.max.z - 9) Object.assign(inp, { jumpPressed: true, jumpHeld: true });
+        if (boost && sim.grind && i % 100 === 10) inp.slidePressed = true;
+        p.yaw = 0;
+        sim.step({ ...idle, ...inp }, DT);
+        sim.drain();
+        if (sim.grind?.rail === SPIRAL) {
+          top = Math.max(top, p.pos.y);
+          if (p.pos.x > TOWER.x + TOWER.r - 1) east = true;
+        }
+        if (p.grounded && p.pos.z < APRON.max.z) break;
+      }
+      expect(east).toBe(true); // (it went round)
+      expect(top).toBeGreaterThan(TOWER.top + 1); // (and up over the tower's top)
+      expect(sim.player.grounded).toBe(true);
+      expect(sim.player.pos.z).toBeLessThan(APRON.max.z);
+      expect(sim.player.pos.z).toBeGreaterThan(YARD_DOOR.max.z - 1);
+      expect(sim.player.pos.y).toBeGreaterThan(-0.2);
+    });
+  }
+
+  it('the spiral keeps clear of the tower, and the chute comes off its top', () => {
+    const pts = SPIRAL.points;
+    for (const q of pts) {
+      const out = Math.max(Math.abs(q.x - TOWER.x), Math.abs(q.z - TOWER.z));
+      expect(out).toBeGreaterThan(TOWER.half + 0.6);
+    }
+    expect(pts[CHUTE_FROM].y).toBeCloseTo(TOWER.to);
+    expect(pts.at(-1)!.z).toBeLessThan(APRON.max.z);
+    expect(pts.at(-1)!.z).toBeGreaterThan(APRON.min.z);
+  });
+
+  it('longer: about 580 m to the door, ten checkpoints, and every new stretch has its lines', () => {
+    expect(YARD_DOOR.max.z).toBeLessThan(-550);
+    expect(RAILYARD_LEVEL.checkpoints.length).toBe(10);
+    for (const id of RAILYARD_LEVEL.triggers!.map((t) => t.id)) expect(RAILYARD[id]?.length, id).toBeGreaterThan(0);
+    for (const id of ['railWires', 'railCranes', 'railTower']) expect(RAILYARD_LEVEL.triggers!.some((t) => t.id === id)).toBe(true);
+    // Up on the viaduct, not adrift
+    expect(RAILYARD_LEVEL.scenery?.viaduct).toBeTruthy();
+    expect(RAILYARD_LEVEL.scenery?.debris ?? 0).toBe(0);
+  });
+});
