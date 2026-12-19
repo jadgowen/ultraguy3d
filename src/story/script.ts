@@ -760,6 +760,16 @@ export const MISSION7: Record<string, Line[]> = {
     K('still here? that\'s a b-bug.'),
     R("Too high to jump! Is that an anchor up there? Back up a bit and swing over it on the Ray Line!"),
   ],
+  tower: [
+    R("A clock tower! Its front's striped all the way up. Boots on, climb it, and over the top!"),
+    J("Check the time on your way past, man. Oh. No hands. That's... bleak."),
+  ],
+  pylons: [
+    R("Power lines. The pylons are still standing, but there's nothing between them. Ray Line, pylon to pylon: there's a light over each one."),
+  ],
+  tunnel: [
+    R("A tunnel, through a bit of hill that came off with the road. It's dark in there, and something's jammed across it. Get low!"),
+  ],
   stones: [R("Stepping stones over nothing. Don't look down. Actually, do look down. Just don't fall.")],
   clipwall2: [
     K('let me just... c-c-clip that.'),

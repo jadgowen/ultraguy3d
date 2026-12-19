@@ -171,6 +171,9 @@ export interface SceneryPlan {
   /** NORMAL's fortress round the way through (Mission 6's): towers out of the cloud both sides and at both
    *  ends, beams over, the rooms hung from them on chains (src/render/fortress.ts). */
   fortress?: { clear: number; hangs: { x: number; y: number; z: number }[] };
+  /** The edge of the world round the way through (Mission 7's): torn-off scraps of the world near, and past
+   *  them the world not drawn yet, in wireframe (src/render/worldedge.ts). */
+  edge?: { clear: number; wire: string };
   /** Kelp swaying up off the floor where the water's deep (this colour), and bubbles rising. */
   kelp?: string;
   /** The reef's life on the sea floor: coral, anemones, starfish, schools of fish, shafts of light (src/render/reef.ts). */

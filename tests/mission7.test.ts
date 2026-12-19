@@ -13,7 +13,7 @@ import { LINE, clearLine } from '../src/game/line';
 import { type PlayerInput, SLIDE_BODY, createPlayer, stepPlayer } from '../src/game/player';
 import { CLIP_WALL, type SimInput, Sim } from '../src/game/sim';
 import { ALL_TOOLS, TOOLS } from '../src/game/tools';
-import { CEILING, EDGE_END, EDGE_START, ISLAND_MID, ISLETS, ISLET_ANCHORS, ISLET_GAP, MISSION7, PILLAR, RAVINE_ANCHOR, SWING_ANCHOR, TILES, WALLS } from '../src/levels/mission7';
+import { CEILING, HIGH, PYLONS, PYLON_ANCHORS, TOWER, TUNNEL, EDGE_END, EDGE_START, ISLAND_MID, ISLETS, ISLET_ANCHORS, ISLET_GAP, MISSION7, PILLAR, RAVINE_ANCHOR, SWING_ANCHOR, TILES, WALLS } from '../src/levels/mission7';
 import { CHAPTERS } from '../src/levels/index';
 import { FIT, HAULER, MISSION7 as LINES, NOTES } from '../src/story/script';
 
@@ -626,7 +626,7 @@ describe('the way through', () => {
   });
 
   it('the hanging crossing: too wide to jump, and hand over hand under the ceiling gets you over', () => {
-    const before = MISSION7.blocks.find((b) => b.max.z === -102)!, after = MISSION7.blocks.find((b) => b.max.z === -126)!;
+    const before = MISSION7.blocks.find((b) => b.max.z === -136)!, after = MISSION7.blocks.find((b) => b.max.z === -160)!;
     expect(before.min.z - after.max.z).toBeGreaterThan(10);
     expect(CEILING.max.z).toBeGreaterThan(before.min.z);
     expect(CEILING.min.z).toBeLessThan(after.max.z);
@@ -640,5 +640,86 @@ describe('the way through', () => {
     run(sim, 0.5, { moveZ: 1 });
     expect(sim.player.pos.z).toBeLessThan(after.max.z - 1);
     expect(sim.player.pos.y).toBeCloseTo(after.max.y, 1);
+  });
+});
+
+describe('the longer way', () => {
+  /** Fire the Ray Line from where you stand at an anchor straight ahead (north), then let it put you down. */
+  const swing = (sim: Sim, anchor: Vec3) => {
+    const p = sim.player.pos;
+    const eye = v3(p.x, p.y + 1.55, p.z);
+    expect(Math.hypot(anchor.x - eye.x, anchor.y - eye.y, anchor.z - eye.z)).toBeLessThan(LINE.range);
+    expect(clearLine(eye, anchor, MISSION7.blocks)).toBe(true);
+    sim.player.yaw = 0;
+    sim.player.pitch = Math.atan2(anchor.y - eye.y, eye.z - anchor.z);
+    run(sim, 0.05);
+    expect(run(sim, DT, { linePressed: true } as Partial<SimInput>).some((e) => e.type === 'lineFired' && !('miss' in e && e.miss))).toBe(true);
+    run(sim, 3);
+  };
+
+  it('the clock tower: walk into its striped face on the Boots and you climb it; over the top, down its roof, onto the ledge', () => {
+    const sim = mission();
+    sim.player.pos = v3(0, HIGH, TOWER.z0 + 2.5);
+    sim.player.yaw = 0;
+    run(sim, 0.1);
+    run(sim, 4, { moveZ: 1 });
+    run(sim, 0.4);
+    expect(sim.player.pos.y).toBeCloseTo(TOWER.top, 1);
+    expect(sim.player.pos.z).toBeLessThan(TOWER.z0);
+    // On over the belfry's floor, off the far side onto the roof, off that onto the ledge
+    for (let t = 0; t < 5 && !(sim.player.grounded && sim.player.pos.z < TOWER.ledge.z0 - 1); t += DT) run(sim, DT, { moveZ: 1 });
+    run(sim, 0.4);
+    expect(sim.player.pos.y).toBeCloseTo(HIGH, 1);
+    expect(sim.player.pos.z).toBeLessThan(TOWER.ledge.z0);
+    expect(sim.player.pos.z).toBeGreaterThan(TOWER.ledge.z1);
+    // Without the Boots, its face is only a wall
+    const s2 = mission(ALL_TOOLS.filter((t) => t !== 'clipDash' && t !== 'gravityBoots'));
+    s2.player.pos = v3(0, HIGH, TOWER.z0 + 2.5);
+    s2.player.yaw = 0;
+    run(s2, 0.1);
+    run(s2, 3, { moveZ: 1 });
+    expect(s2.player.pos.y).toBeLessThan(HIGH + 3);
+  });
+
+  it("the pylons: each gap's too wide to jump; the Ray Line takes you pylon to pylon, and onto the pad past them", () => {
+    const edges = [PYLONS.start.z1, ...PYLONS.tops.flatMap((t) => [t.z + 1.5, t.z - 1.5]), PYLONS.pad];
+    for (let i = 0; i < edges.length; i += 2) expect(edges[i] - edges[i + 1]).toBeGreaterThanOrEqual(8.5);
+    const sim = mission();
+    sim.player.pos = v3(0, HIGH, PYLONS.start.z1 + 0.5);
+    run(sim, 0.1);
+    for (const [k, t] of PYLONS.tops.entries()) {
+      swing(sim, PYLON_ANCHORS[k]);
+      expect(sim.player.pos.y).toBeCloseTo(t.top, 1);
+      expect(Math.abs(sim.player.pos.z - t.z)).toBeLessThan(1.5);
+    }
+    swing(sim, PYLON_ANCHORS[2]);
+    expect(sim.player.pos.y).toBeCloseTo(HIGH, 1);
+    expect(sim.player.pos.z).toBeLessThan(PYLONS.pad);
+  });
+
+  it('the tunnel: roofed all through; the lorry across it, you slide under, and walking only stops you', () => {
+    for (let z = TUNNEL.z1 + 0.5; z < TUNNEL.z0; z += 2) expect(solidAt(MISSION7.blocks, v3(0, TUNNEL.roof + 1, z))).toBe(true);
+    const walk = mission();
+    walk.player.pos = v3(2, HIGH, TUNNEL.lorry.max.z + 3);
+    walk.player.yaw = 0;
+    run(walk, 0.1);
+    run(walk, 1.5, { moveZ: 1 });
+    expect(walk.player.pos.z).toBeGreaterThan(TUNNEL.lorry.max.z);
+    const slide = mission();
+    slide.player.pos = v3(2, HIGH, TUNNEL.lorry.max.z + 1.5);
+    slide.player.yaw = 0;
+    run(slide, 0.1);
+    run(slide, DT, { moveZ: 1, slidePressed: true });
+    run(slide, 0.6, { moveZ: 1 });
+    expect(slide.player.pos.z).toBeLessThan(TUNNEL.lorry.min.z);
+  });
+
+  it('is longer: about 490 m from the town square to the island, nine checkpoints, lines for each new stretch', () => {
+    expect(EDGE_START - EDGE_END).toBeGreaterThan(485);
+    expect(MISSION7.checkpoints.length).toBe(9);
+    for (const id of ['tower', 'pylons', 'tunnel']) {
+      expect(LINES[id]?.length).toBeGreaterThan(0);
+      expect(MISSION7.triggers!.some((t) => t.id === id)).toBe(true);
+    }
   });
 });

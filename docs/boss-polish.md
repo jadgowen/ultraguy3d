@@ -1355,6 +1355,28 @@ Playtest: "now do the same for mission 6": longer, and the open feel gone.
 - ☑ **The lines** on leaving rooms A, C and D are about the new stretches now; the old ones (the span, the
   cubes, the court) come where those start.
 
+## Mission 7, longer, and closed in (round 130) ☑
+
+Playtest: "now do the same for mission 7": longer, and the open feel gone.
+- ☑ **Why it felt open:** past the town, a road of scraps across an empty violet void, a few rocks
+  drifting in it, nothing else in any direction.
+- ☑ **The world coming apart round it** (SceneryPlan.edge, src/render/worldedge.ts): both sides, all the
+  way, scraps of the world torn off and hanging tilted (grass, earth, the rock under them; houses, trees,
+  lamp posts, fences on them), bigger ones further out; and past them the world not drawn yet: houses and
+  hills in violet wireframe on a wireframe ground far below.
+- ☑ **Three new stretches** (about 490 m from the square to the island instead of 390, nine checkpoints
+  instead of six; everything past each moved on, the edge's end and the island with it):
+  - the clock tower (after the upper deck): its striped face up on the Gravity Boots, over its belfry, down
+    its lower roof (a gun on it) to a ledge;
+  - the pylons (after the hanging crossing): an old power line's pylons over nothing, each gap too wide to
+    jump, an anchor over each pylon and the pad past them: the Ray Line, pylon to pylon, drones off both
+    sides;
+  - the tunnel (after the car park): through a scrap of hill torn off with the road, dark, a wreck across
+    half of it, a lorry jack-knifed across all of it to slide under, a burrower and a rammer. CLIP's third
+    wall goes up as you come out of it.
+- ☑ **A file nearly lost:** the new backdrop was first written over src/render/edge.ts (EDGE's model); put
+  back from git, and the backdrop is worldedge.ts.
+
 ## Next
 
 <!-- Add notes here as you play. -->
