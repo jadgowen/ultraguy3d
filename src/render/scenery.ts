@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import { type ReefSpot, reefLife } from './reef';
 import { buildCoast } from './coast';
 import { buildBog } from './bog';
+import { buildFortress } from './fortress';
 import { Box3 } from 'three';
 import { type Block, type Current, type Level, type SceneryPlan, type Theme, currentOn } from '../game/level';
 import { COLLAPSE_PLANE } from './world';
@@ -429,6 +430,7 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
 
   const coast = plan.coast ? buildCoast(root, lo, hi, plan.coast, rand) : null;
   if (plan.bog) buildBog(root, lo, hi, plan.bog, rand);
+  if (plan.fortress) buildFortress(root, lo, hi, plan.fortress, rand);
 
   // Chunks of the world adrift in the void round the stage, turning slowly, keeping clear of the way through
   const drift: { m: THREE.Matrix4; at: THREE.Vector3; spin: THREE.Vector3; size: THREE.Vector3; phase: number }[] = [];

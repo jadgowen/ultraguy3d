@@ -168,6 +168,9 @@ export interface SceneryPlan {
   /** More marsh round the stage (Mission 5's): its water out to the horizon, dead trees crowding the walls,
    *  hummocks and dead forest out past them (src/render/bog.ts). */
   bog?: { y: number; water: string };
+  /** NORMAL's fortress round the way through (Mission 6's): towers out of the cloud both sides and at both
+   *  ends, beams over, the rooms hung from them on chains (src/render/fortress.ts). */
+  fortress?: { clear: number; hangs: { x: number; y: number; z: number }[] };
   /** Kelp swaying up off the floor where the water's deep (this colour), and bubbles rising. */
   kelp?: string;
   /** The reef's life on the sea floor: coral, anemones, starfish, schools of fish, shafts of light (src/render/reef.ts). */

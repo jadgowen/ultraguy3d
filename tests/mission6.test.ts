@@ -14,7 +14,7 @@ import type { Block } from '../src/game/level';
 import { MISSION2 } from '../src/levels/mission2';
 import { MISSION4 } from '../src/levels/mission4';
 import { MISSION5 } from '../src/levels/mission5';
-import { ARENA, BUOY, CUBES, CUBES_ANCHOR, CUBES_BUOY, COURT, DECK, DRIFTS, D_TURNS, HIGH, ISLANDS, LIFT, MISSION6, OUTER_ANCHOR, PAD_ROUTES, ROOM_D, SPAN, doorway, hallBlocks } from '../src/levels/mission6';
+import { ARENA, BUOY, FLING, GALLERY, GALLERY_TOWERS, LEAPS, STACK, CUBES, CUBES_ANCHOR, CUBES_BUOY, COURT, DECK, DRIFTS, D_TURNS, HIGH, ISLANDS, LIFT, MISSION6, OUTER_ANCHOR, PAD_ROUTES, ROOM_D, SPAN, doorway, hallBlocks } from '../src/levels/mission6';
 import { DRIFT, driftAt, driftState } from '../src/game/drift';
 import { LINE, clearLine } from '../src/game/line';
 import { MISSION6 as LINES, NOTES } from '../src/story/script';
@@ -339,7 +339,7 @@ describe('between the rooms: gravity bands', () => {
   });
 
   it("the court's bands push you back the way you came", () => {
-    const band = DRIFTS.find((d) => d.push.z > 0)!;
+    const band = DRIFTS.find((d) => d.push.z > 0 && d.box.max.z <= COURT.z0)!;
     const sim = mission();
     sim.time = band.cycle!.at ?? 0;
     const z = (band.box.min.z + band.box.max.z) / 2;
@@ -704,5 +704,108 @@ describe('the fortress', () => {
     expect(MISSION6.rooms!.length).toBe(4);
     for (const t of MISSION6.triggers!) expect(LINES[t.id]).toBeDefined();
     expect(NOTES[MISSION6.notes![0].id]).toBeDefined();
+  });
+});
+
+describe('the longer way', () => {
+  /** Run north (yaw 0) from z, and jump at the edge `edge`: double jump at the top. Where you end up. */
+  const leap = (sim: Sim, from: number, edge: number) => {
+    sim.player.pos = v3(0, 0, from);
+    sim.player.yaw = 0;
+    run(sim, 0.1);
+    for (let t = 0; t < 3 && sim.player.pos.z > edge + 0.3; t += DT) run(sim, DT, { moveZ: 1 });
+    run(sim, DT, { moveZ: 1, jumpPressed: true, jumpHeld: true });
+    run(sim, 0.3, { moveZ: 1, jumpHeld: true });
+    run(sim, DT, { moveZ: 1, jumpPressed: true, jumpHeld: true });
+    for (let t = 0; t < 3 && !sim.player.grounded && sim.player.pos.y > -6; t += DT) run(sim, DT, { moveZ: 1, jumpHeld: true });
+    return sim.player.pos;
+  };
+  const bandOver = (z: number) => DRIFTS.find((d) => d.push.z < 0 && d.box.min.z < z && d.box.max.z > z)!;
+  /** The sim's clock at the start of a band's lit part (or its dark part). */
+  const at = (d: (typeof DRIFTS)[number], lit: boolean) => {
+    const { on, off, at: a = 0 } = d.cycle!;
+    const p = on + off;
+    return ((((lit ? 0 : on + 0.02) - a) % p) + p) % p + p;
+  };
+
+  it("the long jump: each gap's too wide for a double jump; jump into its band while it's lit and it throws you over", () => {
+    for (const g of LEAPS) {
+      const band = bandOver((g.from + g.to) / 2);
+      expect(band.push.z).toBe(-FLING);
+      const dark = mission(['springBoots']);
+      dark.time = at(band, false);
+      expect(leap(dark, g.from + 2.5, g.from).y).toBeLessThan(-1); // short, and falling
+      const lit = mission(['springBoots']);
+      lit.time = at(band, true) - 0.3; // (lit by the time you're over the edge)
+      const p = leap(lit, g.from + 2.5, g.from);
+      expect(p.y).toBeCloseTo(0, 1);
+      expect(p.z).toBeLessThan(g.to);
+    }
+  });
+
+  it('the gallery: roofed, windows both sides, gun towers outside that can see in; the hole in its floor is a jump, shoved back while its band is lit', () => {
+    const roofed = (z: number) => MISSION6.blocks.some((b) => b.min.y >= GALLERY.roof - 0.01 && b.min.z <= z && b.max.z >= z && b.min.x <= 0 && b.max.x >= 0);
+    for (let z = GALLERY.z1 + 1; z < GALLERY.z0; z += 3) expect(roofed(z)).toBe(true);
+    // Each tower sees in, through a window, to the middle of the gallery opposite it
+    for (const [x, z] of GALLERY_TOWERS) {
+      const eye = v3(x, 2, z), you = v3(0, 1.2, z + (z === -162 ? -2 : 1));
+      expect(MISSION6.enemies.some((e) => e.kind === 'sentry' && Math.abs(e.pos.x - x) < 0.1 && Math.abs(e.pos.z - z) < 0.1)).toBe(true);
+      expect(clearLine(eye, you, MISSION6.blocks.filter((b) => b.kind !== 'platform'))).toBe(true);
+    }
+    const band = DRIFTS.find((d) => d.push.z > 0 && d.box.max.z > GALLERY.z1 && d.box.min.z < GALLERY.z0)!;
+    const dark = mission();
+    dark.time = at(band, false);
+    expect(leap(dark, GALLERY.hole.from + 2.5, GALLERY.hole.from).z).toBeLessThan(GALLERY.hole.to);
+    expect(dark.player.pos.y).toBeCloseTo(0, 1);
+    const lit = mission();
+    lit.time = at(band, true) - 0.5; // (it comes on just as you jump: lit while you're getting there, it slows you)
+    const back = leap(lit, GALLERY.hole.from + 2.5, GALLERY.hole.from);
+    expect(back.z > GALLERY.hole.from - 0.7 || back.y < -1).toBe(true); // shoved back: onto the near side (its striped lip), or into the hole
+  });
+
+  it('the stack: step off into a lift while it is lit and it takes you up onto the platform; on the top one, onto it; then down to the court', () => {
+    const sim = mission();
+    const [l0, l1] = STACK.lifts;
+    const b0 = DRIFTS.find((d) => d.push.y > 0 && d.box.min.z === l0.z1)!;
+    sim.time = at(b0, true);
+    sim.player.pos = v3(0, 0, l0.z0 + 2);
+    sim.player.yaw = 0;
+    run(sim, 0.1);
+    run(sim, 0.35, { moveZ: 1 }); // in
+    run(sim, 0.9); // up
+    expect(sim.player.pos.y).toBeGreaterThan(STACK.first.y);
+    run(sim, 0.6, { moveZ: 1 }); // and on
+    run(sim, 0.6);
+    expect(sim.player.pos.y).toBeCloseTo(STACK.first.y, 1);
+    // The second: from the first platform
+    const b1 = DRIFTS.find((d) => d.push.y > 0 && d.box.min.z === l1.z1)!;
+    sim.player.pos = v3(0, STACK.first.y, l1.z0 + 2);
+    sim.time = at(b1, true);
+    run(sim, 0.4, { moveZ: 1 });
+    run(sim, 1.1);
+    run(sim, 0.6, { moveZ: 1 });
+    run(sim, 0.6);
+    expect(sim.player.pos.y).toBeCloseTo(STACK.top.y, 1);
+    // Dark, it lets you sink: but it's on again before you're gone
+    const s2 = mission();
+    s2.time = at(b0, false);
+    s2.player.pos = v3(0, 3, (l0.z0 + l0.z1) / 2);
+    const ev = run(s2, 3);
+    expect(ev.some((e) => e.type === 'pit')).toBe(false);
+    expect(s2.player.pos.y).toBeGreaterThan(-28);
+    // Off the top platform's end, down the step to the court
+    const s3 = mission();
+    s3.player.pos = v3(-2, STACK.top.y, STACK.top.z1 + 1);
+    s3.player.yaw = 0;
+    run(s3, 1.6, { moveZ: 1 });
+    run(s3, 0.5);
+    expect(s3.player.pos.y).toBeCloseTo(0, 1);
+    expect(s3.player.pos.z).toBeLessThan(COURT.z0);
+  });
+
+  it('is longer: about 400 m from the drop ship to NORMAL, eleven checkpoints, lines for each new stretch', () => {
+    expect(MISSION6.spawn.z - ARENA.centre.z).toBeGreaterThan(395);
+    expect(MISSION6.checkpoints.length).toBe(11);
+    for (const id of ['outA', 'outC', 'outD', 'span', 'cubes', 'court']) expect(LINES[id]?.length).toBeGreaterThan(0);
   });
 });

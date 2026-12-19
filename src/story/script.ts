@@ -464,7 +464,11 @@ export const MISSION6: Record<string, Line[]> = {
   ],
   outA: [
     R("You walked up a WALL. And the room just... went with you. My stomach went with it, and I'm not even there."),
-    R("See those violet strips across the walkway, and no rails? That's NORMAL's pull leaking out. Lit, they shove you sideways, right off it."),
+    R("Now the walkway's broken off. Too far to jump, even twice. But there's a violet strip across the gap: when it's lit, it throws you."),
+    P('bwee! (it flashes dark, then lit: run and jump while it is lit)'),
+  ],
+  span: [
+    R("More of those strips across the walkway, and no rails. These ones shove you sideways, right off it."),
     P('bwee! (it flashes dark, then lit, then dark: wait for dark, then run)'),
   ],
   rammers: [R("Big bot on the wide bit! It charges in a straight line: step aside and let it hit the rail. Then it's open.")],
@@ -481,6 +485,10 @@ export const MISSION6: Record<string, Line[]> = {
   ],
   gap: [R("That gap's too wide. But see the light over that little buoy? Ray Line to it, then on to the landing pad.")],
   outC: [
+    R("A gallery. Windows down both sides, and gun towers out past them. They'll shoot in. Use the crates."),
+    R("Hole in the floor halfway, with a strip over it. Lit, it shoves you back. Jump it while it's dark."),
+  ],
+  cubes: [
     R("NORMAL's cubes, hanging there. Hop them. That strip across the middle ones carries you sideways in the air: jump while it's dark."),
   ],
   cubeGap: [R("Too far to jump. The light over that little platform: Ray Line. Then there's a big bot on the deck, with a shield. Get round it.")],
@@ -489,6 +497,10 @@ export const MISSION6: Record<string, Line[]> = {
     R("Pip thinks: east wall, north wall, back down. Walk round the corner, and the corner turns the room round under you."),
   ],
   outD: [
+    R("Two lifts, one over the other. They pulse: lit, they take you up; dark, you sink. Ride it, and step off on top."),
+    J("Elevator music, man. I can hear it. In my mind."),
+  ],
+  court: [
     R("NORMAL's front yard. Those strips push you back the way you came, and there's a gun tower each side. Use the pillars."),
     R("And the floating ones are mines. They come to you. Shoot them before they get close."),
   ],

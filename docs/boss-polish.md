@@ -1336,6 +1336,25 @@ Playtest: "now do the same for mission 5": longer, and the open feel gone.
   just under the shore. Now everything goes down to the bed, and the deep water is 5 m deep: a double jump
   off its floor gets you up onto the shore. Falling in costs time and the mines, not a life.
 
+## Mission 6, longer, and closed in (round 129) ☑
+
+Playtest: "now do the same for mission 6": longer, and the open feel gone.
+- ☑ **Why it felt open:** a thin chain of walkways and rooms over a sea of cloud that went on for ever,
+  nothing either side of it, nothing over it; the rooms hung on nothing.
+- ☑ **NORMAL's fortress round it** (SceneryPlan.fortress, src/render/fortress.ts): towers out of the cloud
+  down both sides (a near row a street's width off, taller ones behind, a third row far out) and across both
+  ends, gold bands and lit windows; beams over the way through; each room hung on chains from a beam.
+- ☑ **Three new stretches** (about 400 m from the drop ship to NORMAL instead of 300, eleven checkpoints
+  instead of eight; everything north of each moved on):
+  - the long jump (out of A): the walkway breaks off over two gaps too wide for a double jump, a ledge
+    between with a gun post; a band across each gap throws you over while it's lit;
+  - the gallery (out of C): a covered walkway with windows down both sides, gun towers outside shooting
+    in, crates to get behind, a hole in the floor with a band over it that shoves you back, a rammer;
+  - the stack (out of D): two pulsing lifts (lit, up; dark, you sink till they come on), a platform on top
+    of each, a band across the top one and a gun post, then down to the court.
+- ☑ **The lines** on leaving rooms A, C and D are about the new stretches now; the old ones (the span, the
+  cubes, the court) come where those start.
+
 ## Next
 
 <!-- Add notes here as you play. -->
