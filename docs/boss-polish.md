@@ -1377,6 +1377,29 @@ Playtest: "now do the same for mission 7": longer, and the open feel gone.
 - ☑ **A file nearly lost:** the new backdrop was first written over src/render/edge.ts (EDGE's model); put
   back from git, and the backdrop is worldedge.ts.
 
+## Mission 8, longer, and closed in (round 131) ☑
+
+Playtest: "now do the same for mission 8": longer, and the open feel gone.
+- ☑ **Why it felt open:** a grey path across an empty void, grey chunks adrift in it, a dark floor of nothing.
+- ☑ **The back of the world round it** (SceneryPlan.backface, src/render/backface.ts), like the back of a
+  stage set: both sides, ranks of flats seen from behind (plain grey boards, their frames, every edge
+  showing), taller further out, each propped on a brace down to a weight on a grey ledge, the back of the
+  world's floor; across both ends a last rank; overhead, the world's underside, its grid showing, and the
+  upside-down copies of places hung from it on rods.
+- ☑ **The water reads as water:** on the backface's grey floors the usual faint water read as dry floor;
+  there (untextured levels) it's darker and thicker. FACE's flooded hall shows now too.
+- ☑ **Three new stretches** (about 280 m from the crack to the workshop instead of 170, nine checkpoints
+  instead of five; everything past each moved on):
+  - FOG's echo (after EDGE's barricades): a grey marsh, reeds in its shallows, dead trees; wade in, then
+    posts over the deep water in the middle, a jump apart (fall in: a double jump off its floor gets you back
+    up onto the shallows), mines out of the murk, a bomber over;
+  - the hanging places (out of NORMAL's room): the upside-down copies hang low over two drops too wide to
+    jump, an island between; their roofs are striped: hand over hand under them on the Gravity Boots, drones
+    off both sides;
+  - the unravelling (off CLIP's deck, once its machines are cleared): CLIP's edge comes on behind you again,
+    cutting the back of the world away, over five scraps of it to the last glitch wall. Caught, you're back
+    at the deck's end, as in Mission 7.
+
 ## Next
 
 <!-- Add notes here as you play. -->

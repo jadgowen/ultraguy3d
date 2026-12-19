@@ -174,6 +174,10 @@ export interface SceneryPlan {
   /** The edge of the world round the way through (Mission 7's): torn-off scraps of the world near, and past
    *  them the world not drawn yet, in wireframe (src/render/worldedge.ts). */
   edge?: { clear: number; wire: string };
+  /** The back of the world round the way through (Mission 8's): flats seen from behind, propped on braces,
+   *  both sides; the world's underside for a ceiling, rods down from it to what hangs lower
+   *  (src/render/backface.ts). */
+  backface?: { clear: number; ceiling: number; hangs: { x: number; y: number; z: number }[] };
   /** Kelp swaying up off the floor where the water's deep (this colour), and bubbles rising. */
   kelp?: string;
   /** The reef's life on the sea floor: coral, anemones, starfish, schools of fish, shafts of light (src/render/reef.ts). */

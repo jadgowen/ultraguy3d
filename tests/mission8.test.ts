@@ -9,7 +9,7 @@ import { FORMS, MESH, type MeshForm, type MeshShape, meshCentre, meshShard, mesh
 import { type SimInput, Sim } from '../src/game/sim';
 import { ALL_TOOLS } from '../src/game/tools';
 import { ARENA, CASES, CRACK, ECHO_PADS, GALLERY, GAP_ANCHOR, HALL, MISSION8, PILLARS, ROOM, TROPHIES, doorway } from '../src/levels/mission8';
-import { DIVE_WALL, ECHO_BARS, HIGH, POOL } from '../src/levels/mission8';
+import { DIVE_WALL, ECHO_BARS, HANGING, HIGH, LAST_WALL, MARSH, MARSH_POSTS, POOL, POST_TOP, SCRAPS, UNRAVEL } from '../src/levels/mission8';
 import { CHAPTERS } from '../src/levels/index';
 import { ACT4_CRAWL, HAULER, MISSION8 as LINES, NOTES } from '../src/story/script';
 
@@ -146,8 +146,8 @@ describe('MESH', () => {
     b.mode = mode;
     b.t = 0;
     b.invuln = 0;
-    b.pos = v3(0, HIGH, -186);
-    sim.player.pos = v3(0, HIGH, -178);
+    b.pos = v3(0, HIGH, ARENA.z0 + 12);
+    sim.player.pos = v3(0, HIGH, ARENA.z1 - 6);
     return b;
   }
   /** Look at a point (from your eye). */
@@ -485,4 +485,92 @@ describe('the backface', () => {
     expect(ARENA.x1 - ARENA.x0).toBeGreaterThan(20);
   });
 
+});
+
+describe('the longer way', () => {
+  it("FOG's echo: wading depth in the shallows, the posts a jump apart over the deep water; fall in and a double jump gets you back out", () => {
+    // Water over the shallows, waist deep; over the deep bit, over your head
+    expect(MISSION8.water.some((w) => w.max.y - MARSH.shallow > 0.5 && w.max.y - MARSH.shallow < 1.2 && w.min.z < MARSH.z1 + 1)).toBe(true);
+    expect(MARSH.surface - MARSH.floor).toBeGreaterThan(4);
+    // Shallows' edge, posts, shallows' far edge: no gap more than 3 m
+    const stops = [MARSH.deep.z0, ...MARSH_POSTS.flatMap(([, z]) => [z + 0.8, z - 0.8]), MARSH.deep.z1];
+    for (let i = 0; i < stops.length; i += 2) expect(stops[i] - stops[i + 1]).toBeLessThanOrEqual(3);
+    for (let i = 1; i < MARSH_POSTS.length; i++) expect(Math.abs(MARSH_POSTS[i][0] - MARSH_POSTS[i - 1][0])).toBeLessThan(3.6);
+    // In the deep water, against the far shallows' edge: a double jump and you're up in the shallows
+    const sim = mission();
+    sim.player.pos = v3(-4, MARSH.floor, MARSH.deep.z1 + 1.5);
+    sim.player.yaw = 0;
+    run(sim, 0.4, { moveZ: 1 });
+    expect(sim.player.pos.y).toBeCloseTo(MARSH.floor, 1);
+    run(sim, DT, { moveZ: 1, jumpPressed: true, jumpHeld: true });
+    run(sim, 0.5, { moveZ: 1, jumpHeld: true });
+    run(sim, DT, { moveZ: 1, jumpPressed: true, jumpHeld: true });
+    run(sim, 1.5, { moveZ: 1, jumpHeld: true });
+    expect(sim.player.pos.y).toBeCloseTo(MARSH.shallow, 1);
+    expect(sim.player.pos.z).toBeLessThan(MARSH.deep.z1);
+    // ...and from a post, a jump takes you to the next
+    const hop = mission();
+    const [[x0, z0], [x1, z1]] = MARSH_POSTS;
+    hop.player.pos = v3(x0, POST_TOP, z0);
+    hop.player.yaw = Math.atan2(-(x1 - x0), -(z1 - z0));
+    run(hop, 0.1);
+    run(hop, DT, { moveZ: 1, jumpPressed: true, jumpHeld: true });
+    for (let t = 0; t < 1.5 && Math.hypot(hop.player.pos.x - x1, hop.player.pos.z - z1) > 0.4; t += DT) run(hop, DT, { moveZ: 1, jumpHeld: true });
+    run(hop, 0.5);
+    expect(hop.player.pos.y).toBeCloseTo(POST_TOP, 1);
+  });
+
+  it('the hanging places: each drop too wide to jump; hand over hand under the roofs, onto the island, then the landing', () => {
+    const [r0, r1] = HANGING.roofs;
+    const from = [r0.max.z - 2, HANGING.island.z1];
+    const to = [HANGING.island.z0, HANGING.landing.z0];
+    for (let k = 0; k < 2; k++) {
+      expect(from[k] - to[k]).toBeGreaterThan(10);
+      expect((k === 0 ? r0 : r1).max.z).toBeGreaterThan(from[k]);
+      expect((k === 0 ? r0 : r1).min.z).toBeLessThan(to[k]);
+      const sim = mission();
+      sim.player.pos = v3(0, HIGH, from[k] + 1);
+      sim.player.yaw = 0;
+      run(sim, 0.1);
+      run(sim, 0.05, { jumpPressed: true, jumpHeld: true });
+      run(sim, 0.6, { jumpHeld: true });
+      for (let t = 0; t < 6 && sim.player.pos.z > to[k] - 1; t += DT) run(sim, DT, { jumpHeld: true, moveZ: 1 });
+      run(sim, 0.6);
+      expect(sim.player.pos.y).toBeCloseTo(HIGH, 1);
+      expect(sim.player.pos.z).toBeLessThan(to[k]);
+    }
+  });
+
+  it("the unravelling: off CLIP's deck the edge comes on behind you; the scraps a jump apart; caught, you're back at its checkpoint, the edge behind you, and it doesn't catch you there", () => {
+    let last = UNRAVEL.trigger.z1;
+    for (const [, , z0, z1, top] of SCRAPS) {
+      expect(last - Math.max(z0, z1)).toBeLessThanOrEqual(3);
+      expect(top - HIGH).toBeLessThan(1.5);
+      last = Math.min(z0, z1);
+    }
+    expect(last).toBeCloseTo(LAST_WALL.max.z, 5);
+    const sim = mission();
+    sim.player.pos = v3(0, HIGH, UNRAVEL.trigger.z1 + 2);
+    run(sim, 0.2);
+    expect(sim.collapse!.on).toBe(true);
+    run(sim, 2);
+    expect(sim.collapse!.z).toBeLessThan(UNRAVEL.start - 4);
+    // Caught: back, with it behind
+    sim.collapse!.z = sim.player.pos.z - 0.1;
+    const ev = run(sim, 0.5);
+    expect(ev.some((e) => e.type === 'caught')).toBe(true);
+    run(sim, 3);
+    expect(sim.player.pos.z).toBeLessThan(sim.collapse!.z);
+    expect(run(sim, 1).some((e) => e.type === 'caught')).toBe(false);
+    expect(LINES.caught?.length).toBeGreaterThan(0);
+  });
+
+  it('is longer: about 280 m from the crack to the workshop instead of 170, nine checkpoints, lines for each new stretch', () => {
+    expect(-ARENA.z1).toBeGreaterThan(275);
+    expect(MISSION8.checkpoints.length).toBe(9);
+    for (const id of ['fogEcho', 'hanging', 'unravel']) {
+      expect(LINES[id]?.length).toBeGreaterThan(0);
+      expect(MISSION8.triggers!.some((t) => t.id === id)).toBe(true);
+    }
+  });
 });

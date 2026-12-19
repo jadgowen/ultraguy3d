@@ -70,8 +70,10 @@ export function glitchFlicker(time: number): void {
 /** The water: its material (main makes it fainter with your eyes under it, where the fog does the work). */
 export const WATER_OPACITY = 0.4;
 let waterMat: THREE.MeshStandardMaterial | null = null;
+/** (Thicker on the backface: faint water over its grey floors read as no water at all.) */
+let waterOpacity = WATER_OPACITY;
 export function waterSeenFrom(under: boolean): void {
-  if (waterMat) waterMat.opacity = under ? 0.16 : WATER_OPACITY;
+  if (waterMat) waterMat.opacity = under ? 0.16 : waterOpacity;
 }
 
 type Rect = [number, number, number, number]; // a0, a1, b0, b1
@@ -668,8 +670,9 @@ export function buildWorld(root: THREE.Object3D, scene: THREE.Scene, level: Leve
   // Water: one see-through skin over all of it, only where it meets the open (drawn after the solid world).
   // (Each volume used to be its own box: under water you looked through every face where two met, and
   // where one sat on the sea floor or against rock its face flickered against the rock's.)
+  waterOpacity = theme.untextured ? 0.75 : WATER_OPACITY;
   waterMat = new THREE.MeshStandardMaterial({
-    color: theme.water, transparent: true, opacity: WATER_OPACITY, depthWrite: false, side: THREE.DoubleSide, roughness: 0.15, metalness: 0.1,
+    color: theme.water, transparent: true, opacity: waterOpacity, depthWrite: false, side: THREE.DoubleSide, roughness: 0.15, metalness: 0.1,
   });
   if (level.collapse) waterMat.clippingPlanes = [COLLAPSE_PLANE];
   if (level.water.length) {

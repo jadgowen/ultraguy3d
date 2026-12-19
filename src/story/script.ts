@@ -910,6 +910,19 @@ export const MISSION8: Record<string, Line[]> = {
     E('cut... cut... (an echo, sharp)'),
     R("Barricades, like on the road. Shoot them down, or cut them, and mind the big bot between them."),
   ],
+  fogEcho: [
+    G('YOU... CAME... A LONG WAY... (from out of the murk)'),
+    R("FOG's marsh. Grey, and no fog, which is somehow worse. Wade the shallows, hop the posts over the deep bit. Mines in the murk."),
+  ],
+  hanging: [
+    R("Those upside-down buildings hang lower here. Low enough to grab: their roofs are striped. Jump, hold on, hand over hand."),
+    J("Like monkey bars, man. Over the abyss. Monkey bars over the abyss."),
+  ],
+  unravel: [
+    K('b-b-bye!'),
+    R("It's the edge again! Behind you! It's cutting the back of the world away too. RUN for that wall!"),
+  ],
+  caught: [R("Cut away! I've got you back. Go again, and don't stop this time!")],
   normalEcho: [
     N('WHICH... WAY...'),
     R("One of NORMAL's rooms! A wall too tall to jump. You know what to do: up the side, and round it."),

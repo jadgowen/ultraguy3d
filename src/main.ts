@@ -2151,9 +2151,9 @@ function present(): void {
       case 'caught':
         sound.play('glitch', { volume: 0.9, rate: 0.5 });
         hud.say('CUT AWAY', 1.6);
-        if (chapter === 'mission7' && !said.has('caught')) {
+        if ((chapter === 'mission7' || chapter === 'mission8') && !said.has('caught')) {
           said.add('caught');
-          dialogue.radio(MISSION7.caught, true);
+          dialogue.radio((chapter === 'mission7' ? MISSION7 : MISSION8).caught, true);
         }
         break;
       case 'clipWall':
