@@ -1474,6 +1474,31 @@ Playtest: "now do the same for DEPTH's depthworks": longer, and the open feel go
 - **Still to do:** your playtest. Things to judge: hitting the pit's viewport off the ledge, and whether the
   fall's wall shot (turning round while you drop) is readable without Rivet's hint.
 
+## SCALE's town (the walker), longer, and closed in (round 135) ☑
+
+Playtest: "now do the same for SCALE's walker": longer, and the open pit gone.
+- ☑ **Closed in:** the hole was a tray of town adrift in a haze, mesas round it. Now it's set in the world it
+  was scooped out of, full size, flat out to the horizon at the rim (src/render/countryside.ts): fields and
+  hedgerows, oaks and poplars with their crowns well over the rim, cows by the edge; the roads that ran into
+  town cut off at both ends, cars left at the edge (one with its nose over), houses along them twice her
+  height; two lines of pylons striding over the hole, wires sagging across it; the next village's church
+  past the square, its spire over everything. Where the land was cut, a lip of turf over the rock, a band of
+  soil, roots hanging out of it. No mesas.
+- ☑ **Three new stretches** before the hill (the hole 166 m longer at its south end, nothing that was there
+  moved: about 430 m from the start to SCALE's square instead of 270, eight checkpoints instead of five,
+  seven drop-ships instead of six, their lines moved along one):
+  - The quarry: you're set down at the bottom, 18 m down. Benches up its far face, 6 m each, a cliff to
+    boost up one at a time (the fuel back each time you land); or the haul road's steps up the east side,
+    walked. Dump trucks, a crane, a gun post on the ledge looking down.
+  - The reservoir: the street goes over on a causeway, and the swing bridge in the middle is open (swung
+    round alongside on its pier), 12 m of water. Run and boost over; or fall in, wade the bed (floaty), and
+    jump out the far side. Rammers down the causeway, a gun post on the valve tower, an island.
+  - The football ground: stands down both sides (three tiers, a metre each: walk up them) and across both
+    ends, the street through a gap; a new stand going up, so cranes at the pitch's four corners (they topple),
+    guns up in the stands, and CULL's first drop-ship over the pitch.
+- **Still to do:** your playtest. Things to judge: whether the quarry's a good first minute (it's the boost
+  tutorial now), and whether the countryside's fields read at a glance from down in the hole.
+
 ## Next
 
 <!-- Add notes here as you play. -->

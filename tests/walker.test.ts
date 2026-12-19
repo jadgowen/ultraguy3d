@@ -7,7 +7,8 @@ import { type SimInput, Sim } from '../src/game/sim';
 import { AXES, SCALE, handlePos, handlesLeft, scaleRingHits, scaleTouches } from '../src/game/scale';
 import { bodyBox } from '../src/game/collision';
 import { WALKER } from '../src/game/walker';
-import { BANK, GUN_TOWER, HILL, HOLE, MAIN, MINIS, PLAZA, RING, SCALE_HOME, TIER, TOWERS, WALKER_LEVEL, WATER_TOWER, groundAt } from '../src/levels/walker';
+import { BANK, GUN_TOWER, HILL, HOLE, MAIN, MINIS, PLAZA, QUARRY, RESERVOIR, RING, SCALE_HOME, STADIUM, TIER, TOWERS, VALVE_TOWER, WALKER_LEVEL, WATER_TOWER, groundAt } from '../src/levels/walker';
+import { WALKER as WALKER_LINES } from '../src/story/script';
 
 const DT = 1 / 120;
 const idle: SimInput = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, firePressed: false, fireHeld: false, slidePressed: false };
@@ -492,7 +493,7 @@ describe('the walker, made for a rampage', () => {
 
   it("the stage is longer: up the hill, over the top, down onto the motorway's bank, through the jam to the suburbs", () => {
     const sim = quiet(walker());
-    expect(sim.player.pos.z).toBeGreaterThan(200);
+    sim.player.pos = { x: 0, y: 0.1, z: 208 };
     run(sim, 0.3);
     let top = 0, onBank = false;
     for (let t = 0; t < 30 && sim.player.pos.z > 80; t += 0.5) {
@@ -503,6 +504,90 @@ describe('the walker, made for a rampage', () => {
     expect(top).toBeGreaterThan(HILL.h - 0.1); // (up the stair, over the hill)
     expect(onBank).toBe(true);
     expect(sim.player.pos.z).toBeLessThan(80);
+  });
+
+  it('and longer still: the quarry, the reservoir, the football ground first, about 165 m more before the hill', () => {
+    expect(WALKER_LEVEL.spawn.z - 208).toBeGreaterThan(160);
+    expect(WALKER_LEVEL.spawn.y).toBe(QUARRY.floor);
+    expect(WALKER_LEVEL.checkpoints.length).toBe(8);
+    for (const id of ['walkerQuarry', 'walkerReservoir', 'walkerStadium', 'walkerDrop']) {
+      expect(WALKER_LEVEL.triggers!.some((t) => t.id === id), id).toBe(true);
+      expect(WALKER_LINES[id]?.length, id).toBeGreaterThan(0);
+    }
+    expect(WALKER_LINES.dropship7?.length).toBeGreaterThan(0);
+    expect(WALKER_LEVEL.dropships!.length).toBe(7);
+  });
+
+  it('the quarry: its benches are cliffs, boosted up one at a time (the fuel back on each), out onto the rim', () => {
+    const sim = quiet(walker());
+    run(sim, 0.3);
+    expect(sim.player.grounded).toBe(true);
+    // Just walking, she's stopped at the first bench
+    for (let t = 0; t < 12; t += 0.5) run(sim, 0.5, { moveZ: 1 });
+    expect(sim.player.pos.z).toBeGreaterThan(QUARRY.z1 + QUARRY.bench * 2);
+    expect(sim.player.pos.y).toBeCloseTo(QUARRY.floor, 0);
+    // Boost up: bench by bench (land, let the fuel come back, go again)
+    for (const top of [...QUARRY.benches, 0]) {
+      run(sim, 1.2);
+      for (let t = 0; t < 4 && !(sim.player.grounded && sim.player.pos.y > top - 0.2); t += 0.1) run(sim, 0.1, { moveZ: 1, jumpHeld: true, ...(t === 0 ? { jumpPressed: true } : {}) });
+      expect(sim.player.pos.y, `up to ${top}`).toBeGreaterThan(top - 0.2);
+    }
+    for (let t = 0; t < 2; t += 0.25) run(sim, 0.25, { moveZ: 1 });
+    expect(sim.player.pos.z).toBeLessThan(QUARRY.z1);
+    expect(sim.player.pos.y).toBeCloseTo(0, 0);
+  });
+
+  it('or the haul road: up the east side a step at a time, never a boost', () => {
+    const sim = quiet(walker());
+    sim.player.pos = { x: (QUARRY.road.x0 + QUARRY.road.x1) / 2, y: QUARRY.floor + 0.1, z: QUARRY.road.z0 + 4 };
+    run(sim, 0.3);
+    for (let t = 0; t < 14 && sim.player.pos.z > QUARRY.z1 - 2; t += 0.25) run(sim, 0.25, { moveZ: 1 });
+    expect(sim.player.pos.z).toBeLessThan(QUARRY.z1);
+    expect(sim.player.pos.y).toBeCloseTo(0, 0);
+    let last = QUARRY.floor;
+    for (let z = QUARRY.road.z0 + 2; z > QUARRY.z1; z -= 0.25) {
+      const y = groundAt((QUARRY.road.x0 + QUARRY.road.x1) / 2, z);
+      expect(y - last, `at z ${z}`).toBeLessThan(WALKER.stepUp);
+      last = y;
+    }
+  });
+
+  it("the reservoir: the swing bridge's open; run and boost over the gap, or fall in and wade, floating", () => {
+    expect(RESERVOIR.gap.z0 - RESERVOIR.gap.z1).toBeGreaterThanOrEqual(10);
+    expect(groundAt(0, (RESERVOIR.gap.z0 + RESERVOIR.gap.z1) / 2)).toBe(RESERVOIR.bed);
+    const sim = quiet(walker());
+    sim.player.pos = { x: 0, y: 0.1, z: RESERVOIR.gap.z0 + 12 };
+    run(sim, 0.3);
+    for (let t = 0; t < 4 && sim.player.pos.z > RESERVOIR.gap.z0 + 0.8; t += 0.05) run(sim, 0.05, { moveZ: 1 });
+    for (let t = 0; t < 4 && !(sim.player.grounded && t > 0.3); t += 0.05) run(sim, 0.05, { moveZ: 1, jumpHeld: true, ...(t === 0 ? { jumpPressed: true } : {}) });
+    expect(sim.player.pos.z).toBeLessThan(RESERVOIR.gap.z1);
+    expect(sim.player.pos.y).toBeGreaterThan(-0.2);
+    // Walk off the end instead: in the water, down on the bed, floaty, and a jump gets her out the far side
+    const wet = quiet(walker());
+    wet.player.pos = { x: 0, y: 0.1, z: RESERVOIR.gap.z0 + 3 };
+    run(wet, 0.3);
+    for (let t = 0; t < 3; t += 0.1) run(wet, 0.1, { moveZ: 1 });
+    expect(wet.player.pos.y).toBeLessThan(-1);
+    expect(wet.player.inWater).toBe(true);
+    for (let t = 0; t < 6 && !(wet.player.grounded && wet.player.pos.y > -0.2); t += 0.1) run(wet, 0.1, { moveZ: 1, jumpHeld: true, ...(Math.round(t * 10) % 10 === 0 ? { jumpPressed: true } : {}) });
+    expect(wet.player.pos.y).toBeGreaterThan(-0.2);
+    expect(wet.player.pos.z).toBeLessThan(RESERVOIR.gap.z1);
+    expect(MINIS.some((m) => m.kind === 'tower' && m.hp === 0 && m.pos.x === VALVE_TOWER.x && m.pos.z === VALVE_TOWER.z)).toBe(true);
+  });
+
+  it('the football ground: the stands step up a metre at a time, cranes at the corners, the first drop-ship over the pitch', () => {
+    for (let x = 0; x <= HOLE.half - 0.5; x += 0.5) expect(groundAt(x + 0.5, 240) - groundAt(x, 240), `at x ${x}`).toBeLessThan(WALKER.stepUp);
+    expect(groundAt(HOLE.half - 1, 240)).toBe(3);
+    expect(MINIS.filter((m) => m.kind === 'crane' && m.pos.z < STADIUM.z0 && m.pos.z > STADIUM.z1).length).toBe(4);
+    const first = WALKER_LEVEL.dropships![0];
+    expect(first.at.z).toBeLessThan(STADIUM.pitch.z0);
+    expect(first.at.z).toBeGreaterThan(STADIUM.pitch.z1);
+    // Straight up the street, through the ground and on to the hill's stair
+    const sim = quiet(walker());
+    sim.player.pos = { x: 0, y: 0.1, z: RESERVOIR.z1 + 2 };
+    run(sim, 0.3);
+    for (let t = 0; t < 14 && sim.player.pos.z > 206; t += 0.25) run(sim, 0.25, { moveZ: 1 });
+    expect(sim.player.pos.z).toBeLessThan(206);
   });
 
   it('or the low road: round the foot of the hill, through the allotments, to the farm, never up', () => {

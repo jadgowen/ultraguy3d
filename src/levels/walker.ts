@@ -2,6 +2,13 @@
 // all, to the size of a model railway, sat in the hole it was scooped out of. Everybody got out. CULL's machines
 // stride about in it like giants, and so do you, in Rivet's walker (src/game/walker.ts): four metres of scrap
 // with guns, a cannon and a stomp. Anything lower than her knees she walks straight through. In from the south:
+//  - The quarry: Rivet sets you down at the bottom of it, 18 m down. Benches up its far face, each a cliff to
+//    boost up (the fuel fills back up on each), or the haul road's steps up the east side the long way.
+//  - The reservoir: the main street goes across it on a causeway, and the swing bridge in the middle's been
+//    left open. Run and boost over the gap, or wade (she's floaty in the water) and climb out. A gun post up
+//    on the valve tower.
+//  - The football ground: stands down both sides and across both ends, cranes at the four corners of the
+//    pitch (a new stand going up: they topple), guns up in the stands, and CULL's first drop-ship over the pitch.
 //  - The outskirts: the motorway into town, jammed solid with the cars everybody left (walk through the lot), a
 //    farm on one side (fields, barns, an orchard), a retail park on the other (big-box stores, a full car park,
 //    a water tower with a gun post on it). Hoppers in the fields, rammers down the motorway, drones.
@@ -13,7 +20,8 @@
 //    main street, a skyscraper with a gun post on its roof, bombers.
 //  - The skyscrapers: a row of them wall to wall across the town, taller than she is. Bring one down.
 //  - The town square: paving, a fountain, a bandstand, the church, trees. SCALE grows itself up out of the middle.
-// Round it all, the sides of the hole: rock, too steep to climb. Built in code from boxes; the town is
+// Round it all, the sides of the hole: rock, too steep to climb; and over its rim, the world it was scooped out of,
+// full size (src/render/countryside.ts). Built in code from boxes; the town is
 // src/game/minicity.ts (drawn by src/render/minicity.ts). Lines: WALKER in src/story/script.ts.
 import type { Box, Vec3 } from '../game/collision';
 import type { EnemySpawn } from '../game/enemies';
@@ -28,9 +36,9 @@ const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: num
 const block = (kind: BlockKind, b: Box, extra: Partial<Block> = {}): Block => ({ kind, ...b, ...extra });
 
 /** The hole the town sits in: its floor, from side to side and south to north. */
-export const HOLE = { half: 36, z0: 214, z1: -136, rim: 14 };
+export const HOLE = { half: 36, z0: 380, z1: -136, rim: 14 };
 /** The main street (kept clear but for cars), south to north. */
-export const MAIN = { half: 5, z0: 210, z1: -60 };
+export const MAIN = { half: 5, z0: 376, z1: -60 };
 /** The row of skyscrapers across the town: where, each one's width, how many, how tall. */
 export const TOWERS = { z: -52, size: 4.5, columns: 16, h: 6.5 };
 /** The town square. */
@@ -54,6 +62,18 @@ export const TIER = {
   square: { z: -61.8, y: 8.5 },
 };
 export const SCALE_HOME: Vec3 = { x: 0, y: TIER.square.y, z: -100 };
+/**
+ * The quarry you start at the bottom of: its pit (from the hole's south wall to its far face), its floor, the
+ * benches up the far face (each `bench` deep, a cliff to boost up), the haul road's steps up the east side (a
+ * metre each, `step` deep: she walks up them), and the ledge it comes out on.
+ */
+export const QUARRY = { z0: HOLE.z0, z1: 326, floor: -18, benches: [-12, -6], bench: 6, road: { x0: 24, x1: 30, z0: 372, step: 2 }, ledge: 30 };
+/** The reservoir: its water (surface and bed), the causeway across it (the main street), the swing bridge's gap. */
+export const RESERVOIR = { z0: 320, z1: 266, surface: -0.3, bed: -3, gap: { z0: 298, z1: 286 } };
+/** The football ground: its stands' extent, its pitch, the stands' tiers (a metre each) either side and at the ends. */
+export const STADIUM = { z0: 262, z1: 212, pitch: { half: 22, z0: 254, z1: 220 } };
+/** The valve tower out in the reservoir, with a gun post on top (it doesn't come down). */
+export const VALVE_TOWER = { x: 16, z: 276, w: 2.4, h: 5, base: 0.4 };
 /** The outskirts, before the suburbs: the motorway's jam, the farm (west), the retail park (east). */
 export const OUTSKIRTS = { z0: 144, z1: 80 };
 /** The works and the building site, east of the suburbs (the houses stop short of them). */
@@ -78,7 +98,8 @@ export const HILL = { half: 17, z0: 192, z1: 158, h: 3 };
 export const BANK = { half: 6, z0: 154, z1: TIER.suburbs.z, h: TIER.suburbs.y };
 interface Rise { b: Box; look: Block['look'] }
 const rises: Rise[] = [];
-const rise = (x0: number, z0: number, x1: number, z1: number, top: number, look: Block['look'] = 'paving') => rises.push({ b: box(x0, -1, z0, x1, top, z1), look });
+/** Raised ground from `bottom` (under the floor, by default) to `top`; down in the quarry and the reservoir, tops below 0. */
+const rise = (x0: number, z0: number, x1: number, z1: number, top: number, look: Block['look'] = 'paving', bottom = -1) => rises.push({ b: box(x0, Math.min(bottom, top - 1), z0, x1, top, z1), look });
 /** A stair of `n` steps of `rise` each, from `from` (its first step's top) up the way (dx, dz), `w` wide, `depth` deep each. */
 function stair(cx: number, cz: number, dx: number, dz: number, w: number, n: number, from: number, step: number, depth = 2, look: Block['look'] = 'concrete') {
   for (let k = 0; k < n; k++) {
@@ -143,11 +164,47 @@ for (const [x, z] of [[-12, -112], [12, -108]] as const) {
 }
 rise(13.5, -88.5, 18.5, -83.5, Q + 0.6, 'marble');
 
-/** The ground's height at a point (0 where nothing's raised it). */
+// The quarry: its floor, the benches up its far face, the haul road's steps up the east side, the ledge beside
+// them, and the rim it all comes out on (rock faces all the way down)
+const QF = QUARRY.floor, QB = QF - 1, H = HOLE.half;
+rise(-H, QUARRY.z0, QUARRY.road.x0, QUARRY.z1 + QUARRY.bench * 2, QF, 'gravel', QB);
+rise(QUARRY.road.x0, QUARRY.z0, QUARRY.road.x1, QUARRY.road.z0, QF, 'gravel', QB);
+QUARRY.benches.forEach((top, i) => rise(-H, QUARRY.z1 + QUARRY.bench * (2 - i), QUARRY.road.x0, QUARRY.z1 + QUARRY.bench * (1 - i), top, 'gravel', QB));
+const ROAD_STEPS = -QF - 1;
+for (let k = 0; k < ROAD_STEPS; k++) {
+  const z = QUARRY.road.z0 - k * QUARRY.road.step;
+  rise(QUARRY.road.x0, z, QUARRY.road.x1, z - QUARRY.road.step, QF + 1 + k, 'gravel', QB);
+}
+const ROAD_TOP = QUARRY.road.z0 - ROAD_STEPS * QUARRY.road.step;
+rise(QUARRY.road.x0, ROAD_TOP, QUARRY.road.x1, QUARRY.z1, 0, 'rock', QB);
+rise(QUARRY.ledge, QUARRY.z0, H, QUARRY.z1, 0, 'rock', QB);
+rise(-H, QUARRY.z1, H, RESERVOIR.z0, 0, 'rock', QB);
+// The reservoir: its bed, the causeway (the main street, either side of the swing bridge's gap), the swing
+// bridge itself swung open alongside on its pier, an island, the valve tower's footing; the bank on the far side
+const RB = RESERVOIR.bed - 1;
+rise(-H, RESERVOIR.z0, H, RESERVOIR.z1, RESERVOIR.bed, 'mud', RB);
+rise(-MAIN.half, RESERVOIR.z0, MAIN.half, RESERVOIR.gap.z0, 0, 'asphalt', RB);
+rise(-MAIN.half, RESERVOIR.gap.z1, MAIN.half, RESERVOIR.z1, 0, 'asphalt', RB);
+rise(MAIN.half + 0.5, 294, MAIN.half + 13, 290, 0, 'asphalt', -0.8);
+rise(MAIN.half + 1, 295, MAIN.half + 4, 289, -0.8, 'concrete', RB);
+rise(-25, 308, -13, 298, 0.6, 'leaves', RB);
+rise(VALVE_TOWER.x - 3, VALVE_TOWER.z + 3, VALVE_TOWER.x + 3, VALVE_TOWER.z - 3, VALVE_TOWER.base, 'concrete', RB);
+rise(-H, RESERVOIR.z1, H, STADIUM.z0, 0, 'gravel', RB);
+// The football ground: three tiers of stand down each side, two across each end (a gap in them for the street)
+for (const side of [-1, 1]) {
+  for (const [k, from] of [[1, 24], [2, 28], [3, 32]] as const) rise(side * from, STADIUM.z0 - 4, side * H, STADIUM.z1 + 4, k, 'concrete');
+  for (const [z0, z1] of [[STADIUM.z0, STADIUM.pitch.z0 + 2], [STADIUM.pitch.z1 - 2, STADIUM.z1]] as const) {
+    rise(side * (MAIN.half + 1), z0, side * H, z1, 1, 'concrete');
+    const back = z0 > STADIUM.pitch.z0 ? [z0, z0 - 3] : [z1 + 3, z1];
+    rise(side * (MAIN.half + 1), back[0], side * H, back[1], 2, 'concrete');
+  }
+}
+
+/** The ground's height at a point (0 where nothing's raised it, or dug it out). */
 export function groundAt(x: number, z: number): number {
-  let y = 0;
+  let y = -Infinity;
   for (const r of rises) if (x >= r.b.min.x && x <= r.b.max.x && z >= r.b.min.z && z <= r.b.max.z) y = Math.max(y, r.b.max.y);
-  return y;
+  return y === -Infinity ? 0 : y;
 }
 
 const WALLS = ['#f4ead8', '#f8f4ec', '#f2dca0', '#c8dcf0', '#f0c8b8', '#d8e8c8', '#e8d8f0'];
@@ -302,6 +359,23 @@ put('office', -20, -100, 3.6, 3.6, 2.2, pick(OFFICES));
 put('office', 8, -126, 3.6, 3.6, 2.6, pick(OFFICES));
 for (const [x, z] of [[-26, -72], [26, -70], [-8, -76], [10, -76], [24, -96], [-26, -108], [14, -118], [-6, -128]]) put('tree', x, z, 1.3, 1.3, 1.5, pick(LEAVES));
 
+// The quarry: dump trucks, a crane over the benches, heaps of stone, a silo by the haul road (and things all
+// put down after the rest of the town, so its layout stays as it was)
+for (const [x, z] of [[-14, 360], [-8, 352], [10, 364], [-24, 346]] as const) put('train', x, z, 1.1, 2.4, 1.1, '#f2b233', { turn: rand() < 0.5 });
+put('crane', -20, 356, 2.6, 2.6, 7.6, '#f2b233');
+put('silo', 33, 360, 1.8, 1.8, 2.6, '#c8ccd0', { roof: '#9aa0a8' });
+put('factory', -26, 374, 7, 4, 2.4, '#a8a090', { roof: '#6a6e76' });
+// The reservoir: trees on the island, the valve tower (holding a gun post), the sailing club on the far bank
+for (const [x, z] of [[-22, 305], [-17, 303], [-20, 300], [-15, 306]] as const) put('tree', x, z, 1.1, 1.1, between(1.1, 1.4), pick(LEAVES));
+put('tower', VALVE_TOWER.x, VALVE_TOWER.z, VALVE_TOWER.w, VALVE_TOWER.w, VALVE_TOWER.h, '#d8d0c0', { hp: 0 });
+for (const x of [-28, -24, -20, 20, 24, 28]) put('shop', x, 264, 2.6, 1.6, 0.9, pick(WALLS), { roof: pick(ROOFS) });
+// The football ground: the cranes over the new stand at each corner, the scoreboard, the team coaches outside,
+// the stands' seats (low: walk through them) in the team's colours
+for (const x of [-STADIUM.pitch.half + 2, STADIUM.pitch.half - 2]) for (const z of [STADIUM.pitch.z0 - 2, STADIUM.pitch.z1 + 2]) put('crane', x, z, 2.6, 2.6, 7.2, '#e8e8e8');
+put('billboard', 20, STADIUM.z1 + 1.5, 4, 0.12, 2, '#ffffff');
+for (const x of [-20, -14]) put('train', x, 208, 2.8, 0.9, 1.1, '#c8302a', { turn: true });
+for (const side of [-1, 1]) for (let z = STADIUM.z0 - 6; z > STADIUM.z1 + 5; z -= 2.6) for (const x of [25.5, 29.5, 33.5]) if (rand() < 0.5) put('shop', side * x, z, 2.2, 1.2, 0.5, side < 0 ? '#c8302a' : '#f0f0f0', { roof: side < 0 ? '#f0f0f0' : '#c8302a' });
+
 /** The town, all of it (the renderer and the tests want it). */
 export const MINIS: readonly MiniSpec[] = minis;
 export const TOWER_GROUPS: readonly string[] = towerGroups;
@@ -309,21 +383,23 @@ export const TOWER_GROUPS: readonly string[] = towerGroups;
 const ROCK = HOLE.rim;
 const blocks: Block[] = [
   // The floor of the hole: the main street, the town either side of it, the square
-  block('floor', box(-MAIN.half, -1, PLAZA.z0, MAIN.half, 0, HOLE.z0), { look: 'asphalt' }),
-  block('floor', box(-HOLE.half, -1, PLAZA.z0, -MAIN.half, 0, HOLE.z0), { look: 'paving' }),
-  block('floor', box(MAIN.half, -1, PLAZA.z0, HOLE.half, 0, HOLE.z0), { look: 'paving' }),
+  block('floor', box(-MAIN.half, -1, PLAZA.z0, MAIN.half, 0, STADIUM.z0), { look: 'asphalt' }),
+  block('floor', box(-HOLE.half, -1, PLAZA.z0, -MAIN.half, 0, STADIUM.z0), { look: 'paving' }),
+  block('floor', box(MAIN.half, -1, PLAZA.z0, HOLE.half, 0, STADIUM.z0), { look: 'paving' }),
   block('floor', box(-HOLE.half, -1, HOLE.z1, HOLE.half, 0, PLAZA.z0), { look: 'cobbles' }),
   // The farm's fields (ploughed, and green), and the retail park's car park
   block('floor', box(-HOLE.half, 0, 112, -MAIN.half - 3, 0.04, 140), { look: 'mud' }),
   block('floor', box(-HOLE.half, 0, TIER.suburbs.z, -MAIN.half - 3, 0.04, 110), { look: 'leaves' }),
   block('floor', box(MAIN.half + 3, 0, 102, HOLE.half, 0.04, 126), { look: 'asphalt' }),
+  // The football ground's pitch
+  block('floor', box(-STADIUM.pitch.half, 0, STADIUM.pitch.z1, STADIUM.pitch.half, 0.04, STADIUM.pitch.z0), { look: 'leaves' }),
   // The lie of the land (hills, banks, terraces, steps)
   ...rises.map((r) => block('floor', r.b, { look: r.look })),
   // The sides of the hole: rock, too steep to climb
-  block('wall', box(-HOLE.half - 6, -1, HOLE.z1 - 6, -HOLE.half, ROCK, HOLE.z0 + 6), { look: 'rock' }),
-  block('wall', box(HOLE.half, -1, HOLE.z1 - 6, HOLE.half + 6, ROCK, HOLE.z0 + 6), { look: 'rock' }),
-  block('wall', box(-HOLE.half, -1, HOLE.z0, HOLE.half, ROCK, HOLE.z0 + 6), { look: 'rock' }),
-  block('wall', box(-HOLE.half, -1, HOLE.z1 - 6, HOLE.half, ROCK, HOLE.z1), { look: 'rock' }),
+  block('wall', box(-HOLE.half - 6, QB - 1, HOLE.z1 - 6, -HOLE.half, ROCK, HOLE.z0 + 6), { look: 'rock' }),
+  block('wall', box(HOLE.half, QB - 1, HOLE.z1 - 6, HOLE.half + 6, ROCK, HOLE.z0 + 6), { look: 'rock' }),
+  block('wall', box(-HOLE.half, QB - 1, HOLE.z0, HOLE.half, ROCK, HOLE.z0 + 6), { look: 'rock' }),
+  block('wall', box(-HOLE.half, QB - 1, HOLE.z1 - 6, HOLE.half, ROCK, HOLE.z1), { look: 'rock' }),
   // Over the rim, unseen: the walker's boosters can't lift it out of the hole
   block('wall', box(-HOLE.half - 6, ROCK, HOLE.z1 - 6, -HOLE.half, 60, HOLE.z0 + 6), { unseen: true }),
   block('wall', box(HOLE.half, ROCK, HOLE.z1 - 6, HOLE.half + 6, 60, HOLE.z0 + 6), { unseen: true }),
@@ -339,6 +415,30 @@ const blocks: Block[] = [
 ];
 
 const enemies: EnemySpawn[] = [
+  // The quarry: hoppers on its floor and up on the benches, drones, a gun post on the ledge looking down
+  { kind: 'hopper', pos: { x: -12, y: 0.5, z: 350 } },
+  { kind: 'hopper', pos: { x: -6, y: 0.5, z: 329 } },
+  { kind: 'drone', pos: { x: 6, y: 7, z: 346 } },
+  { kind: 'drone', pos: { x: -22, y: 8, z: 336 } },
+  { kind: 'sentry', pos: { x: 33, y: 0.6, z: 344 } },
+  { kind: 'rammer', pos: { x: 27, y: 0.6, z: 352 } },
+  // The reservoir: rammers down the causeway, drones and a bomber over the water, a gun post on the valve
+  // tower, a hopper on the island
+  { kind: 'rammer', pos: { x: 0, y: 0.6, z: 308 } },
+  { kind: 'rammer', pos: { x: 1, y: 0.6, z: 276 } },
+  { kind: 'drone', pos: { x: -4, y: 7, z: 304 } },
+  { kind: 'drone', pos: { x: 10, y: 8, z: 282 } },
+  { kind: 'bomber', pos: { x: -8, y: 12, z: 290 } },
+  { kind: 'sentry', pos: { x: VALVE_TOWER.x, y: VALVE_TOWER.h + 0.6, z: VALVE_TOWER.z } },
+  { kind: 'hopper', pos: { x: -18, y: 0.5, z: 302 } },
+  // The football ground: guns up in both stands, hoppers and a warden on the pitch, a drone, a bomber
+  { kind: 'sentry', pos: { x: -34, y: 0.6, z: 244 } },
+  { kind: 'sentry', pos: { x: 34, y: 0.6, z: 230 } },
+  { kind: 'hopper', pos: { x: -10, y: 0.5, z: 246 } },
+  { kind: 'hopper', pos: { x: 12, y: 0.5, z: 228 } },
+  { kind: 'warden', pos: { x: 0, y: 1, z: 226 } },
+  { kind: 'drone', pos: { x: 0, y: 9, z: 238 } },
+  { kind: 'bomber', pos: { x: 10, y: 12, z: 232 } },
   // The hill: on the road over the top, in both lanes round its foot (heights here are over the ground)
   { kind: 'drone', pos: { x: -8, y: 7, z: 186 } },
   { kind: 'rammer', pos: { x: 2, y: 0.6, z: 178 } },
@@ -410,7 +510,10 @@ const enemies: EnemySpawn[] = [
 for (const e of enemies) e.pos.y += groundAt(e.pos.x, e.pos.z);
 
 const checkpoints: Checkpoint[] = [
-  { area: null, spawn: { x: 0, y: 0, z: 208 }, yaw: 0 },
+  { area: null, spawn: { x: 0, y: QUARRY.floor, z: 370 }, yaw: 0 },
+  { area: box(-HOLE.half, -1, RESERVOIR.z0, HOLE.half, 40, QUARRY.z1), spawn: { x: 0, y: 0, z: 323 }, yaw: 0 },
+  { area: box(-MAIN.half, -1, STADIUM.z0, MAIN.half, 40, RESERVOIR.z1), spawn: { x: 0, y: 0, z: 264 }, yaw: 0 },
+  { area: box(-HOLE.half, -1, 206, HOLE.half, 40, 210), spawn: { x: 0, y: 0, z: 208 }, yaw: 0 },
   { area: box(-MAIN.half, BANK.h - 1, 146, MAIN.half, BANK.h + 5, 152), spawn: { x: 0, y: BANK.h + 0.1, z: 148 }, yaw: 0 },
   { area: box(-MAIN.half, -1, 74, MAIN.half, 40, 78), spawn: { x: 0, y: groundAt(0, 76), z: 76 }, yaw: 0 },
   { area: box(-MAIN.half, -1, 33, MAIN.half, 40, 37), spawn: { x: 0, y: groundAt(0, 35), z: 35 }, yaw: 0 },
@@ -437,12 +540,13 @@ export const WALKER_LEVEL: Level = {
   blocks,
   spawn: checkpoints[0].spawn,
   spawnYaw: 0,
-  killY: -20,
+  killY: -40,
   checkpoints,
   enemies,
-  // CULL's drop-ships: one over the retail park's car park, one by the works, one as you cross the railway, one
+  // CULL's drop-ships: one over the football ground's pitch, one over the hill, one over the retail park's car park, one by the works, one as you cross the railway, one
   // downtown, one before the towers. Each beams down a wave; shoot it down first and the rest never come
   dropships: [
+    { area: box(-HOLE.half, -1, STADIUM.pitch.z0 - 2, HOLE.half, 40, STADIUM.pitch.z0 + 2), at: { x: 0, y: 0, z: 236 }, from: { x: -90, y: 50, z: 300 }, kinds: ['hopper', 'rammer', 'drone', 'hopper', 'rammer'] },
     { area: box(-HOLE.half, -1, 168, HOLE.half, 40, 172), at: { x: 0, y: 0, z: 162 }, from: { x: -90, y: 50, z: 230 }, kinds: ['hopper', 'rammer', 'drone', 'hopper'] },
     { area: box(-HOLE.half, -1, 104, HOLE.half, 40, 108), at: { x: 16, y: 0, z: 110 }, from: { x: 80, y: 45, z: 150 }, kinds: ['hopper', 'rammer', 'hopper', 'drone', 'rammer'] },
     { area: box(-HOLE.half, -1, 52, HOLE.half, 40, 56), at: { x: -2, y: 0, z: 42 }, from: { x: 90, y: 45, z: 90 }, kinds: ['hopper', 'rammer', 'drone', 'hopper', 'splitter'] },
@@ -451,6 +555,16 @@ export const WALKER_LEVEL: Level = {
     { area: box(-HOLE.half, -1, -26, HOLE.half, 40, -22), at: { x: 6, y: 0, z: -38 }, from: { x: 90, y: 55, z: -70 }, kinds: ['warden', 'rammer', 'bomber', 'splitter', 'hopper', 'drone'] },
   ],
   pickups: [
+    // The quarry, the reservoir, the football ground
+    { pos: { x: 0, y: 0.6, z: 352 }, big: true },
+    { pos: { x: -16, y: 0.6, z: 329 }, big: true },
+    { pos: { x: 33, y: 0.6, z: 336 }, big: false },
+    { pos: { x: -19, y: 0.6, z: 304 }, big: true },
+    { pos: { x: VALVE_TOWER.x - 0.8, y: VALVE_TOWER.h + 0.6, z: VALVE_TOWER.z }, big: true },
+    { pos: { x: 0, y: 0.6, z: 270 }, big: false },
+    { pos: { x: 0, y: 0.6, z: 237 }, big: true },
+    { pos: { x: -34, y: 0.6, z: 232 }, big: true },
+    { pos: { x: 34, y: 0.6, z: 250 }, big: false },
     // The hill: on top, and in each lane
     { pos: { x: 0, y: 0.6, z: 176 }, big: true },
     { pos: { x: -30, y: 0.6, z: 186 }, big: true },
@@ -480,13 +594,17 @@ export const WALKER_LEVEL: Level = {
     { pos: { x: 0, y: 0.6, z: -126 }, big: false },
   ],
   doors: [],
-  water: [],
+  // The reservoir (wade it: she floats a bit)
+  water: [box(-HOLE.half, RESERVOIR.bed, RESERVOIR.z0, HOLE.half, RESERVOIR.surface, RESERVOIR.z1)],
   goal: null,
   boss: { kind: 'scale', pos: SCALE_HOME, arena: [{ x: -RING.half, y: TIER.square.y, z: RING.z0 }, { x: RING.half, y: TIER.square.y, z: RING.z1 }] },
   walker: true,
   minis: MINIS as MiniSpec[],
   triggers: [
-    trigger('walkerDrop', box(-HOLE.half, -1, 198, HOLE.half, 40, 205)),
+    trigger('walkerQuarry', box(-HOLE.half, QB, 352, HOLE.half, 40, 362)),
+    trigger('walkerDrop', box(-HOLE.half, -1, RESERVOIR.z0, HOLE.half, 40, QUARRY.z1)),
+    trigger('walkerReservoir', box(-HOLE.half, RB, 306, HOLE.half, 40, 314)),
+    trigger('walkerStadium', box(-HOLE.half, -1, STADIUM.pitch.z0, HOLE.half, 40, STADIUM.z0)),
     trigger('walkerHill', box(-HOLE.half, -1, 184, HOLE.half, 40, 190)),
     trigger('walkerBank', box(-HOLE.half, -1, 144, HOLE.half, 40, 150)),
     trigger('walkerJam', box(-HOLE.half, -1, 112, HOLE.half, 40, 120)),
@@ -499,8 +617,9 @@ export const WALKER_LEVEL: Level = {
     trigger('walkerPlaza', box(-HOLE.half, -1, PLAZA.z0 - 4, HOLE.half, 40, PLAZA.z0 + 2)),
   ],
   props: [],
-  // Out past the rim of the hole: hills, birds; no skyline (the town's down here, small)
-  scenery: { seed: 11, wallsFrom: 99, skyline: false, mesas: true, birds: 6, dust: '#fff0d8' },
+  // Out past the rim of the hole: the world it came out of, full size (fields, hedges, oaks, roads cut off at
+  // the edge, houses, pylons striding over the hole, a church spire); no skyline (the town's down here, small)
+  scenery: { seed: 11, wallsFrom: 99, skyline: false, mesas: false, birds: 6, dust: '#fff0d8', countryside: { rim: HOLE.rim, half: HOLE.half, z0: HOLE.z0, z1: HOLE.z1 } },
 };
 // (The pickups too: up on the ground where each is)
 for (const p of WALKER_LEVEL.pickups) p.pos.y += groundAt(p.pos.x, p.pos.z);

@@ -545,6 +545,19 @@ export const WALKER: Record<string, Line[]> = {
     R("Rockets in both shoulders, on the blade button: aim near something and they'll find it. The Ray Line's button: STOMP."),
     R("Hold jump and her boosters lift her. Slide to dash. The fuel's the same for both, and it only fills back up on the ground, so watch the gauge."),
   ],
+  /** At the bottom of the quarry, where she's set down; out of it, over the causeway, into the football ground. */
+  walkerQuarry: [
+    R("Sorry about the quarry. It was the only flat bit to set you down on. Up the benches with the boosters, one at a time: the fuel fills back up every time you land."),
+    R("Or the haul road, up the side. Slower. Steps all the way. She takes steps."),
+  ],
+  walkerReservoir: [
+    R("The reservoir. SCALE took that too. The road goes over on the causeway, but somebody's left the swing bridge open."),
+    R("Run at the gap and boost. Or go for a paddle and climb out the far side. She floats a bit. Don't tell her I said that."),
+    P('bwee! (it would like to go for a paddle)'),
+  ],
+  walkerStadium: [
+    R("The football ground. Nobody's playing today. They were putting up a new stand: see the cranes? Push one over onto those guns in the stands."),
+  ],
   walkerDrop: [
     R("Look down. LOOK DOWN. That's a whole town round your ankles. SCALE shrank it, ground and all, and left it sat in a hole. Hills and all."),
     R("Pip checked: everybody got out when it started shrinking. Nobody's home. So don't tiptoe. Anything lower than her knees, walk right through."),
@@ -568,14 +581,15 @@ export const WALKER: Record<string, Line[]> = {
   ],
   /** CULL's drop-ships, as each comes in; and the first one shot down. */
   dropship1: [
-    R("Something coming in over the rim. Black, white trim, red eyes. That's CULL's. It's dropping machines!"),
+    R("Something coming in over the rim. Black, white trim, red eyes. That's CULL's. It's dropping machines on the pitch!"),
     R("Shoot it down before it drops the lot. Or throw a car at it. I'd throw a car at it."),
   ],
   dropship2: [R("Another drop-ship! CULL really doesn't want you near SCALE.")],
-  dropship3: [R("Another one, over the works! Bring it down on the fuel tanks. Go on. For me.")],
-  dropship4: [R("Drop-ship over the railway! It's a busy afternoon for CULL.")],
-  dropship5: [R("Downtown, another one. I've stopped counting. Pip hasn't.")],
-  dropship6: [R("Here comes the last one. A big wave in this one. Bring it down on the towers for me.")],
+  dropship3: [R("One over the shops! There's a whole car park under it. Help yourself.")],
+  dropship4: [R("Another one, over the works! Bring it down on the fuel tanks. Go on. For me.")],
+  dropship5: [R("Drop-ship over the railway! It's a busy afternoon for CULL.")],
+  dropship6: [R("Downtown, another one. I've stopped counting. Pip hasn't.")],
+  dropship7: [R("Here comes the last one. A big wave in this one. Bring it down on the towers for me.")],
   shipDown: [R("DOWN IT GOES! Mind where it lands. Actually, don't. It's CULL's town now, apparently.")],
   /** A tower (or crane) toppled, the first time; then one that took three or more with it. */
   timber: [

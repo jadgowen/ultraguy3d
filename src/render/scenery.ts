@@ -16,6 +16,7 @@ import { buildEdge } from './worldedge';
 import { buildBackface } from './backface';
 import { buildViewFrame } from './viewframe';
 import { buildViaduct } from './viaduct';
+import { buildCountryside } from './countryside';
 import { Box3 } from 'three';
 import { type Block, type Current, type Level, type SceneryPlan, type Theme, currentOn } from '../game/level';
 import { COLLAPSE_PLANE } from './world';
@@ -444,6 +445,7 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
   if (plan.backface) buildBackface(root, lo, hi, plan.backface, rand);
   if (plan.view) buildViewFrame(root, lo, hi, plan.view, rand);
   if (plan.viaduct) buildViaduct(root, lo, hi, plan.viaduct, rand, level.blocks);
+  if (plan.countryside) buildCountryside(root, plan.countryside, rand);
 
   // Chunks of the world adrift in the void round the stage, turning slowly, keeping clear of the way through
   const drift: { m: THREE.Matrix4; at: THREE.Vector3; spin: THREE.Vector3; size: THREE.Vector3; phase: number }[] = [];

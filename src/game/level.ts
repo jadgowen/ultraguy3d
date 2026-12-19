@@ -184,6 +184,9 @@ export interface SceneryPlan {
   /** The viaduct a stage is up on, culled (the rail yard's): its other lines both sides out past the stage, its
    *  arches under the way, signal gantries over (src/render/viaduct.ts). */
   viaduct?: { clear: number; street: number };
+  /** The world a hole was scooped out of, full size, round its rim (the walker's town: src/render/countryside.ts):
+   *  the rim's height, the hole's half-width and its ends. */
+  countryside?: { rim: number; half: number; z0: number; z1: number };
   /** Kelp swaying up off the floor where the water's deep (this colour), and bubbles rising. */
   kelp?: string;
   /** The reef's life on the sea floor: coral, anemones, starfish, schools of fish, shafts of light (src/render/reef.ts). */
