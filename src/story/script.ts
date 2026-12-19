@@ -740,7 +740,20 @@ export const VANTAGE: Record<string, Line[]> = {
     R("More stones, pink ones this time. And these are SHY. Pip looked straight at one and it just... wasn't."),
     R("So don't look. Look at the sky. Or turn round and walk them backwards, like the hall. Just don't look DOWN."),
   ],
-  vantageIsle2: [R("Last island. That's VANTAGE's court, way over there. Pip says it's only there from one side. Whatever that means.")],
+  vantageIsle2: [
+    R("Another island, and a wall right across the end of it. A big one. No door. Just bits of a door frame, hanging about in the air."),
+    R("And an eye on the floor, off to one side. Go on. See what it sees."),
+  ],
+  aligned6: [R("A frame, on the wall. And now there's a door in it! It was painted on, and now it's real. I'm not even surprised any more. I'm a bit surprised.")],
+  vantageCrossing: [R("Stones again. Blue ones first: eyes on your feet. Then a resting stone, and they're pink. Then blue again. Keep up!")],
+  vantageRest: [R("Pink ones now. Chin up. Look at the sky till you're over.")],
+  vantageRest2: [R("Blue again! Eyes down.")],
+  vantageArcade: [
+    R("A colonnade, over nothing. And that's the next island, right there off the side of it. Pip says the colonnade goes on for ever."),
+    R("If you pass the same column twice, you know what to do. Don't look where you're going."),
+  ],
+  through2: [R("A gate in the side! Out, out, out, before it changes its mind.")],
+  vantageIsle3: [R("Last island. That's VANTAGE's court, way over there. Pip says it's only there from one side. Whatever that means.")],
   aligned4: [R("Half a bridge! Half. Go and stand on its end. There's an eye painted on the last slab.")],
   aligned5: [R("And there's the other half. You're getting good at seeing things the right way.")],
   /** Its cinematic: it builds itself, a bar at a time. (A retry: `retry`.) */

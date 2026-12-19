@@ -1499,6 +1499,29 @@ Playtest: "now do the same for SCALE's walker": longer, and the open pit gone.
 - **Still to do:** your playtest. Things to judge: whether the quarry's a good first minute (it's the boost
   tutorial now), and whether the countryside's fields read at a glance from down in the hole.
 
+## VANTAGE's stage, longer, and closed in (round 136) ☑
+
+Playtest: "now do the same for the VANTAGE tower": longer, and the open sky gone.
+- ☑ **Closed in:** it was pale stone in an empty pastel sky, a few chunks adrift, nothing below. Now it's the
+  rest of VANTAGE's world round about, all of it the wrong way up from where you are (src/render/escher.ts): a
+  sea of cloud far below (the drop's into something, still a long way down); towers standing up out of it,
+  stairs winding round them and stopping in mid-air; the same towers hung upside down from nothing over them;
+  arches on slabs, the right way up, on their sides, on their heads; flights of stairs going up walls and along
+  ceilings that aren't there. All of it keeps 20 m off the way through, and out of every eye's line of sight
+  (a bridge's pieces hang a long way out along it, and they mustn't be hidden).
+- ☑ **Three new stretches** between the second island and the halves (the halves and the court moved on past
+  them: about 150 m more to the court, eleven checkpoints instead of seven):
+  - The painted door (a new trick: a vantage that opens instead of bridging, `VantageSpec.opens`): the
+    island runs on into a gallery, a wall across its end ten metres high, no door. Bits of a door frame hang
+    about in front of it. From the eye off to one side they line up into a frame on the wall, and the wall
+    inside it is gone.
+  - The crossing: both kinds of stone, one after the other. Blue (eyes on your feet), a resting stone, pink
+    off its other side (eyes on the sky), another resting stone, blue again. Drones out over the void.
+  - The endless colonnade: east, over nothing, the last island in plain sight off its side. It goes on for
+    ever like the hall (and the same a stretch on); walk it backwards and a gate opens in its side.
+- **Still to do:** your playtest. Things to judge: whether the painted door's eye is easy to find (it's off
+  to the side, on purpose), and whether the colonnade's loop reads as the hall's trick again.
+
 ## Next
 
 <!-- Add notes here as you play. -->

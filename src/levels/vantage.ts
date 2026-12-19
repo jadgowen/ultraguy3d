@@ -13,7 +13,14 @@
 //  - The climb: on the island, another eye; a stair up to a tower, in bits.
 //  - Shy stones: off the tower, stepping stones that are only there while you DON'T look at them. Look at the
 //    sky, or walk them backwards, to a second island.
-//  - The halves: an eye on the island lines up half a bridge; at its end, on its last slab, another eye lines up
+//  - The painted door: the island runs on into a gallery, and a wall across its end, ten metres high, no door.
+//    Bits of a door frame hang about in the air in front of it. From the eye on the floor, off to one side, they
+//    line up into a frame on the wall, and the wall inside it is gone: a doorway.
+//  - The crossing: stones again, the two kinds one after the other. Blue (eyes on your feet), a resting stone,
+//    pink (eyes on the sky), another resting stone, blue again.
+//  - The endless colonnade: a colonnade over the void, east, with the last island just there off its side. It
+//    goes on for ever, like the hall; walk it backwards, and a gate opens in its side.
+//  - The halves: from the last island, an eye lines up half a bridge; at its end, on its last slab, another eye lines up
 //    the rest.
 //  - VANTAGE's court: a square of pale stone high in the sky, low walls round it, plinths to hide behind.
 //    VANTAGE hangs over the middle.
@@ -91,19 +98,62 @@ export const VANTAGE3: VantageSpec = {
 /** Shy stones off the tower's far side, to the second island. */
 export const SHY: GazeSpec = { stones: stoneRow(8, 61, TOWER_Y, TOWER.min.z, 0.9), group: 'shy', shy: true };
 export const ISLE2 = box(54, TOWER_Y - 2, -183, 68, TOWER_Y, SHY.stones.at(-1)!.min.z);
-/** The halves: from the island's eye, the first half (five slabs); from the eye on its last slab, the rest. */
-const slabs = (z0: number): Box[] => Array.from({ length: 5 }, (_, i) => box(59.5, TOWER_Y - 0.5, z0 - 4 * i, 62.5, TOWER_Y, z0 - 4 * (i + 1)));
-const HALF_A = slabs(ISLE2.min.z), HALF_B = slabs(ISLE2.min.z - 20);
+const Y = TOWER_Y;
+/** The gallery: the island running on south; the wall across its end (and the doorway in it, shut till the frame
+ *  lines up); the frame's pieces, in place; its eye, off to one side; the porch past the door. */
+export const GALLERY = box(52, Y - 2, -207, 70, Y, ISLE2.min.z);
+export const DOOR_WALL = { z0: -209, z1: GALLERY.min.z, x0: 44, x1: 78, h: 10 };
+export const DOORWAY = box(59.5, Y, DOOR_WALL.z0, 62.5, Y + 4, DOOR_WALL.z1);
+const FRAME: Box[] = [
+  box(58.9, Y, DOOR_WALL.z1, 59.5, Y + 4.6, DOOR_WALL.z1 + 0.4),
+  box(62.5, Y, DOOR_WALL.z1, 63.1, Y + 4.6, DOOR_WALL.z1 + 0.4),
+  box(59.5, Y + 4, DOOR_WALL.z1, 62.5, Y + 4.6, DOOR_WALL.z1 + 0.4),
+];
+export const VANTAGE6: VantageSpec = {
+  pad: box(65, Y - 0.1, -189, 67, Y, -187),
+  eye: { x: 66, y: Y + EYE, z: -188 },
+  bridge: FRAME,
+  group: 'vframe',
+  depth: [0.3, 0.62, 0.18],
+  opens: 'vdoor',
+};
+export const PORCH = box(56, Y - 2, -215, 66, Y, DOOR_WALL.z0);
+/** The crossing: blue stones (watched), a resting stone, pink ones (shy) off its other side, another rest, blue. */
+const W1 = stoneRow(4, 59, Y, PORCH.min.z, 0.6);
+export const REST_A = box(55, Y - 2, W1.at(-1)!.min.z - 4.3, 67, Y, W1.at(-1)!.min.z - 0.3);
+const S1 = stoneRow(5, 63, Y, REST_A.min.z, 0.6);
+export const REST_B = box(55, Y - 2, S1.at(-1)!.min.z - 4.3, 67, Y, S1.at(-1)!.min.z - 0.3);
+const W2 = stoneRow(4, 59, Y, REST_B.min.z, 0.6);
+export const CROSS_WATCHED: GazeSpec = { stones: [...W1, ...W2], group: 'xwatched', shy: false };
+export const CROSS_SHY: GazeSpec = { stones: S1, group: 'xshy', shy: true };
+/** The endless colonnade: east from its west end, `half` either side of its middle; drawn eleven stretches long.
+ *  In from the crossing through a gap in its north side; loops where the hall does (two stretches in); out
+ *  through a gate in its south side a little past that, shut (a stretch of parapet like the rest) till you're
+ *  through. Parapets, columns two a stretch, a roof. */
+export const ARCADE = { x0: 55, z: W2.at(-1)!.min.z - 3.3, half: 3, height: 5, parapet: 1.2 };
+export const ARCADE_IN = { x: 59, half: 1.6 };
+export const ARC_LOOP: LoopSpec = {
+  box: box(ARCADE.x0, Y - 1, ARCADE.z - ARCADE.half, ARCADE.x0 + 2 * PERIOD, Y + ARCADE.height, ARCADE.z + ARCADE.half),
+  axis: 'x', at: ARCADE.x0 + 2 * PERIOD, dir: 1, back: PERIOD, door: 'arcGate',
+};
+export const ARCADE_OUT = { x: ARCADE.x0 + 2 * PERIOD + 12, half: 2 };
+/** The last island, off the colonnade's gate. */
+export const ISLE3 = box(ARCADE_OUT.x - 7, Y - 2, ARCADE.z - ARCADE.half - 20, ARCADE_OUT.x + 7, Y, ARCADE.z - ARCADE.half);
+const MX = ARCADE_OUT.x;
+
+/** The halves: from the last island's eye, the first half (five slabs); from the eye on its last slab, the rest. */
+const slabs = (z0: number): Box[] => Array.from({ length: 5 }, (_, i) => box(MX - 1.5, TOWER_Y - 0.5, z0 - 4 * i, MX + 1.5, TOWER_Y, z0 - 4 * (i + 1)));
+const HALF_A = slabs(ISLE3.min.z), HALF_B = slabs(ISLE3.min.z - 20);
 export const VANTAGE4: VantageSpec = {
-  pad: box(60, TOWER_Y - 0.1, ISLE2.min.z + 2, 62, TOWER_Y, ISLE2.min.z + 4),
-  eye: { x: 61, y: TOWER_Y + EYE, z: ISLE2.min.z + 3 },
+  pad: box(MX - 1, TOWER_Y - 0.1, ISLE3.min.z + 2, MX + 1, TOWER_Y, ISLE3.min.z + 4),
+  eye: { x: MX, y: TOWER_Y + EYE, z: ISLE3.min.z + 3 },
   bridge: HALF_A,
   group: 'vbridge4',
   depth: [0.4, 2.3, 0.65, 3.4, 1.6],
 };
 export const VANTAGE5: VantageSpec = {
-  pad: box(60, TOWER_Y - 0.1, ISLE2.min.z - 19.5, 62, TOWER_Y, ISLE2.min.z - 17.5),
-  eye: { x: 61, y: TOWER_Y + EYE, z: ISLE2.min.z - 18.5 },
+  pad: box(MX - 1, TOWER_Y - 0.1, ISLE3.min.z - 19.5, MX + 1, TOWER_Y, ISLE3.min.z - 17.5),
+  eye: { x: MX, y: TOWER_Y + EYE, z: ISLE3.min.z - 18.5 },
   bridge: HALF_B,
   group: 'vbridge5',
   depth: [2.8, 0.45, 1.7, 0.6, 3.6],
@@ -111,8 +161,29 @@ export const VANTAGE5: VantageSpec = {
 
 /** VANTAGE's court: a square of stone high in the sky, its middle where VANTAGE hangs over; in at its south side
  *  off the end of the halves. */
-export const COURT = { x: 61, z: ISLE2.min.z - 40 - 26, half: 26, y: TOWER_Y };
-const WAY_IN = { x0: 59, x1: 63 };
+export const COURT = { x: MX, z: ISLE3.min.z - 40 - 26, half: 26, y: TOWER_Y };
+const WAY_IN = { x0: MX - 2, x1: MX + 2 };
+
+function arcade(): Block[] {
+  const { x0, z, half, height, parapet } = ARCADE;
+  const x1 = x0 + HALL.stretches * PERIOD, n = z + half, sth = z - half;
+  const out: Block[] = [
+    block('floor', box(x0, Y - 2, sth, x1, Y, n), { look: 'marble' }),
+    block('wall', box(x0 - 1, Y - 2, sth, x0, Y + height + 0.6, n)),
+    block('wall', box(x0, Y, n - 0.5, ARCADE_IN.x - ARCADE_IN.half, Y + parapet, n)),
+    block('wall', box(ARCADE_IN.x + ARCADE_IN.half, Y, n - 0.5, x1, Y + parapet, n)),
+    block('wall', box(x0, Y, sth, ARCADE_OUT.x - ARCADE_OUT.half, Y + parapet, sth + 0.5)),
+    block('wall', box(ARCADE_OUT.x + ARCADE_OUT.half, Y, sth, x1, Y + parapet, sth + 0.5)),
+    block('wall', box(ARCADE_OUT.x - ARCADE_OUT.half, Y, sth, ARCADE_OUT.x + ARCADE_OUT.half, Y + parapet, sth + 0.5), { group: ARC_LOOP.door }),
+    block('wall', box(x0, Y + height, sth, x1, Y + height + 0.6, n)),
+  ];
+  // Columns, two a stretch both sides (the same in every one)
+  for (let i = 0; i < HALL.stretches * 2; i++) {
+    const x = x0 + 5 + i * (PERIOD / 2);
+    out.push(block('wall', box(x - 0.4, Y, n - 0.8, x + 0.4, Y + height, n)), block('wall', box(x - 0.4, Y, sth, x + 0.4, Y + height, sth + 0.8)));
+  }
+  return out;
+}
 
 const blocks: Block[] = [
   block('floor', START, { look: 'marble' }),
@@ -148,6 +219,23 @@ const blocks: Block[] = [
   block('wall', box(57, -20, -146, 65, TOWER_Y - 2, -134)),
   ...SHY.stones.map((b, i) => block('platform', b, { unseen: true, group: `${SHY.group}${i}` })),
   block('floor', ISLE2, { look: 'marble' }),
+  // The gallery, its wall (the doorway in it shut), the frame's pieces, the porch past it
+  block('floor', GALLERY, { look: 'marble' }),
+  block('wall', box(DOOR_WALL.x0, Y - 2, DOOR_WALL.z0, DOORWAY.min.x, Y + DOOR_WALL.h, DOOR_WALL.z1)),
+  block('wall', box(DOORWAY.max.x, Y - 2, DOOR_WALL.z0, DOOR_WALL.x1, Y + DOOR_WALL.h, DOOR_WALL.z1)),
+  block('wall', box(DOORWAY.min.x, DOORWAY.max.y, DOOR_WALL.z0, DOORWAY.max.x, Y + DOOR_WALL.h, DOOR_WALL.z1)),
+  block('floor', box(DOORWAY.min.x, Y - 2, DOOR_WALL.z0, DOORWAY.max.x, Y, DOOR_WALL.z1), { look: 'marble' }),
+  block('wall', DOORWAY, { group: 'vdoor' }),
+  ...FRAME.map((b) => block('platform', b, { unseen: true, group: VANTAGE6.group })),
+  block('floor', PORCH, { look: 'marble' }),
+  // The crossing
+  ...CROSS_WATCHED.stones.map((b, i) => block('platform', b, { unseen: true, group: `${CROSS_WATCHED.group}${i}` })),
+  ...CROSS_SHY.stones.map((b, i) => block('platform', b, { unseen: true, group: `${CROSS_SHY.group}${i}` })),
+  block('floor', REST_A, { look: 'marble' }),
+  block('floor', REST_B, { look: 'marble' }),
+  // The endless colonnade: its floor, its parapets (the way in, the gate), its columns, its roof, its west end
+  ...arcade(),
+  block('floor', ISLE3, { look: 'marble' }),
   ...HALF_A.map((b) => block('platform', b, { unseen: true, group: VANTAGE4.group })),
   ...HALF_B.map((b) => block('platform', b, { unseen: true, group: VANTAGE5.group })),
   // VANTAGE's court: its floor, low walls round it (but the way in), plinths
@@ -173,6 +261,16 @@ const enemies: EnemySpawn[] = [
   { kind: 'sentry', pos: { x: 64, y: TOWER_Y + 0.6, z: TOWER.min.z + 3 } },
   { kind: 'drone', pos: { x: 56, y: TOWER_Y + 4, z: ISLE2.max.z - 6 } },
   { kind: 'hopper', pos: { x: 65, y: TOWER_Y + 0.5, z: ISLE2.min.z + 6 } },
+  // The gallery: drones about the frame's pieces; a gun post past the door, on the porch
+  { kind: 'drone', pos: { x: 56, y: Y + 4, z: -196 } },
+  { kind: 'drone', pos: { x: 68, y: Y + 5, z: -200 } },
+  { kind: 'sentry', pos: { x: 64.5, y: Y + 0.6, z: PORCH.min.z + 1.5 } },
+  // The crossing: drones over the void (no looking at them, mind)
+  { kind: 'drone', pos: { x: 52, y: Y + 3, z: REST_A.min.z + 2 } },
+  { kind: 'drone', pos: { x: 70, y: Y + 4, z: REST_B.min.z + 2 } },
+  // The colonnade, and the last island
+  { kind: 'hopper', pos: { x: ARCADE.x0 + 30, y: Y + 0.5, z: ARCADE.z } },
+  { kind: 'drone', pos: { x: ISLE3.max.x - 3, y: Y + 4, z: ISLE3.max.z - 8 } },
 ];
 
 const checkpoints: Checkpoint[] = [
@@ -183,6 +281,10 @@ const checkpoints: Checkpoint[] = [
   { area: box(ISLE.min.x, HIGH_Y - 1, ISLE.min.z, ISLE.max.x, HIGH_Y + 3, ISLE.max.z), spawn: { x: 36, y: HIGH_Y, z: ISLE.max.z - 3 }, yaw: 0 },
   { area: box(TOWER.min.x, TOWER_Y - 1, TOWER.min.z, TOWER.max.x, TOWER_Y + 3, TOWER.max.z), spawn: { x: 61, y: TOWER_Y, z: TOWER.max.z - 3 }, yaw: 0 },
   { area: box(ISLE2.min.x, TOWER_Y - 1, ISLE2.min.z, ISLE2.max.x, TOWER_Y + 3, ISLE2.max.z), spawn: { x: 61, y: TOWER_Y, z: ISLE2.max.z - 3 }, yaw: 0 },
+  { area: box(PORCH.min.x, Y - 1, PORCH.min.z, PORCH.max.x, Y + 3, PORCH.max.z), spawn: { x: 59, y: Y, z: PORCH.min.z + 1.5 }, yaw: 0 },
+  { area: box(REST_A.min.x, Y - 1, REST_A.min.z, REST_A.max.x, Y + 3, REST_A.max.z), spawn: { x: 63, y: Y, z: REST_A.min.z + 1 }, yaw: 0 },
+  { area: box(ARCADE.x0, Y - 1, ARCADE.z - ARCADE.half, ARCADE.x0 + 12, Y + 3, ARCADE.z + ARCADE.half), spawn: { x: ARCADE_IN.x, y: Y, z: ARCADE.z }, yaw: -Math.PI / 2 },
+  { area: box(ISLE3.min.x, Y - 1, ISLE3.min.z, ISLE3.max.x, Y + 3, ISLE3.max.z), spawn: { x: MX, y: Y, z: ISLE3.max.z - 3 }, yaw: 0 },
 ];
 
 const trigger = (id: string, b: Box) => ({ id, areas: [b] });
@@ -217,6 +319,11 @@ export const VANTAGE_LEVEL: Level = {
     { pos: { x: 31, y: HIGH_Y + 0.5, z: ISLE.min.z + 2 }, big: false },
     { pos: { x: 58, y: TOWER_Y + 0.5, z: TOWER.max.z - 2 }, big: true },
     { pos: { x: 66, y: TOWER_Y + 0.5, z: ISLE2.max.z - 3 }, big: false },
+    { pos: { x: 54, y: Y + 0.5, z: -200 }, big: true },
+    { pos: { x: 58, y: Y + 0.5, z: REST_A.min.z + 2 }, big: false },
+    { pos: { x: 66, y: Y + 0.5, z: REST_B.min.z + 2 }, big: true },
+    { pos: { x: ARCADE.x0 + 12, y: Y + 0.5, z: ARCADE.z }, big: false },
+    { pos: { x: ISLE3.min.x + 2, y: Y + 0.5, z: ISLE3.max.z - 4 }, big: true },
     { pos: { x: COURT.x - 20, y: COURT.y + 0.5, z: COURT.z }, big: true },
     { pos: { x: COURT.x + 20, y: COURT.y + 0.5, z: COURT.z }, big: true },
   ],
@@ -224,9 +331,9 @@ export const VANTAGE_LEVEL: Level = {
   water: [],
   goal: null,
   boss: { kind: 'vantage', pos: VANTAGE_POS, arena: [] },
-  vantages: [VANTAGE1, VANTAGE2, VANTAGE3, VANTAGE4, VANTAGE5],
-  gazes: [WATCHED, SHY],
-  loops: [LOOP],
+  vantages: [VANTAGE1, VANTAGE2, VANTAGE3, VANTAGE4, VANTAGE5, VANTAGE6],
+  gazes: [WATCHED, SHY, CROSS_WATCHED, CROSS_SHY],
+  loops: [LOOP, ARC_LOOP],
   triggers: [
     trigger('vantageGap', box(-6, -1, 6, 6, 4, 12)),
     trigger('vantageHall', box(-HALL.half, -1, HALL_IN.z - 3, HALL.half, 4, HALL_IN.z + 3)),
@@ -235,8 +342,14 @@ export const VANTAGE_LEVEL: Level = {
     trigger('vantageIsle', box(ISLE.min.x, HIGH_Y - 1, ISLE.min.z, ISLE.max.x, HIGH_Y + 4, ISLE.max.z)),
     trigger('vantageTower', box(TOWER.min.x, TOWER_Y - 1, TOWER.min.z, TOWER.max.x, TOWER_Y + 4, TOWER.max.z)),
     trigger('vantageIsle2', box(ISLE2.min.x, TOWER_Y - 1, ISLE2.min.z, ISLE2.max.x, TOWER_Y + 4, ISLE2.max.z)),
+    trigger('vantageCrossing', box(PORCH.min.x, Y - 1, PORCH.min.z, PORCH.max.x, Y + 4, PORCH.max.z)),
+    trigger('vantageRest', box(REST_A.min.x, Y - 1, REST_A.min.z, REST_A.max.x, Y + 4, REST_A.max.z)),
+    trigger('vantageRest2', box(REST_B.min.x, Y - 1, REST_B.min.z, REST_B.max.x, Y + 4, REST_B.max.z)),
+    trigger('vantageArcade', box(ARCADE.x0, Y - 1, ARCADE.z - ARCADE.half, ARCADE.x0 + 10, Y + 4, ARCADE.z + ARCADE.half)),
+    trigger('vantageIsle3', box(ISLE3.min.x, Y - 1, ISLE3.min.z, ISLE3.max.x, Y + 4, ISLE3.max.z)),
   ],
   props: [],
-  // A pastel sky, and more of its world hanging far off in it
-  scenery: { seed: 12, wallsFrom: 99, skyline: false, mesas: false, birds: 4, cubes: 26, debris: 30, dust: '#ffffff' },
+  // A pastel sky, and the rest of its world round about, all of it the wrong way up from here: towers up out of
+  // a sea of cloud and hung upside down over it, arches, stairs up walls (src/render/escher.ts); bits adrift
+  scenery: { seed: 12, wallsFrom: 99, skyline: false, mesas: false, birds: 4, cubes: 26, debris: 30, dust: '#ffffff', escher: { clouds: -45, near: 20, far: 150 } },
 };

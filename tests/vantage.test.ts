@@ -5,7 +5,8 @@ import { lookDir } from '../src/game/player';
 import { type SimInput, Sim } from '../src/game/sim';
 import { bridgeMiddle, crossLoop, perspectiveBox, pieceAt } from '../src/game/vantage';
 import { PENROSE, penroseCentre, penroseCornersAt, penroseEye, seenWhole } from '../src/game/penrose';
-import { COURT, HALL, HALL_OUT, HIGH, HIGH_Y, ISLE, ISLE2, LOOP, PERIOD, SHY, TOWER, TOWER_Y, VANTAGE1, VANTAGE2, VANTAGE3, VANTAGE4, VANTAGE5, VANTAGE_LEVEL, VANTAGE_POS, WATCHED } from '../src/levels/vantage';
+import { ARCADE, ARCADE_IN, ARCADE_OUT, ARC_LOOP, COURT, CROSS_SHY, CROSS_WATCHED, DOOR_WALL, HALL, HALL_OUT, HIGH, HIGH_Y, ISLE, ISLE2, ISLE3, LOOP, PERIOD, PORCH, REST_A, REST_B, SHY, TOWER, TOWER_Y, VANTAGE1, VANTAGE2, VANTAGE3, VANTAGE4, VANTAGE5, VANTAGE6, VANTAGE_LEVEL, VANTAGE_POS, WATCHED } from '../src/levels/vantage';
+import { VANTAGE as LINES } from '../src/story/script';
 
 const DT = 1 / 120;
 const idle: SimInput = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, firePressed: false, fireHeld: false, slidePressed: false };
@@ -204,9 +205,123 @@ describe('the way on from the high platform', () => {
 
   it('every stretch has its checkpoint', () => {
     const cps = VANTAGE_LEVEL.checkpoints;
-    for (const b of [ISLE, TOWER, ISLE2]) expect(cps.some((c) => c.area && c.area.min.x <= b.min.x && c.area.max.z >= b.max.z - 0.01)).toBe(true);
+    expect(cps.length).toBe(11);
+    for (const b of [ISLE, TOWER, ISLE2, PORCH, REST_A, ISLE3]) expect(cps.some((c) => c.area && c.area.min.x <= b.min.x && c.area.max.z >= b.max.z - 0.01)).toBe(true);
     expect(WATCHED.stones.length).toBeGreaterThan(6);
     expect(SHY.stones.length).toBeGreaterThan(6);
+  });
+});
+
+describe('the deep end: the painted door, the crossing, the endless colonnade', () => {
+  const Y = TOWER_Y;
+  /** Walk (forward, or back) facing `yaw` and looking `pitch`, till `done` or `seconds`; the lowest you got. */
+  function go(sim: Sim, seconds: number, yaw: number, pitch: number, done: () => boolean, back = false) {
+    let low = Infinity;
+    for (let i = 0; i < Math.round(seconds / DT) && !done(); i++) {
+      sim.player.yaw = yaw;
+      sim.player.pitch = pitch;
+      sim.step({ ...idle, moveZ: back ? -1 : 1 }, DT);
+      sim.drain();
+      low = Math.min(low, sim.player.pos.y);
+    }
+    return low;
+  }
+
+  it("the gallery's wall has no door; from anywhere but its eye, the frame's just bits", () => {
+    const sim = stage();
+    sim.player.pos = { x: 61, y: Y, z: -195 };
+    run(sim, 0.1);
+    aimAt(sim, bridgeMiddle(VANTAGE6));
+    run(sim, 1.5);
+    expect(sim.vantageT[5]).toBe(-1);
+    go(sim, 4, 0, 0, () => false);
+    expect(sim.player.pos.z).toBeGreaterThan(DOOR_WALL.z1 - 0.1);
+    expect(DOOR_WALL.h).toBeGreaterThan(6); // (no jumping it)
+  });
+
+  it('from its eye the frame lines up on the wall, and the wall inside it is gone: through the doorway', () => {
+    const sim = stage();
+    sim.player.pos = { ...VANTAGE6.eye, y: Y };
+    run(sim, 0.2);
+    aimAt(sim, bridgeMiddle(VANTAGE6));
+    run(sim, 1.5);
+    expect(sim.vantageT[5]).toBe(1);
+    sim.player.pos = { x: 61, y: Y, z: DOOR_WALL.z1 + 3 };
+    go(sim, 3, 0, 0, () => sim.player.pos.z < PORCH.min.z + 2);
+    expect(sim.player.pos.z).toBeLessThan(DOOR_WALL.z0);
+    expect(sim.player.pos.y).toBeGreaterThan(Y - 0.2);
+    expect(LINES.aligned6.length).toBeGreaterThan(0);
+  });
+
+  it('the crossing: blue (eyes down), rest, pink (eyes up), rest, blue, into the colonnade', () => {
+    const sim = stage();
+    sim.player.pos = { x: 59, y: Y, z: PORCH.min.z + 1 };
+    run(sim, 0.1);
+    expect(go(sim, 5, 0, -0.75, () => sim.player.pos.z < REST_A.max.z - 1.5)).toBeGreaterThan(Y - 0.3);
+    sim.player.pos = { x: 63, y: Y, z: REST_A.min.z + 1 };
+    run(sim, 0.1);
+    expect(go(sim, 6, 0, 0.9, () => sim.player.pos.z < REST_B.max.z - 1.5)).toBeGreaterThan(Y - 0.3);
+    sim.player.pos = { x: 59, y: Y, z: REST_B.min.z + 1 };
+    run(sim, 0.1);
+    expect(go(sim, 5, 0, -0.75, () => sim.player.pos.z < ARCADE.z + 1)).toBeGreaterThan(Y - 0.3);
+    expect(sim.player.pos.z).toBeLessThan(ARCADE.z + 1);
+    expect(CROSS_WATCHED.shy).toBe(false);
+    expect(CROSS_SHY.shy).toBe(true);
+  });
+
+  it('...and the wrong way: eyes up on the blue, or down on the pink, and down you go', () => {
+    const a = stage();
+    a.player.pos = { x: 59, y: Y, z: PORCH.min.z + 1 };
+    run(a, 0.1);
+    expect(go(a, 3, 0, 0.9, () => false)).toBeLessThan(Y - 3);
+    const b = stage();
+    b.player.pos = { x: 63, y: Y, z: REST_A.min.z + 1 };
+    run(b, 0.1);
+    expect(go(b, 3, 0, -0.75, () => false)).toBeLessThan(Y - 3);
+  });
+
+  it("the colonnade goes on for ever going forwards; backwards, the gate opens, and out onto the last island", () => {
+    const sim = stage();
+    sim.player.pos = { x: ARCADE_IN.x, y: Y, z: ARCADE.z };
+    run(sim, 0.1);
+    let looped = 0;
+    for (let i = 0; i < 15 / DT; i++) {
+      sim.player.yaw = -Math.PI / 2; // (facing east, the way it goes)
+      sim.step({ ...idle, moveZ: 1 }, DT);
+      looped += sim.drain().filter((e) => e.type === 'looped').length;
+    }
+    expect(looped).toBeGreaterThan(1);
+    expect(sim.player.pos.x).toBeLessThan(ARC_LOOP.at + 0.5);
+    expect(sim.player.pos.y).toBeGreaterThan(Y - 0.2);
+    // Backwards: through, the gate's gone
+    const ev: { type: string; index?: number }[] = [];
+    for (let i = 0; i < 20 / DT && sim.player.pos.x < ARCADE_OUT.x; i++) {
+      sim.player.yaw = Math.PI / 2;
+      sim.step({ ...idle, moveZ: -1 }, DT);
+      ev.push(...(sim.drain() as { type: string; index?: number }[]));
+    }
+    expect(ev.some((e) => e.type === 'loopThrough' && e.index === 1)).toBe(true);
+    expect(sim.player.pos.x).toBeGreaterThanOrEqual(ARCADE_OUT.x);
+    sim.player.pos.x = ARCADE_OUT.x;
+    go(sim, 3, 0, 0, () => sim.player.pos.z < ISLE3.max.z - 3);
+    expect(sim.player.pos.z).toBeLessThan(ISLE3.max.z - 3);
+    expect(sim.player.pos.y).toBeGreaterThan(Y - 0.2);
+    expect(LINES.through2.length).toBeGreaterThan(0);
+  });
+
+  it('the colonnade is the same a stretch on (so its loop can\'t be seen either)', () => {
+    const near = (x0: number) => VANTAGE_LEVEL.blocks.filter((b) => b.min.x >= x0 && b.max.x <= x0 + PERIOD && b.min.z >= ARCADE.z - ARCADE.half - 0.01 && b.max.z <= ARCADE.z + ARCADE.half + 0.01 && !b.group)
+      .map((b) => `${(b.min.x - x0).toFixed(2)},${b.min.z},${(b.max.x - x0).toFixed(2)},${b.max.z},${b.max.y}`).sort();
+    const a = ARC_LOOP.at - PERIOD;
+    expect(near(a + PERIOD)).toEqual(near(a));
+  });
+
+  it('the stage is longer: three new stretches before the court, the court further on', () => {
+    expect(COURT.z).toBeLessThan(-330);
+    for (const id of ['vantageCrossing', 'vantageRest', 'vantageRest2', 'vantageArcade', 'vantageIsle3']) {
+      expect(VANTAGE_LEVEL.triggers!.some((t) => t.id === id), id).toBe(true);
+      expect(LINES[id]?.length, id).toBeGreaterThan(0);
+    }
   });
 });
 

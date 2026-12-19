@@ -187,6 +187,9 @@ export interface SceneryPlan {
   /** The world a hole was scooped out of, full size, round its rim (the walker's town: src/render/countryside.ts):
    *  the rim's height, the hole's half-width and its ends. */
   countryside?: { rim: number; half: number; z0: number; z1: number };
+  /** VANTAGE's world round its stage: a cloud sea below, impossible towers, arches and stairs round about
+   *  (src/render/escher.ts): the clouds' height, and how near and far from the way through they stand. */
+  escher?: { clouds: number; near: number; far: number };
   /** Kelp swaying up off the floor where the water's deep (this colour), and bubbles rising. */
   kelp?: string;
   /** The reef's life on the sea floor: coral, anemones, starfish, schools of fish, shafts of light (src/render/reef.ts). */

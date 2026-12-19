@@ -23,6 +23,8 @@ export interface VantageSpec {
   group: string;
   /** How far along your line of sight each piece hangs, as a share of the real distance (1: where it really is). */
   depth: number[];
+  /** A painted door: a group that's gone once it lines up (the wall inside its frame). */
+  opens?: string;
 }
 
 export const VANTAGE_VIEW = {

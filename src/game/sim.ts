@@ -1383,6 +1383,7 @@ export class Sim {
       if (!this.cinema && lookingAlong(v, p.pos, look)) {
         this.vantageT[i] = 0;
         this.restoreGroup(v.group);
+        if (v.opens) this.cullGroup(v.opens);
         const m = v.bridge[Math.floor(v.bridge.length / 2)];
         this.emit({ type: 'vantageAligned', index: i, at: { x: (m.min.x + m.max.x) / 2, y: m.max.y, z: (m.min.z + m.max.z) / 2 } });
       }

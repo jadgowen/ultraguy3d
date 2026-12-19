@@ -1744,7 +1744,7 @@ function present(): void {
         sound.play('checkpoint', { volume: 0.8, rate: 1.2 });
         sound.play('whoosh', { volume: 0.6, rate: 0.7 });
         particles.burst(ev.at, ['#ffffff', '#ff8ab8', '#fde8f0'], 40, 6, 0.12, 1.2, -1);
-        dialogue.radio([VANTAGE.aligned, VANTAGE.aligned2, VANTAGE.aligned3, VANTAGE.aligned4, VANTAGE.aligned5][ev.index] ?? VANTAGE.aligned2, true);
+        dialogue.radio([VANTAGE.aligned, VANTAGE.aligned2, VANTAGE.aligned3, VANTAGE.aligned4, VANTAGE.aligned5, VANTAGE.aligned6][ev.index] ?? VANTAGE.aligned2, true);
         break;
       case 'gazeStone':
         // A stone comes (a soft chime) or goes (a breath)
@@ -1772,7 +1772,7 @@ function present(): void {
       case 'loopThrough':
         sound.play('door', { volume: 0.8 });
         sound.play('checkpoint', { volume: 0.6, rate: 0.9 });
-        dialogue.radio(VANTAGE.through, true);
+        dialogue.radio(ev.index === 1 ? VANTAGE.through2 : VANTAGE.through, true);
         break;
       case 'vantageWhole':
         if (ev.whole) {
