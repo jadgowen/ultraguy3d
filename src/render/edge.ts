@@ -1014,16 +1014,17 @@ export class SlashArc {
 
   /**
    * A cut from `at` (where it's swung from), facing `yaw`; combo 1 goes left to right, 2 is the big one.
-   * `tilt` lifts its far edge (in first person, so you see it face on, not edge on).
+   * `tilt` lifts its far edge (in first person, so you see it face on, not edge on); `roll`, if given, turns it
+   * about the way he faces to match the cut (a diagonal; straight down, for the overhead).
    */
-  swing(at: { x: number; y: number; z: number }, yaw: number, combo: number, tilt = 0, size = 1): void {
+  swing(at: { x: number; y: number; z: number }, yaw: number, combo: number, tilt = 0, size = 1, roll?: number): void {
     this.t = 0;
     const big = combo >= 2;
     this.mat.uniforms.uDir.value = combo === 1 ? -1 : 1;
     this.mat.uniforms.uPower.value = big ? 1.25 : 0.9;
     this.mesh.position.set(at.x, at.y, at.z);
     // Level, with a little roll the way the cut goes
-    this.mesh.rotation.set(tilt, yaw, big ? 0 : combo === 1 ? -0.12 : 0.12);
+    this.mesh.rotation.set(tilt, yaw, roll ?? (big ? 0 : combo === 1 ? -0.12 : 0.12));
     const k = size * (big ? 1.2 : 1);
     this.mesh.scale.set(k, k, k);
   }

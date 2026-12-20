@@ -44,6 +44,7 @@ export const MATERIALS = {
   main: 'main', // armour: the weapon's main colour
   light: 'light', // trim, helmet, boots: the weapon's light colour
   barrel: 'barrel', // the cannon: keeps its colour, glows while charging (optional: 'light' glows if there's none)
+  boots: 'boots', // his boots' shells: painted as the trim, lit lime as he double jumps (optional)
 } as const;
 
 /** Size: metres, feet at the origin, facing +Z (glTF's and Mixamo's default; the game turns it). */

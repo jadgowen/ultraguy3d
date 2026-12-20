@@ -80,7 +80,7 @@ export const BOSS_DEFS: Record<BossKind, BossDef> = {
   edge: { name: 'EDGE', reward: null, tool: 'edgeBlade', weakness: null, hp: EDGE.hp, contactDamage: EDGE.contactDamage },
   face: { name: 'FACE', reward: null, tool: 'aegisShell', weakness: null, hp: 28, contactDamage: FACE.contactDamage },
   ray: { name: 'RAY', reward: null, tool: 'rayLine', weakness: null, hp: RAY.hp, contactDamage: RAY.contactDamage },
-  fog: { name: 'FOG', reward: null, tool: 'scanVisor', weakness: null, hp: FOG.hp, contactDamage: FOG.contactDamage },
+  fog: { name: 'FOG', reward: null, weakness: null, hp: FOG.hp, contactDamage: FOG.contactDamage },
   normal: { name: 'NORMAL', reward: null, tool: 'gravityBoots', weakness: null, hp: NORMAL.hp, contactDamage: NORMAL.contactDamage },
   clip: { name: 'CLIP', reward: null, tool: 'clipDash', weakness: null, hp: CLIP.hp, contactDamage: CLIP.contactDamage },
   // The one that sorts: what you take from it is the Ultra Gun's new focus (the gun works again)

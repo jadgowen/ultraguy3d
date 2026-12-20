@@ -1664,6 +1664,64 @@ maybe slightly hunched and bent at the knees. like Wolverine, but a robot. right
 - ☑ The kit test's idle fist is "in his guard, below his chest" now, not "at his side".
 - **Still to do:** your playtest of how it feels in motion.
 
+## VANGUARD, his kit refitted, and the sword made disciplined (round 143) ☑
+
+Playtest: "go ahead and build vanguard and wire him into the game. do not remove the assets for the others in
+case i change my mind." Then the kit: the blade in his open left hand, a hilt that powers on; FACE's panels on
+his chestplate and back; FOG's visor gone, from the kit and the story; the double jump flashing his boots green
+for VERTEX, the Clip Dash left as it is; the Ray Line on top of his left wrist; upright, with a small idle; the
+grind "a casual, slight bend at the knees", not "a scooby doo cartoon"; and the sword: "two diagonal swipes (top
+right to bottom left, then top left to bottom right) and then one high effort overhead swipe downward that
+results in the laser blast that shoots out, a vertical slice", with "more of a blur/afterimage effect".
+- ☑ **VANGUARD is the game's Ultraguy** (`art/blender/concepts/vanguard.py -- --game` →
+  `art/blender/ultraguy-vanguard.blend` → `public/models/hero.glb`; `npm run blender:vanguard`). Upright, arms
+  a little out from his sides, knees soft; the idle breathes. The five concepts, their .blend files and the
+  gallery are all kept in `art/blender/concepts/`. `THIRD_ARM` follows his wider shoulders (0.29 m out).
+- ☑ **Clipping, checked** (`art/blender/check_clipping.py`): every clip sampled at 8 frames, every armour piece
+  against every other on a different bone (ray-cast parity, closed meshes): none deeper than 2.5 cm. It took
+  the shoulders 4 cm wider, the tassets hung from the thighs, the thigh plates shortened, the cuirass's top
+  corners slimmed and the double jump's tuck loosened.
+- ☑ **The kit** (`src/render/kit.ts`):
+  - **Edge Blade:** a hilt in his left fist (grip, guard, an emitter that glows), dark at rest; the blade
+    lights out of it for a cut, a charge or a lunge. The cannon's blade housing is gone.
+  - **Aegis Shell:** FACE's hex panels, two on the chestplate either side of the reactor and four on the back.
+  - **Ray Line:** an emitter on top of his left wrist (a housing, a reel that spins as it pulls, a lens);
+    the line leaves from the lens.
+  - **Gravity Boots:** a thin band hugging each boot, a stripe down its outside.
+  - **Spring Boots:** nothing to wear: a double jump lights his boots VERTEX's lime (bright at once, fading
+    over 0.6 s; `HeroRig.bootFlash`, the model's `boots` material), with the ring on the air as before. Fitting
+    them flashes the boots too.
+  - **Clip Dash:** nothing to wear either; its dash and afterimages unchanged. Fitting it flickers them.
+- ☑ **FOG's Scan Visor is gone** (`src/game/tools.ts`, `boss.ts`, `main.ts`, `story/script.ts`): FOG gives Pip
+  back and nothing else. Beat it and you're home (like DEPTH's and MESH's stages), to Rivet's "Pip's home"
+  lines (`HAULER.back5`). FOG's win line no longer asks for the mist. The fog no longer lifts for a visor.
+  Rivet's fitting lines follow the new kit (the hilt, the panels, the wrist, the soles, the frame).
+- ☑ **The grind** (`src/render/animator.ts`): the idle plays under it, not the run, so his legs are still; the
+  knees a touch bent (more as he boosts), leaning in a little.
+- ☑ **The sword, disciplined** (`src/render/kit.ts`, `CUTS`, `cutPose`): three set strokes with the left hand,
+  each a short wind-up, a fast stroke and a held finish (no flailing):
+  1. from high on his right down across to low on his left, his chest turning with it;
+  2. from high on his left down across to low on his right;
+  3. the overhead: wound up over and behind his head, then straight down in front of him with a step in, a
+     forward lean, and the cannon arm back for balance.
+  - **Its trail** (`SwordTrail`): a ribbon of light from hilt to tip over the last 0.13 s, so each stroke
+    leaves a sweep behind it. The old flat fan of light now turns to match the cut (diagonal, diagonal,
+    upright).
+  - **First person** (`src/render/viewmodel.ts`): his left hand comes up into view with the hilt and makes the
+    same three strokes, top right to bottom left, top left to bottom right, then down through the middle, with
+    its own trail; the cannon dips out of the way.
+- ☑ **The third cut's wave** (`src/game/blade.ts` `SlashWave`, `waveCuts`; `sim.ts`; `src/render/slashWave.ts`):
+  0.2 s into the overhead, a vertical slice of light leaves in front of him at 24 m/s for 0.6 s. It cuts each
+  thing it passes once (4 damage, enemies, a boss, range targets, cores), stops at walls (chipping a barricade),
+  and sheds sparks as it flies. Drawn as a tall crescent bulging the way it flies, with a slit of white-hot
+  light down its middle that faces you. A crack and a kick when it goes.
+- ☑ **Tests:** `tests/kit.test.ts` (only worn tools show; the hilt in his fist; the three strokes' start and end
+  points; the trail; the boot flash; the grind's still legs), `tests/slashWave.test.ts` (new: the third cut
+  throws one wave, two cuts none; it cuts both hoppers in a line once each and stops at a wall; in the open it
+  flies its full range; drawn one per wave), `tests/mission5.test.ts` (FOG gives no tool).
+- **Still to do:** your playtest: how the strokes feel at speed, and whether the wave reads from behind (it's a
+  bright vertical line there; side on you see its crescent).
+
 ## Next
 
 <!-- Add notes here as you play. -->

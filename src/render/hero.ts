@@ -216,8 +216,8 @@ export class SimpleHero {
     }
     if (p.grind) {
       // Grinding: low, feet apart along the rail, leaning in
-      hipsY = 0.74 - p.grind.crouch * 0.18;
-      lean = 0.2 + p.grind.crouch * 0.25;
+      hipsY = 0.74 - p.grind.crouch * 0.07;
+      lean = 0.08 + p.grind.crouch * 0.1;
       legL = -0.35;
       legR = 0.35;
       armL = -0.6;
@@ -318,6 +318,7 @@ export class HeroModel {
   /** A tool just taken: its armour forges onto him. */
   forge(tool: ToolId): void {
     this.kit.forge(tool);
+    if (tool === 'springBoots') this.rig?.bootFlash(1.2); // (nothing to put on: his boots light up instead)
   }
 
   shellHit(broke: boolean): void {

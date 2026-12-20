@@ -89,7 +89,7 @@ with **rays**, **fog**, **normals** (which way a surface faces) and **clipping**
 | 2 | **EDGE** | A sword robot: a duellist whose blade is a sharpened edge of the world | A duel: block, dodge, wait for openings; he cuts the floor apart as he goes | **EDGE BLADE**: melee. A combo, a charged lunge, and a parry that sends shots back |
 | 3 | **FACE** | A force-field fortress: a robot inside a shell of glowing hexagonal panels | Break panels to make gaps, shoot through them before they regrow | **AEGIS SHELL**: rechargeable armour. A bar over your health that soaks hits and refills after a few seconds without being hit |
 | 4 | **RAY** | A sniper in a tower: everything it sees, it hits | Line of sight: approach through cover, then fight it across a tower top | **RAY LINE**: a grapple. Pull yourself to anchor points; yank shields and small enemies to you |
-| 5 | **FOG** | A creature that hides in its own mist | Find it by the sound and by what it disturbs; then it surfaces | **SCAN VISOR**: see through fog and darkness, spot culled ground and hidden paths |
+| 5 | **FOG** | A creature that hides in its own mist | Find it by the sound and by what it disturbs; then it surfaces | Nothing but Pip back: the rescue is the reward |
 | 6 | **NORMAL** | Master of "which way is up": its fortress turns | A rotating arena; walls become floors mid-fight | **GRAVITY BOOTS**: walk on marked walls and ceilings |
 | 7 | **CLIP** | A glitch at the edge of the world: it passes through walls | It phases through cover; you learn to as well | **CLIP DASH**: an air dash that passes through thin barriers and enemy shots |
 | 8 | **CULL** | The villain | Exists only where you aren't looking (below) | The ending |
@@ -237,7 +237,7 @@ feet.
 
 **6. DRAW DISTANCE** (FOG's marsh). **Search and rescue.** CULL's fog has swallowed Pip. Find it by its distress
 beeps in a marsh where you can barely see, and fight what's in the fog without Pip's light.
-*Boss: FOG. You get: SCAN VISOR, and Pip back.*
+*Boss: FOG. You get: Pip back (no tool: getting Pip home is the point).*
 *As built:* the dead trees in the shallows; a drowned village on stilts (a gunner up on a roof); a maze of reeds
 taller than you; the lantern water (deep and wide: posts, a jetty with a Ray Line anchor over it, or swim it past
 the mines); the old boardwalk over the deep water; FOG's grove: a hollow of dead trees round a wide pond, with

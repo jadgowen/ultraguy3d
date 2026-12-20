@@ -2,7 +2,7 @@
 // draws what it holds, and plays the events it reports.
 import { ALL_TOOLS, type ToolId } from './tools';
 import { VERTEX, waveHits } from './vertex';
-import { BLADE, type BladeState, createBlade, inCut, parrying, stepBlade, trySweep } from './blade';
+import { BLADE, type BladeState, createBlade, inCut, parrying, type SlashWave, stepBlade, trySweep, waveCuts } from './blade';
 import { EDGE, dropHammer, edgeCentre as edgeCentreOf, edgeParried, hammerReady, lungeHits, onBed, ringCatches, slamHits, slashHits, waveCatches } from './edge';
 import { type SweepState, createSweep, legOf, resetSweep, stepSweep } from './sweep';
 import { FACE, type Pod, createFace, popPod } from './face';
@@ -72,10 +72,10 @@ const HEAL_TICK = 0.05; // health refills a bar at a time
 
 /**
  * Third person: his cannon arm, from the right shoulder (this far out and below his eyes) to the
- * muzzle. Matches Ultraguy's model (public/models/hero.glb, from art/blender/make_v3.py: a humanoid's
- * proportions put his shoulder at 1.40 m, 0.22 m out).
+ * muzzle. Matches Ultraguy's model (public/models/hero.glb, VANGUARD, from art/blender/concepts/vanguard.py:
+ * his broad frame puts his shoulder at 1.42 m, 0.29 m out).
  */
-export const THIRD_ARM = { side: 0.22, below: 0.15, reach: 0.81 };
+export const THIRD_ARM = { side: 0.29, below: 0.13, reach: 0.82 };
 
 /** The arm's muzzle relative to the eye, in view space (x right, y up, -z forward). */
 export const MUZZLE_OFFSET = v3(0.2, -0.2, -0.65);
@@ -363,6 +363,8 @@ export type SimEvent =
   | { type: 'guarded'; at: Vec3; dir?: Vec3; power?: number; shield?: boolean }
   /** The Edge Blade: a cut (0-2 of the combo), a lunge, a hit with it, a shot sent back. */
   | { type: 'swing'; combo: number }
+  | { type: 'slashWave'; at: Vec3; yaw: number }
+  | { type: 'slashWaveEnd'; at: Vec3; wall: boolean }
   | { type: 'lunge' }
   | { type: 'bladeHit'; at: Vec3 }
   /** The Edge Blade has rested after a string of cuts, and can cut again. */
@@ -605,6 +607,9 @@ export class Sim {
   readonly barricades = new Map<string, number>();
   /** The Edge Blade. */
   readonly blade: BladeState = createBlade();
+  /** The third cut's waves of light, in flight (src/render/slashWave.ts draws them); and the next, about to go. */
+  readonly slashWaves: SlashWave[] = [];
+  private waveIn = 0;
   /** The Ray Line, while it's pulling you. */
   line: LinePull | null = null;
   private lineCooldown = 0;
@@ -3098,6 +3103,7 @@ export class Sim {
     for (const c of this.cores) if (c.state === 'here') targets.push({ at: c.pos, radius: CORE.radius, key: c, hit: (d) => this.hitCore(c, d, c.pos) });
     if (out.swing !== null) {
       this.emit({ type: 'swing', combo: out.swing });
+      if (out.swing === 2) this.waveIn = BLADE.waveDelay;
       const dmg = BLADE.damage[out.swing];
       for (const t of targets) {
         if (!inCut(eye, p.yaw, t.at, BLADE.reach, t.radius)) continue;
@@ -3108,6 +3114,37 @@ export class Sim {
       const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw);
       for (let k = 0.6; k <= BLADE.reach; k += 0.5) {
         if (this.chipBarricade({ x: eye.x + fx * k, y: p.pos.y + 1, z: eye.z + fz * k }, BLADE.breakDamage)) break;
+      }
+    }
+    // The overhead's coming down: off goes its wave, from in front of him at chest height, straight ahead
+    if (this.waveIn > 0) {
+      this.waveIn -= dt;
+      if (this.waveIn <= 0 && this.hp > 0) {
+        const c = this.chest();
+        const dir = { x: -Math.sin(p.yaw), z: -Math.cos(p.yaw) };
+        const at = { x: c.x + dir.x * 0.7, y: p.pos.y + 1.0, z: c.z + dir.z * 0.7 };
+        this.slashWaves.push({ pos: at, dir, yaw: p.yaw, t: 0, hit: new Set() });
+        this.emit({ type: 'slashWave', at: { ...at }, yaw: p.yaw });
+      }
+    }
+    for (let i = this.slashWaves.length - 1; i >= 0; i--) {
+      const w = this.slashWaves[i];
+      const from = { ...w.pos };
+      w.t += dt;
+      const to = { x: from.x + w.dir.x * BLADE.waveSpeed * dt, y: from.y, z: from.z + w.dir.z * BLADE.waveSpeed * dt };
+      // A wall stops it (a barricade takes a chip as it does)
+      const s = this.sight(from, to);
+      w.pos = s.clear ? to : { x: s.at!.x - w.dir.x * 0.05, y: from.y, z: s.at!.z - w.dir.z * 0.05 };
+      for (const t of targets) {
+        if (w.hit.has(t.key) || !waveCuts(w, from, t.at, t.radius)) continue;
+        w.hit.add(t.key);
+        this.emit({ type: 'bladeHit', at: { ...t.at } });
+        t.hit(BLADE.waveDamage);
+      }
+      if (!s.clear || w.t >= BLADE.waveLife) {
+        if (!s.clear) this.chipBarricade(s.at!, BLADE.breakDamage * 2);
+        this.slashWaves.splice(i, 1);
+        this.emit({ type: 'slashWaveEnd', at: { ...w.pos }, wall: !s.clear });
       }
     }
     if (out.lunge) {

@@ -1,7 +1,8 @@
 // The Edge Blade (docs/story.md): EDGE's sword, once you've beaten him. A melee weapon on its own button.
 //  - swing: press to cut in front of you. Press again inside the combo window for the next cut; the
-//    third does double damage. Then it rests (BLADE.cooldown) before the next string of cuts, so it
-//    can't just be spammed into a boss.
+//    third (an overhead) does double damage, and throws a wave of light ahead of you: a vertical slice that
+//    flies on (BLADE.wave*), cutting what it passes. Then it rests (BLADE.cooldown) before the next string
+//    of cuts, so it can't just be spammed into a boss.
 //  - parry: a swing that meets an enemy shot just in front of you sends it back the way it came, as
 //    your own shot.
 //  - sword dash: press it mid-slide (or mid-Clip-Dash) and you cut through the dash: for a moment every
@@ -36,7 +37,37 @@ export const BLADE = {
   sweepTime: 0.4,
   sweepReach: 2.8,
   sweepDamage: 2,
+  /** The third cut's wave: launched this long after the press (as the overhead comes down), this fast, for this
+   *  long; what it cuts (once each), and how big it is: as tall as him and more, and thin. */
+  waveDelay: 0.2,
+  waveSpeed: 24,
+  waveLife: 0.6,
+  waveDamage: 4,
+  waveHalfHeight: 1.3,
+  waveHalfWidth: 0.55,
 };
+
+/** The third cut's wave of light, flying on ahead of him. */
+export interface SlashWave {
+  pos: Vec3;
+  /** Its heading (flat), and that as a yaw (for drawing it). */
+  dir: { x: number; z: number };
+  yaw: number;
+  /** Seconds it's been flying. */
+  t: number;
+  /** What it's already cut. */
+  hit: Set<unknown>;
+}
+
+/** Is `at` (a thing of `radius`) in the wave's path as it moves from `from` to its `pos`? */
+export function waveCuts(w: SlashWave, from: Vec3, at: Vec3, radius: number): boolean {
+  const dx = at.x - from.x, dz = at.z - from.z;
+  const along = dx * w.dir.x + dz * w.dir.z;
+  const step = Math.hypot(w.pos.x - from.x, w.pos.z - from.z);
+  if (along < -radius || along > step + radius) return false;
+  const across = Math.abs(-dx * w.dir.z + dz * w.dir.x);
+  return across < BLADE.waveHalfWidth + radius && Math.abs(at.y - w.pos.y) < BLADE.waveHalfHeight + radius;
+}
 
 export interface BladeState {
   /** Seconds since the last swing started (big when idle). */

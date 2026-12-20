@@ -102,6 +102,7 @@ import { SkyscraperDressing } from './render/skyscraper';
 import { FOUNDRY, TRUCK } from './levels/mission2';
 import { SWEEP, sweepNext } from './game/sweep';
 import { EdgeMesh, SlashArc } from './render/edge';
+import { SlashWaves } from './render/slashWave';
 import { EDGE, createEdge } from './game/edge';
 import { VertexMesh } from './render/vertex';
 import { TowerDressing } from './render/tower';
@@ -175,6 +176,7 @@ const cockpit = new Cockpit(camera); // ...and its cockpit (first person)
 /** Fire held this frame (the walker's arm cannons spin up). */
 let fireHeldNow = false;
 const slashArc = new SlashArc(scene); // the Edge Blade's cut, in either view
+const slashWaves = new SlashWaves(scene); // its third cut's wave of light, flying on
 /** The keys (or pad buttons) for each action slot, as you'd press them now. */
 function abilityKeys(): Partial<Record<AbilityId, string>> {
   if (input.padActive) {
@@ -192,6 +194,8 @@ const inStageNow = () => mode === 'playing' || mode === 'paused' || mode === 'mi
 /** Where a cut sweeps from: his chest in third person; in first, a little under your eye, so you see it go across. */
 const slashFrom = () => (settings.thirdPerson ? sim.chest() : { x: camera.position.x, y: camera.position.y - 0.3, z: camera.position.z });
 /** ...and in first person turned up to face you, with where you look. */
+/** How each cut's sweep of light is turned (src/render/kit.ts has the cuts): the two diagonals, the overhead. */
+const CUT_ROLL = [0.75, -0.75, Math.PI / 2];
 const slashTilt = () => (settings.thirdPerson ? 0 : sim.player.pitch + 0.22);
 // Shots, bubbles and sparks are shared by every stage.
 const shotMeshes = new BlastMeshes(scene);
@@ -215,7 +219,7 @@ let afterFit: Line[] = [];
 /** The fitting: welding for this long, then it's on; then a moment to look at it. */
 const FIT_WELD = 0.9, FIT_SHOW = 2.4;
 /** Where each tool goes on him (height, m): the fitting looks there. */
-const FIT_FOCUS: Record<ToolId, number> = { springBoots: 0.3, gravityBoots: 0.3, edgeBlade: 1.1, aegisShell: 1.25, rayLine: 1.1, scanVisor: 1.6, clipDash: 1.0 };
+const FIT_FOCUS: Record<ToolId, number> = { springBoots: 0.2, gravityBoots: 0.25, edgeBlade: 0.85, aegisShell: 1.3, rayLine: 0.95, clipDash: 1.0 };
 /** The charge's swirl in third person, at his cannon's mouth. */
 const heroSwirl = new ChargeSwirl(0.6, 0.08, 1.0);
 scene.add(heroSwirl.root);
@@ -720,7 +724,7 @@ function beginChapter(): void {
     hud.note('HOME', 'back to the workshop', 4, '#ffb070');
   } else if (chapter === 'hauler') {
     // (Back from a boss with something of theirs: Rivet fits it first, and says the rest after)
-    welcome(arriving === 'homecoming' ? HAULER.arrive : arriving === 'depthworks' ? HAULER.backDepth : arriving === 'mission8' ? HAULER.back8 : arriving === 'walker' ? HAULER.backWalker : arriving === 'vantage' ? HAULER.backVantage : arriving === 'railyard' ? HAULER.backRail : arriving === 'mission9' ? HAULER.back9 : []);
+    welcome(arriving === 'homecoming' ? HAULER.arrive : arriving === 'mission5' ? HAULER.back5 : arriving === 'depthworks' ? HAULER.backDepth : arriving === 'mission8' ? HAULER.back8 : arriving === 'walker' ? HAULER.backWalker : arriving === 'vantage' ? HAULER.backVantage : arriving === 'railyard' ? HAULER.backRail : arriving === 'mission9' ? HAULER.back9 : []);
     if (arriving === 'sortie') startRepair();
     arriving = null;
     // CLIP's wall on the beach, once you can dash through it
@@ -1524,6 +1528,13 @@ function present(): void {
           save.chapter = 'hub';
           storeSave(save);
           dialogue.radio(DEPTHWORKS.won);
+        }
+        if (chapter === 'mission5') {
+          // Nothing to take from FOG: Pip back is the prize
+          if (!save.done.includes('mission5')) save.done.push('mission5');
+          save.chapter = 'hub';
+          storeSave(save);
+          dialogue.radio(MISSION5.won);
         }
         if (chapter === 'mission8') {
           // Nothing to take from MESH: the mission's done, and the way to CULL is open
@@ -2882,7 +2893,6 @@ function present(): void {
         hud.note(t.blurb.toUpperCase(), chapter ? 'take it home: Rivet will fit it' : toolHow(ev.id), VICTORY_TIME, t.colour);
         dialogue.radio(chapter === 'mission7' ? MISSION7.won : chapter === 'mission6' ? MISSION6.won : chapter === 'mission5' ? MISSION5.won : chapter === 'mission4' ? MISSION4.won : chapter === 'mission3' ? MISSION3.won : chapter === 'mission2' ? MISSION2.won : MISSION1.won);
         if (ev.id === 'aegisShell') hud.setShell(sim.shell);
-        if (ev.id === 'scanVisor') sound.play('glitch', { volume: 0.8, rate: 0.8 }); // and the fog lifts (see airFog)
         break;
       }
       case 'broken': {
@@ -3423,8 +3433,21 @@ function present(): void {
         break;
       case 'swing':
         arm.swing(ev.combo);
-        slashArc.swing(slashFrom(), sim.player.yaw, ev.combo, slashTilt(), settings.thirdPerson ? 1 : 0.7);
+        // Its sweep of light, turned to match the cut: down from his right, down from his left, straight down
+        slashArc.swing(slashFrom(), sim.player.yaw, ev.combo, slashTilt(), settings.thirdPerson ? 0.85 : 0.7, CUT_ROLL[Math.min(2, ev.combo)]);
         sound.play('whoosh', { volume: 0.5, rate: 1.3 + ev.combo * 0.15 });
+        break;
+      case 'slashWave':
+        // The overhead comes down and throws its wave: a crack, a hum, a kick
+        sound.play('zap', { volume: 0.55, rate: 0.7 });
+        sound.play('whoosh', { volume: 0.9, rate: 0.75 });
+        particles.burst(ev.at, ['#ffffff', '#ff5a6a', '#ffd0d0'], 14, 5, 0.05, 0.3, 0);
+        shake = Math.max(shake, 0.12);
+        rumble(input.padDevice, 140, 0.5, 0.7);
+        break;
+      case 'slashWaveEnd':
+        particles.burst(ev.at, ['#ffffff', '#ff5a6a', '#ff9aa4'], ev.wall ? 16 : 6, ev.wall ? 6 : 3, 0.05, 0.3, 0);
+        if (ev.wall) sound.play('punch', { volume: 0.5, rate: 1.3 });
         break;
       case 'lunge':
         slashArc.swing(slashFrom(), sim.player.yaw, 2, slashTilt(), settings.thirdPerson ? 1 : 0.7);
@@ -4770,13 +4793,11 @@ if (import.meta.env.DEV) {
   });
 }
 
-/** How far you see in the open air: the stage's fog, pushed well back by the Scan Visor. */
+/** How far you see in the open air: the stage's fog. */
 function airFog(): { near: number; far: number } {
   const theme = sim.level.theme ?? DEFAULT_THEME;
   if (whiteout()) return { near: 0.3, far: FOG.whiteout.near + 2 }; // FOG's whiteout: nothing past arm's length (the Visor's no help)
-  const near = theme.fogNear ?? 45, far = theme.fogFar ?? 140;
-  if (!sim.tools.has('scanVisor') || far >= 140) return { near, far };
-  return { near: Math.max(near, far * 0.6), far: far * 3 };
+  return { near: theme.fogNear ?? 45, far: theme.fogFar ?? 140 };
 }
 
 /** FOG's whiteout is on (or it's breathing in for one). */
@@ -4800,7 +4821,7 @@ function underwater(under: boolean, dt: number): void {
     // (A deeper shade of the water's colour: things fade into blue depth, not a bright cyan wash)
     scene.fog = under ? new THREE.Fog(new THREE.Color(theme.water).lerp(new THREE.Color('#062a40'), 0.45), 2, 42) : new THREE.Fog(theme.fog, air.near, air.far);
   }
-  // In the air, the fog eases to where it should be (the Scan Visor lifts it)
+  // In the air, the fog eases to where it should be
   const fog = scene.fog;
   if (!under && fog instanceof THREE.Fog) {
     const air = airFog();
@@ -5007,6 +5028,9 @@ function frame(now: number): void {
   // The crosshair turns gold when the Ray Line has something to grab
   document.body.classList.toggle('line-ready', sim.tools.has('rayLine') && playing && sim.lineAim() >= 0);
   slashArc.update(playing ? dt : 0);
+  slashWaves.update(sim.slashWaves, camera, performance.now() / 1000);
+  // Sparks shed off a wave as it flies
+  if (playing) for (const w of sim.slashWaves) if (Math.random() < dt * 40) particles.burst({ x: w.pos.x, y: w.pos.y + (Math.random() - 0.5) * 2, z: w.pos.z }, ['#ffffff', '#ff5a6a'], 2, 1.5, 0.04, 0.25, 0);
   document.body.classList.toggle('blade', hasBlade);
   // From here it's drawing: he's drawn in between his last two steps (not across a teleport: a respawn, a
   // viewport, the end of a beam-in), and put back where the sim has him once the frame's drawn
@@ -5080,7 +5104,7 @@ function frame(now: number): void {
     sound.play('whoosh', { volume: 0.6, rate: 1.3 });
   }
   const formed = (beamT === null || heroFormed(beamT)) && !gone;
-  arm.root.visible = inStage && !settings.thirdPerson && sim.dying === 0 && blinkOn && formed && !fit && !repair && !sim.cinema && !sim.walker;
+  arm.shown = inStage && !settings.thirdPerson && sim.dying === 0 && blinkOn && formed && !fit && !repair && !sim.cinema && !sim.walker;
   // Rivet's walker: drawn round you in third person, its cockpit round the view in first
   const inWalker = inStage && !!sim.walker && formed;
   walkerModel.update(playing ? dt : 0, sim.walker ? { pos: p.pos, yaw: p.yaw, pitch: p.pitch, speed: Math.hypot(p.vel.x, p.vel.z), grounded: p.grounded, vy: p.vel.y, state: sim.walker, firing: playing && fireHeldNow } : null, inWalker && ((settings.thirdPerson && boomDistance > BOOM.hideAt) || sim.cinema) && blinkOn);

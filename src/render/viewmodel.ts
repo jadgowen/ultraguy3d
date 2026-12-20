@@ -1,17 +1,46 @@
 // The arm cannon in the lower right. Drawn in its own pass (layer 1) so it never clips into walls.
-// With the Edge Blade it's bigger (a housing round the barrel, an emitter at its mouth) and swings a
-// plasma blade out of the muzzle: three cuts, a wind-up, a lunge.
+// With the Edge Blade his left hand comes up into view with its hilt for a cut, the blade lit out of it: the
+// same three strokes he makes in third person (two diagonals and an overhead), a wind-up, a lunge, and the
+// blade's trail; the cannon dips out of its way.
 import * as THREE from 'three';
 import { type SuitLook, paintSuit } from './skins';
 import { BLADE, type BladeState } from '../game/blade';
 import { TOOLS } from '../game/tools';
 import { ChargeSwirl } from './blasts';
+import { CUT_OUT, CUTS, HILT_REST, SwordTrail, cutLength } from './kit';
 import { PlasmaBlade } from './plasma';
 
 export const VIEW_LAYER = 1;
 const HEAT_GLOW = new THREE.Color('#ff6a1a');
 
 const REST = new THREE.Vector3(0.21, -0.2, -0.44);
+/**
+ * The cuts as you see them (in the view's own space: +x right, +y up, -z ahead): where his left fist is and
+ * which way the blade points as each stroke starts and ends. The timing is the third-person cut's (CUTS).
+ * Down from the top right to the bottom left; down from the top left to the bottom right; and the overhead,
+ * wound up over and behind your head (out of sight), then down through the middle.
+ */
+const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+const FP_CUTS = [
+  { fist: [v3(0.16, -0.06, -0.42), v3(-0.24, -0.3, -0.4)], blade: [v3(0.55, 0.78, -0.3), v3(-0.62, -0.55, -0.55)] },
+  { fist: [v3(-0.24, -0.03, -0.42), v3(0.14, -0.31, -0.42)], blade: [v3(-0.55, 0.78, -0.3), v3(0.6, -0.5, -0.6)] },
+  { fist: [v3(-0.06, 0.1, -0.22), v3(-0.03, -0.18, -0.5)], blade: [v3(0, 0.55, 0.85), v3(0, -0.8, -0.6)] },
+].map((c) => ({ fist: c.fist, blade: c.blade.map((d) => d.normalize()) }));
+/** At rest his fist is down out of sight; wound up for a lunge, back by his side, the blade over his shoulder;
+ *  lunging, straight ahead. The shoulder the gauntlet runs back to. */
+const REST_FIST = v3(-0.3, -0.62, -0.25);
+const WIND_FIST = v3(-0.32, -0.3, -0.18);
+const WIND_BLADE = v3(-0.4, 0.75, 0.3).normalize();
+const LUNGE_FIST = v3(0.0, -0.22, -0.5);
+const LUNGE_BLADE = v3(0.05, -0.05, -1).normalize();
+const SHOULDER = v3(-0.32, -0.5, 0.15);
+const easeIO = (k: number) => k * k * (3 - 2 * k);
+/** Turns direction `a` toward `b` by `k`. */
+function slerpDir(a: THREE.Vector3, b: THREE.Vector3, k: number): THREE.Vector3 {
+  const q = new THREE.Quaternion().setFromUnitVectors(a.clone().normalize(), b.clone().normalize());
+  return a.clone().normalize().applyQuaternion(new THREE.Quaternion().slerp(q, k));
+}
+const approachZero = (x: number, by: number) => Math.max(0, x - by);
 /** The heat gauge's lights: cool cyan, then orange, then red. */
 const LED = [new THREE.Color('#38d8ff'), new THREE.Color('#38d8ff'), new THREE.Color('#ffb020'), new THREE.Color('#ff6a1a'), new THREE.Color('#ff2a10')];
 /** How long a look over the cannon takes (s), and how long standing still before he does it on his own. */
@@ -84,9 +113,18 @@ export class ArmCannon {
   private readonly light: THREE.MeshStandardMaterial;
   /** The cannon itself: grey whatever the weapon (as in the 2D game); it glows while charging. */
   private readonly barrelMat: THREE.MeshStandardMaterial;
-  /** The Edge Blade's housing and emitter, and its plasma. */
-  private readonly edge = new THREE.Group();
-  private readonly plasma = new PlasmaBlade(1.5, 0.05);
+  /** The Edge Blade: his left hand (a shoulder to turn it about, a gauntlet, a fist), the hilt in it, the blade
+   *  out of that, and its trail. */
+  private readonly hand = new THREE.Group();
+  private readonly fist = new THREE.Group();
+  private readonly hilt = new THREE.Group();
+  private readonly bladeTip = new THREE.Object3D();
+  private readonly plasma = new PlasmaBlade(0.95, 0.035);
+  readonly trail = new SwordTrail(TOOLS.edgeBlade.colour);
+  private lastBlade = HILT_REST.clone();
+  private lastFist = REST_FIST.clone();
+  private handW = 0;
+  private shownOn = true;
   private blade: BladeState | null = null;
   private swingT = 99;
   private combo = 0;
@@ -188,32 +226,33 @@ export class ArmCannon {
     this.burst.visible = false;
     this.gun.add(this.burst);
 
-    // The Edge Blade: a gunmetal housing with glowing vents round the barrel, a collar with prongs at the mouth
+    // The Edge Blade: his left gauntlet and fist, and the hilt (a grip, a guard, an emitter that glows)
     const gunmetal = new THREE.MeshStandardMaterial({ color: '#4a4652', roughness: 0.3, metalness: 0.8 });
-    const red = (this.ventMat = new THREE.MeshStandardMaterial({ color: TOOLS.edgeBlade.colour, emissive: TOOLS.edgeBlade.colour, emissiveIntensity: 0.6, roughness: 0.4 }));
-    const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.108, 0.115, 0.2, 16), gunmetal);
-    housing.rotation.x = Math.PI / 2;
-    housing.position.z = -0.14;
-    this.edge.add(housing);
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-      const vent = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.16), red);
-      vent.position.set(Math.cos(a) * 0.112, Math.sin(a) * 0.112, -0.14);
-      this.edge.add(vent);
-    }
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.018, 8, 20), red);
-    collar.position.z = -0.3;
-    this.edge.add(collar);
-    for (let i = 0; i < 3; i++) {
-      const a = (i / 3) * Math.PI * 2 + Math.PI / 2;
-      const prong = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.02, 0.08), gunmetal);
-      prong.position.set(Math.cos(a) * 0.085, Math.sin(a) * 0.085, -0.34);
-      this.edge.add(prong);
-    }
-    this.edge.visible = false;
-    this.plasma.root.position.copy(this.muzzle.position);
-    this.plasma.root.rotation.x = -Math.PI / 2; // out of the muzzle
-    this.gun.add(this.edge, this.plasma.root);
+    this.ventMat = new THREE.MeshStandardMaterial({ color: '#ffd0d4', emissive: TOOLS.edgeBlade.colour, emissiveIntensity: 0.6, roughness: 0.3 });
+    const cyl = (r0: number, r1: number, h: number, mat: THREE.Material, y: number) => {
+      const c = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, h, 14), mat);
+      c.position.y = y;
+      return c;
+    };
+    const gauntlet = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.042, 0.26, 14), blue);
+    gauntlet.rotation.x = Math.PI / 2;
+    gauntlet.position.z = 0.14; // (back along the arm from the fist)
+    const knuckles = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.06, 0.07), light);
+    this.fist.add(gauntlet, knuckles);
+    this.hilt.add(
+      cyl(0.016, 0.016, 0.16, dark, 0),
+      cyl(0.022, 0.019, 0.03, gunmetal, -0.09),
+      new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.018, 0.038), gunmetal).translateY(0.078),
+      cyl(0.02, 0.024, 0.04, gunmetal, 0.11),
+      cyl(0.014, 0.014, 0.01, this.ventMat, 0.133),
+    );
+    this.plasma.root.position.y = 0.135;
+    this.bladeTip.position.y = 0.135 + 0.95;
+    this.hilt.add(this.plasma.root, this.bladeTip);
+    this.hilt.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), HILT_REST);
+    this.fist.add(this.hilt);
+    this.hand.add(this.fist);
+    this.hand.visible = false;
 
     // The smoke: a few puffs, used over and over; the spark: a flicker of hot light at the mouth
     const puff = new THREE.SphereGeometry(0.03, 8, 6);
@@ -236,7 +275,9 @@ export class ArmCannon {
     this.root.scale.setScalar(0.62);
     this.root.rotation.y = 0.06; // angled in a little toward the crosshair
     this.root.traverse((o) => o.layers.set(VIEW_LAYER));
-    camera.add(this.root);
+    this.hand.traverse((o) => o.layers.set(VIEW_LAYER));
+    this.trail.mesh.layers.set(VIEW_LAYER);
+    camera.add(this.root, this.hand, this.trail.mesh);
   }
 
   /** It's broken (smoking) or not. */
@@ -307,9 +348,18 @@ export class ArmCannon {
     if (level) this.burstTime = level === 2 ? 0.3 : 0.2;
   }
 
-  /** Whether he has the Edge Blade (the bigger cannon), and what it's doing. */
+  /** Whether the view's arms are drawn at all (first person, and in play): the cannon, the blade hand, its trail. */
+  set shown(on: boolean) {
+    this.root.visible = on;
+    this.shownOn = on;
+  }
+
+  get shown(): boolean {
+    return this.shownOn;
+  }
+
+  /** Whether he has the Edge Blade, and what it's doing. */
   setBlade(has: boolean, state: BladeState | null): void {
-    this.edge.visible = has;
     this.blade = has ? state : null;
   }
 
@@ -318,7 +368,7 @@ export class ArmCannon {
     this.readyFlash = 0.25;
   }
 
-  /** A cut: the plasma ignites and the cannon sweeps it across. */
+  /** A cut: his left hand comes up and makes it. */
   swing(combo: number): void {
     this.swingT = 0;
     this.combo = combo;
@@ -381,37 +431,77 @@ export class ArmCannon {
     this.gun.rotation.set(rp * 0.012 + sy * 1.2 + this.vent * 0.25, ryaw * 0.012 - sx * 1.5 + this.vent * 0.35, rroll * 0.012 + sroll + this.vent * 0.9);
     this.stepInspect(dt);
 
-    // The plasma blade: cuts sweep the cannon across the view (right to left, back, then down from overhead)
+    // The Edge Blade: his left hand comes up and makes the cut (two diagonals, then the overhead), winds back for
+    // a lunge and drives it straight ahead; the cannon dips out of the way meanwhile
     this.swingT += dt;
     const b = this.blade;
-    const sweep = 0.26, hold = 0.18, back = 0.15;
-    let cut = 0;
-    if (b) {
-      if (this.swingT < sweep + hold) cut = 1;
-      else if (this.swingT < sweep + hold + back) cut = 1 - (this.swingT - sweep - hold) / back;
-    }
-    const e = 1 - (1 - Math.min(1, this.swingT / sweep)) ** 3;
-    // Every cut a level cleave across the view: right to left, back, then a wider one with weight in it
-    const dir = this.combo === 1 ? -1 : 1;
-    const big = this.combo === 2 ? 1.35 : 1;
-    const ry = dir * (-0.5 * big + e * 1.6 * big) + (dir < 0 ? 0.6 : 0);
-    const rz = 0.3 * dir;
-    const rx = 0.08;
-    const px = -0.08 * e * big;
-    const pz = 0;
+    const c = CUTS[Math.min(2, this.combo)];
+    const len = cutLength(c);
+    const cut = b && b.lunge <= 0 ? (this.swingT < len ? 1 : Math.max(0, 1 - (this.swingT - len) / CUT_OUT)) : 0;
     const held = b && b.lunge <= 0 ? Math.max(0, Math.min(1, (b.held - 0.12) / 0.4)) : 0;
     const lunge = b && b.lunge > 0 ? 1 : 0;
-    this.gun.rotation.x += rx * cut + 0.45 * held + 0.05 * lunge;
-    this.gun.rotation.y += ry * cut + 0.25 * held + 0.3 * lunge;
-    this.gun.rotation.z += rz * cut - 0.3 * held;
-    this.root.position.x += px * cut - 0.06 * lunge;
-    this.root.position.z += pz * cut + 0.06 * held - 0.1 * lunge;
+    this.handW = Math.max(cut, held, lunge, approachZero(this.handW, dt * 7));
+    this.hand.visible = this.shownOn && !!b && this.handW > 0.01;
+    // Where the fist and blade are in this cut (from where the last one left them, through its wind-up and stroke)
+    let fist = REST_FIST.clone(), blade = HILT_REST.clone();
+    if (cut > 0) {
+      const f = FP_CUTS[Math.min(2, this.combo)];
+      if (this.swingT < c.wind) {
+        const k = easeIO(this.swingT / c.wind);
+        fist = this.lastFist.clone().lerp(f.fist[0], k);
+        blade = slerpDir(this.lastBlade, f.blade[0], k);
+      } else {
+        const k = easeIO(Math.min(1, (this.swingT - c.wind) / c.slash));
+        fist = f.fist[0].clone().lerp(f.fist[1], k);
+        blade = slerpDir(f.blade[0], f.blade[1], k);
+        if (k >= 1) {
+          this.lastFist.copy(fist);
+          this.lastBlade.copy(blade);
+        }
+      }
+    } else {
+      this.lastFist.copy(REST_FIST);
+      this.lastBlade.copy(HILT_REST);
+    }
+    if (held > 0) {
+      fist.lerp(WIND_FIST, held);
+      blade = slerpDir(blade, WIND_BLADE, held);
+    }
+    if (lunge > 0) {
+      fist.copy(LUNGE_FIST);
+      blade.copy(LUNGE_BLADE);
+    }
+    const w = this.handW;
+    this.fist.position.copy(REST_FIST.clone().lerp(fist, w));
+    // The gauntlet runs back from the fist toward his shoulder
+    const along = this.fist.position.clone().sub(SHOULDER).normalize();
+    this.fist.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, -1), along);
+    // The hilt: turned (in the fist's frame) so the blade points where the cut wants it
+    const want = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), slerpDir(HILT_REST, blade, w));
+    this.hilt.quaternion.copy(this.fist.quaternion.clone().invert().multiply(want));
+    // The cannon dips down and right, out of the blade's way
+    const away = Math.max(cut, lunge) * 0.8;
+    this.root.position.x += 0.05 * away;
+    this.root.position.y -= 0.12 * away;
+    this.gun.rotation.x -= 0.35 * away;
+    this.gun.rotation.z -= 0.25 * away;
     const on = !!b && (cut > 0.3 || held > 0 || lunge > 0);
-    const heat = b ? Math.max(this.swingT < sweep ? 1 : 0, lunge, held) : 0;
+    const heat = b ? Math.max(this.swingT < c.wind + c.slash ? 1 : 0, lunge, held) : 0;
     this.readyFlash = Math.max(0, this.readyFlash - dt);
     const rest = b && b.cool > 0 ? 1 - b.cool / (BLADE.cooldown + BLADE.lungeTime) : 1;
-    this.ventMat.emissiveIntensity = this.readyFlash > 0 ? 2.2 : b && b.cool > 0 ? 0.05 + 0.35 * rest : 0.6;
+    this.ventMat.emissiveIntensity = this.readyFlash > 0 ? 2.5 : b && b.cool > 0 ? 0.1 + 0.4 * rest : on ? 2.5 : 0.6;
     this.plasma.update(dt, on, heat, performance.now() / 1000);
+    // The trail, in the view's own space
+    this.hand.updateMatrix();
+    this.fist.updateMatrix();
+    this.hilt.updateMatrix();
+    const local = (o: THREE.Object3D) => {
+      const m = new THREE.Matrix4();
+      for (let p: THREE.Object3D | null = o; p && p !== this.hand.parent; p = p.parent) m.premultiply(p.matrix);
+      return new THREE.Vector3().setFromMatrixPosition(m);
+    };
+    this.trail.update(performance.now() / 1000, this.plasma.lit && this.hand.visible, local(this.plasma.root), local(this.bladeTip));
+    if (!this.shownOn) this.trail.mesh.visible = false;
 
     this.stepSmoke(dt);
 

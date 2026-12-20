@@ -7,6 +7,7 @@ import { type SuitLook, boxUVs, paintSuit } from './skins';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HeroKit, type KitBones, type KitState, NO_KIT, RIG_MARKS } from './kit';
 import { type Heat, heatGlow } from './heatGlow';
+import { TOOLS } from '../game/tools';
 import { BASE_CLIPS, type BaseClip, BONE_ALIASES, type BoneName, MATERIALS, OPTIONAL_CLIPS, OVERLAY_CLIPS, type OverlayClip } from './modelContract';
 
 /** What he's doing, as far as choosing a clip goes. */
@@ -46,6 +47,9 @@ const CHARGE_FADE = 8;
 const CHARGED_KICK = 0.8;
 const HOLD: readonly BaseClip[] = ['jump', 'death']; // play once and hold the last frame
 const CHARGE_GLOW = new THREE.Color('#5fb4ff');
+/** The double jump lights his boots VERTEX's lime (the Spring Boots are in them), this long. */
+const BOOT_FLASH = 0.6;
+const SPRING = new THREE.Color(TOOLS.springBoots.colour);
 
 /** Moves a clip's keys back so the first is at 0, and its length to its last key. */
 export function startAtFirstKey(clip: THREE.AnimationClip): void {
@@ -101,6 +105,11 @@ export class HeroRig {
   private grindW = 0;
   private crouch = 0;
   private grindYaw = 0;
+  /** Seconds of the boots' lime flash left, and how long it was. */
+  private bootT = 0;
+  private bootLen = BOOT_FLASH;
+  /** The boots' own glow, as their paint has it (put back once a flash is over). */
+  private readonly bootRest = { emissive: new THREE.Color(), intensity: 1 };
   /** His tools' armour and moves (null if the model lacks a bone they hang off). */
   readonly kit: HeroKit | null = null;
 
@@ -196,6 +205,12 @@ export class HeroRig {
   setColors(main: string, light: string, look: Partial<SuitLook> = {}): void {
     // The cannon ('barrel') keeps its own colour whatever the weapon (or suit), as in the 2D game
     paintSuit(this.mats.get(MATERIALS.main), this.mats.get(MATERIALS.light), { ...look, main, light });
+    const boots = this.mats.get(MATERIALS.boots);
+    if (boots) {
+      paintSuit(undefined, boots, { ...look, main, light }); // (as the trim)
+      this.bootRest.emissive.copy(boots.emissive);
+      this.bootRest.intensity = boots.emissiveIntensity;
+    }
   }
 
   /**
@@ -227,7 +242,13 @@ export class HeroRig {
     this.overlayOnce('hurt');
   }
 
+  /** His boots flash lime for `seconds` (a double jump; the Spring Boots being fitted). */
+  bootFlash(seconds = BOOT_FLASH): void {
+    this.bootT = this.bootLen = seconds;
+  }
+
   airJump(): void {
+    this.bootFlash();
     const dj = this.base.get('doubleJump');
     if (!dj) return;
     const from = this.current ? this.base.get(this.current) : null;
@@ -261,7 +282,8 @@ export class HeroRig {
     // The double jump finishes before the state takes over again (unless he lands or is beaten)
     if (this.oneShot && (!this.oneShot.isRunning() || p.grounded || p.down)) this.oneShot = null;
     if (!this.oneShot) {
-      const { clip, timeScale } = pickClip(p);
+      // (on a rail he stands and rides it: the run under the grind pose had his legs going like a cartoon's)
+      const { clip, timeScale } = p.grind ? { clip: 'idle' as const, timeScale: 1 } : pickClip(p);
       this.play(clip, timeScale);
     }
     // Aim while firing (and a moment after) and while charging; otherwise the arm follows the clips
@@ -283,6 +305,7 @@ export class HeroRig {
     this.root.updateMatrixWorld(true);
     this.kit?.pose(kitPose);
     this.glow(p);
+    this.glowBoots(dt);
     this.flashTime = Math.max(0, this.flashTime - dt);
     this.flash.visible = this.flashTime > 0;
   }
@@ -297,19 +320,19 @@ export class HeroRig {
     bone.updateMatrixWorld(true);
   }
 
-  /** On a rail: side on, knees bent (lower the harder he's boosting), leaning in, his head round to look
-   *  the way he's going. `w` eases it in and out. */
+  /** On a rail: side on, riding it easy: knees a little bent (a little more as he boosts), leaning in a touch,
+   *  his head round to look the way he's going. `w` eases it in and out. */
   private grindPose(w: number, crouch: number): void {
     this.root.updateMatrixWorld(true);
     const b = this.root.rotation.y;
     const right = new THREE.Vector3(Math.cos(b), 0, -Math.sin(b));
     const fwd = new THREE.Vector3(-Math.sin(b), 0, -Math.cos(b));
     const up = new THREE.Vector3(0, 1, 0);
-    const knee = (0.45 + 0.6 * crouch) * w, spread = 0.22 * w;
+    const knee = (0.14 + 0.2 * crouch) * w, spread = 0.12 * w;
     // Down he goes (so his feet stay on the rail as his knees bend)
     this.root.position.y -= LEG * (1 - Math.cos(knee)) + 0.02 * w;
     this.root.updateMatrixWorld(true);
-    this.turnWorld(this.bones.get('spine'), right, -(0.18 + 0.3 * crouch) * w); // leaning in
+    this.turnWorld(this.bones.get('spine'), right, -(0.06 + 0.12 * crouch) * w); // leaning in
     this.turnWorld(this.bones.get('spine'), up, -0.45 * w); // his shoulders round a little to the rail
     this.turnWorld(this.bones.get('head'), up, -(Math.PI / 2 - 0.45) * w); // and his head the rest of the way
     this.turnWorld(this.bones.get('thighL'), fwd, spread);
@@ -319,7 +342,7 @@ export class HeroRig {
     this.turnWorld(this.bones.get('shinL'), right, -knee * 2);
     this.turnWorld(this.bones.get('shinR'), right, -knee * 2);
     // His free arm out for balance
-    this.turnWorld(this.bones.get('upperArmL'), fwd, 0.7 * w);
+    this.turnWorld(this.bones.get('upperArmL'), fwd, 0.45 * w);
   }
 
   /** Points the cannon arm (shoulder to muzzle) along the aim, blended over the clip by `weight`. */
@@ -343,6 +366,27 @@ export class HeroRig {
     const aimed = parentWorld.invert().multiply(turn.multiply(armWorld));
     arm.quaternion.copy(this.qc.copy(arm.quaternion).slerp(aimed, weight));
     arm.updateMatrixWorld(true);
+  }
+
+  /** The double jump's flash on his boots: lime, bright at once, fading. */
+  private glowBoots(dt: number): void {
+    const boots = this.mats.get(MATERIALS.boots);
+    if (!boots) return;
+    const was = this.bootT;
+    this.bootT = Math.max(0, this.bootT - dt);
+    if (this.bootT > 0) {
+      const k = this.bootT / this.bootLen;
+      boots.emissive.copy(SPRING);
+      boots.emissiveIntensity = 3.2 * k ** 1.3 + 0.25;
+    } else if (was > 0) {
+      boots.emissive.copy(this.bootRest.emissive);
+      boots.emissiveIntensity = this.bootRest.intensity;
+    }
+  }
+
+  /** For tests: how lit his boots are. */
+  get bootGlow(): number {
+    return this.bootT / this.bootLen;
   }
 
   /** The blaster's heat (the barrel glows with it). */

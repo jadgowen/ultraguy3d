@@ -1,20 +1,18 @@
-// Ultraguy's kit: what each tool he's taken from the bosses adds to his armour, and how he moves when he
-// uses it. Built in code and fixed to his bones, so it works on the rigged model and the simple one alike.
+// Ultraguy's kit: what each tool he's taken from the bosses adds to him, and how he moves when he uses it.
+// Built in code and fixed to his bones, so it works on the rigged model and the simple one alike.
 //
-// The armour, a piece per tool, in the tool's colour:
-//   SPRING BOOTS   a bigger pair over his own: chunky soles with a lit edge, armoured shells with rounded lime
-//                  toe caps, ankle cuffs, shin guards, heel nozzles (they flare when he double jumps)
-//   EDGE BLADE     a bigger Ultra Blaster: a housing round the barrel and an emitter at its mouth, where
-//                  the plasma blade comes out when he cuts
-//   AEGIS SHELL    FACE's hex panels on his shoulders, chest and back: lit as the shell is full
-//   RAY LINE       a reel on his left forearm and an emitter on his knuckles: the line leaves from there
-//   SCAN VISOR     a lens over his right eye and an antenna; a scan sweeps across his visor now and then
+// What he wears, a piece per tool, in the tool's colour (where a tool shows at all):
+//   EDGE BLADE     a hilt in his left fist. Dark until he cuts: then the blade of light comes out of it
+//   AEGIS SHELL    FACE's hex panels, two on his chestplate and four on his back: lit as the shell is full
+//   RAY LINE       an emitter on top of his left wrist: the line leaves from there
 //   GRAVITY BOOTS  violet ankle bands and stripes down his boots (the stripes the grip walls have)
-//   CLIP DASH      mint trim on his chest and belt, glitching now and then
+// The Spring Boots and the Clip Dash wear nothing: the double jump lights his boots lime for a moment (and a ring
+// on the air under him), the dash leaves its afterimages.
 //
-// And the moves, posed in code over whatever clip is playing: the plasma blade's three cuts (the cannon
-// arm swings it), its wind-up and lunge; pointing the Ray Line; climbing a grip wall and hanging from a grip ceiling; the Clip Dash's
-// tuck and afterimages; the shell flashing when it takes a hit; a new piece forging onto him.
+// And the moves, posed in code over whatever clip is playing: the blade's three cuts (two diagonals, then an
+// overhead), its wind-up and lunge, the sword dash; pointing the Ray Line; climbing a grip wall and hanging
+// from a grip ceiling; the Clip Dash's tuck and afterimages; the shell flashing when it takes a hit; a new piece
+// forging onto him.
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { BLADE } from '../game/blade';
@@ -59,28 +57,28 @@ export interface Landmarks {
   beltSize: [number, number];
 }
 
-/** Ultraguy v3 (art/blender/make_v3.py), turned into the game's frame: Blender (x, y, z) is (-x, z, y) here. */
+/** Ultraguy as VANGUARD (art/blender/concepts/vanguard.py), turned into the game's frame: Blender (x, y, z) is (-x, z, y) here. */
 export const RIG_MARKS: Landmarks = {
-  head: { x: 0, y: 1.6, z: 0.005 },
-  headR: 0.115,
-  visorY: 1.607,
-  visorHalfW: 0.09,
-  visorH: 0.05,
-  visorZ: -0.113,
-  visorR: 0.11,
-  chest: { x: 0, y: 1.3, z: -0.008 },
-  chestSize: [0.375, 0.26, 0.21],
-  shoulder: { x: 0.243, y: 1.41, z: 0 },
-  foreArmL: { x: -0.247, y: 0.98, z: 0 },
-  fistL: { x: -0.251, y: 0.815, z: -0.002 },
-  muzzle: { x: 0.25, y: 0.595, z: 0 },
-  barrel: { x: 0.247, y: 0.79, z: 0 },
-  barrelR: 0.087,
-  boot: { x: -0.1, y: 0.08, z: -0.05 },
-  bootSize: [0.125, 0.16, 0.29],
-  ankleY: 0.21,
-  belt: { x: 0, y: 0.964, z: 0 },
-  beltSize: [0.28, 0.2],
+  head: { x: 0, y: 1.6, z: 0.003 },
+  headR: 0.125,
+  visorY: 1.612,
+  visorHalfW: 0.11,
+  visorH: 0.017,
+  visorZ: -0.13,
+  visorR: 0.13,
+  chest: { x: 0, y: 1.275, z: -0.015 },
+  chestSize: [0.5, 0.35, 0.3],
+  shoulder: { x: 0.353, y: 1.455, z: 0 },
+  foreArmL: { x: -0.318, y: 1.0, z: 0 },
+  fistL: { x: -0.322, y: 0.83, z: -0.004 },
+  muzzle: { x: 0.32, y: 0.6, z: 0 },
+  barrel: { x: 0.32, y: 0.735, z: 0 },
+  barrelR: 0.095,
+  boot: { x: -0.115, y: 0.065, z: -0.06 },
+  bootSize: [0.165, 0.16, 0.32],
+  ankleY: 0.22,
+  belt: { x: 0, y: 0.957, z: 0 },
+  beltSize: [0.335, 0.24],
 };
 
 /** The bones (or groups) the kit hangs off and poses. */
@@ -124,15 +122,124 @@ export interface KitPose {
   aimWeight: number;
 }
 
-/** How long a cut's arm sweep takes, and how long the arm holds there after. */
-const CUT = { sweep: 0.26, hold: 0.3, out: 0.15 };
-/** Each cut: the cannon arm's direction at the start and end (his space), and his shoulders' turn. */
-const CUTS: { from: THREE.Vector3; to: THREE.Vector3; twist: [number, number]; lean: number }[] = [
-  // All three level, across in front of him: cleaves
-  { from: v(0.95, 0.2, 0.1), to: v(-0.7, 0.05, -0.7), twist: [-0.45, 0.5], lean: 0 }, // right to left
-  { from: v(-0.75, 0.2, -0.55), to: v(0.95, 0.05, -0.3), twist: [0.45, -0.5], lean: 0 }, // and back
-  { from: v(1, 0.25, 0.4), to: v(-0.95, 0, -0.35), twist: [-0.6, 0.65], lean: 0.25 }, // and a wide one, all his weight in it
+/**
+ * The blade's three cuts, as EDGE fights: each a short wind-up to where it starts, one fast clean stroke, a held
+ * finish, then back. Set by where the blade points (`blade`) and where the sword arm points (`arm`), from and to,
+ * in his space (+X his right, +Y up, -Z ahead). His shoulders turn (`twist`) and he leans (`lean`) into it.
+ *   1  from high on his right, down across him to low on his left
+ *   2  from high on his left, down across to low on his right
+ *   3  overhead: up and back over his head, then straight down in front of him, all his weight in it (and a
+ *      wave of light flies off it: src/render/slashWave.ts)
+ */
+export interface Cut {
+  wind: number;
+  slash: number;
+  hold: number;
+  arm: [THREE.Vector3, THREE.Vector3];
+  blade: [THREE.Vector3, THREE.Vector3];
+  twist: [number, number];
+  lean: [number, number];
+}
+export const CUTS: Cut[] = [
+  { wind: 0.06, slash: 0.1, hold: 0.2, arm: [v(0.3, 0.6, -0.75), v(-0.8, -0.45, -0.4)], blade: [v(0.45, 0.85, -0.25), v(-0.7, -0.55, -0.45)], twist: [-0.5, 0.45], lean: [0, 0.15] },
+  { wind: 0.06, slash: 0.1, hold: 0.2, arm: [v(-0.75, 0.6, -0.35), v(0.3, -0.45, -0.85)], blade: [v(-0.55, 0.8, -0.2), v(0.55, -0.6, -0.6)], twist: [0.55, -0.45], lean: [0, 0.15] },
+  { wind: 0.12, slash: 0.11, hold: 0.32, arm: [v(-0.12, 1, 0.12), v(-0.08, -0.3, -0.95)], blade: [v(0, 0.5, 0.9), v(0, -0.5, -0.88)], twist: [0.1, 0], lean: [-0.18, 0.45] },
 ];
+/** How long after its hold a cut takes to hand him back to the clips. */
+export const CUT_OUT = 0.16;
+/** The blade at rest in his hand, hilt only: pointing ahead and a little down, the way the fist holds it. */
+export const HILT_REST = v(0, -0.3, -1).normalize();
+export const cutLength = (c: Cut) => c.wind + c.slash + c.hold;
+/** Where cut `c` is, `t` seconds in: the blade's and arm's directions, and how far through the stroke it is. */
+export function cutPose(c: Cut, t: number, start: THREE.Vector3): { blade: THREE.Vector3; arm: THREE.Vector3; k: number } {
+  const slerpDir = (a: THREE.Vector3, b: THREE.Vector3, k: number) => {
+    const q = new THREE.Quaternion().setFromUnitVectors(a.clone().normalize(), b.clone().normalize());
+    return a.clone().normalize().applyQuaternion(new THREE.Quaternion().slerp(q, k));
+  };
+  if (t < c.wind) {
+    const k = ease(t / c.wind);
+    return { blade: slerpDir(start, c.blade[0], k), arm: c.arm[0].clone().normalize(), k: 0 };
+  }
+  const k = Math.min(1, (t - c.wind) / c.slash);
+  const s = k * k * (3 - 2 * k); // fast through the middle, as a cut is
+  return { blade: slerpDir(c.blade[0], c.blade[1], s), arm: c.arm[0].clone().lerp(c.arm[1], s).normalize(), k: s };
+}
+
+/**
+ * The blade's trail: a ribbon of light from its hilt to its tip over the last few hundredths of a second, so a
+ * cut leaves a sweep behind it (the motion blur EDGE's own blade has), fading as it goes.
+ */
+export class SwordTrail {
+  static readonly LIFE = 0.13;
+  readonly mesh: THREE.Mesh;
+  private readonly geo = new THREE.BufferGeometry();
+  private samples: { t: number; a: THREE.Vector3; b: THREE.Vector3 }[] = [];
+  private static readonly MAX = 48;
+
+  constructor(colour: string) {
+    const pos = new Float32Array(SwordTrail.MAX * 2 * 3);
+    const col = new Float32Array(SwordTrail.MAX * 2 * 3);
+    this.geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    this.geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const idx: number[] = [];
+    for (let i = 0; i < SwordTrail.MAX - 1; i++) idx.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+    this.geo.setIndex(idx);
+    this.geo.setDrawRange(0, 0);
+    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    mat.userData.colour = new THREE.Color(colour);
+    this.mesh = new THREE.Mesh(this.geo, mat);
+    this.mesh.frustumCulled = false;
+    this.mesh.castShadow = false;
+    this.mesh.visible = false;
+  }
+
+  /** Adds where the blade is now (`a` its base, `b` its tip, in the world), if it's lit; drops old samples. */
+  update(time: number, lit: boolean, a: THREE.Vector3, b: THREE.Vector3): void {
+    if (lit) {
+      // (in-between samples on a fast stroke, so the sweep's a curve, not a fan of straight slices)
+      const last = this.samples[this.samples.length - 1];
+      if (last && last.t < time) {
+        const gap = Math.max(last.b.distanceTo(b), last.a.distanceTo(a));
+        const n = Math.min(4, Math.floor(gap / 0.12));
+        for (let i = 1; i <= n; i++) {
+          const k = i / (n + 1);
+          const tipDir = last.b.clone().sub(last.a).lerp(b.clone().sub(a), k);
+          const base = last.a.clone().lerp(a, k);
+          this.samples.push({ t: last.t + (time - last.t) * k, a: base, b: base.clone().add(tipDir.setLength(last.b.distanceTo(last.a) * (1 - k) + b.distanceTo(a) * k)) });
+        }
+      }
+      this.samples.push({ t: time, a: a.clone(), b: b.clone() });
+    }
+    this.samples = this.samples.filter((s) => time - s.t < SwordTrail.LIFE).slice(-SwordTrail.MAX);
+    const n = this.samples.length;
+    this.mesh.visible = n > 1;
+    if (n < 2) return;
+    const pos = this.geo.getAttribute('position') as THREE.BufferAttribute;
+    const col = this.geo.getAttribute('color') as THREE.BufferAttribute;
+    const c = (this.mesh.material as THREE.MeshBasicMaterial).userData.colour as THREE.Color;
+    const white = new THREE.Color('#ffffff');
+    this.samples.forEach((s, i) => {
+      const age = (time - s.t) / SwordTrail.LIFE; // 0 new, 1 gone
+      const f = (1 - age) ** 1.6 * 0.85;
+      // (the tip's edge white-hot, the hilt's end only faintly lit)
+      const tip = c.clone().lerp(white, 0.5 * (1 - age)).multiplyScalar(f);
+      const base = c.clone().multiplyScalar(f * 0.25);
+      pos.setXYZ(i * 2, s.a.x, s.a.y, s.a.z);
+      pos.setXYZ(i * 2 + 1, s.b.x, s.b.y, s.b.z);
+      col.setXYZ(i * 2, base.r, base.g, base.b);
+      col.setXYZ(i * 2 + 1, tip.r, tip.g, tip.b);
+    });
+    pos.needsUpdate = true;
+    col.needsUpdate = true;
+    this.geo.setDrawRange(0, (n - 1) * 6);
+    this.geo.computeBoundingSphere();
+  }
+
+  get showing(): boolean {
+    return this.mesh.visible;
+  }
+}
+
 const FORGE_TIME = 0.7;
 const GHOSTS = 3;
 const GHOST_GAP = 0.045; // seconds between afterimages
@@ -266,24 +373,19 @@ export class HeroKit {
   private readonly tipR: THREE.Object3D;
   private readonly kneeL: THREE.Object3D;
   private readonly kneeR: THREE.Object3D;
-  /** The Spring Boots' soles (they squash as he lands) and heel thrusters (they kick as he jumps). */
-  private readonly soles: THREE.Object3D[] = [];
-  private readonly thrusters: THREE.Object3D[] = [];
-  private readonly bootArmour = new THREE.MeshStandardMaterial({ color: '#dfe5ee', roughness: 0.3, metalness: 0.55 });
-  private readonly bootDark = new THREE.MeshStandardMaterial({ color: '#3a3f4a', roughness: 0.45, metalness: 0.6 });
-  private readonly bootGlow = new THREE.MeshStandardMaterial({ color: TOOLS.springBoots.colour, emissive: TOOLS.springBoots.colour, emissiveIntensity: 1.2, roughness: 0.4 });
   private readonly shellPanels: THREE.MeshStandardMaterial[] = [];
-  private readonly plasma = new PlasmaBlade(1.05, 0.045);
+  /** The Edge Blade: the hilt in his left fist (turned by the cuts), the blade out of it, its trail. */
+  private readonly hilt: THREE.Object3D;
+  private readonly hiltRest: THREE.Quaternion;
+  private readonly hiltGlow: THREE.MeshStandardMaterial;
+  private readonly plasma = new PlasmaBlade(1.0, 0.045);
+  private readonly bladeTip = new THREE.Object3D();
+  readonly trail = new SwordTrail(TOOLS.edgeBlade.colour);
+  /** Where the blade was pointing as the last cut ended (the next one winds up from there). */
+  private lastBlade = HILT_REST.clone();
+  private lastCombo = -1;
   private readonly spool: THREE.Object3D;
   private readonly emitter: THREE.Object3D;
-  private readonly scanBar: THREE.Mesh;
-  private readonly scanMat: THREE.MeshBasicMaterial;
-  private readonly lensMat: THREE.MeshStandardMaterial;
-  private readonly antennaTip: THREE.MeshStandardMaterial;
-  private readonly trims: THREE.Object3D[] = [];
-  private readonly trimMat: THREE.MeshStandardMaterial;
-  /** How far forward the visor's front is, across it. */
-  private readonly visorFront: (x: number) => number;
   // In the world, around him
   private readonly bubble: THREE.LineSegments;
   private readonly bubbleMat: THREE.LineBasicMaterial;
@@ -293,13 +395,12 @@ export class HeroKit {
 
   private state: KitState = NO_KIT;
   private time = 0;
-  private coilT = 9;
-  private coilAmp = 0;
-  private wasGrounded = true;
   private bubbleT = 9;
   private bubbleBroke = false;
   private shellFullT = 9;
   private ringT = 9;
+  /** A Clip Dash being fitted: a flicker of its afterimages, for show. */
+  private glitchT = 9;
   private flickTo: V3 | null = null;
   private flickT = 9;
   private spin = 0;
@@ -338,6 +439,7 @@ export class HeroKit {
     };
     for (const t of Object.keys(TOOLS) as ToolId[]) this.mats.set(t, toolMat(t));
     const dark = new THREE.MeshStandardMaterial({ color: '#2b2540', roughness: 0.6 });
+    const gunmetal = new THREE.MeshStandardMaterial({ color: '#4a4652', roughness: 0.3, metalness: 0.8 });
     const steel = new THREE.MeshStandardMaterial({ color: '#c8ccd8', roughness: 0.25, metalness: 0.8 });
 
     // Tips the moves point limbs by: the left fist, the muzzle, the boots
@@ -346,168 +448,85 @@ export class HeroKit {
       o.position.set(at.x, at.y, at.z);
       return mount(anchor, o);
     };
-    const { boot, bootSize: [bw, bh, bd] } = m;
+    const { boot, bootSize: [bw] } = m;
     this.tipL = tip(bones.foreArmL, m.fistL);
     this.tipR = tip(bones.foreArmR, m.muzzle);
     this.kneeL = tip(bones.shinL, { x: boot.x, y: boot.y, z: boot.z });
     this.kneeR = tip(bones.shinR, { x: -boot.x, y: boot.y, z: boot.z });
 
+    // GRAVITY BOOTS: a thin band hugging each boot's shaft, and a stripe down its outside
     for (const side of [1, -1]) {
       const x = boot.x * side; // left boot (x < 0), then the right
       const shin = side > 0 ? bones.shinL : bones.shinR;
       const out = Math.sign(x); // the boot's outer side
-
-      // SPRING BOOTS: a new pair, bigger, over his own: a chunky sole with a lit edge, an armoured shell with
-      // a rounded toe, a cuff round the ankle, a shin guard up to the knee, and a nozzle in the heel that
-      // flares as he jumps off the air (VERTEX's spring, built in)
-      const lime = this.mats.get('springBoots')!;
-      const sw = bw * 1.08, sd = bd * 1.2; // the shell's width and length
-      const soleH = Math.max(0.05, bh * 0.3);
-      const shellH = Math.max(m.ankleY, boot.y + bh / 2) + 0.03 - soleH; // up past the top of his own
-      const sole = new THREE.Group();
-      sole.add(
-        box(sw + 0.02, soleH, sd + 0.03, this.bootDark, 0, soleH / 2, 0),
-        box(sw + 0.03, 0.012, sd + 0.04, this.bootGlow, 0, soleH * 0.55, 0), // the lit edge
-      );
-      this.soles.push(sole);
-      piece('springBoots', shin, { x, y: 0, z: boot.z }, sole); // its underside on the ground
-      // The shell: the back part a block, the front rounded over the toes
-      // (a rounded toe: half an oval lying across him, the shell's full height, centred at its foot)
-      const R = sd * 0.42;
-      const half = (h: number, d: number, w: number, from: number, len: number, mat: THREE.Material) => {
-        const c = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, w, 24, 1, false, from, len), mat);
-        c.rotation.z = Math.PI / 2;
-        c.scale.set(h, 1, d);
-        c.position.set(0, -shellH / 2, -sd / 2 + R);
-        return c;
-      };
-      piece('springBoots', shin, { x, y: soleH + shellH / 2, z: boot.z },
-        box(sw, shellH, sd - R, this.bootArmour, 0, 0, R / 2),
-        half(shellH, R, sw, Math.PI / 2, Math.PI, this.bootArmour),
-        half(shellH + 0.012, R + 0.012, sw * 0.72, Math.PI * 0.62, Math.PI * 0.36, lime), // the toe cap
-        box(sw + 0.008, 0.03, sd * 0.6, lime, 0, shellH * 0.05, sd * 0.18), // a stripe down each side
-      );
-      // The cuff round his ankle, and the guard up his shin
-      const top = soleH + shellH;
-      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(sw * 0.62, sw * 0.66, 0.08, 16), this.bootArmour);
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(sw * 0.67, sw * 0.67, 0.022, 16), lime);
-      band.position.y = 0.012;
-      piece('springBoots', shin, { x, y: top + 0.02, z: boot.z + bd * 0.08 }, cuff, band);
-      const guardH = 0.22;
-      const guard = box(sw * 0.7, guardH, 0.045, this.bootArmour);
-      const stripe = box(0.03, guardH * 0.8, 0.05, lime, 0, -0.01, -0.005);
-      const lip = box(sw * 0.8, 0.03, 0.06, this.bootDark, 0, guardH / 2, 0.005);
-      const shield = new THREE.Group();
-      shield.add(guard, stripe, lip);
-      shield.rotation.x = 0.1;
-      piece('springBoots', shin, { x, y: top + guardH / 2, z: boot.z - bd * 0.2 }, shield);
-      // The heel: a nozzle, its glowing core facing back
-      const heel = new THREE.Group();
-      const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.068, 0.07, 14), this.bootDark);
-      pod.rotation.x = Math.PI / 2;
-      const core = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 0.02, 14), this.bootGlow);
-      core.rotation.x = Math.PI / 2;
-      core.position.z = 0.03;
-      heel.add(pod, core);
-      piece('springBoots', shin, { x, y: soleH + shellH * 0.45, z: boot.z + sd / 2 + 0.03 }, heel);
-      this.thrusters.push(heel);
-
-      // GRAVITY BOOTS: a band round the ankle, stripes down the outside
       const g = this.mats.get('gravityBoots')!;
-      piece('gravityBoots', shin, { x, y: m.ankleY, z: boot.z * 0.5 },
-        box(bw * 1.08 + 0.03, 0.045, Math.min(bd * 0.7, bw * 1.08 + 0.03), g),
-        box(0.012, bh * 0.55, 0.035, g, out * (bw * 0.54 + 0.012), -bh * 0.45, -0.06),
-        box(0.012, bh * 0.55, 0.035, g, out * (bw * 0.54 + 0.012), -bh * 0.45, 0.06));
+      piece('gravityBoots', shin, { x, y: m.ankleY - 0.06, z: 0 },
+        box(bw * 1.1, 0.028, 0.215, g), // (the shaft: 0.2 deep)
+        box(0.01, 0.11, 0.03, g, out * (bw * 0.55 + 0.004), -0.07, 0));
     }
 
-    // EDGE BLADE: the Ultra Blaster gets bigger: a housing round the barrel with glowing vents, and an
-    // emitter collar with prongs at its mouth, where the plasma blade comes out
-    const [cw, ch, cd] = m.chestSize;
-    const back = m.chest.z + cd / 2;
-    const front = m.chest.z - cd / 2;
-    const br = m.barrelR;
-    const gunmetal = new THREE.MeshStandardMaterial({ color: '#4a4652', roughness: 0.3, metalness: 0.8 });
+    // EDGE BLADE: a hilt in his left fist, the grip through it, a guard, an emitter at its head where the blade
+    // comes out (along the hilt's +Y), a pommel behind
     const edge = this.mats.get('edgeBlade')!;
-    const housing = new THREE.Mesh(new THREE.CylinderGeometry(br * 1.32, br * 1.4, br * 2.2, 16), gunmetal);
-    const vents = [0, 1, 2, 3].map((i) => {
-      const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
-      return box(br * 0.22, br * 1.7, br * 0.22, edge, Math.cos(a) * br * 1.36, 0, Math.sin(a) * br * 1.36);
-    });
-    piece('edgeBlade', bones.foreArmR, { x: m.barrel.x, y: m.barrel.y + br * 0.4, z: m.barrel.z }, housing, ...vents);
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(br * 1.05, br * 0.22, 8, 20), edge);
-    collar.rotation.x = Math.PI / 2;
-    const prongs = [0, 1, 2].map((i) => {
-      const a = (i / 3) * Math.PI * 2;
-      return box(br * 0.25, br * 0.9, br * 0.25, gunmetal, Math.cos(a) * br * 1.05, -br * 0.4, Math.sin(a) * br * 1.05);
-    });
-    piece('edgeBlade', bones.foreArmR, { x: m.muzzle.x, y: m.muzzle.y + br * 0.3, z: m.muzzle.z }, collar, ...prongs);
-    this.plasma.root.rotation.x = Math.PI; // out of the muzzle, along the arm
-    piece('edgeBlade', bones.foreArmR, { x: m.muzzle.x, y: m.muzzle.y, z: m.muzzle.z }, this.plasma.root);
+    this.hiltGlow = new THREE.MeshStandardMaterial({ color: '#ffd0d4', emissive: TOOLS.edgeBlade.colour, emissiveIntensity: 0.6, roughness: 0.3 });
+    const cyl = (r0: number, r1: number, h: number, mat: THREE.Material, y: number) => {
+      const c = new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, h, 14), mat);
+      c.position.y = y;
+      return c;
+    };
+    const hilt = new THREE.Group();
+    hilt.add(
+      cyl(0.019, 0.019, 0.2, dark, 0), // the grip, through his fist
+      cyl(0.026, 0.022, 0.035, gunmetal, -0.115), // the pommel
+      box(0.09, 0.022, 0.045, gunmetal, 0, 0.098, 0), // the guard
+      box(0.1, 0.008, 0.05, edge, 0, 0.098, 0),
+      cyl(0.024, 0.028, 0.05, steel, 0.135), // the emitter
+      cyl(0.017, 0.017, 0.012, this.hiltGlow, 0.163),
+    );
+    this.plasma.root.position.y = 0.165;
+    this.bladeTip.position.y = 0.165 + 1.0;
+    hilt.add(this.plasma.root, this.bladeTip);
+    hilt.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), HILT_REST);
+    piece('edgeBlade', bones.foreArmL, m.fistL, hilt);
+    this.hilt = hilt;
+    this.hiltRest = hilt.quaternion.clone();
+    scene.add(this.trail.mesh);
 
-    // AEGIS SHELL: hex panels on the shoulders, either side of the chest gem, and on the back
-    const panel = (anchor: THREE.Object3D, at: V3, rx: number, rz: number, r = 0.1) => {
+    // AEGIS SHELL: FACE's hex panels: two on his chestplate either side of its middle, four on his back (on the
+    // pack, round its core)
+    const [cw, ch, cd] = m.chestSize;
+    const front = m.chest.z - cd / 2;
+    const back = m.chest.z + cd / 2;
+    const panel = (at: V3, rx: number, rz: number, r: number) => {
       const mat = toolMat('aegisShell', 0.8);
       this.shellPanels.push(mat);
-      const h = hex(r, 0.03, mat);
+      const h = hex(r, 0.022, mat);
       h.rotation.set(rx, 0, rz);
       const rim = new THREE.LineSegments(new THREE.EdgesGeometry(h.geometry), new THREE.LineBasicMaterial({ color: '#d8f8ff' }));
       rim.rotation.copy(h.rotation);
-      piece('aegisShell', anchor, at, h, rim);
+      piece('aegisShell', bones.spine, at, h, rim);
     };
-    const sh = m.shoulder;
-    panel(bones.upperArmR, { x: sh.x + 0.07, y: sh.y + 0.1, z: sh.z }, 0, -0.85, 0.11);
-    panel(bones.upperArmL, { x: -sh.x - 0.07, y: sh.y + 0.1, z: sh.z }, 0, 0.85, 0.11);
-    for (const s of [1, -1]) {
-      panel(bones.spine, { x: s * cw * 0.3, y: m.chest.y + ch * 0.12, z: front - 0.012 }, Math.PI / 2, 0, 0.075);
-      panel(bones.spine, { x: s * cw * 0.24, y: m.chest.y - ch * 0.05, z: back + 0.012 }, Math.PI / 2, 0, 0.085);
-    }
+    for (const s of [1, -1]) panel({ x: s * cw * 0.38, y: m.chest.y + ch * 0.16, z: front + 0.015 }, Math.PI / 2, s * 0.55, 0.06);
+    for (const [x, y] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) panel({ x: x * cw * 0.18, y: m.chest.y + y * ch * 0.26, z: back + 0.115 }, Math.PI / 2, 0, 0.045);
 
-    // RAY LINE: a reel on the left forearm, an emitter on the knuckles
+    // RAY LINE: an emitter on top of his left wrist, its lens looking out past his knuckles; a little reel in it
+    // that spins as the line pulls
     const ray = this.mats.get('rayLine')!;
-    const reel = new THREE.Group();
-    const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, 0.07, 14), dark);
-    const flangeGeo = new THREE.CylinderGeometry(0.09, 0.09, 0.015, 14);
-    const f1 = new THREE.Mesh(flangeGeo, ray), f2 = new THREE.Mesh(flangeGeo, ray);
-    f1.position.y = 0.04;
-    f2.position.y = -0.04;
-    const spoke = box(0.16, 0.02, 0.02, ray, 0, 0.045, 0);
-    reel.add(drum, f1, f2, spoke);
-    reel.rotation.z = Math.PI / 2; // its axle along his arm's side
+    const wristY = m.fistL.y + 0.11;
+    const housing = box(0.035, 0.12, 0.07, gunmetal);
+    const reel = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.02, 12), ray);
+    reel.rotation.z = Math.PI / 2;
+    reel.position.set(-0.02, 0.015, 0);
     this.spool = reel;
-    piece('rayLine', bones.foreArmL, { x: m.foreArmL.x - 0.1, y: m.foreArmL.y + 0.02, z: m.foreArmL.z }, reel);
-    const lens = new THREE.Mesh(new THREE.SphereGeometry(0.038, 10, 8), new THREE.MeshStandardMaterial({ color: '#fff3c0', emissive: TOOLS.rayLine.colour, emissiveIntensity: 1.5 }));
-    this.emitter = piece('rayLine', bones.foreArmL, { x: m.fistL.x, y: m.fistL.y - 0.075, z: m.fistL.z - 0.04 }, lens);
+    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.022, 0.03, 12), gunmetal);
+    nozzle.position.y = -0.07;
+    piece('rayLine', bones.foreArmL, { x: m.foreArmL.x - 0.1, y: wristY, z: m.fistL.z }, housing, reel, nozzle);
+    const lens = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), new THREE.MeshStandardMaterial({ color: '#fff3c0', emissive: TOOLS.rayLine.colour, emissiveIntensity: 1.5 }));
+    this.emitter = piece('rayLine', bones.foreArmL, { x: m.foreArmL.x - 0.1, y: wristY - 0.09, z: m.fistL.z }, lens);
 
-    // SCAN VISOR: a lens over the right eye, an antenna, a scan line across the visor
-    const visorFront = (x: number) => (m.visorR ? m.head.z - Math.sqrt(Math.max(0, m.visorR ** 2 - x ** 2)) : m.visorZ);
-    const eyeX = m.visorHalfW * 0.42;
-    this.lensMat = new THREE.MeshStandardMaterial({ color: '#e8fff4', emissive: TOOLS.scanVisor.colour, emissiveIntensity: 1, transparent: true, opacity: 0.9 });
-    const monocle = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.03, 16), this.lensMat);
-    monocle.rotation.x = Math.PI / 2;
-    const frame = new THREE.Mesh(new THREE.TorusGeometry(0.07, 0.012, 6, 18), this.mats.get('scanVisor')!);
-    piece('scanVisor', bones.head, { x: eyeX, y: m.visorY + 0.01, z: visorFront(eyeX) - 0.02 }, monocle, frame);
-    this.antennaTip = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: TOOLS.scanVisor.colour, emissiveIntensity: 2 });
-    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.28, 6), steel);
-    mast.position.y = 0.14;
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 6), this.antennaTip);
-    bulb.position.y = 0.29;
-    const antenna = new THREE.Group();
-    antenna.add(mast, bulb);
-    antenna.rotation.set(0.35, 0, -0.25);
-    piece('scanVisor', bones.head, { x: m.head.x + m.headR * 0.95, y: m.head.y - 0.02, z: m.head.z + 0.04 }, antenna);
-    this.scanMat = new THREE.MeshBasicMaterial({ color: TOOLS.scanVisor.colour, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
-    this.scanBar = new THREE.Mesh(new THREE.BoxGeometry(0.025, m.visorH, 0.01), this.scanMat);
-    piece('scanVisor', bones.head, { x: 0, y: m.visorY, z: 0 }, this.scanBar);
-    this.visorFront = visorFront;
-
-    // CLIP DASH: mint trim down the chest's front corners and along the belt
-    this.trimMat = toolMat('clipDash', 1.2);
-    for (const s of [1, -1]) this.trims.push(piece('clipDash', bones.spine, { x: s * (cw / 2 - 0.03), y: m.chest.y, z: front - 0.008 }, box(0.025, ch * 0.9, 0.012, this.trimMat)));
-    this.trims.push(piece('clipDash', bones.hips, { x: 0, y: m.belt.y + 0.03, z: m.belt.z - m.beltSize[1] / 2 - 0.008 }, box(m.beltSize[0] * 0.85, 0.018, 0.012, this.trimMat)));
-
-    // Around him: the shell's flash, and the Spring Boots' ring
+    // Around him: the shell's flash, and the double jump's ring on the air
     this.bubbleMat = new THREE.LineBasicMaterial({ color: TOOLS.aegisShell.colour, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
-    this.bubble = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(0.95, 1)), this.bubbleMat);
+    this.bubble = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(1.05, 1)), this.bubbleMat);
     this.bubble.visible = false;
     this.ringMat = new THREE.MeshBasicMaterial({ color: TOOLS.springBoots.colour, transparent: true, opacity: 0, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.75, 1, 32), this.ringMat);
@@ -528,14 +547,13 @@ export class HeroKit {
     for (const [o, q] of this.rest) o.quaternion.copy(q);
   }
 
-  /** A tool just taken: its piece forges onto him. */
+  /** A tool just taken: its piece forges onto him (the Clip Dash, which shows nothing, flickers its afterimages). */
   forge(tool: ToolId): void {
     this.forging.set(tool, 0);
+    if (tool === 'clipDash') this.glitchT = 0;
   }
 
   airJump(): void {
-    this.coilT = 0;
-    this.coilAmp = 1;
     this.ringT = 0;
     this.ring.position.set(this.root.position.x, this.root.position.y + 0.05, this.root.position.z);
   }
@@ -555,7 +573,7 @@ export class HeroKit {
     this.flickT = 0;
   }
 
-  /** Where the Ray Line leaves him (the emitter on his knuckles), or null if he hasn't got it. */
+  /** Where the Ray Line leaves him (the emitter on his wrist), or null if he hasn't got it. */
   reelPoint(): THREE.Vector3 | null {
     if (!this.state.tools.has('rayLine') || !this.root.visible) return null;
     this.root.updateMatrixWorld(true);
@@ -579,31 +597,25 @@ export class HeroKit {
       if (f !== undefined) {
         const k = f / FORGE_TIME;
         if (k >= 1) this.forging.delete(tool);
-        else {
-          this.forging.set(tool, f + dt);
-          scale = Math.max(0.01, easeOutBack(Math.min(1, k * 1.6)));
-        }
+        else scale = Math.max(0.01, easeOutBack(Math.min(1, k * 1.6)));
       }
       for (const h of list) {
         h.visible = has;
         h.scale.setScalar(scale);
       }
-      const mat = this.mats.get(tool)!;
-      mat.emissiveIntensity = 0.4 + (f !== undefined ? 3 * (1 - f / FORGE_TIME) : 0);
+    }
+    for (const [tool, f] of this.forging) {
+      if (!this.pieces.has(tool)) {
+        if (f >= FORGE_TIME) this.forging.delete(tool);
+      }
+      this.forging.set(tool, f + dt);
+    }
+    for (const [tool, mat] of this.mats) {
+      const f = this.forging.get(tool);
+      mat.emissiveIntensity = 0.4 + (f !== undefined ? 3 * Math.max(0, 1 - f / FORGE_TIME) : 0);
     }
 
-    // Spring Boots: the soles squash on landing, the heel thrusters kick and flare on a double jump
-    if (p.grounded && !this.wasGrounded) {
-      this.coilT = 0;
-      this.coilAmp = 0.5;
-    }
-    this.wasGrounded = p.grounded;
-    this.coilT += dt;
-    const bounce = this.coilAmp * Math.exp(-this.coilT * 9) * Math.cos(this.coilT * 26);
-    for (const c of this.soles) c.scale.y = Math.max(0.6, 1 - 0.3 * bounce);
-    const kick = this.coilAmp * Math.exp(-this.coilT * 7);
-    for (const c of this.thrusters) c.scale.setScalar(1 + 0.35 * Math.max(0, kick));
-    this.bootGlow.emissiveIntensity = 1.2 + 0.25 * Math.sin(t * 4) + 4 * Math.max(0, kick);
+    // The double jump's ring, spreading on the air under him
     this.ringT += dt;
     this.ring.visible = visible && this.ringT < 0.3;
     if (this.ring.visible) {
@@ -632,47 +644,28 @@ export class HeroKit {
       this.bubbleMat.opacity = (this.bubbleBroke ? Math.floor(t * 30) % 2 : 1) * (1 - k);
     }
 
-    // Edge Blade: the plasma ignites for a cut, a wind-up or a lunge, hottest mid-cut and fully charged
+    // Edge Blade: the blade comes out of the hilt for a cut (from the wind-up to the end of its finish), a charge
+    // or a lunge, hottest in the stroke itself
     const b = s.blade;
+    const cut = b ? CUTS[Math.min(2, b.combo)] : CUTS[0];
     const sweeping = !!b && (b.sweep ?? 0) > 0;
-    const cutting = !!b && (b.since < CUT.sweep + CUT.hold || b.lunge > 0 || b.held > 0.12 || sweeping);
-    const heat = b ? Math.max(b.since < CUT.sweep ? 1 : 0, b.lunge > 0 || sweeping ? 1 : 0, Math.min(1, b.held / 0.6)) : 0;
-    this.plasma.update(dt, cutting && s.tools.has('edgeBlade'), heat, t);
+    const cutting = !!b && (b.since < cutLength(cut) || b.lunge > 0 || b.held > 0.12 || sweeping);
+    const stroke = !!b && b.since < cut.wind + cut.slash + 0.04;
+    const heat = b ? Math.max(stroke ? 1 : 0, b.lunge > 0 || sweeping ? 1 : 0, Math.min(1, b.held / 0.6)) : 0;
+    this.plasma.update(dt, cutting && s.tools.has('edgeBlade') && !p.down, heat, t);
+    this.hiltGlow.emissiveIntensity = this.plasma.lit ? 2.5 : 0.6 + Math.sin(t * 2) * 0.2;
 
     // Ray Line: the reel spins while it pulls
     this.flickT += dt;
     const pulling = !!s.lineTo || this.flickT < 0.25;
     this.spin += dt * (pulling ? 30 : 0);
-    this.spool.rotation.y = this.spin;
-
-    // Scan Visor: the lens breathes, the antenna blinks, a scan sweeps the visor every few seconds
-    this.lensMat.emissiveIntensity = 0.9 + Math.sin(t * 3) * 0.35;
-    this.antennaTip.emissiveIntensity = Math.floor(t * 1.5) % 2 ? 2.5 : 0.3;
-    const sweep = (t % 3.2) / 0.8;
-    this.scanBar.visible = sweep < 1;
-    if (sweep < 1) {
-      const x = (sweep * 2 - 1) * this.m.visorHalfW;
-      this.scanBar.position.set(x, 0, this.visorFront(x) - 0.006);
-      this.scanBar.rotation.y = this.m.visorR ? Math.asin(Math.max(-1, Math.min(1, x / this.m.visorR))) * -1 : 0;
-      this.scanMat.opacity = Math.sin(sweep * Math.PI) * 0.9;
-    }
-
-    // Clip Dash: all through a dash the trim glitches, flickering magenta and shaking loose. At rest it only
-    // flickers, a blink every few seconds (shaking then read as the whole suit jittering)
-    const dashing = s.dash > 0;
-    const glitch = dashing || (t * 0.25) % 1 < 0.03;
-    this.trimMat.color.set(glitch && Math.floor(t * 30) % 2 ? MAGENTA : MINT);
-    this.trimMat.emissive.copy(this.trimMat.color);
-    this.trims.forEach((tr, i) => {
-      tr.position.x = dashing ? (Math.random() - 0.5) * 0.05 : 0;
-      tr.position.y = dashing && i === 2 ? (Math.random() - 0.5) * 0.03 : 0;
-    });
+    this.spool.rotation.x = this.spin;
 
     // The moves' weights
     const r = (on: boolean, inRate: number, outRate: number, x: number) => approach(x, on ? 1 : 0, on ? inRate : outRate, dt);
     const w = this.w;
-    const cutK = b ? b.since : 99;
-    w.cut = b && b.lunge <= 0 ? (cutK < CUT.sweep + CUT.hold ? 1 : Math.max(0, 1 - (cutK - CUT.sweep - CUT.hold) / CUT.out)) : 0;
+    const len = cutLength(cut);
+    w.cut = b && b.lunge <= 0 ? (b.since < len ? 1 : Math.max(0, 1 - (b.since - len) / CUT_OUT)) : 0;
     w.lunge = r(!!b && b.lunge > 0, 25, 6, w.lunge);
     w.wind = b && b.lunge <= 0 && b.held > 0.12 ? Math.min(1, (b.held - 0.12) / 0.3) : approach(w.wind, 0, 8, dt);
     w.line = r(pulling && s.tools.has('rayLine'), 20, 5, w.line);
@@ -682,11 +675,31 @@ export class HeroKit {
     w.sweep = r(sweeping, 30, 8, w.sweep);
     if (p.down) for (const k of Object.keys(w) as (keyof typeof w)[]) w[k] = 0;
 
-    this.afterimages?.update(t, visible && s.dash > 0);
+    this.glitchT += dt;
+    this.afterimages?.update(t, visible && (s.dash > 0 || this.glitchT < 0.5));
+  }
+
+  /** Turns the hilt so its blade points along `want` (a world direction), blended in by `weight`. */
+  private aimHilt(want: THREE.Vector3, weight: number): void {
+    if (weight <= 0.001 || !this.hilt.parent) return;
+    const parent = this.hilt.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
+    const world = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), want.clone().normalize());
+    this.hilt.quaternion.slerp(parent.multiply(world), Math.min(1, weight));
+    this.hilt.updateMatrixWorld(true);
   }
 
   /** Poses him for what he's doing with his tools, over the clip. Call after the clips (and the aim). */
   pose(p: KitPose): void {
+    this.hilt.quaternion.copy(this.hiltRest);
+    this.posing(p);
+    // The blade's trail follows where it is now
+    this.root.updateMatrixWorld(true);
+    const base = this.plasma.root.getWorldPosition(new THREE.Vector3());
+    const tipAt = this.bladeTip.getWorldPosition(new THREE.Vector3());
+    this.trail.update(this.time, this.plasma.lit && this.root.visible, base, tipAt);
+  }
+
+  private posing(p: KitPose): void {
     const w = this.w;
     if (!Object.values(w).some((x) => x > 0.001)) return;
     const { root, bones } = this;
@@ -694,29 +707,41 @@ export class HeroKit {
     // The sword dash: he spins right round through it, once (the clips have set his facing: this turns him on from there)
     if (w.sweep > 0) {
       const k = b && (b.sweep ?? 0) > 0 ? 1 - (b.sweep ?? 0) / BLADE.sweepTime : 1;
-      root.rotation.y += ease(k) * Math.PI * 2;
+      root.rotation.y -= ease(k) * Math.PI * 2; // (blade side leading: his left)
       root.updateMatrixWorld(true);
     }
     const yawQ = root.getWorldQuaternion(new THREE.Quaternion());
     const dir = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z).normalize().applyQuaternion(yawQ);
+    const toWorld = (d: THREE.Vector3) => d.clone().normalize().applyQuaternion(yawQ);
     const up = new THREE.Vector3(0, 1, 0), side = new THREE.Vector3(1, 0, 0);
     const t = this.time;
     const free = 1 - p.aimWeight; // the cannon arm is left to the aim while he fires
 
+    // Which cut, and where it is
+    let cutAt: { blade: THREE.Vector3; arm: THREE.Vector3; k: number } | null = null;
+    let cut = CUTS[0];
+    if (b && w.cut > 0) {
+      cut = CUTS[Math.min(2, b.combo)];
+      if (b.combo !== this.lastCombo || b.since < 0.02) {
+        // A new cut: it winds up from wherever the blade is
+        if (b.combo !== this.lastCombo) this.lastCombo = b.combo;
+      }
+      cutAt = cutPose(cut, b.since, this.lastBlade);
+    } else {
+      this.lastCombo = -1;
+    }
+
     // The body first: leaning and turning, which carries the limbs with it
     let twist = 0, lean = 0;
-    if (b && w.cut > 0) {
-      const cut = CUTS[Math.min(2, b.combo)];
-      const k = ease(Math.min(1, b.since / CUT.sweep));
-      twist += (cut.twist[0] + (cut.twist[1] - cut.twist[0]) * k) * w.cut;
-      lean += cut.lean * k * w.cut;
+    if (cutAt) {
+      twist += (cut.twist[0] + (cut.twist[1] - cut.twist[0]) * cutAt.k) * w.cut;
+      lean += (cut.lean[0] + (cut.lean[1] - cut.lean[0]) * cutAt.k) * w.cut;
     }
-    twist += -0.5 * w.wind + 0.35 * w.lunge;
+    twist += 0.5 * w.wind - 0.35 * w.lunge;
     lean += 0.45 * w.lunge + 0.65 * w.dash + 0.08 * w.climb + 0.2 * w.sweep;
     turnAbout(bones.spine, root, up, twist);
     turnAbout(bones.hips, root, side, -lean);
     root.updateMatrixWorld(true);
-
 
     // The Ray Line: the left fist points where it goes
     const to = this.state.lineTo ?? (this.flickT < 0.25 ? this.flickTo : null);
@@ -749,25 +774,39 @@ export class HeroKit {
       pointLimb(bones.thighL, this.kneeL, dir(-0.05, -0.45, 0.9), w.dash);
       pointLimb(bones.thighR, this.kneeR, dir(0.05, -0.6, 0.8), w.dash);
     }
-    // The blade arm (the cannon's): the cut's sweep, the wind-up, the lunge. Last, so it wins over the aim
-    if (b && w.cut > 0) {
-      const cut = CUTS[Math.min(2, b.combo)];
-      const k = ease(Math.min(1, b.since / CUT.sweep));
-      const d = cut.from.clone().lerp(cut.to, k);
-      pointLimb(bones.upperArmR, this.tipR, dir(d.x, d.y, d.z), w.cut);
+
+    // The sword arm (his left): the cut, the wind-up for a lunge, the lunge, the sword dash. Last, so it wins
+    if (cutAt) {
+      pointLimb(bones.upperArmL, this.tipL, toWorld(cutAt.arm), w.cut);
+      // The cannon arm down and back out of the way, for balance
+      pointLimb(bones.upperArmR, this.tipR, dir(0.45, -0.8, 0.35), w.cut * 0.6 * free);
+      // The overhead: a step in with his left foot as it comes down
+      if (b && b.combo === 2) {
+        const k = cutAt.k * w.cut;
+        pointLimb(bones.thighL, this.kneeL, dir(0, -0.85, -0.5), k);
+        pointLimb(bones.thighR, this.kneeR, dir(0, -0.9, 0.42), k);
+      }
     }
-    pointLimb(bones.upperArmR, this.tipR, dir(0.6, 0.35, 0.75), w.wind);
-    pointLimb(bones.upperArmR, this.tipR, dir(0.05, 0.05, -1), w.lunge);
-    // The sword dash: the blade arm straight out to the side as he spins (so it sweeps right round him), the other out for balance
+    pointLimb(bones.upperArmL, this.tipL, dir(-0.55, 0.15, 0.8), w.wind); // cocked back, blade behind him
+    pointLimb(bones.upperArmL, this.tipL, dir(-0.05, 0.05, -1), w.lunge);
     if (w.sweep > 0) {
-      pointLimb(bones.upperArmR, this.tipR, dir(1, 0.02, -0.15), w.sweep);
-      pointLimb(bones.upperArmL, this.tipL, dir(-0.9, 0.3, 0.25), w.sweep * (1 - w.line));
+      pointLimb(bones.upperArmL, this.tipL, dir(-1, 0.02, -0.15), w.sweep);
+      pointLimb(bones.upperArmR, this.tipR, dir(0.9, 0.3, 0.25), w.sweep * free);
     }
-    // The lunge's stride: the blade side forward
     if (w.lunge > 0) {
-      pointLimb(bones.thighR, this.kneeR, dir(0, -0.6, -0.8), w.lunge);
-      pointLimb(bones.thighL, this.kneeL, dir(0, -0.7, 0.7), w.lunge);
+      pointLimb(bones.thighL, this.kneeL, dir(0, -0.6, -0.8), w.lunge);
+      pointLimb(bones.thighR, this.kneeR, dir(0, -0.7, 0.7), w.lunge);
     }
+    // And the hilt in his hand, turned so the blade points where the move wants it
+    root.updateMatrixWorld(true);
+    if (cutAt) {
+      this.aimHilt(toWorld(cutAt.blade), w.cut);
+      if (b && b.since >= cut.wind + cut.slash) this.lastBlade.copy(cutAt.blade);
+    }
+    this.aimHilt(dir(-0.15, 0.25, 1), w.wind);
+    this.aimHilt(dir(0, 0, -1), w.lunge);
+    this.aimHilt(dir(-1, 0.05, -0.1), w.sweep);
+    if (w.cut < 0.01) this.lastBlade.copy(HILT_REST);
   }
 
   /** For tests: how far each move is blended in. */
@@ -782,6 +821,6 @@ export class HeroKit {
 
   /** For tests: the parts the moves point. */
   get limbs() {
-    return { tipL: this.tipL, tipR: this.tipR, kneeL: this.kneeL, kneeR: this.kneeR, plasma: this.plasma, afterimages: this.afterimages };
+    return { tipL: this.tipL, tipR: this.tipR, kneeL: this.kneeL, kneeR: this.kneeR, plasma: this.plasma, afterimages: this.afterimages, hilt: this.hilt, trail: this.trail, bladeTip: this.bladeTip };
   }
 }

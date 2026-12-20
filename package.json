@@ -13,9 +13,10 @@
     "deploy": "node scripts/deploy.mjs",
     "models": "node art/hero-model.mjs",
     "blender:starter": "blender --background --python art/blender/make_starter.py --",
-    "blender:export": "blender art/blender/ultraguy-v3.blend --background --python art/blender/export_hero.py && vitest run tests/models.test.ts tests/heroRig.test.ts",
+    "blender:export": "blender art/blender/ultraguy-vanguard.blend --background --python art/blender/export_hero.py && vitest run tests/models.test.ts tests/heroRig.test.ts",
     "blender:v2": "blender --background --python art/blender/make_v2.py -- --force",
     "blender:v3": "blender --background --python art/blender/make_v3.py -- --force",
+    "blender:vanguard": "blender --background --python art/blender/concepts/vanguard.py -- --game && blender art/blender/ultraguy-vanguard.blend --background --python art/blender/check_clipping.py -- 2.5",
     "blender:export:starter": "blender art/blender/ultraguy.blend --background --python art/blender/export_hero.py && vitest run tests/models.test.ts tests/heroRig.test.ts"
   },
   "dependencies": {

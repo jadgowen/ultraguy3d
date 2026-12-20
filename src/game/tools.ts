@@ -1,10 +1,14 @@
 // Tools: what UltraGuy takes from the bosses he beats in the story (docs/story.md), instead of the first
 // game's boss weapons. Each adds a way to move or fight. Pure data.
 
-export type ToolId = 'springBoots' | 'edgeBlade' | 'aegisShell' | 'rayLine' | 'scanVisor' | 'gravityBoots' | 'clipDash';
+export type ToolId = 'springBoots' | 'edgeBlade' | 'aegisShell' | 'rayLine' | 'gravityBoots' | 'clipDash';
 
 /** Every tool (the prototype stages play with all of them). */
-export const ALL_TOOLS: readonly ToolId[] = ['springBoots', 'edgeBlade', 'aegisShell', 'rayLine', 'scanVisor', 'gravityBoots', 'clipDash'];
+export const ALL_TOOLS: readonly ToolId[] = ['springBoots', 'edgeBlade', 'aegisShell', 'rayLine', 'gravityBoots', 'clipDash'];
+
+/** The tools that show on him (src/render/kit.ts): the Spring Boots light his boots up as he double jumps, and the
+ *  Clip Dash shows in its afterimages, but neither wears anything. */
+export const WORN_TOOLS: readonly ToolId[] = ['edgeBlade', 'aegisShell', 'rayLine', 'gravityBoots'];
 
 export const TOOLS: Record<ToolId, { name: string; blurb: string; how: string; colour: string }> = {
   springBoots: {
@@ -30,12 +34,6 @@ export const TOOLS: Record<ToolId, { name: string; blurb: string; how: string; c
     blurb: "RAY's beam, on a reel",
     how: 'G, middle mouse or pad LB at a glowing anchor (up to 24 m off): it pulls you there, or in the rail yard, swings you. At a small machine: it pulls it to you',
     colour: '#ffcf3a',
-  },
-  scanVisor: {
-    name: 'SCAN VISOR',
-    blurb: "FOG's mist, seen through",
-    how: 'always on: fog and dark thin out, and you see much further',
-    colour: '#b8f0d8',
   },
   gravityBoots: {
     name: 'GRAVITY BOOTS',

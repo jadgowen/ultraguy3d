@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ultraguy concepts</title>
+<meta name="claude:search" content="A gallery of five concept designs for a robot game hero with a blaster for an arm, shown beside the current model. Each concept has studio renders from five angles in a sideways-scrolling strip, with notes on its look and inspirations. Dark studio styling with orange accents, like a character select screen.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#07080c;--band:#0e1118;--ink:#eef0f4;--dim:#a4abb9;--or:#f28c28;--mint:#5ef0c8}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Chakra Petch",sans-serif;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,52px)}
+h2{font-size:clamp(30px,4vw,44px);color:var(--or)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+header{padding:36px 0 18px}
+header p{color:var(--dim);max-width:68ch;margin:12px 0 0}
+.lineup{display:block;width:100%;height:auto;border-block:1px solid #1b2030}
+nav{display:flex;gap:8px;flex-wrap:wrap;padding:18px 0 8px}
+nav a{color:var(--ink);text-decoration:none;padding:10px 16px;border-radius:999px;background:var(--band);min-height:44px;display:inline-flex;align-items:center;font-weight:600}
+nav a:hover,nav a:focus-visible{background:var(--or);color:#120800;outline:none}
+section{padding:44px 0;border-top:1px solid #161a24}
+section:nth-of-type(even){background:var(--band)}
+.head{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:28px;align-items:end;margin-bottom:20px}
+.tag{font-size:19px;margin:8px 0 0;color:var(--ink)}
+.notes{color:var(--dim);margin:0}
+.notes b{color:var(--ink)}
+ul.facts{margin:10px 0 0;padding-left:18px;color:var(--dim)}
+.strip{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:10px}
+.strip figure{flex:none;margin:0;scroll-snap-align:start;width:min(380px,78vw)}
+.strip img{width:100%;height:auto;display:block;border-radius:10px;background:#000}
+.strip figcaption{color:var(--dim);font-size:14px;padding-top:6px}
+.ctrl{display:flex;gap:8px;justify-content:flex-end;margin-bottom:10px}
+.ctrl button{width:44px;height:44px;border-radius:50%;border:1px solid #2a3142;background:transparent;color:var(--ink);font-size:20px;cursor:pointer}
+.ctrl button:hover,.ctrl button:focus-visible{border-color:var(--or);color:var(--or);outline:none}
+footer{padding:40px 0 60px;border-top:1px solid #161a24}
+footer p{max-width:68ch;color:var(--dim)}
+footer b{color:var(--ink)}
+@media(max-width:760px){.head{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header class="wrap">
+  <h1>Five new Ultraguys, and the one he is now</h1>
+  <p>Each is a full game model: the same skeleton, animations and fighting stance as v3, under 40,000 triangles, orange where the game recolours him. Pick one, or mix parts: a VANGUARD helm on a VECTOR body is a few lines of script.</p>
+</header>
+<img class="lineup" src="lineup.jpg" alt="The six designs standing side by side in a dark studio: v3, VANGUARD, SPECTRE, EXO, PALADIN and VECTOR" width="3000" height="940">
+<div class="wrap"><nav id="nav"></nav></div>
+<main id="list"></main>
+<footer class="wrap">
+  <p><b>How these were shot:</b> Blender, a studio with a warm key light and mint and orange rims, each model held in the first frame of its idle animation (the crouch), and for the aim shot with the cannon raised level as the game raises it to fire. The back shot is high and behind, roughly where the game's camera sits.</p>
+  <p>v3 stays in the game as the placeholder until you choose.</p>
+</footer>
+<script>
+{
+const shots=[["hero","Hero, low three-quarter"],["aim","Aiming"],["back","From behind, as you play him"],["side","Profile"],["face","Close on the head"]];
+const C=[
+ {id:"vanguard",name:"VANGUARD",tag:"The heavy assault frame.",inspo:"Titan-class bulk, a great-helm, stepped plate.",tris:"24,090",
+  facts:["A squat great-helm, one visor slit under a heavy brow, a grilled faceplate, swept temple fins","Massive chest, a light plate and the core; three-tier squared pauldrons","A reactor pack with twin exhaust stacks","Arm: a three-barrel autocannon in a shroud, an ammo drum at the side"],
+  read:"Reads as the tank: unmistakable from behind, broad and planted."},
+ {id:"spectre",name:"SPECTRE",tag:"The stealth hunter.",inspo:"Hooded hunters and cloaked gunslingers.",tris:"18,914",
+  facts:["A faceless helm with a single thin visor slit, under a hood","Scarf wrapped at the throat, a ragged cape in two panels","Dark plate edged in orange: the only one that isn't mostly orange","Arm: a railgun, two long rails with a charge channel glowing between them"],
+  read:"Reads as the lone gunslinger: the cape gives him a silhouette none of the others have."},
+ {id:"exo",name:"EXO",tag:"The machine with its workings showing.",inspo:"Exo-style android faces, exposed mechanics.",tris:"22,786",
+  facts:["A metal face under an armour cranium; two amber eyes glowing behind a tinted visor, a slatted jaw","Swept horns, ear lights, pistons in the neck","An open frame of ribs round a reactor, two angled chest plates","Arm: a revolver hand-cannon, six chambers and a top rib"],
+  read:"Reads as a character with a face: the most expressive, and the leanest."},
+ {id:"paladin",name:"PALADIN",tag:"The knight.",inspo:"Crested helms, halos, holy-warrior plate.",tris:"22,058",
+  facts:["A tall crested helm with a T-shaped visor, gilt cheek guards","A halo of light with spikes standing behind his head","A sunburst on the breastplate, broad round pauldrons rimmed in gold, a tabard","Arm: a fusion lance, a tapering barrel ringed with glowing coils, heat fins, a crowned muzzle"],
+  read:"Reads as the hero of the story: the halo makes him instantly findable on screen."},
+ {id:"vector",name:"VECTOR",tag:"The interceptor.",inspo:"Ace mechs, jet fighters, faceted stealth planes.",tris:"10,650",
+  facts:["A helm cut in planes, a red chevron visor, fins raked back","A V-cut chest with lines of light, a diamond core","Two wing blades off his back with thrusters, knee spikes, heel jets","Arm: a split-prong blaster with an arc of energy between the prongs"],
+  read:"Reads as fast: the wings sell the double jump and the dive. The lightest model by far."},
+ {id:"ultraguy-v3",name:"v3 (now)",tag:"The placeholder in the game today.",inspo:"For comparison.",tris:"35,178",
+  facts:["The wrap-round visor, the skull-shaped helmet, the antenna","Smooth lofted plates over one continuous under-suit","Arm: the cannon with fins, coils and a muzzle brake"],
+  read:"Stays in the game until you choose."}
+];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+document.getElementById("nav").innerHTML=C.map(c=>`<a href="#${c.id}">${esc(c.name)}</a>`).join("");
+document.getElementById("list").innerHTML=C.map(c=>`
+<section id="${c.id}"><div class="wrap">
+ <div class="head">
+  <div><h2>${esc(c.name)}</h2><p class="tag">${esc(c.tag)}</p></div>
+  <div><p class="notes"><b>Drawn from:</b> ${esc(c.inspo)} <b>In play:</b> ${esc(c.read)} <b>Triangles:</b> ${c.tris}</p>
+  <ul class="facts">${c.facts.map(f=>`<li>${esc(f)}</li>`).join("")}</ul></div>
+ </div>
+ <div class="ctrl"><button data-dir="-1" aria-label="Previous shot">‹</button><button data-dir="1" aria-label="Next shot">›</button></div>
+ <div class="strip" tabindex="0" aria-label="${esc(c.name)} shots">${shots.map(([s,l])=>`<figure><img loading="lazy" src="${c.id}-${s}.jpg" alt="${esc(c.name)}: ${esc(l)}"><figcaption>${esc(l)}</figcaption></figure>`).join("")}</div>
+</div></section>`).join("");
+const move=(strip,d)=>strip.scrollBy({left:d*(strip.firstElementChild.offsetWidth+12),behavior:"smooth"});
+document.querySelectorAll(".ctrl button").forEach(b=>b.addEventListener("click",()=>move(b.closest(".wrap").querySelector(".strip"),+b.dataset.dir)));
+document.querySelectorAll(".strip").forEach(s=>s.addEventListener("keydown",e=>{if(e.key==="ArrowRight"){move(s,1);e.preventDefault()}if(e.key==="ArrowLeft"){move(s,-1);e.preventDefault()}}));
+}
+</script>
+</body>
+</html>

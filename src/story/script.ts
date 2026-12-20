@@ -435,7 +435,7 @@ export const MISSION5: Record<string, Line[]> = {
   won: [
     G('...THE FOG... IS... LIFTING...'),
     P('BWEEEEEEE!'),
-    R("PIP! Oh, come here, you. And UltraGuy: grab some of that mist. I want to know how it sees through itself."),
+    R("PIP! Oh, come here, you. Come HOME, the both of you. I'm putting the kettle on."),
   ],
 };
 
@@ -1393,6 +1393,12 @@ export const HAULER = {
     R("Till then, take this. My Viewport Gun! Prototype. Two holes in the world, one in, one out. Don't put your head through one first. Or do. It's fine. Probably."),
     P('bwee! (it has read the manual; there is no manual)'),
   ] as Line[],
+  /** Back from FOG's marsh, with Pip. */
+  back5: [
+    R("Pip's home. Pip's HOME. Nobody so much as LOOKS at the back door for a week."),
+    P('bwee bwee bwee bwee!'),
+    R("And you. Thank you. I mean it. ...Right! Kettle. Then the table: CULL won't wait for us to get sentimental."),
+  ] as Line[],
   backDepth: [
     R("A focus crystal! A proper one! In it goes... and there. Your Ultra Gun's back. Try not to point it at any more mirrors."),
     R("I'll keep the Viewport Gun on the bench. In case the world ever needs a hole in it."),
@@ -1525,38 +1531,30 @@ export const FIT: Record<ToolId, { before: Line[]; after: Line[] }> = {
   springBoots: {
     before: [
       R("You're back! And you've got... springs. VERTEX's springs! Hold still."),
-      R("I'm not bolting those onto your old boots. You get a new pair. Bigger. Feet in... and... there!"),
+      R("Feet up on the bench. They're going inside your boots, in the soles, where nobody can see them. And... there!"),
     ],
     after: [R('Spring Boots! Jump, then jump again in mid-air. Go on, try it in here. Mind the lamps.'), P('BWEE!')],
   },
   edgeBlade: {
     before: [
-      R("Before the tour: that sword EDGE dropped. Arm out, please. Cannon arm."),
-      R("It's going in your Ultra Blaster: a housing round the barrel, the blade comes out of the mouth. Hold... still... there!"),
+      R("Before the tour: that sword EDGE dropped. Its hilt, anyway. Left hand, please. Open."),
+      R("There. Close your fist round it. Feels like nothing, doesn't it? Wait till you swing it. Hold... still... there!"),
     ],
-    after: [R("The Edge Blade! Tap to swing, three in a row and the last one really bites. Hold, then let go: you lunge. Swing as a shot reaches you and it goes back where it came from. Better yet, slide and swing in the middle of it: a sword dash. Cuts what you go through and turns back every shot round you, even while the blade's resting.")],
+    after: [R("The Edge Blade! Tap to swing, three in a row, and the last one comes down so hard it throws a wave of light. Hold, then let go: you lunge. Swing as a shot reaches you and it goes back where it came from. Better yet, slide and swing in the middle of it: a sword dash. Cuts what you go through and turns back every shot round you, even while the blade's resting.")],
   },
   aegisShell: {
     before: [
       R("You're back! And dripping. On my deck. Give that panel here."),
-      R("Arms up. FACE's panels, on your shoulders, your chest, your back. Bolt... bolt... bolt. There."),
+      R("Arms up. FACE's panels: two on your chestplate, four on your back. Bolt... bolt... bolt. There."),
     ],
     after: [R("The Aegis Shell. It takes hits for you, then grows back. Just like FACE's did.")],
   },
   rayLine: {
     before: [
       R("You're back! In one piece! I was watching the whole thing through the periscope. Don't tell RAY."),
-      R("Left arm out. RAY's beam's going in a reel on your forearm, and out through your knuckles. There!"),
+      R("Left arm out. RAY's beam's going on top of your wrist, a little reel and a lens. Point and it fires. There!"),
     ],
     after: [R("The Ray Line! Aim at anything that glows and it'll pull you over. I put a couple of anchors on the beach to practise on.")],
-  },
-  scanVisor: {
-    before: [
-      R("Pip's home. Pip's HOME. Nobody so much as LOOKS at the back door for a week."),
-      P('bwee bwee bwee bwee!'),
-      R("And this is for you. Head still: FOG's mist, turned inside out, in a lens over your eye. There."),
-    ],
-    after: [R("The Scan Visor. Fog, dark, whatever CULL hides behind: you'll see through it now.")],
   },
   gravityBoots: {
     before: [
@@ -1571,7 +1569,7 @@ export const FIT: Record<ToolId, { before: Line[]; after: Line[] }> = {
   clipDash: {
     before: [
       R("You came back from the EDGE. Literally the edge! Now stand very still. CLIP's flicker doesn't like staying put."),
-      R("Trim down your chest, trim round your belt... got it. Got it! There."),
+      R("It goes in your frame, not on it. Hold... it keeps... got it. Got it! There. See that? You flickered."),
     ],
     after: [
       R("The Clip Dash. In mid-air, hit slide: you dash, and for a blink you're not quite there. Shots go through you. So do glitchy walls."),

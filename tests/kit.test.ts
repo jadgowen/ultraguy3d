@@ -1,13 +1,14 @@
-// Ultraguy's kit (src/render/kit.ts): each tool's armour shows once he has it, and his moves with them
-// pose him: the Ray Line arm points at what it's pulling him to, he climbs hand over hand, hangs with his
-// arms up, swings the Edge Blade, and the Clip Dash leaves afterimages. On the game's model and the simple one.
+// Ultraguy's kit (src/render/kit.ts): each tool's piece shows once he has it, and his moves with them pose
+// him: the Ray Line arm points at what it's pulling him to, he climbs hand over hand, hangs with his arms up,
+// cuts with the Edge Blade (a hilt in his left hand), and the Clip Dash leaves afterimages. His boots flash as
+// he double jumps; on a rail he rides it, legs still. On the game's model and the simple one.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { describe, expect, it } from 'vitest';
 import { BLADE } from '../src/game/blade';
-import { ALL_TOOLS, type ToolId } from '../src/game/tools';
+import { ALL_TOOLS, type ToolId, WORN_TOOLS } from '../src/game/tools';
 import { HeroRig, type RigPose } from '../src/render/animator';
 import { SimpleHero } from '../src/render/hero';
 import type { HeroKit, KitState } from '../src/render/kit';
@@ -36,7 +37,7 @@ function play(r: HeroRig, seconds: number, over: Partial<RigPose>, from = 0) {
 const world = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3());
 
 describe('the kit on the game model', () => {
-  it('shows only the armour for the tools he has', async () => {
+  it('shows only the pieces for the tools he has (and nothing for the ones that wear nothing)', async () => {
     const r = await rig();
     const k = r.kit!;
     expect(k).toBeTruthy();
@@ -44,7 +45,7 @@ describe('the kit on the game model', () => {
     for (const t of ALL_TOOLS) expect(k.showing(t)).toBe(false);
     for (const t of ALL_TOOLS) {
       play(r, 0.05, { kit: kit({ tools: new Set<ToolId>([t]) }) });
-      for (const u of ALL_TOOLS) expect(k.showing(u)).toBe(u === t);
+      for (const u of ALL_TOOLS) expect(k.showing(u)).toBe(u === t && WORN_TOOLS.includes(t));
     }
   });
 
@@ -57,8 +58,8 @@ describe('the kit on the game model', () => {
     const arm = world(k.limbs.tipL).sub(shoulder).normalize();
     const want = new THREE.Vector3(to.x, to.y, to.z).sub(shoulder).normalize();
     expect(arm.angleTo(want)).toBeLessThan(0.15);
-    // ...and the cord leaves from his knuckles
-    expect(k.reelPoint()!.distanceTo(world(k.limbs.tipL))).toBeLessThan(0.15);
+    // ...and the cord leaves from the emitter on his wrist, just behind his fist
+    expect(k.reelPoint()!.distanceTo(world(k.limbs.tipL))).toBeLessThan(0.2);
   });
 
   it('climbs hand over hand, hangs with his arms up, and lets go cleanly', async () => {
@@ -67,7 +68,7 @@ describe('the kit on the game model', () => {
     const fistY = () => world(k.limbs.tipL).y;
     play(r, 0.5, {});
     const idle = fistY();
-    expect(idle).toBeLessThan(1.15); // in his guard, below his chest (well under where he climbs)
+    expect(idle).toBeLessThan(1); // at his side, well under where he climbs
     const climbing: number[] = [];
     for (let i = 0; i < 40; i++) {
       play(r, 1 / 60, { grounded: false, vy: 5, kit: kit({ grip: 'climb' }) }, 0.5 + i / 60);
@@ -82,27 +83,50 @@ describe('the kit on the game model', () => {
     expect(Math.abs(fistY() - idle)).toBeLessThan(0.05); // back to the clip, nothing left over
   });
 
-  it('the Edge Blade: plasma out of the cannon, swung by the cannon arm, and out again after', async () => {
+  it('the Edge Blade: a hilt in his left fist, dark till he cuts; two diagonals and an overhead, and out again after', async () => {
     const r = await rig();
     const k = r.kit!;
     play(r, 0.2, { kit: kit({ blade: { since: 99, combo: 2, held: 0, lunge: 0 } }) });
     expect(k.limbs.plasma.lit).toBe(false);
-    const tips: THREE.Vector3[] = [];
-    for (let i = 0; i < 16; i++) {
-      play(r, 1 / 60, { kit: kit({ blade: { since: i / 60, combo: 0, held: 0, lunge: 0 } }) }, 1 + i / 60);
-      tips.push(world(k.limbs.tipR));
-    }
+    expect(k.limbs.hilt.parent).toBeTruthy();
+    expect(world(k.limbs.hilt).distanceTo(world(k.limbs.tipL))).toBeLessThan(0.05); // in his fist
+    /** The blade's tip through cut `combo`: where it starts its stroke, and where it finishes. */
+    const stroke = (combo: number, from: number) => {
+      const tips: THREE.Vector3[] = [];
+      for (let i = 0; i < 30; i++) {
+        play(r, 1 / 60, { kit: kit({ blade: { since: i / 60, combo, held: 0, lunge: 0 } }) }, from + i / 60);
+        tips.push(world(k.limbs.bladeTip));
+      }
+      return tips;
+    };
+    const one = stroke(0, 1);
     expect(k.limbs.plasma.lit).toBe(true);
-    expect(tips[0].x - tips.at(-1)!.x).toBeGreaterThan(0.4); // a cut from his right across to his left
-    // The blade runs on out of the muzzle, the way the arm points
-    const sh = world((k as unknown as { bones: { upperArmR: THREE.Object3D } }).bones.upperArmR);
-    const tip = world(k.limbs.plasma.root.children[0].children.at(-1)!);
-    expect(tip.clone().sub(sh).normalize().angleTo(tips.at(-1)!.clone().sub(sh).normalize())).toBeLessThan(0.3);
-    expect(tip.distanceTo(sh)).toBeGreaterThan(1.4);
-    play(r, 0.5, { kit: kit({ blade: { since: 1.5, combo: 0, held: 0, lunge: 0 } }) }, 2);
+    expect(k.limbs.trail.showing).toBe(true); // it leaves a sweep behind it
+    const at = (tips: THREE.Vector3[], t: number) => tips[Math.round(t * 60)];
+    // 1: from high on his right, down across him to low on his left (his right is +x, facing -z)
+    expect(at(one, 0.06).x).toBeGreaterThan(0.1);
+    expect(at(one, 0.06).y).toBeGreaterThan(1.6);
+    expect(at(one, 0.3).x).toBeLessThan(-0.5);
+    expect(at(one, 0.3).y).toBeLessThan(0.9);
+    // 2: from high on his left, down across to low on his right
+    const two = stroke(1, 2);
+    expect(at(two, 0.06).x).toBeLessThan(-0.3);
+    expect(at(two, 0.06).y).toBeGreaterThan(1.6);
+    expect(at(two, 0.3).x).toBeGreaterThan(0.2);
+    expect(at(two, 0.3).y).toBeLessThan(0.9);
+    // 3: up over his head and back, then straight down in front of him
+    const three = stroke(2, 3);
+    expect(at(three, 0.12).y).toBeGreaterThan(2.2);
+    expect(at(three, 0.12).z).toBeGreaterThan(-0.2);
+    expect(at(three, 0.4).z).toBeLessThan(-0.8);
+    expect(at(three, 0.4).y).toBeLessThan(1.1);
+    expect(Math.abs(at(three, 0.4).x)).toBeLessThan(0.5); // straight down, not across
+    play(r, 0.5, { kit: kit({ blade: { since: 1.5, combo: 2, held: 0, lunge: 0 } }) }, 4);
     expect(k.limbs.plasma.lit).toBe(false);
-    // Without the tool, no plasma
-    play(r, 0.1, { kit: kit({ tools: new Set(), blade: { since: 0.05, combo: 0, held: 0, lunge: 0 } }) }, 3);
+    play(r, 0.2, { kit: kit({ blade: { since: 1.7, combo: 2, held: 0, lunge: 0 } }) }, 4.5);
+    expect(k.limbs.trail.showing).toBe(false);
+    // Without the tool, no blade
+    play(r, 0.1, { kit: kit({ tools: new Set(), blade: { since: 0.05, combo: 0, held: 0, lunge: 0 } }) }, 5);
     expect(k.limbs.plasma.lit).toBe(false);
   });
 
@@ -114,12 +138,12 @@ describe('the kit on the game model', () => {
     const steps = Math.round(BLADE.sweepTime * 60);
     for (let i = 0; i < steps; i++) {
       play(r, 1 / 60, { sliding: true, grounded: true, kit: kit({ blade: { since: 99, combo: 2, held: 0, lunge: 0, sweep: BLADE.sweepTime - i / 60 } }) }, 1 + i / 60);
-      const tip = world(k.limbs.tipR);
+      const tip = world(k.limbs.bladeTip);
       angles.push(Math.atan2(tip.x, tip.z));
     }
     expect(k.limbs.plasma.lit).toBe(true);
     expect(k.weights.sweep).toBeGreaterThan(0.9);
-    // The blade hand goes right round him: all four quarters
+    // The blade goes right round him: all four quarters
     const quarters = new Set(angles.map((a) => Math.floor(((a + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 2))));
     expect(quarters.size).toBe(4);
     play(r, 0.5, { kit: kit({ blade: { since: 99, combo: 2, held: 0, lunge: 0, sweep: 0 } }) }, 2);
@@ -143,6 +167,42 @@ describe('the kit on the game model', () => {
   });
 });
 
+describe('his boots, and the rail', () => {
+  it('a double jump lights his boots lime, and they fade back', async () => {
+    const r = await rig();
+    play(r, 0.2, { grounded: false, vy: 2 });
+    r.airJump();
+    play(r, 1 / 60, { grounded: false, vy: 6 });
+    const mats = new Map<string, THREE.MeshStandardMaterial>();
+    r.root.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+      if (m?.name) mats.set(m.name, m);
+    });
+    const boots = mats.get('boots')!;
+    expect(boots).toBeTruthy();
+    expect(r.bootGlow).toBeGreaterThan(0.9);
+    expect(boots.emissive.g).toBeGreaterThan(boots.emissive.b); // lime
+    expect(boots.emissiveIntensity).toBeGreaterThan(1.5);
+    play(r, 0.6, { grounded: false, vy: -2 }, 1);
+    expect(r.bootGlow).toBe(0);
+    expect(boots.emissiveIntensity).toBeLessThan(1.1);
+  });
+
+  it('on a rail he rides it: knees a touch bent, legs still (not running)', async () => {
+    const r = await rig();
+    const thigh = r.root.getObjectByName('thighL')!;
+    const rest = thigh.quaternion.clone();
+    const angles: number[] = [];
+    for (let i = 0; i < 60; i++) {
+      play(r, 1 / 60, { speed: 12, grind: { yaw: 0, crouch: 0.3 } }, i / 60);
+      angles.push(thigh.quaternion.angleTo(rest));
+    }
+    const late = angles.slice(20);
+    expect(Math.max(...late)).toBeLessThan(0.6); // a slight bend
+    expect(Math.max(...late) - Math.min(...late)).toBeLessThan(0.1); // and no stride
+  });
+});
+
 describe('the kit on the simple model', () => {
   it('has the same armour and moves', () => {
     const scene = new THREE.Scene();
@@ -152,7 +212,7 @@ describe('the kit on the simple model', () => {
       h.update(1 / 60, { pos: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: 0, speed: 0, grounded: false, vy: 0, sliding: false, chargeLevel: 0, charge: 0, downFor: 0, shown: true, time: t, ...over }, true);
     for (let i = 0; i < 30; i++) step({ kit: kit({ grip: 'hang' }) }, i / 60);
     h.root.updateMatrixWorld(true);
-    for (const t of ALL_TOOLS) expect(k.showing(t)).toBe(true);
+    for (const t of ALL_TOOLS) expect(k.showing(t)).toBe(WORN_TOOLS.includes(t));
     expect(world(k.limbs.tipL).y).toBeGreaterThan(1.8);
   });
 });

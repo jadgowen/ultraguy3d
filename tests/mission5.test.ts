@@ -1,6 +1,6 @@
 // Mission 5: FOG's marsh. Pip beeping from inside FOG; FOG hidden in its pond (rings on the water, stirred by
 // shots near it and flushed out by enough of them), on guard somewhere else after it sinks, rising and lunging
-// on its own, and the Scan Visor.
+// on its own, and Pip back (FOG has nothing else to give).
 import { describe, expect, it } from 'vitest';
 import { BOSS_TOUGHNESS, damageBoss, tangible } from '../src/game/boss';
 import { BLAST, SHOT } from '../src/game/shots';
@@ -75,7 +75,7 @@ describe('the marsh', () => {
     for (const t of MISSION5.triggers!) expect(LINES[t.id]).toBeDefined();
     expect(NOTES[MISSION5.notes![0].id]).toBeDefined();
     expect(MISSION5.checkpoints.length).toBe(7);
-    expect(TOOLS.scanVisor.name).toBe('SCAN VISOR');
+    expect(Object.keys(TOOLS)).not.toContain('scanVisor');
   });
 
   it("Pip beeps from inside FOG, across the marsh, before the fight", () => {
@@ -439,7 +439,7 @@ describe('FOG', () => {
     expect(b.mode).toBe('dazed');
   });
 
-  it('beaten, it gives the Scan Visor (and Pip back)', () => {
+  it('beaten, it gives Pip back, and no tool', () => {
     const sim = fight();
     const b = sim.boss!;
     damageBoss(b, BLAST.damage, 'buster', fogCentre(b));
@@ -447,7 +447,8 @@ describe('FOG', () => {
     b.invuln = 0;
     damageBoss(b, 1, 'buster', fogCentre(b));
     const ev = run(sim, FOG.dyingTime + 0.5);
-    expect(ev.find((e) => e.type === 'toolGot')).toMatchObject({ id: 'scanVisor' });
+    expect(ev.some((e) => e.type === 'toolGot')).toBe(false);
+    expect(ev.some((e) => e.type === 'stageClear')).toBe(true);
     expect(ev.some((e) => e.type === 'pipBeep')).toBe(false);
   });
 });
