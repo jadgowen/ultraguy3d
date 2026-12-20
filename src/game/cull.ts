@@ -28,7 +28,7 @@
 import type { Boss, BossContext, BossMode, BossSpawn } from './boss';
 import type { Box, Vec3 } from './collision';
 import { VOID } from './cullArena';
-import { FULL, type FullState, createFull, lensAt, lensStruck, stepFull } from './cullFull';
+import { type EchoKind, FULL, type FullState, STARE, createFull, lensAt, lensStruck, startStare, stepFull } from './cullFull';
 import { ENEMY_SHOT, type EnemyShot } from './enemies';
 
 export const CULL = {
@@ -156,6 +156,15 @@ export interface CullOut {
   /** Final form: you came into its frame; it captured you. */
   framed: boolean;
   captured: boolean;
+  /** Its echoes: one began; bolts or a slam came down (where); one hit you. */
+  echo: EchoKind | null;
+  strikes: Vec3[];
+  echoHurt: { damage: number; at: Vec3 } | null;
+  /** The stare: your eyes came onto its lens, went off it; it jinked; it's seen, all of it (beaten). */
+  held: boolean;
+  lost: boolean;
+  jinked: boolean;
+  seen: boolean;
 }
 
 const half = (b: Boss) => b.hp <= CULL.hp / 2;
@@ -228,12 +237,17 @@ export function cullRise(b: Boss): void {
   setMode(b, 'transform');
 }
 
-/** Ridden into, up its edge: a third of it. 'killed' if that's the last of it. */
-export function cullRidden(b: Boss): 'hit' | 'killed' {
+/** Ridden into, up its edge: a third of it. 'stare' if that leaves it down to its last (the finish is a stare
+ *  now); 'killed' if that's the last of it. */
+export function cullRidden(b: Boss): 'hit' | 'stare' | 'killed' {
   const f = b.cull!.full!;
   b.hp = Math.max(0, Math.round((b.hp - FULL.ride) * 1000) / 1000);
   b.flash = 0.3;
   lensStruck(f);
+  if (b.hp > 0 && b.hp <= STARE.at) {
+    startStare(f, b.hp);
+    return 'stare';
+  }
   if (b.hp > 0) return 'hit';
   setMode(b, 'dying');
   b.charge = 0;
@@ -338,7 +352,7 @@ function lash(b: Boss, chest: Vec3): EnemyShot[] {
 
 export function stepCull(b: Boss, dt: number, ctx: BossContext): CullOut {
   const m = b.cull!;
-  const out: CullOut = { shots: [], gone: false, back: false, windup: null, struck: null, caught: false, netted: null, free: null, lash: null, beep: null, summon: [], beat: null, risen: false, framed: false, captured: false };
+  const out: CullOut = { shots: [], gone: false, back: false, windup: null, struck: null, caught: false, netted: null, free: null, lash: null, beep: null, summon: [], beat: null, risen: false, framed: false, captured: false, echo: null, strikes: [], echoHurt: null, held: false, lost: false, jinked: false, seen: false };
   // Rising: the transformation
   if (b.mode === 'transform') {
     stepRise(b, dt, ctx, out);
@@ -349,13 +363,29 @@ export function stepCull(b: Boss, dt: number, ctx: BossContext): CullOut {
     b.fade = 1;
     const fo = stepFull(m.full, dt, {
       feet: ctx.feet, chest: ctx.chest, rng: ctx.rng, riding: !!ctx.riding, grounded: ctx.grounded ?? true,
-      clear: (a, c) => !ctx.sight || ctx.sight(a, c).clear, hollows: ctx.hollows ?? 0, half: half(b),
+      clear: (a, c) => !ctx.sight || ctx.sight(a, c).clear, hollows: ctx.hollows ?? 0, half: half(b), eye: ctx.eye, look: ctx.look,
     });
+    const f = m.full;
+    b.pos = { x: f.lens.x, y: f.lens.y - CULL.centreY, z: f.lens.z };
     out.shots = fo.shots;
     out.summon = fo.summon;
     out.framed = fo.framed;
     out.captured = fo.captured;
-    b.charge = m.full.capture;
+    out.echo = fo.echo;
+    out.strikes = fo.strikes;
+    out.echoHurt = fo.hurt;
+    out.held = fo.held;
+    out.lost = fo.lost;
+    out.jinked = fo.jinked;
+    b.charge = f.stage === 'stare' ? 0 : f.capture;
+    // The stare: its health goes as you see it; seen, all of it, it's beaten
+    if (f.stage === 'stare') b.hp = Math.max(0, Math.round(f.stareHp * (1 - f.stare) * 1000) / 1000);
+    if (fo.seen) {
+      b.hp = 0;
+      b.charge = 0;
+      setMode(b, 'dying');
+      out.seen = true;
+    }
     return out;
   }
   const facePlayer = () => {

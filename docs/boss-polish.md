@@ -1545,7 +1545,7 @@ minions that spawn? CULL transforms into something else as like a final form". T
     (and its frame holds still). Hit, it's dazed: its edges go out for a few seconds, and you come down on the
     middle tile.
   - Shots glance off its lens. It fires down at you from it, and keeps calling up hollows (three at most).
-  - Three rides and it falls: the ending as before.
+  - Three rides and it falls: the ending as before. (Round 138 changed that: two rides, then the stare.)
   - Die against it, and you come back straight to FULL VIEW (after CULL's short intro), not the whole fight.
 - ☑ Lines: CULL's for the hollows, the rise (a line to a beat), its final form; Rivet's and Pip's pointing you
   at its edges.
@@ -1556,6 +1556,28 @@ minions that spawn? CULL transforms into something else as like a final form". T
 - **Still to do:** your playtest. Things to judge: whether the hollows are too much on top of Pip's net
   (they're two at most, 7 s apart), whether the frame's hunt speed (3.4 m/s, 4.6 from half) is fair on the
   ring, and whether the edges are easy enough to catch (jump across one near its foot).
+
+## CULL, FULL VIEW: its lieutenants' echoes, and the stare (round 138) ☑
+
+Playtest: "Start round two" (round 137's plan).
+- ☑ **Its lieutenants' echoes** (src/game/cullFull.ts `ECHO`): every 12 s or so (9 from half health), FULL VIEW
+  plays one of them back: a ghost of VOLT, EDGE or VERTEX (their own models, in glitching light of their
+  colour) over the ring on the far side of the middle, doing their signature move, in turn:
+  - VOLT: three rounds of lightning marks, one on you and two round it; a bolt comes down on each a second
+    later. Jumping doesn't help: keep moving.
+  - EDGE: its blade, out from the middle across the whole ring, sweeps it once round from behind you. Jump it.
+  - VERTEX: it marks where you are and slams down there; its shockwave rolls out over the ring, knee high.
+    Get clear, then jump the wave.
+  - 6 damage each, once a pass (VOLT once a round). Not while it's dazed; none in the stare.
+- ☑ **The finish: a stare** (`STARE`). Two rides now, and it's down to its last third: its edges go out for
+  good, and it tries to look away, turning its lens from you and jinking about over the ring (somewhere new
+  every couple of seconds). Keep your eyes on its lens, 6 s of it all told; look away and it slips back (half
+  as fast). Its health goes as you see it, the screen whitening; seen, all of it, it's beaten. It still fires
+  down at you, and its hollows still come (while you're staring at it, they're behind you).
+- ☑ Lines: CULL's PLAYBACK for each echo and Rivet's warning for each; the stare's ("DO NOT LOOK AT ME").
+- **Still to do:** your playtest. Things to judge: whether an echo and the frame hunting you at the same time
+  is too much (the frame keeps hunting during an echo for now), whether 6 s is the right stare (and whether
+  the jinks can be followed on a pad), and whether the white-out hides too much.
 
 ## Next
 

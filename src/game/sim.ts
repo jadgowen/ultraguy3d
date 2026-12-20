@@ -505,7 +505,15 @@ export type SimEvent =
   | { type: 'cullCaptured'; at: Vec3 }
   | { type: 'lensHit'; at: Vec3; left: number }
   /** CULL called up a hollow. */
-  | { type: 'hollowCalled'; at: Vec3 };
+  | { type: 'hollowCalled'; at: Vec3 }
+  /** FULL VIEW plays back one of its lieutenants (its ghost, where); VOLT's bolts or VERTEX's slam came down. */
+  | { type: 'cullEcho'; at: Vec3; kind: 'volt' | 'edge' | 'vertex' }
+  | { type: 'echoStrike'; at: Vec3; kind: 'volt' | 'edge' | 'vertex' }
+  /** Down to its last: the stare. Your eyes came onto its lens, went off it; it jinked. */
+  | { type: 'cullStare'; at: Vec3 }
+  | { type: 'stareHeld'; at: Vec3 }
+  | { type: 'stareLost'; at: Vec3 }
+  | { type: 'cullJink'; at: Vec3 };
 
 export class Sim {
   player: PlayerState;
@@ -1387,6 +1395,7 @@ export class Sim {
       this.fallTop = p.pos.y;
       this.chargeUltra(FULL.ride * OVERDRIVE.perDamage);
       this.emit({ type: 'lensHit', at: lens, left: b.hp });
+      if (res === 'stare') this.emit({ type: 'cullStare', at: lens });
       if (res === 'killed') {
         this.enemyShots = [];
         for (const e of this.enemies) if (e.kind === 'hollow') e.alive = false;
@@ -3810,6 +3819,18 @@ export class Sim {
         if (uo.beat) this.emit({ type: 'cullBeat', at: bossCentre(b), beat: uo.beat });
         if (uo.risen) this.emit({ type: 'fullView', at: bossCentre(b) });
         if (uo.framed) this.emit({ type: 'cullFramed', at: { ...p.pos } });
+        if (uo.echo) this.emit({ type: 'cullEcho', at: { ...b.cull.full!.echo!.ghost }, kind: uo.echo });
+        for (const at of uo.strikes) this.emit({ type: 'echoStrike', at, kind: b.cull.full?.echo?.kind ?? 'volt' });
+        if (uo.echoHurt) this.hurt(uo.echoHurt.damage, uo.echoHurt.at);
+        if (uo.held) this.emit({ type: 'stareHeld', at: bossCentre(b) });
+        if (uo.lost) this.emit({ type: 'stareLost', at: bossCentre(b) });
+        if (uo.jinked) this.emit({ type: 'cullJink', at: bossCentre(b) });
+        if (uo.seen) {
+          this.enemyShots = [];
+          for (const e of this.enemies) if (e.kind === 'hollow') e.alive = false;
+          this.emit({ type: 'bossDefeated', at: bossCentre(b), name: bossDef(b).name, boss: b.kind });
+          if (this.boltDrops) this.emit({ type: 'boltsGot', n: BOLTS.boss, at: bossCentre(b) });
+        }
         if (uo.captured) {
           this.emit({ type: 'cullCaptured', at: { ...p.pos } });
           this.hurt(FULL.captureDamage, bossCentre(b));

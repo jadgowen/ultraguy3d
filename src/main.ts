@@ -2313,13 +2313,48 @@ function present(): void {
         sound.play('glitch', { volume: 0.9, rate: 0.5 });
         shake = Math.max(shake, 0.8);
         hitStop = WEAK_HIT_STOP * 2;
-        if (ev.left > 0) {
-          const key = ev.left > CULL.hp / 2 ? 'lens1' : 'lens2';
-          if (!said.has(key)) {
-            said.add(key);
-            dialogue.radio(MISSION9[key], true);
-          }
+        if (ev.left > CULL.hp / 2 && !said.has('lens1')) {
+          said.add('lens1');
+          dialogue.radio(MISSION9.lens1, true);
         }
+        break;
+      case 'cullEcho': {
+        // One of its lieutenants, played back
+        const name = ev.kind.toUpperCase();
+        particles.burst(ev.at, ['#ffffff', '#ff2a3a', ECHO_COLOURS[ev.kind]], 40, 6, 0.1, 0.6, 0);
+        sound.play('glitch', { volume: 0.9, rate: 0.55 });
+        sound.play('chargeShot', { volume: 0.6, rate: 0.7 });
+        hud.note(`ECHO: ${name}`, ev.kind === 'volt' ? 'KEEP MOVING' : 'JUMP IT', 1.4, ECHO_COLOURS[ev.kind]);
+        const key = ev.kind === 'volt' ? 'echoVolt' : ev.kind === 'edge' ? 'echoEdge' : 'echoVertex';
+        if (!said.has(key)) {
+          said.add(key);
+          dialogue.radio(MISSION9[key], true);
+        }
+        break;
+      }
+      case 'echoStrike':
+        particles.burst(ev.at, ['#ffffff', ECHO_COLOURS[ev.kind]], 24, 6, 0.1, 0.5, 2);
+        sound.play(ev.kind === 'volt' ? 'zap' : 'punchBlock', { volume: 0.7, rate: ev.kind === 'volt' ? 0.8 : 0.5, at: ev.at, listener: ear, facing: sim.player.yaw });
+        if (ev.kind === 'vertex') shake = Math.max(shake, 0.4);
+        break;
+      case 'cullStare':
+        sound.play('glitch', { volume: 1, rate: 0.35 });
+        shake = Math.max(shake, 0.5);
+        hud.note('LOOK AT IT', 'KEEP YOUR EYES ON ITS LENS', 2.2, '#ffffff');
+        dialogue.radio(MISSION9.stare, true);
+        break;
+      case 'stareHeld':
+        sound.play('select', { volume: 0.6, rate: 0.5 });
+        break;
+      case 'stareLost':
+        sound.play('glitch', { volume: 0.5, rate: 1.1 });
+        if (!said.has('stareLost')) {
+          said.add('stareLost');
+          dialogue.radio(MISSION9.stareLost, true);
+        }
+        break;
+      case 'cullJink':
+        sound.play('whoosh', { volume: 0.5, rate: 1.3, at: ev.at, listener: ear, facing: sim.player.yaw });
         break;
       case 'cullStrike':
         particles.burst(ev.at, ['#ffffff', '#ff2a3a', '#06060a'], ev.hit ? 24 : 10, 6, 0.08, 0.35, 0);
@@ -3573,6 +3608,25 @@ function setNear(n: number): void {
  * crossfades into the next. `t`: seconds into it. Null once it's handing back (the last stretch).
  */
 /** How long the cinematic that's playing runs. */
+/** FULL VIEW's echoes: each lieutenant's colour. */
+const ECHO_COLOURS = { volt: '#ffe23a', edge: '#ff5ae0', vertex: '#7cff6a' } as const;
+
+/** The stare: the screen whiting out as you see CULL, all of it; held white a moment once it's seen. */
+const stareWhite = (() => {
+  const d = document.createElement('div');
+  d.style.cssText = 'position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:5;';
+  document.body.appendChild(d);
+  return d;
+})();
+let whiteNow = 0;
+function syncWhiteout(dt: number): void {
+  const b = sim.boss;
+  const f = b?.cull?.full;
+  const want = chapter !== 'mission9' || !b ? 0 : f?.stage === 'stare' && b.mode !== 'dying' && b.mode !== 'dead' ? f.stare * 0.75 : b.cull?.full && b.mode === 'dying' ? Math.max(0, 0.95 - b.t * 0.3) : 0;
+  whiteNow += (want - whiteNow) * Math.min(1, dt * 6);
+  stareWhite.style.opacity = whiteNow < 0.005 ? '0' : whiteNow.toFixed(3);
+}
+
 const cineEnd = (): number => (sim.boss?.mode === 'transform' ? FULL.rise.time : sim.boss?.vertex ? VERTEX.cine.end : sim.boss?.face ? FACE.cine.end : sim.boss?.fog ? FOG.cine.end : sim.boss?.mesh ? MESH.cine.end : sim.boss?.clip ? CLIP.cine.end : sim.boss?.normal ? NORMAL.cine.end : sim.boss?.ray ? RAY.cine.end : sim.boss?.edge ? EDGE.cine.end : sim.boss?.depth ? DEPTH.cine.end : VOID.cine.end);
 
 /** CULL rising (its transformation): low on you, it glitching over you; wide as it climbs over the middle
@@ -5097,6 +5151,7 @@ function frame(now: number): void {
   meshBossMesh.sync(sim.boss, sim.time, playing ? dt : 0);
   workshop?.sync(sim.boss?.mesh?.ripped ?? [], sim.time, dt, sim.boss?.mesh && sim.boss.mode !== 'intro' ? sim.boss.mesh.form : null);
   cullMesh.sync(sim.boss, sim.time, sim.player.pos);
+  syncWhiteout(dt);
   viewportMeshes?.sync(sim.viewports, sim.time, playing ? dt : 0);
   cubeMeshes?.sync(sim.cubes, sim.plateDown, sim.time, playing ? dt : 0, sim.heldCube ? gunMuzzle() : null);
   depthMesh.sync(sim.boss, sim.time, playing ? dt : 0);
@@ -5269,6 +5324,10 @@ function frame(now: number): void {
     } else if (fighting && b.hp <= CULL.lastPhase && !said.has('last')) {
       said.add('last');
       dialogue.radio(MISSION9.last, true);
+    }
+    if (b?.cull?.full?.stage === 'stare' && b.cull.full.stare > 0.5 && !said.has('stareHalf')) {
+      said.add('stareHalf');
+      dialogue.radio(MISSION9.stareHalf, true);
     }
   }
   if (chapter === 'railyard' && sim.boss?.spline) {

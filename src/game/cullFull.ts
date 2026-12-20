@@ -11,6 +11,12 @@
 //  - Hit, it's dazed: its edges go out a moment (you fall back to the middle), its frame stops.
 //  - It fires down at you from the lens now and then; and it keeps calling up its hollows (src/game/enemies.ts).
 //  - Shots glance off it: only a ride up its edge gets to the lens.
+//  - Its lieutenants' echoes: every so often it plays one of them back, a glitching ghost of VOLT, EDGE or
+//    VERTEX over the ring doing its signature move: VOLT's lightning marks round you (move off them), EDGE's
+//    blade sweeping the ring (jump it), VERTEX slamming down on you and its shockwave rolling out (jump that).
+//  - Two rides, and it's down to its last: no more edges. It tries to look away, jinking about over the ring,
+//    and the finish is a stare: keep your eyes on its lens (look away and it slips back), and it's seen, all
+//    of it. That's the end of it.
 // Pure logic: cull.ts steps it (once it has risen), the sim rides its rails.
 import type { Vec3 } from './collision';
 import { FIELD_MIDDLE, VOID } from './cullArena';
@@ -52,9 +58,69 @@ export const FULL = {
   hollows: 3,
 };
 
+/** Its lieutenants' echoes. */
+export const ECHO = {
+  /** The first one this long after its eye opens; then one every so often (then from half health). */
+  first: 7,
+  every: [12, 9],
+  /** In this order, round and round. */
+  kinds: ['volt', 'edge', 'vertex'] as const,
+  /** How long each lasts. */
+  len: { volt: 4.4, edge: 5.2, vertex: 4.2 },
+  damage: 6,
+  /** VOLT: rounds of marks (one on you, two round it); each strikes this long after it's marked. A bolt comes
+   *  down from above: jumping doesn't help, moving does. */
+  volt: { rounds: 3, gap: 1.2, warn: 1.0, radius: 1.5, spread: 2.6 },
+  /** EDGE: a blade out from the middle, this long, sweeping the ring once round from behind you. Low: jump it. */
+  edge: { warn: 1.2, reach: 15, spin: 1.75, width: 0.5, height: 0.9 },
+  /** VERTEX: it slams down where you were (it marks it), and its shockwave rolls out over the ring. Jump it. */
+  vertex: { warn: 1.3, slam: 1.6, speed: 8, reach: 16, width: 0.7, height: 0.9 },
+  /** Where its ghost hangs: out over the ring from the middle, this high over the floor. */
+  ghostOut: 6,
+  ghostUp: 7,
+};
+
+/** Its finish: the stare. */
+export const STARE = {
+  /** A ride that leaves it at or under this, and it's down to its last. */
+  at: 14,
+  /** Seconds of your eyes on its lens to see it, all of it; look away and it slips back this many times slower. */
+  time: 6,
+  slip: 0.5,
+  /** On its lens: within its size (as you see it) and this much more (radians). */
+  slack: 0.08,
+  /** It jinks: to somewhere new over the ring every so often, this quickly; this far out, this high (+-). */
+  jinkEvery: [1.4, 2.2],
+  jinkTime: 0.45,
+  out: 9,
+  up: 3,
+};
+
+export type EchoKind = (typeof ECHO.kinds)[number];
+
+export interface Echo {
+  kind: EchoKind;
+  t: number;
+  /** Where its ghost hangs. */
+  ghost: Vec3;
+  /** VOLT's marks: where, when it was marked, whether it's struck yet. */
+  marks: { at: Vec3; t: number; struck: boolean }[];
+  rounds: number;
+  /** EDGE's blade: its angle round the middle (radians, as atan2(x, z)). */
+  blade: number;
+  /** VERTEX's slam: where; its shockwave's radius (once it's down). */
+  slam: Vec3 | null;
+  wave: number;
+  /** It's hit you (once an echo, the blade or the wave; VOLT once a round). */
+  hit: boolean;
+}
+
 export interface FullState {
-  /** The lens. */
+  /** The lens; where it is till the stare (over the middle). */
   lens: Vec3;
+  home: Vec3;
+  /** The floor you were last on (for its echoes: what's low). */
+  floor: number;
   /** Where its frame is on the floor (its middle), the floor's height there, the frame's turn. */
   aim: Vec3;
   yaw: number;
@@ -71,6 +137,18 @@ export interface FullState {
   edges: Rail[];
   /** Seconds since it opened its eye (for drawing). */
   time: number;
+  /** Its lieutenants' echoes: the one playing; seconds to the next; how many it's played. */
+  echo: Echo | null;
+  echoIn: number;
+  echoes: number;
+  /** Down to its last: the stare. 0..1: how much of it you've seen; its health when the stare began; your eyes
+   *  on it now. */
+  stage: 'rails' | 'stare';
+  stare: number;
+  stareHp: number;
+  held: boolean;
+  /** Its jink: from, to, how far through, and seconds to the next. */
+  jink: { from: Vec3; to: Vec3; t: number; next: number };
 }
 
 export interface FullOut {
@@ -81,6 +159,15 @@ export interface FullOut {
   framed: boolean;
   /** Hollows to call up, here. */
   summon: Vec3[];
+  /** An echo began; VOLT's bolts came down, VERTEX landed (where); you were hit (by what, where). */
+  echo: EchoKind | null;
+  strikes: Vec3[];
+  hurt: { damage: number; at: Vec3 } | null;
+  /** The stare: your eyes came onto its lens; went off it; it jinked; it's seen, all of it (it's beaten). */
+  held: boolean;
+  lost: boolean;
+  jinked: boolean;
+  seen: boolean;
 }
 
 /** What it needs to know each step. */
@@ -98,6 +185,9 @@ export interface FullContext {
   hollows: number;
   /** At half health or under. */
   half: boolean;
+  /** Where you look from, and which way (a unit vector): for the stare. */
+  eye?: Vec3;
+  look?: Vec3;
 }
 
 const pickP = <T,>(half: boolean, pair: readonly T[]) => pair[half ? 1 : 0];
@@ -108,6 +198,8 @@ export const lensAt = (floorY: number): Vec3 => ({ x: FIELD_MIDDLE.x, y: floorY 
 export function createFull(floorY: number, feet: Vec3): FullState {
   const f: FullState = {
     lens: lensAt(floorY),
+    home: lensAt(floorY),
+    floor: feet.y,
     aim: { x: FIELD_MIDDLE.x, y: VOID.top + VOID.ringLift, z: FIELD_MIDDLE.z - VOID.ringRadius },
     yaw: 0,
     capture: 0,
@@ -118,6 +210,14 @@ export function createFull(floorY: number, feet: Vec3): FullState {
     summonIn: 3,
     edges: [0, 1, 2, 3].map(() => ({ points: [{ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 }] })),
     time: 0,
+    echo: null,
+    echoIn: ECHO.first,
+    echoes: 0,
+    stage: 'rails',
+    stare: 0,
+    stareHp: 0,
+    held: false,
+    jink: { from: lensAt(floorY), to: lensAt(floorY), t: 1, next: 0 },
   };
   // It starts looking across the ring from you
   let dx = feet.x - FIELD_MIDDLE.x, dz = feet.z - FIELD_MIDDLE.z, d = Math.hypot(dx, dz);
@@ -164,7 +264,130 @@ export const isEdge = (f: FullState | null | undefined, r: Rail | null | undefin
 /** Ridden to the top of an edge: into the lens. */
 export const atLens = (r: Rail, s: number, dir: 1 | -1): boolean => dir > 0 && s >= railLength(r) - 0.5;
 /** Its edges are lit (rideable): not while it's dazed. */
-export const edgesLit = (f: FullState): boolean => f.dazed <= 0;
+export const edgesLit = (f: FullState): boolean => f.dazed <= 0 && f.stage === 'rails';
+
+/** Is your look on its lens (from `eye`, along unit `look`)? */
+export function onLens(f: FullState, eye: Vec3, look: Vec3): boolean {
+  const dx = f.lens.x - eye.x, dy = f.lens.y - eye.y, dz = f.lens.z - eye.z, d = Math.hypot(dx, dy, dz) || 1;
+  const cos = (dx * look.x + dy * look.y + dz * look.z) / d;
+  return Math.acos(Math.max(-1, Math.min(1, cos))) < Math.atan(FULL.lensRadius / d) + STARE.slack;
+}
+
+/** Down to its last: the stare starts (once it's over being dazed). */
+export function startStare(f: FullState, hp: number): void {
+  f.stage = 'stare';
+  f.stareHp = hp;
+  f.stare = 0;
+  f.echo = null;
+  f.capture = 0;
+  f.jink = { from: { ...f.lens }, to: { ...f.lens }, t: 1, next: FULL.dazed + 0.6 };
+}
+
+/** The angle of a point round the arena's middle (as atan2(x, z)). */
+const around = (p: Vec3) => Math.atan2(p.x - FIELD_MIDDLE.x, p.z - FIELD_MIDDLE.z);
+const angleDiff = (a: number, b: number) => {
+  let d = (a - b) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return d;
+};
+
+function startEcho(f: FullState, feet: Vec3, rng: () => number): Echo {
+  const kind = ECHO.kinds[f.echoes % ECHO.kinds.length];
+  f.echoes++;
+  // Its ghost: out over the ring on the far side of the middle from you, up high
+  const a = around(feet) + Math.PI + (rng() - 0.5) * 1.2;
+  const ghost = { x: FIELD_MIDDLE.x + Math.sin(a) * ECHO.ghostOut, y: f.aim.y + ECHO.ghostUp, z: FIELD_MIDDLE.z + Math.cos(a) * ECHO.ghostOut };
+  return { kind, t: 0, ghost, marks: [], rounds: 0, blade: around(feet) + Math.PI, slam: kind === 'vertex' ? { x: feet.x, y: f.aim.y, z: feet.z } : null, wave: -1, hit: false };
+}
+
+/** An echo, a step on. */
+function stepEcho(f: FullState, e: Echo, dt: number, ctx: FullContext, out: FullOut): void {
+  const t0 = e.t;
+  e.t += dt;
+  const floor = f.floor;
+  // (low: on your feet, or not far off the floor you were last on)
+  const low = (ctx.grounded && !ctx.riding) || ctx.feet.y - floor < (e.kind === 'edge' ? ECHO.edge.height : ECHO.vertex.height);
+  const hurt = (at: Vec3) => {
+    if (!out.hurt) out.hurt = { damage: ECHO.damage, at };
+  };
+  if (e.kind === 'volt') {
+    const V = ECHO.volt;
+    // A round of marks: one where you are, two round it
+    while (e.rounds < V.rounds && e.t >= e.rounds * V.gap) {
+      const a = ctx.rng() * Math.PI * 2;
+      e.marks.push({ at: { x: ctx.feet.x, y: floor, z: ctx.feet.z }, t: e.t, struck: false });
+      for (const k of [0, 1]) {
+        const b = a + k * Math.PI * 0.9;
+        e.marks.push({ at: { x: ctx.feet.x + Math.sin(b) * V.spread, y: floor, z: ctx.feet.z + Math.cos(b) * V.spread }, t: e.t, struck: false });
+      }
+      e.rounds++;
+    }
+    // ...and down come the bolts
+    for (const m of e.marks) {
+      if (m.struck || e.t - m.t < V.warn) continue;
+      m.struck = true;
+      out.strikes.push({ ...m.at });
+      if (Math.hypot(ctx.feet.x - m.at.x, ctx.feet.z - m.at.z) < V.radius && ctx.feet.y - floor < 3) hurt(m.at);
+    }
+  } else if (e.kind === 'edge') {
+    const E = ECHO.edge;
+    if (e.t < E.warn) return;
+    e.blade += E.spin * dt;
+    // On its line, low, within its reach: it's cut you (a step's sweep is far less than its width)
+    const r = Math.hypot(ctx.feet.x - FIELD_MIDDLE.x, ctx.feet.z - FIELD_MIDDLE.z);
+    if (!e.hit && r < E.reach && low && Math.abs(angleDiff(around(ctx.feet), e.blade)) * r < E.width) {
+      e.hit = true;
+      hurt({ x: ctx.feet.x, y: floor, z: ctx.feet.z });
+    }
+  } else {
+    const X = ECHO.vertex;
+    const s = e.slam!;
+    if (t0 < X.warn && e.t >= X.warn) {
+      out.strikes.push({ ...s });
+      e.wave = 0;
+      if (Math.hypot(ctx.feet.x - s.x, ctx.feet.z - s.z) < X.slam) {
+        e.hit = true;
+        hurt(s);
+      }
+    }
+    if (e.wave >= 0) {
+      e.wave += X.speed * dt;
+      const d = Math.hypot(ctx.feet.x - s.x, ctx.feet.z - s.z);
+      if (!e.hit && e.wave < X.reach && Math.abs(d - e.wave) < X.width && low) {
+        e.hit = true;
+        hurt({ x: ctx.feet.x, y: floor, z: ctx.feet.z });
+      }
+    }
+  }
+}
+
+/** The stare: it jinks about; your eyes on its lens see it. */
+function stepStare(f: FullState, dt: number, ctx: FullContext, out: FullOut): void {
+  const j = f.jink;
+  j.next -= dt;
+  if (j.next <= 0) {
+    const a = ctx.rng() * Math.PI * 2, r = STARE.out * (0.4 + 0.6 * ctx.rng());
+    const base = f.home;
+    j.from = { ...f.lens };
+    j.to = { x: FIELD_MIDDLE.x + Math.sin(a) * r, y: base.y + (ctx.rng() - 0.5) * 2 * STARE.up, z: FIELD_MIDDLE.z + Math.cos(a) * r };
+    j.t = 0;
+    j.next = STARE.jinkEvery[0] + ctx.rng() * (STARE.jinkEvery[1] - STARE.jinkEvery[0]);
+    out.jinked = true;
+  }
+  if (j.t < 1) {
+    j.t = Math.min(1, j.t + dt / STARE.jinkTime);
+    const e = j.t * j.t * (3 - 2 * j.t);
+    f.lens = { x: j.from.x + (j.to.x - j.from.x) * e, y: j.from.y + (j.to.y - j.from.y) * e, z: j.from.z + (j.to.z - j.from.z) * e };
+  }
+  if (f.dazed > 0) return;
+  const on = !!ctx.eye && !!ctx.look && onLens(f, ctx.eye, ctx.look) && ctx.clear(ctx.eye, f.lens);
+  if (on && !f.held) out.held = true;
+  if (!on && f.held) out.lost = true;
+  f.held = on;
+  f.stare = on ? Math.min(1, f.stare + dt / STARE.time) : Math.max(0, f.stare - (dt / STARE.time) * STARE.slip);
+  if (f.stare >= 1) out.seen = true;
+}
 
 function lensShot(f: FullState, chest: Vec3, rng: () => number): EnemyShot {
   const from = { x: f.lens.x, y: f.lens.y - FULL.lensRadius, z: f.lens.z };
@@ -181,12 +404,27 @@ function hollowSpot(feet: Vec3, rng: () => number): Vec3 {
 }
 
 export function stepFull(f: FullState, dt: number, ctx: FullContext): FullOut {
-  const out: FullOut = { shots: [], captured: false, framed: false, summon: [] };
+  const out: FullOut = { shots: [], captured: false, framed: false, summon: [], echo: null, strikes: [], hurt: null, held: false, lost: false, jinked: false, seen: false };
   f.time += dt;
   f.dazed = Math.max(0, f.dazed - dt);
   f.away = Math.max(0, f.away - dt);
+  if (f.stage === 'stare') {
+    stepStare(f, dt, ctx, out);
+    if (out.seen) return out;
+  }
+  // Its lieutenants' echoes (not while it's dazed; not once it's down to its last)
+  if (f.stage === 'rails') {
+    if (f.echo) {
+      stepEcho(f, f.echo, dt, ctx, out);
+      if (f.echo.t >= ECHO.len[f.echo.kind]) f.echo = null;
+    } else if (f.dazed <= 0 && (f.echoIn -= dt) <= 0) {
+      f.echo = startEcho(f, ctx.feet, ctx.rng);
+      f.echoIn = pickP(ctx.half, ECHO.every);
+      out.echo = f.echo.kind;
+    }
+  }
   // Its frame: hunting you (not while you're on its edge, it's dazed, or it's looking away)
-  if (!ctx.riding && f.dazed <= 0 && f.away <= 0) {
+  if (f.stage === 'rails' && !ctx.riding && f.dazed <= 0 && f.away <= 0) {
     const want = { x: ctx.feet.x, z: ctx.feet.z };
     const dx = want.x - f.aim.x, dz = want.z - f.aim.z, d = Math.hypot(dx, dz);
     const step = pickP(ctx.half, FULL.hunt) * dt;
@@ -198,10 +436,13 @@ export function stepFull(f: FullState, dt: number, ctx: FullContext): FullOut {
     f.yaw += FULL.spin * dt;
   }
   // (its height: where you stand, once you're down on something)
-  if (ctx.grounded && !ctx.riding) f.aim.y += (ctx.feet.y - f.aim.y) * Math.min(1, dt * 3);
+  if (ctx.grounded && !ctx.riding) {
+    f.aim.y += (ctx.feet.y - f.aim.y) * Math.min(1, dt * 3);
+    f.floor = ctx.feet.y;
+  }
   layEdges(f);
   // Its capture: in the frame, seen from the lens, not on its edge
-  const framed = !ctx.riding && f.dazed <= 0 && f.away <= 0 && inFrame(f, ctx.feet) && ctx.clear(f.lens, ctx.chest);
+  const framed = f.stage === 'rails' && !ctx.riding && f.dazed <= 0 && f.away <= 0 && inFrame(f, ctx.feet) && ctx.clear(f.lens, ctx.chest);
   if (framed) {
     if (f.capture === 0) out.framed = true;
     f.capture = Math.min(1, f.capture + dt / FULL.capture);

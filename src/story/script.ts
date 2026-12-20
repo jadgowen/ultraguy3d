@@ -1129,7 +1129,18 @@ export const MISSION9: Record<string, Line[]> = {
   captured: [C('CAPTURED.'), R("Keep out of that frame! Off it, or up its edge: on its edge it can't see you!")],
   glance: [R("Shots just glance off that lens! Ride its edges up into it!")],
   lens1: [C('MY LENS.'), R("That's it! Again! Ride it up again!")],
-  lens2: [C('YOU WERE NEVER MEANT TO SEE THIS MUCH.'), R("Once more! All the way up!")],
+  /** Its lieutenants' echoes, the first time each plays. */
+  echoVolt: [C('PLAYBACK. VOLT.'), R("That's VOLT, a copy of him! The bolts come down where you're standing: keep moving!")],
+  echoEdge: [C('PLAYBACK. EDGE.'), R("EDGE's blade, right round the ring! Jump it!")],
+  echoVertex: [C('PLAYBACK. VERTEX.'), R("VERTEX! It's coming down where you were: get clear, then jump the shockwave!")],
+  /** Two rides, and it's down to its last: the stare. */
+  stare: [
+    C('NO MORE. DO NOT LOOK AT ME.'),
+    R("Its edges are gone, it's trying to look away... so DON'T. Look at it! Keep your eyes on that lens!"),
+    P('bweeee! (staring too, as hard as it can)'),
+  ],
+  stareLost: [R("Don't look away! Find it again, quick!")],
+  stareHalf: [C('STOP. STOP LOOKING.'), C('I AM NOT FOR LOOKING AT.')],
   won: [
     C('...'),
     C('YOU ARE LOOKING AT ME.'),

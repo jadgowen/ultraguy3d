@@ -13,7 +13,11 @@ import * as THREE from 'three';
 import type { Boss } from '../game/boss';
 import type { Vec3 } from '../game/collision';
 import { CULL, cullCommitted, cullShown } from '../game/cull';
-import { FULL, frameCorners } from '../game/cullFull';
+import { ECHO, type EchoKind, FULL, type FullState, frameCorners } from '../game/cullFull';
+import { FIELD_MIDDLE } from '../game/cullArena';
+import { VoltMesh } from './boss';
+import { EdgeMesh } from './edge';
+import { VertexMesh } from './vertex';
 import { type PipRig, animatePip, pip } from './characters';
 
 const WARM = new THREE.Color('#ffd8a0');
@@ -111,6 +115,17 @@ export class CullMesh {
   private readonly cores: THREE.Mesh[] = [];
   private readonly coreFrom: THREE.Vector3[] = [];
   private readonly bigLight = new THREE.PointLight('#ffffff', 0, 60);
+  /** Its lieutenants' echoes: their ghosts (their own models, in glitching light), and what each does. */
+  private readonly ghosts = new Map<EchoKind, { root: THREE.Group; mat: THREE.MeshBasicMaterial; line: THREE.LineBasicMaterial; bright: number }>();
+  private readonly marks: THREE.Mesh[] = [];
+  private readonly markMat = new THREE.MeshBasicMaterial({ color: '#ffe23a', transparent: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+  private readonly bolts: THREE.Mesh[] = [];
+  private readonly boltMat = new THREE.MeshBasicMaterial({ color: '#fff8c0', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+  private readonly blade: THREE.Mesh;
+  private readonly bladeMat = new THREE.MeshBasicMaterial({ color: '#ff5ae0', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+  private readonly slamMark: THREE.Mesh;
+  private readonly wave: THREE.Mesh;
+  private readonly waveMat = new THREE.MeshBasicMaterial({ color: '#7cff6a', transparent: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
   // Animation
   private last = -1;
   private aperture = 1;
@@ -327,6 +342,65 @@ export class CullMesh {
       this.fullRoot.add(core);
     });
     this.fullRoot.add(this.bigLight);
+    // The echoes' ghosts: each lieutenant's own model, its body only, in its colour's glitching light
+    const ghost = (kind: EchoKind, colour: string, scale: number, make: (g: THREE.Group) => unknown, bright = 0.8) => {
+      const holder = new THREE.Group();
+      const root = (make(holder) as { root: THREE.Group }).root;
+      // (what else it put in the scene goes: its marks, its lines, its lights; it never was in the scene)
+      for (const c of [...holder.children]) if (c !== root) holder.remove(c);
+      const lights: THREE.Object3D[] = [];
+      root.traverse((o) => {
+        if ((o as THREE.Light).isLight) lights.push(o);
+      });
+      for (const l of lights) l.parent?.remove(l);
+      const mat = new THREE.MeshBasicMaterial({ color: colour, wireframe: true, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false });
+      const line = new THREE.LineBasicMaterial({ color: colour, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false });
+      root.traverse((o) => {
+        if ((o as THREE.Line).isLine) (o as THREE.Line).material = line;
+        else if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).material = mat;
+        else if ((o as THREE.Points).isPoints || (o as THREE.Sprite).isSprite) o.visible = false;
+        o.castShadow = false;
+      });
+      root.visible = true;
+      root.position.set(0, 0, 0);
+      root.scale.setScalar(scale);
+      const g = new THREE.Group();
+      g.add(root);
+      g.visible = false;
+      this.fullRoot.add(g);
+      this.ghosts.set(kind, { root: g, mat, line, bright });
+    };
+    ghost('volt', '#ffe23a', 2.2, (g) => new VoltMesh(g));
+    ghost('edge', '#ff5ae0', 2.2, (g) => new EdgeMesh(g), 0.22); // (a dense model: dimmer, or it's a glare)
+    ghost('vertex', '#7cff6a', 1.6, (g) => new VertexMesh(g), 0.4);
+    // VOLT's marks and bolts
+    const markGeo = new THREE.RingGeometry(ECHO.volt.radius - 0.2, ECHO.volt.radius, 32);
+    const boltGeo = new THREE.BoxGeometry(0.25, 30, 0.25);
+    boltGeo.translate(0, 15, 0);
+    for (let i = 0; i < ECHO.volt.rounds * 3; i++) {
+      const m = new THREE.Mesh(markGeo, this.markMat);
+      m.rotation.x = -Math.PI / 2;
+      const bolt = new THREE.Mesh(boltGeo, this.boltMat);
+      m.visible = bolt.visible = false;
+      this.marks.push(m);
+      this.bolts.push(bolt);
+      this.fullRoot.add(m, bolt);
+    }
+    // EDGE's blade: out from the middle, low over the ring
+    // (a blade of light, from under the floor to as high as it cuts, out to its reach)
+    const bladeGeo = new THREE.BoxGeometry(0.3, ECHO.edge.height + 0.3, ECHO.edge.reach);
+    bladeGeo.translate(0, (ECHO.edge.height + 0.3) / 2 - 0.3, ECHO.edge.reach / 2);
+    this.blade = new THREE.Mesh(bladeGeo, this.bladeMat);
+    this.blade.visible = false;
+    // VERTEX's slam (where it'll land) and its shockwave
+    this.slamMark = new THREE.Mesh(new THREE.RingGeometry(ECHO.vertex.slam - 0.25, ECHO.vertex.slam, 40), this.waveMat);
+    this.slamMark.rotation.x = -Math.PI / 2;
+    // (a band of light round the slam, knee high, widening: jump it)
+    const waveGeo = new THREE.CylinderGeometry(1, 1, ECHO.vertex.height * 0.8, 64, 1, true);
+    waveGeo.translate(0, (ECHO.vertex.height * 0.8) / 2, 0);
+    this.wave = new THREE.Mesh(waveGeo, this.waveMat);
+    this.slamMark.visible = this.wave.visible = false;
+    this.fullRoot.add(this.blade, this.slamMark, this.wave);
     this.fullRoot.visible = false;
     scene.add(this.fullRoot);
 
@@ -427,8 +501,15 @@ export class CullMesh {
     this.bigLight.position.copy(lens);
     this.bigLight.intensity = rising ? (b.t > R.unfold ? 30 * Math.min(1, (b.t - R.unfold) / 2) : 6 + 6 * Math.random()) : 18 + b.charge * 40;
     this.bigLight.color.copy(WHITE).lerp(RED, b.charge);
-    for (const m of [...this.edgeBeams, ...this.edgeGlows, ...this.frameBars, this.frameFill]) m.visible = !!f;
-    if (!f) return;
+    const railing = !!f && f.stage === 'rails';
+    for (const m of [...this.edgeBeams, ...this.edgeGlows, ...this.frameBars, this.frameFill]) m.visible = railing;
+    this.syncEcho(f, time);
+    if (f?.stage === 'stare') {
+      // Being seen: it burns brighter the more of it you've seen
+      this.bigLight.intensity = 14 + f.stare * 60;
+      this.bigLight.color.copy(WHITE).lerp(WARM, f.stare);
+    }
+    if (!f || !railing) return;
     // Its edges: bright rails, frame to lens; out (flickering) while it's dazed
     const lit = f.dazed <= 0;
     const flick = lit ? 1 : Math.random() < 0.15 ? 0.5 : 0.05;
@@ -463,6 +544,59 @@ export class CullMesh {
     this.frameFill.rotation.set(-Math.PI / 2, 0, f.yaw);
     this.frameFill.scale.set(FULL.frame * 2, FULL.frame * 2, 1);
     this.fillMat.opacity = 0.05 + f.capture * 0.35;
+  }
+
+  /** Its echo: the lieutenant's ghost over the ring, glitching; and what it does. */
+  private syncEcho(f: FullState | null, time: number): void {
+    const e = f?.echo ?? null;
+    for (const [k, g] of this.ghosts) g.root.visible = !!e && e.kind === k;
+    for (const m of [...this.marks, ...this.bolts]) m.visible = false;
+    this.blade.visible = this.slamMark.visible = this.wave.visible = false;
+    if (!f || !e) return;
+    const g = this.ghosts.get(e.kind)!;
+    const len = ECHO.len[e.kind];
+    // In, glitching; out again at the end
+    const k = Math.min(1, e.t / 0.4, (len - e.t) / 0.4);
+    g.root.position.set(e.ghost.x + (Math.random() - 0.5) * 0.3 * (1 - k), e.ghost.y + Math.sin(time * 2) * 0.3, e.ghost.z);
+    g.root.rotation.y = Math.atan2(FIELD_MIDDLE.x - e.ghost.x, FIELD_MIDDLE.z - e.ghost.z) + Math.sin(time * 1.3) * 0.2;
+    const flick = Math.random() < 0.1 ? 0.3 : 1;
+    g.mat.opacity = g.line.opacity = g.bright * k * flick;
+    g.root.scale.setScalar(0.4 + 0.6 * k);
+    const floor = f.floor;
+    if (e.kind === 'volt') {
+      e.marks.forEach((m, i) => {
+        const mark = this.marks[i], bolt = this.bolts[i];
+        if (!mark) return;
+        const since = e.t - m.t;
+        mark.visible = !m.struck;
+        mark.position.set(m.at.x, floor + 0.05, m.at.z);
+        mark.scale.setScalar(1.6 - 0.6 * Math.min(1, since / ECHO.volt.warn));
+        mark.rotation.z = time * 3;
+        bolt.visible = m.struck && since - ECHO.volt.warn < 0.25;
+        bolt.position.set(m.at.x + (Math.random() - 0.5) * 0.2, floor, m.at.z + (Math.random() - 0.5) * 0.2);
+      });
+      this.markMat.opacity = 0.5 + 0.4 * Math.abs(Math.sin(time * 14));
+      this.boltMat.opacity = Math.random() < 0.5 ? 1 : 0.6;
+    } else if (e.kind === 'edge') {
+      this.blade.visible = true;
+      this.blade.position.set(FIELD_MIDDLE.x, floor, FIELD_MIDDLE.z);
+      this.blade.rotation.y = e.blade;
+      const warn = e.t < ECHO.edge.warn;
+      this.bladeMat.opacity = warn ? 0.2 + 0.2 * Math.abs(Math.sin(time * 12)) : 0.95;
+      this.blade.scale.set(warn ? 0.4 : 1, warn ? 0.4 : 1, 1);
+    } else if (e.slam) {
+      if (e.wave < 0) {
+        this.slamMark.visible = true;
+        this.slamMark.position.set(e.slam.x, floor + 0.05, e.slam.z);
+        this.slamMark.scale.setScalar(2 - Math.min(1, e.t / ECHO.vertex.warn));
+        this.waveMat.opacity = 0.5 + 0.4 * Math.abs(Math.sin(time * 14));
+      } else if (e.wave < ECHO.vertex.reach) {
+        this.wave.visible = true;
+        this.wave.position.set(e.slam.x, floor, e.slam.z);
+        this.wave.scale.set(Math.max(0.1, e.wave), 1, Math.max(0.1, e.wave));
+        this.waveMat.opacity = 0.9 * (1 - e.wave / ECHO.vertex.reach);
+      }
+    }
   }
 
   sync(b: Boss | null, time: number, you?: { x: number; y: number; z: number }): void {
@@ -529,7 +663,9 @@ export class CullMesh {
     );
     // Up over you, it tips its lens down at you
     const fv = c.full;
-    if (fv) this.root.rotation.y = Math.atan2(-(fv.aim.x - b.pos.x), -(fv.aim.z - b.pos.z));
+    if (fv && fv.stage === 'rails') this.root.rotation.y = Math.atan2(-(fv.aim.x - b.pos.x), -(fv.aim.z - b.pos.z));
+    // The stare: it turns its lens away from you, glancing back (less and less able to, the more it's seen)
+    else if (fv && you) this.root.rotation.y = Math.atan2(-(you.x - b.pos.x), -(you.z - b.pos.z)) + Math.PI * (0.55 + 0.25 * Math.sin(time * 1.7)) * (1 - fv.stare * 0.8);
     const aimTo = fv && !dying ? -Math.min(1.45, Math.atan2(b.pos.y + CULL.centreY - fv.aim.y, Math.hypot(fv.aim.x - b.pos.x, fv.aim.z - b.pos.z))) : you && !dying ? Math.max(-1.25, Math.min(0.3, Math.atan2(you.y + 1.4 - (b.pos.y + CULL.centreY), Math.hypot(you.x - b.pos.x, you.z - b.pos.z)))) : 0;
     this.aim = damp(this.aim, aimTo, 6, dt);
     this.body.rotation.x = this.lean + this.aim * 0.85;

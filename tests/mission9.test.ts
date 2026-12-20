@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { BOSS_TOUGHNESS, damageBoss } from '../src/game/boss';
 import { type Box, type Vec3, v3 } from '../src/game/collision';
 import { CULL, HOLLOWS, cullCentre, cullShown, cullTangible } from '../src/game/cull';
-import { FULL } from '../src/game/cullFull';
+import { ECHO, FULL, STARE } from '../src/game/cullFull';
 import { HOLLOW, createEnemy } from '../src/game/enemies';
 import { DROPPED, FIELD_MIDDLE, TILE_GROUP, VOID, WALL_GROUP, tileSolid } from '../src/game/cullArena';
 import { type SimInput, Sim } from '../src/game/sim';
@@ -501,25 +501,148 @@ describe('CULL, FULL VIEW (its final form)', () => {
     expect(b.cull!.full!.edges.every((r) => sim.rails().includes(r))).toBe(true);
   });
 
-  it('three rides, and it falls: the mission is won, no tool, only the ending', () => {
-    const sim = full();
-    const b = sim.boss!;
+  /** Two rides up its edges. */
+  function twoRides(sim: Sim) {
     const ev: ReturnType<typeof run> = [];
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 2; i++) {
       run(sim, FULL.dazed + 0.2, {}, () => (sim.invuln = 5));
       onEdge(sim, i);
       ev.push(...run(sim, 5, {}, () => (sim.invuln = 5)));
-      if (b.mode === 'dying') break;
     }
-    expect(ev.filter((e) => e.type === 'lensHit').length).toBe(3);
-    expect(ev.some((e) => e.type === 'bossDefeated')).toBe(true);
-    ev.push(...run(sim, CULL.dyingTime + 0.5));
-    expect(ev.some((e) => e.type === 'stageClear')).toBe(true);
-    expect(ev.some((e) => e.type === 'toolGot')).toBe(false);
+    return ev;
+  }
+  /** Turns you to look straight at its lens. */
+  const stareAt = (sim: Sim) => {
+    const e = sim.eye(), l = sim.boss!.cull!.full!.lens;
+    sim.player.yaw = Math.atan2(-(l.x - e.x), -(l.z - e.z));
+    sim.player.pitch = Math.atan2(l.y - e.y, Math.hypot(l.x - e.x, l.z - e.z));
+  };
+
+  it('two rides, and it is down to its last: no more edges, it jinks about, and the finish is a stare', () => {
+    const sim = full();
+    const b = sim.boss!;
+    const ev = twoRides(sim);
+    expect(ev.filter((e) => e.type === 'lensHit').length).toBe(2);
+    expect(ev.some((e) => e.type === 'cullStare')).toBe(true);
+    expect(ev.some((e) => e.type === 'bossDefeated')).toBe(false);
+    const f = b.cull!.full!;
+    expect(f.stage).toBe('stare');
+    expect(f.edges.some((r) => sim.rails().includes(r))).toBe(false);
+    // Looking away: nothing; it jinks about over the ring
+    const hp = b.hp;
+    const away = run(sim, 4, {}, () => {
+      sim.invuln = 5;
+      sim.player.pitch = -0.5;
+    });
+    expect(b.hp).toBe(hp);
+    expect(away.some((e) => e.type === 'cullJink')).toBe(true);
+    expect(Math.hypot(f.lens.x - f.home.x, f.lens.z - f.home.z)).toBeGreaterThan(0.5);
+    // Eyes on its lens: it drains; look away, and it slips back
+    run(sim, STARE.time / 2, {}, () => {
+      sim.invuln = 5;
+      stareAt(sim);
+    });
+    expect(b.hp).toBeLessThan(hp * 0.6);
+    const seen = f.stare;
+    run(sim, 1, {}, () => {
+      sim.invuln = 5;
+      sim.player.pitch = -0.5;
+    });
+    expect(f.stare).toBeLessThan(seen);
+    // ...and held, all the way: seen, all of it. The mission is won, no tool, only the ending
+    const end = run(sim, STARE.time + 1, {}, () => {
+      sim.invuln = 5;
+      if (b.mode !== 'dying' && b.mode !== 'dead') stareAt(sim);
+    });
+    expect(end.some((e) => e.type === 'bossDefeated')).toBe(true);
+    end.push(...run(sim, CULL.dyingTime + 0.5));
+    expect(end.some((e) => e.type === 'stageClear')).toBe(true);
+    expect(end.some((e) => e.type === 'toolGot')).toBe(false);
+  });
+
+  it("its lieutenants' echoes, in turn: VOLT's bolts find you standing still; EDGE's blade, unless you jump it; VERTEX's slam where you were", () => {
+    const sim = full();
+    const b = sim.boss!;
+    const f = b.cull!.full!;
+    f.summonIn = f.volleyIn = 999;
+    // (what it deals, counted as it's dealt: the Aegis Shell takes it and grows back)
+    let dealt = 0;
+    const hurt = sim.hurt.bind(sim);
+    sim.hurt = (n, from, ign) => {
+      if (sim.invuln <= 0) dealt += n;
+      hurt(n, from, ign);
+    };
+    const hurtBy = (kind: string, each: () => void) => {
+      dealt = 0;
+      const ev = run(sim, ECHO.len[kind as 'volt'] + 0.2, {}, () => {
+        each();
+        f.away = 1; // (its frame isn't after you: only its echo)
+        f.capture = 0;
+        f.volleyIn = 999;
+        sim.arena!.zapIn = 999; // (nor its arena)
+      });
+      return { hurt: dealt, ev };
+    };
+    // VOLT: standing still, the bolts come down on you
+    onTile(sim, 3, 3);
+    f.echoIn = 0.01;
+    let r = hurtBy('volt', () => (sim.invuln = 0));
+    expect(r.ev.find((e) => e.type === 'cullEcho')).toMatchObject({ kind: 'volt' });
+    expect(r.ev.filter((e) => e.type === 'echoStrike').length).toBe(ECHO.volt.rounds * 3);
+    expect(r.hurt).toBeGreaterThanOrEqual(ECHO.damage);
+    // EDGE: on the ring, standing, its blade cuts you; held up off the floor, it goes under
+    const ringTile = sim.arena!.tiles.find((t) => t.ringAt >= 0 && tileSolid(t))!;
+    const stand = () => {
+      sim.player.pos = v3(ringTile.at.x, ringTile.at.y, ringTile.at.z);
+      sim.player.vel = v3();
+    };
+    stand();
+    f.echoIn = 0.01;
+    r = hurtBy('edge', () => {
+      sim.invuln = 0;
+      stand();
+    });
+    expect(r.ev.find((e) => e.type === 'cullEcho')).toMatchObject({ kind: 'edge' });
+    expect(r.hurt).toBe(ECHO.damage);
+    // VERTEX: its slam where you stand
+    f.echoIn = 0.01;
+    r = hurtBy('vertex', () => {
+      sim.invuln = 0;
+      stand();
+    });
+    expect(r.ev.find((e) => e.type === 'cullEcho')).toMatchObject({ kind: 'vertex' });
+    expect(r.ev.some((e) => e.type === 'echoStrike')).toBe(true);
+    expect(r.hurt).toBe(ECHO.damage);
+  });
+
+  it("EDGE's blade goes under you if you're up off the floor", () => {
+    const sim = full();
+    const f = sim.boss!.cull!.full!;
+    f.echoes = 1; // (EDGE's turn)
+    f.echoIn = 0.01;
+    const t = sim.arena!.tiles.find((k) => k.ringAt >= 0 && tileSolid(k))!;
+    let dealt = 0;
+    const hurt = sim.hurt.bind(sim);
+    sim.hurt = (n, from, ign) => {
+      if (sim.invuln <= 0) dealt += n;
+      hurt(n, from, ign);
+    };
+    run(sim, ECHO.len.edge + 0.2, {}, () => {
+      sim.invuln = 0;
+      sim.player.pos = v3(t.at.x, t.at.y + 1.5, t.at.z); // (in the air)
+      sim.player.vel = v3();
+      f.away = 1;
+      f.capture = 0;
+      f.volleyIn = 999;
+      f.summonIn = 999;
+      sim.arena!.zapIn = 999;
+    });
+    expect(sim.boss!.cull!.full!.echo).toBeNull(); // (it's been and gone)
+    expect(dealt).toBe(0);
   });
 
   it('has its lines: the hollows, the rise a line to a beat, its final form', () => {
-    for (const k of ['hollows', 'rise', 'cores', 'unfold', 'open', 'fullView', 'fullAgain', 'framed', 'captured', 'glance', 'lens1', 'lens2']) expect(LINES[k]?.length, k).toBeGreaterThan(0);
+    for (const k of ['hollows', 'rise', 'cores', 'unfold', 'open', 'fullView', 'fullAgain', 'framed', 'captured', 'glance', 'lens1', 'echoVolt', 'echoEdge', 'echoVertex', 'stare', 'stareLost', 'stareHalf']) expect(LINES[k]?.length, k).toBeGreaterThan(0);
     expect(LINES.open.map((l) => l.text).join(' ')).toContain('FULL VIEW');
   });
 
