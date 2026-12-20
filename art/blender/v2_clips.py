@@ -135,7 +135,9 @@ def add_clips(rig, hip_scale=1.0, stance=None):
         "upperArmL": [(0, 0.45, 0, -0.4), (0.5, 0.42, 0, -0.4), (1, 0.45, 0, -0.4)],
         "foreArmL": [(0, -0.15), (1, -0.15)],
         "upperArmR": [(0, -1.25, 0, 0.12), (1, -1.25, 0, 0.12)],
-    }, hips=[(0, -0.4), (0.5, -0.39), (1, -0.4)])
+    # (hips 6 cm higher than "just touching" in Blender: in the game the boots sit that much lower on the bones,
+    # so this is what keeps them on the floor there)
+    }, hips=[(0, -0.354), (0.5, -0.344), (1, -0.354)])
 
     # Beaten: knees buckle, then he topples backward onto the floor
     clip("death", 1.0, {

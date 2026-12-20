@@ -248,6 +248,29 @@ describe('the slide', () => {
     }
     expect(k.weights.dash).toBe(0);
   });
+
+  it('sits on the floor, not through it: his lowest point (a boot) just touching, all through the skid', async () => {
+    const r = await rig();
+    play(r, 0.5, {});
+    const v = new THREE.Vector3();
+    const lowest = () => {
+      let y = Infinity;
+      r.root.traverse((o) => {
+        const m = o as THREE.SkinnedMesh;
+        if (!m.isSkinnedMesh || !m.visible) return;
+        const pos = m.geometry.attributes.position;
+        for (let i = 0; i < pos.count; i++) y = Math.min(y, m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld).y);
+      });
+      return y;
+    };
+    for (let i = 0; i < 40; i++) {
+      play(r, 1 / 60, { sliding: true, speed: 9 }, 1 + i / 60);
+      if (i > 20 && i % 4 === 0) {
+        expect(lowest()).toBeGreaterThan(-0.01);
+        expect(lowest()).toBeLessThan(0.04);
+      }
+    }
+  });
 });
 
 describe('the kit on the simple model', () => {

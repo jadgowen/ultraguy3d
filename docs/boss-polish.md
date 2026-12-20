@@ -1758,6 +1758,18 @@ from the seated slide was a spin on his backside.
   tip goes from his left through ahead to his right; the spin test now runs through a Clip Dash.
 - **Still to do:** your playtest.
 
+## Round 146: the slide off the floor
+
+The slide put his boots 5–6 cm through the floor in game, though they just touched it in Blender. The bones are
+where Blender has them; the game's boots sit that much lower on them.
+
+- ☑ **Raised** (`art/blender/v2_clips.py`, `slide`): his hips 6 cm higher through the slide. In game his lowest point
+  is now 3–15 mm above the floor through the skid (measured on the skinned mesh in the hub), against 5–6 cm below
+  before. Every clip still clean at 2.5 cm.
+- ☑ **Test** (`tests/kit.test.ts`): sliding, the model's lowest point stays between 1 cm under and 4 cm over the
+  floor (it fails on the old model).
+- **Noticed, not changed:** standing (idle) his boots measure 6–7 cm under the floor in game too; the run is on it.
+
 ## Next
 
 <!-- Add notes here as you play. -->
