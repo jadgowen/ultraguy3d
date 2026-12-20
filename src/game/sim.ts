@@ -146,7 +146,8 @@ export type SimEvent =
   | { type: 'doorClosing'; index: number }
   | { type: 'doorLocked'; index: number }
   | { type: 'stageClear' }
-  | { type: 'stomp'; at: Vec3 }
+  /** Rivet's walker's stomp (or a dive coming down): where, and how far its shock reaches (what it hits). */
+  | { type: 'stomp'; at: Vec3; radius: number; heavy: boolean }
   | { type: 'crushed'; at: Vec3; n: number }
   | { type: 'grindStart'; at: Vec3; laid: boolean }
   | { type: 'grindBoost'; at: Vec3 }
@@ -2921,7 +2922,7 @@ export class Sim {
     const S = WALKER.stomp;
     const radius = S.radius * reach;
     const at = { ...p.pos };
-    this.emit({ type: 'stomp', at });
+    this.emit({ type: 'stomp', at: { ...at }, radius, heavy: power > 1 });
     for (const e of this.enemies) {
       if (!e.alive || e.under) continue;
       if (Math.hypot(e.pos.x - at.x, e.pos.z - at.z) < radius + e.radius && Math.abs(e.pos.y - at.y) < S.reachUp) this.hitEnemy(e, S.damage * power, { ...e.pos });

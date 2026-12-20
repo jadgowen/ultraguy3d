@@ -8,6 +8,7 @@
 // its back), dives (legs straight down under it) and stomps (a leg lifts and comes down). In first person, the
 // cockpit's frame round the view: struts up its sides, the canopy's rim along the top, the dash along the
 // bottom with the cannon's and the stomp's lights, and the tips of the arm cannons in the bottom corners.
+// Also the stomp's shockwave: a ring of amber light across the ground out to exactly what the stomp hits.
 import * as THREE from 'three';
 import { WALKER, type WalkerState } from '../game/walker';
 
@@ -153,6 +154,75 @@ interface Gun {
   flash: THREE.Mesh;
 }
 
+/** How long a stomp's shockwave takes to run out to its reach and fade. */
+export const STOMP_WAVE_TIME = 0.5;
+
+/** Bright at the bottom, fading out to the top (the shockwave's wall). */
+function fadeUpTexture(): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 4;
+  c.height = 64;
+  const g = c.getContext('2d')!;
+  const grad = g.createLinearGradient(0, 64, 0, 0);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.3, 'rgba(255,255,255,0.6)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 4, 64);
+  return new THREE.CanvasTexture(c);
+}
+
+/**
+ * The stomp's shockwave, in the world (seen in first person too): a band of amber light across the ground and a
+ * low wall of it, running out from its feet to exactly how far the stomp reaches (what's inside the ring got
+ * hit), fast at first, then fading as it gets there.
+ */
+class StompWaves {
+  private readonly waves: { band: THREE.Mesh; wall: THREE.Mesh; bandMat: THREE.MeshBasicMaterial; wallMat: THREE.MeshBasicMaterial; t: number; radius: number; heavy: boolean }[] = [];
+
+  constructor(scene: THREE.Object3D) {
+    // A unit ring (the band's inner edge most of the way in) and a unit open cylinder, scaled to the wave
+    const band = new THREE.RingGeometry(0.86, 1, 72).rotateX(-Math.PI / 2);
+    const wall = new THREE.CylinderGeometry(1, 1, 1, 72, 1, true).translate(0, 0.5, 0);
+    const fade = fadeUpTexture();
+    for (let i = 0; i < 3; i++) {
+      const bandMat = new THREE.MeshBasicMaterial({ color: '#ffb040', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4 });
+      const wallMat = new THREE.MeshBasicMaterial({ color: '#ffd890', map: fade, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+      const w = { band: new THREE.Mesh(band, bandMat), wall: new THREE.Mesh(wall, wallMat), bandMat, wallMat, t: 1, radius: 1, heavy: false };
+      w.band.visible = w.wall.visible = false;
+      w.band.renderOrder = w.wall.renderOrder = 2;
+      scene.add(w.band, w.wall);
+      this.waves.push(w);
+    }
+  }
+
+  start(at: { x: number; y: number; z: number }, radius: number, heavy: boolean): void {
+    // (the oldest one goes, if they're all running)
+    const w = this.waves.reduce((a, b) => (b.t > a.t ? b : a));
+    w.t = 0;
+    w.radius = radius;
+    w.heavy = heavy;
+    w.band.position.set(at.x, at.y + 0.06, at.z);
+    w.wall.position.set(at.x, at.y, at.z);
+  }
+
+  update(dt: number): void {
+    for (const w of this.waves) {
+      w.t = Math.min(1, w.t + dt / STOMP_WAVE_TIME);
+      const on = w.t < 1;
+      w.band.visible = w.wall.visible = on;
+      if (!on) continue;
+      // Out fast, easing in to its reach; it fades the whole way, most at the end
+      const r = Math.max(0.05, w.radius * (1 - Math.pow(1 - w.t, 3)));
+      const fade = 1 - w.t * w.t;
+      w.band.scale.set(r, 1, r);
+      w.wall.scale.set(r, (w.heavy ? 1.6 : 1.1) * (1 - w.t * 0.5), r);
+      w.bandMat.opacity = 0.95 * fade;
+      w.wallMat.opacity = (w.heavy ? 0.85 : 0.65) * fade;
+    }
+  }
+}
+
 export interface WalkerPose {
   pos: { x: number; y: number; z: number };
   yaw: number;
@@ -213,9 +283,12 @@ export class WalkerModel {
   private podKick = [0, 0];
   private gunFlash = 0;
 
+  private readonly waves: StompWaves;
+
   constructor(scene: THREE.Object3D) {
     scene.add(this.root);
     this.root.visible = false;
+    this.waves = new StompWaves(scene);
     this.root.add(this.base);
     const T = tex();
     const orange = new THREE.MeshStandardMaterial({ color: ORANGE, map: T.plate, roughness: 0.55, metalness: 0.1, emissive: '#3a1600', emissiveIntensity: 0.35 });
@@ -461,6 +534,11 @@ export class WalkerModel {
     this.stomp = 1;
   }
 
+  /** The stomp's shockwave, out from `at` to `radius` (how far it hits); `heavy`: down out of a dive. */
+  shockwave(at: { x: number; y: number; z: number }, radius: number, heavy = false): void {
+    this.waves.start(at, radius, heavy);
+  }
+
   /** Its arm cannons fired (a pair of bolts): they kick, and flash. */
   fired(): void {
     this.gunKick = 1;
@@ -480,6 +558,7 @@ export class WalkerModel {
   }
 
   update(dt: number, p: WalkerPose | null, shown: boolean): void {
+    this.waves.update(dt); // (in first person too)
     this.root.visible = shown && !!p;
     if (!p) return;
     this.time += dt;

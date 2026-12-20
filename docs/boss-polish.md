@@ -1636,6 +1636,19 @@ reference pictures: "less bulbous and chibi and more defined/humanoid... obvious
 - **Still to do:** your playtest; the tools' armour (the forged pieces) on the new body, which hasn't been
   looked at in game yet.
 
+## The walker's stomp: a shockwave you can see (round 141) ☑
+
+Task: make it clear Rivet's walker's stomp (the smash-down, the Ray Line's button) landed.
+- ☑ **The stomp event says how far it reaches** (`src/game/sim.ts`, `stompAt`): `{ type: 'stomp', at, radius,
+  heavy }`, `radius` the stomp's own hit reach (6.5 m; 1.35 times that down out of a dive, `heavy`).
+- ☑ **A shockwave ring** (`src/render/walker.ts`, `StompWaves`, `WalkerModel.shockwave`): a band of amber light
+  across the ground and a low wall of it fading upward, running out from its feet to exactly the hit radius
+  (fast at first, easing in) and fading out over half a second. Drawn in the world, so it shows in first person
+  too; three can run at once. Out of a dive the wall is taller and brighter, and the camera shakes harder.
+- ☑ **Test** (`tests/walker.test.ts`): every stomp emits one `stomp` event at its feet with the stomp's radius;
+  out of a dive, a heavy one, further.
+- **Still to do:** your playtest: whether amber reads well on every ground in SCALE's town.
+
 ## Next
 
 <!-- Add notes here as you play. -->

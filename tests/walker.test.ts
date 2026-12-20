@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Box, Vec3 } from '../src/game/collision';
 import { FUEL, MINI_VALUE, miniBoxes, miniFall, money, toppleTime } from '../src/game/minicity';
-import { type SimInput, Sim } from '../src/game/sim';
+import { type SimEvent, type SimInput, Sim } from '../src/game/sim';
 import { AXES, SCALE, handlePos, handlesLeft, scaleRingHits, scaleTouches } from '../src/game/scale';
 import { bodyBox } from '../src/game/collision';
 import { WALKER } from '../src/game/walker';
@@ -160,6 +160,29 @@ describe("Rivet's walker", () => {
     expect(sim.walker!.stomp).toBeGreaterThan(0);
     const again = run(sim, 0.1, { linePressed: true });
     expect(again.some((x) => x.type === 'stomp')).toBe(false);
+  });
+
+  it('the stomp says where it landed and how far it reaches (for its shockwave), every time', () => {
+    const sim = quiet(walker());
+    run(sim, 0.3);
+    for (let i = 0; i < 2; i++) {
+      const ev = run(sim, 0.1, { linePressed: true });
+      const s = ev.filter((x) => x.type === 'stomp');
+      expect(s).toHaveLength(1);
+      const e = s[0] as Extract<SimEvent, { type: 'stomp' }>;
+      expect(e.radius).toBe(WALKER.stomp.radius);
+      expect(e.heavy).toBe(false);
+      expect(Math.hypot(e.at.x - sim.player.pos.x, e.at.z - sim.player.pos.z)).toBeLessThan(0.5);
+      run(sim, WALKER.stomp.reload);
+    }
+    // Down out of a dive: the heavier one, further
+    sim.player.pos = { ...sim.player.pos, y: sim.player.pos.y + 6 };
+    sim.player.vel = { x: 0, y: 0, z: 0 };
+    sim.player.grounded = false;
+    const ev = run(sim, 0.6, (t) => ({ linePressed: t < 0.01 }));
+    const heavy = ev.find((x) => x.type === 'stomp') as Extract<SimEvent, { type: 'stomp' }> | undefined;
+    expect(heavy?.heavy).toBe(true);
+    expect(heavy!.radius).toBeGreaterThan(WALKER.stomp.radius);
   });
 
   it('the cannon (the blast button) reloads fast', () => {

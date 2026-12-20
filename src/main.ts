@@ -1807,12 +1807,13 @@ function present(): void {
         sound.play('crumble', { volume: Math.min(1, 0.45 + ev.n * 0.15), rate: 1.3 + Math.random() * 0.3 });
         break;
       case 'stomp': {
-        // Rivet's walker comes down on its foot: a ring of dust and a thump
+        // Rivet's walker comes down on its foot: a shockwave out to what it reaches, a ring of dust and a thump
         walkerModel.stomped();
+        walkerModel.shockwave(ev.at, ev.radius, ev.heavy);
         particles.burst({ ...ev.at, y: ev.at.y + 0.2 }, ['#d8c8a8', '#ffffff', '#ffb040'], 36, 9, 0.12, 0.5, 4);
         sound.play('land', { volume: 1, rate: 0.55 });
         sound.synth('clang', { volume: 0.5 });
-        shake = Math.max(shake, 0.35);
+        shake = Math.max(shake, ev.heavy ? 0.5 : 0.35);
         rumble(input.padDevice, 300, 0.8, 0.6);
         break;
       }
