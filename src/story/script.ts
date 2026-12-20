@@ -1101,6 +1101,35 @@ export const MISSION9: Record<string, Line[]> = {
     C('WHY ARE YOU STILL HERE.'),
     R("Nearly! Stop looking for it. Trust Pip, and let it come."),
   ],
+  /** From half health: the first of its hollows. */
+  hollows: [
+    C('WHAT I DELETE DOES NOT STAY DELETED. NOT FOR YOU.'),
+    R("Something's coming out of the dark: things it deleted, back as wireframes! They only move while you're NOT looking at them. Keep an eye on them... and let Pip watch CULL."),
+  ],
+  /** Beaten the first time: it doesn't fall. (Its transformation, src/game/cullFull.ts, a line to a beat.) */
+  rise: [C('NO.'), C('NOT LIKE THIS. NOT SEEN.')],
+  cores: [
+    C('VOLT. TIDE. VERTEX. FACE. FOG. MESH. CLIP. NORMAL.'),
+    C('EVERYTHING I GAVE THEM. GIVE IT BACK.'),
+  ],
+  unfold: [R("It's pulling in all their cores... it's getting BIGGER!")],
+  open: [
+    C('I WAS NEVER THE BACK OF EVERYTHING.'),
+    C('I AM THE CAMERA. I AM FULL VIEW.'),
+  ],
+  /** Its final form, on. */
+  fullView: [
+    R("Its view's on the floor: that frame! Don't let it settle on you!"),
+    P('BWEEP! (pointing, hard, at the lines of light from the frame\'s corners up to the lens)'),
+    R("Pip's right: its EDGES! They go straight up into its lens. Jump on one and grind it all the way up!"),
+  ],
+  /** Trying again, straight back to its final form. */
+  fullAgain: [C('STILL. IN. VIEW.')],
+  framed: [R("You're in its frame! Get out before it fills, or get on an edge!")],
+  captured: [C('CAPTURED.'), R("Keep out of that frame! Off it, or up its edge: on its edge it can't see you!")],
+  glance: [R("Shots just glance off that lens! Ride its edges up into it!")],
+  lens1: [C('MY LENS.'), R("That's it! Again! Ride it up again!")],
+  lens2: [C('YOU WERE NEVER MEANT TO SEE THIS MUCH.'), R("Once more! All the way up!")],
   won: [
     C('...'),
     C('YOU ARE LOOKING AT ME.'),

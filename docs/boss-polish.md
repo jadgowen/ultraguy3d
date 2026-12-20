@@ -1522,6 +1522,41 @@ Playtest: "now do the same for the VANTAGE tower": longer, and the open sky gone
 - **Still to do:** your playtest. Things to judge: whether the painted door's eye is easy to find (it's off
   to the side, on purpose), and whether the colonnade's loop reads as the hall's trick again.
 
+## CULL, more epic: its hollows and its final form, FULL VIEW (round 137) ☑
+
+Playtest: "what can we do to make the cull final boss battle even more epic? maybe add another phase? add some
+minions that spawn? CULL transforms into something else as like a final form". Two rounds; this is round one.
+- ☑ **Its hollows** (from half health, src/game/enemies.ts `hollow`): machines CULL deleted, back as violet
+  wireframes of themselves (a hopper's shape, doubled lines, a heart that beats). They float over the void and
+  only move while you aren't looking at them: in your view they stop dead and burn bright; out of it they come
+  straight at you. CULL calls one up every 7 s, no more than two about. So keeping your eyes off CULL for Pip
+  now has a price: turn to watch them, and CULL's in front of you.
+- ☑ **It doesn't fall.** Beaten, CULL rises (a cinematic, about 10 s, src/game/cullFull.ts `FULL.rise`): it
+  glitches red, climbs over the middle of the ring, pulls in its lieutenants' cores (VOLT, TIDE, VERTEX, FACE,
+  FOG, MESH, CLIP, NORMAL, in their colours, flying in from all round; its health bar fills back up as they
+  come), unfolds to three and a half times its size, and its eye opens. Its bar reads CULL, FULL VIEW.
+- ☑ **FULL VIEW** (its final form): the camera, colossal, 15 m over the middle, always there now. The rules
+  turn over: it's the one looking.
+  - Its view comes down on the floor as a frame, a viewfinder, turning slowly as it hunts you round the ring.
+    In it and seen from the lens, its capture fills (about a second); full, it's got you (8 damage) and it
+    looks away across the ring a moment.
+  - Its frame's four edges are lines of light from the corners up to the lens: rails. Jump on one and it
+    carries you up (they only go one way) into the lens: a third of its health. On its edge it can't see you
+    (and its frame holds still). Hit, it's dazed: its edges go out for a few seconds, and you come down on the
+    middle tile.
+  - Shots glance off its lens. It fires down at you from it, and keeps calling up hollows (three at most).
+  - Three rides and it falls: the ending as before.
+  - Die against it, and you come back straight to FULL VIEW (after CULL's short intro), not the whole fight.
+- ☑ Lines: CULL's for the hollows, the rise (a line to a beat), its final form; Rivet's and Pip's pointing you
+  at its edges.
+- **Round two (next, if you want it):** its lieutenants' echoes (in FULL VIEW, now and then it plays back one
+  of them, a glitching copy of VOLT or EDGE or another doing their signature move for a few seconds); and the
+  finish: once it's down to its last, not a ride but a stare: hold your gaze on its lens while it tries to look
+  away, the whole screen whiting out as it's seen, all of it.
+- **Still to do:** your playtest. Things to judge: whether the hollows are too much on top of Pip's net
+  (they're two at most, 7 s apart), whether the frame's hunt speed (3.4 m/s, 4.6 from half) is fair on the
+  ring, and whether the edges are easy enough to catch (jump across one near its foot).
+
 ## Next
 
 <!-- Add notes here as you play. -->

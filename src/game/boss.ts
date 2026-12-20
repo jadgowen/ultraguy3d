@@ -23,7 +23,8 @@ import { RAY, type RayOut, type RayState, type Sight, createRay, rayCentre, rayO
 import { NORMAL, type NormalOut, type NormalState, createNormal, normalCentre, normalOpen, normalTangible, normalTouches, stepNormal } from './normal';
 import type { RoomSpec } from './turn';
 import { MESH, type MeshOut, type MeshState, createMesh, meshCentre, meshHurt, meshTakes, meshTangible, meshTouches, stepMesh } from './meshboss';
-import { CULL, type CullOut, type CullState, createCull, cullCentre, cullHit, cullTangible, cullTouches, stepCull } from './cull';
+import { CULL, type CullOut, type CullState, createCull, cullCentre, cullHit, cullRise, cullTangible, cullTouches, stepCull } from './cull';
+import { FULL } from './cullFull';
 import { CLIP, type ClipOut, type ClipState, clipCentre, clipFloor, clipHurt, clipTangible, clipTouches, createClip, stepClip } from './clip';
 import { DEPTH, type DepthOut, type DepthState, createDepth, depthCentre, depthTangible, stepDepth } from './depth';
 import { SPLINE, type SplineOut, type SplineState, createSpline, splineCentre, splineTangible, splineTouches, stepSpline } from './spline';
@@ -129,7 +130,7 @@ export const VOLT = {
   dyingTime: 2.6,
 };
 
-export type BossMode = 'dormant' | 'intro' | 'idle' | 'warpOut' | 'warpIn' | 'orbs' | 'strike' | 'surface' | 'lunge' | 'bounce' | 'slam' | 'bank' | 'crack' | 'slash' | 'wave' | 'dash' | 'volley' | 'pulse' | 'hop' | 'dazed' | 'sink' | 'phase' | 'burst' | 'dive' | 'stuck' | 'reorient' | 'rain' | 'netted' | 'deploy' | 'scan' | 'fortify' | 'split' | 'merge' | 'echo' | 'grid' | 'pulled' | 'pinned' | 'focus' | 'caught' | 'counter' | 'dying' | 'dead';
+export type BossMode = 'dormant' | 'intro' | 'idle' | 'warpOut' | 'warpIn' | 'orbs' | 'strike' | 'surface' | 'lunge' | 'bounce' | 'slam' | 'bank' | 'crack' | 'slash' | 'wave' | 'dash' | 'volley' | 'pulse' | 'hop' | 'dazed' | 'sink' | 'phase' | 'burst' | 'dive' | 'stuck' | 'reorient' | 'rain' | 'netted' | 'deploy' | 'scan' | 'fortify' | 'split' | 'merge' | 'echo' | 'grid' | 'pulled' | 'pinned' | 'focus' | 'caught' | 'counter' | 'transform' | 'dying' | 'dead';
 
 export interface Strike {
   pos: Vec3; // on the floor
@@ -200,6 +201,10 @@ export interface BossContext {
   /** Cull: where the player's eye is, and which way they look (a unit vector). */
   eye?: Vec3;
   look?: Vec3;
+  /** Cull's final form: you're on one of its edges; you're standing; how many of its hollows are about. */
+  riding?: boolean;
+  grounded?: boolean;
+  hollows?: number;
 }
 
 export const bossDef = (b: Boss): BossDef => BOSS_DEFS[b.kind];
@@ -283,7 +288,7 @@ export const bossCentre = (b: Boss): Vec3 =>
   b.tide ? tideCentre(b) : b.vertex ? vertexCentre(b) : b.edge ? edgeCentre(b) : b.face ? faceCentre(b) : b.ray ? rayCentre(b) : b.fog ? fogCentre(b) : b.normal ? normalCentre(b) : b.clip ? clipCentre(b) : b.mesh ? meshCentre(b) : b.depth ? depthCentre(b) : b.cull ? cullCentre(b) : b.scale ? scaleCentre(b) : b.penrose ? penroseCentre(b) : b.spline ? splineCentre(b) : { x: b.pos.x, y: b.pos.y + VOLT.centreY, z: b.pos.z };
 
 /** Size of the part you shoot: Volt's middle, Tide's head. */
-export const bossRadius = (b: Boss): number => (b.tide ? TIDE.headRadius : b.vertex ? VERTEX.radius : b.edge ? EDGE.radius : b.face ? FACE.shell : b.ray ? RAY.radius : b.fog ? fogRadius(b) : b.normal ? NORMAL.radius : b.clip ? CLIP.radius : b.mesh ? MESH.radius : b.depth ? DEPTH.half : b.cull ? CULL.radius : b.scale ? scaleRadius(b) : b.penrose ? PENROSE.radius : b.spline ? SPLINE.radius : VOLT.radius);
+export const bossRadius = (b: Boss): number => (b.tide ? TIDE.headRadius : b.vertex ? VERTEX.radius : b.edge ? EDGE.radius : b.face ? FACE.shell : b.ray ? RAY.radius : b.fog ? fogRadius(b) : b.normal ? NORMAL.radius : b.clip ? CLIP.radius : b.mesh ? MESH.radius : b.depth ? DEPTH.half : b.cull ? (b.cull.full ? FULL.lensRadius : CULL.radius) : b.scale ? scaleRadius(b) : b.penrose ? PENROSE.radius : b.spline ? SPLINE.radius : VOLT.radius);
 
 /** Can be touched and shot (not warping or under water, not in the intro, not dead). */
 export function tangible(b: Boss): boolean {
@@ -329,8 +334,9 @@ export function damageBoss(
   weapon: WeaponId,
   at?: Vec3,
   dir?: Vec3,
-): 'hit' | 'weak' | 'deflected' | 'guarded' | 'panel' | 'broke' | 'stirred' | 'flushed' | 'ripped' | 'killed' | 'ignored' {
+): 'hit' | 'weak' | 'deflected' | 'guarded' | 'panel' | 'broke' | 'stirred' | 'flushed' | 'ripped' | 'killed' | 'risen' | 'ignored' {
   if (!tangible(b)) return 'ignored';
+  if (b.cull?.full) return 'deflected'; // (its lens: only a ride up its edge gets to it)
   if (b.depth) return 'deflected'; // (nothing you have hurts it: only a cube dropped on its hatch, depthImpact)
   if (b.mesh) {
     // Shut but where its lieutenant was open; torn open, a full charge rips its shard out
@@ -366,6 +372,11 @@ export function damageBoss(
   if (b.cull) cullHit(b); // caught mid-strike
   if (b.penrose) penroseHurt(b, dmg); // hurt enough, it turns away
   if (b.hp > 0) return weak ? 'weak' : 'hit';
+  if (b.cull && !b.cull.risen) {
+    // CULL doesn't fall: it rises
+    cullRise(b);
+    return 'risen';
+  }
   setMode(b, 'dying');
   b.strikes = [];
   b.charge = 0;

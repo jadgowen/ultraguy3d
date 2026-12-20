@@ -59,7 +59,8 @@ import { FORMS as FORMS_ORDER, MESH } from './game/meshboss';
 import { ARENA as WORKSHOP, HIGH as BACKFACE_HIGH, CASES as WORKSHOP_CASES, GALLERY, HALL, PILLARS as WORKSHOP_COLUMNS, TROPHY_BOARD } from './levels/mission8';
 import { CullMesh, PipBuddy } from './render/cull';
 import { VoidMeshes } from './render/cullArena';
-import { VOID, WALL_GROUP } from './game/cullArena';
+import { FIELD_MIDDLE, VOID, WALL_GROUP } from './game/cullArena';
+import { FULL } from './game/cullFull';
 import { Finishing } from './render/finish';
 import { RangeMeshes } from './render/range';
 import { DriftMeshes } from './render/drifts';
@@ -1598,6 +1599,10 @@ function present(): void {
         }
         break;
       case 'deflected':
+        if (sim.boss?.cull?.full && chapter === 'mission9' && !said.has('glance')) {
+          said.add('glance');
+          dialogue.radio(MISSION9.glance);
+        }
         if (sim.boss?.vertex && chapter === 'mission1' && !said.has('vertexShell') && ++vertexGlances >= 4) {
           said.add('vertexShell');
           dialogue.radio(MISSION1.shell);
@@ -2241,6 +2246,79 @@ function present(): void {
         if (!said.has('caught')) {
           said.add('caught');
           dialogue.radio(MISSION9.caught, true);
+        }
+        break;
+      case 'hollowCalled':
+        enemyMeshes.build(sim.enemies); // (a new machine: its model)
+        particles.burst(ev.at, ['#c89cff', '#7a3cff', '#ffffff'], 16, 3, 0.06, 0.5, 0);
+        sound.play('glitch', { volume: 0.5, rate: 0.45, at: ev.at, listener: ear, facing: sim.player.yaw });
+        if (!said.has('hollows')) {
+          said.add('hollows');
+          dialogue.radio(MISSION9.hollows, true);
+        }
+        break;
+      case 'cullRises':
+        // It doesn't fall
+        particles.burst(ev.at, ['#ffffff', '#ff2a3a', '#06060a'], 50, 7, 0.12, 0.8, 0);
+        sound.music(null);
+        sound.play('glitch', { volume: 1, rate: 0.4 });
+        sound.synth('clang', { volume: 0.6 });
+        shake = Math.max(shake, 0.6);
+        hitStop = WEAK_HIT_STOP * 2;
+        dialogue.radio(MISSION9.rise, true);
+        break;
+      case 'cullBeat':
+        if (ev.beat === 'cores') {
+          sound.play('chargeShot', { volume: 0.8, rate: 0.4 });
+          dialogue.radio(MISSION9.cores, true);
+        } else if (ev.beat === 'unfold') {
+          sound.play('crumble', { volume: 1, rate: 0.4 });
+          shake = Math.max(shake, 0.5);
+          dialogue.radio(MISSION9.unfold, true);
+        } else {
+          particles.burst(ev.at, ['#ffffff', '#f4f4ff', '#ff2a3a'], 60, 10, 0.12, 1.2, 0);
+          sound.play('zap', { volume: 1, rate: 0.35 });
+          shake = Math.max(shake, 0.7);
+          dialogue.radio(MISSION9.open, true);
+        }
+        break;
+      case 'fullView':
+        sound.music('finalboss');
+        if (!said.has('fullView')) {
+          said.add('fullView');
+          dialogue.radio(MISSION9.fullView, true);
+        } else dialogue.radio(MISSION9.fullAgain, true);
+        break;
+      case 'cullFramed':
+        sound.play('select', { volume: 0.7, rate: 0.6 });
+        if (!said.has('framed')) {
+          said.add('framed');
+          dialogue.radio(MISSION9.framed, true);
+        }
+        break;
+      case 'cullCaptured':
+        particles.burst(ev.at, ['#ffffff', '#ff2a3a'], 30, 6, 0.1, 0.5, 0);
+        sound.play('punch', { volume: 1, rate: 0.5 });
+        shake = Math.max(shake, 0.5);
+        hitStop = WEAK_HIT_STOP;
+        hud.note('CAPTURED', 'KEEP OUT OF ITS FRAME', 1.1, '#ff2a3a');
+        if (!said.has('captured')) {
+          said.add('captured');
+          dialogue.radio(MISSION9.captured, true);
+        }
+        break;
+      case 'lensHit':
+        particles.burst(ev.at, ['#ffffff', '#ff2a3a', '#f4f4ff', '#06060a'], 70, 10, 0.14, 1, 0);
+        sound.play('punchBlock', { volume: 1, rate: 0.5 });
+        sound.play('glitch', { volume: 0.9, rate: 0.5 });
+        shake = Math.max(shake, 0.8);
+        hitStop = WEAK_HIT_STOP * 2;
+        if (ev.left > 0) {
+          const key = ev.left > CULL.hp / 2 ? 'lens1' : 'lens2';
+          if (!said.has(key)) {
+            said.add(key);
+            dialogue.radio(MISSION9[key], true);
+          }
         }
         break;
       case 'cullStrike':
@@ -3495,7 +3573,43 @@ function setNear(n: number): void {
  * crossfades into the next. `t`: seconds into it. Null once it's handing back (the last stretch).
  */
 /** How long the cinematic that's playing runs. */
-const cineEnd = (): number => (sim.boss?.vertex ? VERTEX.cine.end : sim.boss?.face ? FACE.cine.end : sim.boss?.fog ? FOG.cine.end : sim.boss?.mesh ? MESH.cine.end : sim.boss?.clip ? CLIP.cine.end : sim.boss?.normal ? NORMAL.cine.end : sim.boss?.ray ? RAY.cine.end : sim.boss?.edge ? EDGE.cine.end : sim.boss?.depth ? DEPTH.cine.end : VOID.cine.end);
+const cineEnd = (): number => (sim.boss?.mode === 'transform' ? FULL.rise.time : sim.boss?.vertex ? VERTEX.cine.end : sim.boss?.face ? FACE.cine.end : sim.boss?.fog ? FOG.cine.end : sim.boss?.mesh ? MESH.cine.end : sim.boss?.clip ? CLIP.cine.end : sim.boss?.normal ? NORMAL.cine.end : sim.boss?.ray ? RAY.cine.end : sim.boss?.edge ? EDGE.cine.end : sim.boss?.depth ? DEPTH.cine.end : VOID.cine.end);
+
+/** CULL rising (its transformation): low on you, it glitching over you; wide as it climbs over the middle
+ *  and the cores come in from everywhere; under it, looking up, as it unfolds; then its eye, opening, on you. */
+function riseShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } {
+  const b = sim.boss!;
+  const R = FULL.rise;
+  const c = bossCentre(b);
+  const it = new THREE.Vector3(c.x, c.y, c.z);
+  const p = sim.player.pos;
+  const you = new THREE.Vector3(p.x, p.y + 1.4, p.z);
+  const mid = new THREE.Vector3(FIELD_MIDDLE.x, VOID.top, FIELD_MIDDLE.z);
+  const k = (a: number, z: number) => {
+    const q = Math.min(1, Math.max(0, (t - a) / (z - a)));
+    return q * q * (3 - 2 * q);
+  };
+  if (t < R.cores) {
+    // Low, behind you: it, glitching, starting to go up
+    const toIt = it.clone().sub(you).setY(0).normalize();
+    const side = new THREE.Vector3(-toIt.z, 0, toIt.x);
+    return { pos: you.clone().addScaledVector(toIt, -2.2).addScaledVector(side, 1.1).setY(p.y + 0.6), look: it };
+  }
+  if (t < R.unfold) {
+    // Wide, from out over the void, turning: the cores coming in from all round
+    const e = k(R.cores, R.unfold);
+    const a = 0.8 + e * 0.9;
+    return { pos: mid.clone().add(new THREE.Vector3(Math.sin(a) * 30, 6 + e * 6, Math.cos(a) * 30)), look: it.clone().lerp(mid, 0.25) };
+  }
+  if (t < R.open) {
+    // Underneath, looking up as it unfolds over you
+    const e = k(R.unfold, R.open);
+    return { pos: mid.clone().add(new THREE.Vector3(4, 1.6, 6)), look: it.clone().add(new THREE.Vector3(0, -2 + e * 2, 0)) };
+  }
+  // Its eye, opening, from you: in, slowly
+  const e = k(R.open, R.time);
+  return { pos: you.clone().lerp(it, 0.1 + e * 0.15), look: it };
+}
 
 function cineShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null {
   const b = sim.boss!;
@@ -4022,7 +4136,7 @@ function placeCamera(dt: number): void {
     p.yaw = cine.yaw;
     p.pitch = 0;
   }
-  const shot = sim.cinema ? cineShot(sim.boss!.t) : null;
+  const shot = sim.cinema ? (sim.boss!.mode === 'transform' ? riseShot(sim.boss!.t) : cineShot(sim.boss!.t)) : null;
   if (shot) {
     setNear(BOOM.near);
     const j = shake > 0 ? shake * 0.2 : 0;
@@ -4754,7 +4868,7 @@ function frame(now: number): void {
   );
   const b = sim.boss;
   const bossMax = b ? BOSS_DEFS[b.kind].hp : 1;
-  hud.setBoss(!b || b.mode === 'dormant' || b.mode === 'dead' ? null : { name: BOSS_DEFS[b.kind].name, hp: b.mode === 'intro' ? b.introFill * b.hp : b.hp, max: bossMax });
+  hud.setBoss(!b || b.mode === 'dormant' || b.mode === 'dead' ? null : { name: b.cull?.full || b.mode === 'transform' ? 'CULL, FULL VIEW' : BOSS_DEFS[b.kind].name, hp: b.mode === 'intro' ? b.introFill * b.hp : b.hp, max: bossMax });
   hud.setPipLock(b?.cull && b.mode !== 'dormant' && b.mode !== 'intro' && b.mode !== 'dying' && b.mode !== 'dead' ? { lock: b.cull.lock, netted: b.mode === 'netted', ready: b.cull.cooldown <= 0 } : null);
   hud.setEnemies(sim.enemiesLeft, chapter ? 0 : sim.enemies.length); // the story doesn't count
   hud.setBolts(chapter ? save.bolts : null, chapter === 'hauler', dt);
@@ -5148,7 +5262,7 @@ function frame(now: number): void {
   }
   if (chapter === 'mission9') {
     const b = sim.boss;
-    const fighting = b && b.mode !== 'dormant' && b.mode !== 'intro' && b.mode !== 'dying' && b.mode !== 'dead';
+    const fighting = b && !b.cull?.risen && b.mode !== 'dormant' && b.mode !== 'intro' && b.mode !== 'dying' && b.mode !== 'dead';
     if (fighting && b.hp <= CULL.hp / 2 && !said.has('half')) {
       said.add('half');
       dialogue.radio(MISSION9.half, true);

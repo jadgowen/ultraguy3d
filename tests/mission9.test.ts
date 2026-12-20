@@ -4,7 +4,9 @@
 import { describe, expect, it } from 'vitest';
 import { BOSS_TOUGHNESS, damageBoss } from '../src/game/boss';
 import { type Box, type Vec3, v3 } from '../src/game/collision';
-import { CULL, cullCentre, cullShown, cullTangible } from '../src/game/cull';
+import { CULL, HOLLOWS, cullCentre, cullShown, cullTangible } from '../src/game/cull';
+import { FULL } from '../src/game/cullFull';
+import { HOLLOW, createEnemy } from '../src/game/enemies';
 import { DROPPED, FIELD_MIDDLE, TILE_GROUP, VOID, WALL_GROUP, tileSolid } from '../src/game/cullArena';
 import { type SimInput, Sim } from '../src/game/sim';
 import { ALL_TOOLS } from '../src/game/tools';
@@ -345,17 +347,197 @@ describe('CULL', () => {
     expect(damageBoss(b, 4, 'buster', cullCentre(b))).toBe('ignored');
   });
 
-  it('beaten, the mission is won: no tool, only the ending', () => {
+  it("beaten, it doesn't fall: it rises into its final form (a cinematic), all its health back", () => {
     const sim = fight();
     const b = sim.boss!;
     b.mode = 'dazed';
     b.t = 0;
     b.hp = 0.1;
     b.invuln = 0;
-    damageBoss(b, 1, 'buster', cullCentre(b));
-    const ev = run(sim, CULL.dyingTime + 0.5);
+    hit(sim, 1);
+    expect(b.mode).toBe('transform');
+    expect(sim.cinema).toBe(true);
+    const ev = run(sim, FULL.rise.time + 0.2);
+    expect(ev.some((e) => e.type === 'bossDefeated' || e.type === 'stageClear')).toBe(false);
+    expect(ev.filter((e) => e.type === 'cullBeat').map((e) => (e as { beat: string }).beat)).toEqual(['cores', 'unfold', 'open']);
+    expect(ev.some((e) => e.type === 'fullView')).toBe(true);
+    expect(sim.cinema).toBe(false);
+    expect(b.mode).toBe('idle');
+    expect(b.hp).toBe(CULL.hp);
+    expect(b.cull!.full).not.toBeNull();
+    // Over the middle, high up: shots glance off its lens
+    expect(b.pos.y).toBeGreaterThan(VOID.top + 10);
+    expect(Math.hypot(b.pos.x - FIELD_MIDDLE.x, b.pos.z - FIELD_MIDDLE.z)).toBeLessThan(0.1);
+    expect(damageBoss(b, 4, 'buster', cullCentre(b))).toBe('deflected');
+    expect(b.hp).toBe(CULL.hp);
+  });
+});
+
+/** Into CULL's fight (its cinematic over), on the middle tile. */
+function intoFight() {
+  const sim = mission();
+  sim.player.pos = v3(0, 6, ARENA.z1 + 2);
+  sim.player.yaw = 0;
+  run(sim, 0.8, { moveZ: 1 });
+  run(sim, 0.4);
+  run(sim, VOID.cine.end + 0.1);
+  onTile(sim, 3, 3);
+  return sim;
+}
+
+/** Hits CULL as a shot of yours would. */
+function hit(sim: Sim, damage: number) {
+  const b = sim.boss!;
+  (sim as unknown as { hitBoss(d: number, w: string, at: Vec3): void }).hitBoss(damage, 'buster', cullCentre(b));
+}
+
+describe('CULL, from half health: its hollows', () => {
+  it('calls them up; one you look at stops dead, one you look away from comes straight at you, and it hurts', () => {
+    const sim = mission();
+    const b = sim.boss!;
+    b.cull!.floorY = VOID.top;
+    const h = createEnemy({ kind: 'hollow', pos: v3(0, 7.2, -260) });
+    sim.enemies.push(h);
+    sim.player.pos = v3(0, 6, -250);
+    face(sim, h.pos);
+    run(sim, 1);
+    expect(h.pos.z).toBeCloseTo(-260, 3); // (looked at: still)
+    sim.player.yaw += Math.PI; // (looking away)
+    run(sim, 1);
+    expect(h.pos.z).toBeGreaterThan(-256);
+    const hp = sim.hp + sim.shell;
+    run(sim, 2);
+    expect(sim.hp + sim.shell).toBe(hp - HOLLOW.contactDamage);
+  });
+
+  it("CULL calls them up only from half health, no more than a couple at once; they're gone when it rises", () => {
+    const sim = intoFight();
+    const b = sim.boss!;
+    const hold = () => {
+      sim.invuln = 10;
+      b.cull!.cooldown = 10;
+    };
+    const hollows = () => sim.enemies.filter((e) => e.alive && e.kind === 'hollow').length;
+    run(sim, 20, {}, hold);
+    expect(hollows()).toBe(0);
+    b.hp = CULL.hp / 2;
+    const ev = run(sim, HOLLOWS.every * 4, {}, hold);
+    expect(ev.some((e) => e.type === 'hollowCalled')).toBe(true);
+    expect(hollows()).toBeGreaterThan(0);
+    expect(hollows()).toBeLessThanOrEqual(HOLLOWS.max);
+    b.mode = 'dazed';
+    b.t = 0;
+    b.hp = 0.1;
+    b.invuln = 0;
+    hit(sim, 1);
+    expect(hollows()).toBe(0);
+  });
+});
+
+describe('CULL, FULL VIEW (its final form)', () => {
+  /** Into the fight, and CULL beaten once: on to its final form. */
+  function full() {
+    const sim = intoFight();
+    const b = sim.boss!;
+    b.mode = 'dazed';
+    b.t = 0;
+    b.hp = 0.1;
+    b.invuln = 0;
+    hit(sim, 1);
+    run(sim, FULL.rise.time + 0.2, {}, () => (sim.invuln = 5));
+    expect(b.cull!.full).not.toBeNull();
+    onTile(sim, 3, 6); // (by the deck: away from its frame, to start with)
+    return sim;
+  }
+  /** Onto one of its edges, a little way up it, heading up. */
+  function onEdge(sim: Sim, i = 0) {
+    const r = sim.boss!.cull!.full!.edges[i];
+    const [a, c] = r.points;
+    sim.player.pos = v3(a.x + (c.x - a.x) * 0.1, a.y + (c.y - a.y) * 0.1 + 0.6, a.z + (c.z - a.z) * 0.1);
+    sim.player.vel = v3((c.x - a.x) * 0.3, -1, (c.z - a.z) * 0.3);
+    sim.player.grounded = false;
+  }
+
+  it('its frame hunts you; stay in it, and it captures you', () => {
+    const sim = full();
+    const f = sim.boss!.cull!.full!;
+    const d0 = Math.hypot(f.aim.x - sim.player.pos.x, f.aim.z - sim.player.pos.z);
+    run(sim, 1.5);
+    expect(Math.hypot(f.aim.x - sim.player.pos.x, f.aim.z - sim.player.pos.z)).toBeLessThan(d0);
+    const hp = sim.hp + sim.shell;
+    sim.invuln = 0;
+    const ev = run(sim, 8);
+    expect(ev.some((e) => e.type === 'cullFramed')).toBe(true);
+    expect(ev.some((e) => e.type === 'cullCaptured')).toBe(true);
+    expect(sim.hp + sim.shell).toBeLessThanOrEqual(hp - FULL.captureDamage);
+  });
+
+  it('its four edges are rails: ride one up into its lens, a third of it, and you come down in the middle', () => {
+    const sim = full();
+    const b = sim.boss!;
+    expect(b.cull!.full!.edges.every((r) => sim.rails().includes(r))).toBe(true);
+    onEdge(sim);
+    let caught = false;
+    const ev = run(sim, 5, {}, () => {
+      sim.invuln = 5;
+      caught ||= !!sim.grind;
+      if (sim.grind) expect(b.cull!.full!.capture).toBe(0); // (on its edge, it can't see you)
+    });
+    expect(caught).toBe(true);
+    expect(ev.find((e) => e.type === 'lensHit')).toMatchObject({ left: CULL.hp - FULL.ride });
+    expect(b.hp).toBe(CULL.hp - FULL.ride);
+    expect(Math.hypot(sim.player.pos.x - FIELD_MIDDLE.x, sim.player.pos.z - FIELD_MIDDLE.z)).toBeLessThan(1);
+    expect(sim.player.pos.y).toBeGreaterThan(VOID.top - 1);
+  });
+
+  it("dazed after a ride, its edges go out a while", () => {
+    const sim = full();
+    const b = sim.boss!;
+    onEdge(sim);
+    run(sim, 5, {}, () => (sim.invuln = 5));
+    expect(b.cull!.full!.dazed).toBeGreaterThan(0);
+    expect(b.cull!.full!.edges.some((r) => sim.rails().includes(r))).toBe(false);
+    run(sim, FULL.dazed + 0.1, {}, () => (sim.invuln = 5));
+    expect(b.cull!.full!.edges.every((r) => sim.rails().includes(r))).toBe(true);
+  });
+
+  it('three rides, and it falls: the mission is won, no tool, only the ending', () => {
+    const sim = full();
+    const b = sim.boss!;
+    const ev: ReturnType<typeof run> = [];
+    for (let i = 0; i < 3; i++) {
+      run(sim, FULL.dazed + 0.2, {}, () => (sim.invuln = 5));
+      onEdge(sim, i);
+      ev.push(...run(sim, 5, {}, () => (sim.invuln = 5)));
+      if (b.mode === 'dying') break;
+    }
+    expect(ev.filter((e) => e.type === 'lensHit').length).toBe(3);
+    expect(ev.some((e) => e.type === 'bossDefeated')).toBe(true);
+    ev.push(...run(sim, CULL.dyingTime + 0.5));
     expect(ev.some((e) => e.type === 'stageClear')).toBe(true);
     expect(ev.some((e) => e.type === 'toolGot')).toBe(false);
+  });
+
+  it('has its lines: the hollows, the rise a line to a beat, its final form', () => {
+    for (const k of ['hollows', 'rise', 'cores', 'unfold', 'open', 'fullView', 'fullAgain', 'framed', 'captured', 'glance', 'lens1', 'lens2']) expect(LINES[k]?.length, k).toBeGreaterThan(0);
+    expect(LINES.open.map((l) => l.text).join(' ')).toContain('FULL VIEW');
+  });
+
+  it('beaten by its final form, you come back to that (not the whole fight again)', () => {
+    const sim = full();
+    sim.invuln = 0;
+    sim.hp = 1;
+    (sim as unknown as { hurt(n: number, at: Vec3 | null): void }).hurt(10, null);
+    let ev = run(sim, 4);
+    expect(ev.some((e) => e.type === 'respawned')).toBe(true);
+    expect(sim.boss!.cull!.full).toBeNull();
+    sim.player.pos = v3(0, 6, ARENA.z1 + 2);
+    sim.player.yaw = 0;
+    ev = run(sim, 0.8, { moveZ: 1 });
+    ev.push(...run(sim, CULL.introTime + 1, {}, () => (sim.invuln = 5)));
+    expect(ev.some((e) => e.type === 'fullView')).toBe(true);
+    expect(sim.boss!.cull!.full).not.toBeNull();
+    expect(sim.boss!.hp).toBe(CULL.hp);
   });
 });
 

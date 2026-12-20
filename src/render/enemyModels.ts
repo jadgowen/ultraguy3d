@@ -55,6 +55,8 @@ export const ROLES = {
   hazard: { colour: '#ffe23a', kinds: ['mine'] },
   /** Calls the others, or carries things off: get it first. */
   support: { colour: '#c27bff', kinds: ['spotter', 'collector'] },
+  /** CULL's: deleted, back as a wireframe. Only moves while you aren't looking. */
+  hollow: { colour: '#b06cff', kinds: ['hollow'] },
 } as const satisfies Record<string, { colour: string; kinds: readonly Enemy['kind'][] }>;
 
 export type Role = keyof typeof ROLES;
@@ -1086,7 +1088,61 @@ export function spotterModel(): EnemyModel {
   };
 }
 
+// --- hollow (CULL's) -----------------------------------------------------------------------------------
+
+/** A hollow: a machine CULL deleted, back as its own wireframe (a hopper's shape, in violet light), a faint
+ *  ghost of its shell inside, a heart that beats. Watched, it locks still and burns bright; unwatched, it
+ *  jitters, its lines doubling, as it comes. */
+export function hollowModel(): EnemyModel {
+  const root = new THREE.Group();
+  const body = group(root, 0, 0, 0);
+  const lineMat = new THREE.LineBasicMaterial({ color: '#c89cff', transparent: true, opacity: 0.95 });
+  const ghostMat = new THREE.LineBasicMaterial({ color: '#7a3cff', transparent: true, opacity: 0.4 });
+  const wire = (g: THREE.BufferGeometry, m: THREE.LineBasicMaterial, x: number, y: number, z: number) => {
+    const l = new THREE.LineSegments(new THREE.EdgesGeometry(g, 20), m);
+    l.position.set(x, y, z);
+    body.add(l);
+    return l;
+  };
+  wire(rbox(0.9, 0.62, 0.82, 0.12), lineMat, 0, 0.1, 0);
+  wire(new THREE.BoxGeometry(0.6, 0.1, 0.5), lineMat, 0, 0.43, 0.04);
+  wire(new THREE.BoxGeometry(0.84, 0.2, 0.1), lineMat, 0, 0.18, -0.39);
+  for (const x of [-0.25, 0.25]) {
+    wire(new THREE.CylinderGeometry(0.03, 0.03, 0.4, 6), lineMat, x, -0.35, 0);
+    wire(new THREE.BoxGeometry(0.24, 0.08, 0.3), lineMat, x, -0.58, -0.03);
+  }
+  // Its double: the same lines, a little off, flickering as it moves
+  const ghost = wire(rbox(0.9, 0.62, 0.82, 0.12), ghostMat, 0, 0.1, 0);
+  // A faint shell (what flashes when hit), its heart, its eye
+  const shell = flashable('#2a1250', { transparent: true, opacity: 0.18, emissive: new THREE.Color('#3a1a70'), depthWrite: false });
+  add(body, rbox(0.86, 0.58, 0.78, 0.11), shell.mat, 0, 0.1, 0);
+  const heartMat = new THREE.MeshBasicMaterial({ color: '#e0c0ff' });
+  const heart = add(body, sph(0.11, 12, 8), heartMat, 0, 0.1, 0);
+  const eyeMat = new THREE.MeshBasicMaterial({ color: '#ff5ae0' });
+  const eye = add(body, box(0.18, 0.06, 0.02), eyeMat, 0, 0.18, -0.45);
+  return {
+    root,
+    flashMats: [shell],
+    noShadow: [body],
+    animate(e, time, i) {
+      root.rotation.y = e.yaw;
+      const still = e.state === 'stunned';
+      // Watched: dead still, bright. Not: jittering, doubled, dimmer, coming.
+      const j = still ? 0 : 0.05;
+      body.position.set((Math.random() - 0.5) * j, Math.sin(time * 2 + i) * 0.04, (Math.random() - 0.5) * j);
+      ghost.visible = !still;
+      ghost.position.set(0.06 * Math.sin(time * 31 + i), 0.1, 0.06 * Math.cos(time * 27 + i));
+      lineMat.opacity = still ? 1 : 0.55 + 0.35 * Math.abs(Math.sin(time * 13 + i));
+      lineMat.color.set(still ? '#f0e0ff' : '#b080ff');
+      heart.scale.setScalar(1 + 0.25 * Math.max(0, Math.sin(time * (still ? 2 : 7) + i)));
+      eyeMat.color.set(still ? '#ffffff' : '#ff5ae0');
+      eye.scale.x = still ? 1.2 : 1;
+    },
+  };
+}
+
 export const MODELS: Partial<Record<Enemy['kind'], (e: Enemy) => EnemyModel>> = {
+  hollow: hollowModel,
   drone: droneModel,
   hopper: hopperModel,
   sentry: sentryModel,

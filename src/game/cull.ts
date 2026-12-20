@@ -17,12 +17,18 @@
 //    straight over your head (higher, and more often, as it weakens). Pip locks on and nets it up there just
 //    the same, so you have to look up to hit it; up there it fires down at you, its lash rains down on where
 //    you stand, and its lunges are dives.
+//  - From half health it calls up its hollows too (src/game/enemies.ts): machines it deleted, back as
+//    wireframes, that only move while you aren't looking at them. So while you keep your eyes off CULL for
+//    Pip, they come; turn to watch them, and CULL's in front of you.
+//  - Beaten, it doesn't fall: it rises, pulls in its lieutenants' cores (its health fills back up) and
+//    unfolds into its final form, FULL VIEW (src/game/cullFull.ts). Die against that, and you come back to it.
 //  - The first time you walk into its hall, its intro is a cinematic: it rises and culls the hall around you
 //    (src/game/cullArena.ts does the hall). Its arena from then on is the floor that's left, floating.
 // Pure logic; boss.ts calls in here (types only from there).
 import type { Boss, BossContext, BossMode, BossSpawn } from './boss';
 import type { Box, Vec3 } from './collision';
 import { VOID } from './cullArena';
+import { FULL, type FullState, createFull, lensAt, lensStruck, stepFull } from './cullFull';
 import { ENEMY_SHOT, type EnemyShot } from './enemies';
 
 export const CULL = {
@@ -109,6 +115,16 @@ export interface CullState {
   cinematic: boolean;
   /** How high it is round you this time (radians up from your level: 0 is level with you, behind). */
   elev: number;
+  /** Seconds till it calls up its next hollow (from half health). */
+  summonIn: number;
+  /** It's risen (beaten once: it's transforming, or it's transformed). */
+  risen: boolean;
+  /** Where it rose from. */
+  riseFrom: Vec3 | null;
+  /** Its final form (once it's unfolded). */
+  full: FullState | null;
+  /** Tried again after dying against its final form: straight to that, after its intro. */
+  skipToFull: boolean;
 }
 
 export interface CullOut {
@@ -131,6 +147,15 @@ export interface CullOut {
   lash: 'warn' | 'fire' | null;
   /** Pip beeps: where it is, whether it's about to strike, and how full the lock is. */
   beep: { at: Vec3; urgent: boolean; lock: number } | null;
+  /** Hollows to call up, here. */
+  summon: Vec3[];
+  /** Its transformation: the cores start coming in; it unfolds; its eye opens. */
+  beat: 'cores' | 'unfold' | 'open' | null;
+  /** It's in its final form now (just transformed, or straight back to it). */
+  risen: boolean;
+  /** Final form: you came into its frame; it captured you. */
+  framed: boolean;
+  captured: boolean;
 }
 
 const half = (b: Boss) => b.hp <= CULL.hp / 2;
@@ -160,26 +185,72 @@ export function createCull(spawn: BossSpawn): CullState {
     cooldown: 0,
     lashed: false,
     cinematic: false,
+    summonIn: 4,
+    risen: false,
+    riseFrom: null,
+    full: null,
+    skipToFull: false,
   };
 }
+
+/** Its hollows: from half health, one called up every so often (no more than this many about). */
+export const HOLLOWS = { every: 7, max: 2, distance: 12 };
 
 export const cullCentre = (b: Boss): Vec3 => ({ x: b.pos.x, y: b.pos.y + CULL.centreY, z: b.pos.z });
 
 /** Committed to something (firing, striking, caught, netted): it's there, looked at or not. */
 export const cullCommitted = (b: Boss) => b.mode === 'volley' || b.mode === 'strike' || b.mode === 'dazed' || b.mode === 'netted';
-/** Solid: shots hit it. Only while it's committed (the rest of the time it's not quite there). */
-export const cullTangible = (b: Boss) => cullCommitted(b);
-/** Drawn: committed, or anywhere you're not looking (while it's not fading out or away). */
+/** Solid: shots hit it. Only while it's committed (the rest of the time it's not quite there). Its final form:
+ *  always (shots glance off its lens). */
+export const cullTangible = (b: Boss) => (b.cull?.full ? b.mode === 'idle' : cullCommitted(b));
+/** Drawn: committed, or anywhere you're not looking (while it's not fading out or away); rising. */
 export const cullShown = (b: Boss) =>
-  b.mode === 'intro' || b.mode === 'dying' || cullCommitted(b) || ((b.mode === 'idle' || b.mode === 'lunge' || b.mode === 'warpIn') && !b.cull!.looked);
+  b.mode === 'intro' || b.mode === 'dying' || b.mode === 'transform' || !!b.cull?.full || cullCommitted(b) || ((b.mode === 'idle' || b.mode === 'lunge' || b.mode === 'warpIn') && !b.cull!.looked);
 /** Pip can lock on to it now: it's somewhere, and you're not looking at it. */
 const lockable = (b: Boss) => (b.mode === 'idle' || b.mode === 'warpIn' || b.mode === 'volley' || b.mode === 'lunge') && b.fade > 0.5 && !b.cull!.looked;
 
 export function cullTouches(b: Boss, box: Box): boolean {
-  if (!cullTangible(b)) return false;
+  if (b.cull?.full || !cullTangible(b)) return false;
   const cx = Math.max(box.min.x, Math.min(b.pos.x, box.max.x));
   const cz = Math.max(box.min.z, Math.min(b.pos.z, box.max.z));
   return box.min.y < b.pos.y + CULL.height && box.max.y > b.pos.y && Math.hypot(cx - b.pos.x, cz - b.pos.z) < 0.9;
+}
+
+/** Beaten the first time: it rises (the transformation). */
+export function cullRise(b: Boss): void {
+  const m = b.cull!;
+  m.risen = true;
+  m.riseFrom = { ...b.pos };
+  m.lock = 0;
+  b.hp = 0;
+  b.charge = 0;
+  b.strikes = [];
+  setMode(b, 'transform');
+}
+
+/** Ridden into, up its edge: a third of it. 'killed' if that's the last of it. */
+export function cullRidden(b: Boss): 'hit' | 'killed' {
+  const f = b.cull!.full!;
+  b.hp = Math.max(0, Math.round((b.hp - FULL.ride) * 1000) / 1000);
+  b.flash = 0.3;
+  lensStruck(f);
+  if (b.hp > 0) return 'hit';
+  setMode(b, 'dying');
+  b.charge = 0;
+  return 'killed';
+}
+
+/** Into its final form, now. */
+function unfold(b: Boss, ctx: BossContext): void {
+  const m = b.cull!;
+  m.risen = true;
+  m.full = createFull(m.floorY, ctx.feet);
+  const l = m.full.lens;
+  b.pos = { x: l.x, y: l.y - CULL.centreY, z: l.z };
+  b.hp = CULL.hp;
+  b.fade = 1;
+  b.charge = 0;
+  setMode(b, 'idle');
 }
 
 /** A hit landed (the sim calls this after the damage). Mid-strike, that catches it. */
@@ -267,7 +338,26 @@ function lash(b: Boss, chest: Vec3): EnemyShot[] {
 
 export function stepCull(b: Boss, dt: number, ctx: BossContext): CullOut {
   const m = b.cull!;
-  const out: CullOut = { shots: [], gone: false, back: false, windup: null, struck: null, caught: false, netted: null, free: null, lash: null, beep: null };
+  const out: CullOut = { shots: [], gone: false, back: false, windup: null, struck: null, caught: false, netted: null, free: null, lash: null, beep: null, summon: [], beat: null, risen: false, framed: false, captured: false };
+  // Rising: the transformation
+  if (b.mode === 'transform') {
+    stepRise(b, dt, ctx, out);
+    return out;
+  }
+  // Its final form
+  if (m.full && b.mode !== 'dying' && b.mode !== 'dead') {
+    b.fade = 1;
+    const fo = stepFull(m.full, dt, {
+      feet: ctx.feet, chest: ctx.chest, rng: ctx.rng, riding: !!ctx.riding, grounded: ctx.grounded ?? true,
+      clear: (a, c) => !ctx.sight || ctx.sight(a, c).clear, hollows: ctx.hollows ?? 0, half: half(b),
+    });
+    out.shots = fo.shots;
+    out.summon = fo.summon;
+    out.framed = fo.framed;
+    out.captured = fo.captured;
+    b.charge = m.full.capture;
+    return out;
+  }
   const facePlayer = () => {
     b.yaw = Math.atan2(-(ctx.feet.x - b.pos.x), -(ctx.feet.z - b.pos.z));
   };
@@ -308,6 +398,17 @@ export function stepCull(b: Boss, dt: number, ctx: BossContext): CullOut {
     m.beep = urgent ? CULL.beepEvery[1] : m.lock > 0.02 ? CULL.lockBeep[0] + (CULL.lockBeep[1] - CULL.lockBeep[0]) * m.lock : CULL.beepEvery[0];
     out.beep = { at: cullCentre(b), urgent, lock: m.lock };
   }
+  // Its hollows, from half health
+  if (fighting && half(b)) {
+    m.summonIn -= dt;
+    if (m.summonIn <= 0) {
+      m.summonIn = HOLLOWS.every;
+      if ((ctx.hollows ?? 0) < HOLLOWS.max) {
+        const a = ctx.rng() * Math.PI * 2;
+        out.summon.push({ x: ctx.feet.x + Math.sin(a) * HOLLOWS.distance, y: ctx.feet.y + 1.2, z: ctx.feet.z + Math.cos(a) * HOLLOWS.distance });
+      }
+    }
+  }
   // Full: the net
   if (fighting && m.lock >= 1 && (b.mode === 'idle' || b.mode === 'warpIn' || b.mode === 'volley' || b.mode === 'lunge')) {
     net();
@@ -332,6 +433,13 @@ export function stepCull(b: Boss, dt: number, ctx: BossContext): CullOut {
         const e = (k: number) => k * k * (3 - 2 * k);
         b.pos.y = m.floorY + 3.2 * e(up) * (1 - e(down));
         b.charge = b.t > c.wallsFrom - 0.4 && b.t < c.dropTo ? 0.35 + 0.25 * Math.sin(b.t * 9) : 0;
+      }
+      if (b.t >= len && m.skipToFull) {
+        // Tried again, after its final form beat you: straight back to that
+        m.skipToFull = false;
+        unfold(b, ctx);
+        out.risen = true;
+        break;
       }
       if (b.t >= len) {
         // ...and then it isn't there
@@ -478,6 +586,34 @@ export function stepCull(b: Boss, dt: number, ctx: BossContext): CullOut {
       setMode(b, 'idle');
   }
   return out;
+}
+
+/** The transformation: it glitches; rises to where its lens will be; its lieutenants' cores fly in (and its
+ *  health fills back up); it unfolds; its eye opens. Then it's FULL VIEW. */
+function stepRise(b: Boss, dt: number, ctx: BossContext, out: CullOut): void {
+  const m = b.cull!, R = FULL.rise, t = b.t;
+  const e = (k: number) => {
+    const c = Math.min(1, Math.max(0, k));
+    return c * c * (3 - 2 * c);
+  };
+  const crossed = (at: number) => t >= at && t - dt < at;
+  b.fade = 1;
+  b.yaw = Math.atan2(-(ctx.feet.x - b.pos.x), -(ctx.feet.z - b.pos.z));
+  const from = m.riseFrom ?? b.pos;
+  const to = lensAt(m.floorY);
+  const k = e((t - R.up) / (R.cores - R.up));
+  b.pos = { x: from.x + (to.x - from.x) * k, y: from.y + (to.y - CULL.centreY - from.y) * k, z: from.z + (to.z - from.z) * k };
+  // It glitches: flickering charge, worse and worse till it opens
+  b.charge = t < R.open ? 0.4 + 0.4 * Math.abs(Math.sin(t * (6 + t * 2))) : Math.max(0, 1 - (t - R.open));
+  // Its health, filling back up as the cores come in
+  b.hp = CULL.hp * e((t - R.cores) / (R.coresIn - R.cores));
+  if (crossed(R.cores)) out.beat = 'cores';
+  if (crossed(R.unfold)) out.beat = 'unfold';
+  if (crossed(R.open)) out.beat = 'open';
+  if (t >= R.time) {
+    unfold(b, ctx);
+    out.risen = true;
+  }
 }
 
 /** Does its strike reach you? */

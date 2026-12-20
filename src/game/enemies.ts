@@ -4,7 +4,7 @@
 import { SPOTTER, type SpotterState, createSpotter } from './spotter';
 import { type Body, type Box, type Vec3, boxesOverlap, bodyBox, moveAndCollide, normalize, rayVsBox, v3 } from './collision';
 
-export type EnemyKind = 'drone' | 'hopper' | 'collector' | 'sentry' | 'rammer' | 'mine' | 'spotter' | 'warden' | 'bomber' | 'splitter' | 'burrower';
+export type EnemyKind = 'drone' | 'hopper' | 'collector' | 'sentry' | 'rammer' | 'mine' | 'spotter' | 'warden' | 'bomber' | 'splitter' | 'burrower' | 'hollow';
 
 export interface EnemySpawn {
   kind: EnemyKind;
@@ -202,6 +202,30 @@ export const BURROWER = {
   body: { lo: v3(-0.5, -0.5, -0.5), hi: v3(0.5, 0.6, 0.5) } as Body,
 };
 
+/**
+ * HOLLOW (CULL's, from half health on: src/game/cull.ts calls them up): a machine CULL deleted, back as a
+ * wireframe of itself. It only moves while you aren't looking at it: in your view it stops dead, out of it it
+ * floats straight at you, over the void and all (it was deleted: it doesn't need a floor). Touch hurts.
+ */
+export const HOLLOW = {
+  hp: 2,
+  radius: 0.55,
+  /** How fast it comes (m/s), unseen. */
+  speed: 4.4,
+  /** In your view: within this of where you look (radians), and this near. */
+  cone: 0.5,
+  range: 40,
+  contactDamage: 5,
+};
+
+/** Is a hollow at `at` in the view of an eye looking along `look`? */
+export function hollowSeen(at: Vec3, eye: Vec3, look: Vec3): boolean {
+  const dx = at.x - eye.x, dy = at.y - eye.y, dz = at.z - eye.z, d = Math.hypot(dx, dy, dz);
+  if (d > HOLLOW.range) return false;
+  if (d < 0.01) return true;
+  return (dx * look.x + dy * look.y + dz * look.z) / d > Math.cos(HOLLOW.cone);
+}
+
 export const ENEMY_SHOT = { radius: 0.18, life: 3 };
 
 export interface Enemy {
@@ -274,11 +298,14 @@ export interface EnemyContext {
   time: number;
   killY: number;
   rng: () => number;
+  /** Where you're looking from, and which way (a unit vector): what a hollow watches for. */
+  eye?: Vec3;
+  look?: Vec3;
 }
 
 const STATS: Record<EnemyKind, { hp: number; radius: number }> = {
   drone: DRONE, hopper: HOPPER, collector: COLLECTOR, sentry: SENTRY, rammer: RAMMER, mine: MINE, spotter: SPOTTER,
-  warden: WARDEN, bomber: BOMBER, splitter: SPLITTER, burrower: BURROWER,
+  warden: WARDEN, bomber: BOMBER, splitter: SPLITTER, burrower: BURROWER, hollow: HOLLOW,
 };
 
 /** Damage from touching it. */
@@ -290,6 +317,7 @@ export function contactDamage(e: Enemy): number {
   if (e.kind === 'spotter') return SPOTTER.contactDamage;
   if (e.kind === 'warden') return e.state === 'bash' ? WARDEN.bashDamage : WARDEN.contactDamage;
   if (e.kind === 'splitter') return e.small ? SPLITTER.small.contactDamage : SPLITTER.contactDamage;
+  if (e.kind === 'hollow') return HOLLOW.contactDamage;
   if (e.kind === 'burrower') return e.state === 'up' && e.timer > BURROWER.up - BURROWER.pop ? BURROWER.popDamage : BURROWER.contactDamage;
   return DRONE.shotDamage;
 }
@@ -490,8 +518,30 @@ export function stepEnemy(e: Enemy, dt: number, ctx: EnemyContext): EnemyShot | 
     stepBurrower(e, dt, ctx);
     return null;
   }
+  if (e.kind === 'hollow') {
+    stepHollow(e, dt, ctx);
+    return null;
+  }
   stepHopper(e, dt, ctx);
   return null;
+}
+
+/** Hollow step: still while you look at it; the moment you don't, straight at you. */
+function stepHollow(e: Enemy, dt: number, ctx: EnemyContext): void {
+  const seen = !!ctx.eye && !!ctx.look && hollowSeen(e.pos, ctx.eye, ctx.look);
+  e.state = seen ? 'stunned' : 'charge';
+  e.aware = true;
+  if (seen) {
+    e.vel = v3();
+    return;
+  }
+  face(e, ctx.target);
+  const dx = ctx.target.x - e.pos.x, dy = ctx.target.y - e.pos.y, dz = ctx.target.z - e.pos.z, d = Math.hypot(dx, dy, dz) || 1;
+  const s = HOLLOW.speed;
+  e.vel = { x: (dx / d) * s, y: (dy / d) * s, z: (dz / d) * s };
+  e.pos.x += e.vel.x * dt;
+  e.pos.y += e.vel.y * dt;
+  e.pos.z += e.vel.z * dt;
 }
 
 /** Sentry step: turns to you; when it can see you, the lens glows, then a burst of three. */

@@ -17,14 +17,15 @@ import { COLLAPSE, type CollapseState, clipBox, createCollapse, pastFront, reset
 import { type ClipDashState, createClipDash, ghosted, phasing, stepClipDash, tryClipDash } from './clipdash';
 import { CLIP, TILE, copiesLeft, copyCentre, onIsland, popCopy } from './clip';
 import { MESH, type MeshForm, type MeshShape, meshRip, meshRowHits, meshShard, meshSpikeHits, meshTorn } from './meshboss';
-import { CULL, strikeReaches } from './cull';
-import { VOID, type VoidOut, type VoidPhase, type VoidState, type VoidTile, breakAtOnce, createVoid, emptyVoidOut, inVoid, isVoidLevel, resetHall, stepBreak, stepVoid, tileSolid, tileUnder, zapHits } from './cullArena';
+import { CULL, cullRidden, strikeReaches } from './cull';
+import { FIELD_MIDDLE, VOID, type VoidOut, type VoidPhase, type VoidState, type VoidTile, breakAtOnce, createVoid, emptyVoidOut, inVoid, isVoidLevel, resetHall, stepBreak, stepVoid, tileSolid, tileUnder, zapHits } from './cullArena';
 import { type PadState, type RoomState, SEAL, TURN, type Turn, applyTurn, createRoom, insideRoom, padPivot, padTurn, quarterPoint, resetRoom, rotatePoint, startTurn, turnEase } from './turn';
 import { type Box, type Vec3, bodyBox, boxesOverlap, moveAndCollide, rayVsBox, v3 } from './collision';
 import { type Door, createDoor, doorSolid, stepDoor } from './doors';
 import { type Enemy, type EnemyShot, COLLECTOR, DRONE, MINE, contactDamage, splitPieces, WARP_IN, createEnemy, damageEnemy, rammed, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
 import type { Block, Checkpoint, Level } from './level';
 import { currentOn } from './level';
+import { FULL, atLens, edgesLit, isEdge } from './cullFull';
 import { type Pickup, healAmount, placedPickup, rollDrop, stepPickup, touchesPlayer } from './pickups';
 import { type DriftSpec, driftAt } from './drift';
 import { RANGE, type RangeState, createRange, hitRange, startRange, stepRange, targetsLeft } from './range';
@@ -494,7 +495,17 @@ export type SimEvent =
   | { type: 'tileShift'; at: Vec3 }
   | { type: 'floorCracked'; at: Vec3 }
   | { type: 'ringFormed'; at: Vec3 }
-  | { type: 'cullStrike'; at: Vec3; hit: boolean };
+  | { type: 'cullStrike'; at: Vec3; hit: boolean }
+  /** CULL, beaten the first time, rises (its transformation starts); its beats; its final form is on. */
+  | { type: 'cullRises'; at: Vec3 }
+  | { type: 'cullBeat'; at: Vec3; beat: 'cores' | 'unfold' | 'open' }
+  | { type: 'fullView'; at: Vec3 }
+  /** FULL VIEW: you came into its frame; it captured you; you rode its edge into its lens. */
+  | { type: 'cullFramed'; at: Vec3 }
+  | { type: 'cullCaptured'; at: Vec3 }
+  | { type: 'lensHit'; at: Vec3; left: number }
+  /** CULL called up a hollow. */
+  | { type: 'hollowCalled'; at: Vec3 };
 
 export class Sim {
   player: PlayerState;
@@ -935,10 +946,12 @@ export class Sim {
    *  time into its tower), FACE's (the first time into its dome), FOG's (the first time into its grove). */
   get cinema(): boolean {
     const b = this.boss;
-    return !!b && b.mode === 'intro' && (!!b.cull?.cinematic || !!b.vertex?.cinematic || !!b.face?.cinematic || !!b.fog?.cinematic || !!b.mesh?.cinematic || !!b.clip?.cinematic || !!b.normal?.cinematic || !!b.ray?.cinematic || !!b.edge?.cinematic || !!b.depth?.cinematic || !!b.scale?.cinematic || !!b.penrose?.cinematic || !!b.spline?.cinematic);
+    return !!b && ((b.mode === 'transform' && !!b.cull) || (b.mode === 'intro' && (!!b.cull?.cinematic || !!b.vertex?.cinematic || !!b.face?.cinematic || !!b.fog?.cinematic || !!b.mesh?.cinematic || !!b.clip?.cinematic || !!b.normal?.cinematic || !!b.ray?.cinematic || !!b.edge?.cinematic || !!b.depth?.cinematic || !!b.scale?.cinematic || !!b.penrose?.cinematic || !!b.spline?.cinematic)));
   }
   /** Rivet's walker, if you're in it (null otherwise). */
   walker: WalkerState | null = null;
+  /** CULL's risen once (it's its final form you're fighting now). */
+  cullRisen = false;
   /** Its shoulder rockets in the air. */
   rockets: Rocket[] = [];
   /** SCALE's cinematic has played. */
@@ -996,7 +1009,7 @@ export class Sim {
     const out: VoidOut = emptyVoidOut();
     if (b.cull && b.mode === 'intro' && b.cull.cinematic) stepBreak(v, b.t + dt, dt, out);
     else if (v.broken && b.mode !== 'dormant' && b.mode !== 'intro' && b.mode !== 'dying' && b.mode !== 'dead') {
-      const phase: VoidPhase = b.hp > CULL.hp * 0.65 ? 'drift' : b.hp > CULL.lastPhase ? 'shuffle' : 'ring';
+      const phase: VoidPhase = b.cull?.risen ? 'ring' : b.hp > CULL.hp * 0.65 ? 'drift' : b.hp > CULL.lastPhase ? 'shuffle' : 'ring'; // (its final form: the ring)
       const look = lookDir(p.yaw, p.pitch);
       const l = Math.hypot(look.x, look.z) || 1;
       stepVoid(v, dt, phase, { feet: p.pos, look: { x: look.x / l, z: look.z / l }, rng: this.rng, standing }, out);
@@ -1118,6 +1131,9 @@ export class Sim {
     if (this.arena?.broken) breakAtOnce(this.arena);
     if (!this.culled.has(SEAL) && this.level.blocks.some((b) => b.group === SEAL)) this.cullGroup(SEAL, 'hidden');
     this.boss = this.level.boss ? createBoss(this.level.boss, this.coresLost, this.level.gaze) : null;
+    // CULL's hollows go with it; beaten once, it's straight back to its final form
+    this.enemies = this.enemies.filter((e) => e.kind !== 'hollow');
+    if (this.boss?.cull && this.cullRisen) this.boss.cull.skipToFull = true;
     this.boots = null;
     this.updateSolids();
     this.line = null;
@@ -1301,6 +1317,14 @@ export class Sim {
     if (r === 'ripped' && b.mesh) this.emit({ type: 'meshRipped', at: meshShard(b), form: b.mesh.ripped.at(-1)!, left: b.mesh.shards.length, line: false });
     if (r === 'hit' || r === 'weak' || r === 'killed') this.chargeUltra(damage * OVERDRIVE.perDamage);
     if (r === 'hit' || r === 'weak') this.emit({ type: 'bossHit', at, weak: r === 'weak', dmg: damage });
+    if (r === 'risen') {
+      // CULL doesn't fall: it rises
+      this.enemyShots = [];
+      for (const e of this.enemies) if (e.kind === 'hollow') e.alive = false;
+      if (this.grind) this.leaveRail(false);
+      this.cullRisen = true;
+      this.emit({ type: 'cullRises', at: bossCentre(b) });
+    }
     if (r === 'killed') {
       this.enemyShots = [];
       this.emit({ type: 'bossDefeated', at: bossCentre(b), name: bossDef(b).name, boss: b.kind });
@@ -1312,6 +1336,9 @@ export class Sim {
   rails(): Rail[] {
     const own = this.level.rails ?? [];
     const laid = this.boss?.spline?.rail;
+    const full = this.boss?.cull?.full;
+    // CULL's final form: its frame's four edges (lit: not while it's dazed, beaten or you're dying)
+    if (full && edgesLit(full) && this.boss!.mode === 'idle') return [...own, ...full.edges];
     return laid ? [...own, laid] : own;
   }
 
@@ -1347,6 +1374,26 @@ export class Sim {
           if (this.boltDrops) this.emit({ type: 'boltsGot', n: BOLTS.boss, at: { ...b.spline.head } });
         }
       }
+    }
+    // CULL's final form: up its edge, into its lens
+    if (b?.cull?.full && isEdge(b.cull.full, g.rail) && atLens(g.rail, g.s, g.dir)) {
+      const lens = { ...b.cull.full.lens };
+      const res = cullRidden(b);
+      this.leaveRail(false);
+      // ...and down you go, onto the middle of the ring
+      p.pos = { x: FIELD_MIDDLE.x, y: lens.y - FULL.lensRadius - 1.5, z: FIELD_MIDDLE.z };
+      p.vel = { x: 0, y: 0, z: 0 };
+      p.flung = false;
+      this.fallTop = p.pos.y;
+      this.chargeUltra(FULL.ride * OVERDRIVE.perDamage);
+      this.emit({ type: 'lensHit', at: lens, left: b.hp });
+      if (res === 'killed') {
+        this.enemyShots = [];
+        for (const e of this.enemies) if (e.kind === 'hollow') e.alive = false;
+        this.emit({ type: 'bossDefeated', at: lens, name: bossDef(b).name, boss: b.kind });
+        if (this.boltDrops) this.emit({ type: 'boltsGot', n: BOLTS.boss, at: lens });
+      }
+      return none;
     }
     if (r.end) {
       p.vel = { x: r.vel.x, y: Math.max(0, r.vel.y) + GRIND.hop, z: r.vel.z };
@@ -3184,6 +3231,7 @@ export class Sim {
         this.line = null;
         this.emit({ type: 'lineEnd' });
       }
+      if (g && isEdge(this.boss?.cull?.full, g.rail)) g.dir = 1; // (CULL's edges: they only go one way, up to its lens)
       if (g) {
         this.grind = g;
         p.slide = 0;
@@ -3466,7 +3514,7 @@ export class Sim {
         this.closeArena(b);
       }
       const wasDying = b.mode === 'dying';
-      const out = stepBoss(b, dt, { feet: p.pos, chest: this.chest(), rng: this.rng, sight: (x, y) => this.sight(x, y), eye: this.eye(), look: lookDir(p.yaw, p.pitch) });
+      const out = stepBoss(b, dt, { feet: p.pos, chest: this.chest(), rng: this.rng, sight: (x, y) => this.sight(x, y), eye: this.eye(), look: lookDir(p.yaw, p.pitch), riding: !!this.grind && isEdge(b.cull?.full, this.grind.rail), grounded: p.grounded, hollows: this.enemies.filter((e) => e.alive && e.kind === 'hollow').length });
       for (const s of out.shots) {
         this.enemyShots.push(s);
         this.emit({ type: 'enemyFire', at: { ...s.pos } });
@@ -3752,6 +3800,20 @@ export class Sim {
         if (uo.netted) this.emit({ type: 'cullNetted', at: uo.netted });
         if (uo.free) this.emit({ type: 'cullFree', at: uo.free });
         if (uo.lash) this.emit({ type: 'cullLash', at: bossCentre(b), fire: uo.lash === 'fire' });
+        for (const at of uo.summon) {
+          const e = createEnemy({ kind: 'hollow', pos: { ...at } });
+          e.spawned = true;
+          e.warp = WARP_IN;
+          this.enemies.push(e);
+          this.emit({ type: 'hollowCalled', at: { ...at } });
+        }
+        if (uo.beat) this.emit({ type: 'cullBeat', at: bossCentre(b), beat: uo.beat });
+        if (uo.risen) this.emit({ type: 'fullView', at: bossCentre(b) });
+        if (uo.framed) this.emit({ type: 'cullFramed', at: { ...p.pos } });
+        if (uo.captured) {
+          this.emit({ type: 'cullCaptured', at: { ...p.pos } });
+          this.hurt(FULL.captureDamage, bossCentre(b));
+        }
         if (uo.struck) {
           const hit = strikeReaches(uo.struck, p.pos);
           this.emit({ type: 'cullStrike', at: uo.struck, hit });
@@ -3865,7 +3927,7 @@ export class Sim {
     }
 
     // Enemies
-    const ctx = { target: this.chest(), solids, time: this.time, killY: this.level.killY, rng: this.rng };
+    const ctx = { target: this.chest(), solids, time: this.time, killY: this.level.killY, rng: this.rng, eye: this.eye(), look: lookDir(p.yaw, p.pitch) };
     const pbox = bodyBox(p.pos, bodyOf(p));
     for (const e of this.enemies) {
       let target = ctx.target;

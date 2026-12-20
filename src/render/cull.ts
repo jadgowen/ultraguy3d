@@ -13,6 +13,7 @@ import * as THREE from 'three';
 import type { Boss } from '../game/boss';
 import type { Vec3 } from '../game/collision';
 import { CULL, cullCommitted, cullShown } from '../game/cull';
+import { FULL, frameCorners } from '../game/cullFull';
 import { type PipRig, animatePip, pip } from './characters';
 
 const WARM = new THREE.Color('#ffd8a0');
@@ -96,6 +97,20 @@ export class CullMesh {
   /** Pip's lock, closing in round its feet. */
   private readonly lockRing = new THREE.Group();
   private readonly lockMat = new THREE.MeshBasicMaterial({ color: TEAL, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
+  /** Its final form, in the world: its four edges (rails), its frame on the floor, its capture filling it;
+   *  and, as it rises, its lieutenants' cores flying in. */
+  private readonly fullRoot = new THREE.Group();
+  private readonly edgeBeams: THREE.Mesh[] = [];
+  private readonly edgeGlows: THREE.Mesh[] = [];
+  private readonly edgeMat = new THREE.MeshBasicMaterial({ color: WHITE, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+  private readonly edgeGlowMat = new THREE.MeshBasicMaterial({ color: WHITE, transparent: true, opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false });
+  private readonly frameBars: THREE.Mesh[] = [];
+  private readonly frameMat = new THREE.MeshBasicMaterial({ color: WHITE, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+  private readonly frameFill: THREE.Mesh;
+  private readonly fillMat = new THREE.MeshBasicMaterial({ color: RED, transparent: true, opacity: 0, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+  private readonly cores: THREE.Mesh[] = [];
+  private readonly coreFrom: THREE.Vector3[] = [];
+  private readonly bigLight = new THREE.PointLight('#ffffff', 0, 60);
   // Animation
   private last = -1;
   private aperture = 1;
@@ -288,6 +303,33 @@ export class CullMesh {
     this.root.visible = false;
     scene.add(this.root);
 
+    // Its final form's parts, in the world
+    const unitBeam = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);
+    for (let i = 0; i < 4; i++) {
+      const beam = new THREE.Mesh(unitBeam, this.edgeMat);
+      const glow = new THREE.Mesh(unitBeam, this.edgeGlowMat);
+      this.edgeBeams.push(beam);
+      this.edgeGlows.push(glow);
+      const bar = new THREE.Mesh(new THREE.BoxGeometry(1, 0.06, 0.14), this.frameMat);
+      this.frameBars.push(bar);
+      this.fullRoot.add(beam, glow, bar);
+    }
+    this.frameFill = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.fillMat);
+    this.fullRoot.add(this.frameFill);
+    // The lieutenants' cores, one each, in their colours
+    const COLOURS = ['#ffe23a', '#3ad8ff', '#ff9a1f', '#ff5ae0', '#b8f0c8', '#7cff6a', '#ff3b30', '#9a8cff'];
+    COLOURS.forEach((c, i) => {
+      const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.45, 1), new THREE.MeshBasicMaterial({ color: c }));
+      core.visible = false;
+      this.cores.push(core);
+      const a = (i / COLOURS.length) * Math.PI * 2;
+      this.coreFrom.push(new THREE.Vector3(Math.sin(a) * 60, 10 + (i % 3) * 8, Math.cos(a) * 60));
+      this.fullRoot.add(core);
+    });
+    this.fullRoot.add(this.bigLight);
+    this.fullRoot.visible = false;
+    scene.add(this.fullRoot);
+
     // Its shine on the floor: a square outline and a dim fill, turning slowly
     this.shine = new THREE.Group();
     const square = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.5, 4, 1), this.shineMat);
@@ -358,12 +400,78 @@ export class CullMesh {
     }
   }
 
+  /** Its final form's parts in the world; its lieutenants' cores coming in as it rises. */
+  private syncFull(b: Boss, time: number): void {
+    const c = b.cull!;
+    const rising = b.mode === 'transform';
+    const f = c.full;
+    this.fullRoot.visible = rising || (!!f && b.mode !== 'dying');
+    if (!this.fullRoot.visible) {
+      this.bigLight.intensity = 0;
+      return;
+    }
+    const lens = new THREE.Vector3(b.pos.x, b.pos.y + CULL.centreY, b.pos.z);
+    // The cores, flying in from all round, into its lens
+    const R = FULL.rise;
+    for (const [i, core] of this.cores.entries()) {
+      const k = rising ? (b.t - R.cores - i * 0.25) / (R.coresIn - R.cores - 1.75) : 2;
+      core.visible = k > 0 && k < 1;
+      if (!core.visible) continue;
+      const from = this.coreFrom[i].clone().add(new THREE.Vector3(lens.x, lens.y - 10, lens.z));
+      core.position.lerpVectors(from, lens, k * k);
+      core.position.y += Math.sin(k * Math.PI) * 6;
+      core.rotation.set(time * 3 + i, time * 2, 0);
+      core.scale.setScalar(1 + (1 - k) * 0.6);
+    }
+    // Its light: flickering as it rises, flaring as it opens; on it, redder as it captures
+    this.bigLight.position.copy(lens);
+    this.bigLight.intensity = rising ? (b.t > R.unfold ? 30 * Math.min(1, (b.t - R.unfold) / 2) : 6 + 6 * Math.random()) : 18 + b.charge * 40;
+    this.bigLight.color.copy(WHITE).lerp(RED, b.charge);
+    for (const m of [...this.edgeBeams, ...this.edgeGlows, ...this.frameBars, this.frameFill]) m.visible = !!f;
+    if (!f) return;
+    // Its edges: bright rails, frame to lens; out (flickering) while it's dazed
+    const lit = f.dazed <= 0;
+    const flick = lit ? 1 : Math.random() < 0.15 ? 0.5 : 0.05;
+    this.edgeMat.opacity = 0.95 * flick;
+    this.edgeGlowMat.opacity = (0.16 + 0.06 * Math.sin(time * 5)) * flick;
+    this.edgeMat.color.copy(WHITE).lerp(RED, f.capture * 0.7);
+    const up = new THREE.Vector3(0, 1, 0);
+    for (let i = 0; i < 4; i++) {
+      const [a, z] = f.edges[i].points;
+      const from = new THREE.Vector3(a.x, a.y, a.z);
+      const d = new THREE.Vector3(z.x - a.x, z.y - a.y, z.z - a.z);
+      const len = d.length();
+      for (const [m, r] of [[this.edgeBeams[i], 0.07], [this.edgeGlows[i], 0.32]] as const) {
+        m.position.copy(from).addScaledVector(d, 0.5);
+        m.quaternion.setFromUnitVectors(up, d.clone().normalize());
+        m.scale.set(r, len, r);
+      }
+    }
+    // Its frame on the floor: a viewfinder's four sides, filling red as it captures you
+    const k = frameCorners(f);
+    for (let i = 0; i < 4; i++) {
+      const a = k[i], z = k[(i + 1) % 4];
+      const bar = this.frameBars[i];
+      bar.position.set((a.x + z.x) / 2, f.aim.y + 0.06, (a.z + z.z) / 2);
+      bar.rotation.set(0, Math.atan2(-(z.z - a.z), z.x - a.x), 0);
+      bar.scale.set(Math.hypot(z.x - a.x, z.z - a.z), 1, 1);
+    }
+    const pulse = f.capture > 0 ? 0.6 + 0.4 * Math.sin(time * (8 + f.capture * 20)) : 0.8;
+    this.frameMat.opacity = (f.away > 0 || !lit ? 0.25 : 0.9) * pulse;
+    this.frameMat.color.copy(WHITE).lerp(RED, Math.min(1, f.capture * 1.5));
+    this.frameFill.position.set(f.aim.x, f.aim.y + 0.04, f.aim.z);
+    this.frameFill.rotation.set(-Math.PI / 2, 0, f.yaw);
+    this.frameFill.scale.set(FULL.frame * 2, FULL.frame * 2, 1);
+    this.fillMat.opacity = 0.05 + f.capture * 0.35;
+  }
+
   sync(b: Boss | null, time: number, you?: { x: number; y: number; z: number }): void {
     const dt = this.last < 0 ? 1 / 60 : Math.min(0.1, Math.max(0, time - this.last));
     this.last = time;
     const c = b?.cull;
     if (!b || !c || b.mode === 'dormant' || b.mode === 'dead') {
-      this.root.visible = this.shine.visible = this.lockRing.visible = false;
+      this.root.visible = this.shine.visible = this.lockRing.visible = this.fullRoot.visible = false;
+      this.bigLight.intensity = 0;
       return;
     }
     // Its shine, whenever it's anywhere at all
@@ -381,6 +489,7 @@ export class CullMesh {
       this.lockMat.opacity = (0.25 + 0.55 * c.lock) * b.fade * (c.lock > 0.85 && Math.floor(time * 12) % 2 ? 0.4 : 1);
     }
 
+    this.syncFull(b, time);
     const shown = cullShown(b) && b.fade > 0.01;
     this.root.visible = shown;
     if (!shown) {
@@ -389,6 +498,12 @@ export class CullMesh {
     }
     this.root.position.set(b.pos.x, b.pos.y, b.pos.z);
     this.root.rotation.y = b.yaw;
+    // Rising, it unfolds: huge (its lens stays where it is)
+    const R = FULL.rise;
+    const grow = b.mode === 'transform' ? Math.min(1, Math.max(0, (b.t - R.unfold) / (R.open - R.unfold))) : c.full ? 1 : 0;
+    const big = 1 + grow * grow * (3 - 2 * grow) * 2.6;
+    this.root.scale.setScalar(big);
+    this.root.position.y += CY - CY * big;
     const committed = cullCommitted(b);
     const dying = b.mode === 'dying';
     const netted = b.mode === 'netted';
@@ -413,7 +528,9 @@ export class CullMesh {
       this.recoil * 0.25 + Math.cos(time * 31) * shake,
     );
     // Up over you, it tips its lens down at you
-    const aimTo = you && !dying ? Math.max(-1.25, Math.min(0.3, Math.atan2(you.y + 1.4 - (b.pos.y + CULL.centreY), Math.hypot(you.x - b.pos.x, you.z - b.pos.z)))) : 0;
+    const fv = c.full;
+    if (fv) this.root.rotation.y = Math.atan2(-(fv.aim.x - b.pos.x), -(fv.aim.z - b.pos.z));
+    const aimTo = fv && !dying ? -Math.min(1.45, Math.atan2(b.pos.y + CULL.centreY - fv.aim.y, Math.hypot(fv.aim.x - b.pos.x, fv.aim.z - b.pos.z))) : you && !dying ? Math.max(-1.25, Math.min(0.3, Math.atan2(you.y + 1.4 - (b.pos.y + CULL.centreY), Math.hypot(you.x - b.pos.x, you.z - b.pos.z)))) : 0;
     this.aim = damp(this.aim, aimTo, 6, dt);
     this.body.rotation.x = this.lean + this.aim * 0.85;
     this.body.rotation.z = netted ? Math.sin(time * 9) * 0.12 : b.mode === 'dazed' ? Math.sin(time * 3) * 0.2 : 0;
@@ -436,7 +553,7 @@ export class CullMesh {
     this.recMat.opacity = (Math.floor(time * 2) % 2 ? 1 : 0.15) * alpha;
 
     // Its view: the near plane sweeping out; red as it winds up; gone, netted (it can't see past the net)
-    this.frustum.visible = !netted && !dying && b.mode !== 'dazed';
+    this.frustum.visible = !netted && !dying && b.mode !== 'dazed' && !c.full && b.mode !== 'transform';
     const s = (time * (b.charge > 0 ? 1.6 : 0.6)) % 1;
     this.sweep.position.z = -0.64 + s * (-2.2 + 0.64);
     this.sweep.scale.set(0.68 + s * 1.42, 0.48 + s * 0.96, 1);
@@ -452,6 +569,12 @@ export class CullMesh {
       this.hull.color.copy(GREY);
       this.hull.emissive.set(b.flash > 0 ? '#ffffff' : '#000000');
       this.edge.color.copy(TEAL);
+    } else if (b.mode === 'transform' || (c.full && c.full.dazed > 0)) {
+      // Glitching as it rises; flickering, struck
+      const on = Math.random() < (b.mode === 'transform' ? 0.3 : 0.5);
+      this.hull.color.copy(on ? GREY : BLACK);
+      this.hull.emissive.set(b.flash > 0 ? '#ffffff' : on ? '#2a0008' : '#000000');
+      this.edge.color.copy(on ? RED : WHITE);
     } else if (b.mode === 'dazed') {
       const on = Math.floor(time * 14) % 2 === 0;
       this.hull.color.copy(on ? GREY : BLACK);
