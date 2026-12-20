@@ -1579,6 +1579,36 @@ Playtest: "Start round two" (round 137's plan).
   is too much (the frame keeps hunting during an echo for now), whether 6 s is the right stare (and whether
   the jinks can be followed on a pad), and whether the white-out hides too much.
 
+## Performance, round one: a frame-rate cap, machines past the fog, spawns (round 139) ☑
+
+Playtest: "can you do a code base review to see if there are any performance enhancements we can make? also, i
+think running at 100fps sometimes is what helps cause the nausea i experience. is there any benefit in capping it
+at 50 or something like that?" A review (measured in the browser), then "Start that round" on its first three.
+- ☑ **A frame-rate cap, 60 by default** (OPTIONS: FRAME RATE CAP, 60 / 30 / OFF; src/settings.ts `frameDue`).
+  The game steps 120 times a second and only your own position is smoothed between steps. At 60 that's two
+  steps a frame, every frame; at 100 it's 1, 1, 1, 1, 2, so the machines, bosses and moving platforms move
+  in uneven jumps while your view glides, a mismatch that can bring on motion sickness. 60, not 50: 50 fits
+  neither a 120 Hz screen (frames held 2 or 3 refreshes) nor the 120 steps. The cap draws on a refresh once
+  three quarters of a frame's interval have gone by, so a 120 Hz screen draws every second refresh however
+  they jitter.
+- ☑ **Machines past the fog aren't drawn** (src/render/effects.ts `EnemyMeshes.sync`): out there they were
+  only fog-coloured shapes, but they cost the same. The walker's town, from its start: 3,450 draw calls a
+  frame down to 1,977, and the CPU time to draw a frame from 10.6 ms down to 7.7.
+- ☑ **A spawn builds only the new machine's model** (`EnemyMeshes.build`): it used to rebuild every machine's
+  model (in the walker's town, 76 of them: 5–8 ms of building, plus uploading them all to the GPU again) on
+  every drop-ship, hollow or splitter, and never freed the old ones. Now the others are kept, and a machine
+  gone from the list has its model taken out and freed. `sync` picks up a new list (a respawn) by itself.
+- **Next, from the review (not done yet):**
+  - Machine and character models are dozens of meshes each (40–90), each its own draw call: merging each
+    model's parts that don't move, by material, when it's built would cut draw calls several-fold (the
+    biggest gain left; a bigger job).
+  - All 18 music tracks are decoded into memory at the start, about 415 MB: decode only the stage's, or
+    stream them.
+  - GPU: the canvas's own 4x anti-aliasing is wasted when bloom or outlines are on (they draw into their own
+    anti-aliased targets); 14–19 point lights are worked out for every pixel, about 12 of them switched off.
+  - About 17 textures aren't freed per trip through the stages.
+- **Still to do:** your playtest: whether the 60 cap helps with the nausea.
+
 ## Next
 
 <!-- Add notes here as you play. -->

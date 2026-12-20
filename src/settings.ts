@@ -29,6 +29,9 @@ export interface Settings {
   outlines: boolean;
   /** Streaks round the edge of the view at speed. */
   speedLines: boolean;
+  /** Frames a second at most (0: as fast as the screen goes). 60 divides the game's 120 steps a second evenly
+   *  (two a frame), so everything moves evenly; an uneven rate (100) moves the world in uneven jumps. */
+  frameCap: FrameCap;
   /** The keyboard's bindings (OPTIONS > CONTROLS). */
   keys: Bindings;
   /** The pad's bindings (OPTIONS > CONTROLS). */
@@ -52,10 +55,15 @@ export const DEFAULTS: Settings = {
   bloom: true,
   outlines: true,
   speedLines: true,
+  frameCap: 60,
   keys: defaultKeys(),
   pad: defaultPad(),
   v: 2,
 };
+
+/** The frame-rate caps OPTIONS offers, in the order it cycles through them (0: off). */
+export const FRAME_CAPS = [60, 30, 0] as const;
+export type FrameCap = (typeof FRAME_CAPS)[number];
 
 /** The on/off settings (shown as toggles). */
 export type ToggleKey = 'invertY' | 'aimAssist' | 'thirdPerson' | 'leftShoulder' | 'damageNumbers' | 'vibration' | 'bloom' | 'outlines' | 'speedLines';
@@ -96,10 +104,22 @@ export function clean(raw: unknown): Settings {
     bloom: bool('bloom'),
     outlines: bool('outlines'),
     speedLines: bool('speedLines'),
+    frameCap: (FRAME_CAPS as readonly unknown[]).includes(r.frameCap) ? (r.frameCap as FrameCap) : DEFAULTS.frameCap,
     keys: cleanKeys(r.keys),
     pad: cleanPad(r.pad),
     v: 2,
   };
+}
+
+/**
+ * Frame pacing: whether a display refresh at `now` (ms) should draw a frame, given when the last one was drawn.
+ * Draws once a whole interval has (nearly) gone by: a quarter of an interval's slack, so a 120 Hz screen capped at
+ * 60 draws every second refresh, and a 60 Hz screen every one, however the refreshes jitter.
+ */
+export function frameDue(cap: number, now: number, lastDrawn: number): boolean {
+  if (!cap) return true;
+  const interval = 1000 / cap;
+  return now - lastDrawn >= interval * 0.75;
 }
 
 /** Radians of turn per pixel of mouse movement. Speed 5 is the original 0.0022. */

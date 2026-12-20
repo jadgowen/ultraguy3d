@@ -268,51 +268,88 @@ class WarpFx {
 }
 
 export class EnemyMeshes {
-  private readonly meshes: EnemyMesh[] = [];
-  private readonly warps: (WarpFx | null)[] = [];
+  /** Each machine's model (and its warp-in column, if it warped in), by the machine. */
+  private readonly models = new Map<Enemy, { m: EnemyMesh; fx: WarpFx | null }>();
+  private last: readonly Enemy[] = [];
+  private lastLength = -1;
 
   constructor(private readonly scene: THREE.Object3D) {}
 
-  /** Rebuilds the meshes for a fresh set of enemies (level start, respawn). */
+  /**
+   * Brings the models up to date with the machines there are: a model for each new one, the old ones kept, and
+   * those whose machine has gone taken out and freed. (A spawn used to rebuild every machine's model: in the
+   * walker's town, 76 of them, a stutter every drop-ship.) `sync` does this by itself when the list changes.
+   */
   build(enemies: readonly Enemy[]): void {
-    for (const m of this.meshes) this.scene.remove(m.root);
-    for (const w of this.warps) if (w) this.scene.remove(w.root);
-    this.meshes.length = 0;
-    this.warps.length = 0;
-    for (const e of enemies) {
-      const m = MESHES[e.kind](e);
-      m.root.traverse((o) => { o.castShadow = !m.noShadow?.includes(o); });
-      for (const f of m.flashMats) roleRim(f.mat, e.kind); // (its role, in a rim of colour)
-      this.scene.add(m.root);
-      this.meshes.push(m);
-      const w = e.spawned && (e.warp ?? 0) > 0 ? new WarpFx() : null;
-      if (w) this.scene.add(w.root);
-      this.warps.push(w);
+    this.last = enemies;
+    this.lastLength = enemies.length;
+    const now = new Set(enemies);
+    const gone: EnemyMesh[] = [];
+    for (const [e, k] of this.models) {
+      if (now.has(e)) continue;
+      this.scene.remove(k.m.root);
+      if (k.fx) this.scene.remove(k.fx.root);
+      gone.push(k.m);
+      this.models.delete(e);
     }
+    for (const e of enemies) if (!this.models.has(e)) this.add(e);
+    if (gone.length) this.free(gone);
+  }
+
+  private add(e: Enemy): { m: EnemyMesh; fx: WarpFx | null } {
+    const m = MESHES[e.kind](e);
+    m.root.traverse((o) => { o.castShadow = !m.noShadow?.includes(o); });
+    for (const f of m.flashMats) roleRim(f.mat, e.kind); // (its role, in a rim of colour)
+    this.scene.add(m.root);
+    const fx = e.spawned && (e.warp ?? 0) > 0 ? new WarpFx() : null;
+    if (fx) this.scene.add(fx.root);
+    const k = { m, fx };
+    this.models.set(e, k);
+    return k;
+  }
+
+  /** Frees what the gone models used on the GPU, and nothing a model still here shares. */
+  private free(gone: EnemyMesh[]): void {
+    const kept = new Set<unknown>();
+    for (const { m } of this.models.values()) m.root.traverse((o) => {
+      const x = o as THREE.Mesh;
+      kept.add(x.geometry);
+      for (const mat of Array.isArray(x.material) ? x.material : [x.material]) kept.add(mat);
+    });
+    for (const m of gone) m.root.traverse((o) => {
+      const x = o as THREE.Mesh;
+      if (x.geometry && !kept.has(x.geometry) && x.geometry !== warpColumnGeo && x.geometry !== warpRingGeo) x.geometry.dispose();
+      for (const mat of Array.isArray(x.material) ? x.material : x.material ? [x.material] : []) if (!kept.has(mat)) mat.dispose();
+    });
   }
 
   /** The model of the machine that was at `at` (just destroyed), to break up (src/render/debris.ts). */
   shatter(at: Vec3, kind: Enemy['kind'], debris: Debris, floor: number | null): void {
-    const i = this.last.findIndex((e) => e.kind === kind && Math.hypot(e.pos.x - at.x, e.pos.y - at.y, e.pos.z - at.z) < 0.05);
-    const m = this.meshes[i];
+    const e = this.last.find((k) => k.kind === kind && Math.hypot(k.pos.x - at.x, k.pos.y - at.y, k.pos.z - at.z) < 0.05);
+    const m = e && this.models.get(e)?.m;
     if (!m) return;
     const white = new Set<THREE.Material>(m.flashMats.map((f) => f.mat));
     const palette = new Map<THREE.Material, THREE.Color>(m.flashMats.map((f) => [f.mat, f.color]));
     debris.shatter(m.root, floor, white, palette);
   }
 
-  private last: readonly Enemy[] = [];
-
-  sync(enemies: readonly Enemy[], eye: THREE.Vector3, time: number): void {
-    this.last = enemies;
+  /** `far`: past this from the eye (the fog's far end) a machine isn't drawn: it'd only be a fog-coloured shape. */
+  sync(enemies: readonly Enemy[], eye: THREE.Vector3, time: number, far = Infinity): void {
+    if (enemies !== this.last || enemies.length !== this.lastLength) this.build(enemies);
     enemies.forEach((e, i) => {
-      const m = this.meshes[i];
-      if (!m) return;
+      const k = this.models.get(e) ?? this.add(e);
+      const m = k.m;
+      const fx = k.fx;
+      // Out past the fog: nothing to see (its radius, and a little, of slack)
+      const out = Math.hypot(e.pos.x - eye.x, e.pos.y - eye.y, e.pos.z - eye.z) > far + 4;
       const warp = e.warp ?? 0;
-      const fx = this.warps[i];
       if (fx) fx.root.visible = e.alive && warp > 0;
-      m.root.visible = e.alive;
+      m.root.visible = e.alive && !out;
       if (!e.alive) return;
+      if (out) {
+        if (fx) fx.root.visible = false;
+        return;
+      }
       m.root.position.set(e.pos.x, e.pos.y, e.pos.z);
       for (const f of m.flashMats) {
         f.mat.color.copy(e.flash > 0 ? WHITE : f.color);

@@ -113,7 +113,7 @@ import { UPGRADES, canBuy } from './game/upgrades';
 import { PAD_BUTTONS, keysFor, padKindOf, padName } from './keys';
 import type { Vec3 } from './game/collision';
 import { loadSave, storeSave } from './save';
-import { loadSettings, mouseSensitivity, padTurnRate, storeSettings } from './settings';
+import { frameDue, loadSettings, mouseSensitivity, padTurnRate, storeSettings } from './settings';
 import { rumble, setRumble } from './gamepad';
 
 const STEP = 1 / 120;
@@ -4809,6 +4809,8 @@ function underwater(under: boolean, dt: number): void {
 
 function frame(now: number): void {
   requestAnimationFrame(frame);
+  // The frame-rate cap (OPTIONS): this refresh is skipped unless a frame's due (dt runs from the last one drawn)
+  if (!frameDue(settings.frameCap, now, last)) return;
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   hud.tick(dt);
@@ -5203,7 +5205,7 @@ function frame(now: number): void {
   ringMeshes.sync(sim.ring);
   voltMesh.sync(sim.boss, sim.time);
   strikeMeshes.sync(sim.boss, sim.time);
-  enemyMeshes.sync(sim.enemies, camera.position, sim.time);
+  enemyMeshes.sync(sim.enemies, camera.position, sim.time, scene.fog instanceof THREE.Fog ? scene.fog.far : Infinity); // (past the fog: not drawn)
   setRumble(settings.vibration);
   feel.setUltra(inStageNow() && chapter !== 'hub' && chapter !== 'hauler' && !sim.viewports && !sim.cinema, sim.ultra, sim.overdrive > 0 ? sim.overdrive / OVERDRIVE.time : null, ultraKey());
   if (sim.overdrive > 0 && sim.lock) feel.setLock(sim.lock.pos);

@@ -1,7 +1,7 @@
 // The title screen, the stage select, the pause menu and OPTIONS: DOM screens over the game.
 import { CHAPTERS, MISSIONS, STAGES } from './levels';
 import { ACTIONS, type Action, MAX_KEYS, PAD_ACTIONS, type PadAction, type PadKind, bind, bindPad, defaultKeys, defaultPad, keyName, padName, padReserved, reserved, unbind } from './keys';
-import { RANGES, type Settings, type ToggleKey } from './settings';
+import { FRAME_CAPS, RANGES, type Settings, type ToggleKey } from './settings';
 import type { ToolId } from './game/tools';
 import { TOOLS } from './game/tools';
 import { UPGRADES, UPGRADE_ORDER, type UpgradeId, canBuy } from './game/upgrades';
@@ -422,6 +422,26 @@ export class Menus {
     toggle('bloom', 'BLOOM');
     toggle('outlines', 'OUTLINES');
     toggle('speedLines', 'SPEED LINES');
+    // The frame-rate cap: each press steps to the next (60, 30, off)
+    {
+      const row = document.createElement('label');
+      row.className = 'row toggle';
+      row.innerHTML = `<span>FRAME RATE CAP</span><input type="checkbox"><output></output>`;
+      const input = row.querySelector('input')!;
+      const out = row.querySelector('output')!;
+      const sync = () => {
+        out.textContent = s.frameCap ? `${s.frameCap} FPS` : 'OFF';
+        input.checked = s.frameCap !== 0;
+      };
+      sync();
+      this.syncs.push(sync);
+      input.addEventListener('change', () => {
+        s.frameCap = FRAME_CAPS[(FRAME_CAPS.indexOf(s.frameCap) + 1) % FRAME_CAPS.length];
+        sync();
+        changed();
+      });
+      rows.append(row);
+    }
 
     // Erasing the save takes two presses.
     const erase = this.button('ERASE SAVE', () => {
