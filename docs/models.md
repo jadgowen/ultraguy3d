@@ -5,11 +5,19 @@ the third-person view. Until a real model replaces it, that file is a placeholde
 shapes by `npm run models -- --use` (`art/hero-model.mjs`), so the whole pipeline runs end to end.
 
 ## Working in Blender
-`art/blender/ultraguy-v2.blend` is the game's Ultraguy: modelled on the 2D sprite by
-`art/blender/make_v2.py` (shapes, materials, skeleton) and `v2_clips.py` (the nine clips). Change the
-scripts and run `npm run blender:v2` to rebuild it, or open the file and work on it by hand (then don't
-rebuild: that replaces it). `npm run blender:export` exports it to the game and checks it.
-`art/blender/render_views.py` renders him from four sides (or a pose: an action and a frame) to check by eye.
+`art/blender/ultraguy-v3.blend` is the game's Ultraguy: a humanoid about seven heads tall, built by
+`art/blender/make_v3.py`. It has one continuous under-suit skinned to the skeleton with smooth weights (it bends
+at the joints), smooth lofted armour plates over it, the visor, the ear pods, the core, a gloved hand and the
+cannon. The clips come from `v2_clips.py`. Change the script and run `npm run blender:v3` to rebuild it, or open
+the file and work on it by hand (then don't rebuild: that replaces it). `npm run blender:export` exports it to
+the game and checks it. `art/blender/render_views.py` renders him from four sides (or a pose: an action and a
+frame) to check by eye; `ZOOM=2.4 AT=1.4` gives a close look at his head and chest.
+
+`ultraguy-v2.blend` (`make_v2.py`) is the earlier toy-like v2, modelled on the 2D sprite in bevelled blocks.
+
+When his shape changes, two numbers in the game follow it: `THIRD_ARM` in `src/game/sim.ts` (where shots
+leave: the contract test checks it against the model) and `RIG_MARKS` in `src/render/kit.ts` (where the tools'
+armour goes).
 
 `art/blender/ultraguy.blend` is the simpler starter file (`npm run blender:export:starter` exports that
 one instead), with all of this already set up:
@@ -39,8 +47,9 @@ The same rules are in code in `src/render/modelContract.ts`.
 - **Metres**: about 1.7 m tall for Ultraguy (within 0.25 m). Feet at the origin.
 - **Facing +Z** (glTF's convention and Mixamo's default; Blender's exporter does this with +Y up).
   The game turns him to face where you look.
-- **Budget for phones**: up to about 15k triangles and 1024 px textures for the hero. Keep the file under
-  2 MB; past that we'll add mesh compression (meshopt) and the decoder for it.
+- **Budget**: up to 40k triangles and 1024 px textures for the hero (v3 is about 35k: the export joins it
+  into a mesh a material, a handful of draw calls). Keep the file under 2 MB; past that we'll add mesh
+  compression (meshopt) and the decoder for it.
 
 ## Skeleton
 One skinned mesh (or several sharing one skeleton). The game drives these bones by name; each can also
@@ -58,8 +67,7 @@ use its Mixamo name (shown), so a Mixamo rig works without renaming:
 | `muzzle` | (add it) | an empty or bone at the cannon's mouth, child of the right forearm or hand |
 
 **Line up the cannon with the game**: shots leave from a point set in the game's rules (`THIRD_ARM` in
-`src/game/sim.ts`): the right shoulder about 0.33 m out from the middle and 1.12 m up, and the muzzle
-about 0.81 m from the shoulder (the 2D sprite's chunky proportions). The contract test checks this, so
+`src/game/sim.ts`): the muzzle about 0.81 m from the right shoulder. v3 puts the shoulder 0.22 m out and 1.40 m up. The contract test checks this, so
 shots leave the cannon you see. If a model's arm ends up elsewhere, change `THIRD_ARM` to match.
 
 ## Animations

@@ -81,6 +81,7 @@ import { BOSS_DEFS, bossCentre } from './game/boss';
 import { CULL } from './game/cull';
 import { HeroModel } from './render/hero';
 import { HERO_FILE } from './render/modelContract';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { loadModel } from './render/models';
 import { ArmCannon, VIEW_LAYER } from './render/viewmodel';
 import { PostFx } from './render/post';
@@ -1234,7 +1235,13 @@ setMode('title');
 if (new URLSearchParams(location.search).get('model') !== 'simple') {
   menus.setLoading(true);
   void loadModel(HERO_FILE).then((gltf) => {
-    if (gltf) hero.useModel(gltf);
+    if (gltf) {
+      hero.useModel(gltf);
+      // His own studio light to reflect (a soft room, made once)
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      hero.setEnvironment(pmrem.fromScene(new RoomEnvironment(), 0.04).texture);
+      pmrem.dispose();
+    }
     heroGltf = gltf;
     menus.setLoading(false);
   });

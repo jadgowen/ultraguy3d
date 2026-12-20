@@ -67,11 +67,11 @@ light("rim", "SUN", 2.0, (0, 3, 3), (math.radians(-55), 0, math.radians(180)))
 
 cam_data = bpy.data.cameras.new("cam")
 cam_data.type = "ORTHO"
-cam_data.ortho_scale = 2.0
+cam_data.ortho_scale = 2.0 / float(os.environ.get("ZOOM", "1"))
 cam = bpy.data.objects.new("cam", cam_data)
 scene.collection.objects.link(cam)
 scene.camera = cam
-target = Vector((0, 0, 0.86))
+target = Vector((0, 0, float(os.environ.get("AT", "0.86"))))  # ZOOM=2.5 AT=1.4: a close look at his head
 
 # Front, three-quarter, side (his right, the cannon side), back
 VIEWS = [("front", 0), ("3/4", 40), ("side", 90), ("back", 180)]

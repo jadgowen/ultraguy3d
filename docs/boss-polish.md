@@ -1609,6 +1609,33 @@ at 50 or something like that?" A review (measured in the browser), then "Start t
   - About 17 textures aren't freed per trip through the stages.
 - **Still to do:** your playtest: whether the 60 cap helps with the nausea.
 
+## Ultraguy v3: a humanoid hero (round 140) ☑
+
+Playtest: "he seems too polygonal, i'm hoping to get a bit more realism out of some model refinements. take our
+beautiful, simple shaped hero and truly make him transcendent... make him the MAIN character", then, with two
+reference pictures: "less bulbous and chibi and more defined/humanoid... obviously keeping the visor, blaster".
+- ☑ **A new model** (`art/blender/make_v3.py`, `npm run blender:v3`): about seven heads tall instead of three.
+  - **Head:** a helmet shaped like a skull with a jaw, on a ribbed mechanical neck. It has the wrap-round mint
+    visor narrowing to its ends, a brow over it, cheek lines, a vented chin, a stripe over the top, a nape
+    guard, and the ear pods with glowing cores and the antenna.
+  - **Body:** one continuous dark under-suit (Blender's skin modifier, subdivided), skinned with smooth weights,
+    so his knees, elbows and waist bend instead of being boxes on sticks.
+  - **Armour over it:** smooth lofted plates (cross-sections, not boxes). A V-shaped chest with glowing lines
+    down to the diamond core, a ribbed waist, a belt with the core's diamond on the buckle, a pelvis guard,
+    sleek two-layer pauldrons, bicep, thigh and hamstring plates, round joint discs at the elbows, knees and
+    ankles, shin guards with a ridge, boots with toe caps and soles.
+  - **Hands and back:** a gloved left fist with fingers; a slim backpack with vents and two glowing thrusters.
+  - **The cannon:** a cuff, a tapered barrel, cooling fins, glowing coils, a sight rail on top when he aims,
+    a muzzle brake with vents, a glowing bore.
+  - **Animations:** v2's clips, with the hip drops scaled for his longer legs.
+- ☑ **The game follows his shape:** `THIRD_ARM` (shots leave his shoulder, now 1.40 m up and 0.22 m out) and
+  `RIG_MARKS` (where the tools' armour goes). The model test allows him 40k triangles; he's about 35k.
+- ☑ **A soft studio light for him to reflect** (`HeroRig.setEnvironment`: a RoomEnvironment through PMREM,
+  his materials only, at 0.35): his paint and metal catch light in any stage; without it, in shade, he read
+  bronze.
+- **Still to do:** your playtest; the tools' armour (the forged pieces) on the new body, which hasn't been
+  looked at in game yet.
+
 ## Next
 
 <!-- Add notes here as you play. -->

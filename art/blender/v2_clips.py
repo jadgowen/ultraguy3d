@@ -15,7 +15,8 @@ CLIPS = ["idle", "run", "jump", "fall", "doubleJump", "slide", "death", "shoot",
 LOOP = {"idle", "run", "fall", "slide", "charge"}
 
 
-def add_clips(rig):
+def add_clips(rig, hip_scale=1.0):
+    """`hip_scale`: hip drops (the slide, the fall when beaten) scaled for a taller model's longer legs."""
     rig.animation_data_create()
 
     def clip(name, seconds, keys, hips=None):
@@ -41,7 +42,7 @@ def add_clips(rig):
         if hips:
             pb = rig.pose.bones["hips"]
             for t, dz in hips:
-                pb.location = (0, dz, 0)
+                pb.location = (0, dz * hip_scale, 0)
                 pb.keyframe_insert("location", frame=1 + round(t * frames))
         # Loops ease evenly through the cycle; held clips ease in and out
         for fc in action.fcurves if hasattr(action, "fcurves") else []:

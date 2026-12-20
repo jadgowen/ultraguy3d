@@ -198,6 +198,18 @@ export class HeroRig {
     paintSuit(this.mats.get(MATERIALS.main), this.mats.get(MATERIALS.light), { ...look, main, light });
   }
 
+  /**
+   * A soft studio light for him alone to reflect (the stages have no environment of their own): his paint and
+   * metal catch it wherever he stands, the cannon and the joint discs read as metal instead of grey.
+   */
+  setEnvironment(env: THREE.Texture, intensity: number): void {
+    for (const m of this.mats.values()) {
+      m.envMap = env;
+      m.envMapIntensity = intensity;
+      m.needsUpdate = true;
+    }
+  }
+
   /** Where the cannon's mouth is, in the world (null if the model has no muzzle bone). */
   muzzleWorld(target: THREE.Vector3): THREE.Vector3 | null {
     return this.flash.parent ? this.flash.getWorldPosition(target) : null;

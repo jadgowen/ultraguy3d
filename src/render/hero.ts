@@ -271,6 +271,11 @@ export class HeroModel {
     this.scene.add(this.rig.root);
   }
 
+  /** A light for him to reflect (see HeroRig.setEnvironment). */
+  setEnvironment(env: THREE.Texture, intensity = 0.35): void {
+    this.rig?.setEnvironment(env, intensity);
+  }
+
   /** His colours (a weapon's), or a suit's: its colours and its pattern, shine and glow (`look`). */
   setColors(main: string, light: string, look: Partial<SuitLook> = {}): void {
     this.colors = [main, light, look];

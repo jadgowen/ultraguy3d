@@ -59,28 +59,28 @@ export interface Landmarks {
   beltSize: [number, number];
 }
 
-/** Ultraguy v2 (art/blender/make_v2.py), turned into the game's frame: Blender (x, y, z) is (-x, z, y) here. */
+/** Ultraguy v3 (art/blender/make_v3.py), turned into the game's frame: Blender (x, y, z) is (-x, z, y) here. */
 export const RIG_MARKS: Landmarks = {
-  head: { x: 0, y: 1.42, z: 0.02 },
-  headR: 0.32,
-  visorY: 1.37,
-  visorHalfW: 0.28,
-  visorH: 0.16,
-  visorZ: -0.305,
-  visorR: 0.325,
-  chest: { x: 0, y: 0.97, z: 0 },
-  chestSize: [0.5, 0.3, 0.34],
-  shoulder: { x: 0.35, y: 1.13, z: 0 },
-  foreArmL: { x: -0.355, y: 0.75, z: 0 },
-  fistL: { x: -0.36, y: 0.6, z: -0.01 },
-  muzzle: { x: 0.36, y: 0.31, z: 0 },
-  barrel: { x: 0.357, y: 0.51, z: 0 },
-  barrelR: 0.12,
-  boot: { x: -0.13, y: 0.12, z: -0.04 },
-  bootSize: [0.22, 0.2, 0.34],
-  ankleY: 0.235,
-  belt: { x: 0, y: 0.8, z: 0 },
-  beltSize: [0.48, 0.32],
+  head: { x: 0, y: 1.6, z: 0.005 },
+  headR: 0.115,
+  visorY: 1.607,
+  visorHalfW: 0.09,
+  visorH: 0.05,
+  visorZ: -0.113,
+  visorR: 0.11,
+  chest: { x: 0, y: 1.3, z: -0.008 },
+  chestSize: [0.375, 0.26, 0.21],
+  shoulder: { x: 0.243, y: 1.41, z: 0 },
+  foreArmL: { x: -0.247, y: 0.98, z: 0 },
+  fistL: { x: -0.251, y: 0.815, z: -0.002 },
+  muzzle: { x: 0.25, y: 0.595, z: 0 },
+  barrel: { x: 0.247, y: 0.79, z: 0 },
+  barrelR: 0.087,
+  boot: { x: -0.1, y: 0.08, z: -0.05 },
+  bootSize: [0.125, 0.16, 0.29],
+  ankleY: 0.21,
+  belt: { x: 0, y: 0.964, z: 0 },
+  beltSize: [0.28, 0.2],
 };
 
 /** The bones (or groups) the kit hangs off and poses. */
