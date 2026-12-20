@@ -1722,6 +1722,26 @@ results in the laser blast that shoots out, a vertical slice", with "more of a b
 - **Still to do:** your playtest: how the strokes feel at speed, and whether the wave reads from behind (it's a
   bright vertical line there; side on you see its crescent).
 
+## The slide, down on his hip (round 144) ☑
+
+Playtest: "Can we work on the dash animation? It looks a little weird. It should be a full dash down on his hip
+sliding forward."
+- ☑ **Why it looked weird: the game never showed the slide clip properly** (`src/render/animator.ts`,
+  `rewriteAll`). three.js's mixer only writes a bone when its result differs from the frame before. The kit puts
+  his hips, spine, arms and thighs back to rest by hand each frame (so its moves don't pile up), so a bone a
+  clip holds still, as the slide holds all of them, stayed at rest: his hips dropped but his legs hung straight
+  down through the floor. Now the mixer is told to write every bone again after that reset. (This also fixes
+  any other clip's still bones.)
+- ☑ **A new slide** (`art/blender/v2_clips.py`, `slide`; VANGUARD's stance no longer adds to it): a baseball
+  slide, hips 0.42 m up and rolled a little onto his right side, leaning back; the lead leg out straight along
+  the floor, heel on it; the other knee up, its foot flat on the floor (bent no further than his run, which his
+  knee armour allows); the free hand trailing low behind; the cannon held up ahead; a small judder as he skids.
+  The back leg's angles were searched in Blender for a pose with both feet on the floor and no clipping.
+- ☑ **Clipping:** every clip clean at 2.5 cm (`npm run blender:vanguard`).
+- ☑ **Test** (`tests/kit.test.ts`): sliding, his hips stay down by the floor and his lead knee out ahead of him,
+  off the ground, frame after frame (it fails without the mixer fix).
+- **Still to do:** your playtest; the Clip Dash (the dash in the air) is unchanged.
+
 ## Next
 
 <!-- Add notes here as you play. -->

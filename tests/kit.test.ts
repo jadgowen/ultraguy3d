@@ -203,6 +203,25 @@ describe('his boots, and the rail', () => {
   });
 });
 
+describe('the slide', () => {
+  it("holds its pose (a clip held still isn't lost to the kit's reset each frame): down on his hip, lead leg out", async () => {
+    const r = await rig();
+    play(r, 0.5, {});
+    const k = r.kit!;
+    const hips = r.root.getObjectByName('hips')!;
+    const knee = r.root.getObjectByName('shinL')!; // (the shin's start: his knee)
+    for (let i = 0; i < 60; i++) {
+      play(r, 1 / 60, { sliding: true, speed: 9 }, 1 + i / 60);
+      if (i > 20) {
+        expect(world(hips).y).toBeLessThan(0.5); // down by the floor
+        expect(world(knee).z).toBeLessThan(world(hips).z - 0.25); // the lead leg out ahead of him (he faces -z)
+        expect(world(knee).y).toBeGreaterThan(0.15); // along the ground, not through it
+      }
+    }
+    expect(k.weights.dash).toBe(0);
+  });
+});
+
 describe('the kit on the simple model', () => {
   it('has the same armour and moves', () => {
     const scene = new THREE.Scene();

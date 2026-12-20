@@ -120,17 +120,22 @@ def add_clips(rig, hip_scale=1.0, stance=None):
         "upperArmR": [(0, -0.35), (0.4, -0.9), (1, -0.35)],
     }, hips=[(0, 0), (0.4, 0.08), (1, 0)])
 
-    # Sliding: low, leaning back, front leg out straight, back knee folded under
+    # Sliding: a baseball slide, down on his hip on the ground: hips low and rolled a little onto his right side,
+    # leaning back, the lead leg out straight along the ground, the other knee up with its foot flat on the ground
+    # (no deeper bend than the run's: his knee armour), the free hand trailing low behind, the cannon held up
+    # ahead; a judder as he skids
     clip("slide", 0.4, {
-        "spine": [(0, -0.6), (1, -0.6)],
-        "head": [(0, 0.35), (1, 0.35)],
-        "thighL": [(0, -1.45), (1, -1.45)],
-        "shinL": [(0, 0.05), (1, 0.05)],
-        "thighR": [(0, -0.35), (1, -0.35)],
-        "shinR": [(0, 1.6), (1, 1.6)],
-        "upperArmL": [(0, -0.5, 0, 0.5), (1, -0.5, 0, 0.5)],
-        "upperArmR": [(0, -0.9), (1, -0.9)],
-    }, hips=[(0, -0.34), (1, -0.34)])
+        "hips": [(0, -0.22, 0, 0.16), (1, -0.22, 0, 0.16)],
+        "spine": [(0, -0.35), (0.5, -0.32), (1, -0.35)],
+        "head": [(0, 0.33), (0.5, 0.3), (1, 0.33)],
+        "thighL": [(0, -1.01), (1, -1.01)],
+        "shinL": [(0, 0.0), (1, 0.0)],
+        "thighR": [(0, -1.6, 0, 0.4), (1, -1.6, 0, 0.4)],
+        "shinR": [(0, 1.2), (1, 1.2)],
+        "upperArmL": [(0, 0.45, 0, -0.4), (0.5, 0.42, 0, -0.4), (1, 0.45, 0, -0.4)],
+        "foreArmL": [(0, -0.15), (1, -0.15)],
+        "upperArmR": [(0, -1.25, 0, 0.12), (1, -1.25, 0, 0.12)],
+    }, hips=[(0, -0.4), (0.5, -0.39), (1, -0.4)])
 
     # Beaten: knees buckle, then he topples backward onto the floor
     clip("death", 1.0, {

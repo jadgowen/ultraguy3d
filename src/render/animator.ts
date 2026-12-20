@@ -299,6 +299,7 @@ export class HeroRig {
     // Back to rest first: the clips then set it if they animate it, and the aim blends over that
     this.kit?.restPose();
     this.bones.get('upperArmR')?.quaternion.copy(this.armRest);
+    this.rewriteAll();
     this.mixer.update(dt);
     if (this.grindW > 0) this.grindPose(this.grindW, this.crouch);
     if (this.aimWeight > 0) this.aim(p.yaw, p.pitch, this.aimWeight);
@@ -308,6 +309,17 @@ export class HeroRig {
     this.glowBoots(dt);
     this.flashTime = Math.max(0, this.flashTime - dt);
     this.flash.visible = this.flashTime > 0;
+  }
+
+  /**
+   * The mixer only writes a bone when what it works out differs from what it worked out the frame before (it
+   * keeps two result slots and compares them). Having just put bones back to rest by hand, that would leave every
+   * bone a clip holds still (the slide's whole pose) at rest; so nudge last frame's result, and it writes every
+   * bone again. (Finite, not NaN: a slot can be mixed from when nothing plays on that bone.)
+   */
+  private rewriteAll(): void {
+    const mixer = this.mixer as unknown as { _accuIndex: number; _bindings: { buffer: { [i: number]: number }; valueSize: number }[] };
+    for (const m of mixer._bindings) m.buffer[mixer._accuIndex * m.valueSize + m.valueSize] += 1;
   }
 
   /** Turns a bone by `angle` about a world axis (over whatever the clip did). */
