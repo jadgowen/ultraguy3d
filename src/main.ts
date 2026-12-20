@@ -3454,9 +3454,13 @@ function present(): void {
         sound.play('whoosh', { volume: 0.8, rate: 0.9 });
         break;
       case 'swordDash':
-        // Cutting through a slide or dash: the big cut, wide and flat, and a sharper whoosh
+        // Cutting through a slide or dash: the big cut, wide and flat, and a sharper whoosh. From a slide it's low,
+        // just off the floor where the blade sweeps, left round to right
         arm.swing(2);
-        slashArc.swing(slashFrom(), sim.player.yaw, 2, slashTilt(), settings.thirdPerson ? 1.25 : 0.9);
+        if (sim.player.slide > 0 && settings.thirdPerson) {
+          const p = sim.player.pos;
+          slashArc.swing({ x: p.x, y: p.y + 0.42, z: p.z }, sim.player.yaw, 1, 0, 0.8, 0);
+        } else slashArc.swing(slashFrom(), sim.player.yaw, 2, slashTilt(), settings.thirdPerson ? 1.25 : 0.9);
         sound.play('whoosh', { volume: 0.85, rate: 1.15 });
         sound.play('zap', { volume: 0.3, rate: 1.6 });
         rumble(input.padDevice, 120, 0.4, 0.5);

@@ -120,7 +120,14 @@ export interface KitPose {
   down: boolean;
   /** 0..1: how far the cannon arm is aiming (the moves leave it to the aim). */
   aimWeight: number;
+  /** Sliding (down on his hip): a sword dash from there is a low sweep, not a spin. */
+  sliding?: boolean;
 }
+
+/** The sword dash from a slide: the blade swept flat and low (just off the floor) from behind his left, across
+ *  in front of him, round to behind his right; angles from straight ahead toward his right. His arm reaches as
+ *  far round as it goes and his chest twists for the rest. */
+export const LOW_SWEEP = { from: -2.4, to: 2.1, armFrom: -1.6, armTo: 1.15, twist: 0.85 };
 
 /**
  * The blade's three cuts, as EDGE fights: each a short wind-up to where it starts, one fast clean stroke, a held
@@ -406,6 +413,10 @@ export class HeroKit {
   private spin = 0;
   // Each move's weight, eased in and out
   private w = { cut: 0, lunge: 0, wind: 0, line: 0, climb: 0, hang: 0, dash: 0, sweep: 0 };
+  /** The sword dash under way started from a slide (a low sweep), and where its blade is (for the tests). */
+  private lowSweep = false;
+  private wasSweeping = false;
+  sweepAngle = 0;
 
   constructor(
     private readonly root: THREE.Object3D,
@@ -672,6 +683,8 @@ export class HeroKit {
     w.climb = r(s.grip === 'climb', 10, 5, w.climb);
     w.hang = r(s.grip === 'hang', 10, 5, w.hang);
     w.dash = r(s.dash > 0, 30, 6, w.dash);
+    if (sweeping && !this.wasSweeping) this.lowSweep = !!p.sliding;
+    this.wasSweeping = sweeping;
     w.sweep = r(sweeping, 30, 8, w.sweep);
     if (p.down) for (const k of Object.keys(w) as (keyof typeof w)[]) w[k] = 0;
 
@@ -704,8 +717,11 @@ export class HeroKit {
     if (!Object.values(w).some((x) => x > 0.001)) return;
     const { root, bones } = this;
     const b = this.state.blade;
-    // The sword dash: he spins right round through it, once (the clips have set his facing: this turns him on from there)
-    if (w.sweep > 0) {
+    // The sword dash: in the air, he spins right round through it, once (the clips have set his facing: this turns
+    // him on from there); from a slide he stays facing ahead and sweeps the blade round him low (below)
+    const low = this.lowSweep;
+    const sweepK = b && (b.sweep ?? 0) > 0 ? 1 - (b.sweep ?? 0) / BLADE.sweepTime : 1;
+    if (w.sweep > 0 && !low) {
       const k = b && (b.sweep ?? 0) > 0 ? 1 - (b.sweep ?? 0) / BLADE.sweepTime : 1;
       root.rotation.y -= ease(k) * Math.PI * 2; // (blade side leading: his left)
       root.updateMatrixWorld(true);
@@ -738,7 +754,15 @@ export class HeroKit {
       lean += (cut.lean[0] + (cut.lean[1] - cut.lean[0]) * cutAt.k) * w.cut;
     }
     twist += 0.5 * w.wind - 0.35 * w.lunge;
-    lean += 0.45 * w.lunge + 0.65 * w.dash + 0.08 * w.climb + 0.2 * w.sweep;
+    lean += 0.45 * w.lunge + 0.65 * w.dash + 0.08 * w.climb + (low ? 0 : 0.2 * w.sweep);
+    // The low sweep: fast round, easing out at the end; the arm goes as far round as it reaches, the chest the rest
+    const L = LOW_SWEEP;
+    const sweepAt = L.from + (L.to - L.from) * (1 - (1 - Math.min(1, sweepK * 1.5)) ** 3);
+    const armAt = Math.max(L.armFrom, Math.min(L.armTo, sweepAt));
+    if (low && w.sweep > 0) {
+      this.sweepAngle = sweepAt;
+      twist -= (sweepAt - armAt) * L.twist * w.sweep; // (into it: turning right as it goes right)
+    }
     turnAbout(bones.spine, root, up, twist);
     turnAbout(bones.hips, root, side, -lean);
     root.updateMatrixWorld(true);
@@ -789,9 +813,14 @@ export class HeroKit {
     }
     pointLimb(bones.upperArmL, this.tipL, dir(-0.55, 0.15, 0.8), w.wind); // cocked back, blade behind him
     pointLimb(bones.upperArmL, this.tipL, dir(-0.05, 0.05, -1), w.lunge);
-    if (w.sweep > 0) {
+    if (w.sweep > 0 && !low) {
       pointLimb(bones.upperArmL, this.tipL, dir(-1, 0.02, -0.15), w.sweep);
       pointLimb(bones.upperArmR, this.tipR, dir(0.9, 0.3, 0.25), w.sweep * free);
+    }
+    if (w.sweep > 0 && low) {
+      // His sword arm reaching out low the way the blade goes; the cannon up ahead out of its way
+      pointLimb(bones.upperArmL, this.tipL, dir(Math.sin(armAt), -0.4, -Math.cos(armAt)), w.sweep);
+      pointLimb(bones.upperArmR, this.tipR, dir(0.3, 0.45, -0.85), w.sweep * free);
     }
     if (w.lunge > 0) {
       pointLimb(bones.thighL, this.kneeL, dir(0, -0.6, -0.8), w.lunge);
@@ -805,7 +834,7 @@ export class HeroKit {
     }
     this.aimHilt(dir(-0.15, 0.25, 1), w.wind);
     this.aimHilt(dir(0, 0, -1), w.lunge);
-    this.aimHilt(dir(-1, 0.05, -0.1), w.sweep);
+    this.aimHilt(low ? dir(Math.sin(sweepAt), -0.1, -Math.cos(sweepAt)) : dir(-1, 0.05, -0.1), w.sweep);
     if (w.cut < 0.01) this.lastBlade.copy(HILT_REST);
   }
 

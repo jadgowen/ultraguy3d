@@ -293,7 +293,7 @@ export class HeroRig {
     this.aimWeight = wantAim ? Math.min(1, this.aimWeight + AIM_RAISE * dt) : Math.max(0, this.aimWeight - AIM_LOWER * dt);
     this.chargeWeight = charging ? Math.min(1, this.chargeWeight + CHARGE_FADE * dt) : Math.max(0, this.chargeWeight - CHARGE_FADE * dt);
     this.overlay.get('charge')?.setEffectiveWeight(this.chargeWeight);
-    const kitPose = { time: p.time, grounded: p.grounded, speed: p.speed, down: p.down, aimWeight: this.aimWeight };
+    const kitPose = { time: p.time, grounded: p.grounded, speed: p.speed, down: p.down, aimWeight: this.aimWeight, sliding: p.sliding };
     this.kit?.update(dt, p.kit ?? NO_KIT, kitPose, visible);
 
     // Back to rest first: the clips then set it if they animate it, and the aim blends over that

@@ -1742,6 +1742,22 @@ sliding forward."
   off the ground, frame after frame (it fails without the mixer fix).
 - **Still to do:** your playtest; the Clip Dash (the dash in the air) is unchanged.
 
+## Round 145: the slide sweeps the sword
+
+Swing mid-slide and the sword dash is now a low sweep that suits the hip slide. Before, he spun right round, which
+from the seated slide was a spin on his backside.
+
+- ☑ **The low sweep** (`src/render/kit.ts`, `LOW_SWEEP`): a sword dash started from a slide keeps him down on his
+  hip and facing ahead. The lit blade sweeps flat, about half a metre off the floor, from behind his left, across in
+  front of him and round to behind his right, fast then easing out. His sword arm reaches out low the way it goes
+  and his chest twists into it for the last of the way round; the cannon goes up ahead, out of its way. The blade's
+  trail draws the arc. A sword dash through a Clip Dash (in the air) still spins him right round.
+- ☑ **The light** (`src/main.ts`): from a slide, the sweep's slash arc lies flat at blade height, left round to right.
+  What it hits and parries is unchanged (the sword dash's 2.8 m all round him).
+- ☑ **Tests** (`tests/kit.test.ts`): from a slide, the blade stays low, he doesn't turn, his hips stay down, and the
+  tip goes from his left through ahead to his right; the spin test now runs through a Clip Dash.
+- **Still to do:** your playtest.
+
 ## Next
 
 <!-- Add notes here as you play. -->

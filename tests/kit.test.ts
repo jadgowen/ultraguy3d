@@ -130,14 +130,14 @@ describe('the kit on the game model', () => {
     expect(k.limbs.plasma.lit).toBe(false);
   });
 
-  it('the sword dash: he spins right round, the blade out to his side and lit, and ends facing where he was', async () => {
+  it('the sword dash through a Clip Dash: he spins right round, the blade out to his side and lit, and ends facing where he was', async () => {
     const r = await rig();
     const k = r.kit!;
-    play(r, 0.3, { sliding: true, grounded: true, kit: kit({ blade: { since: 99, combo: 2, held: 0, lunge: 0, sweep: 0 } }) });
+    play(r, 0.3, { grounded: false, kit: kit({ blade: { since: 99, combo: 2, held: 0, lunge: 0, sweep: 0 } }) });
     const angles: number[] = [];
     const steps = Math.round(BLADE.sweepTime * 60);
     for (let i = 0; i < steps; i++) {
-      play(r, 1 / 60, { sliding: true, grounded: true, kit: kit({ blade: { since: 99, combo: 2, held: 0, lunge: 0, sweep: BLADE.sweepTime - i / 60 } }) }, 1 + i / 60);
+      play(r, 1 / 60, { grounded: false, kit: kit({ blade: { since: 99, combo: 2, held: 0, lunge: 0, sweep: BLADE.sweepTime - i / 60 } }) }, 1 + i / 60);
       const tip = world(k.limbs.bladeTip);
       angles.push(Math.atan2(tip.x, tip.z));
     }
@@ -149,6 +149,34 @@ describe('the kit on the game model', () => {
     play(r, 0.5, { kit: kit({ blade: { since: 99, combo: 2, held: 0, lunge: 0, sweep: 0 } }) }, 2);
     expect(k.weights.sweep).toBeLessThan(0.05);
     expect(k.limbs.plasma.lit).toBe(false);
+  });
+
+  it('the sword dash from a slide: he stays down on his hip facing ahead, the lit blade swept low round him, left to right', async () => {
+    const r = await rig();
+    const k = r.kit!;
+    const at = (sweep: number) => ({ sliding: true, grounded: true, kit: kit({ blade: { since: 99, combo: 2, held: 0, lunge: 0, sweep } }) });
+    play(r, 0.5, at(0));
+    const facing = r.root.rotation.y;
+    const angles: number[] = [];
+    const steps = Math.round(BLADE.sweepTime * 60);
+    for (let i = 0; i < steps; i++) {
+      play(r, 1 / 60, at(BLADE.sweepTime - i / 60), 1 + i / 60);
+      const tip = world(k.limbs.bladeTip);
+      const hips = world(r.root.getObjectByName('hips')!);
+      if (i > 2) {
+        expect(tip.y).toBeLessThan(0.9); // low: just off the floor, not up round his chest
+        expect(tip.y).toBeGreaterThan(0.05); // (and not through it)
+        expect(r.root.rotation.y).toBeCloseTo(facing, 5); // no spin
+        expect(hips.y).toBeLessThan(0.55); // still down on his hip
+      }
+      angles.push(Math.atan2(tip.x - hips.x, -(tip.z - hips.z))); // from straight ahead, + to his right (facing -Z)
+    }
+    expect(k.limbs.plasma.lit).toBe(true);
+    expect(k.weights.sweep).toBeGreaterThan(0.9);
+    // From his left round to his right, through in front of him
+    expect(angles[2]).toBeLessThan(-0.5);
+    expect(angles[angles.length - 1]).toBeGreaterThan(1.2);
+    expect(angles.some((a) => Math.abs(a) < 0.3)).toBe(true);
   });
 
   it('the Clip Dash leaves afterimages, which fade after', async () => {

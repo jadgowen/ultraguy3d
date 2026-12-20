@@ -181,7 +181,7 @@ export class SimpleHero {
   /** Poses him for this frame. `visible` false hides him (first person, or the camera too close). */
   update(dt: number, p: HeroPose, visible: boolean): void {
     this.root.visible = visible && p.shown;
-    const kitPose = { time: p.time, grounded: p.grounded, speed: p.speed, down: p.downFor > 0, aimWeight: p.charge > 0.15 || this.kick > 0 ? 1 : 0 };
+    const kitPose = { time: p.time, grounded: p.grounded, speed: p.speed, down: p.downFor > 0, aimWeight: p.charge > 0.15 || this.kick > 0 ? 1 : 0, sliding: p.sliding };
     this.kit.update(dt, p.kit ?? NO_KIT, kitPose, visible && p.shown);
     if (!visible) return;
     this.kit.restPose();
