@@ -67,7 +67,7 @@ describe('the kit on the game model', () => {
     const fistY = () => world(k.limbs.tipL).y;
     play(r, 0.5, {});
     const idle = fistY();
-    expect(idle).toBeLessThan(0.9); // at his side
+    expect(idle).toBeLessThan(1.15); // in his guard, below his chest (well under where he climbs)
     const climbing: number[] = [];
     for (let i = 0; i < 40; i++) {
       play(r, 1 / 60, { grounded: false, vy: 5, kit: kit({ grip: 'climb' }) }, 0.5 + i / 60);

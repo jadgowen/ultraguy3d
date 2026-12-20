@@ -1649,6 +1649,21 @@ Task: make it clear Rivet's walker's stomp (the smash-down, the Ray Line's butto
   out of a dive, a heavy one, further.
 - **Still to do:** your playtest: whether amber reads well on every ground in SCALE's town.
 
+## Ultraguy v3: a fighting stance (round 142) ☑
+
+Playtest: "maybe it's UG's posture because he's standing straight up. he should appear to be more battle ready,
+maybe slightly hunched and bent at the knees. like Wolverine, but a robot. right now he's just a crash test dummy."
+- ☑ **His clips play round a stance now** (`v2_clips.py`'s `stance`, set in `make_v3.py`), not round standing
+  to attention.
+  - **Standing:** hips sunk 6 cm and tipped forward, knees bent, shoulders hunched over, head up watching ahead,
+    feet set apart, the free fist up in a guard, the cannon arm cocked out at his side. The feet stay flat:
+    thigh, shin and hips' lean add up to about nothing.
+  - **Running:** a forward lean into it, knees a little more bent, the free arm pumping bent at the elbow.
+  - **In the air:** hunched a touch, the fist kept up.
+  - **Untouched:** the slide, the fall when beaten and the layered moves (the kick, the flinch, the charge).
+- ☑ The kit test's idle fist is "in his guard, below his chest" now, not "at his side".
+- **Still to do:** your playtest of how it feels in motion.
+
 ## Next
 
 <!-- Add notes here as you play. -->

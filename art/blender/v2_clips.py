@@ -15,8 +15,11 @@ CLIPS = ["idle", "run", "jump", "fall", "doubleJump", "slide", "death", "shoot",
 LOOP = {"idle", "run", "fall", "slide", "charge"}
 
 
-def add_clips(rig, hip_scale=1.0):
-    """`hip_scale`: hip drops (the slide, the fall when beaten) scaled for a taller model's longer legs."""
+def add_clips(rig, hip_scale=1.0, stance=None):
+    """`hip_scale`: hip drops (the slide, the fall when beaten) scaled for a taller model's longer legs.
+    `stance`: clip name -> (bone -> (x, y, z) added to every key of that bone, metres the hips sink): a pose
+    the clip is played round (v3's fighting crouch), instead of standing straight."""
+    stance = stance or {}
     rig.animation_data_create()
 
     def clip(name, seconds, keys, hips=None):
@@ -25,6 +28,15 @@ def add_clips(rig, hip_scale=1.0):
         action.use_fake_user = True
         rig.animation_data.action = action
         frames = round(seconds * FPS)
+        if name in stance:
+            offsets, sink = stance[name]
+            keys = dict(keys)
+            for bone, off in offsets.items():
+                if bone in keys:
+                    keys[bone] = [(k[0], *(((k[i + 1] if len(k) > i + 1 else 0) + off[i]) for i in range(3))) for k in keys[bone]]
+                else:
+                    keys[bone] = [(0, *off), (1, *off)]
+            hips = [(t, dz + sink / hip_scale) for t, dz in (hips or [(0, 0), (1, 0)])]
         # Every bone keyed at the start (rest unless given), so nothing carries over between clips
         for pb in rig.pose.bones:
             pb.rotation_euler = (0, 0, 0)

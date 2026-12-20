@@ -673,8 +673,36 @@ muzzle.parent_bone = "foreArmR"
 bpy.context.view_layer.update()
 muzzle.matrix_world = Matrix.Translation(Vector(MUZZLE))
 
-# --- Clips: v2's, the hip drops scaled for his longer legs ---
-add_clips(rig, hip_scale=HIP_Z / 0.71)
+# --- Clips: v2's, the hip drops scaled for his longer legs, played round a fighting stance ---
+# Not a crash test dummy standing to attention: hips sunk and tipped forward, knees bent, shoulders hunched over,
+# head up watching ahead, feet apart, the free fist up in a guard, the cannon arm cocked. (Legs and arms swing
+# forward with -X; the hips and spine lean forward with +X. The hips' lean carries the legs back with it, so the
+# thighs go further forward to keep the feet flat: thigh + shin + hips is about 0.)
+GUARD = {
+    "hips": (0.2, 0, 0),
+    "spine": (0.32, 0, 0),
+    "head": (-0.48, 0, 0),
+    "thighL": (-0.6, 0, -0.15), "thighR": (-0.6, 0, 0.15),
+    "shinL": (0.5, 0, 0), "shinR": (0.5, 0, 0),
+    "upperArmL": (-0.4, 0, 0.18), "foreArmL": (-1.25, 0, 0),
+    "upperArmR": (-0.42, 0, 0.22), "foreArmR": (-0.5, 0, 0),
+}
+RUNNING = {
+    "hips": (0.16, 0, 0),
+    "spine": (0.16, 0, 0),
+    "head": (-0.28, 0, 0),
+    "thighL": (-0.18, 0, -0.03), "thighR": (-0.18, 0, 0.03),
+    "shinL": (0.22, 0, 0), "shinR": (0.22, 0, 0),
+    "foreArmL": (-0.5, 0, 0),
+}
+AIRBORNE = {"spine": (0.08, 0, 0), "head": (-0.1, 0, 0), "foreArmL": (-0.6, 0, 0)}
+add_clips(rig, hip_scale=HIP_Z / 0.71, stance={
+    "idle": (GUARD, -0.06),
+    "run": (RUNNING, -0.035),
+    "jump": (AIRBORNE, 0.0),
+    "fall": (AIRBORNE, 0.0),
+    "doubleJump": (AIRBORNE, 0.0),
+})
 
 # --- Guide: 1.7 m ---
 g = rounded_box(0.8, 0.5, 1.7, 0.01)
