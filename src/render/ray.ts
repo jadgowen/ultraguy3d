@@ -682,28 +682,44 @@ export class RayMesh {
   }
 }
 
-/** The Ray Line's anchors: rings of light, turning. */
+/**
+ * The Ray Line's anchors (round 175: big, to be seen from far off): two rings of light crossing, turning, a
+ * glowing core in them, a soft glow round the lot, breathing; its own light.
+ */
 export class AnchorMeshes {
-  private readonly rings: THREE.Group[] = [];
+  private readonly rings: { g: THREE.Group; inner: THREE.Mesh; glow: THREE.Mesh }[] = [];
 
   constructor(scene: THREE.Object3D, anchors: readonly Vec3[]) {
     const mat = new THREE.MeshBasicMaterial({ color: GOLD });
-    const core = new THREE.MeshStandardMaterial({ color: '#fff2b0', emissive: GOLD, emissiveIntensity: 1.5 });
+    const thin = new THREE.MeshBasicMaterial({ color: '#fff2b0' });
+    const core = new THREE.MeshStandardMaterial({ color: '#fff2b0', emissive: GOLD, emissiveIntensity: 2 });
+    const glowMat = new THREE.MeshBasicMaterial({ color: GOLD, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false });
+    const outer = new THREE.TorusGeometry(0.85, 0.1, 10, 36);
+    const innerGeo = new THREE.TorusGeometry(0.6, 0.06, 8, 30);
+    const coreGeo = new THREE.SphereGeometry(0.26, 14, 10);
+    const glowGeo = new THREE.SphereGeometry(1.25, 18, 12);
     for (const a of anchors) {
       const g = new THREE.Group();
-      g.add(new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.06, 8, 24), mat));
-      g.add(new THREE.Mesh(new THREE.SphereGeometry(0.12, 10, 8), core));
-      g.add(new THREE.PointLight(GOLD, 2, 5));
+      g.add(new THREE.Mesh(outer, mat));
+      const inner = new THREE.Mesh(innerGeo, thin);
+      g.add(inner);
+      g.add(new THREE.Mesh(coreGeo, core));
+      const glow = new THREE.Mesh(glowGeo, glowMat);
+      glow.renderOrder = 4;
+      g.add(glow);
+      g.add(new THREE.PointLight(GOLD, 3, 9));
       g.position.set(a.x, a.y, a.z);
       scene.add(g);
-      this.rings.push(g);
+      this.rings.push({ g, inner, glow });
     }
   }
 
   sync(time: number): void {
-    this.rings.forEach((g, i) => {
+    this.rings.forEach(({ g, inner, glow }, i) => {
       g.rotation.y = time * 1.5 + i;
       g.rotation.x = Math.sin(time + i) * 0.3;
+      inner.rotation.x = Math.PI / 2 + time * 2.1;
+      glow.scale.setScalar(1 + Math.sin(time * 3 + i) * 0.12);
     });
   }
 }

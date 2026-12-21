@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import type { Boss } from '../game/boss';
 import { SPLINE, railFading } from '../game/spline';
+import { GRIND } from '../game/grind';
 
 const CYAN = '#7af0ff';
 const WHITE = '#ffffff';
@@ -125,8 +126,10 @@ export class SplineMesh {
       this.railMesh = null;
     }
     if (!points || points.length < 2) return;
-    const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(p.x, p.y, p.z)));
-    this.railMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(4, points.length * 3), 0.11, 8, false), this.railMat);
+    // (thick, as the yard's are: its top's the line you ride)
+    const r = GRIND.radius * 1.1;
+    const curve = new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(p.x, p.y - (r - 0.05), p.z)));
+    this.railMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, Math.max(4, points.length * 3), r, 12, false), this.railMat);
     this.world.add(this.railMesh);
   }
 }

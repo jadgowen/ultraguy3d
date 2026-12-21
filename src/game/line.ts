@@ -8,7 +8,7 @@ import { rayVsBox } from './collision';
 export const LINE = {
   /** How far it reaches, and how far off your aim a target can be (radians). */
   range: 24,
-  cone: 0.2,
+  cone: 0.24,
   /** Pulling you: speed (m/s), and it lets go this close to the anchor, or after this long. */
   speed: 20,
   arrive: 1.4,

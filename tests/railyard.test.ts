@@ -329,7 +329,8 @@ describe('the longer way (the wires, the cranes, the coaling tower)', () => {
     expect(WIRE_E.points[0].z).toBeGreaterThan(end(WIRE_W)); // (the east one starts before the west one snaps)
     expect(WIRE_W2.points[0].z).toBeGreaterThan(end(WIRE_E)); // (and the west one starts again before the east one snaps)
     expect(end(WIRE_W) - WIRE_W2.points[0].z).toBeGreaterThan(8); // (too far to just jump the snap)
-    expect(Math.abs(WIRE_E.points[0].x - WIRE_W.points[0].x)).toBeGreaterThan(GRIND.reach * 3);
+    // (far enough apart that their catches don't overlap: landing on one never takes you onto the other)
+    expect(Math.abs(WIRE_E.points[0].x - WIRE_W.points[0].x)).toBeGreaterThan(GRIND.reach * 2 + 0.3);
     // Nothing under them
     const under = RAILYARD_LEVEL.blocks.filter((b) => b.kind === 'floor' && b.max.z < SUBSTATION.min.z && b.min.z > COAL.max.z);
     expect(under).toEqual([]);

@@ -2273,6 +2273,22 @@ Most of what you fight is smaller than Ultraguy. This one's a wall.
 - **Still to do:** your playtest: the vents with spikes under them (no more resting on the bottom), whether 30 panels
   is too thick for skipping every pylon, the grotto's lighting.
 
+## Round 175: grinding, forgiving; bigger Ray Line anchors
+
+- ☑ **Rails, bigger and forgiving** (`GRIND` in `src/game/grind.ts`): a rail catches your feet 1.3 m off to the side
+  (was 0.75), from 1.5 m over its top (was 1.0) or 0.8 m under it (was 0.45), and while you're still rising at up to
+  5 m/s (was 3), so at full speed a rail's easy to land on. Caught off to one side, you're drawn onto it over about
+  a fifth of a second (`GRIND.ease`), not snapped. Drawn more than twice as thick (`GRIND.radius` 0.2, was 0.09), its
+  top the line you ride, its polished stripe wider: the yard's rails and SPLINE's.
+- ☑ **Ray Line anchors, bigger, everywhere** (`AnchorMeshes` in `src/render/ray.ts`): a gold ring twice the size, a
+  second ring turning inside it, a core twice as big, a soft breathing glow round it all, and a brighter light that
+  reaches further. Its aim's a touch more forgiving (`LINE.cone` .24, was .2).
+- ☑ Tests: `tests/grindfeel.test.ts` (the wide catch; caught from above, below and rising; drawn on, never away;
+  at 32 m/s falling across it a step at a time it still catches). The wires' test now checks their catches can't
+  overlap. Checked in game: the thick rail, a drop 1.15 m to one side caught and eased on, an anchor from 16 m.
+  935 tests pass.
+- **Still to do:** your playtest on the feel at speed; then the level's restructure.
+
 ## Next
 
 <!-- Add notes here as you play. -->

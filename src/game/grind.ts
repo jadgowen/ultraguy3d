@@ -12,10 +12,18 @@ export interface Rail {
 }
 
 export const GRIND = {
-  /** How close (sideways) your feet have to come to a rail to catch it, and how far above it / below its top. */
-  reach: 0.75,
-  above: 1.0,
-  below: 0.45,
+  /**
+   * How close (sideways) your feet have to come to a rail to catch it, and how far above it / below its top
+   * (round 175: forgiving, so a rail at speed's easy to land on); and how fast you can still be rising and catch it.
+   */
+  reach: 1.3,
+  above: 1.5,
+  below: 0.8,
+  rising: 5,
+  /** Caught off to one side, you're drawn onto the rail over a moment (not snapped): how fast that eases. */
+  ease: 22,
+  /** How thick a rail's drawn (its radius): src/render/rails.ts, src/render/spline.ts. */
+  radius: 0.2,
   /** You ride this high over the rail's line (its top). */
   ride: 0.12,
   /** Speeds: at least, at most, and what you get on (at least this) if you weren't going that fast. */
@@ -43,6 +51,8 @@ export interface GrindState {
   /** The boost's seconds left, and the wait before the next. */
   boost?: number;
   boostWait?: number;
+  /** Where you were when you caught it, from where you're riding (eases away to nothing). */
+  lag?: Vec3;
 }
 
 /** Kneel low and push (the slide button): a boost along the rail. False if it's not ready. */
@@ -98,7 +108,7 @@ export function nearestOnRail(r: Rail, p: Vec3): { s: number; pos: Vec3; flat: n
 
 /** Falling (or about level) near a rail, feet just over it: on you get. `last`/`wait`: the rail you just left. */
 export function tryCatch(rails: readonly Rail[], feet: Vec3, vel: Vec3, yaw: number, last: Rail | null, wait: number): GrindState | null {
-  if (vel.y > 3) return null;
+  if (vel.y > GRIND.rising) return null;
   for (const r of rails) {
     if (r === last && wait > 0) continue;
     if (r.points.length < 2) continue;
@@ -110,7 +120,8 @@ export function tryCatch(rails: readonly Rail[], feet: Vec3, vel: Vec3, yaw: num
     let along = vel.x * tan.x + vel.z * tan.z;
     if (Math.abs(along) < 0.5) along = -Math.sin(yaw) * tan.x - Math.cos(yaw) * tan.z;
     const speed = Math.max(GRIND.catch, Math.min(GRIND.max, Math.hypot(vel.x, vel.z)));
-    return { rail: r, s: n.s, dir: along >= 0 ? 1 : -1, speed, time: 0 };
+    const lag = { x: feet.x - n.pos.x, y: feet.y - (n.pos.y + GRIND.ride), z: feet.z - n.pos.z };
+    return { rail: r, s: n.s, dir: along >= 0 ? 1 : -1, speed, time: 0, lag };
   }
   return null;
 }
@@ -133,5 +144,11 @@ export function stepGrind(g: GrindState, dt: number, gravity: number): { pos: Ve
   g.s = Math.max(0, Math.min(len, g.s));
   const { pos, tan } = railAt(g.rail, g.s);
   const vel = { x: tan.x * g.dir * g.speed, y: tan.y * g.dir * g.speed, z: tan.z * g.dir * g.speed };
-  return { pos: { x: pos.x, y: pos.y + GRIND.ride, z: pos.z }, vel, end };
+  // Drawn onto it (caught off to one side): what's left of the gap, easing away
+  const lag = g.lag ?? { x: 0, y: 0, z: 0 };
+  const k = Math.exp(-GRIND.ease * dt);
+  g.lag = { x: lag.x * k, y: lag.y * k, z: lag.z * k };
+  if (Math.hypot(g.lag.x, g.lag.y, g.lag.z) < 0.01) g.lag = undefined;
+  const off = g.lag ?? { x: 0, y: 0, z: 0 };
+  return { pos: { x: pos.x + off.x, y: pos.y + GRIND.ride + off.y, z: pos.z + off.z }, vel, end };
 }
