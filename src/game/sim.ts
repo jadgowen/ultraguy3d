@@ -123,7 +123,7 @@ export type SimEvent =
   | { type: 'enemyKilled'; at: Vec3; kind: Enemy['kind']; crit?: boolean; big?: boolean }
   | { type: 'enemyFire'; at: Vec3 }
   | { type: 'enemyShotWall'; at: Vec3; look?: EnemyShot['look']; dir?: Vec3 }
-  | { type: 'hurt'; amount: number }
+  | { type: 'hurt'; amount: number; from?: Vec3 }
   | { type: 'pit' }
   /** Landed on the spikes at the bottom of a pit (as bad as falling). */
   | { type: 'spiked'; at: Vec3 }
@@ -1572,7 +1572,7 @@ export class Sim {
     this.invuln = INVULN_TIME;
     if (amount > 0) {
       this.healing = 0;
-      this.emit({ type: 'hurt', amount });
+      this.emit({ type: 'hurt', amount, ...(from ? { from: { ...from } } : {}) });
       this.chargeUltra(amount * OVERDRIVE.perHurt);
     }
     const p = this.player;

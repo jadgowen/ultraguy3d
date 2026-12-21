@@ -303,8 +303,8 @@ export class HeroModel {
     this.rig?.fire(chargeLevel);
   }
 
-  hurt(): void {
-    this.rig?.hurt();
+  hurt(by = 1): void {
+    this.rig?.hurt(by);
   }
 
   land(speed: number): void {

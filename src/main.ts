@@ -10,7 +10,7 @@ import { applyLook, eyeHeight, inWater, lookDir } from './game/player';
 import { CLEAR_TIME, CORE, DEATH_TIME, SHELL, Sim, VICTORY_TIME } from './game/sim';
 import { WEAPONS, WHEEL, type WeaponId } from './game/weapons';
 import { DEFAULT_THEME, type Level } from './game/level';
-import { Hud } from './hud';
+import { hitAngle, Hud } from './hud';
 import { Feel } from './feel';
 import { OVERDRIVE } from './game/overdrive';
 import { type FrameInput, Input } from './input';
@@ -1285,6 +1285,9 @@ const CLIP_DASH_BURST = { reach: 1.9, jet: false };
 /** And the view, thrown wider by this many degrees as he goes, easing back. */
 const CLIP_DASH_FOV = 12;
 let dashKick = 0;
+/** Getting hit: a hit this big (damage) or more gets the most of it; the freeze (s) and how hard he's thrown back
+ *  (the hurt clip's weight) for a small one. */
+const HURT_FEEL = { big: 4, stop: 0.06, flinch: 1.4 };
 /** An enemy going up: its shockwave ring's reach (m), how many embers, how loud the boom, how hard its parts are
  *  thrown away from you (m/s); a big or critical kill's, and how far it kicks the view out (degrees). */
 const KILL_BLAST = { plain: { ring: 1.6, embers: 10, boom: 0.3, throw: 4 }, big: { ring: 2.6, embers: 20, boom: 0.55, throw: 7 }, fov: 3 };
@@ -1578,12 +1581,24 @@ function present(): void {
         impacts.spawn(ev.at, colour, ev.dir);
         break;
       }
-      case 'hurt':
-        rumble(input.padDevice, 180, 0.7, 0.4);
-        hero.hurt();
+      case 'hurt': {
+        // Hit: everything stops for an instant, he's thrown back hard, sparks and a flash off him, a deep punch
+        // under the hurt sound, the view and the gauge jolted, a red crescent showing where it came from, a hard
+        // rumble (all of it more for a bigger hit)
+        const k = Math.min(1, ev.amount / HURT_FEEL.big);
+        const c = sim.chest(), p = sim.player;
+        rumble(input.padDevice, 200 + 150 * k, 0.8, 0.5 + 0.4 * k);
+        hero.hurt(HURT_FEEL.flinch + k * 0.4);
         hud.flashHurt();
-        sound.play('hurt', { volume: 0.7 });
+        hud.hitFrom(ev.from ? hitAngle(p.yaw, p.pos, ev.from) : null);
+        hitStop = Math.max(hitStop, HURT_FEEL.stop + k * 0.04);
+        shake = Math.max(shake, 0.18 + 0.12 * k);
+        particles.burst(c, ['#ff3a2a', '#ffffff', '#ffb040'], 14 + Math.round(10 * k), 6, 0.07, 0.3, 4);
+        impacts.spawn(c, '#ff3a2a');
+        sound.play('hurt', { volume: 0.75 });
+        sound.play('punch', { volume: 0.5 + 0.2 * k, rate: 0.55 });
         break;
+      }
       case 'pit': hud.say('FELL!', 1); break;
       case 'spiked':
         hud.say('SPIKES!', 1);

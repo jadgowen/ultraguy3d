@@ -223,6 +223,15 @@
       #hurt { inset: 0; box-shadow: inset 0 0 120px 40px #ff2020; opacity: 0; }
       #hurt.go { animation: hurt 0.45s ease-out; }
       @keyframes hurt { from { opacity: 0.9; } to { opacity: 0; } }
+      /* Where a hit came from: a red crescent round the reticle at that side, fading; and the gauge shakes */
+      #hurtdir { inset: 0; opacity: 0; }
+      #hurtdir i { position: absolute; left: 50%; top: 50%; width: 46vmin; height: 46vmin; margin: -23vmin 0 0 -23vmin; border-radius: 50%;
+        border-top: 7px solid #ff3a2a; filter: drop-shadow(0 -4px 8px #ff2020); transform: rotate(var(--a, 0rad)); }
+      #hurtdir.go { animation: hurtdir 0.9s ease-out; }
+      @keyframes hurtdir { 0% { opacity: 1; } 60% { opacity: 0.8; } 100% { opacity: 0; } }
+      body.on-title #hurtdir, body.paused #hurtdir { display: none; }
+      #gauge.jolt svg { animation: gauge-jolt 0.32s ease-out; }
+      @keyframes gauge-jolt { 0% { transform: translate(-8px, 4px); } 25% { transform: translate(6px, -3px); } 50% { transform: translate(-3px, 2px); } 100% { transform: none; } }
 
       /* On the title screen the game HUD hides; the camera orbits behind the menu. */
       body.on-title #gauge, body.on-title #boss, body.on-title #crosshair, body.on-title #score, body.on-title #clock, body.on-title #bolts, body.on-title #card { display: none; }
@@ -382,6 +391,7 @@
     <div id="ready" class="hud">READY</div>
     <div id="beamflash" class="hud"></div>
     <div id="hurt" class="hud"></div>
+    <div id="hurtdir" class="hud"><i></i></div>
     <div id="crosshair" class="hud"></div>
     <div id="gauge" class="hud"></div>
     <div id="boss" class="hud"></div>

@@ -2039,6 +2039,20 @@ the middle of a 72 px dial, so a long one (a pad's D-pad) broke onto two lines.
 - ☑ Checked in game with a kill on a hopper in Mission 1, slowed; all tests pass.
 - **Still to do:** your playtest.
 
+## Round 164: getting hit, harder
+
+- ☑ **The hit** (`src/main.ts`, `hurt`, `HURT_FEEL`): everything stops for an instant (0.06 s, up to 0.1 for a big
+  hit); sparks and a red flash off him; a deep punch under the hurt sound; the view jolted harder; a longer, harder
+  rumble. All of it scales with how much it took (4 damage or more gets the most).
+- ☑ **Thrown back harder** (`src/render/animator.ts`, `hurt(by)`): his flinch is played at 1.4 times (up to 1.8 for
+  a big hit), not as made.
+- ☑ **Where it came from** (`src/hud.ts`, `hitFrom`, `hitAngle`; `index.html`, `#hurtdir`): a red crescent round
+  the reticle on the side the hit came from (ahead, behind, either side, as you're facing), fading over 0.9 s; and
+  the gauge round the reticle shakes. The sim's hurt event now says where it came from (`src/game/sim.ts`).
+- ☑ **Test** (`tests/hitAngle.test.ts`): ahead, right, left and behind read right, and turn with him.
+- ☑ Checked in game with a hit from his right in Mission 1: the crescent on the right, the gauge shaking.
+- **Still to do:** your playtest.
+
 ## Next
 
 <!-- Add notes here as you play. -->

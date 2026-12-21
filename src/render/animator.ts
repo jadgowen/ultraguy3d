@@ -269,10 +269,6 @@ export class HeroRig {
     }
   }
 
-  private overlayOnce(name: OverlayClip): void {
-    this.overlay.get(name)?.reset().play();
-  }
-
   setColors(main: string, light: string, look: Partial<SuitLook> = {}): void {
     // The cannon ('barrel') keeps its own colour whatever the weapon (or suit), as in the 2D game
     paintSuit(this.mats.get(MATERIALS.main), this.mats.get(MATERIALS.light), { ...look, main, light });
@@ -310,8 +306,9 @@ export class HeroRig {
     this.aimHold = AIM_HOLD;
   }
 
-  hurt(): void {
-    this.overlayOnce('hurt');
+  /** Hit: thrown back for a moment (`by`: how hard; 1 is the clip as made). */
+  hurt(by = 1): void {
+    this.overlay.get('hurt')?.reset().setEffectiveWeight(by).play();
   }
 
   /** Down from a jump or a fall at `speed` m/s: he takes it in a crouch, deeper the harder he lands. */

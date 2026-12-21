@@ -124,6 +124,13 @@ const FUEL_SEGS = 20;
 /** OVERDRIVE's meter: across the top of the reticle, between the life and the shell (left to right as it fills). */
 export const ULTRA_ARC = { from: 114, to: 66, segs: 16 };
 
+/** Where a hit came from, as the player sees it: radians clockwise from straight ahead (facing `yaw`, standing at
+ *  `at`; 0 ahead, π/2 to the right, ±π behind). */
+export function hitAngle(yaw: number, at: { x: number; z: number }, from: { x: number; z: number }): number {
+  const a = Math.atan2(-Math.sin(yaw), -Math.cos(yaw)) - Math.atan2(from.x - at.x, from.z - at.z);
+  return Math.atan2(Math.sin(a), Math.cos(a));
+}
+
 export class Hud {
   private readonly fps = document.getElementById('fps')!;
   private readonly score = document.getElementById('score')!;
@@ -138,6 +145,7 @@ export class Hud {
   private readonly banner = document.getElementById('banner')!;
   private readonly card = document.getElementById('card')!;
   private readonly hurt = document.getElementById('hurt')!;
+  private readonly hurtDir = document.getElementById('hurtdir')!;
   private readonly ready = document.getElementById('ready')!;
   private readonly beamFlash = document.getElementById('beamflash')!;
   private readonly wheel = document.getElementById('wheel')!;
@@ -494,6 +502,18 @@ export class Hud {
     this.hurt.classList.remove('go');
     void this.hurt.offsetWidth; // restart the animation
     this.hurt.classList.add('go');
+  }
+
+  /** Hit hard: a red crescent at the edge of the view, round the way the hit came from (`angle`: radians clockwise
+   *  from straight ahead; null: from nowhere in particular), and the gauge shakes. */
+  hitFrom(angle: number | null): void {
+    for (const [el, show] of [[this.hurtDir, angle !== null], [this.gauge, true]] as const) {
+      el.classList.remove('go', 'jolt');
+      if (!show) continue;
+      void (el as HTMLElement).offsetWidth;
+      el.classList.add(el === this.gauge ? 'jolt' : 'go');
+    }
+    if (angle !== null) this.hurtDir.style.setProperty('--a', `${angle}rad`);
   }
 
   /**
