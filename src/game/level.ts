@@ -39,6 +39,8 @@ export interface Block extends Box {
   glass?: boolean;
   /** Not drawn (something else draws it: DEPTH's tower). */
   unseen?: boolean;
+  /** A barrier over a rail (a grind run's): grind into it and you crash through it (hurt, and slowed). */
+  crash?: boolean;
   /** Drawn as this natural surface, not its kind's tiles (src/render/world.ts naturalTexture). */
   look?: 'sand' | 'coral' | 'rock' | 'rust' | 'asphalt' | 'paving' | 'marble' | 'gravel' | 'boxcar' | 'girder' | 'planks' | 'mud' | 'bark' | 'reeds' | 'cobbles' | 'carpet' | 'fabric' | 'wood' | 'rack' | 'leaves' | 'concrete' | 'lab' | 'plate' | 'hazard';
 }
@@ -242,6 +244,12 @@ export interface Level {
   anchors?: Vec3[];
   /** The anchors swing you (on a rope) instead of pulling you to them (the rail yard). */
   swingAnchors?: boolean;
+  /**
+   * A grind run (the night line, src/levels/nightline.ts): rails all the way. Grinding's never slower than `min`
+   * (you catch a rail at `catch` at least); the camera swings round behind you as you ride; falling, you're
+   * drawn toward the rail under you; the Ray Line finds a hook ahead of you without your aiming at it.
+   */
+  grindRun?: { min: number; catch: number };
   /** Turning rooms (Mission 6), and the switches on their walls that turn them. */
   rooms?: RoomSpec[];
   switches?: SwitchSpec[];

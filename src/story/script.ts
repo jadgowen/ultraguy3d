@@ -653,41 +653,34 @@ export const WALKER: Record<string, Line[]> = {
   ],
 };
 
-/** The rail yard: CONTINUITY. SPLINE's freight yard (src/levels/railyard.ts): the only way across is along the rails. */
+/** The night line: CONTINUITY. SPLINE's line, at night (src/levels/nightline.ts): three rails, ridden all the way. */
 export const RAILYARD: Record<string, Line[]> = {
   start: [
-    R("The old freight yard. Or what's left of it. Somebody's culled every bit of ground between the platforms."),
-    R("But not the rails! CULL's machines never could get rid of a good line. Jump onto one and ride it. Fast."),
+    R("SPLINE's line. Three rails, high over the city, all the way to its roundhouse. And not a scrap of ground between here and there."),
+    R("So you don't get off. Not once. Ride them the whole way. It's night, so watch for the lamps."),
     P('bwee-eee! (it is sliding down the inside of the hold on its tummy)'),
   ],
-  railStart: [R("See the handrail? Jump, and come down on it. You'll stick. Jump again to get off. And crouch down low on it, the slide button, for a burst of speed.")],
-  railGap: [R("The ground runs out right there. The rail doesn't. Stay on it, and it'll carry you over.")],
-  railCut: [
-    R("Big gap. The cable goes down into it and snaps off at a pole halfway. There's another one climbing out the far side."),
-    R("Fly off the end of the first. Land on the second. Easy! For somebody."),
+  railStart: [R("Run off the end of the platform and jump onto a rail. Any of the three. You'll stick, and you won't slow down. Not on this line.")],
+  nlHop: [R("Crate on your rail! Push the stick left or right and you'll hop across onto the next one. Or jump with the stick to a side. Same thing.")],
+  nlJump: [R("Low beam across all three! Jump it. You'll land back on your rail.")],
+  nlBreaks: [R("The rails are broken up ahead. Not all at once, mind: one here, one there. Be on one that's still going.")],
+  nlChase: [
+    R("Something's coming up behind you. Bombers! They'll keep up with you and drop bombs where you're GOING."),
+    R("See a red ring on your rail? Hop off it. Or shoot them, if you can do that and steer."),
   ],
-  railWires: [
-    R("End of the deck. The substation's still standing, and the overhead line's still up on its masts. Nothing under it, mind."),
-    R("Up the stay onto a wire. They're both snapped, in different places. When yours runs out, hop across to the other one. Then back again."),
+  nlKneel: [R("High beam! You can't jump that one. Crouch down low, the slide button, and boost under it.")],
+  nlHeights: [R("The rails split! One goes up, one goes down, and there's a whole train on the middle one. Hop up or hop down. Just not straight on.")],
+  nlSwing: [
+    R("The line's out ahead. Nothing but a long drop, and hooks of light over it. One over every rail."),
+    R("Fly off the end and Ray Line the hook: you'll SWING. Let go with jump as you come up the far side, and come down on the rails past the drop."),
   ],
-  railCoal: [R("The coal stage. A rail up onto the gantry, uphill. Crouch down and boost it, or it'll slow you to a crawl.")],
-  railSwing: [
-    R("End of the gantry, and nothing past it but a long way down. See the hook of light up high? Ray Line it."),
-    R("It won't pull you in, not here: you SWING. Hold forward to swing harder, and jump to let go at the top. The water tower's below."),
+  nlAlley: [R("More bombers. Keep hopping. Keep moving. Don't give them a straight line to aim at.")],
+  nlTiers: [R("Three rails, three heights now. Up one, down one. Hop up to get over trouble, hop down to get under it.")],
+  nlGrand: [
+    R("The big drop. The river's under there, a long way down. Three rows of hooks across it."),
+    R("Swing, let go, Ray Line the next, swing, let go. Don't stop and you'll fly. Pip says go like a spider. I don't know what that means."),
   ],
-  railCranes: [
-    R("The container yard. That crane's boom's got two hooks under it, and a stack of boxes halfway along."),
-    R("Run off the end, Ray Line the first hook, swing, let go at the top onto the stack. Then the same again off the second."),
-  ],
-  railSwitch: [R("The switch yard! Rails everywhere, points and all. Ride the hump if you're brave. There's a gun on the signal box.")],
-  railBridge: [
-    R("The old bridge. The deck's gone; just its top girders left, and they're broken in the middle."),
-    R("Grind one, fly off the break, and there's a hook over the gap. Swing across and drop onto the far half. Boost it and you won't need the hook."),
-  ],
-  railTower: [
-    R("The coaling tower. There's a rail goes round and round it, all the way up, and the coal chute comes off the top."),
-    R("Hop on at the bottom. It's uphill twice round, so boost, boost, boost. Then hang on for the way down. The roundhouse door's at the bottom."),
-  ],
+  nlFinal: [R("Last stretch! Uphill, then all the way down to SPLINE's door. Boost the climb. More bombers on your tail.")],
   railYard: [R("The roundhouse. Something in there is drawing lines in the air. Pip says they're very smooth lines. Too smooth. The door'll shut behind you.")],
   /** Its cinematic: it draws itself in. (A retry: `retry`.) */
   intro: [
@@ -1363,8 +1356,8 @@ export const HAULER = {
     R("SCALE's handle's on the wall. Still a bit too big for its hook. The table, when you're ready."),
   ] as Line[],
   tableRail: [
-    { who: 'TABLE', text: "MISSION 6: CONTINUITY. The old freight yard. Nothing left between the platforms but the rails." },
-    R("I put grind plates on your boots. Don't ask how. Land on a rail and you'll stick to it. Pip's been practising on the banister."),
+    { who: 'TABLE', text: "MISSION 6: CONTINUITY. SPLINE's line, by night. Three rails across the city, and nothing else at all." },
+    R("I put grind plates on your boots. Don't ask how. Land on a rail and you'll stick to it, and you won't get off it till SPLINE's door. Pip's been practising on the banister."),
     P('bwee! (it slides past, on the banister)'),
   ] as Line[],
   backRail: [

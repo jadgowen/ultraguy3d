@@ -71,6 +71,7 @@ import { PenroseMesh } from './render/penrose';
 import { VantageMeshes } from './render/vantage';
 import { SplineMesh } from './render/spline';
 import { RailMeshes } from './render/rails';
+import { BlastMarks, NightLine } from './render/nightline';
 import { SPLINE } from './game/spline';
 import { PENROSE } from './game/penrose';
 import { SCALE } from './game/scale';
@@ -357,6 +358,9 @@ let penroseMesh!: PenroseMesh;
 let vantageMeshes: VantageMeshes | null = null;
 let splineMesh!: SplineMesh;
 let railMeshes: RailMeshes | null = null;
+/** The night line's lamps and barrier lights (a grind run), and chasers' bombs' warning rings. */
+let nightLine: NightLine | null = null;
+let blastMarks: BlastMarks | null = null;
 let miniMeshes: MiniMeshes | null = null;
 /** SCALE's town: the walker's beam and what it's holding and thrown, and CULL's drop-ships. */
 let walkerToys: WalkerToys | null = null;
@@ -590,6 +594,10 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   splineMesh = new SplineMesh(root);
   railMeshes?.dispose();
   railMeshes = info.level.rails ? new RailMeshes(root, info.level.rails) : null;
+  nightLine?.dispose();
+  nightLine = info.level.grindRun ? new NightLine(root, info.level.blocks) : null;
+  blastMarks?.dispose();
+  blastMarks = new BlastMarks(root);
   vantageMeshes?.dispose();
   vantageMeshes = info.level.vantages || info.level.gazes ? new VantageMeshes(root, info.level.vantages ?? [], info.level.gazes) : null;
   miniMeshes?.dispose();
@@ -719,7 +727,7 @@ function beginChapter(): void {
     hud.note(`MISSION ${missionNumber('walker')}`, `fire: its guns · ${keysFor(settings.keys, 'blast')}: the cannon · ${keysFor(settings.keys, 'blade')} / R1: ROCKETS · ${keysFor(settings.keys, 'line')} / L1: STOMP (in the air: DIVE) · hold ${keysFor(settings.keys, 'jump')}: BOOST · ${keysFor(settings.keys, 'slide')}: DASH · ${keysFor(settings.keys, 'use')} / Y: GRAB a car, again: THROW it`, 9, '#ff8a3a');
   } else if (chapter === 'railyard') {
     dialogue.radio(RAILYARD.start);
-    hud.note(`MISSION ${missionNumber('railyard')}`, `come down on a rail to grind it · ${keysFor(settings.keys, 'slide')}: boost · ${keysFor(settings.keys, 'jump')}: off it`, 6, '#7af0ff');
+    hud.note(`MISSION ${missionNumber('railyard')}`, `jump onto a rail · stick left/right (or ${keysFor(settings.keys, 'jump')} + a side): hop rails · ${keysFor(settings.keys, 'jump')}: jump · ${keysFor(settings.keys, 'slide')}: kneel & boost · ${keysFor(settings.keys, 'line')}: swing`, 7, '#7af0ff');
   } else if (chapter === 'vantage') {
     dialogue.radio(VANTAGE.start);
     hud.note(`MISSION ${missionNumber('vantage')}`, 'some things are only true from one place', 5, '#f4b8d8');
@@ -1914,6 +1922,22 @@ function present(): void {
           hud.note('BOOST!', '', 0.8, '#ffe060');
         }
         break;
+      case 'railHop':
+        // Across to another rail: a whoosh, sparks off the one you left
+        sound.play('whoosh', { volume: 0.55, rate: 1.5 });
+        particles.burst(ev.at, ['#fff4c0', '#7af0ff', '#ffffff'], 12, 4, 0.05, 0.3, 6);
+        break;
+      case 'railCrash':
+        // Through a barrier: a smash, splinters, a jolt
+        sound.play('crumble', { volume: 0.9, rate: 1.1 });
+        sound.synth('clang', { volume: 0.35 });
+        particles.burst(ev.at, ['#ffd23f', '#1a1a1a', '#ffffff', '#ff8a20'], 34, 8, 0.1, 0.7, 10);
+        shake = Math.max(shake, 0.35);
+        if (!said.has('scrash')) {
+          said.add('scrash');
+          hud.note('CRASH!', 'hop round them · jump the low beams · boost under the high ones', 2.4, '#ff8a20');
+        }
+        break;
       case 'swingStart':
         sound.play('whoosh', { volume: 0.6, rate: 0.9 });
         if (!said.has('sswing')) {
@@ -1922,7 +1946,7 @@ function present(): void {
         }
         break;
       case 'grindEnd':
-        if (ev.time > 1.5) hud.note(`GRIND ${ev.time.toFixed(1)}s`, '', 1.2, '#7af0ff');
+        if (ev.time > 1.5 && !sim.level.grindRun) hud.note(`GRIND ${ev.time.toFixed(1)}s`, '', 1.2, '#7af0ff'); // (a grind run's all grinding)
         if (ev.jumped) sound.play('whoosh', { volume: 0.5, rate: 1.3 });
         break;
       case 'nodeBroken':
@@ -5529,6 +5553,8 @@ function frame(now: number): void {
   }
   heroSwirl.update(playing ? dt : 0, 0, 0, sim.time);
   enemyShotMeshes.sync(sim.enemyShots.filter((s) => !s.look || s.look === 'pellet'));
+  nightLine?.sync(sim.time);
+  blastMarks?.sync(sim.enemyShots, sim.time);
   orbMeshes.sync(sim.enemyShots.filter((s) => s.look === 'orb'));
   bubbleMeshes.sync(sim.enemyShots.filter((s) => s.look === 'bubble'));
   shardMeshes.sync(sim.enemyShots.filter((s) => s.look === 'shard'));

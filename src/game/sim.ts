@@ -10,7 +10,7 @@ import { type SweepState, createSweep, legOf, resetSweep, stepSweep } from './sw
 import { FACE, type Pod, createFace, popPod } from './face';
 import { RAY, type Sight, flareHits, mirrorBox, pulseHits, rayEye, rayMirrorSpots, sunHits } from './ray';
 import { SPOTTER, stepSpotter } from './spotter';
-import { LINE, type LinePull, SWING, lineTarget } from './line';
+import { LINE, type LinePull, SWING, clearLine, lineTarget } from './line';
 import { type Boss, VOLT, bossCentre, bossDef, bossRadius, bossTouches, boltHits, createBoss, damageBoss, startIntro, stepBoss, tangible } from './boss';
 import { FOG, fogFound, fogHidden, lightLantern } from './fog';
 import { NORMAL, coreOpen, inBand, knockOver, normalCentre, normalCore } from './normal';
@@ -32,7 +32,7 @@ import { type Pickup, healAmount, placedPickup, rollDrop, stepPickup, touchesPla
 import { type DriftSpec, driftAt } from './drift';
 import { RANGE, type RangeState, createRange, hitRange, startRange, stepRange, targetsLeft } from './range';
 import { BOLTS, UPGRADE, type UpgradeId, boltValue, plated, rollBolts } from './upgrades';
-import { PLAYER_BODY, type PlayerState, TUNING, type Tuning, bodyOf, createPlayer, eyeHeight, lookDir, stepPlayer, wishDir } from './player';
+import { PLAYER_BODY, SLIDE_BODY, type PlayerState, TUNING, type Tuning, bodyOf, createPlayer, eyeHeight, lookDir, stepPlayer, wishDir } from './player';
 import { type WatchState, createWatch, seesBox, stepWatch } from './culling';
 import { BUBBLE, type BubbleBomb, createBubble, splashed, stepBubble } from './bubble';
 import { type SparkRing, RING, createRing, ringMayHit, ringTouches, stepRing, throwRing } from './ring';
@@ -66,6 +66,13 @@ export const CORE = { hp: 8, radius: 1.05, flash: 0.15 };
 export const SHELL = { max: 8, wait: 3, refill: 4 };
 export const PIT_DAMAGE = 7;
 export const INVULN_TIME = 1.2; // after a hit, like the blinking in the 2D game
+
+/**
+ * A grind run (Level.grindRun): how fast the camera swings round behind you on a rail; what crashing through a
+ * barrier costs; how long past its time a lane hop still steers; how far across (and down) the rail under you
+ * draws you as you fall, and how hard; how far off straight ahead the Ray Line will look for a hook (a cosine).
+ */
+export const RUN = { follow: 5, crash: 6, hopLate: 0.35, magnet: 3.2, magnetDepth: 9, magnetPull: 5, hookCone: 0.5, markClear: 18, retry: 0.4 };
 export const KNOCKBACK = { speed: 6, lift: 3.5, stun: 0.3 };
 export const DEATH_TIME = 1.8;
 export const CLEAR_TIME = 5; // the STAGE CLEAR moment before the stage starts over
@@ -86,7 +93,7 @@ export const MUZZLE_OFFSET = v3(0.2, -0.2, -0.65);
 import { FUEL, MINI_VALUE, TOPPLE, type MiniSpec, miniFall, toppleTime } from './minicity';
 import { DROPSHIP, type Dropship, createDropship, dropPoint, hitDropship, shipUp, stepDropship } from './dropship';
 import { type Rocket, WALKER, type WalkerState, createWalker, launchRocket, steerRocket, stepBoost, stepWalker, tryDash, walkerHit } from './walker';
-import { GRIND, type GrindState, type Rail, boostGrind, stepGrind, tryCatch } from './grind';
+import { GRIND, type GrindState, HOP, type Rail, boostGrind, nearestOnRail, planHop, railAt, railLength, stepGrind, tryCatch } from './grind';
 import { SPLINE, grindNodes, splineHurt } from './spline';
 import { GAZE, VANTAGE_VIEW, crossLoop, gazeWants, lookingAlong, onPad } from './vantage';
 import { PENROSE, inMagma, penroseEye, penroseMarkHits } from './penrose';
@@ -156,6 +163,10 @@ export type SimEvent =
   | { type: 'grindBoost'; at: Vec3 }
   | { type: 'swingStart'; at: Vec3 }
   | { type: 'grindEnd'; at: Vec3; time: number; jumped: boolean }
+  /** A lane hop (a grind run): off this rail across to another. */
+  | { type: 'railHop'; at: Vec3; to: Vec3 }
+  /** Crashed through a barrier on a rail. */
+  | { type: 'railCrash'; at: Vec3 }
   | { type: 'nodeBroken'; at: Vec3; left: number }
   | { type: 'splineLaid' }
   | { type: 'splineFaded' }
@@ -958,6 +969,7 @@ export class Sim {
 
   private updateSolids(): void {
     const keep = (b: Block) => {
+      if (b.crash) return false; // (a barrier on a rail: you crash through it, it doesn't stop you: crashes())
       if (b.group && this.culled.has(b.group)) return false;
       if (b.watched && !this.watch.get(b)!.solid) return false;
       const t = this.arenaTiles.get(b);
@@ -1005,6 +1017,20 @@ export class Sim {
   /** The rail you last came off, and how long till it'll catch you again. */
   private lastRail: Rail | null = null;
   private railWait = 0;
+  /** A lane hop in the air (planHop): the rail it's taking you to, how long it's been, how long it takes. */
+  hop: { rail: Rail; t: number; time: number } | null = null;
+  /** The stick's sideways last step, along the rail (a flick across is a hop). */
+  private lastSide = 0;
+  /** A grind run's rules (Level.grindRun): on the way, not once its boss is up (its fight has its own). */
+  private get runRules(): Level['grindRun'] {
+    const b = this.boss;
+    return b && b.mode !== 'dormant' ? undefined : this.level.grindRun;
+  }
+  /** A grind run's barriers (Block.crash): not solid, but you crash going through them. */
+  private get crashBlocks(): readonly Block[] {
+    return (this.crashList ??= this.level.blocks.filter((b) => b.crash));
+  }
+  private crashList: Block[] | undefined;
   /** Each vantage bridge: how far its pieces are into place (0..1), or -1 while they're still scattered. */
   vantageT: number[] = [];
   /** Seconds till VANTAGE's magma can burn you again. */
@@ -1417,6 +1443,21 @@ export class Sim {
   private rideRail(input: SimInput, dt: number) {
     const p = this.player, g = this.grind!;
     const none = { jumped: false, airJumped: false, landed: false, landSpeed: 0, slid: false, splash: null };
+    // Across to another rail: jump with the stick to one side, or (a grind run) flick it
+    const side = this.railSide(input, g);
+    const flick = !!this.runRules && Math.abs(this.lastSide) < HOP.flick.from && Math.abs(side) > HOP.flick.to;
+    this.lastSide = side;
+    if ((input.jumpPressed && Math.abs(side) > 0.5) || flick) {
+      const plan = planHop(this.rails(), g, p.pos, side > 0 ? 1 : -1, this.tuning.gravity);
+      if (plan) {
+        p.vel = { ...plan.vel };
+        p.jumping = false;
+        this.leaveRail(true);
+        this.hop = { rail: plan.rail, t: 0, time: plan.time };
+        this.emit({ type: 'railHop', at: { ...p.pos }, to: { ...plan.at } });
+        return { ...none, jumped: true };
+      }
+    }
     if (input.jumpPressed) {
       const r = stepGrind(g, 0, this.tuning.gravity);
       p.vel = { x: r.vel.x, y: Math.max(0, r.vel.y) + GRIND.jump, z: r.vel.z };
@@ -1432,6 +1473,14 @@ export class Sim {
     p.grounded = false;
     p.coyote = 0;
     this.fallTop = p.pos.y;
+    // A grind run: the camera comes round behind you; a barrier over the rail, you crash through it
+    if (this.runRules) {
+      const want = Math.atan2(-r.vel.x, -r.vel.z);
+      let d = want - p.yaw;
+      while (d > Math.PI) d -= Math.PI * 2;
+      while (d < -Math.PI) d += Math.PI * 2;
+      p.yaw += d * (1 - Math.exp(-RUN.follow * dt));
+    }
     // SPLINE's rail: its nodes break as you go through them
     const b = this.boss;
     if (b?.spline && g.rail === b.spline.rail) {
@@ -1472,6 +1521,56 @@ export class Sim {
       this.leaveRail(false);
     }
     return none;
+  }
+
+  /** The stick's sideways (-1..1) as you go along the rail: + to your right. */
+  private railSide(input: SimInput, g: GrindState): number {
+    const w = wishDir(this.player.yaw, input.moveX, input.moveZ);
+    const { tan } = railAt(g.rail, g.s);
+    const fl = Math.hypot(tan.x, tan.z) || 1;
+    const f = { x: (tan.x / fl) * g.dir, z: (tan.z / fl) * g.dir };
+    return w.x * -f.z + w.z * f.x;
+  }
+
+  /** The barriers over a grind run's rails: through one (on a rail, kneeling low and boosting ducks you under a
+   *  high one; or in the air), and you crash: hurt, and on a rail, slowed right down. */
+  private crashes(): void {
+    if (!this.crashBlocks.length || this.invuln > 0 || this.dying > 0) return;
+    const p = this.player, g = this.grind;
+    const body = bodyBox(p.pos, g && (g.boost ?? 0) > 0 ? SLIDE_BODY : bodyOf(p));
+    if (!this.crashBlocks.some((b) => boxesOverlap(body, b))) return;
+    this.hurt(RUN.crash, null);
+    if (g) g.speed = g.min ?? GRIND.min;
+    this.emit({ type: 'railCrash', at: { ...p.pos } });
+  }
+
+  /**
+   * A grind run: is a chaser's bomb fair here? Only if there's a rail next to it to hop to (2 to 5 m across, not
+   * far up or down) that runs on clear of its ends, and of any barrier, a good way both sides of where it lands.
+   */
+  private fairMark(m: Vec3): boolean {
+    const gap = RUN.markClear;
+    return this.rails().some((r) => {
+      const n = nearestOnRail(r, m);
+      if (n.flat < 2 || n.flat > 5 || Math.abs(n.pos.y - m.y) > 5 || n.s < gap || n.s > railLength(r) - gap) return false;
+      return !this.crashBlocks.some((b) => m.z > b.min.z - gap && m.z < b.max.z + gap && n.pos.x > b.min.x - 0.5 && n.pos.x < b.max.x + 0.5);
+    });
+  }
+
+  /** A grind run: falling, you're drawn across toward the rail under you (it's hard to fall between them). */
+  private railMagnet(rails: readonly Rail[], dt: number): void {
+    const p = this.player;
+    let best: { x: number; z: number; d: number } | null = null;
+    for (const r of rails) {
+      const n = nearestOnRail(r, p.pos);
+      const below = p.pos.y - n.pos.y;
+      if (n.flat > RUN.magnet || n.flat < 0.05 || below < -0.5 || below > RUN.magnetDepth) continue;
+      if (!best || n.flat < best.d) best = { x: n.pos.x, z: n.pos.z, d: n.flat };
+    }
+    if (!best) return;
+    const k = 1 - Math.exp(-RUN.magnetPull * dt);
+    p.pos.x += (best.x - p.pos.x) * k;
+    p.pos.z += (best.z - p.pos.z) * k;
   }
 
   private leaveRail(jumped: boolean): void {
@@ -1593,12 +1692,13 @@ export class Sim {
   }
 
   private placeAtCheckpoint(): void {
-    if (!this.collapse?.on) this.standingCheckpoint(); // (the collapse puts its own floor back, below)
+    if (!this.collapse?.on && !this.level.grindRun) this.standingCheckpoint(); // (the collapse puts its own floor back, below; a grind run's are over rails)
     const cp = this.checkpoint;
     const p = this.player;
     p.pos = { ...cp.spawn };
     p.vel = v3();
     this.grind = null;
+    this.hop = null;
     p.yaw = cp.yaw;
     p.pitch = 0;
     p.stun = 0;
@@ -2448,7 +2548,19 @@ export class Sim {
     const points = [...anchors, ...small.map((e) => ({ x: e.pos.x, y: e.pos.y + 0.5, z: e.pos.z }))];
     const b = this.boss;
     if (b?.mesh && meshTorn(b)) points.push(meshShard(b)); // MESH, torn open: its shard, to rip out
-    return lineTarget(this.eye(), lookDir(this.player.yaw, this.player.pitch), points, this.solids, this.lineRange);
+    const i = lineTarget(this.eye(), lookDir(this.player.yaw, this.player.pitch), points, this.solids, this.lineRange);
+    if (i >= 0 || !this.runRules) return i;
+    // A grind run: the nearest hook out ahead of you, aimed at or not
+    const eye = this.eye(), f = { x: -Math.sin(this.player.yaw), z: -Math.cos(this.player.yaw) };
+    let best = -1, bestD = Infinity;
+    anchors.forEach((a, k) => {
+      const d = { x: a.x - eye.x, y: a.y - eye.y, z: a.z - eye.z };
+      const l = Math.hypot(d.x, d.y, d.z), fl = Math.hypot(d.x, d.z) || 1;
+      if (l > this.lineRange || (d.x * f.x + d.z * f.z) / fl < RUN.hookCone || l >= bestD || !clearLine(eye, a, this.solids)) return;
+      best = k;
+      bestD = l;
+    });
+    return best;
   }
 
   private fireLine(): void {
@@ -3537,11 +3649,25 @@ export class Sim {
     const rails = this.rails();
     if (this.grind && !rails.includes(this.grind.rail)) this.leaveRail(false); // (its rail's gone from under you)
     const grinding = !!this.grind && !carried && !this.line;
-    const ev = grinding ? this.rideRail(input, dt) : carried ? still : this.line ? this.pullLine(input, dt) : stepPlayer(p, input, dt, mine, this.tuning, this.level.water);
+    if (!grinding) this.lastSide = 0;
+    // (a lane hop: the stick's no say till you're down)
+    const held = this.hop ? { ...input, moveX: 0, moveZ: 0 } : input;
+    const ev = grinding ? this.rideRail(input, dt) : carried ? still : this.line ? this.pullLine(input, dt) : stepPlayer(p, held, dt, mine, this.tuning, this.level.water);
+    if (this.hop) {
+      this.hop.t += dt;
+      if (this.hop.t > this.hop.time + RUN.hopLate || p.grounded || this.line) this.hop = null;
+    }
+    if (this.runRules && !this.grind && !this.hop && !this.line && !p.grounded && p.vel.y < 0) this.railMagnet(rails, dt);
+    this.crashes();
     // Coming down onto a rail: on you get
     this.railWait = Math.max(0, this.railWait - dt);
     if (!this.grind && !p.grounded && !carried && (!this.line || this.line.swing) && !this.cinema && rails.length) {
-      const g = tryCatch(rails, p.pos, p.vel, p.yaw, this.lastRail, this.railWait);
+      const g = (this.hop && tryCatch([this.hop.rail], p.pos, p.vel, p.yaw, null, 0)) || tryCatch(rails, p.pos, p.vel, p.yaw, this.lastRail, this.railWait);
+      const run = this.runRules;
+      if (g && run) {
+        g.min = run.min;
+        g.speed = Math.max(g.speed, run.catch);
+      }
       if (g && this.line) {
         // Swung onto a rail: the line lets go
         this.line = null;
@@ -3550,6 +3676,7 @@ export class Sim {
       if (g && isEdge(this.boss?.cull?.full, g.rail)) g.dir = 1; // (CULL's edges: they only go one way, up to its lens)
       if (g) {
         this.grind = g;
+        this.hop = null;
         p.slide = 0;
         p.dash = 0;
         p.airJumps = p.maxAirJumps;
@@ -3603,7 +3730,7 @@ export class Sim {
     if (ev.airJumped) this.emit({ type: 'airJump', at: { ...p.pos } });
     if (ev.landed) this.emit({ type: 'land', speed: ev.landSpeed });
 
-    if (p.grounded) {
+    if (p.grounded || (this.grind && this.level.grindRun)) { // (a grind run's checkpoints are over its rails)
       for (const cp of this.level.checkpoints) {
         const a = cp.area;
         if (cp === this.checkpoint || !a) continue;
@@ -4306,7 +4433,9 @@ export class Sim {
         e.dodged = false;
         this.emit({ type: 'dodged', at: { ...e.pos } });
       }
-      if (shot) {
+      if (shot && shot.fuse && shot.mark && this.level.grindRun && !this.fairMark(shot.mark)) {
+        e.timer = RUN.retry; // (a chaser holds its bomb: not where you'd have to dodge it and something else at once)
+      } else if (shot) {
         shot.from = e;
         this.enemyShots.push(shot);
         this.emit({ type: 'enemyFire', at: { ...shot.pos } });
@@ -4337,7 +4466,7 @@ export class Sim {
       const r = stepEnemyShot(s, dt, s.phase ? [] : solids, ghosted(this.clipDash) ? NOWHERE : bodyBox(p.pos, bodyOf(p)));
       if (!r) continue;
       this.enemyShots.splice(i, 1);
-      if (s.blast && r !== 'expired') {
+      if (s.blast && (r !== 'expired' || s.fuse)) {
         // A bomb: it bursts where it lands (on you, or near enough)
         this.emit({ type: 'bombBoom', at: { ...s.pos } });
         const c = this.chest();

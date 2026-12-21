@@ -2289,6 +2289,39 @@ Most of what you fight is smaller than Ultraguy. This one's a wall.
   935 tests pass.
 - **Still to do:** your playtest on the feel at speed; then the level's restructure.
 
+## Round 176: the night line (CONTINUITY, rebuilt as a grind run)
+
+- ☑ **A new level from scratch** (`src/levels/nightline.ts`; the old rail yard, `src/levels/railyard.ts`, is gone):
+  SPLINE's line at night, about 1.8 km of three rails side by side high over the city, ridden the whole way from a
+  platform to SPLINE's roundhouse. No ground between the two, ever. In order: the warm-up (downhill, crates), the
+  breaks (a gap in one rail, or two: be on another), the heights (the rails part, one up and one down, round a
+  freight train on the middle one), the first drop (one row of hooks), the chase (bombers), the tiers (three
+  rails at three heights), the grand drop (three rows of hooks over the river), the last dash (up, then down
+  onto the apron). Seven checkpoints, over the middle rail: you come back dropping onto it, riding.
+- ☑ **A grind run** (`Level.grindRun`, `RUN` in `src/game/sim.ts`): never slower than 14 m/s on a rail (you catch
+  one at 17); the camera swings round behind you as you ride; falling, you're drawn toward the rail under you;
+  checkpoints count while you grind. Off once the boss is up (its fight is as it was).
+- ☑ **Lane hops** (`planHop`, `HOP` in `src/game/grind.ts`): flick the stick left or right, or jump with it to a
+  side, and you hop onto the next rail that way, up or down to it (up to 4.6 m up, 7.5 down), landing on it.
+- ☑ **Barriers** (`Block.crash`): crates on a rail (hop round them), a freight train, low beams across all three
+  (jump), high beams (kneel and boost under). Not solid: ride into one and you crash through it, hurt (6) and
+  slowed to the floor speed. Lit at night: a glowing stripe, red lights blinking on top (`src/render/nightline.ts`).
+- ☑ **Chasers** (`CHASER` in `src/game/enemies.ts`; a bomber with `chase`): wake as you pass, keep up with you over
+  one side, and lob a bomb at where you'll be on your rail in a second; a red ring there; it bursts there. Hop off.
+  Seven of them, in the breaks, the chase, the last dash. Fair only (`fairMark`): a bomb's held unless there's a
+  rail beside it to hop to, running on clear of its ends and of any barrier.
+- ☑ **Swinging the drops**: a hook of light over every rail (so you swing straight on down your own); on a grind
+  run the Ray Line takes the nearest hook ahead of you without aiming. The grand drop chains three.
+- ☑ Night: a dark sky, the moon, the city's windows lit, lamps on the line's bents. Rivet's lines rewritten for
+  every stretch, the table's brief too. No miniboss on this one (no floor to fight it on); the miniboss test
+  allows for a grind run.
+- ☑ Tests: `tests/nightline.test.ts` (the line; a rail to be on everywhere; hops; each move; bombs; checkpoints;
+  and a bot that rides all of it, with and without chasers, no falls, no crashes); `tests/railyard.test.ts` keeps
+  grinding's basics and SPLINE's fight, now at the night line's end. Checked in game: the line at night, a crate's
+  lights, the chasers and a bomb's ring, swinging in the grand drop. 932 tests pass.
+- **Still to do:** your playtest (the flick's feel, the chasers' pace, how dense the crates are); SPLINE's fight
+  (to be redone); the old viaduct scenery (`src/render/viaduct.ts`) is unused now.
+
 ## Next
 
 <!-- Add notes here as you play. -->

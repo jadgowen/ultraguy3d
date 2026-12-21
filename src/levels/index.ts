@@ -15,7 +15,7 @@ import { MISSION8 } from './mission8';
 import { MISSION9 } from './mission9';
 import { WALKER_LEVEL } from './walker';
 import { VANTAGE_LEVEL } from './vantage';
-import { RAILYARD_LEVEL } from './railyard';
+import { NIGHTLINE_LEVEL } from './nightline';
 import { HOMECOMING } from './homecoming';
 import { SORTIE_LEVEL } from './sortie';
 import { HAULER } from './hauler';
@@ -73,7 +73,7 @@ export const CHAPTERS: Record<Chapter, StoryStage> = {
   mission7: { id: 'mission7', level: withMini(MISSION7, 'mission7'), music: 'edge' },
   walker: { id: 'walker', level: withMini(WALKER_LEVEL, 'walker'), music: 'walker' },
   vantage: { id: 'vantage', level: withMini(VANTAGE_LEVEL, 'vantage'), music: 'vantage' },
-  railyard: { id: 'railyard', level: withMini(RAILYARD_LEVEL, 'railyard'), music: 'railyard' },
+  railyard: { id: 'railyard', level: NIGHTLINE_LEVEL, music: 'railyard' }, // (the night line: src/levels/nightline.ts)
   depthworks: { id: 'depthworks', level: MISSION8_DEPTH, music: 'depthworks' },
   mission8: { id: 'mission8', level: withMini(MISSION8, 'mission8'), music: 'backface' },
   sortie: { id: 'sortie', level: SORTIE_LEVEL, music: 'sortie' },

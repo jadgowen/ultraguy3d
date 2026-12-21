@@ -27,9 +27,9 @@ function start(id: string) {
 }
 
 describe('minibosses', () => {
-  it('every stage with machines has one (the walker included), and none without', () => {
+  it('every stage with machines has one (the walker included), and none without (but the night line: rails all the way, no floor to fight on)', () => {
     for (const [id, c] of Object.entries(CHAPTERS)) {
-      expect(!!c.level.miniboss, id).toBe(c.level.enemies.length > 0 && id !== 'prologue');
+      expect(!!c.level.miniboss, id).toBe(c.level.enemies.length > 0 && id !== 'prologue' && !c.level.grindRun);
     }
   });
 

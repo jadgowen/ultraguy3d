@@ -19,6 +19,8 @@ export interface EnemySpawn {
   ground?: number;
   /** A splitter's piece (what a big one breaks into). */
   small?: boolean;
+  /** A bomber that chases you down a grind run (CHASER): keeps up with you, and lobs bombs onto the rail ahead. */
+  chase?: boolean;
 }
 
 /**
@@ -156,6 +158,14 @@ export const WARDEN = {
 };
 
 /** A bomber: flies high, comes over you, its bay glows, and a bomb drops (it bursts where it lands). Keep moving. */
+/**
+ * A chaser (a bomber that chases you down a grind run: src/levels/nightline.ts). Wakes when you come by, then keeps
+ * up with you, up over one side of you and a little ahead; now and then it lobs a bomb at where you'll be in `flight`
+ * seconds if you stay on your rail, a warning ring there, and it bursts there. Hop to another rail. Each drop it
+ * swaps sides. After `time` it gives up and climbs away.
+ */
+export const CHASER = { range: 30, height: 4.2, side: 3.2, lead: 5, follow: 4, extra: 14, first: 1.6, every: 3.4, flight: 1.05, time: 15, leave: 9 };
+
 export const BOMBER = {
   hp: 4,
   radius: 0.7,
@@ -364,6 +374,8 @@ export interface Enemy {
   dodgeVel?: Vec3;
   dodgeCool?: number;
   dodged?: boolean;
+  /** A chaser (CHASER): which side of you it flies, how long it's left to chase, and whether it's given up. */
+  chase?: { side: 1 | -1; left: number; done?: boolean };
 }
 
 export interface EnemyShot {
@@ -382,6 +394,10 @@ export interface EnemyShot {
   phase?: boolean;
   /** Who fired it (a parried shot goes back at them). */
   from?: Enemy;
+  /** A chaser's bomb: it bursts where it's aimed when its time's up (over nothing, on a rail), wherever it is. */
+  fuse?: boolean;
+  /** ...and where that is (a warning ring's drawn there while it falls). */
+  mark?: Vec3;
 }
 
 /** What an enemy needs to know about the world each step. */
@@ -454,6 +470,7 @@ export function createEnemy(spawn: EnemySpawn, phase = 0): Enemy {
     phase,
   };
   if (spawn.small) e.small = true;
+  if (spawn.chase) e.chase = { side: spawn.pos.x >= 0 ? 1 : -1, left: CHASER.time };
   // Placed by its old size: lifted so its feet are where they were
   if (GROWS.has(kind)) {
     const half = kind === 'rammer' ? 0.55 : 0.75;
@@ -1151,6 +1168,7 @@ export function ringHits(r: Ring, feet: Vec3): boolean {
 
 /** Bomber step: flies to over you (staying near home), the bay glows, a bomb drops. */
 function stepBomber(e: Enemy, dt: number, ctx: EnemyContext): EnemyShot | null {
+  if (e.chase) return stepChaser(e, e.chase, dt, ctx);
   if (senses(e, ctx, BOMBER.range)) e.aware = true;
   if (!e.aware) {
     e.pos.y = e.spawn.y + Math.sin(ctx.time * 1.4 + e.phase) * BOMBER.bob;
@@ -1192,6 +1210,62 @@ function stepBomber(e: Enemy, dt: number, ctx: EnemyContext): EnemyShot | null {
   e.timer -= dt;
   if (e.timer <= 0 && off < BOMBER.over && ctx.target.y < e.pos.y - 1) e.telegraph = BOMBER.telegraph;
   return null;
+}
+
+/** A chaser: see CHASER. */
+function stepChaser(e: Enemy, c: NonNullable<Enemy['chase']>, dt: number, ctx: EnemyContext): EnemyShot | null {
+  const bob = Math.sin(ctx.time * 2.2 + e.phase) * BOMBER.bob;
+  if (!e.aware) {
+    e.pos.y = e.spawn.y + bob;
+    if (Math.hypot(ctx.target.x - e.pos.x, ctx.target.y - e.pos.y, ctx.target.z - e.pos.z) < CHASER.range) {
+      e.aware = true;
+      e.timer = CHASER.first;
+    }
+    return null;
+  }
+  if (c.done) {
+    // Given up: away up into the dark
+    e.vel = { x: 0, y: CHASER.leave, z: 0 };
+    e.pos.y += CHASER.leave * dt;
+    return null;
+  }
+  c.left -= dt;
+  if (c.left <= 0) c.done = true;
+  const tv = ctx.targetVel ?? { x: 0, y: 0, z: 0 };
+  const s = Math.hypot(tv.x, tv.z);
+  const f = s > 1 ? { x: tv.x / s, z: tv.z / s } : { x: -Math.sin(e.yaw), z: -Math.cos(e.yaw) };
+  const right = { x: -f.z, z: f.x };
+  const want = {
+    x: ctx.target.x + f.x * CHASER.lead + right.x * CHASER.side * c.side,
+    y: ctx.target.y + CHASER.height + bob,
+    z: ctx.target.z + f.z * CHASER.lead + right.z * CHASER.side * c.side,
+  };
+  const d = { x: want.x - e.pos.x, y: want.y - e.pos.y, z: want.z - e.pos.z };
+  const dl = Math.hypot(d.x, d.y, d.z);
+  const top = s + CHASER.extra;
+  const k = Math.min(top, dl * CHASER.follow) / (dl || 1);
+  e.vel = { x: d.x * k, y: d.y * k, z: d.z * k };
+  e.pos = { x: e.pos.x + e.vel.x * dt, y: e.pos.y + e.vel.y * dt, z: e.pos.z + e.vel.z * dt };
+  e.yaw = turnToward(e.yaw, Math.atan2(-f.x, -f.z), 6 * dt);
+  e.timer -= dt;
+  if (e.timer > 0 || (ctx.mayAttack && !ctx.mayAttack())) return null;
+  e.timer = CHASER.every;
+  c.side = c.side === 1 ? -1 : 1;
+  // Where your feet will be, if you stay on your rail
+  const T = CHASER.flight, g = BOMBER.bombGravity;
+  const at = { x: ctx.target.x + tv.x * T, y: ctx.target.y - 1.1 + tv.y * T, z: ctx.target.z + tv.z * T };
+  const from = { x: e.pos.x, y: e.pos.y - 0.55, z: e.pos.z };
+  return {
+    pos: from,
+    vel: { x: (at.x - from.x) / T, y: (at.y - from.y + 0.5 * g * T * T) / T, z: (at.z - from.z) / T },
+    life: T,
+    look: 'bomb',
+    damage: BOMBER.damage,
+    gravity: g,
+    blast: BOMBER.blast,
+    fuse: true,
+    mark: at,
+  };
 }
 
 /** Splitter step: rolls at you and bounds now and then (its pieces faster, and bouncier). */

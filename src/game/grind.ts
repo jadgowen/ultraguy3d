@@ -1,6 +1,6 @@
 // Grinding (the rail yard, docs/story.md): land on a rail from the air and you lock onto it and slide along it, fast,
 // whichever way you were going; downhill speeds you up, uphill slows you (never below a crawl). Jump to come off it
-// (you keep the speed); run off its end and you fly off it. Rails are polylines: the yard's own (src/levels/railyard.ts),
+// (you keep the speed); run off its end and you fly off it. Rails are polylines: the night line's (src/levels/nightline.ts),
 // and the ones SPLINE lays behind it (src/game/spline.ts).
 // Pure: the sim keeps it (src/game/sim.ts).
 import type { Vec3 } from './collision';
@@ -53,6 +53,62 @@ export interface GrindState {
   boostWait?: number;
   /** Where you were when you caught it, from where you're riding (eases away to nothing). */
   lag?: Vec3;
+  /** The slowest it lets you go (a grind run's faster: src/game/level.ts grindRun), if not GRIND.min. */
+  min?: number;
+}
+
+/**
+ * The lane hop (a grind run, src/levels/nightline.ts): jump with the stick to one side, or flick it, and you hop
+ * across onto the next rail that way, up or down to it: how long the hop takes (s, at most), how far across it'll
+ * look (m), how far up or down, and the least it counts as another lane.
+ */
+export const HOP = { times: [0.36, 0.42, 0.48, 0.56, 0.64], across: 8.5, nearest: 1.4, up: 4.6, down: 7.5, flick: { from: 0.3, to: 0.72 } };
+
+export interface HopPlan {
+  rail: Rail;
+  /** Launch velocity: it lands you on `rail` (its top) at about `time`. */
+  vel: Vec3;
+  time: number;
+  /** Where on it you'll come down. */
+  at: Vec3;
+}
+
+/**
+ * Hop off this rail sideways (`side`: 1 to your right, -1 to your left, as you go along it) onto the nearest rail
+ * that way: where you'll be along it after each hop time, the rails off to that side there; the nearest (and the
+ * closest in height), running about the same way. Null if there's none (a plain jump, then).
+ */
+export function planHop(rails: readonly Rail[], g: GrindState, pos: Vec3, side: 1 | -1, gravity: number): HopPlan | null {
+  const { tan } = railAt(g.rail, g.s);
+  const fl = Math.hypot(tan.x, tan.z) || 1;
+  const f = { x: (tan.x / fl) * g.dir, z: (tan.z / fl) * g.dir };
+  const right = { x: -f.z, z: f.x };
+  const flat = g.speed * fl;
+  let best: (HopPlan & { score: number }) | null = null;
+  for (const r of rails) {
+    if (r === g.rail || r.points.length < 2) continue;
+    const len = railLength(r);
+    for (const T of HOP.times) {
+      const P = { x: pos.x + f.x * flat * T, y: pos.y, z: pos.z + f.z * flat * T };
+      const n = nearestOnRail(r, P);
+      if (n.s < 0.3 || n.s > len - 1.5) continue; // (not off its ends)
+      const ox = n.pos.x - P.x, oz = n.pos.z - P.z;
+      const across = (ox * right.x + oz * right.z) * side;
+      const along = ox * f.x + oz * f.z;
+      if (across < HOP.nearest || across > HOP.across || Math.abs(along) > 1.2) continue;
+      const dy = n.pos.y + GRIND.ride - pos.y;
+      if (dy > HOP.up || dy < -HOP.down) continue;
+      const t2 = railAt(r, n.s).tan;
+      if (Math.abs(t2.x * f.x + t2.z * f.z) / (Math.hypot(t2.x, t2.z) || 1) < 0.7) continue; // (about the same way)
+      const score = across + Math.abs(dy) * 0.35 + Math.abs(T - (0.3 + across * 0.035)) * 4;
+      if (best && score >= best.score) continue;
+      const vel = { x: (n.pos.x - pos.x) / T, y: (dy + 0.5 * gravity * T * T) / T, z: (n.pos.z - pos.z) / T };
+      best = { rail: r, vel, time: T, at: { ...n.pos }, score };
+    }
+  }
+  if (!best) return null;
+  const { score: _s, ...plan } = best;
+  return plan;
 }
 
 /** Kneel low and push (the slide button): a boost along the rail. False if it's not ready. */
@@ -136,7 +192,7 @@ export function stepGrind(g: GrindState, dt: number, gravity: number): { pos: Ve
   g.boostWait = Math.max(0, (g.boostWait ?? 0) - dt);
   const top = boosting ? GRIND.boost.max : Math.max(GRIND.max, Math.min(g.speed, GRIND.boost.max)); // (a boost wears off slowly)
   const push = boosting ? GRIND.boost.accel : g.speed > GRIND.max ? -4 : 0;
-  g.speed = Math.max(GRIND.min, Math.min(top, g.speed + (down * gravity * GRIND.slope + push) * dt));
+  g.speed = Math.max(g.min ?? GRIND.min, Math.min(top, g.speed + (down * gravity * GRIND.slope + push) * dt));
   g.s += g.dir * g.speed * dt;
   g.time += dt;
   const len = railLength(g.rail);

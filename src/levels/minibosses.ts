@@ -36,7 +36,6 @@ export const MINIBOSSES: Record<string, MinibossSpec> = {
   // The last landing before VANTAGE
   vantage: { name: 'THE OVERLOOK', at: v3(107, 20, -277), radius: 7, waves: [['drone', 'drone', 'drone', 'drone'], ['hopper', 'hopper', 'hopper', 'bomber'], ['heavy']] },
   // The last of the yard before SPLINE
-  railyard: { name: 'THE SWITCHYARD', at: v3(0, 0, -549), radius: 7, waves: [['rammer', 'rammer', 'hopper', 'hopper'], ['bomber', 'bomber', 'drone'], ['heavy']] },
   // MESH's hall
   mission8: { name: 'THE TROPHY HALL', at: v3(0, 8, -230), radius: 7, waves: [['warden', 'splitter', 'drone', 'drone'], ['burrower', 'mine', 'mine', 'bomber'], ['heavy', 'heavy']] },
   // CULL's last line
