@@ -1793,6 +1793,20 @@ Moving sideways or backwards, he played the forward run, so he ran ahead while g
   backwards the backpedal, ahead the run, and stopping they all fade.
 - **Still to do:** your playtest.
 
+## Round 148: standing on the floor
+
+Standing still, his boots sat 6–7 cm into the floor in game.
+
+- ☑ **Raised** (`art/blender/concepts/vanguard.py`, the idle's stance: hips 3.3 cm higher, set by measuring in game
+  rather than in Blender, where the two don't agree on his lower legs). In game his lowest point is now within a
+  centimetre of the floor through the idle (−0.9 to +0.7 cm), against 5.8–7.4 cm under it before. Every clip still
+  clean at 2.5 cm.
+- ☑ **Test** (`tests/kit.test.ts`): standing, the model's lowest point stays between 1.5 cm under and 2 cm over the
+  floor through the idle (it fails on the old model).
+- **Noticed:** raising his hips 6.5 cm lifted his boots 12.7 cm in game, so the game draws his lower legs a little
+  differently from Blender; set by measurement for now.
+- **Still to do:** your playtest.
+
 ## Next
 
 <!-- Add notes here as you play. -->

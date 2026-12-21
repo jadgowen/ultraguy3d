@@ -36,6 +36,19 @@ function play(r: HeroRig, seconds: number, over: Partial<RigPose>, from = 0) {
 
 const world = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3());
 
+/** The lowest point of his (skinned) model, as drawn: where he meets the floor. */
+function lowest(r: HeroRig): number {
+  const v = new THREE.Vector3();
+  let y = Infinity;
+  r.root.traverse((o) => {
+    const m = o as THREE.SkinnedMesh;
+    if (!m.isSkinnedMesh || !m.visible) return;
+    const pos = m.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) y = Math.min(y, m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld).y);
+  });
+  return y;
+}
+
 describe('the kit on the game model', () => {
   it('shows only the pieces for the tools he has (and nothing for the ones that wear nothing)', async () => {
     const r = await rig();
@@ -231,7 +244,7 @@ describe('his boots, and the rail', () => {
   });
 });
 
-describe('the slide', () => {
+describe('the slide, and standing', () => {
   it("holds its pose (a clip held still isn't lost to the kit's reset each frame): down on his hip, lead leg out", async () => {
     const r = await rig();
     play(r, 0.5, {});
@@ -252,22 +265,23 @@ describe('the slide', () => {
   it('sits on the floor, not through it: his lowest point (a boot) just touching, all through the skid', async () => {
     const r = await rig();
     play(r, 0.5, {});
-    const v = new THREE.Vector3();
-    const lowest = () => {
-      let y = Infinity;
-      r.root.traverse((o) => {
-        const m = o as THREE.SkinnedMesh;
-        if (!m.isSkinnedMesh || !m.visible) return;
-        const pos = m.geometry.attributes.position;
-        for (let i = 0; i < pos.count; i++) y = Math.min(y, m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld).y);
-      });
-      return y;
-    };
     for (let i = 0; i < 40; i++) {
       play(r, 1 / 60, { sliding: true, speed: 9 }, 1 + i / 60);
       if (i > 20 && i % 4 === 0) {
-        expect(lowest()).toBeGreaterThan(-0.01);
-        expect(lowest()).toBeLessThan(0.04);
+        expect(lowest(r)).toBeGreaterThan(-0.01);
+        expect(lowest(r)).toBeLessThan(0.04);
+      }
+    }
+  });
+
+  it('standing, his boots on the floor (not sunk into it, nor floating) all through the idle', async () => {
+    const r = await rig();
+    play(r, 0.5, {});
+    for (let i = 0; i < 60; i++) {
+      play(r, 1 / 30, {}, 1 + i / 30);
+      if (i % 6 === 0) {
+        expect(lowest(r)).toBeGreaterThan(-0.015);
+        expect(lowest(r)).toBeLessThan(0.02);
       }
     }
   });

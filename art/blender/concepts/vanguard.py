@@ -126,7 +126,8 @@ STAND = {**ARMS, "thighL": (-0.06, 0, -0.03), "thighR": (-0.06, 0, 0.03), "shinL
 RUN = {**ARMS, "hips": (0.1, 0, 0), "spine": (0.06, 0, 0), "head": (-0.12, 0, 0), "foreArmL": (-0.3, 0, 0)}
 AIR = {**ARMS, "upperArmL": (0, 0, -0.75), "foreArmL": (-0.4, 0, 0)}  # (the shared clips swing his free arm in across him: out, for that chest)
 if GAME:
-    B.finish(stance={"idle": (STAND, -0.012), "run": (RUN, -0.02), "strafeL": (RUN, -0.02), "strafeR": (RUN, -0.02), "backpedal": (RUN, -0.02), "jump": (AIR, 0.0), "fall": (AIR, 0.0),
+    B.finish(stance={"idle": (STAND, 0.021),  # (up: set by measuring his boots on the floor in the game)
+                      "run": (RUN, -0.02), "strafeL": (RUN, -0.02), "strafeR": (RUN, -0.02), "backpedal": (RUN, -0.02), "jump": (AIR, 0.0), "fall": (AIR, 0.0),
                      # (a looser tuck than the shared clip's: knees to his chest would put his fist through his thigh)
                      "doubleJump": ({**AIR, "thighL": (0.45, 0, 0), "shinL": (-0.6, 0, 0), "thighR": (0.4, 0, 0), "shinR": (-0.55, 0, 0),
                                      "spine": (-0.15, 0, 0), "upperArmL": (-0.35, 0, -1.1)}, 0.0), "slide": ({}, 0.0),
