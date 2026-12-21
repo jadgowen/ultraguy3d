@@ -9,7 +9,16 @@ export interface Rail {
   points: Vec3[];
   /** SPLINE's own (it lays them, and they go). */
   laid?: boolean;
+  /** A loop with no end (its last point is its first): ride it round and round (SPLINE's circuit). */
+  closed?: boolean;
+  /** Pieces erased from it for now (from, to, along it): you fly off at one, and can't land on it. */
+  gaps?: [number, number][];
 }
+
+/** Is this far along it erased (Rail.gaps)? */
+export const inGap = (r: Rail, s: number): boolean => !!r.gaps?.some(([a, b]) => s >= a && s <= b);
+/** How far off your height a closed rail's still the one by you (it can pass over itself). */
+const STOREY = 6;
 
 export const GRIND = {
   /**
@@ -91,7 +100,8 @@ export function planHop(rails: readonly Rail[], g: GrindState, pos: Vec3, side: 
     for (const T of HOP.times) {
       const P = { x: pos.x + f.x * flat * T, y: pos.y, z: pos.z + f.z * flat * T };
       const n = nearestOnRail(r, P);
-      if (n.s < 0.3 || n.s > len - 1.5) continue; // (not off its ends)
+      if (!r.closed && (n.s < 0.3 || n.s > len - 1.5)) continue; // (not off its ends)
+      if (inGap(r, n.s)) continue;
       const ox = n.pos.x - P.x, oz = n.pos.z - P.z;
       const across = (ox * right.x + oz * right.z) * side;
       const along = ox * f.x + oz * f.z;
@@ -134,6 +144,10 @@ export function railLength(r: Rail): number {
 /** The point at distance `s` along it, and the way it runs there (unit). */
 export function railAt(r: Rail, s: number): { pos: Vec3; tan: Vec3 } {
   let left = Math.max(0, s);
+  if (r.closed) {
+    const len = railLength(r);
+    left = ((s % len) + len) % len;
+  }
   for (let i = 0; i + 1 < r.points.length; i++) {
     const g = seg(r, i);
     if (left <= g.len || i + 2 === r.points.length) {
@@ -155,7 +169,7 @@ export function nearestOnRail(r: Rail, p: Vec3): { s: number; pos: Vec3; flat: n
     let k = flat2 > 1e-9 ? ((p.x - g.a.x) * g.dx + (p.z - g.a.z) * g.dz) / flat2 : 0;
     k = Math.max(0, Math.min(1, k));
     const q = { x: g.a.x + g.dx * k, y: g.a.y + g.dy * k, z: g.a.z + g.dz * k };
-    const flat = Math.hypot(p.x - q.x, p.z - q.z);
+    const flat = r.closed && Math.abs(p.y - q.y) > STOREY ? Infinity : Math.hypot(p.x - q.x, p.z - q.z);
     if (flat < best.flat) best = { s: at + g.len * k, pos: q, flat };
     at += g.len;
   }
@@ -169,7 +183,7 @@ export function tryCatch(rails: readonly Rail[], feet: Vec3, vel: Vec3, yaw: num
     if (r === last && wait > 0) continue;
     if (r.points.length < 2) continue;
     const n = nearestOnRail(r, feet);
-    if (n.flat > GRIND.reach) continue;
+    if (n.flat > GRIND.reach || inGap(r, n.s)) continue;
     if (feet.y > n.pos.y + GRIND.above || feet.y < n.pos.y - GRIND.below) continue;
     const { tan } = railAt(r, n.s);
     // Whichever way you were going along it (standing still: whichever way you face)
@@ -196,7 +210,8 @@ export function stepGrind(g: GrindState, dt: number, gravity: number): { pos: Ve
   g.s += g.dir * g.speed * dt;
   g.time += dt;
   const len = railLength(g.rail);
-  const end = g.s < 0 || g.s > len;
+  if (g.rail.closed) g.s = ((g.s % len) + len) % len;
+  const end = g.s < 0 || g.s > len || inGap(g.rail, g.s);
   g.s = Math.max(0, Math.min(len, g.s));
   const { pos, tan } = railAt(g.rail, g.s);
   const vel = { x: tan.x * g.dir * g.speed, y: tan.y * g.dir * g.speed, z: tan.z * g.dir * g.speed };

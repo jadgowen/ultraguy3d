@@ -1,12 +1,10 @@
-// Grinding (catching a rail, riding it, jumping off, flying off its end, the boost), and SPLINE (its roundhouse at the
-// end of the night line, its rails, its nodes broken by grinding through them). The night line itself:
-// tests/nightline.test.ts.
+// Grinding: catching a rail, riding it, jumping off, flying off its end, the boost; loops with no end, and pieces
+// erased. The night line itself: tests/nightline.test.ts. SPLINE: tests/spline.test.ts.
 import { describe, expect, it } from 'vitest';
 import { GRIND, railAt, railLength, stepGrind, tryCatch } from '../src/game/grind';
 import { type SimInput, Sim } from '../src/game/sim';
-import { SPLINE, splineLoop } from '../src/game/spline';
 import type { Rail } from '../src/game/grind';
-import { APRON, NIGHTLINE_LEVEL as RAILYARD_LEVEL, RAILS, SPLINE_POS, YARD } from '../src/levels/nightline';
+import { NIGHTLINE_LEVEL as RAILYARD_LEVEL, RAILS } from '../src/levels/nightline';
 
 const DT = 1 / 120;
 const idle: SimInput = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, firePressed: false, fireHeld: false, slidePressed: false };
@@ -81,111 +79,21 @@ describe('grinding', () => {
     expect(run(sim, 0.05, { slidePressed: true }).some((e) => e.type === 'grindBoost')).toBe(false);
   });
 
-});
+  it('a closed rail has no end: round and round it you go', () => {
+    const points = Array.from({ length: 33 }, (_, i) => ({ x: Math.cos((i / 32) * Math.PI * 2) * 10, y: 0, z: Math.sin((i / 32) * Math.PI * 2) * 10 }));
+    const r = { points, closed: true };
+    const g = { rail: r, s: railLength(r) - 1, dir: 1 as const, speed: 15, time: 0 };
+    for (let i = 0; i < 2000; i++) expect(stepGrind(g, DT, 30).end).toBe(false);
+    expect(railAt(r, railLength(r) + 5).pos.x).toBeCloseTo(railAt(r, 5).pos.x);
+  });
 
-describe("SPLINE's roundhouse", () => {
-  it("SPLINE's yard is walled in high, its door shuts and locks behind you, and SPLINE wakes", () => {
-    const sim = yard();
-    sim.player.pos = { x: YARD.x, y: 0, z: APRON.min.z + 3 };
-    run(sim, 0.2);
-    const ev = run(sim, 3, { moveZ: 1 });
-    expect(ev.some((e) => e.type === 'doorLocked')).toBe(true);
-    expect(sim.boss!.mode).not.toBe('dormant');
-    const walls = RAILYARD_LEVEL.blocks.filter((b) => b.kind === 'wall' && b.max.y >= YARD.wall);
-    expect(walls.length).toBeGreaterThanOrEqual(5);
+  it('an erased piece: you fly off at it, and cannot land on it', () => {
+    const r: Rail = { points: [{ x: 0, y: 1, z: 0 }, { x: 0, y: 1, z: -40 }], gaps: [[10, 20]] };
+    expect(tryCatch([r], { x: 0, y: 1.4, z: -15 }, { x: 0, y: -2, z: -9 }, 0, null, 0)).toBeNull();
+    const g = tryCatch([r], { x: 0, y: 1.4, z: -5 }, { x: 0, y: -2, z: -9 }, 0, null, 0)!;
+    let out = stepGrind(g, DT, 30);
+    for (let i = 0; i < 600 && !out.end; i++) out = stepGrind(g, DT, 30);
+    expect(g.s).toBeGreaterThanOrEqual(10);
+    expect(g.s).toBeLessThan(10.5);
   });
 });
-
-describe('SPLINE', () => {
-  it('the floor runs unbroken from the apron, under its door, into its yard (no gap to drop into)', () => {
-    for (const x of [YARD.x - 3.5, YARD.x, YARD.x + 3.5]) for (let z = YARD.z + YARD.half - 3.1; z <= APRON.min.z + 3; z += 0.25) {
-      const top = Math.max(-99, ...RAILYARD_LEVEL.blocks.filter((b) => b.kind !== 'wall' && x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z && b.max.y <= 0.01).map((b) => b.max.y));
-      expect(top, `x ${x}, z ${z}`).toBe(0);
-    }
-  });
-
-  it('its loops start low enough to hop on, go up high, and stay in its yard', () => {
-    for (let k = 0; k < 4; k++) {
-      const p = splineLoop(SPLINE_POS, YARD.y, k);
-      expect(p[0].y - YARD.y).toBeLessThan(1.3);
-      expect(p.at(-1)!.y - YARD.y).toBeGreaterThan(3); // (its end kicks up: off it, you fly up, not down)
-      expect(Math.max(...p.map((q) => q.y))).toBeGreaterThan(YARD.y + 7);
-      for (const q of p) {
-        expect(Math.abs(q.x - YARD.x)).toBeLessThan(YARD.half - 1);
-        expect(Math.abs(q.z - YARD.z)).toBeLessThan(YARD.half - 1);
-      }
-    }
-  });
-
-  it('ride any of its loops either way, boosting or not, off the end: you stay in its yard, on its floor', () => {
-    for (let k = 0; k < 8; k++) for (const dir of [1, -1]) for (const boost of [false, true]) {
-      const lvl = { ...RAILYARD_LEVEL, boss: null as never, grindRun: undefined, enemies: [], rails: [{ points: splineLoop(SPLINE_POS, YARD.y, k) }] }; // (its fight: no grind run's rules)
-      const sim = new Sim(lvl, () => 0.5, [], { tools: [] as never });
-      for (const e of sim.enemies) e.alive = false;
-      run(sim, 0.2);
-      const pts = lvl.rails[0].points, n = pts.length;
-      const a = dir === 1 ? pts[0] : pts[n - 1], b = dir === 1 ? pts[1] : pts[n - 2];
-      sim.player.pos = { x: a.x + (b.x - a.x) * 0.3, y: a.y + (b.y - a.y) * 0.3 + 0.4, z: a.z + (b.z - a.z) * 0.3 };
-      sim.player.vel = { x: (b.x - a.x) * 4, y: -1, z: (b.z - a.z) * 4 };
-      sim.player.grounded = false;
-      let low = Infinity, rode = false;
-      for (let i = 0; i < 1500; i++) {
-        sim.step({ ...idle, slidePressed: boost && i % 60 === 5 }, DT);
-        for (const e of sim.drain()) if (e.type === 'grindStart') rode = true;
-        low = Math.min(low, sim.player.pos.y);
-      }
-      const p = sim.player.pos;
-      expect(rode).toBe(true);
-      expect(low).toBeGreaterThan(-0.5);
-      expect(Math.abs(p.x - YARD.x)).toBeLessThan(YARD.half);
-      expect(Math.abs(p.z - YARD.z)).toBeLessThan(YARD.half);
-    }
-  });
-
-  function fight() {
-    const sim = yard();
-    sim.player.pos = { x: YARD.x, y: 0, z: YARD.z + 16 };
-    run(sim, 0.3);
-    run(sim, SPLINE.introTime + 0.5);
-    sim.hp = 1e6;
-    return sim;
-  }
-
-  it('shots glance off it; it lays a rail with three nodes on it', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    const ev = run(sim, 8);
-    expect(ev.some((e) => e.type === 'splineLaid')).toBe(true);
-    expect(b.spline!.rail).not.toBeNull();
-    expect(b.spline!.nodes.filter((n) => n.alive).length).toBe(3);
-    const hp = b.hp;
-    const e = sim.eye(), c = b.spline!.head;
-    sim.player.yaw = Math.atan2(-(c.x - e.x), -(c.z - e.z));
-    sim.player.pitch = Math.atan2(c.y - e.y, Math.hypot(c.x - e.x, c.z - e.z));
-    run(sim, 0.5, { fireHeld: true });
-    expect(b.hp).toBe(hp);
-  });
-
-  it('grind its rail and the nodes break; enough of them and it falls', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    let dead = false, broke = 0;
-    for (let round = 0; round < 20 && !dead; round++) {
-      // Wait for a rail, all laid
-      for (let i = 0; i < 2400 && !(b.spline!.rail && b.mode !== 'rain' && b.spline!.nodes.some((n) => n.alive)); i++) {
-        sim.step(idle, DT);
-        sim.drain();
-      }
-      const rail = b.spline!.rail!;
-      dropOn(sim, rail as Rail, 0.3, 11);
-      const ev = run(sim, 9);
-      broke += ev.filter((e) => e.type === 'nodeBroken').length;
-      if (ev.some((e) => e.type === 'bossDefeated')) dead = true;
-      sim.player.pos = { x: YARD.x, y: 0, z: YARD.z + 16 };
-      sim.player.vel = { x: 0, y: 0, z: 0 };
-    }
-    expect(broke).toBeGreaterThanOrEqual(SPLINE.hp / SPLINE.nodeDamage);
-    expect(dead).toBe(true);
-  });
-});
-

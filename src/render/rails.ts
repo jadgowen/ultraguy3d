@@ -1,6 +1,6 @@
 // Rails to grind (src/game/grind.ts), drawn: steel tubes along their points, a highlight along the top, and posts
-// down from them to whatever's under (or down into the dark, over a gap). SPLINE's own rail is drawn by
-// src/render/spline.ts (it grows, glows and goes).
+// down from them to whatever's under (or down into the dark, over a gap). SPLINE's circuit, and its
+// own line, are drawn by src/render/spline.ts.
 import * as THREE from 'three';
 import { GRIND, type Rail } from '../game/grind';
 
@@ -16,7 +16,7 @@ export class RailMeshes {
   /** Each rail's own group (a culled one's shown and hidden: src/render/nightline.ts). */
   private readonly groups = new Map<Rail, THREE.Group>();
 
-  constructor(scene: THREE.Object3D, rails: readonly Rail[]) {
+  constructor(private readonly scene: THREE.Object3D, rails: readonly Rail[]) {
     scene.add(this.root);
     for (const r of rails) {
       const group = new THREE.Group();
@@ -51,6 +51,13 @@ export class RailMeshes {
   show(r: Rail, on: boolean): void {
     const g = this.groups.get(r);
     if (g) g.visible = on;
+  }
+
+  /** All of them in the scene, or out of it (SPLINE's fight: they're all behind you, and there are thousands). */
+  present(on: boolean): void {
+    if (on === !!this.root.parent) return;
+    if (on) this.scene.add(this.root);
+    else this.root.removeFromParent();
   }
 
   dispose(): void {

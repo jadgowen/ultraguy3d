@@ -72,7 +72,7 @@ export const INVULN_TIME = 1.2; // after a hit, like the blinking in the 2D game
  * barrier costs; how long past its time a lane hop still steers; how far across (and down) the rail under you
  * draws you as you fall, and how hard; how far off straight ahead the Ray Line will look for a hook (a cosine).
  */
-export const RUN = { follow: 5, crash: 6, hopLate: 0.35, magnet: 3.2, magnetDepth: 9, magnetPull: 5, hookCone: 0.5, markClear: 18, retry: 0.4 };
+export const RUN = { follow: 5, followFight: 1.4, ahead: 12, crash: 6, hopLate: 0.35, magnet: 3.2, magnetDepth: 9, magnetPull: 5, hookCone: 0.5, markClear: 18, retry: 0.4, bend: { within: 4, over: 7, min: 14, pull: 7 } };
 export const KNOCKBACK = { speed: 6, lift: 3.5, stun: 0.3 };
 export const DEATH_TIME = 1.8;
 export const CLEAR_TIME = 5; // the STAGE CLEAR moment before the stage starts over
@@ -93,9 +93,9 @@ export const MUZZLE_OFFSET = v3(0.2, -0.2, -0.65);
 import { FUEL, MINI_VALUE, TOPPLE, type MiniSpec, miniFall, toppleTime } from './minicity';
 import { DROPSHIP, type Dropship, createDropship, dropPoint, hitDropship, shipUp, stepDropship } from './dropship';
 import { type Rocket, WALKER, type WalkerState, createWalker, launchRocket, steerRocket, stepBoost, stepWalker, tryDash, walkerHit } from './walker';
-import { GRIND, type GrindState, type Rail, boostGrind, nearestOnRail, planHop, railAt, railLength, stepGrind, tryCatch } from './grind';
+import { inGap, GRIND, type GrindState, type Rail, boostGrind, nearestOnRail, planHop, railAt, railLength, stepGrind, tryCatch } from './grind';
 import { type RunHazard, cullState, hazardHits } from './runHazards';
-import { SPLINE, grindNodes, splineHurt } from './spline';
+import { SPLINE, type SplineEvent, grindNodes, handleAt, handleUp, hitKnot, hitSplineHandle, knotAt, rodeThrough, splineHurt, splineRails, splineReturn, splineStrikes } from './spline';
 import { GAZE, VANTAGE_VIEW, crossLoop, gazeWants, lookingAlong, onPad } from './vantage';
 import { PENROSE, inMagma, penroseEye, penroseMarkHits } from './penrose';
 import { AXES, SCALE, handlePos, handleRadius, handlesLeft, handlesUp, hitHandle, puntScale, scaleRingHits, type Axis } from './scale';
@@ -172,9 +172,9 @@ export type SimEvent =
   | { type: 'trainComing'; at: Vec3 }
   | { type: 'railCulling'; at: Vec3 }
   | { type: 'nodeBroken'; at: Vec3; left: number }
-  | { type: 'splineLaid' }
-  | { type: 'splineFaded' }
-  | { type: 'splineDive'; at: Vec3 }
+  /** SPLINE did something (src/game/spline.ts SplineEvent); one of its handles, or a knot, was shot (or shot off). */
+  | { type: 'spline'; what: SplineEvent; at: Vec3 }
+  | { type: 'splineShot'; what: 'handle' | 'knot'; at: Vec3; off: boolean }
   | { type: 'vantagePad'; index: number }
   | { type: 'vantageAligned'; index: number; at: Vec3 }
   | { type: 'looped'; n: number }
@@ -1029,6 +1029,7 @@ export class Sim {
   /** A grind run's rules (Level.grindRun): on the way, not once its boss is up (its fight has its own). */
   private get runRules(): Level['grindRun'] {
     const b = this.boss;
+    if (b?.spline && b.mode !== 'dormant') return SPLINE.run; // (SPLINE's fight's a run of its own, on its circuit)
     return b && b.mode !== 'dormant' ? undefined : this.level.grindRun;
   }
   /** A grind run's barriers (Block.crash): not solid, but you crash going through them. */
@@ -1352,6 +1353,27 @@ export class Sim {
         } });
       }
     }
+    // SPLINE's handles, and the knots it ties
+    if (b?.spline) {
+      const sp = b.spline;
+      for (const i of [0, 1] as const) {
+        const at = handleAt(sp, i);
+        out.push({ pos: at, radius: SPLINE.handle.radius, alive: handleUp(b, i), key: `spline-handle-${i}`, hit: (dmg) => {
+          const off = hitSplineHandle(b, i, dmg);
+          this.chargeUltra(dmg * OVERDRIVE.perDamage);
+          this.emit({ type: 'splineShot', what: 'handle', at, off });
+          return off;
+        } });
+      }
+      for (const k of sp.hazards) if (k.kind === 'knot') {
+        const at = knotAt(sp, k);
+        out.push({ pos: at, radius: SPLINE.knot.half, alive: k.hp > 0 && k.t > SPLINE.grow, key: k, hit: (dmg) => {
+          const off = hitKnot(sp, k, dmg);
+          this.emit({ type: 'splineShot', what: 'knot', at, off });
+          return off;
+        } });
+      }
+    }
     for (const k of b?.clip?.copies ?? []) {
       out.push({ pos: copyCentre(k), radius: CLIP.copy.radius, alive: k.alive && k.act !== 'fly', key: k, hit: () => {
         if (!popCopy(b!, k)) return false;
@@ -1438,11 +1460,12 @@ export class Sim {
   rails(): Rail[] {
     const all = this.level.rails ?? [];
     const own = this.culledRails.size ? all.filter((r) => !this.culledRails.has(r)) : all;
-    const laid = this.boss?.spline?.rail;
+    // SPLINE's fight: its circuit (and its own line), and nothing else
+    if (this.boss?.spline && this.boss.mode !== 'dormant') return splineRails(this.boss);
     const full = this.boss?.cull?.full;
     // CULL's final form: its frame's four edges (lit: not while it's dazed, beaten or you're dying)
     if (full && edgesLit(full) && this.boss!.mode === 'idle') return [...own, ...full.edges];
-    return laid ? [...own, laid] : own;
+    return own;
   }
 
   /** On a rail: along it; jump to come off it (keeping the speed); off its end, you fly. */
@@ -1471,6 +1494,7 @@ export class Sim {
     }
     if (input.slidePressed && boostGrind(g)) this.emit({ type: 'grindBoost', at: { ...p.pos } });
     const s0 = g.s;
+    const was = railAt(g.rail, g.s).tan;
     const r = stepGrind(g, dt, this.tuning.gravity);
     p.pos = r.pos;
     p.vel = r.vel;
@@ -1479,24 +1503,37 @@ export class Sim {
     this.fallTop = p.pos.y;
     // A grind run: the camera comes round behind you; a barrier over the rail, you crash through it
     if (this.runRules) {
-      const want = Math.atan2(-r.vel.x, -r.vel.z);
+      let want = Math.atan2(-r.vel.x, -r.vel.z);
+      const spline = !!this.boss?.spline && this.boss.mode !== 'dormant';
+      if (spline) {
+        // (SPLINE's fight: the bends turn you, and you can look about: it's only drawn back to straight ahead gently)
+        const turned = want - Math.atan2(-was.x, -was.z);
+        p.yaw += Math.atan2(Math.sin(turned), Math.cos(turned));
+        // (...to where the rail's going, a little way on: into the bend)
+        const on = railAt(g.rail, g.s + RUN.ahead).tan;
+        want = Math.atan2(-on.x, -on.z);
+      }
       let d = want - p.yaw;
       while (d > Math.PI) d -= Math.PI * 2;
       while (d < -Math.PI) d += Math.PI * 2;
-      p.yaw += d * (1 - Math.exp(-RUN.follow * dt));
+      p.yaw += d * (1 - Math.exp(-(spline ? RUN.followFight : RUN.follow) * dt));
     }
     // SPLINE's rail: its nodes break as you go through them
     const b = this.boss;
     if (b?.spline && g.rail === b.spline.rail) {
       for (const n of grindNodes(b, s0, g.s)) {
         const left = b.spline.nodes.filter((k) => k.alive).length;
+        splineHurt(b);
+        this.chargeUltra(SPLINE.nodeDamage * OVERDRIVE.perDamage);
         this.emit({ type: 'nodeBroken', at: { ...n.pos }, left });
         this.emit({ type: 'bossHit', at: { ...n.pos }, weak: true });
-        if (splineHurt(b)) {
-          this.enemyShots = [];
-          this.emit({ type: 'bossDefeated', at: { ...b.spline.head }, name: bossDef(b).name, boss: b.kind });
-          if (this.boltDrops) this.emit({ type: 'boltsGot', n: BOLTS.boss, at: { ...b.spline.head } });
-        }
+      }
+      // The last line, to its end: through its head
+      if (rodeThrough(b, g.s)) {
+        this.enemyShots = [];
+        this.invuln = Math.max(this.invuln, SPLINE.dyingTime);
+        this.emit({ type: 'bossDefeated', at: { ...b.spline.head }, name: bossDef(b).name, boss: b.kind });
+        if (this.boltDrops) this.emit({ type: 'boltsGot', n: BOLTS.boss, at: { ...b.spline.head } });
       }
     }
     // CULL's final form: up its edge, into its lens
@@ -1598,6 +1635,44 @@ export class Sim {
     });
   }
 
+  /**
+   * SPLINE's fight: a straight jump goes round the bend with the rail you jumped from (at this speed a straight line
+   * would leave you well off it), so you come down on it. Hold the stick to a side and it lets you go. True while it has you.
+   */
+  private bendJump(rails: readonly Rail[], input: SimInput, dt: number): boolean {
+    const r = this.lastRail, p = this.player;
+    if (!this.boss?.spline || this.boss.mode === 'dormant' || !r || !rails.includes(r)) return false;
+    const n = nearestOnRail(r, p.pos);
+    const above = p.pos.y - n.pos.y;
+    if (n.flat > RUN.bend.within || above < -1.5 || above > RUN.bend.over || (!r.closed && (n.s < 0.5 || n.s > railLength(r) - 1))) return false;
+    const { tan } = railAt(r, n.s), l = Math.hypot(tan.x, tan.z) || 1;
+    const side = wishDir(p.yaw, input.moveX, input.moveZ);
+    if (Math.abs(side.x * -tan.z + side.z * tan.x) / l > 0.5) return false;
+    const v = Math.max(RUN.bend.min, Math.hypot(p.vel.x, p.vel.z)), k = 1 - Math.exp(-RUN.bend.pull * dt);
+    const turned = Math.atan2(-tan.x, -tan.z) - Math.atan2(-p.vel.x, -p.vel.z);
+    p.yaw += Math.atan2(Math.sin(turned), Math.cos(turned)) * (Math.hypot(p.vel.x, p.vel.z) > 5 ? 1 : 0);
+    p.vel.x = (tan.x / l) * v;
+    p.vel.z = (tan.z / l) * v;
+    p.pos.x += (n.pos.x - p.pos.x) * k;
+    p.pos.z += (n.pos.z - p.pos.z) * k;
+    return true;
+  }
+
+  /** How far your view's been tipped with SPLINE's line (radians), on top of where you look. */
+  private lean = 0;
+  /** On SPLINE's own line your view tips with it, up its climb and down its dive (and back level off it), so you see
+   *  what's on it, and what's at the end of it. */
+  private leanDown(dt: number): void {
+    const s = this.boss?.spline, g = this.grind;
+    let want = 0;
+    if (s?.rail && g?.rail === s.rail) want = Math.asin(Math.max(-1, Math.min(1, railAt(g.rail, g.s + 5).tan.y))) * 0.8;
+    else if (!this.lean) return;
+    const was = this.lean;
+    this.lean += (want - was) * (1 - Math.exp(-3.5 * dt));
+    if (!want && Math.abs(this.lean) < 1e-4) this.lean = 0;
+    this.player.pitch += this.lean - was;
+  }
+
   /** A grind run: falling, you're drawn across toward the rail under you (it's hard to fall between them). */
   private railMagnet(rails: readonly Rail[], dt: number): void {
     const p = this.player;
@@ -1605,7 +1680,7 @@ export class Sim {
     for (const r of rails) {
       const n = nearestOnRail(r, p.pos);
       const below = p.pos.y - n.pos.y;
-      if (n.flat > RUN.magnet || n.flat < 0.05 || below < -0.5 || below > RUN.magnetDepth) continue;
+      if (inGap(r, n.s) || n.flat > RUN.magnet || n.flat < 0.05 || below < -0.5 || below > RUN.magnetDepth) continue;
       if (!best || n.flat < best.d) best = { x: n.pos.x, z: n.pos.z, d: n.flat };
     }
     if (!best) return;
@@ -1689,10 +1764,10 @@ export class Sim {
     });
   }
 
-  /** In SPLINE's yard. */
+  /** In SPLINE's roundhouse (the spurs start from its open end). */
   private inYard(b: Boss): boolean {
-    const p = this.player.pos;
-    return Math.hypot(p.x - b.pos.x, p.z - b.pos.z) < 22 && Math.abs(p.y - b.pos.y) < 5;
+    const p = this.player.pos, z = p.z - (b.pos.z + SPLINE.spur);
+    return Math.abs(p.x - b.pos.x) < 22 && z > -1 && z < 22 && this.player.grounded;
   }
 
   /** In VANTAGE's court. */
@@ -1740,6 +1815,7 @@ export class Sim {
     p.vel = v3();
     this.grind = null;
     this.hop = null;
+    this.lean = 0;
     this.hazardWoke.clear();
     this.hazardSpent.clear();
     this.culledRails.clear();
@@ -1751,6 +1827,23 @@ export class Sim {
       resetCollapse(this.collapse, cp.spawn.z);
       this.updateSolids();
     }
+  }
+
+  /** Off SPLINE's circuit: back over it where you fell, going (the fight goes on). */
+  private backOnCircuit(b: Boss): void {
+    const p = this.player, back = splineReturn(b);
+    this.grind = null;
+    this.hop = null;
+    this.line = null;
+    p.pos = back.pos;
+    p.vel = back.vel;
+    p.yaw = back.yaw;
+    p.pitch = 0;
+    this.lean = 0;
+    p.stun = 0;
+    p.flung = true;
+    p.airJumps = p.maxAirJumps;
+    this.invuln = INVULN_TIME * 1.5;
   }
 
   /** Takes damage unless blinking. `from` is where the hit came from, for knockback. */
@@ -3725,7 +3818,9 @@ export class Sim {
       this.hop.t += dt;
       if (this.hop.t > this.hop.time + RUN.hopLate || p.grounded || this.line) this.hop = null;
     }
-    if (this.runRules && !this.grind && !this.hop && !this.line && !p.grounded && p.vel.y < 0) this.railMagnet(rails, dt);
+    const bending = this.runRules && !this.grind && !this.hop && !this.line && !p.grounded && this.bendJump(rails, input, dt);
+    if (this.runRules && !bending && !this.grind && !this.hop && !this.line && !p.grounded && p.vel.y < 0) this.railMagnet(rails, dt);
+    this.leanDown(dt);
     this.crashes();
     this.stepHazards();
     // Coming down onto a rail: on you get
@@ -3852,7 +3947,9 @@ export class Sim {
       if (this.rooms.length) this.resetRooms(false);
       // Caught by CULL's sweep (or just fell): the way from your checkpoint on is there again, the clock reset
       this.rewindSweep();
-      this.placeAtCheckpoint();
+      const sb = this.boss;
+      if (sb?.spline && sb.mode !== 'dormant' && sb.spline.act !== 'wait') this.backOnCircuit(sb);
+      else this.placeAtCheckpoint();
       if (this.dying > 0) return;
     }
 
@@ -3999,9 +4096,11 @@ export class Sim {
           this.splineSeen = true;
           if (!b.spline.cinematic) b.t = SPLINE.introTime - 0.5;
           else {
+            // At the roundhouse's open end, looking out over the city
+            p.pos = { x: b.pos.x, y: p.pos.y, z: b.pos.z + SPLINE.spur + 5 };
             p.vel = { x: 0, y: 0, z: 0 };
-            p.yaw = Math.atan2(p.pos.x - b.pos.x, p.pos.z - b.pos.z);
-            p.pitch = 0.35;
+            p.yaw = 0;
+            p.pitch = -0.12;
           }
         }
         if (b.penrose) {
@@ -4029,6 +4128,7 @@ export class Sim {
         this.closeArena(b);
       }
       const wasDying = b.mode === 'dying';
+      if (b.spline) b.spline.on = !this.grind ? null : this.grind.rail === b.spline.rail ? 'line' : 'lane';
       const out = stepBoss(b, dt, { feet: p.pos, chest: this.chest(), rng: this.rng, sight: (x, y) => this.sight(x, y), eye: this.eye(), look: lookDir(p.yaw, p.pitch), riding: !!this.grind && isEdge(b.cull?.full, this.grind.rail), grounded: p.grounded, hollows: this.enemies.filter((e) => e.alive && e.kind === 'hollow').length });
       for (const s of out.shots) {
         this.enemyShots.push(s);
@@ -4041,9 +4141,23 @@ export class Sim {
       }
       const sp = out.spline;
       if (sp && b.spline) {
-        if (sp.laid) this.emit({ type: 'splineLaid' });
-        if (sp.faded) this.emit({ type: 'splineFaded' });
-        if (sp.dived) this.emit({ type: 'splineDive', at: { ...b.spline.head } });
+        for (const what of sp.events) this.emit({ type: 'spline', what, at: { ...b.spline.head } });
+        if (sp.gift) this.pickups.push(placedPickup(sp.gift, true));
+        const g = this.grind, body = g && (g.boost ?? 0) > 0 ? SLIDE_BODY : bodyOf(p);
+        if (this.invuln === 0 && this.dying === 0 && splineStrikes(b, p.pos, body.lo.y, body.hi.y)) {
+          this.hurt(SPLINE.hitDamage, null);
+          if (g) g.speed = g.min ?? GRIND.min;
+          this.emit({ type: 'railCrash', at: { ...p.pos } });
+        }
+        // Jumping a lash on its line: the nodes you pass in the air count too
+        if (!g && b.spline.rail && b.spline.line?.ridden) {
+          const n = nearestOnRail(b.spline.rail, p.pos);
+          if (n.flat < 2 && p.pos.y - n.pos.y > -0.5 && p.pos.y - n.pos.y < 4) for (const k of grindNodes(b, n.s, n.s)) {
+            splineHurt(b);
+            this.emit({ type: 'nodeBroken', at: { ...k.pos }, left: b.spline.nodes.filter((q) => q.alive).length });
+            this.emit({ type: 'bossHit', at: { ...k.pos }, weak: true });
+          }
+        }
       }
       const po = out.penrose;
       if (po && b.penrose) {

@@ -2390,6 +2390,36 @@ Most of what you fight is smaller than Ultraguy. This one's a wall.
 - **Still to do:** how it plays by hand: the high line's pace (you crest it at about 14 m/s), whether the lasers'
   timing reads well at speed, and whether the train's warning is long enough.
 
+## Round 180: SPLINE, rebuilt: INFINITY
+
+- ☑ **The fight's on the rails now** (`src/game/spline.ts`, rewritten; `src/render/spline.ts`, rewritten). It was a
+  walled yard, on foot, after 2.6 km of never touching the ground. Now its roundhouse opens on the night, and in the
+  cinematic SPLINE draws an infinity over the city: three rails in a figure of eight (617 m a lap) that passes 16 m
+  over itself. You run off the end onto it, and you're on it till one of you is done.
+- ☑ **What it draws at you is what the line taught you**: knots (hop round them, or shoot them undone), lashes (jump
+  the low, kneel under the high), its handles burning two rails of the three, the charge (it comes back down your rail
+  like a train; from phase 3, again from behind), erased rails (two of three; later all three, to jump).
+- ☑ **Hurting it**: shoot off its two gold handles (or outlast it) and it has to draw its own line, a gold rail up off
+  the side and over the top. Ride it through its three nodes and it KINKS: right ahead of you, open to shots for 5.5 s
+  (boost and you close on it). You can win without firing: it's just slower.
+- ☑ **Three phases, then the last line**: 285 m of gold rail climbing 23 m off the circuit and diving back, with
+  lashes on it, and SPLINE's head at the end. Ride through it. Miss it and it draws another, half a lap on.
+- ☑ **Forgiving where it should be**: a straight jump goes round the bend with your rail; fall and you're back over
+  the circuit where you fell (7 damage), the fight still going; go down and you're back in the roundhouse, no
+  cinematic. A big capsule on your rail each phase. Your view turns with the bends but leaves your aim alone, and tips
+  with the gold line's climb and dive.
+- ☑ **Rails** (`src/game/grind.ts`): closed ones (no end), and ones with pieces erased.
+- ☑ **Faster to draw**: the night line's rails (thousands of meshes) are out of the scene during the fight.
+- ☑ In any boss fight, a hint card now sits clear above a three-line radio box (it was half hidden behind it). SPLINE's
+  headshot is its new head (`SplineMesh.portrait`).
+- ☑ Tests: `tests/spline.test.ts` (its pieces), `tests/splineFight.test.ts` (a bot beats it unhurt, shooting in about
+  2:15, never shooting and seeing things late in about 4:00). The night line's tests no longer write logs to an old
+  scratch folder (they'd have failed once it was cleared), and slow tests get 30 s (some went over 5 with all running).
+- **Still to do:** CLIP has no headshot on the radio (`ClipMesh` has no `root`: it fails in `src/render/portraits.ts`).
+- **Still to do:** your hands on it: how hard it is (hits are 6; `SPLINE.spacing`, `beam.warn`, `phrases`), how
+  long the kink lasts (`kink.time`), whether the camera's right in the bends (`RUN.followFight`). Its music's still
+  the old yard's western synthwave.
+
 ## Next
 
 <!-- Add notes here as you play. -->

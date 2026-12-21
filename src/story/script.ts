@@ -691,26 +691,32 @@ export const RAILYARD: Record<string, Line[]> = {
     R("Swing, let go, Ray Line the next, swing, let go. Don't stop and you'll fly. Pip says go like a spider. I don't know what that means."),
   ],
   nlFinal: [R("Last stretch! Uphill, then all the way down to SPLINE's door. Boost the climb. More bombers on your tail.")],
-  railYard: [R("The roundhouse. Something in there is drawing lines in the air. Pip says they're very smooth lines. Too smooth. The door'll shut behind you.")],
-  /** Its cinematic: it draws itself in. (A retry: `retry`.) */
+  railYard: [R("The roundhouse. End of the line. Something in there is drawing on the sky. Pip says they're very smooth lines. Too smooth. The door'll shut behind you.")],
+  /** Its cinematic: it draws its infinity. (A retry: `retry`.) */
   intro: [
     SP('ah. a point. how ugly. points are where lines stop.'),
-    SP('i am the line that never stops. no corners. no breaks. no YOU.'),
-    SP('let me draw you something.'),
+    SP('the line did not end here. my line does not END.'),
+    SP('there. no start. no stop. ride it with me. forever.'),
   ],
   plan: [
-    R("Your shots won't stick to it! It's all curve. But look at the line it leaves behind: a rail, with its control nodes on it!"),
-    R("Get on at the low end and ride it through the nodes. Every one you go through is a piece of it."),
+    R("It's drawn a figure of eight. Over the whole city! Three rails, same as before. Run off the end and get on. Everything you've learned tonight, all at once."),
   ],
-  retry: [R("Ride its rails! Low end, through the gold nodes. Shots slide off.")],
-  laid: [R("Another rail! Get on before it goes!")],
-  faded: [R("That one's gone. It'll lay another.")],
-  dive: [R("It's diving! Get off the floor! Or onto a rail!")],
+  aboard: [
+    R("Shots slide off it. It's all curve! But see the two gold handles it steers with? Shoot those off and it'll have to draw a line of its own."),
+  ],
+  retry: [R("Back on the line! Handles first. Then ride ITS rail, the gold one, through the nodes.")],
+  laid: [R("There! The gold rail, up off the side! That's a piece of SPLINE. Hop out onto it and ride it right through the nodes!")],
+  missed: [R("Missed it. It'll draw another. Get out to the side early, where the arrows are.")],
+  kink: [R("It's KINKED! There's a corner in it! It can't stand corners! Shoot it! Boost and get close!")],
   node: [R("Got one! Keep riding!")],
-  half: [SP("you're... bending me. stop it. STOP. i'll draw faster.")],
+  charge: [R("It's gone on ahead. Oh. It's coming BACK. Down your rail! It's a TRAIN! Move!")],
+  phase2: [SP("you're... bending me. stop it. i will RUB YOU OUT."), R("It's erasing the rails! Don't be on one that flickers!")],
+  phase3: [SP('faster. faster. a perfect line has no room for you.'), R("Hold on! It'll come from in front AND behind now!")],
+  last: [SP('no. no. no ends. one more. one more LINE...'), R("It's got one line left in it. When it draws it, get on it, and don't you dare get off.")],
+  lastLine: [R("That's all of it! That IS it! Its head's at the end! Up and over and straight THROUGH!")],
   won: [
-    SP('...a break... in me... i was never meant to... end...'),
-    R("SPLINE is down! And every rail in the yard just went quiet. Pip wants to ride them again. Come home first."),
+    SP('...oh... so that is... what an end... is...'),
+    R("SPLINE is down! And every rail in the sky just went quiet. Pip wants to ride them again. Come home first."),
   ],
 };
 

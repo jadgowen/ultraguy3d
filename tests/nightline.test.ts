@@ -3,7 +3,6 @@
 // the bombs' way, off an oncoming train's rail, past the sweepers and the lasers, off the culled rails, swing the
 // drops; the high line or the low; and a bot that rides it end to end (both ways at the fork).
 import { describe, expect, it } from 'vitest';
-import { writeFileSync } from 'node:fs';
 import { GRIND, planHop, railAt as railPoint, railLength } from '../src/game/grind';
 import { TUNING } from '../src/game/player';
 import { HAZARD, type RunHazard, laserState, sweepLat } from '../src/game/runHazards';
@@ -17,7 +16,6 @@ import { RAILYARD } from '../src/story/script';
 
 const DT = 1 / 120;
 const TRACE = false;
-const LOGS = '/private/tmp/claude-501/s/798454238999/scratchpad';
 const idle: SimInput = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, firePressed: false, fireHeld: false, slidePressed: false };
 type Laser = Extract<RunHazard, { kind: 'laser' }>;
 type Sweep = Extract<RunHazard, { kind: 'sweep' }>;
@@ -220,10 +218,11 @@ describe('the night line: the line', () => {
   });
 
   it('a laser or a sweeper always leaves a rail open', () => {
+    const at = new Map(LASER_H.map((h) => [h, project(h.frame.at).s]));
     for (const [s] of LASERS) {
       const here = LANES.filter((l) => railAt(l, s) && Math.abs(laneLat(l, s) - laneLat(0, s)) < 8);
       for (let t = 0; t < LASER.period; t += 0.05) {
-        const shut = LASER_H.filter((h) => Math.abs(project(h.frame.at).s - s) < 0.5 && laserState(h, t) !== 'off').map((h) => h.lat);
+        const shut = LASER_H.filter((h) => Math.abs(at.get(h)! - s) < 0.5 && laserState(h, t) !== 'off').map((h) => h.lat);
         expect(here.some((l) => !shut.some((x) => Math.abs(x - laneLat(l, s)) < 0.5)), `laser ${s} t ${t}`).toBe(true);
       }
     }
@@ -262,7 +261,6 @@ describe('the night line: riding it', () => {
   it("a bot rides it from the platform to SPLINE's apron (the low line at the fork) without falling, crashing, or getting off the rails for long", () => {
     const sim = line();
     const r = ride(sim, 240);
-    writeFileSync(`${LOGS}/nightline.log`, `${JSON.stringify({ ...r, sim: undefined, log: undefined }, null, 1)}\n${r.log.join('\n')}`);
     expect(r.pits).toBe(0);
     expect(r.crashes).toBe(0);
     expect(r.far).toBeGreaterThan(S_END - 5);
@@ -273,7 +271,6 @@ describe('the night line: riding it', () => {
   it('...and the high line: up over the rooftops, its gaps jumped, its drop swung, and back down', () => {
     const sim = line();
     const r = ride(sim, 240, { high: true });
-    writeFileSync(`${LOGS}/nightline-high.log`, `${JSON.stringify({ ...r, sim: undefined, log: undefined }, null, 1)}\n${r.log.join('\n')}`);
     expect(r.pits).toBe(0);
     expect(r.crashes).toBe(0);
     expect(r.far).toBeGreaterThan(S_END - 5);
@@ -284,7 +281,6 @@ describe('the night line: riding it', () => {
   it('with the chasers after it: their bombs come down where it was going, and hopping out of the rings it gets there', () => {
     const sim = line(true);
     const r = ride(sim, 240, { chasers: true });
-    writeFileSync(`${LOGS}/nightline-chase.log`, `${JSON.stringify({ ...r, sim: undefined, log: undefined, hp: sim.hp }, null, 1)}\n${r.log.join('\n')}`);
     expect(r.log.filter((l) => l.includes('(bomb)')).length).toBeGreaterThan(5);
     expect(r.pits).toBe(0);
     expect(r.far).toBeGreaterThan(S_END - 5);

@@ -40,14 +40,6 @@ interface Shot {
   turn?: number;
 }
 
-/** SPLINE: its head, and a curl of its body behind it. */
-function splinePortrait(s: THREE.Object3D): THREE.Object3D {
-  const m = new SplineMesh(s);
-  const b = { mode: 'idle', flash: 0, spline: { head: { x: 0, y: 0, z: 0 }, trail: Array.from({ length: 30 }, (_, i) => ({ x: Math.sin(i * 0.35) * 2.2, y: -i * 0.12, z: i * 0.45 })), rail: null, nodes: [], life: 0 } };
-  m.sync(b as never, 0);
-  return bossRoot(m);
-}
-
 /** The boss meshes keep their model in a private `root`, shown once the fight starts: here, it's shown now. */
 function bossRoot(m: object): THREE.Object3D {
   const root = (m as { root: THREE.Object3D }).root;
@@ -72,7 +64,7 @@ const SHOTS: Partial<Record<Speaker, Shot>> = {
   SKYBOX: { build: (s) => bossRoot(new SkyboxMesh(s)), turn: 0.6 },
   SCALE: { build: (s) => bossRoot(new ScaleMesh(s)), turn: 0.5 },
   VANTAGE: { build: (s) => bossRoot(new PenroseMesh(s)), turn: 0.4 },
-  SPLINE: { build: (s) => splinePortrait(s), turn: 0.3 },
+  SPLINE: { build: (s) => new SplineMesh(s).portrait(), turn: 0.3 },
 };
 
 /** What's showing of it: every visible mesh, in the world. */

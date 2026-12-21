@@ -24,6 +24,7 @@ import type { EnemySpawn } from '../game/enemies';
 import { type Rail, nearestOnRail } from '../game/grind';
 import type { Block, BlockKind, Checkpoint, Level, PickupSpawn } from '../game/level';
 import { type Frame, type Leg, Route, type RunHazard } from '../game/runHazards';
+import { LAP, SPLINE, createSpline } from '../game/spline';
 
 const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Box => ({
   min: { x: Math.min(x0, x1), y: Math.min(y0, y1), z: Math.min(z0, z1) },
@@ -273,26 +274,33 @@ export const PLATFORM = box(-8, -2, 18, 8, 0, 66);
 const END = ROUTE.at(S_END);
 /** The apron in front of SPLINE's door (the rails come down over it). */
 export const APRON = box(END.x - 9, -2, END.z - 32, END.x + 9, 0, END.z + 8);
-/** SPLINE's yard: its middle, how far it goes; how high its walls. */
-export const YARD = { x: END.x, z: APRON.min.z - 26, half: 25, y: 0, wall: 13 };
+/** SPLINE's roundhouse: across (its middle, half its width), its door's end (south) and its open one (north); its walls. */
+export const YARD = { x: END.x, half: 20, south: APRON.min.z - 2, north: APRON.min.z - 26, y: 0, wall: 13 };
 const X = YARD.x;
-export const YARD_DOOR = box(X - 4, 0, YARD.z + YARD.half, X + 4, 8, YARD.z + YARD.half + 2);
-export const SPLINE_POS: Vec3 = { x: YARD.x, y: YARD.y, z: YARD.z };
+export const YARD_DOOR = box(X - 4, 0, YARD.south, X + 4, 8, APRON.min.z);
+/** Where its spurs, off the roundhouse's open end, come down onto its circuit (src/game/spline.ts): heading north. */
+export const SPLINE_POS: Vec3 = { x: YARD.x, y: YARD.y - 5, z: YARD.north - SPLINE.spur };
 
 const Y = YARD, W = Y.wall;
 const roundhouse: Block[] = [
   block('floor', APRON, { look: 'concrete' }),
-  block('floor', box(Y.x - Y.half, -2, Y.z - Y.half, Y.x + Y.half, 0, Y.z + Y.half), { look: 'concrete' }),
-  block('wall', box(Y.x - Y.half - 2, -2, Y.z - Y.half - 2, Y.x + Y.half + 2, W, Y.z - Y.half), { look: 'boxcar' }),
-  block('wall', box(Y.x - Y.half - 2, -2, Y.z - Y.half, Y.x - Y.half, W, Y.z + Y.half + 2), { look: 'boxcar' }),
-  block('wall', box(Y.x + Y.half, -2, Y.z - Y.half, Y.x + Y.half + 2, W, Y.z + Y.half + 2), { look: 'boxcar' }),
-  block('wall', box(Y.x - Y.half, -2, Y.z + Y.half, X - 4, W, Y.z + Y.half + 2), { look: 'boxcar' }),
-  block('wall', box(X + 4, -2, Y.z + Y.half, Y.x + Y.half, W, Y.z + Y.half + 2), { look: 'boxcar' }),
-  block('wall', box(X - 4, 8, Y.z + Y.half, X + 4, W, Y.z + Y.half + 2), { look: 'boxcar' }),
-  // The door's threshold: floor right through under it (no gap to drop into and wedge under the yard)
-  block('floor', box(X - 4, -2, Y.z + Y.half, X + 4, 0, APRON.min.z), { look: 'concrete' }),
-  // Its corners: stacks of crates, out of the way of its loops
-  ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => block('block', box(Y.x + sx * 20.5 - 2, 0, Y.z + sz * 20.5 - 2, Y.x + sx * 20.5 + 2, 3, Y.z + sz * 20.5 + 2), { look: 'planks' })),
+  block('floor', box(X - Y.half, -2, Y.north, X + Y.half, 0, Y.south), { look: 'concrete' }),
+  // What it stands on, down to the street
+  block('wall', box(X - Y.half + 1, STREET, Y.north + 2, X + Y.half - 1, -2, APRON.min.z - 1), { look: 'boxcar' }),
+  // Its sides, and the end with the door in it; the other end's open, and the rails go out of it into the night
+  block('wall', box(X - Y.half - 2, -2, Y.north, X - Y.half, W, APRON.min.z), { look: 'boxcar' }),
+  block('wall', box(X + Y.half, -2, Y.north, X + Y.half + 2, W, APRON.min.z), { look: 'boxcar' }),
+  block('wall', box(X - Y.half, -2, Y.south, X - 4, W, APRON.min.z), { look: 'boxcar' }),
+  block('wall', box(X + 4, -2, Y.south, X + Y.half, W, APRON.min.z), { look: 'boxcar' }),
+  block('wall', box(X - 4, 8, Y.south, X + 4, W, APRON.min.z), { look: 'boxcar' }),
+  // The mouth's frame
+  block('wall', box(X - Y.half, 0, Y.north, X - Y.half + 4, W, Y.north + 1.5), { look: 'boxcar' }),
+  block('wall', box(X + Y.half - 4, 0, Y.north, X + Y.half, W, Y.north + 1.5), { look: 'boxcar' }),
+  block('wall', box(X - Y.half + 4, W - 2.5, Y.north, X + Y.half - 4, W, Y.north + 1.5), { look: 'boxcar' }),
+  // The door's threshold: floor right through under it (no gap to drop into and wedge under it)
+  block('floor', box(X - 4, -2, Y.south, X + 4, 0, APRON.min.z), { look: 'concrete' }),
+  // Crates, back in its corners
+  ...[-1, 1].map((sx) => block('block', box(X + sx * 16.5 - 2, 0, Y.south - 6, X + sx * 16.5 + 2, 3, Y.south - 2), { look: 'planks' })),
   // The apron's sides: a low wall, so coming off the rails fast you stay on it
   block('wall', box(X - 11, 0, APRON.min.z, X - 9, 2.5, APRON.max.z), { look: 'concrete' }),
   block('wall', box(X + 9, 0, APRON.min.z, X + 11, 2.5, APRON.max.z), { look: 'concrete' }),
@@ -313,7 +321,9 @@ const blocks: Block[] = [
 
 /** Every rail's points, in a grid (20 m cells): what's near a spot. */
 const GRID = new Map<string, Vec3[]>();
-for (const r of RAILS) for (const p of r.points) {
+/** SPLINE's circuit, past the roundhouse (it draws it; here so the city keeps clear of it). */
+export const CIRCUIT = createSpline(SPLINE_POS);
+for (const r of [...RAILS, ...CIRCUIT.lanes, ...CIRCUIT.spurs!]) for (const p of r.points) {
   const k = `${Math.floor(p.x / 20)},${Math.floor(p.z / 20)}`;
   const list = GRID.get(k);
   if (list) list.push(p);
@@ -377,10 +387,13 @@ function city(): Box[] {
   let seed = 179;
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const out: Box[] = [];
-  const yard = box(YARD.x - YARD.half - 14, -99, APRON.min.z - 60, YARD.x + YARD.half + 14, 99, APRON.max.z + 14);
+  const yard = box(YARD.x - YARD.half - 10, -99, YARD.north - 4, YARD.x + YARD.half + 10, 99, APRON.max.z + 14);
   const platform = box(-24, -99, 0, 24, 99, 90);
-  for (let s = -40; s < S_END + 40; s += 9 + rand() * 6) {
-    const p = ROUTE.at(s);
+  // Along the line, and round SPLINE's circuit past it
+  const along: { x: number; z: number; r: { x: number; z: number } }[] = [];
+  for (let s = -40; s < S_END + 40; s += 9 + rand() * 6) along.push(ROUTE.at(s));
+  for (let s = 0; s < LAP; s += 11 + rand() * 6) along.push(CIRCUIT.route.at(s));
+  for (const p of along) {
     for (const side of [-1, 1]) {
       for (let k = 0; k < 4; k++) {
         if (rand() < 0.2) continue;
@@ -447,6 +460,7 @@ export const CHECKPOINTS: Checkpoint[] = [
   { area: null, spawn: v(0, 0, 58), yaw: 0 },
   over(230), over(490), over(668), over(1008), over(1090), over(1440), over(1660), over(1965), over(2205), over(2425),
   { area: APRON, spawn: v(X, 0, APRON.max.z - 14), yaw: 0 },
+  { area: box(X - YARD.half, -1, YARD.north, X + YARD.half, 4, YARD.south - 1), spawn: v(X, 0, YARD.north + 8), yaw: 0 }, // (in its roundhouse: a retry's straight back at it)
 ];
 
 /** A box round a lane's rail at s (or between the middle and right: 0.5): a story beat as you come by. */
@@ -497,7 +511,7 @@ export const NIGHTLINE_LEVEL: Level = {
   blocks,
   spawn: CHECKPOINTS[0].spawn,
   spawnYaw: 0,
-  killY: -26,
+  killY: -32, // (SPLINE's circuit dips to 21 m down)
   checkpoints: CHECKPOINTS,
   enemies: CHASERS,
   pickups,

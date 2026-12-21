@@ -27,7 +27,7 @@ import { CULL, type CullOut, type CullState, createCull, cullCentre, cullHit, cu
 import { FULL } from './cullFull';
 import { CLIP, type ClipOut, type ClipState, clipCentre, clipFloor, clipHurt, clipTangible, clipTouches, createClip, stepClip } from './clip';
 import { DEPTH, type DepthOut, type DepthState, createDepth, depthCentre, depthTangible, stepDepth } from './depth';
-import { SPLINE, type SplineOut, type SplineState, createSpline, splineCentre, splineTangible, splineTouches, stepSpline } from './spline';
+import { SPLINE, type SplineOut, type SplineState, createSpline, splineCentre, splineFloor, splineOpen, splineTangible, splineTouches, stepSpline } from './spline';
 import { PENROSE, type PenroseOut, type PenroseState, createPenrose, penroseCentre, penroseHurt, penroseOpen, penroseTangible, penroseTouches, stepPenrose } from './penrose';
 import { SCALE, type ScaleOut, type ScaleState, createScale, scaleCentre, scaleOpen, scaleRadius, scaleTangible, scaleTouches, stepScale } from './scale';
 import { FOG, type FogOut, type FogState, createFog, stirFog, fogCentre, fogHidden, fogRadius, fogTangible, fogTouches, stepFog } from './fog';
@@ -188,7 +188,7 @@ export interface Boss {
   scale: ScaleState | null;
   /** Vantage's angle (null for the others). */
   penrose: PenroseState | null;
-  /** Spline's rails (null for the others). */
+  /** Spline: its circuit, what it's drawn on it, its own line (null for the others). */
   spline: SplineState | null;
 }
 
@@ -288,7 +288,7 @@ export const bossCentre = (b: Boss): Vec3 =>
   b.tide ? tideCentre(b) : b.vertex ? vertexCentre(b) : b.edge ? edgeCentre(b) : b.face ? faceCentre(b) : b.ray ? rayCentre(b) : b.fog ? fogCentre(b) : b.normal ? normalCentre(b) : b.clip ? clipCentre(b) : b.mesh ? meshCentre(b) : b.depth ? depthCentre(b) : b.cull ? cullCentre(b) : b.scale ? scaleCentre(b) : b.penrose ? penroseCentre(b) : b.spline ? splineCentre(b) : { x: b.pos.x, y: b.pos.y + VOLT.centreY, z: b.pos.z };
 
 /** Size of the part you shoot: Volt's middle, Tide's head. */
-export const bossRadius = (b: Boss): number => (b.tide ? TIDE.headRadius : b.vertex ? VERTEX.radius : b.edge ? EDGE.radius : b.face ? FACE.shell : b.ray ? RAY.radius : b.fog ? fogRadius(b) : b.normal ? NORMAL.radius : b.clip ? CLIP.radius : b.mesh ? MESH.radius : b.depth ? DEPTH.half : b.cull ? (b.cull.full ? FULL.lensRadius : CULL.radius) : b.scale ? scaleRadius(b) : b.penrose ? PENROSE.radius : b.spline ? SPLINE.radius : VOLT.radius);
+export const bossRadius = (b: Boss): number => (b.tide ? TIDE.headRadius : b.vertex ? VERTEX.radius : b.edge ? EDGE.radius : b.face ? FACE.shell : b.ray ? RAY.radius : b.fog ? fogRadius(b) : b.normal ? NORMAL.radius : b.clip ? CLIP.radius : b.mesh ? MESH.radius : b.depth ? DEPTH.half : b.cull ? (b.cull.full ? FULL.lensRadius : CULL.radius) : b.scale ? scaleRadius(b) : b.penrose ? PENROSE.radius : b.spline ? SPLINE.headRadius : VOLT.radius);
 
 /** Can be touched and shot (not warping or under water, not in the intro, not dead). */
 export function tangible(b: Boss): boolean {
@@ -352,7 +352,7 @@ export function damageBoss(
   if (b.normal && !normalOpen(b)) return 'deflected'; // on its feet: nothing gets through
   if (b.scale && !scaleOpen(b)) return 'deflected';
   if (b.penrose && !penroseOpen(b)) return 'deflected';
-  if (b.spline) return 'deflected'; // shots glance off: ride its rails // not whole from here: through the gap // big: armour all over (its handles are what to shoot)
+  if (b.spline && !splineOpen(b)) return 'deflected'; // it's all curve: only kinked does anything get through
   if (b.face && at) {
     // The shell takes it first: a panel, or through a gap to the core (or past it)
     const r = hitShell(b, amount, at, dir);
@@ -367,7 +367,7 @@ export function damageBoss(
   const dmg0 = weak ? WEAKNESS_DAMAGE : weapon === 'buster' ? amount : 1;
   const dmg1 = dmg0 * BOSS_TOUGHNESS;
   const dmg = b.mesh ? meshHurt(b, dmg1) : b.clip ? clipHurt(b, dmg1) : dmg1;
-  b.hp = Math.max(0, Math.round((b.hp - dmg) * 1000) / 1000); // (a fraction a bolt: kept tidy)
+  b.hp = Math.max(b.spline ? splineFloor(b) : 0, Math.round((b.hp - dmg) * 1000) / 1000); // (a fraction a bolt: kept tidy; SPLINE, no further than its phase goes)
   b.flash = weak ? 0.25 : 0.12;
   if (b.cull) cullHit(b); // caught mid-strike
   if (b.penrose) penroseHurt(b, dmg); // hurt enough, it turns away
@@ -398,7 +398,7 @@ export function bossTouches(b: Boss, playerBox: Box): boolean {
   if (b.cull) return cullTouches(b, playerBox);
   if (b.scale) return scaleTouches(b, playerBox);
   if (b.penrose) return penroseTouches(b, playerBox);
-  if (b.spline) return splineTouches(b, playerBox);
+  if (b.spline) return splineTouches();
   if (!tangible(b)) return false;
   const cx = Math.max(playerBox.min.x, Math.min(b.pos.x, playerBox.max.x));
   const cz = Math.max(playerBox.min.z, Math.min(b.pos.z, playerBox.max.z));

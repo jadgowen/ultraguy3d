@@ -72,7 +72,7 @@ import { VantageMeshes } from './render/vantage';
 import { SplineMesh } from './render/spline';
 import { RailMeshes } from './render/rails';
 import { BlastMarks, NightLine } from './render/nightline';
-import { SPLINE } from './game/spline';
+import { SPLINE, type SplineEvent } from './game/spline';
 import { PENROSE } from './game/penrose';
 import { SCALE } from './game/scale';
 import { missionNumber, nextMission, renumber } from './story/order';
@@ -591,6 +591,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   driftMeshes = info.level.drifts ? new DriftMeshes(root, info.level.drifts) : null;
   scaleMesh = new ScaleMesh(root);
   penroseMesh = new PenroseMesh(root);
+  splineMesh?.dispose();
   splineMesh = new SplineMesh(root);
   railMeshes?.dispose();
   railMeshes = info.level.rails ? new RailMeshes(root, info.level.rails) : null;
@@ -1022,6 +1023,114 @@ function interact(id: string): void {
   dialogue.talk(lines);
 }
 
+/** SPLINE's fight, as it goes: how each thing it does sounds and shows, what to do about it (the first time or two),
+ *  and what Rivet makes of it. */
+function splineEvent(what: SplineEvent, at: Vec3): void {
+  const jump = keysFor(settings.keys, 'jump'), kneel = keysFor(settings.keys, 'slide');
+  /** Rivet, once. */
+  const once = (id: string) => {
+    if (said.has(`sp-${id}`)) return;
+    said.add(`sp-${id}`);
+    if (RAILYARD[id]) dialogue.radio(RAILYARD[id], true);
+  };
+  /** What to do, the first `times` times. */
+  const hint = (id: string, title: string, sub: string, colour: string, times = 2) => {
+    for (let i = 0; i < times; i++) {
+      if (said.has(`sph-${id}${i}`)) continue;
+      said.add(`sph-${id}${i}`);
+      hud.note(title, sub, 2, colour);
+      return;
+    }
+  };
+  const RED = '#ff5a8a', GOLDEN = '#ffd23f';
+  switch (what) {
+    case 'drawn':
+      sound.play('checkpoint', { volume: 0.7, rate: 0.7 });
+      particles.burst(at, ['#6fe8ff', '#ffffff'], 40, 10, 0.12, 1, 0);
+      shake = Math.max(shake, 0.25);
+      break;
+    case 'aboard':
+      once('aboard');
+      hint('handles', 'SHOOT ITS HANDLES', 'the gold ones · off, it has to draw its line', GOLDEN, 1);
+      break;
+    case 'knots':
+      sound.play('whoosh', { volume: 0.6, rate: 1.4 });
+      hint('knots', 'KNOTS', `stick to a side + ${jump}: hop to the clear rail · or shoot them`, RED);
+      break;
+    case 'lash':
+      sound.play('whoosh', { volume: 0.7, rate: 0.9 });
+      hint('lash', 'LASHES', `low: ${jump} · high: kneel, ${kneel}`, RED);
+      break;
+    case 'beamWarn':
+      sound.play('zap', { volume: 0.5, rate: 1.5 });
+      hint('beam', 'TWO RAILS BURN', 'be on the third', RED);
+      break;
+    case 'beam':
+      sound.synth('cullzap', { volume: 0.7 });
+      shake = Math.max(shake, 0.12);
+      break;
+    case 'erase':
+      sound.synth('cullzap', { volume: 0.6 });
+      sound.play('glitch', { volume: 0.5, rate: 1.2 });
+      hint('erase', 'RAILS ERASED', `off the ones that flicker · all three: ${jump}`, RED);
+      break;
+    case 'charge':
+      sound.synth('horn', { volume: 0.9 });
+      hint('charge', "IT'S COMING DOWN YOUR RAIL", 'off it!', RED);
+      once('charge');
+      break;
+    case 'overtake':
+      sound.synth('horn', { volume: 0.9 });
+      hint('overtake', 'BEHIND YOU!', 'off the red rail!', RED);
+      break;
+    case 'pass':
+      sound.play('whoosh', { volume: 1, rate: 0.6 });
+      shake = Math.max(shake, 0.4);
+      rumble(input.padDevice, 260, 0.7, 0.7);
+      break;
+    case 'bare':
+      sound.play('weakHit');
+      hint('bare', 'NO HANDLES', 'it has to draw its line', GOLDEN, 1);
+      break;
+    case 'laid':
+      sound.play('select', { volume: 0.8, rate: 1.2 });
+      if (sim.boss?.spline?.line?.last) hud.note('THE LAST LINE', 'ride it, all the way through', 2.6, GOLDEN);
+      else hint('line', 'ITS LINE!', 'hop out to the gold rail · ride it through the nodes', GOLDEN, 3);
+      once(sim.boss?.spline?.line?.last ? 'lastLine' : 'laid');
+      break;
+    case 'missed':
+      sound.play('glitch', { volume: 0.4, rate: 0.8 });
+      once('missed');
+      break;
+    case 'faded':
+      sound.play('whoosh', { volume: 0.5, rate: 1.2 });
+      break;
+    case 'kink':
+      sound.play('explode', { volume: 0.7, rate: 1.2 });
+      sound.play('weakHit');
+      hitStop = Math.max(hitStop, 0.06);
+      shake = Math.max(shake, 0.35);
+      airBursts.start(at, { colour: '#ff2f6e', reach: 6, jet: false });
+      particles.burst(at, ['#ff2f6e', '#ffffff', '#ffd23f'], 50, 11, 0.13, 0.9, 2);
+      hud.note('KINKED!', 'give it everything', 2.2, GOLDEN);
+      once('kink');
+      break;
+    case 'unkink':
+      sound.play('glitch', { volume: 0.5, rate: 1.4 });
+      break;
+    case 'phase':
+    case 'last':
+      sound.play('explode', { volume: 0.9, rate: 0.8 });
+      sound.play('glitch', { volume: 0.7, rate: 0.6 });
+      hitStop = Math.max(hitStop, 0.08);
+      shake = Math.max(shake, 0.5);
+      rumble(input.padDevice, 400, 0.9, 0.7);
+      for (let i = 0; i < 3; i++) particles.burst(at, ['#ffffff', '#6fe8ff', '#ff2f6e'], 26, 6 + i * 5, 0.13, 1.2, 0);
+      dialogue.radio(what === 'last' ? RAILYARD.last : sim.boss!.spline!.phase === 1 ? RAILYARD.phase2 : RAILYARD.phase3, true);
+      break;
+  }
+}
+
 /** The Prologue's story beats, as he walks into them. */
 function storyTrigger(id: string): void {
   if (chapter === 'mission1') return missionTrigger(id);
@@ -1330,7 +1439,6 @@ const BOSS_BLOWS: Partial<Record<SimEvent['type'], { power: number; colour: stri
   meshDive: { power: 1, colour: '#c08aff' }, meshLand: { power: 0.8, colour: '#c08aff' },
   depthBurst: { power: 1, colour: '#5fb4ff' }, depthColumn: { power: 0.7, colour: '#5fb4ff' },
   scaleSlam: { power: 1, colour: '#ffd23f' },
-  splineDive: { power: 0.9, colour: '#ff40c0' },
   cullStrike: { power: 1, colour: '#ffffff' }, echoStrike: { power: 0.8, colour: '#ffffff' }, floorCracked: { power: 1, colour: '#ffffff' },
 };
 /** How far off a boss's blow is still felt (m, at full power), and the freeze when one lands right by you (s). */
@@ -1970,27 +2078,16 @@ function present(): void {
           dialogue.radio(RAILYARD.node, true);
         }
         break;
-      case 'splineLaid':
-        sound.play('select', { volume: 0.6, rate: 1.2 });
-        if (!said.has('slaid')) said.add('slaid');
-        else if (!said.has('slaid2')) {
-          said.add('slaid2');
-          dialogue.radio(RAILYARD.laid, true);
+      case 'splineShot':
+        particles.burst(ev.at, ev.what === 'knot' ? ['#ff2f6e', '#ffffff'] : ['#ffd23f', '#ffffff'], ev.off ? 34 : 5, ev.off ? 9 : 4, ev.off ? 0.12 : 0.06, ev.off ? 0.7 : 0.25, 4);
+        sound.play(ev.off ? 'crumble' : 'hit', { volume: ev.off ? 0.8 : 0.6, rate: ev.off ? 1.4 : 1.3 });
+        if (ev.off) {
+          hitStop = Math.max(hitStop, 0.03);
+          shake = Math.max(shake, 0.12);
         }
         break;
-      case 'splineFaded':
-        sound.play('glitch', { volume: 0.4, rate: 0.8 });
-        if (!said.has('sfaded')) {
-          said.add('sfaded');
-          dialogue.radio(RAILYARD.faded, true);
-        }
-        break;
-      case 'splineDive':
-        sound.play('whoosh', { volume: 0.9, rate: 0.7 });
-        if (!said.has('sdive')) {
-          said.add('sdive');
-          dialogue.radio(RAILYARD.dive, true);
-        }
+      case 'spline':
+        splineEvent(ev.what, ev.at);
         break;
       case 'vantagePad':
         if (!said.has(`vpad${ev.index}`)) {
@@ -5606,6 +5703,7 @@ function frame(now: number): void {
   penroseMesh.sync(sim.boss, sim.time, playing ? dt : 0, sim.player.pos);
   vantageMeshes?.sync(sim.vantageT, sim.time, sim.gazeOn, playing ? dt : 0);
   splineMesh.sync(sim.boss, sim.time);
+  railMeshes?.present(!sim.boss?.spline || sim.boss.mode === 'dormant');
   // Grinding: sparks off your boots, more the faster you go
   if (playing && sim.grind && Math.random() < Math.min(1, sim.grind.speed / 14)) {
     const f = sim.player.pos;
@@ -5776,8 +5874,8 @@ function frame(now: number): void {
   if (chapter === 'railyard' && sim.boss?.spline) {
     const b = sim.boss;
     if (sim.cinema) {
-      // SPLINE's cinematic: it draws itself in, round the yard
-      [0.4, 1.8, 3.2].forEach((at, i) => {
+      // SPLINE's cinematic: it draws its infinity over the city, out from the roundhouse's open end and back
+      [0.3, 2.4, 4.7].forEach((at, i) => {
         if (b.t >= at && !said.has(`scine${i}`)) {
           said.add(`scine${i}`);
           dialogue.radio([RAILYARD.intro[i]], true);
@@ -5791,10 +5889,7 @@ function frame(now: number): void {
     } else if (said.has('scine0') && !said.has('scineEnd')) {
       said.add('scineEnd');
       dialogue.radio(RAILYARD.plan, true);
-    }
-    if (b.hp <= SPLINE.hp / 2 && b.mode !== 'dying' && b.mode !== 'dead' && !said.has('shalf')) {
-      said.add('shalf');
-      dialogue.radio(RAILYARD.half, true);
+      hud.note('GET ON', "run off the end, onto a rail", 3, '#6fe8ff');
     }
   }
   if (chapter === 'vantage' && sim.boss?.penrose) {
