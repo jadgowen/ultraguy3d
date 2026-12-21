@@ -16,7 +16,7 @@ export type Blow = 'bolt' | 'blast' | 'cut' | 'launch' | 'spike' | 'lunge';
 
 export const REACT = {
   /** Damage it takes, within a moment, to stagger it; poise ebbs at `ebb` a second. */
-  poise: { drone: 1.5, hopper: 2, collector: 1.5, sentry: 2.5, rammer: 3, mine: 1, spotter: 2, warden: 5, bomber: 2, splitter: 2.5, burrower: Infinity, hollow: Infinity, heavy: 9 } as Record<Enemy['kind'], number>,
+  poise: { drone: 1.5, hopper: 2, collector: 1.5, sentry: 2.5, rammer: 3, mine: 1, spotter: 2, warden: 5, bomber: 2, splitter: 2.5, burrower: Infinity, hollow: Infinity, heavy: 9, eye: Infinity } as Record<Enemy['kind'], number>,
   ebb: 2,
   /** A poise break: reeling this long. */
   stagger: 0.45,
@@ -62,7 +62,7 @@ function bodyFor(e: Enemy): Body {
 
 /** Does this kind react at all? */
 export function reacts(e: Enemy): boolean {
-  return e.kind !== 'burrower' && e.kind !== 'hollow';
+  return e.kind !== 'burrower' && e.kind !== 'hollow' && e.kind !== 'eye';
 }
 
 /** Is it up in the air, launched (or knocked up)? */

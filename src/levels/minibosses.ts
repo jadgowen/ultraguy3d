@@ -18,7 +18,17 @@ export const MINIBOSSES: Record<string, MinibossSpec> = {
   // The island in the marsh
   mission5: { name: 'THE ISLAND', at: v3(17, -1, 147), radius: 7, waves: [['burrower', 'burrower', 'drone'], ['bomber', 'mine', 'mine'], ['heavy']] },
   // NORMAL's gate
-  mission6: { name: 'THE CITADEL GATE', at: v3(0, 0, -295), radius: 7, waves: [['warden', 'drone', 'drone'], ['rammer', 'rammer', 'mine'], ['heavy', 'heavy']] },
+  // The court's corridor, wall to wall: THE BULWARK stands across its far end (between you and the boss). Its three
+  // eyes take turns: open, each burns its third of the corridor (the left and right lanes have the pillars in them)
+  mission6: {
+    name: 'THE BULWARK',
+    at: v3(0, 0, -304.5),
+    radius: 12,
+    box: { x0: -7, x1: 7, z0: -318, z1: -291 },
+    wall: { z: -318, x0: -7.5, x1: 7.5, height: 11, thick: 2.5, face: 1, eyes: [{ x: -4.67, up: 3.2 }, { x: 0, up: 7.4 }, { x: 4.67, up: 5.2 }] },
+    waves: [],
+    adds: ['hopper', 'hopper'],
+  },
   // On the way to CLIP's island
   mission7: { name: 'THE GLITCH', at: v3(0, 6, -234), radius: 7, waves: [['splitter', 'splitter', 'mine', 'mine'], ['drone', 'drone', 'drone', 'burrower'], ['heavy', 'drone']] },
   // In the walker: a blockade across the road to SCALE

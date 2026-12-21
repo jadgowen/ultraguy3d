@@ -52,7 +52,7 @@ export const ROLES = {
   /** Shielded: get round it. */
   guard: { colour: '#3ad8ff', kinds: ['warden'] },
   /** Armoured, and it holds ground: aim for its head or its back; jump its beam and its slam. */
-  heavy: { colour: '#ff6a1f', kinds: ['heavy'] },
+  heavy: { colour: '#ff6a1f', kinds: ['heavy', 'eye'] },
   /** Blows up: keep clear, or shoot it from afar. */
   hazard: { colour: '#ffe23a', kinds: ['mine'] },
   /** Calls the others, or carries things off: get it first. */
@@ -1252,8 +1252,71 @@ export function heavyModel(): EnemyModel {
 }
 const WHITE_HOT = new THREE.Color('#ffffff');
 
+/**
+ * A wall machine's eye (round 173): set in an armoured socket in the wall, behind two blast shutters. Opening, the
+ * shutters part and it glows up, flickering; open, they're wide and it's white-hot, its pupil on you; shut, a dull
+ * red slit between the shutters. Faces local -z (yaw turns it to the field).
+ */
+export function eyeModel(): EnemyModel {
+  const shell = flashable('#3c4048', { metalness: 0.65, roughness: 0.38 });
+  const root = new THREE.Group();
+  const socket = add(root, geo('eyeRing', () => new THREE.TorusGeometry(1.2, 0.26, 10, 28)), shell.mat, 0, 0, -0.1);
+  socket.castShadow = true;
+  add(root, geo('eyeBack', () => new THREE.CylinderGeometry(1.25, 1.25, 0.6, 24).rotateX(Math.PI / 2)), DARK(), 0, 0, 0.2);
+  // Bolts round the socket
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    add(root, geo('eyeBolt', () => new THREE.CylinderGeometry(0.09, 0.09, 0.12, 6).rotateX(Math.PI / 2)), STEEL(), Math.cos(a) * 1.2, Math.sin(a) * 1.2, -0.38);
+  }
+  const irisMat = new THREE.MeshStandardMaterial({ color: '#ff5a1f', emissive: '#ff3a10', emissiveIntensity: 0.4, roughness: 0.3 });
+  const iris = add(root, sph(0.82, 20, 14), irisMat, 0, 0, 0);
+  const pupil = add(root, sph(0.3, 12, 8), new THREE.MeshBasicMaterial({ color: '#1a0500' }), 0, 0, -0.62);
+  pupil.scale.z = 0.4;
+  const haloMat = new THREE.MeshBasicMaterial({ color: '#ff7a30', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+  const halo = add(root, geo('eyeHalo', () => new THREE.RingGeometry(0.85, 1.6, 32)), haloMat, 0, 0, -0.45);
+  halo.rotation.y = Math.PI;
+  // The shutters: hazard-striped plates over its face
+  const lids: THREE.Mesh[] = [];
+  for (const s of [1, -1]) {
+    const lid = add(root, rbox(2.3, 1.12, 0.3, 0.06), HAZARD(), 0, s * 0.56, -0.92);
+    add(lid, box(2.1, 0.08, 0.05), STEEL(), 0, -s * 0.5, -0.17);
+    lid.castShadow = true;
+    lids.push(lid);
+  }
+  const local = new THREE.Vector3();
+  let open = 0, last = 0;
+  return {
+    root,
+    flashMats: [shell],
+    noShadow: [halo],
+    animate(e, time, i, eye) {
+      const dt = Math.min(0.1, Math.max(0, time - last));
+      last = time;
+      root.rotation.y = e.yaw;
+      const st = e.state;
+      const want = st === 'sweep' ? 1 : st === 'aim' ? 0.75 : 0;
+      open += (want - open) * Math.min(1, dt * (want > open ? 9 : 14));
+      lids[0].position.y = 0.56 + open * 1.05;
+      lids[1].position.y = -0.56 - open * 1.05;
+      // Hot: a flicker opening, white open, a dull ember shut
+      const hot = st === 'sweep' ? 1 : st === 'aim' ? (blink(time, 0.12, 0.06) ? 0.8 : 0.35) : 0.1;
+      irisMat.emissive.set('#ff3a10').lerp(WHITE_HOT, st === 'sweep' ? 0.55 : 0);
+      irisMat.emissiveIntensity = 0.4 + hot * 2.6 + (st === 'sweep' ? Math.sin(time * 30 + i) * 0.3 : 0);
+      haloMat.opacity = hot * 0.6 * open;
+      iris.scale.setScalar(1 + (st === 'sweep' ? Math.sin(time * 14) * 0.03 : 0));
+      // The pupil on you (the camera), as far as its socket lets it
+      local.copy(eye);
+      root.worldToLocal(local);
+      local.normalize();
+      pupil.position.set(local.x * 0.45, local.y * 0.45, -0.62);
+      pupil.visible = open > 0.3;
+    },
+  };
+}
+
 export const MODELS: Partial<Record<Enemy['kind'], (e: Enemy) => EnemyModel>> = {
   heavy: heavyModel,
+  eye: eyeModel,
   hollow: hollowModel,
   drone: droneModel,
   hopper: hopperModel,

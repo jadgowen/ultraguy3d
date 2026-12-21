@@ -24,6 +24,7 @@ import { STAGE1 } from './stage1';
 import { STAGE2 } from './stage2';
 import { WORKSHOP } from './workshop';
 import { MINIBOSSES } from './minibosses';
+import { eyeSpawns } from '../game/miniboss';
 
 export interface StageInfo {
   id: string;
@@ -54,7 +55,8 @@ export interface StoryStage {
 /** A stage with its miniboss (src/levels/minibosses.ts). (A copy: the stage itself, as tests load it, has none.) */
 function withMini(level: Level, id: string): Level {
   const m = MINIBOSSES[id];
-  return m ? { ...level, miniboss: m } : level;
+  // (A wall's eyes are the stage's own machines: placed, so they're back when you go down)
+  return m ? { ...level, miniboss: m, enemies: [...level.enemies, ...eyeSpawns(m)] } : level;
 }
 
 export const CHAPTERS: Record<Chapter, StoryStage> = {

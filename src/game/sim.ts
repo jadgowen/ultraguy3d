@@ -2,7 +2,7 @@
 // draws what it holds, and plays the events it reports.
 import { ALL_TOOLS, type ToolId } from './tools';
 import { VERTEX, waveHits } from './vertex';
-import { MINI, type MinibossSpec, fieldPosts, inMiniGround, insideField, wavePlaces } from './miniboss';
+import { MINI, type MinibossSpec, WALL, fieldPosts, inField as inMiniField, inMiniGround, insideField, wallBox, wallLanes, wavePlaces } from './miniboss';
 import { type Blow, REACT, airborne, ebbPoise, reeling, stepStagger, takeBlow } from './react';
 import { BLADE, type BladeState, PARRY, createBlade, inCut, parrying, type SlashWave, stepBlade, trySweep, waveCuts } from './blade';
 import { EDGE, dropHammer, edgeCentre as edgeCentreOf, edgeParried, hammerReady, lungeHits, onBed, ringCatches, slamHits, slashHits, waveCatches } from './edge';
@@ -24,7 +24,7 @@ import { FIELD_MIDDLE, VOID, type VoidOut, type VoidPhase, type VoidState, type 
 import { type PadState, type RoomState, SEAL, TURN, type Turn, applyTurn, createRoom, insideRoom, padPivot, padTurn, quarterPoint, resetRoom, rotatePoint, startTurn, turnEase } from './turn';
 import { type Box, type Vec3, bodyBox, boxesOverlap, moveAndCollide, rayVsBox, v3 } from './collision';
 import { type Door, createDoor, doorSolid, stepDoor } from './doors';
-import { type Enemy, type EnemyShot, COLLECTOR, DRONE, HEAVY, MINE, TURNS, heavyBeamFrom, heavyBeamHits, ringHits as heavyRingHits, contactDamage, splitPieces, WARP_IN, createEnemy, damageEnemy, rammed, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
+import { type Enemy, type EnemyShot, COLLECTOR, DRONE, EYE, HEAVY, MINE, TURNS, eyeOpen, heavyBeamFrom, heavyBeamHits, ringHits as heavyRingHits, contactDamage, splitPieces, WARP_IN, createEnemy, damageEnemy, rammed, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
 import type { Block, Checkpoint, Level } from './level';
 import { currentOn } from './level';
 import { FULL, atLens, edgesLit, isEdge } from './cullFull';
@@ -338,6 +338,10 @@ export type SimEvent =
   | { type: 'miniStart'; name: string; at: Vec3 }
   | { type: 'miniWave'; n: number; of: number; at: Vec3 }
   | { type: 'miniDone'; name: string; at: Vec3 }
+  /** A wall machine's eye: opening (its lane warns), its lane burning, shut. */
+  | { type: 'wallEye'; what: 'open' | 'beam' | 'shut'; at: Vec3; lane: number }
+  /** A wall machine, beaten: it comes down. */
+  | { type: 'wallDown'; at: Vec3 }
   /** A splitter broke in two (the pieces are new enemies: the meshes need building again). */
   | { type: 'split'; at: Vec3 }
   /** A bomber's bomb burst. */
@@ -969,6 +973,8 @@ export class Sim {
     this.solidsNow.push(...this.mirrorBlocks);
     // A miniboss's field, while it's up
     if (this.mini?.state === 'on') this.solidsNow.push(...this.mini.posts);
+    // Its wall, till it's beaten
+    if (this.mini?.wall && this.mini.state !== 'done') this.solidsNow.push(this.mini.wall.slab);
     // The world's edge: nothing south of it
     const c = this.collapse;
     if (c?.on) this.solidsNow = this.solidsNow.map((b) => clipBox(c, b)).filter((b): b is Box => !!b);
@@ -1117,11 +1123,13 @@ export class Sim {
   private resetActors(): void {
     this.enemies = this.level.enemies.map((s, i) => createEnemy(s, i * 1.7));
     // A miniboss you went down in: all as it was (its field down, its machines gone)
-    if (this.mini?.state === 'on') {
-      this.mini.state = 'waiting';
-      this.mini.wave = -1;
-      this.updateSolids();
+    const mini = this.mini;
+    if (mini?.state === 'on') {
+      mini.state = 'waiting';
+      mini.wave = -1;
     }
+    if (mini && mini.state !== 'done' && mini.wall) mini.wall = this.freshWall(mini.spec);
+    if (mini) this.updateSolids();
     // CULL's ships go, and come again (the town's machines are all back, so are its waves)
     this.dropships = [];
     this.shipsSent.clear();
@@ -1244,6 +1252,11 @@ export class Sim {
     if (e.kind === 'heavy') {
       if (e.state === 'open') crit = true;
       if (!crit) damage *= HEAVY.armour;
+    }
+    // A wall's eye, shut: it glances off
+    if (e.kind === 'eye' && !eyeOpen(e)) {
+      this.emit({ type: 'guarded', at, shield: true });
+      return 'ignored';
     }
     if (crit) damage *= CRIT.mult;
     // Which way the hit came (a warden's shield takes it from in front): the shot's way, else from you
@@ -3240,23 +3253,110 @@ export class Sim {
   }
 
   /** The stage's miniboss, if it has one: waiting for you, on (its field up), done. */
-  private miniState?: { spec: MinibossSpec; state: 'waiting' | 'on' | 'done'; wave: number; next: number; posts: Box[]; most: number } | null;
+  private miniState?: {
+    spec: MinibossSpec; state: 'waiting' | 'on' | 'done'; wave: number; next: number; posts: Box[]; most: number;
+    /** Its wall (if it has one): whose turn, where that turn's got to, how long left of it; its slab and lanes. */
+    wall: { turn: number; phase: 'gap' | 'warn' | 'open' | 'close'; t: number; eyes: number; slab: Box; lanes: Box[] } | null;
+  } | null;
   get mini() {
     if (this.miniState === undefined) {
       const spec = this.level.miniboss;
-      this.miniState = spec ? { spec, state: 'waiting', wave: -1, next: 0, posts: fieldPosts(spec), most: 0 } : null;
+      this.miniState = spec ? { spec, state: 'waiting', wave: -1, next: 0, posts: fieldPosts(spec), most: 0, wall: spec.wall ? this.freshWall(spec) : null } : null;
     }
     return this.miniState;
+  }
+
+  private freshWall(spec: MinibossSpec): NonNullable<NonNullable<typeof this.miniState>['wall']> {
+    return { turn: -1, phase: 'gap', t: 1.0, eyes: spec.wall!.eyes.length, slab: wallBox(spec), lanes: wallLanes(spec) };
+  }
+
+  /** The wall's eyes (in the order its spec gives them). */
+  private wallEyes(): Enemy[] {
+    return this.enemies.filter((e) => e.kind === 'eye');
+  }
+
+  /**
+   * A wall machine, its turn: one eye at a time opens (its lane flickers), opens fully (its lane burns, it fires),
+   * shuts, and a beat later the next still there opens. Every eye out makes the rest quicker; one goes and its
+   * adds warp in. Its lane burns whatever's in it, floor to well over a jump.
+   */
+  private stepWall(dt: number): void {
+    const m = this.mini!, w = m.wall!, s = m.spec;
+    const eyes = this.wallEyes();
+    const alive = eyes.filter((e) => e.alive);
+    if (alive.length < w.eyes) {
+      w.eyes = alive.length;
+      if (s.adds?.length && alive.length > 0) {
+        const places = wavePlaces(s, s.adds, this.player.pos, (x, z) => this.floorAt(x, z, s.at.y + 1.2));
+        places.forEach((sp, i) => {
+          const e = createEnemy(sp, this.rng() * 6 + i);
+          e.spawned = true;
+          e.warp = WARP_IN;
+          e.aware = true;
+          this.enemies.push(e);
+        });
+        this.emit({ type: 'spawned', at: { ...s.at } });
+      }
+    }
+    if (!alive.length) return;
+    const pace = 1 - WALL.faster * (eyes.length - alive.length);
+    const eye = eyes[w.turn];
+    if (w.phase !== 'gap' && w.phase !== 'close' && (!eye || !eye.alive)) {
+      w.phase = 'gap';
+      w.t = WALL.gap * pace;
+    }
+    w.t -= dt;
+    if (w.t > 0) return;
+    if (w.phase === 'gap') {
+      // The next eye round that's still there
+      let k = w.turn;
+      for (let n = 0; n < eyes.length; n++) {
+        k = (k + 1) % eyes.length;
+        if (eyes[k].alive) break;
+      }
+      w.turn = k;
+      w.phase = 'warn';
+      w.t = WALL.warn * pace;
+      eyes[k].state = 'aim';
+      this.emit({ type: 'wallEye', what: 'open', at: { ...eyes[k].pos }, lane: k });
+    } else if (w.phase === 'warn') {
+      w.phase = 'open';
+      w.t = WALL.open * pace * (alive.length === 1 ? WALL.last : 1);
+      eye.state = 'sweep';
+      this.emit({ type: 'wallEye', what: 'beam', at: { ...eye.pos }, lane: w.turn });
+    } else if (w.phase === 'open') {
+      w.phase = 'close';
+      w.t = WALL.close;
+      eye.state = 'idle';
+      this.emit({ type: 'wallEye', what: 'shut', at: { ...eye.pos }, lane: w.turn });
+    } else {
+      w.phase = 'gap';
+      w.t = WALL.gap * pace;
+    }
+  }
+
+  /** The lane the wall's burning now (its index), or -1. */
+  wallLane(): number {
+    const w = this.mini?.wall;
+    if (!w || this.mini!.state !== 'on' || w.phase !== 'open') return -1;
+    return this.wallEyes()[w.turn]?.alive ? w.turn : -1;
   }
 
   /** The miniboss's bar: its name and wave, and what's left of the wave in there (null: not on). */
   miniBar(): { name: string; hp: number; max: number } | null {
     const m = this.mini;
-    if (!m || m.state !== 'on' || m.wave < 0) return null;
+    if (!m || m.state !== 'on' || (m.wave < 0 && !m.wall)) return null;
     const s = m.spec;
+    // A wall: its eyes' life (all of it, from the start)
+    if (m.wall) {
+      const eyes = this.wallEyes();
+      const hp = eyes.reduce((t, e) => t + (e.alive ? Math.max(0, e.hp) : 0), 0);
+      const left = eyes.filter((e) => e.alive).length;
+      return { name: left === 0 ? s.name : `${s.name} · ${left === 1 ? 'LAST EYE' : `${left} EYES`}`, hp, max: eyes.length * EYE.hp };
+    }
     let hp = 0;
     for (const e of this.enemies) {
-      if ((e.alive || (e.warp ?? 0) > 0) && Math.hypot(e.pos.x - s.at.x, e.pos.z - s.at.z) < s.radius + 0.5 && Math.abs(e.pos.y - s.at.y) < 12) hp += Math.max(0, e.hp);
+      if ((e.alive || (e.warp ?? 0) > 0) && inMiniField(s, e.pos.x, e.pos.z, 0.5) && Math.abs(e.pos.y - s.at.y) < 12) hp += Math.max(0, e.hp);
     }
     m.most = Math.max(m.most, hp);
     return { name: `${s.name} · ${m.wave + 1 >= s.waves.length ? 'LAST WAVE' : `WAVE ${m.wave + 1} OF ${s.waves.length}`}`, hp, max: m.most };
@@ -3292,7 +3392,17 @@ export class Sim {
       return;
     }
     // Everything inside the field has to be down (the stage's own machines in there too, and a splitter's pieces)
-    const inside = this.enemies.some((e) => (e.alive || (e.warp ?? 0) > 0) && Math.hypot(e.pos.x - s.at.x, e.pos.z - s.at.z) < s.radius + 0.5 && Math.abs(e.pos.y - s.at.y) < 12);
+    if (m.wall) {
+      this.stepWall(dt);
+      // Its lane, burning: floor to well over a jump (a pillar's top's no way out)
+      const lane = this.wallLane();
+      if (lane >= 0 && !ghosted(this.clipDash) && boxesOverlap(bodyBox(p.pos, bodyOf(p)), m.wall.lanes[lane])) {
+        const eye = this.wallEyes()[lane];
+        this.hurt(WALL.laneDamage, { x: p.pos.x, y: p.pos.y, z: eye.pos.z });
+      }
+    }
+    // (A wall: just its eyes and what it warped in; the stage's own, a burrower dug in somewhere, don't hold it up)
+    const inside = this.enemies.some((e) => (e.alive || (e.warp ?? 0) > 0) && (!m.wall || e.kind === 'eye' || e.spawned) && inMiniField(s, e.pos.x, e.pos.z, 0.5) && Math.abs(e.pos.y - s.at.y) < 12);
     if (inside) {
       m.next = Math.max(m.next, MINI.gap);
       return;
@@ -3305,6 +3415,7 @@ export class Sim {
       this.updateSolids();
       this.hp = MAX_HP;
       this.emit({ type: 'miniDone', name: s.name, at: { ...s.at } });
+      if (m.wall) this.emit({ type: 'wallDown', at: { x: (m.wall.slab.min.x + m.wall.slab.max.x) / 2, y: s.at.y, z: (m.wall.slab.min.z + m.wall.slab.max.z) / 2 } });
       if (this.boltDrops) this.emit({ type: 'boltsGot', n: MINI.bolts, at: { x: p.pos.x, y: p.pos.y + 1.5, z: p.pos.z } });
       return;
     }

@@ -2224,6 +2224,29 @@ first of three on them; next, a heavy; then minibosses) makes their attacks meet
   game: the CITADEL GATE's bar, a grown warden beside Ultraguy, a drone jinking out of fire. 919 tests pass.
 - **Still to do:** your playtest: whether the dodge reads (or just annoys), whether the flank feels like a pack.
 
+## Round 173: THE BULWARK, a wall machine for Mission 6's miniboss
+
+Most of what you fight is smaller than Ultraguy. This one's a wall.
+- ☑ **THE BULWARK** (`WallSpec`, `WALL` in `src/game/miniboss.ts`; its eyes `EYE` in `src/game/enemies.ts`; drawn by
+  `WallFx` in `src/render/miniboss.ts`, its eyes by `eyeModel`): across the far end of the Citadel court's corridor,
+  wall to wall, 11 m high (six times Ultraguy), between you and the boss. It's there before you are; walk into the
+  corridor and the field closes behind you.
+  - *Three eyes*, low left, high in the middle, halfway up on the right, behind hazard-striped blast shutters. They
+    open one at a time, in turn. Shut, a hit glances off. Opening, its shutters part and it flickers (0.9 s, it can
+    be shot already); open, it's white-hot, fires at you, and its **lane burns**: the third of the corridor in front
+    of it, a sheet of red from the floor to 6 m (a pillar's top is no way out). Get into another lane, and aim up.
+  - Each eye out: two hoppers warp in, and the rest open quicker; the last stays open longer.
+  - All three out: it sinks into the floor (a rumble, the camera shaking); the way on is open.
+  - The boss bar: THE BULWARK · 3 EYES (its eyes' life, all of it).
+- ☑ Fields can be rectangles now (`box`), so a fight can be a corridor wall to wall. A wall fight waits only on its
+  eyes and what it warped in (the stage's own burrower dug in under the corridor doesn't hold it up).
+- ☑ Tests: `tests/bulwark.test.ts` (10: it stands as a solid before you arrive; one eye open at a time, in turn;
+  shut, they take nothing; a burning lane hurts, the others don't; every eye can be shot from the floor; adds; it
+  comes down and you walk through; reset on going down). Checked in game: the shuttered eyes, one open and burning
+  its lane, the last eye with the other sockets empty, CLEARED. 929 tests pass.
+- **Still to do:** your playtest: the eyes' life (14) and timings, whether 6 m of burn is too much, whether it wants
+  a second wall (another stage) or variations (two eyes open at once on the last one).
+
 ## Next
 
 <!-- Add notes here as you play. -->

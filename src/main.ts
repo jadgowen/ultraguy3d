@@ -33,7 +33,7 @@ import { StrikeMeshes, TideMesh, VoltMesh } from './render/boss';
 import { EnemyMeshes, ImpactFlashes, Particles, SHOT_COLOURS, PickupMeshes, RingMeshes, bubbleBombs, rocketPellets, bubblePellets, enemyPellets, arrowPellets, glitchPellets, mistPellets, voidPellets, orbPellets, shardPellets } from './render/effects';
 import { BombMeshes } from './render/enemyModels';
 import { HeavyFx } from './render/heavy';
-import { MinibossField } from './render/miniboss';
+import { MinibossField, WallFx } from './render/miniboss';
 import { Debris } from './render/debris';
 import { CoreMeshes, FaceMesh } from './render/face';
 import { AnchorMeshes, RayMesh } from './render/ray';
@@ -263,6 +263,7 @@ const DEBRIS: Partial<Record<string, string[]>> = {
   splitter: ['#7a3ad0', '#ff60e0', '#ffffff', '#2a2e36'],
   burrower: ['#b06a2a', '#5c4a38', '#d8dce2', '#ffd040'],
   heavy: ['#4a4f58', '#ff6a1f', '#ffd23f', '#6a5a48'],
+  eye: ['#3c4048', '#ff5a1f', '#ffffff', '#ffb000'],
 };
 const bombMeshes = bubbleBombs(scene);
 const ringMeshes = new RingMeshes(scene);
@@ -340,6 +341,7 @@ let scenery: Scenery | null = null;
 let enemyMeshes!: EnemyMeshes;
 let heavyFx!: HeavyFx;
 let miniField: MinibossField | null = null;
+let wallFx: WallFx | null = null;
 let pickupMeshes!: PickupMeshes;
 let voltMesh!: VoltMesh;
 let strikeMeshes!: StrikeMeshes;
@@ -518,6 +520,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   enemyMeshes = new EnemyMeshes(root);
   heavyFx = new HeavyFx(root);
   miniField = info.level.miniboss ? new MinibossField(root, info.level.miniboss) : null;
+  wallFx = info.level.miniboss?.wall ? new WallFx(root, info.level.miniboss) : null;
   enemyMeshes.build(sim.enemies);
   feel.clear();
   debris.clear();
@@ -1632,6 +1635,7 @@ function present(): void {
         sound.play('enemyDie', { volume: 0.8, at: ev.at, listener: ear });
         // A heavy coming down: a boss's blow
         if (ev.kind === 'heavy') bossBlow(ev.at, { power: 0.9, colour: '#ff6a1f' });
+        if (ev.kind === 'eye') bossBlow(ev.at, { power: 1, colour: '#ff5a1f' });
         break;
       case 'enemyFire':
         particles.burst(ev.at, PINK, 4, 2, 0.05, 0.2, 0);
@@ -3763,7 +3767,7 @@ function present(): void {
       // The miniboss: the field slams up round you; a wave warping in; all of it down
       case 'miniStart':
         hud.say(ev.name, 2.4);
-        hud.note('MINIBOSS', 'clear every wave', 2.4, '#ff8a3a');
+        hud.note('MINIBOSS', sim.mini?.wall ? 'shoot its eyes while they\'re open · keep out of the burning lane' : 'clear every wave', 2.8, '#ff8a3a');
         sound.play('door', { volume: 0.9, rate: 0.6 });
         sound.synth('rumble', { volume: 1, at: ev.at, listener: camera.position, reach: 30 });
         shake = Math.max(shake, 0.25);
@@ -3777,6 +3781,22 @@ function present(): void {
         hud.say(`${ev.name}: CLEARED`, 2.4);
         sound.play('checkpoint', { volume: 0.9 });
         sound.play('door', { volume: 0.6, rate: 0.8 });
+        break;
+      // A wall machine: an eye opening (its lane warns), burning its lane, shutting; beaten, coming down
+      case 'wallEye':
+        if (ev.what === 'open') {
+          sound.play('door', { volume: 0.5, rate: 1.4, at: ev.at, listener: camera.position });
+          sound.play('chargeShot', { volume: 0.5, rate: 0.7, at: ev.at, listener: camera.position });
+        } else if (ev.what === 'beam') {
+          sound.play('zap', { volume: 0.9, rate: 0.4, at: ev.at, listener: camera.position });
+          shake = Math.max(shake, 0.12);
+        } else sound.play('door', { volume: 0.4, rate: 1.8, at: ev.at, listener: camera.position });
+        break;
+      case 'wallDown':
+        sound.synth('rumble', { volume: 1, at: ev.at, listener: camera.position, reach: 40 });
+        bossBlow(ev.at, { power: 1, colour: '#ff7a2a' });
+        shake = Math.max(shake, 0.5);
+        rumble(input.padDevice, 900, 0.8, 0.7);
         break;
       // A heavy: its eye burning, its beam, its fists up, the slam
       case 'heavy':
@@ -5579,6 +5599,7 @@ function frame(now: number): void {
   enemyMeshes.sync(sim.enemies, camera.position, sim.time, scene.fog instanceof THREE.Fog ? scene.fog.far : Infinity); // (past the fog: not drawn)
   heavyFx.sync(sim.enemies, sim.time);
   miniField?.update(sim.mini?.state === 'on', dt, sim.time);
+  if (wallFx && sim.mini) wallFx.update(sim.mini.state, sim.mini.wall, sim.wallLane(), dt, sim.time);
   setRumble(settings.vibration);
   {
     const showUltra = inStageNow() && chapter !== 'hub' && chapter !== 'hauler' && !sim.viewports && !sim.cinema;

@@ -4,7 +4,7 @@
 import { SPOTTER, type SpotterState, createSpotter } from './spotter';
 import { type Body, type Box, type Vec3, boxesOverlap, bodyBox, moveAndCollide, normalize, rayVsBox, v3 } from './collision';
 
-export type EnemyKind = 'drone' | 'hopper' | 'collector' | 'sentry' | 'rammer' | 'mine' | 'spotter' | 'warden' | 'bomber' | 'splitter' | 'burrower' | 'hollow' | 'heavy';
+export type EnemyKind = 'drone' | 'hopper' | 'collector' | 'sentry' | 'rammer' | 'mine' | 'spotter' | 'warden' | 'bomber' | 'splitter' | 'burrower' | 'hollow' | 'heavy' | 'eye';
 
 export interface EnemySpawn {
   kind: EnemyKind;
@@ -31,6 +31,13 @@ const GROWS = new Set<EnemyKind>(['rammer', 'warden']);
 export function sizeOf(kind: EnemyKind): number {
   return GROWS.has(kind) ? GROWN : 1;
 }
+
+/**
+ * A wall machine's eye (src/game/miniboss.ts WallSpec): set in its armour; the sim opens and shuts it in turn
+ * (`state`: 'aim' opening, 'sweep' open and burning its lane, else shut). Shut, hits glance off. Open, it fires at
+ * you, leading you a little. It doesn't move, reel or get knocked about.
+ */
+export const EYE = { hp: 14, radius: 1.0, shotSpeed: 22, lead: 0.4, every: 0.75, first: 0.35, spread: 0.12 };
 
 export const DRONE = {
   hp: 3,
@@ -398,7 +405,7 @@ export interface EnemyContext {
 
 const STATS: Record<EnemyKind, { hp: number; radius: number }> = {
   drone: DRONE, hopper: HOPPER, collector: COLLECTOR, sentry: SENTRY, rammer: RAMMER, mine: MINE, spotter: SPOTTER,
-  warden: WARDEN, bomber: BOMBER, splitter: SPLITTER, burrower: BURROWER, hollow: HOLLOW, heavy: HEAVY,
+  warden: WARDEN, bomber: BOMBER, splitter: SPLITTER, burrower: BURROWER, hollow: HOLLOW, heavy: HEAVY, eye: EYE,
 };
 
 /** Damage from touching it. */
@@ -412,6 +419,7 @@ export function contactDamage(e: Enemy): number {
   if (e.kind === 'splitter') return e.small ? SPLITTER.small.contactDamage : SPLITTER.contactDamage;
   if (e.kind === 'hollow') return HOLLOW.contactDamage;
   if (e.kind === 'heavy') return HEAVY.contactDamage;
+  if (e.kind === 'eye') return 0;
   if (e.kind === 'burrower') return e.state === 'up' && e.timer > BURROWER.up - BURROWER.pop ? BURROWER.popDamage : BURROWER.contactDamage;
   return DRONE.shotDamage;
 }
@@ -458,6 +466,10 @@ export function createEnemy(spawn: EnemySpawn, phase = 0): Enemy {
     e.dug = 0;
   }
   if (kind === 'heavy') e.rings = [];
+  if (kind === 'eye') {
+    e.yaw = spawn.look ?? 0;
+    e.state = 'idle';
+  }
   if (kind === 'spotter') e.spot = createSpotter(spawn.pos, spawn.look ?? 0, spawn.arc, spawn.reach, spawn.ground ?? spawn.pos.y - 6);
   if (spawn.alarm) {
     e.alive = false;
@@ -515,6 +527,7 @@ function senses(e: Enemy, ctx: EnemyContext, range: number): boolean {
   return dist < range && lineOfSight(e.pos, ctx.target, ctx.solids);
 }
 
+
 /**
  * Round 172: smarter machines.
  *  - A drone in your sights while you fire jinks aside (a burst of its thrusters), now and then.
@@ -565,6 +578,28 @@ export function leadAim(from: Vec3, target: Vec3, vel: Vec3 | undefined, speed: 
 function face(e: Enemy, target: Vec3): void {
   // yaw 0 faces -Z, as for the player
   e.yaw = Math.atan2(-(target.x - e.pos.x), -(target.z - e.pos.z));
+}
+
+/** Is a wall's eye open (shootable)? */
+export function eyeOpen(e: Enemy): boolean {
+  return e.state === 'aim' || e.state === 'sweep';
+}
+
+/** A wall's eye: open, it fires at you every so often (the sim opens and shuts it). */
+function stepEye(e: Enemy, dt: number, ctx: EnemyContext): EnemyShot | null {
+  if (e.state !== 'sweep') {
+    e.timer = EYE.first;
+    return null;
+  }
+  e.timer -= dt;
+  if (e.timer > 0) return null;
+  e.timer = EYE.every;
+  const dir = leadAim(e.pos, ctx.target, ctx.targetVel, EYE.shotSpeed, EYE.lead);
+  // (a little off, either way: a stream you sidestep, not a laser)
+  const a = (ctx.rng() - 0.5) * EYE.spread * 2, c = Math.cos(a), s = Math.sin(a);
+  const d = { x: dir.x * c - dir.z * s, y: dir.y, z: dir.x * s + dir.z * c };
+  const from = { x: e.pos.x + d.x * (EYE.radius + 0.3), y: e.pos.y + d.y * (EYE.radius + 0.3), z: e.pos.z + d.z * (EYE.radius + 0.3) };
+  return { pos: from, vel: { x: d.x * EYE.shotSpeed, y: d.y * EYE.shotSpeed, z: d.z * EYE.shotSpeed }, life: ENEMY_SHOT.life };
 }
 
 /** Drone step. Returns a shot when it fires. */
@@ -700,6 +735,7 @@ export function stepEnemy(e: Enemy, dt: number, ctx: EnemyContext): EnemyShot | 
     stepHeavy(e, dt, ctx);
     return null;
   }
+  if (e.kind === 'eye') return stepEye(e, dt, ctx);
   stepHopper(e, dt, ctx);
   return null;
 }
