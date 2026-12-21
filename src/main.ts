@@ -1285,6 +1285,9 @@ const CLIP_DASH_BURST = { reach: 1.9, jet: false };
 /** And the view, thrown wider by this many degrees as he goes, easing back. */
 const CLIP_DASH_FOV = 12;
 let dashKick = 0;
+/** The Ray Line biting: its ring's reach (m), the view widened as it pulls you (degrees), the hitch as it yanks a
+ *  machine (s). */
+const LINE_BITE = { reach: 1.5, fov: 8, yankStop: 0.05 };
 /** The sword dash's ring of light round him: the blade's red, wide, no jet. */
 const SWORD_DASH_BURST = { colour: '#ff5a6a', reach: 3, jet: false };
 let slideSparks = 0;
@@ -3232,7 +3235,26 @@ function present(): void {
             said.add('lineMiss');
             hud.note('NOTHING TO GRAB', 'aim at a glowing anchor or a small machine: the crosshair turns gold', 2.5, TOOLS.rayLine.colour);
           }
-        } else sound.play('zap', { volume: 0.4, rate: 1.6 });
+        } else {
+          // It bites: a ring of gold bursts out where it struck, facing back along the line, sparks, a crack
+          // and a punch; it pulls you (the view widens and the speed lines kick) or it yanks the machine (a jolt
+          // and a hitch in time)
+          sound.play('zap', { volume: 0.45, rate: 1.6 });
+          sound.play('punch', { volume: ev.yank ? 0.6 : 0.35, rate: ev.yank ? 0.8 : 1.2 });
+          const facing = Math.atan2(ev.to.x - ev.from.x, ev.to.z - ev.from.z);
+          airBursts.start(ev.to, { colour: TOOLS.rayLine.colour, reach: LINE_BITE.reach, jet: false, facing });
+          particles.burst(ev.to, ['#ffcf3a', '#ffffff', '#fff2a8'], 14, 5, 0.05, 0.25, 0);
+          if (ev.yank) {
+            hitStop = Math.max(hitStop, LINE_BITE.yankStop);
+            shake = Math.max(shake, 0.08);
+            rumble(input.padDevice, 120, 0.5, 0.6);
+          } else {
+            dashKick = Math.max(dashKick, LINE_BITE.fov);
+            speedLines.burst(0.7);
+            shake = Math.max(shake, 0.04);
+            rumble(input.padDevice, 140, 0.25, 0.45);
+          }
+        }
         break;
       case 'lineEnd': rayMesh.line(null, null); break;
       case 'pipBeep':

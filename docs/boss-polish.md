@@ -1949,6 +1949,20 @@ aim (which raises the arm onto where you're aiming every frame) went over the to
 - ☑ Checked in game with a slowed camera shot from the side of a clip dash out of a jump.
 - **Still to do:** your playtest.
 
+## Round 158: a more powerful Ray Line
+
+- ☑ **The cord** (`src/render/ray.ts`, `LINE_CORD`, `cordWidth`): it shoots out thick (about two and a half times as
+  wide) and settles to a taut cord over 0.15 s, thrumming a little while it pulls.
+- ☑ **The bite** (`src/main.ts`, `lineFired`, `LINE_BITE`): where it strikes an anchor or a machine, a ring of gold
+  bursts out upright facing back along the line (the double jump's ring, borrowed), with gold sparks, a crack and a
+  punch.
+- ☑ **The pull**: the view widens 8° and eases back, the speed lines kick, a jolt and a rumble.
+- ☑ **The yank**: everything hitches for 0.05 s as it rips the machine to you, a harder punch, a jolt and a hard
+  rumble.
+- ☑ **Test** (`tests/rayLine.test.ts`): the cord shoots out thick, settles, and only thrums a hair while it pulls.
+- ☑ Checked in game with a slowed camera shot of the line biting an anchor (put in the hub for it).
+- **Still to do:** your playtest.
+
 ## Next
 
 <!-- Add notes here as you play. -->

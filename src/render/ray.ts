@@ -136,6 +136,14 @@ function crackTexture(): THREE.CanvasTexture {
   return new THREE.CanvasTexture(c);
 }
 
+/** The Ray Line's cord: how thick it's drawn taut (m), how much thicker it shoots out, how fast (s) it settles,
+ *  and how much it thrums while it pulls. */
+export const LINE_CORD = { width: 0.035, shot: 0.05, settle: 0.15, thrum: 0.006 };
+/** The cord's radius `since` s after it fired (thrumming, at `time`, while it pulls). */
+export function cordWidth(since: number, pulling: boolean, time: number): number {
+  return LINE_CORD.width + LINE_CORD.shot * Math.max(0, 1 - since / LINE_CORD.settle) + (pulling ? LINE_CORD.thrum * Math.sin(time * 60) : 0);
+}
+
 export class RayMesh {
   private readonly root = new THREE.Group();
   private readonly hull = new THREE.Group();
@@ -453,7 +461,9 @@ export class RayMesh {
     // pulls), or a quick flick out and back (a yank)
     this.lineT += dt;
     const to = pull?.to ?? (this.lineTo && this.lineT < 0.18 ? this.lineTo : null);
-    if (to) stretch(this.cord, from ?? { x: eye.x, y: eye.y - 0.35, z: eye.z }, to, 0.03);
+    // It goes out thick and settles to a taut cord (thrumming a little while it pulls)
+    const thick = cordWidth(this.lineT, !!pull, time);
+    if (to) stretch(this.cord, from ?? { x: eye.x, y: eye.y - 0.35, z: eye.z }, to, thick);
     else this.cord.visible = false;
 
     const r = b?.ray;
