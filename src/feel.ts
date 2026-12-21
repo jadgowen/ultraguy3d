@@ -32,6 +32,11 @@ body.on-title #feel, body.flying #feel { display: none; }
 #feel .rim { position: absolute; inset: 0; opacity: 0; transition: opacity 0.25s;
   box-shadow: inset 0 0 120px 10px #ff2a1acc; background: repeating-linear-gradient(0deg, #ff3a2a0c 0 2px, transparent 2px 5px); }
 #feel .rim.on { opacity: 1; }
+#feel .rim.slam { animation: rim-slam 0.7s ease-out; }
+@keyframes rim-slam { from { box-shadow: inset 0 0 320px 120px #ff2a1aee; } to { box-shadow: inset 0 0 120px 10px #ff2a1acc; } }
+#feel .odflash { position: absolute; inset: 0; opacity: 0; background: radial-gradient(circle at center, #fff6e0 0%, #ffd23fcc 22%, #ff4a3a88 50%, transparent 80%); }
+#feel .odflash.go { animation: odflash 0.5s ease-out; }
+@keyframes odflash { from { opacity: 1; } to { opacity: 0; } }
 #feel .lock { position: absolute; left: 0; top: 0; width: 64px; height: 64px; margin: -32px 0 0 -32px; display: none; }
 #feel .lock.on { display: block; }
 #feel .lock i { position: absolute; width: 16px; height: 16px; border: 3px solid #ff3a2a; filter: drop-shadow(0 0 4px #ff3a2a); }
@@ -81,6 +86,7 @@ export class Feel {
     this.el.id = 'feel';
     this.el.innerHTML = `
       <div class="rim"></div>
+      <div class="odflash"></div>
       <div class="hitmark"><i></i><i></i><i></i><i></i></div>
       <div class="lock"><div class="in"><div class="spin"></div><i></i><i></i><i></i><i></i><b>LOCKED</b></div></div>`;
     document.body.append(this.el);
@@ -133,6 +139,16 @@ export class Feel {
   clear(): void {
     while (this.nums.length) this.drop(0);
     this.setLock(null);
+  }
+
+  /** Into OVERDRIVE: a flash of white-hot gold and red from the middle of the screen, and the red rim slams in
+   *  deep and settles. */
+  overdriveBurst(): void {
+    for (const [el, cls] of [[this.el.querySelector('.odflash')!, 'go'], [this.rim, 'slam']] as const) {
+      el.classList.remove(cls);
+      void (el as HTMLElement).offsetWidth; // (restart it)
+      el.classList.add(cls);
+    }
   }
 
   /** OVERDRIVE: the meter (0..1), whether it's on (and how much of it's left, 0..1). */

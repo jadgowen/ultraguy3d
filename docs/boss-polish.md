@@ -1995,6 +1995,19 @@ the middle of a 72 px dial, so a long one (a pad's D-pad) broke onto two lines.
   and the pause menu's dim covers it.
 - **Still to do:** your playtest.
 
+## Round 161: a more powerful OVERDRIVE
+
+- ☑ **The burst** (`src/main.ts`, `overdrive`, `OD_BURST`): everything stops for 0.14 s (not 0.08); a red shockwave
+  tears out flat round his boots, 6 m, and a gold ring round his chest with a pillar of light fired down through
+  him; sparks every way and dust kicked up off the floor; a boom and a deep punch under the roar; the view thrown
+  14° wider and settling; the speed lines thrown out; a longer, harder jolt and rumble.
+- ☑ **His stance**: he drops into the braced crouch of a hard landing, his fist thrown down, as it goes off (third
+  person; the first-person arm already did).
+- ☑ **The screen** (`src/feel.ts`, `overdriveBurst`): a flash of white-hot gold and red from the middle, and the red
+  rim slams in deep and settles to its usual glow.
+- ☑ Checked in game with a slowed shot of it going off in Mission 1; all tests pass.
+- **Still to do:** your playtest.
+
 ## Next
 
 <!-- Add notes here as you play. -->

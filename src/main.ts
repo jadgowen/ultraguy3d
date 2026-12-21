@@ -1285,6 +1285,9 @@ const CLIP_DASH_BURST = { reach: 1.9, jet: false };
 /** And the view, thrown wider by this many degrees as he goes, easing back. */
 const CLIP_DASH_FOV = 12;
 let dashKick = 0;
+/** Into OVERDRIVE: everything stops this long (s), its shockwave reaches this far (m), the view's thrown this
+ *  much wider (degrees). */
+const OD_BURST = { stop: 0.14, reach: 6, fov: 14 };
 /** The Aegis Shell breaking: a hitch in time this long (s). */
 const SHELL_BREAK_STOP = 0.06;
 /** The Ray Line biting: its ring's reach (m), the view widened as it pulls you (degrees), the hitch as it yanks a
@@ -1430,12 +1433,28 @@ function present(): void {
         sound.play('chargeShot', { volume: 1, rate: 0.6 });
         sound.play('zap', { volume: 0.7, rate: 0.8 });
         sound.play('explode', { volume: 0.4, rate: 1.6 });
-        shake = Math.max(shake, 0.3);
-        hitStop = Math.max(hitStop, 0.08);
-        rumble(input.padDevice, 450, 1, 1);
+        // ...and it bursts out of him: everything stops for a beat; a flash, the rim slamming in; he drops into a
+        // braced crouch, fist thrown down; a red shockwave tears out flat round his boots and a gold one round
+        // his chest, a pillar of light down through him; sparks every way; a boom under the roar; the view
+        // thrown wide and settling; a long hard rumble
+        {
+          const c = sim.chest(), p = sim.player.pos;
+          hitStop = Math.max(hitStop, OD_BURST.stop);
+          feel.overdriveBurst();
+          hero.land(14);
+          airBursts.start({ x: p.x, y: p.y + 0.08, z: p.z }, { colour: '#ff4a3a', reach: OD_BURST.reach, jet: false });
+          airBursts.start(c, { colour: '#ffd23f', reach: OD_BURST.reach * 0.55, jet: true });
+          particles.burst(c, ['#ff4a3a', '#ffd23f', '#ffffff'], 60, 11, 0.1, 0.6, 0);
+          particles.burst({ x: p.x, y: p.y + 0.1, z: p.z }, ['#ff4a3a', '#ff9a3a', '#c9d2dc'], 24, 6, 0.08, 0.5, 4);
+          sound.play('land', { volume: 0.7, rate: 0.6 });
+          sound.play('punch', { volume: 0.6, rate: 0.5 });
+          dashKick = Math.max(dashKick, OD_BURST.fov);
+          speedLines.burst(1);
+        }
+        shake = Math.max(shake, 0.38);
+        rumble(input.padDevice, 600, 1, 1);
         arm.land(14);
         hud.say('OVERDRIVE!', 1.2);
-        particles.burst(sim.chest(), ['#ff4a3a', '#ffd23f', '#ffffff'], 30, 7, 0.1, 0.5, 0);
         if (!odSaid.has('first')) {
           odSaid.add('first');
           dialogue.radio(OVERDRIVE_LINES.first, true);
