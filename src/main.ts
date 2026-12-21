@@ -14,7 +14,7 @@ import { hitAngle, Hud } from './hud';
 import { Feel } from './feel';
 import { OVERDRIVE } from './game/overdrive';
 import { type FrameInput, Input } from './input';
-import { CHAPTERS, type Chapter, STAGES, type StageInfo } from './levels';
+import { BOSS_THEMES, CHAPTERS, type Chapter, STAGES, type StageInfo } from './levels';
 import { BOSS_D, LEGS } from './flight/course';
 import { FLIGHT_STEP, type FlightEvent, FlightSim, GLIDER } from './flight/flight';
 import { FlightView } from './render/flight/view';
@@ -77,7 +77,7 @@ import { MiniMeshes } from './render/minicity';
 import { Cockpit, WalkerModel } from './render/walker';
 import { WALKER as WALKER_SPEC } from './game/walker';
 import { RANGE, bestOf, medalFor, nextMedal } from './game/range';
-import { BOSS_DEFS, bossCentre } from './game/boss';
+import { BOSS_DEFS, bossCentre, phase2 } from './game/boss';
 import { CULL } from './game/cull';
 import { HeroModel } from './render/hero';
 import { HERO_FILE } from './render/modelContract';
@@ -272,6 +272,8 @@ document.body.classList.toggle('phone', touchDevice);
 let stage: { level: Level; music: MusicName } = STAGES[0];
 /** In the story: which chapter (null: a prototype stage, from the stage select). */
 let chapter: Chapter | null = null;
+/** This mission's boss's own music (its two phases); the old stages' shared one. */
+const bossTheme = (): MusicName => (chapter && BOSS_THEMES[chapter]) || 'boss';
 let storyMeshes!: StoryMeshes;
 /** The Prologue: the street gets culled once Black Jared's truck is out of it. */
 let cullOnceParked = false;
@@ -624,6 +626,7 @@ function play(): void {
     started = true;
     hud.say(sim.level.name, 2.2);
     sound.music(stage.music);
+    sound.prefetch(bossTheme()); // (ready for the fight)
     sound.play('ready');
     beginChapter();
     // A mission (or a stage): READY, and he beams in, before anything moves
@@ -1742,7 +1745,7 @@ function present(): void {
         // FACE, the first time: quiet till its shell seals
         // FOG, the first time: quiet till it sinks back under
         // MESH, the first time: quiet till it's woven whole
-        sound.music(chapter === 'mission9' ? (sim.cinema ? 'cullrise' : 'finalboss') : (chapter === 'mission1' || chapter === 'mission2' || chapter === 'mission3' || chapter === 'mission4' || chapter === 'mission5' || chapter === 'mission6' || chapter === 'mission7' || chapter === 'depthworks' || chapter === 'mission8' || chapter === 'walker' || chapter === 'vantage' || chapter === 'railyard') && sim.cinema ? null : 'boss');
+        sound.music(chapter === 'mission9' ? (sim.cinema ? 'cullrise' : 'finalboss') : (chapter === 'mission1' || chapter === 'mission2' || chapter === 'mission3' || chapter === 'mission4' || chapter === 'mission5' || chapter === 'mission6' || chapter === 'mission7' || chapter === 'depthworks' || chapter === 'mission8' || chapter === 'walker' || chapter === 'vantage' || chapter === 'railyard') && sim.cinema ? null : bossTheme());
         if (chapter === 'railyard' && !sim.cinema) dialogue.radio(RAILYARD.retry, true);
         if (chapter === 'vantage' && !sim.cinema) dialogue.radio(VANTAGE.retry, true);
         if (chapter === 'walker' && !sim.cinema) dialogue.radio(WALKER.retry, true);
@@ -4723,6 +4726,8 @@ function flightFrame(dt: number): void {
   flightHud.set({ shield: g.shield, max: GLIDER.shield, meter: g.meter, spent: g.spent, hits: fs.hits, ace: fs.ace, blastReady: g.blastWait <= 0 });
   flightHud.progress(g.d / BOSS_D, fs.chain, playing ? dt : 0);
   const bar = fs.bossBar();
+  // SKYBOX unfolded into its net: its last stand, and its music's
+  if (fs.boss?.phase === 'net') sound.lastPhase();
   // (CULL's bar: full, and it stays full)
   hud.setBoss(bar ? { name: 'SKYBOX', ...bar } : am?.arrived && am.down <= 0 ? { name: 'CULL', hp: 1, max: 1 } : null);
   // (Drawn where things will be by now, between the sim's steps: smooth whatever the screen's rate)
@@ -4915,7 +4920,7 @@ function flightEvent(e: FlightEvent): void {
       break;
     case 'skyboxIntro':
       hud.say('SKYBOX', 2.2);
-      sound.music('boss');
+      sound.music('boss_skybox');
       if (!said.has('skyIntro')) {
         said.add('skyIntro');
         say([...SORTIE.intro, ...SORTIE.tiles], true);
@@ -5228,6 +5233,8 @@ function frame(now: number): void {
   );
   const b = sim.boss;
   const bossMax = b ? BOSS_DEFS[b.kind].hp : 1;
+  // Its last phase: its music turns too (only a boss's own: src/audio.ts lastPhase)
+  if (b && b.mode !== 'dormant' && b.mode !== 'intro' && b.mode !== 'dying' && b.mode !== 'dead' && phase2(b)) sound.lastPhase();
   hud.setBoss(!b || b.mode === 'dormant' || b.mode === 'dead' ? null : { name: b.cull?.full || b.mode === 'transform' ? 'CULL, FULL VIEW' : BOSS_DEFS[b.kind].name, hp: b.mode === 'intro' ? b.introFill * b.hp : b.hp, max: bossMax });
   hud.setPipLock(b?.cull && b.mode !== 'dormant' && b.mode !== 'intro' && b.mode !== 'dying' && b.mode !== 'dead' ? { lock: b.cull.lock, netted: b.mode === 'netted', ready: b.cull.cooldown <= 0 } : null);
   hud.setEnemies(sim.enemiesLeft, chapter ? 0 : sim.enemies.length); // the story doesn't count
@@ -5559,7 +5566,7 @@ function frame(now: number): void {
       }
       if (b.t >= C.point && !said.has('ncineMusic')) {
         said.add('ncineMusic');
-        sound.music('boss');
+        sound.music(bossTheme());
       }
     } else if (said.has('ncine0') && !said.has('ncineEnd')) {
       said.add('ncineEnd');
@@ -5589,7 +5596,7 @@ function frame(now: number): void {
       });
       if (b.vertex!.landedAt > 0 && !said.has('vcineLand')) {
         said.add('vcineLand');
-        sound.music('boss');
+        sound.music(bossTheme());
       }
     }
   }
@@ -5605,7 +5612,7 @@ function frame(now: number): void {
       });
       if (b.t >= FACE.cine.sealAt && !said.has('fcineSeal')) {
         said.add('fcineSeal');
-        sound.music('boss');
+        sound.music(bossTheme());
         sound.play('glitch', { volume: 0.8, rate: 0.6 });
         shake = Math.max(shake, 0.3);
         particles.burst(bossCentre(b), ['#5fe0ff', '#bff4ff', '#ffffff'], 40, 8, 0.1, 0.6, 0);
@@ -5667,7 +5674,7 @@ function frame(now: number): void {
       });
       if (b.t >= SPLINE.introTime - 0.4 && !said.has('scineMusic')) {
         said.add('scineMusic');
-        sound.music('boss');
+        sound.music(bossTheme());
       }
     } else if (said.has('scine0') && !said.has('scineEnd')) {
       said.add('scineEnd');
@@ -5691,7 +5698,7 @@ function frame(now: number): void {
       });
       if (b.t >= PENROSE.introTime - 0.4 && !said.has('vcineMusic')) {
         said.add('vcineMusic');
-        sound.music('boss');
+        sound.music(bossTheme());
       }
     } else if (said.has('vcine0') && !said.has('vcineEnd')) {
       said.add('vcineEnd');
@@ -5720,7 +5727,7 @@ function frame(now: number): void {
       });
       if (b.t >= SCALE.introTime - 0.4 && !said.has('scineMusic')) {
         said.add('scineMusic');
-        sound.music('boss');
+        sound.music(bossTheme());
       }
     } else if (said.has('scine0') && !said.has('scineEnd')) {
       said.add('scineEnd');
@@ -5741,7 +5748,7 @@ function frame(now: number): void {
       });
       if (b.t >= c.sortAt && !said.has('dcineMusic')) {
         said.add('dcineMusic');
-        sound.music('boss');
+        sound.music(bossTheme());
       }
     } else if (said.has('dcine0') && !said.has('dcineEnd')) {
       said.add('dcineEnd');
@@ -5762,7 +5769,7 @@ function frame(now: number): void {
       });
       if (b.t >= c.settle && !said.has('mcineWhole')) {
         said.add('mcineWhole');
-        sound.music('boss');
+        sound.music(bossTheme());
       }
     } else if (said.has('mcine0') && !said.has('mcineEnd')) {
       said.add('mcineEnd');
@@ -5797,7 +5804,7 @@ function frame(now: number): void {
         sound.play('explode', { volume: 0.7, rate: 0.9 });
         particles.burst({ ...c.home, y: c.home.y + 1.2 }, ['#ffffff', CLIP_MINT, CLIP_MAGENTA], 50, 10, 0.12, 0.7, 0);
         shake = Math.max(shake, 0.35);
-        sound.music('boss');
+        sound.music(bossTheme());
       }
     } else if (said.has('ccine0') && !said.has('ccineEnd')) {
       said.add('ccineEnd');
@@ -5836,7 +5843,7 @@ function frame(now: number): void {
       });
       if (b.t >= FOG.cine.sinkAt && !said.has('gcineSink')) {
         said.add('gcineSink');
-        sound.music('boss');
+        sound.music(bossTheme());
       }
     } else if (said.has('gcine0') && !said.has('gcineEnd')) {
       said.add('gcineEnd');
@@ -5875,7 +5882,7 @@ function frame(now: number): void {
       }
       if (b.t >= C.fire && !said.has('ycineMusic')) {
         said.add('ycineMusic');
-        sound.music('boss');
+        sound.music(bossTheme());
       }
     } else if (said.has('ycine0') && !said.has('ycineEnd')) {
       said.add('ycineEnd');
@@ -5915,7 +5922,7 @@ function frame(now: number): void {
       }
       if (b.t >= C.salute && !said.has('ecineMusic')) {
         said.add('ecineMusic');
-        sound.music('boss');
+        sound.music(bossTheme());
       }
     } else if (said.has('ecine0') && !said.has('ecineEnd')) {
       said.add('ecineEnd');

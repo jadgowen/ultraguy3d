@@ -1,5 +1,6 @@
 // The stages, and where each sits on the stage select (a 3x3 grid like the 2D game's, with you in
 // the middle). The 2D game's other bosses stay retired (docs/story.md): their places are empty.
+import type { MusicName } from '../audio';
 import type { BossKind } from '../game/boss';
 import type { Level } from '../game/level';
 import { MISSION1 } from './mission1';
@@ -46,7 +47,7 @@ export type Chapter = 'prologue' | 'hub' | 'mission1' | 'mission2' | 'homecoming
 export interface StoryStage {
   id: Chapter;
   level: Level;
-  music: 'prologue' | 'hub' | 'chase' | 'foundry' | 'memories' | 'reef' | 'climb' | 'marsh' | 'fortress' | 'edge' | 'backface';
+  music: 'prologue' | 'hub' | 'chase' | 'foundry' | 'memories' | 'reef' | 'climb' | 'marsh' | 'fortress' | 'edge' | 'backface' | 'walker' | 'railyard' | 'vantage' | 'depthworks' | 'sortie' | 'cullwalk';
 }
 
 export const CHAPTERS: Record<Chapter, StoryStage> = {
@@ -61,13 +62,30 @@ export const CHAPTERS: Record<Chapter, StoryStage> = {
   mission5: { id: 'mission5', level: MISSION5, music: 'marsh' },
   mission6: { id: 'mission6', level: MISSION6, music: 'fortress' },
   mission7: { id: 'mission7', level: MISSION7, music: 'edge' },
-  walker: { id: 'walker', level: WALKER_LEVEL, music: 'chase' },
-  vantage: { id: 'vantage', level: VANTAGE_LEVEL, music: 'memories' },
-  railyard: { id: 'railyard', level: RAILYARD_LEVEL, music: 'chase' },
-  depthworks: { id: 'depthworks', level: MISSION8_DEPTH, music: 'fortress' },
+  walker: { id: 'walker', level: WALKER_LEVEL, music: 'walker' },
+  vantage: { id: 'vantage', level: VANTAGE_LEVEL, music: 'vantage' },
+  railyard: { id: 'railyard', level: RAILYARD_LEVEL, music: 'railyard' },
+  depthworks: { id: 'depthworks', level: MISSION8_DEPTH, music: 'depthworks' },
   mission8: { id: 'mission8', level: MISSION8, music: 'backface' },
-  sortie: { id: 'sortie', level: SORTIE_LEVEL, music: 'edge' },
-  mission9: { id: 'mission9', level: MISSION9, music: 'backface' },
+  sortie: { id: 'sortie', level: SORTIE_LEVEL, music: 'sortie' },
+  mission9: { id: 'mission9', level: MISSION9, music: 'cullwalk' },
+};
+
+/** Each mission's boss's own music (two phases: src/audio.ts PHASED). CULL's is its own thing (finalboss). */
+export const BOSS_THEMES: Partial<Record<Chapter, Extract<MusicName, `boss_${string}`>>> = {
+  mission1: 'boss_vertex',
+  mission2: 'boss_edge',
+  mission3: 'boss_face',
+  depthworks: 'boss_depth',
+  mission4: 'boss_ray',
+  railyard: 'boss_spline',
+  mission5: 'boss_fog',
+  mission6: 'boss_normal',
+  walker: 'boss_scale',
+  mission7: 'boss_clip',
+  vantage: 'boss_vantage',
+  mission8: 'boss_mesh',
+  sortie: 'boss_skybox',
 };
 
 /** The eleven missions, for playing again from the Hauler's table once CULL is beaten (in order; the flight's tenth). */

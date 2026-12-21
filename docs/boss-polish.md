@@ -2108,6 +2108,28 @@ the middle of a 72 px dial, so a long one (a pad's D-pad) broke onto two lines.
   NEAR MISS past a sea stack. 873 tests pass.
 - **Still to do:** your playtest (how fast it paints, how hard the volley hits, the near miss's band and refill).
 
+## Round 168: music of its own for every stage and every boss, in two phases
+
+- ☑ **Six new stage tracks** (`scripts/music.mjs`, ElevenLabs): SCALE's walker (stomping mech rock), SPLINE's rail
+  yard (surf rock and synthwave on a train beat), VANTAGE (music box, dreamy), the Depth Works (clockwork
+  marimba), the sortie (soaring orchestral synthwave), CULL's lead-up (slow dread). No two missions share a
+  track now (only home: the workshop and the Hauler).
+- ☑ **Thirteen boss themes, each in two phases** (`BOSS_THEMES` in `src/levels/index.ts`): VERTEX, EDGE, FACE,
+  DEPTH, RAY, SPLINE, FOG, NORMAL, SCALE, CLIP, VANTAGE, MESH and SKYBOX, each in a style of its own and on a motif
+  of its own. Every track's laid out the same (`scripts/music-phases.json`, `PHASED` in `src/audio.ts`): the fight
+  (0–64 s) loops; when the boss is down to its last phase (half its health, `phase2`; SKYBOX: unfolded into its
+  net) it crossfades into the turn (64–72 s: a break, a riser, the motif low, a hit) and on into the last stand
+  (72–128 s: the same motif, faster and harder), which loops. A retry starts it from the fight again. CULL keeps
+  its own (the cinematic and the final battle).
+- ☑ **Music loads when it's wanted** (`Sound.prefetch`): it used to decode every track at startup; with thirty-odd
+  tracks that's hundreds of MB. Now a track's fetched when it's wanted (the stage's boss theme as the stage
+  starts, so it's ready for the fight) and only the last five are kept.
+- ☑ Tests (`tests/music.test.ts`): the layout matches the generator's; every boss but CULL has its own, two-phase
+  theme and its file; every mission's music is its own and there.
+- **Still to do:** your listen. The music model doesn't always land a section exactly on its mark, so if a loop
+  or the turn jumps somewhere odd in one track, say which and I'll regenerate it (`node scripts/music.mjs --force
+  boss_<name>`) or shift its marks.
+
 ## Next
 
 <!-- Add notes here as you play. -->

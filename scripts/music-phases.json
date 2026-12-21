@@ -1,0 +1,6 @@
+{
+  "comment": "The layout of every boss track (seconds): the fight loops a..b, the turn plays b..c when it's down to its last phase, then the last stand loops c..d. src/audio.ts PHASED must match (tests/music.test.ts).",
+  "fight": [0, 64],
+  "turn": [64, 72],
+  "last": [72, 128]
+}

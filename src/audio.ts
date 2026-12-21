@@ -10,7 +10,19 @@ const SFX = [
 ] as const;
 export type SfxName = (typeof SFX)[number];
 
-const MUSIC = { title: 'music_title', stage: 'music_powerplant', reef: 'music_reef', boss: 'music_boss', victory: 'music_jingle_victory', prologue: 'music_intro', hub: 'music_shop', chase: 'music_chase', foundry: 'music_foundry', memories: 'music_memories', climb: 'music_climb', marsh: 'music_canopy', fortress: 'music_fortress', edge: 'music_shooter', backface: 'music_dungeon', finalboss: 'music_finalboss', cullrise: 'music_cullrise', ending: 'music_ending' } as const;
+export const MUSIC = { title: 'music_title', stage: 'music_powerplant', reef: 'music_reef', boss: 'music_boss', victory: 'music_jingle_victory', prologue: 'music_intro', hub: 'music_shop', chase: 'music_chase', foundry: 'music_foundry', memories: 'music_memories', climb: 'music_climb', marsh: 'music_canopy', fortress: 'music_fortress', edge: 'music_shooter', backface: 'music_dungeon', finalboss: 'music_finalboss', cullrise: 'music_cullrise', ending: 'music_ending',
+  // The later stages' own (scripts/music.mjs)
+  walker: 'music_walker', railyard: 'music_railyard', vantage: 'music_vantage', depthworks: 'music_depthworks', sortie: 'music_sortie', cullwalk: 'music_mission9',
+  // Each boss's own, in two phases (PHASED)
+  boss_vertex: 'music_boss_vertex', boss_edge: 'music_boss_edge', boss_face: 'music_boss_face', boss_depth: 'music_boss_depth', boss_ray: 'music_boss_ray',
+  boss_spline: 'music_boss_spline', boss_fog: 'music_boss_fog', boss_normal: 'music_boss_normal', boss_scale: 'music_boss_scale', boss_clip: 'music_boss_clip',
+  boss_vantage: 'music_boss_vantage', boss_mesh: 'music_boss_mesh', boss_skybox: 'music_boss_skybox' } as const;
+/** How every boss's own track is laid out (seconds; scripts/music-phases.json): the fight loops, the turn plays
+ *  once when it's down to its last phase, then the last stand loops. */
+export const PHASED = { fight: [0, 64], turn: [64, 72], last: [72, 128] } as const;
+export const isPhased = (name: MusicName): boolean => name.startsWith('boss_');
+/** How many music tracks are kept decoded at once (what's playing, what's next, the title and the jingle). */
+const MUSIC_KEPT = 5;
 export type MusicName = keyof typeof MUSIC;
 
 const MUTE_KEY = 'ultraguy3d.muted';
@@ -59,8 +71,11 @@ export class Sound {
   private musicBus!: GainNode;
   private readonly buffers = new Map<string, AudioBuffer>();
   private readonly lastPlayed = new Map<string, number>();
-  private track: { name: MusicName; source: AudioBufferSourceNode; gain: GainNode } | null = null;
+  private track: { name: MusicName; source: AudioBufferSourceNode; gain: GainNode; last?: boolean } | null = null;
   private wanted: MusicName | null = null;
+  /** Music fetched and decoded, or on its way (by file); the most recently wanted last. Decoded, a track's a lot
+   *  of memory (a two-minute one about 50 MB), so only the last MUSIC_KEPT are kept. */
+  private readonly musicLoads = new Map<string, Promise<void>>();
   private hum: { osc: OscillatorNode; lfo: OscillatorNode; depth: GainNode; gain: GainNode } | null = null;
   muted = localStorage.getItem(MUTE_KEY) === '1';
 
@@ -81,7 +96,8 @@ export class Sound {
     this.musicBus.gain.value = (this.volumes.music / 10) * 0.5;
     this.musicBus.connect(this.master);
     for (const name of SFX) void this.load(`sfx_${name}`);
-    for (const file of Object.values(MUSIC)) void this.load(file).then(() => this.wanted && this.music(this.wanted));
+    // (music's fetched when it's wanted, or about to be: prefetch)
+    if (this.wanted) this.music(this.wanted);
   }
 
   private async load(file: string): Promise<void> {
@@ -230,6 +246,23 @@ export class Sound {
     }
   }
 
+  /** Fetches a track ahead of time (a stage's boss's own, as the stage starts), so it's ready when it's wanted. */
+  prefetch(name: MusicName): void {
+    if (!this.ctx) return;
+    const file = MUSIC[name];
+    const had = this.musicLoads.get(file);
+    this.musicLoads.delete(file);
+    // (dropped before it got here: not kept)
+    this.musicLoads.set(file, had ?? this.load(file).then(() => void (this.musicLoads.has(file) || this.buffers.delete(file))));
+    // Too many kept: the least recently wanted go (never what's playing)
+    for (const old of this.musicLoads.keys()) {
+      if (this.musicLoads.size <= MUSIC_KEPT) break;
+      if (old === file || (this.track && MUSIC[this.track.name] === old)) continue;
+      this.musicLoads.delete(old);
+      this.buffers.delete(old);
+    }
+  }
+
   /** Switches music (null: silence). Fades the old track out and the new one in; loops unless it's a jingle. */
   music(name: MusicName | null): void {
     this.wanted = name;
@@ -243,17 +276,54 @@ export class Sound {
       this.track = null;
     }
     if (!name) return;
+    this.prefetch(name);
     const buf = this.buffers.get(MUSIC[name]);
-    if (!buf) return; // still loading: start() retries once it arrives
+    if (!buf) {
+      // Still loading: it starts once it's here, if it's still what's wanted
+      void this.musicLoads.get(MUSIC[name])?.then(() => {
+        if (this.wanted === name && !this.track && this.buffers.has(MUSIC[name])) this.music(name); // (not if it failed)
+      });
+      return;
+    }
     const source = ctx.createBufferSource();
     source.buffer = buf;
     source.loop = name !== 'victory' && name !== 'cullrise'; // (CULL's cinematic: once, timed to it)
+    // A boss's own: only its fight loops, till its last phase (lastPhase)
+    if (isPhased(name) && buf.duration >= PHASED.turn[0]) {
+      source.loopStart = PHASED.fight[0];
+      source.loopEnd = PHASED.fight[1];
+    }
     const gain = ctx.createGain();
     gain.gain.value = 0;
     gain.gain.setTargetAtTime(1, ctx.currentTime, 0.1);
     source.connect(gain).connect(this.musicBus);
     source.start();
     this.track = { name, source, gain };
+  }
+
+  /**
+   * The boss is down to its last phase: its track goes through its turn (a swell and a hit) into its last stand,
+   * and loops that. Once; nothing if the music's not a boss's own.
+   */
+  lastPhase(): void {
+    const ctx = this.ctx, t = this.track;
+    if (!ctx || !t || t.last || !isPhased(t.name)) return;
+    t.last = true;
+    const buf = t.source.buffer;
+    if (!buf || buf.duration < PHASED.last[0] + 4) return;
+    const source = ctx.createBufferSource();
+    source.buffer = buf;
+    source.loop = true;
+    source.loopStart = PHASED.last[0];
+    source.loopEnd = Math.min(PHASED.last[1], buf.duration);
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    gain.gain.setTargetAtTime(1, ctx.currentTime, 0.06);
+    source.connect(gain).connect(this.musicBus);
+    source.start(ctx.currentTime, PHASED.turn[0]);
+    t.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.12);
+    t.source.stop(ctx.currentTime + 0.8);
+    this.track = { name: t.name, source, gain, last: true };
   }
 
   /**
