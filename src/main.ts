@@ -5,6 +5,7 @@ import { type MusicName, Sound } from './audio';
 import { Dialogue } from './dialogue';
 import { Portraits } from './render/portraits';
 import { BOOM, firstHit, placeBoom } from './game/camera';
+import { railHeading } from './game/grind';
 import { rotatePoint } from './game/turn';
 import { applyLook, eyeHeight, inWater, lookDir } from './game/player';
 import { CLEAR_TIME, CORE, DEATH_TIME, SHELL, Sim, type SimEvent, VICTORY_TIME } from './game/sim';
@@ -5257,7 +5258,15 @@ let acc = 0;
  * `blend.at`: how far into the next step this frame is (0..1).
  */
 const stepFrom = { x: 0, y: 0, z: 0 };
+/** ...how far that step turned your view (a rail's bend), and where SPLINE was: they're drawn in between too. */
+const stepView = { yaw: 0, pitch: 0, ps: 0, head: { x: 0, y: 0, z: 0 } };
 const blend = { at: 1 };
+/** Nothing's moving: he's drawn just where he is. */
+function holdStep(): void {
+  Object.assign(stepFrom, { x: sim.player.pos.x, y: sim.player.pos.y, z: sim.player.pos.z });
+  stepView.yaw = stepView.pitch = 0;
+  if (sim.boss?.spline) Object.assign(stepView, { ps: sim.boss.spline.ps, head: { ...sim.boss.spline.head } });
+}
 
 // Dev-only hook for poking at the game from the console or a test browser.
 const debug = { input: null as Partial<FrameInput> | null };
@@ -5342,7 +5351,7 @@ function frame(now: number): void {
     if (debug.input) debug.input = { ...debug.input, jumpPressed: false, firePressed: false, usePressed: false };
     aimHeld = false;
     acc = 0;
-    Object.assign(stepFrom, { x: sim.player.pos.x, y: sim.player.pos.y, z: sim.player.pos.z }); // (held: drawn where he is)
+    holdStep(); // (held: drawn where he is)
   } else if (playing) {
     const f = { ...input.read(dt, padTurnRate(settings)), ...(debug.input ?? {}) };
     if (f.pausePressed) pause();
@@ -5397,7 +5406,7 @@ function frame(now: number): void {
     // Held while he beams in (and while Rivet fits him); a weakness hit freezes the action for a moment.
     if ((beamT !== null && beamHolds(beamT)) || fit || repair) {
       acc = 0;
-      Object.assign(stepFrom, { x: sim.player.pos.x, y: sim.player.pos.y, z: sim.player.pos.z }); // (held: drawn where he is)
+      holdStep(); // (held: drawn where he is)
       pendingJump = pendingFire = pendingBlast = pendingSlide = pendingUse = pendingMelee = pendingLine = pendingUltra = false;
     } else if (hitStop > 0) hitStop -= dt;
     else acc += dt;
@@ -5406,10 +5415,15 @@ function frame(now: number): void {
       stepFrom.x = sim.player.pos.x;
       stepFrom.y = sim.player.pos.y;
       stepFrom.z = sim.player.pos.z;
+      stepView.yaw = sim.player.yaw;
+      stepView.pitch = sim.player.pitch;
+      if (sim.boss?.spline) Object.assign(stepView, { ps: sim.boss.spline.ps, head: { ...sim.boss.spline.head } });
       sim.step(
         { moveX: f.moveX, moveZ: f.moveZ, jumpHeld: f.jumpHeld, jumpPressed: pendingJump, firePressed: pendingFire, blastPressed: pendingBlast, fireHeld: (fireHeldNow = f.fireHeld), slidePressed: pendingSlide, usePressed: pendingUse, meleePressed: pendingMelee, meleeHeld: f.meleeHeld, linePressed: pendingLine, ultraPressed: pendingUltra },
         STEP,
       );
+      stepView.yaw = sim.player.yaw - stepView.yaw;
+      stepView.pitch = sim.player.pitch - stepView.pitch;
       pendingJump = pendingFire = pendingBlast = pendingSlide = pendingUse = pendingMelee = pendingLine = pendingUltra = false;
       acc -= STEP;
     }
@@ -5417,7 +5431,7 @@ function frame(now: number): void {
   } else {
     menuInput(dt);
     acc = 0;
-    Object.assign(stepFrom, { x: sim.player.pos.x, y: sim.player.pos.y, z: sim.player.pos.z }); // (held: drawn where he is)
+    holdStep(); // (held: drawn where he is)
   }
   present();
   shake = Math.max(0, shake - dt);
@@ -5519,6 +5533,7 @@ function frame(now: number): void {
   // viewport, the end of a beam-in), and put back where the sim has him once the frame's drawn
   const here = sim.player.pos;
   const real = { x: here.x, y: here.y, z: here.z };
+  const back = { yaw: 0, pitch: 0 };
   blend.at = Math.min(1, acc / STEP);
   const between = playing && Math.hypot(real.x - stepFrom.x, real.y - stepFrom.y, real.z - stepFrom.z) < 3;
   if (between) {
@@ -5526,6 +5541,11 @@ function frame(now: number): void {
     here.x = stepFrom.x + (real.x - stepFrom.x) * k;
     here.y = stepFrom.y + (real.y - stepFrom.y) * k;
     here.z = stepFrom.z + (real.z - stepFrom.z) * k;
+    // (a turn that big in one step isn't a turn: he's been put somewhere)
+    if (Math.abs(stepView.yaw) < 0.1) back.yaw = stepView.yaw * (1 - k);
+    if (Math.abs(stepView.pitch) < 0.1) back.pitch = stepView.pitch * (1 - k);
+    sim.player.yaw -= back.yaw;
+    sim.player.pitch -= back.pitch;
   }
   if (mode === 'title') orbitCamera(now / 1000);
   else placeCamera(dt);
@@ -5608,7 +5628,7 @@ function frame(now: number): void {
     pitch: p.pitch,
     speed: fit || sim.grind ? 0 : Math.hypot(p.vel.x, p.vel.z), // (on a rail: stood still on it, riding)
     move: { x: p.vel.x, z: p.vel.z },
-    grind: sim.grind ? { yaw: Math.atan2(-p.vel.x, -p.vel.z), crouch: (sim.grind.boost ?? 0) > 0 ? 1 : 0.3 } : undefined,
+    grind: sim.grind ? { yaw: railHeading(sim.grind.rail, sim.grind.s) + (sim.grind.dir < 0 ? Math.PI : 0), crouch: (sim.grind.boost ?? 0) > 0 ? 1 : 0.3 } : undefined,
     grounded: p.grounded || !!fit || !!sim.grind, // (standing for Rivet, whatever the paused sim last said)
     vy: fit || sim.grind ? 0 : p.vel.y,
     sliding: p.slide > 0,
@@ -5702,7 +5722,14 @@ function frame(now: number): void {
   scaleMesh.sync(sim.boss, sim.time, playing ? dt : 0, sim.enemyShots);
   penroseMesh.sync(sim.boss, sim.time, playing ? dt : 0, sim.player.pos);
   vantageMeshes?.sync(sim.vantageT, sim.time, sim.gazeOn, playing ? dt : 0);
-  splineMesh.sync(sim.boss, sim.time);
+  const coil = sim.boss?.spline;
+  if (coil && between && Math.hypot(coil.head.x - stepView.head.x, coil.head.z - stepView.head.z) < 1.5 && Math.abs(coil.ps - stepView.ps) < 1.5) {
+    const { ps, head } = coil, k = blend.at, from = stepView.head;
+    coil.ps = stepView.ps + (ps - stepView.ps) * k;
+    coil.head = { x: from.x + (head.x - from.x) * k, y: from.y + (head.y - from.y) * k, z: from.z + (head.z - from.z) * k };
+    splineMesh.sync(sim.boss, sim.time);
+    Object.assign(coil, { ps, head });
+  } else splineMesh.sync(sim.boss, sim.time);
   railMeshes?.present(!sim.boss?.spline || sim.boss.mode === 'dormant');
   // Grinding: sparks off your boots, more the faster you go
   if (playing && sim.grind && Math.random() < Math.min(1, sim.grind.speed / 14)) {
@@ -6202,6 +6229,10 @@ function frame(now: number): void {
       renderer.render(scene, camera);
     },
   );
-  if (between) Object.assign(here, real);
+  if (between) {
+    Object.assign(here, real);
+    sim.player.yaw += back.yaw;
+    sim.player.pitch += back.pitch;
+  }
 }
 requestAnimationFrame(frame);

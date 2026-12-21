@@ -160,6 +160,14 @@ export function railAt(r: Rail, s: number): { pos: Vec3; tan: Vec3 } {
   return { pos: { ...p }, tan: { x: 0, y: 0, z: -1 } };
 }
 
+/** Which way it runs at `s`, as a yaw, smoothly: from a little behind there to a little ahead. (A rail's short straight
+ *  pieces: `railAt`'s way along it snaps round a few degrees at each join, and a view turned by that judders.) */
+export function railHeading(r: Rail, s: number): number {
+  const w = 2.2, at = r.closed ? s : Math.max(w, Math.min(railLength(r) - w, s)); // (off its end: as it runs there)
+  const a = railAt(r, at - w).pos, b = railAt(r, at + w).pos;
+  return Math.atan2(a.x - b.x, a.z - b.z);
+}
+
 /** The nearest point on it to `p` (in the flat: sideways is what counts), its distance along, and how far off. */
 export function nearestOnRail(r: Rail, p: Vec3): { s: number; pos: Vec3; flat: number } {
   let best = { s: 0, pos: r.points[0], flat: Infinity }, at = 0;

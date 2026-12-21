@@ -93,7 +93,7 @@ export const MUZZLE_OFFSET = v3(0.2, -0.2, -0.65);
 import { FUEL, MINI_VALUE, TOPPLE, type MiniSpec, miniFall, toppleTime } from './minicity';
 import { DROPSHIP, type Dropship, createDropship, dropPoint, hitDropship, shipUp, stepDropship } from './dropship';
 import { type Rocket, WALKER, type WalkerState, createWalker, launchRocket, steerRocket, stepBoost, stepWalker, tryDash, walkerHit } from './walker';
-import { inGap, GRIND, type GrindState, type Rail, boostGrind, nearestOnRail, planHop, railAt, railLength, stepGrind, tryCatch } from './grind';
+import { inGap, GRIND, type GrindState, type Rail, boostGrind, nearestOnRail, planHop, railAt, railHeading, railLength, stepGrind, tryCatch } from './grind';
 import { type RunHazard, cullState, hazardHits } from './runHazards';
 import { SPLINE, type SplineEvent, grindNodes, handleAt, handleUp, hitKnot, hitSplineHandle, knotAt, rodeThrough, splineHurt, splineRails, splineReturn, splineStrikes } from './spline';
 import { GAZE, VANTAGE_VIEW, crossLoop, gazeWants, lookingAlong, onPad } from './vantage';
@@ -1494,7 +1494,7 @@ export class Sim {
     }
     if (input.slidePressed && boostGrind(g)) this.emit({ type: 'grindBoost', at: { ...p.pos } });
     const s0 = g.s;
-    const was = railAt(g.rail, g.s).tan;
+    const was = railHeading(g.rail, g.s);
     const r = stepGrind(g, dt, this.tuning.gravity);
     p.pos = r.pos;
     p.vel = r.vel;
@@ -1507,11 +1507,10 @@ export class Sim {
       const spline = !!this.boss?.spline && this.boss.mode !== 'dormant';
       if (spline) {
         // (SPLINE's fight: the bends turn you, and you can look about: it's only drawn back to straight ahead gently)
-        const turned = want - Math.atan2(-was.x, -was.z);
+        const turned = railHeading(g.rail, g.s) - was;
         p.yaw += Math.atan2(Math.sin(turned), Math.cos(turned));
         // (...to where the rail's going, a little way on: into the bend)
-        const on = railAt(g.rail, g.s + RUN.ahead).tan;
-        want = Math.atan2(-on.x, -on.z);
+        want = railHeading(g.rail, g.s + RUN.ahead);
       }
       let d = want - p.yaw;
       while (d > Math.PI) d -= Math.PI * 2;
@@ -1649,8 +1648,9 @@ export class Sim {
     const side = wishDir(p.yaw, input.moveX, input.moveZ);
     if (Math.abs(side.x * -tan.z + side.z * tan.x) / l > 0.5) return false;
     const v = Math.max(RUN.bend.min, Math.hypot(p.vel.x, p.vel.z)), k = 1 - Math.exp(-RUN.bend.pull * dt);
-    const turned = Math.atan2(-tan.x, -tan.z) - Math.atan2(-p.vel.x, -p.vel.z);
-    p.yaw += Math.atan2(Math.sin(turned), Math.cos(turned)) * (Math.hypot(p.vel.x, p.vel.z) > 5 ? 1 : 0);
+    // (your view goes round with it: by how far along it you've come since the last step)
+    const turned = railHeading(r, n.s) - railHeading(r, n.s - v * dt);
+    p.yaw += Math.atan2(Math.sin(turned), Math.cos(turned));
     p.vel.x = (tan.x / l) * v;
     p.vel.z = (tan.z / l) * v;
     p.pos.x += (n.pos.x - p.pos.x) * k;

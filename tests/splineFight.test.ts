@@ -86,4 +86,23 @@ describe('playing SPLINE', () => {
     expect(r.missed).toBeGreaterThan(1);
     expect(r.kinks).toBe(0);
   }, 20000);
+
+  it('your view goes round the bends smoothly: no snapping round at each joint of the rails', () => {
+    const sim = make(1), bot = splineBot(sim); // (it doesn't shoot: nothing but the rails turns you)
+    let was = 0, snaps = 0, turned = 0;
+    for (let i = 0; i < 100 / DT; i++) {
+      sim.hp = 100;
+      const yaw = sim.player.yaw;
+      sim.step({ ...idle, ...bot(DT) }, DT);
+      sim.drain();
+      const d = Math.atan2(Math.sin(sim.player.yaw - yaw), Math.cos(sim.player.yaw - yaw));
+      if (sim.boss!.mode === 'idle' && sim.boss!.spline!.act !== 'wait') {
+        turned += Math.abs(d);
+        if (Math.abs(d - was) > 0.01) snaps++; // (it was 13 a second)
+      }
+      was = d;
+    }
+    expect(turned).toBeGreaterThan(6);
+    expect(snaps).toBeLessThan(12);
+  }, 20000);
 });

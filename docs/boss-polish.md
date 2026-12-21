@@ -2408,6 +2408,9 @@ Most of what you fight is smaller than Ultraguy. This one's a wall.
   the circuit where you fell (7 damage), the fight still going; go down and you're back in the roundhouse, no
   cinematic. A big capsule on your rail each phase. Your view turns with the bends but leaves your aim alone, and tips
   with the gold line's climb and dive.
+- ☑ **The view's smooth** (playtest: shaky, jittery). It wasn't performance: a bend's rail is short straight pieces, and
+  your view snapped round up to 2.9° at each joint, 13 times a second. It turns with `railHeading` now (smooth over the
+  joints), UltraGuy too; and your view and SPLINE are drawn in between the sim's steps, as he already was.
 - ☑ **Rails** (`src/game/grind.ts`): closed ones (no end), and ones with pieces erased.
 - ☑ **Faster to draw**: the night line's rails (thousands of meshes) are out of the scene during the fight.
 - ☑ In any boss fight, a hint card now sits clear above a three-line radio box (it was half hidden behind it). SPLINE's
