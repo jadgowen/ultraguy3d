@@ -1429,7 +1429,15 @@ function present(): void {
         break;
       case 'blastReady': sound.play('ready', { volume: 0.35, rate: 1.3 }); break;
       case 'blastWait': sound.play('punchBlock', { volume: 0.25, rate: 1.6 }); break;
-      case 'jump': sound.play('jump', { volume: 0.35 }); break;
+      case 'jump': {
+        // A leap: the floor kicks up under him (dust out round his boots) and a thump under the whoosh
+        const at = sim.player.pos;
+        particles.burst({ x: at.x, y: at.y + 0.05, z: at.z }, ['#c9d2dc', '#9aa6b4', '#ffffff'], 12, 3.2, 0.05, 0.3, 6);
+        sound.play('jump', { volume: 0.4 });
+        sound.play('land', { volume: 0.22, rate: 1.4 });
+        rumble(input.padDevice, 40, 0.15, 0.1);
+        break;
+      }
       case 'airJump':
         hero.airJump();
         // A puff of energy under your boots

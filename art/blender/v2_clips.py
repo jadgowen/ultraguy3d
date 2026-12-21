@@ -128,16 +128,20 @@ def add_clips(rig, hip_scale=1.0, stance=None):
         "foreArmR": [(0, -0.3), (1, -0.3)],
     }, hips=[(0, 0.011), (0.25, 0.04), (0.5, 0.011), (0.75, 0.04), (1, 0.011)])
 
-    # Rising: one knee up, the other leg back, the free arm up
-    clip("jump", 0.25, {
-        "thighL": [(0, 0), (1, -0.95)],
-        "shinL": [(0, 0), (1, 1.2)],
-        "thighR": [(0, 0), (1, 0.4)],
-        "shinR": [(0, 0), (1, 0.6)],
-        "upperArmL": [(0, 0), (1, -1.6, 0, 0.3)],
-        "upperArmR": [(0, 0), (1, 0.5)],
-        "spine": [(0, 0), (1, -0.08)],
-    })
+    # Rising: a leap. From a snap of a crouch (knees bent, leaning in, arms swung back) he drives off: the
+    # push leg straight down behind him, toe pointed, the other knee driven up high, his chest up, his free fist
+    # thrust up overhead, the cannon up ahead; held while he rises
+    clip("jump", 0.4, {
+        "thighL": [(0, -0.55), (0.3, -1.25), (1, -1.15)],
+        "shinL": [(0, 0.9), (0.3, 1.5), (1, 1.55)],
+        "thighR": [(0, -0.45), (0.3, 0.35), (1, 0.3)],
+        "shinR": [(0, 0.85), (0.3, 0.15), (1, 0.35)],
+        "spine": [(0, 0.3), (0.3, -0.15), (1, -0.08)],
+        "head": [(0, -0.25), (0.3, 0.1), (1, 0.05)],
+        "upperArmL": [(0, 0.6, 0, 0.2), (0.3, -2.8, 0, 0.3), (1, -2.65, 0, 0.35)],
+        "foreArmL": [(0, -0.5), (0.3, -0.12), (1, -0.18)],
+        "upperArmR": [(0, 0.4), (0.3, -0.6), (1, -0.5)],
+    }, hips=[(0, -0.1), (0.3, 0.03), (1, 0)])
 
     # Falling: legs loose and a little apart, the free arm out for balance
     clip("fall", 0.8, {

@@ -287,6 +287,20 @@ describe('the slide, and standing', () => {
   });
 });
 
+describe('the jump', () => {
+  it('a leap: off the ground fast, the knee driven up ahead of him, his free fist up over his head', async () => {
+    const r = await rig();
+    play(r, 0.5, {});
+    play(r, 0.12, { grounded: false, vy: 8 }, 1);
+    const hips = r.root.getObjectByName('hips')!, head = r.root.getObjectByName('head')!;
+    // (quick: the push-off's done in an eighth of a second, the arm up from swung back)
+    expect(world(r.root.getObjectByName('foreArmL')!).y).toBeGreaterThan(world(hips).y + 0.4);
+    play(r, 0.4, { grounded: false, vy: 6 }, 1.12);
+    expect(world(r.root.getObjectByName('shinL')!).z).toBeLessThan(world(hips).z - 0.3); // knee up ahead (he faces -z)
+    expect(world(r.root.getObjectByName('foreArmL')!).y).toBeGreaterThan(world(head).y); // elbow up past his head
+  });
+});
+
 describe('running every way, facing ahead', () => {
   it('shares the run by the way he goes: ahead, a side, back, and half and half between', () => {
     const near = (w: ReturnType<typeof directionWeights>, want: Partial<typeof w>) => {

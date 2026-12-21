@@ -1828,6 +1828,22 @@ than designed in every pose.
 - **Still to do:** your playtest; his arms hang a touch closer in and his forearms a touch straighter than
   before, as designed.
 
+## Round 150: a more powerful jump
+
+The jump was a small hop pose (one knee up, the other leg back), blended in over an eighth of a second.
+
+- ☑ **A leap** (`art/blender/v2_clips.py`, `jump`, 0.4 s, held while he rises): a snap of a crouch (knees bent,
+  leaning in, arms swung back), then in an eighth of a second he drives off: the push leg straight down behind
+  him with the toe pointed, the other knee driven up high ahead, his chest up, his free fist thrust straight up
+  over his helmet, the cannon up ahead. Clean at 2.5 cm.
+- ☑ **Snaps in** (`src/render/animator.ts`, `JUMP_FADE`): the jump blends in over 0.05 s, not 0.12, so the leap
+  comes off the ground at once.
+- ☑ **The floor kicks** (`src/main.ts`, the `jump` event): a burst of dust out round his boots, a low thump under
+  the jump's whoosh, and a short rumble on a pad.
+- ☑ **Test** (`tests/kit.test.ts`): within 0.12 s of leaving the ground his free arm is up, and held, his knee is
+  up ahead of him and his elbow above his head.
+- **Still to do:** your playtest.
+
 ## Next
 
 <!-- Add notes here as you play. -->
