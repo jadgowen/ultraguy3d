@@ -2130,6 +2130,24 @@ the middle of a 72 px dial, so a long one (a pad's D-pad) broke onto two lines.
   or the turn jumps somewhere odd in one track, say which and I'll regenerate it (`node scripts/music.mjs --force
   boss_<name>`) or shift its marks.
 
+## Round 169: the weapon wheel's gone; LT aims
+
+- ☑ **The weapon wheel, removed** (`src/main.ts`, `src/hud.ts`, `index.html`, `src/input.ts`, `src/keys.ts`,
+  `src/gamepad.ts`): a leftover of the Robot Master prototype (eight slots for the 2D bosses' weapons, none of which
+  the story gives you), it opened empty on the pad's LT and on Tab. Gone with it: weapon switching (Q / E, the
+  mouse wheel, 1–9, the pad's D-pad left and right, LB / RB before you had the Line and the Blade), and E's
+  "else next weapon". Saved bindings from before drop the old actions; the number keys can be bound now. (The
+  prototype stages' boss weapons are still in the sim, unreachable from the story.)
+- ☑ **LT (Tab) aims** (`AIM` in `src/main.ts`; `placeBoom`'s `pull` in `src/game/camera.ts`): held, the view
+  closes in: the field of view to 0.72 of itself, the third-person camera in to half its distance over the same
+  shoulder (still far enough out to show him), turning slowed to 0.55 (mouse and stick), on a pad the aim assist
+  reaching 1.6 times as far, the crosshair drawing in tight. In and out in about a tenth of a second. Not while
+  talking, in a cinematic or down.
+- ☑ Tests: aim's bindings and old saves (`tests/keys.test.ts`), LT held on the pad (`tests/gamepad.test.ts`), the
+  camera pulled in (`tests/round8.test.ts`). Checked in game: no wheel; aiming in the workshop pulls in over his
+  shoulder. 878 tests pass.
+- **Still to do:** your playtest (how far in, how much steadier).
+
 ## Next
 
 <!-- Add notes here as you play. -->

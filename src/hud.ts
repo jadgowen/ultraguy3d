@@ -1,9 +1,9 @@
 // DOM overlay: crosshair, the gauges round it (life on the left, the Aegis Shell on the right), the
-// boss's bar along the bottom, counters, banners, the weapon card and the weapon wheel.
+// boss's bar along the bottom, counters, banners, the weapon card.
 import { MAX_HP, SHELL } from './game/sim';
 import { WALKER } from './game/walker';
 import type { AbilityId, AbilityView } from './game/abilities';
-import { type Arsenal, MAX_ENERGY, WEAPONS, WHEEL, type WeaponId, energyOf } from './game/weapons';
+import { type Arsenal, MAX_ENERGY, WEAPONS, energyOf } from './game/weapons';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const RAD = Math.PI / 180;
@@ -148,7 +148,6 @@ export class Hud {
   private readonly hurtDir = document.getElementById('hurtdir')!;
   private readonly ready = document.getElementById('ready')!;
   private readonly beamFlash = document.getElementById('beamflash')!;
-  private readonly wheel = document.getElementById('wheel')!;
   private readonly use = document.getElementById('use')!;
   private readonly gauge = document.getElementById('gauge')!;
   private readonly health: Arc;
@@ -184,7 +183,6 @@ export class Hud {
   private quiet = 0;
   private lastLife = -1;
   private lastShell: number | null = -1;
-  private readonly slots = new Map<WeaponId, HTMLDivElement>();
   /** The action slots, bottom right. */
   private readonly abilitiesEl = document.getElementById('abilities')!;
   private readonly abilities = new Map<AbilityId, AbilitySlot>();
@@ -258,27 +256,6 @@ export class Hud {
     this.bossName = this.bossEl.querySelector('.name')!;
     this.bossFill = this.bossEl.querySelector('.fill')!;
     this.bossLost = this.bossEl.querySelector('.lost')!;
-    this.buildWheel();
-  }
-
-  private buildWheel(): void {
-    const all: WeaponId[] = ['buster', ...WHEEL];
-    all.forEach((id, i) => {
-      const slot = document.createElement('div');
-      slot.className = 'slot';
-      if (id === 'buster') slot.classList.add('centre');
-      else {
-        // Clockwise from the top
-        const a = ((i - 1) / WHEEL.length) * Math.PI * 2;
-        slot.style.left = `calc(50% + ${Math.sin(a) * 150}px)`;
-        slot.style.top = `calc(50% - ${Math.cos(a) * 150}px)`;
-      }
-      slot.style.setProperty('--main', WEAPONS[id].main);
-      slot.style.setProperty('--light', WEAPONS[id].light);
-      slot.innerHTML = `<div class="gem"></div><div class="name"></div><div class="energy"><div></div></div>`;
-      this.wheel.append(slot);
-      this.slots.set(id, slot);
-    });
   }
 
   setHealth(hp: number): void {
@@ -463,20 +440,6 @@ export class Hud {
 
   setEnemies(left: number, total: number): void {
     this.score.textContent = total ? `ENEMIES ${left}/${total}` : '';
-  }
-
-  /** Opens the wheel with `pick` highlighted (or closes it with null). */
-  showWheel(a: Arsenal | null, pick: WeaponId | null): void {
-    this.wheel.classList.toggle('open', a !== null);
-    if (!a) return;
-    for (const [id, slot] of this.slots) {
-      const owned = a.owned.includes(id);
-      slot.classList.toggle('locked', !owned);
-      slot.classList.toggle('picked', id === pick);
-      slot.classList.toggle('equipped', id === a.equipped);
-      slot.querySelector<HTMLDivElement>('.name')!.textContent = owned ? WEAPONS[id].name : '???';
-      slot.querySelector<HTMLDivElement>('.energy > div')!.style.width = `${(energyOf(a, id) / MAX_ENERGY) * 100}%`;
-    }
   }
 
   /** What the use button would do ("E  TALK TO RIVET"), or nothing. */

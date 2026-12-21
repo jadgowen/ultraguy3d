@@ -92,12 +92,13 @@ export function firstHit(from: Vec3, to: Vec3, boxes: readonly Box[]): number | 
   return best;
 }
 
-export function placeBoom(pivot: Vec3, yaw: number, pitch: number, shoulder: number, solids: readonly Box[], size = 1): CameraPlace {
+export function placeBoom(pivot: Vec3, yaw: number, pitch: number, shoulder: number, solids: readonly Box[], size = 1, pull = 1): CameraPlace {
   const boxes = grown(solids, BOOM.margin);
   const sy = Math.sin(yaw), cy = Math.cos(yaw), sp = Math.sin(pitch), cp = Math.cos(pitch);
   // right = (cos yaw, 0, -sin yaw); back = -look = (sin yaw * cos pitch, -sin pitch, cos yaw * cos pitch)
-  // (Bigger for Rivet's walker: `size` times as far back, out and up)
-  const side = BOOM.side * shoulder * size, back = BOOM.back * size;
+  // (Bigger for Rivet's walker: `size` times as far back, out and up. Aiming: `pull` of the way back, closer
+  // in over the shoulder)
+  const side = BOOM.side * shoulder * size, back = BOOM.back * size * pull;
   const shoulderPt = { x: pivot.x + cy * side, y: pivot.y + BOOM.up * size, z: pivot.z - sy * side };
   // First out to the shoulder (a wall right beside him stops it)...
   const s = lerp(pivot, shoulderPt, reach(pivot, shoulderPt, boxes));
@@ -115,9 +116,9 @@ export function placeBoom(pivot: Vec3, yaw: number, pitch: number, shoulder: num
     if (e && e.axis !== 'y' && e.t < stop && e.t < wall) wall = e.t;
   }
   const pos = lerp(s, far, stop);
-  const len = BOOM.back * stop; // the camera's distance back from the shoulder, along the view
+  const len = BOOM.back * pull * stop; // the camera's distance back from the shoulder, along the view
   // Cut away everything from the camera to the wall's face on his side (the grown box's face is
   // `margin` short of the real one); never into him
-  const near = wall === Infinity ? BOOM.near : Math.max(BOOM.near, Math.min(len - (BOOM.back * wall + BOOM.margin) + 0.05, len - BOOM.keep));
+  const near = wall === Infinity ? BOOM.near : Math.max(BOOM.near, Math.min(len - (BOOM.back * pull * wall + BOOM.margin) + 0.05, len - BOOM.keep));
   return { pos, distance: Math.hypot(pos.x - pivot.x, pos.y - pivot.y, pos.z - pivot.z), near };
 }

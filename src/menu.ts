@@ -599,7 +599,6 @@ export class Menus {
           <b>RIGHT CLICK</b><span>the Ultra Blast (then a few seconds to come back)</span>
           <b>SIDE BUTTONS</b><span>the Edge Blade: swing; hold, then let go, to lunge</span>
           <b>MIDDLE CLICK</b><span>the Ray Line: at a glowing anchor (the crosshair turns gold)</span>
-          <b>WHEEL / 1-9</b><span>switch weapon</span>
           <b>ESC</b><span>pause</span>
         </div>
       </div>
@@ -608,7 +607,7 @@ export class Menus {
         <div class="bind-rows pad-rows"></div>
         <div class="bind-status pad-status"></div>
         <div class="keys">
-          <b>LEFT / RIGHT STICK</b><span>move / look (the weapon wheel: point with the right stick)</span>
+          <b>LEFT / RIGHT STICK</b><span>move / look</span>
           <b class="pad-start">START</b><span>pause</span>
           <b>MENUS</b><span>D-pad or left stick to move, <span class="pad-a">A</span> to choose, <span class="pad-b">B</span> to go back</span>
         </div>

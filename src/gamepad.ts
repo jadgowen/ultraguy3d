@@ -3,7 +3,7 @@
 // what the game uses; it's plain logic, so it's tested with made-up pads.
 //
 //   left stick: move            right stick: look          A: jump        B / L3: slide
-//   RT / X: fire (hold: charge) LB / RB: weapon -/+        LT (hold): weapon wheel (aim with the right stick)
+//   RT / X: fire (hold: charge) LB / RB: weapon -/+        LT (hold): aim
 //   Start: pause                Back: first / third person R3: swap shoulders
 //   menus: D-pad or left stick to move, A to choose, B to go back, Start to start or resume
 
@@ -52,12 +52,11 @@ export interface PadFrame {
   /** Turn this frame, radians (already scaled by look speed and time). */
   lookX: number;
   lookY: number;
-  /** The right stick itself (for the weapon wheel). */
+  /** The right stick itself. */
   stickX: number;
   stickY: number;
   jumpHeld: boolean;
   fireHeld: boolean;
-  wheelHeld: boolean;
   /** RB held (the Edge Blade, once you have it). */
   rbHeld: boolean;
   /** Buttons held right now. */
@@ -91,7 +90,7 @@ export class PadReader {
 
   /** One frame of a pad. `turn` is radians per second at full tilt (the look speed setting). */
   read(pad: PadLike | null, dt: number, turn = PAD_TURN): PadFrame {
-    const frame: PadFrame = { moveX: 0, moveZ: 0, lookX: 0, lookY: 0, stickX: 0, stickY: 0, jumpHeld: false, fireHeld: false, wheelHeld: false, rbHeld: false, held: new Set(), pressed: new Set() };
+    const frame: PadFrame = { moveX: 0, moveZ: 0, lookX: 0, lookY: 0, stickX: 0, stickY: 0, jumpHeld: false, fireHeld: false, rbHeld: false, held: new Set(), pressed: new Set() };
     this.connected = !!pad;
     if (!pad) {
       this.prev.clear();
@@ -112,7 +111,6 @@ export class PadReader {
     frame.lookY = lookCurve(look.y) * turn * dt;
     frame.jumpHeld = b(BTN.A);
     frame.fireHeld = b(BTN.RT) || b(BTN.X);
-    frame.wheelHeld = b(BTN.LT);
     frame.rbHeld = b(BTN.RB);
 
     // Presses: down now, not last frame

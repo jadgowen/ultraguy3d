@@ -24,13 +24,12 @@ RESTART STAGE (or CHAPTER), STAGE SELECT (or TITLE SCREEN in the story). E (Y on
 someone or uses something in reach; in a conversation any press moves it on.
 
 Keyboard and mouse (the default keys; change them in OPTIONS > CONTROLS): WASD move, mouse look (click to lock the pointer; drag to look where it won't lock), Space jump (hold for
-higher), click or J fire (hold for automatic fire; it heats up and overheats), right click or F the Ultra Blast (on a cooldown), Z OVERDRIVE (when its meter's full), T look over the cannon (first person), a mouse side button or R the Edge Blade, Shift or C slide, Q / E or the mouse
-wheel or 1-9 switch weapons, hold Tab for the weapon wheel (time slows; move the mouse toward a weapon and let
-go), V first / third person, X swap shoulders (third person), M sound on/off, Esc pause.
+higher), click or J fire (hold for automatic fire; it heats up and overheats), right click or F the Ultra Blast (on a cooldown), Z OVERDRIVE (when its meter's full), T look over the cannon (first person), a mouse side button or R the Edge Blade, Shift or C slide, hold Tab to aim (the
+view closes in and turning steadies), V first / third person, X swap shoulders (third person), M sound on/off, Esc pause.
 
 Game pads (any the browser maps to the standard layout: Xbox, PlayStation, Switch Pro...): left stick
-move, right stick look, A jump, RT fire (hold for automatic fire), X the Ultra Blast, D-pad up OVERDRIVE, D-pad down look over the cannon, B or L3 slide, LB / RB weapons (RB swings the Edge Blade and LB fires the Ray Line once you have them; hold LT for
-the wheel and point the right stick), Back first / third person, R3 swap shoulders, Start pause. In the
+move, right stick look, A jump, RT fire (hold for automatic fire), X the Ultra Blast, D-pad up OVERDRIVE, D-pad down look over the cannon, B or L3 slide, RB the Edge Blade and LB the Ray Line (once you have them), hold LT to aim (the view closes in and
+turning steadies), Back first / third person, R3 swap shoulders, Start pause. In the
 menus: D-pad or left stick, A, B, Start. Aim assist bends shots a few degrees toward an enemy near the crosshair
 and slows looking over one; the pad rumbles; CONTROLLER LOOK SPEED, AIM ASSIST and VIBRATION in OPTIONS. (Browsers don't count a pad press as a click for starting sound: click or press a key once.)
 
@@ -79,7 +78,7 @@ game pad connected to it works.
   game; `render_views.py` renders turnarounds and poses. See docs/models.md, "Working in Blender".
 - `src/render/`: Three.js. `world.ts` builds lit, world-aligned tiled blocks, sky, a sun whose shadows follow you, shutter doors and the goal; `viewmodel.ts` is the arm cannon (drawn in a second pass so it never clips into walls; recoil, sway, heat, venting, inspect); `post.ts` the bloom and outlines; `speedLines.ts` the streaks at speed; `effects.ts` has pellets, drones and particles.
 - `src/main.ts`: runs the sim at a fixed 120 Hz, turns its events into particles and banners, draws.
-- `src/input.ts`, `src/hud.ts`: keyboard/mouse with pointer lock; DOM HUD (life, weapon energy and boss bars, weapon card, weapon wheel, crosshair, FPS, enemy count).
+- `src/input.ts`, `src/hud.ts`: keyboard/mouse with pointer lock; DOM HUD (life, weapon energy and boss bars, weapon card, crosshair, FPS, enemy count).
 - `src/audio.ts`: music and sound effects (Web Audio), plus a synthesized charge hum. M mutes (remembered).
 - `public/audio/`: the 2D game's ElevenLabs-generated tracks and effects that this game uses (copied from
   `ultraguy/public/assets/audio`; make more there with its `npm run audio`, then copy them over and add the
@@ -605,3 +604,4 @@ Mistakes (uneven rows, unknown characters, no spawn) throw with the row and colu
 166. **EDGE's gate, SPLINE's door, DEPTH's pedestal** (`docs/boss-polish.md`): the foundry's gate framed and its wall kept clear of awnings and wires; floor right through under SPLINE's door (no gap to drop into); the well's pedestal steel with a panel on its top only, so it reads as one and the only way out is up.
 167. **The glider's lock-on and near misses** (`docs/boss-polish.md`; src/flight/flight.ts): hold the Ultra Blast to paint up to six targets and let go for a missile at each; skim past anything without touching it and the boost meter fills back.
 168. **Music of its own for every stage and every boss** (`docs/boss-polish.md`; scripts/music.mjs, src/audio.ts): six new stage tracks and thirteen boss themes, each boss's turning into a harder last stand at its last phase; music loads when it's wanted.
+169. **The weapon wheel's gone; LT aims** (`docs/boss-polish.md`): the empty wheel from the prototype and weapon switching removed; hold LT (or Tab) to aim: the view closes in over his shoulder, turning steadies, a pad's aim assist reaches further.

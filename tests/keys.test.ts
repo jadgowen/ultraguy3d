@@ -1,6 +1,6 @@
 // The keyboard's bindings: defaults, rebinding (a key moves, it isn't shared), clearing, and old saves.
 import { describe, expect, it } from 'vitest';
-import { ACTIONS, DEFAULT_KEYS, actionOf, bind, cleanKeys, defaultKeys, keyName, keysFor, unbind } from '../src/keys';
+import { ACTIONS, DEFAULT_KEYS, DEFAULT_PAD, actionOf, bind, cleanKeys, defaultKeys, keyName, keysFor, unbind } from '../src/keys';
 import { clean } from '../src/settings';
 
 describe('key bindings', () => {
@@ -30,11 +30,23 @@ describe('key bindings', () => {
     expect(k.line).toEqual(['KeyT']);
   });
 
-  it("Esc and the number keys can't be bound", () => {
+  it("Esc can't be bound; the number keys can (they don't pick weapons any more)", () => {
     const k = defaultKeys();
     expect(bind(k, 'jump', 0, 'Escape')).toBe(null);
-    bind(k, 'jump', 0, 'Digit3');
     expect(k.jump).toEqual(['Space']);
+    bind(k, 'jump', 1, 'Digit3');
+    expect(k.jump).toEqual(['Space', 'Digit3']);
+  });
+
+  it('aim is held on Tab (and the pad LT); saved bindings from before it get it, the weapon wheel and switching gone', () => {
+    expect(DEFAULT_KEYS.aim).toEqual(['Tab']);
+    expect(DEFAULT_PAD.aim).toEqual(['LT']);
+    const old = clean({ keys: { ...DEFAULT_KEYS, aim: undefined, wheel: ['Tab'], prevWeapon: ['KeyQ'], nextWeapon: [] } });
+    expect(old.keys.aim).toEqual(['Tab']);
+    expect('wheel' in old.keys || 'prevWeapon' in old.keys).toBe(false);
+    const oldPad = clean({ pad: { ...DEFAULT_PAD, aim: undefined, wheel: ['LT'], prevWeapon: ['LEFT'], nextWeapon: ['RIGHT'] } });
+    expect(oldPad.pad.aim).toEqual(['LT']);
+    expect(Object.values(oldPad.pad).flat()).not.toContain('LEFT');
   });
 
   it('old or broken settings get the defaults; duplicates are dropped', () => {
@@ -61,7 +73,8 @@ describe('key bindings', () => {
     expect(keyName('ShiftLeft')).toBe('L SHIFT');
     expect(keyName('Space')).toBe('SPACE');
     expect(keysFor(defaultKeys(), 'forward')).toBe('W / ↑');
-    expect(keysFor(defaultKeys(), 'nextWeapon')).toBe('—');
+    expect(keysFor(defaultKeys(), 'aim')).toBe('TAB');
+    expect(keysFor({ ...defaultKeys(), aim: [] }, 'aim')).toBe('—');
   });
 });
 

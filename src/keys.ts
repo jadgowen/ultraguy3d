@@ -7,7 +7,7 @@ export type Action =
   | 'forward' | 'back' | 'left' | 'right'
   | 'jump' | 'fire' | 'blast' | 'ultra' | 'inspect' | 'slide' | 'use'
   | 'blade' | 'line'
-  | 'prevWeapon' | 'nextWeapon' | 'wheel'
+  | 'aim'
   | 'view' | 'shoulder' | 'mute';
 
 export type Bindings = Record<Action, string[]>;
@@ -24,12 +24,10 @@ export const ACTIONS: { id: Action; label: string }[] = [
   { id: 'ultra', label: 'OVERDRIVE (WHEN IT\'S FULL)' },
   { id: 'inspect', label: 'LOOK OVER THE CANNON' },
   { id: 'slide', label: 'SLIDE' },
-  { id: 'use', label: 'TALK / USE (ELSE NEXT WEAPON)' },
+  { id: 'use', label: 'TALK / USE' },
   { id: 'blade', label: 'EDGE BLADE' },
   { id: 'line', label: 'RAY LINE' },
-  { id: 'prevWeapon', label: 'PREVIOUS WEAPON' },
-  { id: 'nextWeapon', label: 'NEXT WEAPON' },
-  { id: 'wheel', label: 'WEAPON WHEEL (HOLD)' },
+  { id: 'aim', label: 'AIM (HOLD)' },
   { id: 'view', label: 'FIRST / THIRD PERSON' },
   { id: 'shoulder', label: 'SWAP SHOULDER' },
   { id: 'mute', label: 'SOUND ON / OFF' },
@@ -51,17 +49,15 @@ export const DEFAULT_KEYS: Bindings = {
   use: ['KeyE'],
   blade: ['KeyR'],
   line: ['KeyG'],
-  prevWeapon: ['KeyQ'],
-  nextWeapon: [],
-  wheel: ['Tab'],
+  aim: ['Tab'],
   view: ['KeyV'],
   shoulder: ['KeyX'],
   mute: ['KeyM'],
 };
 
-/** Keys that can't be bound: Esc pauses, and the number keys pick weapons. */
+/** Keys that can't be bound: Esc pauses. */
 export function reserved(code: string): boolean {
-  return code === 'Escape' || /^Digit[0-9]$/.test(code);
+  return code === 'Escape';
 }
 
 export const defaultKeys = (): Bindings => Object.fromEntries(ACTIONS.map((a) => [a.id, [...DEFAULT_KEYS[a.id]]])) as Bindings;
@@ -98,7 +94,7 @@ function bindAny<A extends string>(keys: Record<A, string[]>, order: readonly { 
 
 /** Fills in anything missing or broken with the defaults; drops duplicates (first action listed keeps a key). */
 export function cleanKeys(raw: unknown): Bindings {
-  return cleanAny(newAction(newAction(newAction(raw, 'blast', DEFAULT_KEYS.blast), 'ultra', DEFAULT_KEYS.ultra), 'inspect', DEFAULT_KEYS.inspect), ACTIONS, DEFAULT_KEYS, reserved, (c) => !!c);
+  return cleanAny(newAction(newAction(newAction(newAction(raw, 'blast', DEFAULT_KEYS.blast), 'ultra', DEFAULT_KEYS.ultra), 'inspect', DEFAULT_KEYS.inspect), 'aim', DEFAULT_KEYS.aim), ACTIONS, DEFAULT_KEYS, reserved, (c) => !!c);
 }
 
 /**
@@ -162,7 +158,7 @@ export function keysFor(keys: Bindings, action: Action): string {
 export const PAD_BUTTONS = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'BACK', 'START', 'L3', 'R3', 'UP', 'DOWN', 'LEFT', 'RIGHT'] as const;
 export type PadButton = (typeof PAD_BUTTONS)[number];
 
-export type PadAction = 'jump' | 'fire' | 'blast' | 'ultra' | 'inspect' | 'slide' | 'use' | 'blade' | 'line' | 'prevWeapon' | 'nextWeapon' | 'wheel' | 'view' | 'shoulder';
+export type PadAction = 'jump' | 'fire' | 'blast' | 'ultra' | 'inspect' | 'slide' | 'use' | 'blade' | 'line' | 'aim' | 'view' | 'shoulder';
 export type PadBindings = Record<PadAction, string[]>;
 
 export const PAD_ACTIONS: { id: PadAction; label: string }[] = [
@@ -173,11 +169,9 @@ export const PAD_ACTIONS: { id: PadAction; label: string }[] = [
   { id: 'inspect', label: 'LOOK OVER THE CANNON' },
   { id: 'slide', label: 'SLIDE' },
   { id: 'use', label: 'TALK / USE' },
-  { id: 'blade', label: 'EDGE BLADE (NEXT WEAPON BEFORE IT)' },
-  { id: 'line', label: 'RAY LINE (PREVIOUS WEAPON BEFORE IT)' },
-  { id: 'prevWeapon', label: 'PREVIOUS WEAPON' },
-  { id: 'nextWeapon', label: 'NEXT WEAPON' },
-  { id: 'wheel', label: 'WEAPON WHEEL (HOLD)' },
+  { id: 'blade', label: 'EDGE BLADE' },
+  { id: 'line', label: 'RAY LINE' },
+  { id: 'aim', label: 'AIM (HOLD)' },
   { id: 'view', label: 'FIRST / THIRD PERSON' },
   { id: 'shoulder', label: 'SWAP SHOULDER' },
 ];
@@ -192,9 +186,7 @@ export const DEFAULT_PAD: PadBindings = {
   use: ['Y'],
   blade: ['RB'],
   line: ['LB'],
-  prevWeapon: ['LEFT'],
-  nextWeapon: ['RIGHT'],
-  wheel: ['LT'],
+  aim: ['LT'],
   view: ['BACK'],
   shoulder: ['R3'],
 };
@@ -205,7 +197,7 @@ export const padReserved = (b: string) => b === 'START';
 export const defaultPad = (): PadBindings => Object.fromEntries(PAD_ACTIONS.map((a) => [a.id, [...DEFAULT_PAD[a.id]]])) as PadBindings;
 
 export function cleanPad(raw: unknown): PadBindings {
-  return cleanAny(newAction(newAction(newAction(raw, 'blast', DEFAULT_PAD.blast), 'ultra', DEFAULT_PAD.ultra), 'inspect', DEFAULT_PAD.inspect), PAD_ACTIONS, DEFAULT_PAD, padReserved, (c) => (PAD_BUTTONS as readonly string[]).includes(c));
+  return cleanAny(newAction(newAction(newAction(newAction(raw, 'blast', DEFAULT_PAD.blast), 'ultra', DEFAULT_PAD.ultra), 'inspect', DEFAULT_PAD.inspect), 'aim', DEFAULT_PAD.aim), PAD_ACTIONS, DEFAULT_PAD, padReserved, (c) => (PAD_BUTTONS as readonly string[]).includes(c));
 }
 
 export function bindPad(pad: PadBindings, action: PadAction, slot: number, button: string): PadAction | null {

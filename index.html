@@ -20,6 +20,9 @@
       #crosshair::before, #crosshair::after { content: ''; position: absolute; background: #fff; box-shadow: 0 0 0 1px #0008; }
       #crosshair::before { left: 8px; top: 0; width: 2px; height: 18px; }
       #crosshair::after { left: 0; top: 8px; width: 18px; height: 2px; }
+      /* Aiming: the crosshair draws in tight */
+      #crosshair { transition: transform 0.12s ease-out; }
+      body.aiming #crosshair { transform: translate(-50%, -50%) scale(0.7); }
       body.line-ready #crosshair::before, body.line-ready #crosshair::after { background: #ffcf3a; box-shadow: 0 0 6px #ffcf3a; }
       body.line-ready #crosshair { outline: 2px solid #ffcf3a; outline-offset: 4px; border-radius: 50%; }
 
@@ -120,21 +123,6 @@
       #card b { display: block; font-size: 22px; color: var(--accent, #ffd23f); }
       #card span { font-size: 13px; opacity: 0.9; }
 
-      /* Weapon wheel (hold Tab) */
-      #wheel { inset: 0; display: none; background: radial-gradient(circle at center, #0008 0, #0008 230px, transparent 320px); }
-      #wheel.open { display: block; }
-      #wheel .slot { position: absolute; width: 112px; margin: -34px 0 0 -56px; text-align: center; font-size: 11px; opacity: 0.85; }
-      #wheel .slot.centre { left: 50%; top: 50%; }
-      #wheel .gem { width: 34px; height: 34px; margin: 0 auto 4px; border-radius: 50%; border: 3px solid #fff;
-        background: radial-gradient(circle at 35% 35%, var(--light), var(--main)); }
-      #wheel .energy { width: 60px; height: 4px; margin: 3px auto 0; background: #333; }
-      #wheel .energy > div { height: 100%; background: var(--light); }
-      #wheel .slot.locked { opacity: 0.35; }
-      #wheel .slot.locked .gem { background: #222; }
-      #wheel .slot.locked .energy { visibility: hidden; }
-      #wheel .slot.equipped .name { color: #ffd23f; }
-      #wheel .slot.picked { opacity: 1; transform: scale(1.25); }
-      #wheel .slot.picked .gem { box-shadow: 0 0 0 3px #ffd23f, 0 0 18px var(--light); }
 
       #fps { right: 16px; top: 12px; font-size: 12px; opacity: 0.8; }
       #score { right: 16px; top: 32px; color: #ffd23f; }
@@ -396,7 +384,6 @@
     <div id="gauge" class="hud"></div>
     <div id="boss" class="hud"></div>
     <div id="card" class="hud"></div>
-    <div id="wheel" class="hud"></div>
     <div id="fps" class="hud"></div>
     <div id="score" class="hud"></div>
     <div id="clock" class="hud"><div class="t"></div><div class="sub"></div></div>

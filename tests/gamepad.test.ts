@@ -55,10 +55,10 @@ describe('PadReader', () => {
     expect(new PadReader().read(pad(undefined, [BTN.X]), 1 / 60).pressed.has('fire')).toBe(true);
   });
 
-  it('slides with B or a left-stick click, and holds the wheel open with the left trigger', () => {
+  it('slides with B or a left-stick click, and aims with the left trigger held', () => {
     expect(new PadReader().read(pad(undefined, [BTN.B]), 1 / 60).pressed.has('slide')).toBe(true);
     expect(new PadReader().read(pad(undefined, [BTN.L3]), 1 / 60).pressed.has('slide')).toBe(true);
-    expect(new PadReader().read(pad(undefined, [], { lt: 1 }), 1 / 60).wheelHeld).toBe(true);
+    expect(new PadReader().read(pad(undefined, [], { lt: 1 }), 1 / 60).held.has('LT')).toBe(true);
   });
 
   it('moves through menus with the D-pad, or the stick once per push', () => {

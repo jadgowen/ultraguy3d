@@ -8,7 +8,7 @@ import { BOOM, firstHit, placeBoom } from './game/camera';
 import { rotatePoint } from './game/turn';
 import { applyLook, eyeHeight, inWater, lookDir } from './game/player';
 import { CLEAR_TIME, CORE, DEATH_TIME, SHELL, Sim, type SimEvent, VICTORY_TIME } from './game/sim';
-import { WEAPONS, WHEEL, type WeaponId } from './game/weapons';
+import { WEAPONS, type WeaponId } from './game/weapons';
 import { DEFAULT_THEME, type Level } from './game/level';
 import { hitAngle, Hud } from './hud';
 import { Feel } from './feel';
@@ -120,6 +120,15 @@ import { frameDue, loadSettings, mouseSensitivity, padTurnRate, storeSettings } 
 import { rumble, setRumble } from './gamepad';
 
 const STEP = 1 / 120;
+/**
+ * Aiming (hold Tab, or the pad's LT): the view closes in (the field of view to `zoom` of itself; in third person
+ * the camera in to `boom` of its distance, over the shoulder), turning slows to `turn`, and on a pad the aim
+ * assist reaches `assist` times as far. `ease`: how fast it goes in and out (per second).
+ */
+const AIM = { zoom: 0.72, boom: 0.5, turn: 0.55, assist: 1.6, ease: 12 } as const;
+/** Aim held this frame; and how far in it's gone (0..1). */
+let aimHeld = false;
+let aimK = 0;
 const AIM_ASSIST = 0.07; // radians (about 4 degrees) a target can be off the crosshair and still pull shots
 const AIM_FRICTION = { angle: 0.12, factor: 0.55 }; // looking slows to this over a target
 const WEAK_HIT_STOP = 0.1; // a weakness hit freezes the action this long, like the 2D game
@@ -2971,7 +2980,7 @@ function present(): void {
         if (!save.weapons.includes(ev.id)) save.weapons.push(ev.id);
         storeSave(save);
         hud.say(`YOU GOT ${w.name}`, VICTORY_TIME);
-        hud.note(w.blurb.toUpperCase(), 'Q / E or hold TAB to switch weapons', VICTORY_TIME, w.light);
+        hud.note(w.blurb.toUpperCase(), '', VICTORY_TIME, w.light);
         break;
       }
       case 'weaponSwitched': {
@@ -4518,7 +4527,9 @@ function placeCamera(dt: number): void {
   }
   eyeY += (eyeHeight(p) - eyeY) * Math.min(1, dt * 18);
   dashKick = Math.max(0, dashKick - dt * CLIP_DASH_FOV * 2.5);
-  const targetFov = (p.slide > 0 ? settings.fov + 7 : settings.fov) + dashKick;
+  aimK += ((playing && aimHeld ? 1 : 0) - aimK) * Math.min(1, dt * AIM.ease);
+  document.body.classList.toggle('aiming', aimK > 0.5);
+  const targetFov = (p.slide > 0 ? settings.fov + 7 : settings.fov) * (1 - (1 - AIM.zoom) * aimK) + dashKick;
   if (Math.abs(targetFov - fov) > 0.05) {
     fov += (targetFov - fov) * Math.min(1, dt * 12);
     camera.fov = fov;
@@ -4531,7 +4542,7 @@ function placeCamera(dt: number): void {
     // Over his shoulder, at the same distance whatever's behind him: walls between are cut away (the near
     // plane), floors and ceilings move it up or down. (He topples when beaten; the camera stays.)
     // (In the walker: from over its roof, so it's not in front of what you're aiming at)
-    const boom = placeBoom(sim.walker ? { ...eye, y: eye.y + 0.9 } : eye, p.yaw, p.pitch, settings.leftShoulder ? -1 : 1, sim.solids, sim.walker ? WALKER_SPEC.boom : 1);
+    const boom = placeBoom(sim.walker ? { ...eye, y: eye.y + 0.9 } : eye, p.yaw, p.pitch, settings.leftShoulder ? -1 : 1, sim.solids, sim.walker ? WALKER_SPEC.boom : 1, 1 - (1 - AIM.boom) * aimK);
     boomDistance = boom.distance;
     camera.position.set(boom.pos.x + jx, boom.pos.y + jy, boom.pos.z);
     camera.rotation.set(p.pitch, p.yaw, 0);
@@ -4578,49 +4589,6 @@ let pendingUse = false;
 let pendingMelee = false;
 let pendingLine = false;
 let pendingUltra = false;
-
-// The weapon wheel: hold Tab, move the mouse toward a weapon, let go. Time slows while it's open.
-const WHEEL_SLOW = 0.25;
-let wheelOpen = false;
-let wheelX = 0, wheelY = 0;
-let wheelPick: WeaponId = 'buster';
-
-function updateWheel(f: FrameInput): void {
-  if (f.wheelHeld && sim.dying === 0 && sim.winning === 0) {
-    if (!wheelOpen) {
-      wheelOpen = true;
-      wheelX = wheelY = 0;
-    }
-    if (f.wheelStick) {
-      // Pad: the right stick points straight at a weapon (back to the middle for the Ultra Gun)
-      wheelX = f.wheelStick.x * 160;
-      wheelY = f.wheelStick.y * 160;
-    } else {
-      wheelX += f.lookX;
-      wheelY += f.lookY;
-    }
-    const len = Math.hypot(wheelX, wheelY);
-    if (len > 160) { wheelX *= 160 / len; wheelY *= 160 / len; }
-    if (len < 40) wheelPick = 'buster';
-    else {
-      const a = (Math.atan2(wheelX, -wheelY) + Math.PI * 2) % (Math.PI * 2); // 0 at the top, clockwise
-      wheelPick = WHEEL[Math.round(a / ((Math.PI * 2) / WHEEL.length)) % WHEEL.length];
-    }
-    hud.showWheel(sim.arsenal, wheelPick);
-  } else if (wheelOpen) {
-    wheelOpen = false;
-    hud.showWheel(null, null);
-    sim.equip(wheelPick);
-  }
-}
-
-function switchWeapons(f: FrameInput): void {
-  if (f.weaponStep) sim.cycleWeapon(Math.sign(f.weaponStep));
-  if (f.weaponKey !== null) {
-    const id = f.weaponKey === 1 ? 'buster' : WHEEL[f.weaponKey - 2];
-    if (id) sim.equip(id);
-  }
-}
 
 /** Into the UltraGlider (the sortie), or out of it. */
 function setFlight(on: boolean): void {
@@ -5143,20 +5111,22 @@ function frame(now: number): void {
     if (f.pausePressed) pause();
     if (f.jumpPressed || f.firePressed || f.usePressed || input.padFrame?.pressed.has('A')) dialogue.advance();
     if (debug.input) debug.input = { ...debug.input, jumpPressed: false, firePressed: false, usePressed: false };
+    aimHeld = false;
     acc = 0;
     Object.assign(stepFrom, { x: sim.player.pos.x, y: sim.player.pos.y, z: sim.player.pos.z }); // (held: drawn where he is)
   } else if (playing) {
     const f = { ...input.read(dt, padTurnRate(settings)), ...(debug.input ?? {}) };
     if (f.pausePressed) pause();
-    updateWheel(f);
-    if (!wheelOpen) switchWeapons(f);
+    // Aiming: the view closes in (cameraFrame), turning steadies, a pad's assist reaches further
+    aimHeld = !!f.aimHeld && sim.dying === 0 && !sim.cinema;
+    const steady = 1 - (1 - AIM.turn) * aimK;
     // Pads: shots bend toward a target near the crosshair, and looking slows over one.
     const assist = input.padActive && settings.aimAssist;
-    sim.aimAssist = assist ? AIM_ASSIST : 0;
-    if (sim.dying === 0 && !wheelOpen) {
+    sim.aimAssist = assist ? AIM_ASSIST * (1 + (AIM.assist - 1) * aimK) : 0;
+    if (sim.dying === 0) {
       const flip = settings.invertY ? -1 : 1;
-      applyLook(sim.player, f.lookX, f.lookY * flip, mouseSensitivity(settings));
-      const slow = assist && sim.onTarget(AIM_FRICTION.angle) ? AIM_FRICTION.factor : 1;
+      applyLook(sim.player, f.lookX, f.lookY * flip, mouseSensitivity(settings) * steady);
+      const slow = (assist && sim.onTarget(AIM_FRICTION.angle) ? AIM_FRICTION.factor : 1) * steady;
       // The right stick: already in radians for this frame
       if (f.padLookX || f.padLookY) applyLook(sim.player, f.padLookX, f.padLookY * flip, slow);
     }
@@ -5171,8 +5141,8 @@ function frame(now: number): void {
       storeSettings(settings);
     }
     pendingJump ||= f.jumpPressed;
-    pendingFire ||= f.firePressed && !wheelOpen;
-    pendingBlast ||= f.blastPressed && !wheelOpen;
+    pendingFire ||= f.firePressed;
+    pendingBlast ||= f.blastPressed;
     pendingSlide ||= f.slidePressed;
     pendingUse ||= f.usePressed;
     pendingMelee ||= f.meleePressed;
@@ -5201,14 +5171,14 @@ function frame(now: number): void {
       Object.assign(stepFrom, { x: sim.player.pos.x, y: sim.player.pos.y, z: sim.player.pos.z }); // (held: drawn where he is)
       pendingJump = pendingFire = pendingBlast = pendingSlide = pendingUse = pendingMelee = pendingLine = pendingUltra = false;
     } else if (hitStop > 0) hitStop -= dt;
-    else acc += wheelOpen ? dt * WHEEL_SLOW : dt;
+    else acc += dt;
     killStopWait = Math.max(0, killStopWait - dt);
     while (acc >= STEP) {
       stepFrom.x = sim.player.pos.x;
       stepFrom.y = sim.player.pos.y;
       stepFrom.z = sim.player.pos.z;
       sim.step(
-        { moveX: f.moveX, moveZ: f.moveZ, jumpHeld: f.jumpHeld, jumpPressed: pendingJump, firePressed: pendingFire, blastPressed: pendingBlast, fireHeld: (fireHeldNow = f.fireHeld && !wheelOpen), slidePressed: pendingSlide, usePressed: pendingUse, meleePressed: pendingMelee, meleeHeld: f.meleeHeld, linePressed: pendingLine, ultraPressed: pendingUltra },
+        { moveX: f.moveX, moveZ: f.moveZ, jumpHeld: f.jumpHeld, jumpPressed: pendingJump, firePressed: pendingFire, blastPressed: pendingBlast, fireHeld: (fireHeldNow = f.fireHeld), slidePressed: pendingSlide, usePressed: pendingUse, meleePressed: pendingMelee, meleeHeld: f.meleeHeld, linePressed: pendingLine, ultraPressed: pendingUltra },
         STEP,
       );
       pendingJump = pendingFire = pendingBlast = pendingSlide = pendingUse = pendingMelee = pendingLine = pendingUltra = false;

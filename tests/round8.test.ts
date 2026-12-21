@@ -157,3 +157,15 @@ describe('view settings', () => {
     expect(clean({ ...old, thirdPerson: false }).thirdPerson).toBe(false); // picked first person since: stays
   });
 });
+
+describe('aiming: the camera closes in', () => {
+  it('pulled in, it sits half as far back over the same shoulder, still far enough out to show him', () => {
+    const pivot = { x: 0, y: 1.6, z: 0 };
+    const out = placeBoom(pivot, 0, 0, 1, []);
+    const aimed = placeBoom(pivot, 0, 0, 1, [], 1, 0.5);
+    expect(aimed.distance).toBeLessThan(out.distance * 0.7);
+    expect(aimed.distance).toBeGreaterThan(BOOM.hideAt);
+    expect(aimed.pos.x).toBeCloseTo(out.pos.x, 5); // (the same shoulder)
+    expect(aimed.pos.z).toBeCloseTo(BOOM.back * 0.5, 5);
+  });
+});

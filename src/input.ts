@@ -16,12 +16,8 @@ export interface FrameInput {
   blastHeld: boolean;
   lookX: number;
   lookY: number;
-  /** Q/E and the mouse wheel: weapons to step through (-1 back, +1 forward). */
-  weaponStep: number;
-  /** Number key pressed (1 = Ultra Gun, 2.. = wheel order), or null. */
-  weaponKey: number | null;
-  /** Tab held: the weapon wheel is open. */
-  wheelHeld: boolean;
+  /** Aim held (Tab, the pad's LT): the view closes in, turning steadies. */
+  aimHeld: boolean;
   slidePressed: boolean;
   /** The slide's button held (the UltraGlider's boost). */
   slideHeld: boolean;
@@ -36,8 +32,6 @@ export interface FrameInput {
   /** Right stick turn this frame, radians (already scaled by look speed and time). */
   padLookX: number;
   padLookY: number;
-  /** Weapon wheel open on the pad: where the right stick points (else null). */
-  wheelStick: { x: number; y: number } | null;
   /** E or pad Y with something in reach: talk to it, use it. */
   usePressed: boolean;
   /** The Edge Blade: R, a mouse side button or pad RB (once you have it). */
@@ -72,9 +66,6 @@ export class Input {
   private blastDown = false;
   private lookX = 0;
   private lookY = 0;
-  private weaponStep = 0;
-  private weaponKey: number | null = null;
-  private wheelTicks = 0;
   locked = false;
   readonly pad = new PadReader();
   /** This frame's pad reading (menus read their presses from it). */
@@ -120,15 +111,8 @@ export class Input {
       if (act === 'ultra') this.ultraLatch = true;
       if (act === 'inspect') this.inspectLatch = true;
       // Keys the browser would use for itself (scrolling, focus), while playing
-      if (act && (this.active || e.code === 'Space' || e.code.startsWith('Arrow') || act === 'wheel') && !e.metaKey && !e.ctrlKey) e.preventDefault();
-      if (act === 'prevWeapon') this.weaponStep--;
-      if (act === 'nextWeapon') this.weaponStep++;
-      if (act === 'use') {
-        if (this.useAvailable) this.useLatch = true;
-        else this.weaponStep++;
-      }
-      const digit = /^Digit([1-9])$/.exec(e.code);
-      if (digit) this.weaponKey = Number(digit[1]);
+      if (act && (this.active || e.code === 'Space' || e.code.startsWith('Arrow') || act === 'aim') && !e.metaKey && !e.ctrlKey) e.preventDefault();
+      if (act === 'use' && this.useAvailable) this.useLatch = true;
       if (e.code === 'Escape' && this.active && !this.locked) this.onPause();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
@@ -158,19 +142,12 @@ export class Input {
     addEventListener('mousemove', (e) => {
       if (e.movementX || e.movementY) this.padActive = false;
       // Locked: every movement looks. Not locked: only while a button is held (drag to look).
-      if (!this.active || (!this.locked && e.buttons === 0 && !this.held('wheel'))) return;
+      if (!this.active || (!this.locked && e.buttons === 0)) return;
       this.lookX += e.movementX;
       this.lookY += e.movementY;
     });
 
     addEventListener('contextmenu', (e) => { if (this.active) e.preventDefault(); });
-    addEventListener('wheel', (e) => {
-      if (!this.active) return;
-      // One weapon per notch, however the wheel reports it.
-      this.wheelTicks += e.deltaY;
-      while (this.wheelTicks >= 60) { this.weaponStep++; this.wheelTicks -= 60; }
-      while (this.wheelTicks <= -60) { this.weaponStep--; this.wheelTicks += 60; }
-    }, { passive: true });
 
     document.addEventListener('pointerlockchange', () => {
       const was = this.locked;
@@ -216,9 +193,7 @@ export class Input {
       blastHeld: this.blastDown || this.held('blast') || ph('blast'),
       lookX: this.lookX,
       lookY: this.lookY,
-      weaponStep: this.weaponStep + (pa('nextWeapon') ? 1 : 0) - (pa('prevWeapon') ? 1 : 0) + (pa('blade') && !this.bladeOnPad ? 1 : 0) - (pa('line') && !this.lineOnPad ? 1 : 0),
-      weaponKey: this.weaponKey,
-      wheelHeld: this.held('wheel') || ph('wheel'),
+      aimHeld: this.held('aim') || ph('aim'),
       slidePressed: this.slideLatch || pa('slide'),
       slideHeld: this.held('slide') || ph('slide'),
       mutePressed: this.muteLatch,
@@ -227,7 +202,6 @@ export class Input {
       shoulderPressed: this.shoulderLatch || pa('shoulder'),
       padLookX: pf.lookX,
       padLookY: pf.lookY,
-      wheelStick: ph('wheel') ? { x: pf.stickX, y: pf.stickY } : null,
       usePressed: this.useLatch || pa('use'),
       linePressed: this.lineLatch || (pa('line') && this.lineOnPad),
       ultraPressed: this.ultraLatch || pa('ultra'),
@@ -237,8 +211,6 @@ export class Input {
     };
     this.jumpLatch = this.fireLatch = this.blastLatch = this.useLatch = this.meleeLatch = this.lineLatch = this.ultraLatch = this.inspectLatch = this.slideLatch = this.muteLatch = this.viewLatch = this.shoulderLatch = false;
     this.lookX = this.lookY = 0;
-    this.weaponStep = 0;
-    this.weaponKey = null;
     return f;
   }
 }
