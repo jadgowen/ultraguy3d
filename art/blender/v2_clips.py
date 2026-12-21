@@ -153,16 +153,20 @@ def add_clips(rig, hip_scale=1.0, stance=None):
         "upperArmR": [(0, -0.35), (0.5, -0.45), (1, -0.35)],
     })
 
-    # The mid-air jump: a tight tuck, then open out
-    clip("doubleJump", 0.45, {
-        "thighL": [(0, -0.45), (0.4, -1.45), (1, -0.45)],
-        "shinL": [(0, 0.6), (0.4, 1.9), (1, 0.6)],
-        "thighR": [(0, 0.25), (0.4, -1.25), (1, 0.25)],
-        "shinR": [(0, 0.5), (0.4, 1.8), (1, 0.5)],
-        "spine": [(0, 0), (0.4, 0.4), (1, 0)],
-        "upperArmL": [(0, -0.5, 0, 0.7), (0.4, -0.3, 0, 1.2), (1, -0.5, 0, 0.7)],
-        "upperArmR": [(0, -0.35), (0.4, -0.9), (1, -0.35)],
-    }, hips=[(0, 0), (0.4, 0.08), (1, 0)])
+    # The mid-air jump: kicking off the air. A snap of a tuck, then he drives both legs straight down together,
+    # toes pointed, flings his arms out wide and down, chest up and head up; held as he rises, then loose into
+    # the fall
+    clip("doubleJump", 0.55, {
+        "thighL": [(0, -0.45), (0.13, -1.0), (0.35, 0.05), (0.7, 0.0), (1, -0.45)],
+        "shinL": [(0, 0.6), (0.13, 1.3), (0.35, 0.05), (0.7, 0.15), (1, 0.6)],
+        "thighR": [(0, 0.25), (0.13, -0.85), (0.35, 0.12), (0.7, 0.1), (1, 0.25)],
+        "shinR": [(0, 0.5), (0.13, 1.25), (0.35, 0.08), (0.7, 0.2), (1, 0.5)],
+        "spine": [(0, 0), (0.13, 0.25), (0.35, -0.2), (0.7, -0.12), (1, 0)],
+        "head": [(0, 0), (0.13, -0.2), (0.35, 0.18), (0.7, 0.1), (1, 0)],
+        "upperArmL": [(0, -0.5, 0, 0.7), (0.13, -0.65, 0, 0.85), (0.35, 0.35, 0, -0.4), (0.7, 0.3, 0, -0.3), (1, -0.5, 0, 0.7)],
+        "foreArmL": [(0, 0), (0.13, -0.6), (0.35, 0.1), (1, 0)],
+        "upperArmR": [(0, -0.35), (0.13, -0.7), (0.35, 0.1, 0, 0.35), (0.7, 0.05, 0, 0.3), (1, -0.35)],
+    }, hips=[(0, 0), (0.13, 0.06), (0.35, -0.02), (1, 0)])
 
     # Sliding: a baseball slide, down on his hip on the ground: hips low and rolled a little onto his right side,
     # leaning back, the lead leg out straight along the ground, the other knee up with its foot flat on the ground

@@ -128,9 +128,7 @@ AIR = {**ARMS, "upperArmL": (0, 0, -0.75), "foreArmL": (-0.4, 0, 0)}  # (the sha
 if GAME:
     B.finish(stance={"idle": (STAND, 0.028),  # (up: his soft knees would put his boots 4 cm into the floor)
                       "run": (RUN, -0.02), "strafeL": (RUN, -0.02), "strafeR": (RUN, -0.02), "backpedal": (RUN, -0.02), "jump": (AIR, 0.0), "fall": (AIR, 0.0),
-                     # (a looser tuck than the shared clip's: knees to his chest would put his fist through his thigh)
-                     "doubleJump": ({**AIR, "thighL": (0.45, 0, 0), "shinL": (-0.6, 0, 0), "thighR": (0.4, 0, 0), "shinR": (-0.55, 0, 0),
-                                     "spine": (-0.15, 0, 0), "upperArmL": (-0.35, 0, -1.1)}, 0.0), "slide": ({}, 0.0),
+                     "doubleJump": (AIR, 0.0), "slide": ({}, 0.0),
                      "death": ({**ARMS, "upperArmL": (0, 0, -1.1)}, 0.0)},
              out=os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ultraguy-vanguard.blend"))
 else:

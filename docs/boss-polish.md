@@ -1861,6 +1861,23 @@ Landing, his body did nothing in third person (the first-person arm dipped, a th
   knees out ahead, his boots on the floor, and he's back up within 0.6 s.
 - **Still to do:** your playtest.
 
+## Round 152: a more powerful double jump
+
+The double jump was a tuck and open-out, with a small blue puff and his boots flashing lime.
+
+- ☑ **Kicking off the air** (`art/blender/v2_clips.py`, `doubleJump`, 0.55 s): a snap of a tuck, then he drives
+  both legs straight down together, toes pointed, flings his arms out wide and down, chest and head up; held as
+  he rises, then loose into the fall. VANGUARD now plays it on his plain air stance (the looser-tuck offsets
+  went: the new tuck is that loose already). Clean at 2.5 cm.
+- ☑ **A ring of light** (`src/render/airBurst.ts`, new): where he kicks off, in the Spring Boots' lime, a bright
+  thin ring races out flat to 2.4 m with a softer wide one behind it, and a short jet of light fires straight
+  down; 0.4 s, fading.
+- ☑ **The kick** (`src/main.ts`, the `airJump` event): lime and white sparks instead of the blue puff, a deep
+  thump under the whoosh, the view jolts, a rumble on a pad. His boots still flash lime.
+- ☑ **Tests** (`tests/kit.test.ts`): at the kick his knees are straight under his hips and his free arm out wide;
+  the ring shows, then goes.
+- **Still to do:** your playtest.
+
 ## Next
 
 <!-- Add notes here as you play. -->

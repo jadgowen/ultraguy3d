@@ -11,6 +11,7 @@ import { BLADE } from '../src/game/blade';
 import { ALL_TOOLS, type ToolId, WORN_TOOLS } from '../src/game/tools';
 import { directionWeights, HeroRig, landWeight, type RigPose } from '../src/render/animator';
 import { SimpleHero } from '../src/render/hero';
+import { AIR_BURST, AirBursts } from '../src/render/airBurst';
 import type { HeroKit, KitState } from '../src/render/kit';
 
 async function rig() {
@@ -298,6 +299,33 @@ describe('the jump', () => {
     play(r, 0.4, { grounded: false, vy: 6 }, 1.12);
     expect(world(r.root.getObjectByName('shinL')!).z).toBeLessThan(world(hips).z - 0.3); // knee up ahead (he faces -z)
     expect(world(r.root.getObjectByName('foreArmL')!).y).toBeGreaterThan(world(head).y); // elbow up past his head
+  });
+});
+
+describe('the double jump', () => {
+  it('kicks off the air: legs driven straight down together, arms flung out wide', async () => {
+    const r = await rig();
+    play(r, 0.5, { grounded: false, vy: -1 });
+    r.airJump();
+    play(r, 0.2, { grounded: false, vy: 9 }, 1);
+    const at = (n: string) => world(r.root.getObjectByName(n)!);
+    for (const side of ['L', 'R']) {
+      // (each knee under its hip: straight down, not tucked up or swung out)
+      expect(at(`shin${side}`).y).toBeLessThan(at(`thigh${side}`).y - 0.35);
+      expect(Math.abs(at(`shin${side}`).z - at(`thigh${side}`).z)).toBeLessThan(0.15);
+    }
+    expect(Math.abs(at('foreArmL').x - at('spine').x)).toBeGreaterThan(0.45); // (his free arm out wide)
+  });
+
+  it('leaves a ring of light where he kicked off, gone after', () => {
+    const scene = new THREE.Scene();
+    const b = new AirBursts(scene);
+    expect(b.showing).toBe(false);
+    b.start({ x: 0, y: 2, z: 0 });
+    b.update(0.1);
+    expect(b.showing).toBe(true);
+    b.update(AIR_BURST.time);
+    expect(b.showing).toBe(false);
   });
 });
 

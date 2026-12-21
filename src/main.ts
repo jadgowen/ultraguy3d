@@ -103,6 +103,7 @@ import { FOUNDRY, TRUCK } from './levels/mission2';
 import { SWEEP, sweepNext } from './game/sweep';
 import { EdgeMesh, SlashArc } from './render/edge';
 import { SlashWaves } from './render/slashWave';
+import { AirBursts } from './render/airBurst';
 import { EDGE, createEdge } from './game/edge';
 import { VertexMesh } from './render/vertex';
 import { TowerDressing } from './render/tower';
@@ -177,6 +178,7 @@ const cockpit = new Cockpit(camera); // ...and its cockpit (first person)
 let fireHeldNow = false;
 const slashArc = new SlashArc(scene); // the Edge Blade's cut, in either view
 const slashWaves = new SlashWaves(scene); // its third cut's wave of light, flying on
+const airBursts = new AirBursts(scene); // the double jump's ring of light, kicked off the air
 /** The keys (or pad buttons) for each action slot, as you'd press them now. */
 function abilityKeys(): Partial<Record<AbilityId, string>> {
   if (input.padActive) {
@@ -1440,9 +1442,14 @@ function present(): void {
       }
       case 'airJump':
         hero.airJump();
-        // A puff of energy under your boots
-        particles.burst(ev.at, ['#9fd8ff', '#ffffff', '#5fb4ff'], 14, 3, 0.06, 0.35, -1);
-        sound.play('jump', { volume: 0.4, rate: 1.35 });
+        // He kicks off the air: a ring of lime light bursts out under his boots, a jet of it fires down, a
+        // spray of sparks; a sharp whoosh over a deep thump, the view jolts, a rumble
+        airBursts.start(ev.at);
+        particles.burst(ev.at, ['#b8ff3a', '#ffffff', '#e8ffb0'], 20, 5, 0.06, 0.35, -1);
+        sound.play('jump', { volume: 0.45, rate: 1.35 });
+        sound.play('land', { volume: 0.3, rate: 0.75 });
+        shake = Math.max(shake, 0.06);
+        rumble(input.padDevice, 70, 0.25, 0.35);
         break;
       case 'land': {
         hero.land(ev.speed);
@@ -5051,6 +5058,7 @@ function frame(now: number): void {
   document.body.classList.toggle('line-ready', sim.tools.has('rayLine') && playing && sim.lineAim() >= 0);
   slashArc.update(playing ? dt : 0);
   slashWaves.update(sim.slashWaves, camera, performance.now() / 1000);
+  airBursts.update(playing ? dt : 0);
   // Sparks shed off a wave as it flies
   if (playing) for (const w of sim.slashWaves) if (Math.random() < dt * 40) particles.burst({ x: w.pos.x, y: w.pos.y + (Math.random() - 0.5) * 2, z: w.pos.z }, ['#ffffff', '#ff5a6a'], 2, 1.5, 0.04, 0.25, 0);
   document.body.classList.toggle('blade', hasBlade);
