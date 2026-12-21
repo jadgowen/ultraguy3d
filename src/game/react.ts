@@ -16,7 +16,7 @@ export type Blow = 'bolt' | 'blast' | 'cut' | 'launch' | 'spike' | 'lunge';
 
 export const REACT = {
   /** Damage it takes, within a moment, to stagger it; poise ebbs at `ebb` a second. */
-  poise: { drone: 1.5, hopper: 2, collector: 1.5, sentry: 2.5, rammer: 3, mine: 1, spotter: 2, warden: 5, bomber: 2, splitter: 2.5, burrower: Infinity, hollow: Infinity } as Record<Enemy['kind'], number>,
+  poise: { drone: 1.5, hopper: 2, collector: 1.5, sentry: 2.5, rammer: 3, mine: 1, spotter: 2, warden: 5, bomber: 2, splitter: 2.5, burrower: Infinity, hollow: Infinity, heavy: 9 } as Record<Enemy['kind'], number>,
   ebb: 2,
   /** A poise break: reeling this long. */
   stagger: 0.45,
@@ -44,7 +44,7 @@ export const REACT = {
 };
 
 /** How heavy it is: knocks go 1/mass as far. */
-const MASS: Partial<Record<Enemy['kind'], number>> = { rammer: 1.6, warden: 2.2, splitter: 1.4, sentry: Infinity, spotter: Infinity };
+const MASS: Partial<Record<Enemy['kind'], number>> = { rammer: 1.6, warden: 2.2, splitter: 1.4, sentry: Infinity, spotter: Infinity, heavy: Infinity };
 
 /** Machines that walk (fall when knocked up) and those that fly (drift and stop). */
 const WALKS = new Set<Enemy['kind']>(['hopper', 'rammer', 'warden', 'splitter']);
@@ -117,9 +117,10 @@ export function takeBlow(e: Enemy, blow: Blow, dir: Vec3, damage: number): { sta
   e.stagger = Math.max(e.stagger ?? 0, reel);
   e.telegraph = 0;
   e.burst = 0;
-  if (e.state === 'wind' || e.state === 'charge' || e.state === 'bash') {
+  if (e.state === 'wind' || e.state === 'charge' || e.state === 'bash' || e.state === 'aim' || e.state === 'sweep' || e.state === 'lift') {
     e.state = 'idle';
     e.timer = Math.max(e.timer, 0.6);
+    e.beamYaw = undefined;
   }
   return { staggered: true, launched, spiked };
 }

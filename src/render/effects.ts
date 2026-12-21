@@ -359,7 +359,7 @@ export class EnemyMeshes {
       m.root.scale.setScalar(1);
       if (warp > 0) {
         const k = 1 - warp / WARP_IN;
-        fx?.update(k, e.pos, e.kind === 'drone' || e.kind === 'collector' || e.kind === 'mine' || e.kind === 'bomber' ? 1.2 : e.kind === 'warden' ? 0.75 : 0, time);
+        fx?.update(k, e.pos, e.kind === 'drone' || e.kind === 'collector' || e.kind === 'mine' || e.kind === 'bomber' ? 1.2 : e.kind === 'warden' ? 0.75 : e.kind === 'heavy' ? 1.4 : 0, time);
         const f = Math.max(0, (k - 0.35) / 0.65);
         m.root.visible = f > 0 && !(f < 0.75 && Math.floor(time * 34 + i) % 3 === 0);
         m.root.scale.set(0.15 + 0.85 * f * f, 0.25 + 0.75 * f, 0.15 + 0.85 * f * f);

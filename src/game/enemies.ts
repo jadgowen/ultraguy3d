@@ -4,7 +4,7 @@
 import { SPOTTER, type SpotterState, createSpotter } from './spotter';
 import { type Body, type Box, type Vec3, boxesOverlap, bodyBox, moveAndCollide, normalize, rayVsBox, v3 } from './collision';
 
-export type EnemyKind = 'drone' | 'hopper' | 'collector' | 'sentry' | 'rammer' | 'mine' | 'spotter' | 'warden' | 'bomber' | 'splitter' | 'burrower' | 'hollow';
+export type EnemyKind = 'drone' | 'hopper' | 'collector' | 'sentry' | 'rammer' | 'mine' | 'spotter' | 'warden' | 'bomber' | 'splitter' | 'burrower' | 'hollow' | 'heavy';
 
 export interface EnemySpawn {
   kind: EnemyKind;
@@ -230,6 +230,55 @@ export function hollowSeen(at: Vec3, eye: Vec3, look: Vec3): boolean {
   return (dx * look.x + dy * look.y + dz * look.z) / d > Math.cos(HOLLOW.cone);
 }
 
+/**
+ * A HEAVY (round 171): CULL's siege machine, nearly three metres of it, that holds ground. Armoured (body hits do
+ * half); its head and the core in its back take full, and a CRIT. It plods at you and, in turn:
+ *  - SWEEP: its eye burns (aim), then a beam from its hip cannon sweeps across you at knee height: jump it.
+ *  - SLAM, close in: up go its fists, down they come, and a shockwave ring runs out over the floor: jump it.
+ *    After a slam it's OPEN a while (the core vented: every hit a CRIT).
+ */
+export const HEAVY = {
+  hp: 24,
+  radius: 1.2,
+  range: 26,
+  walk: 1.5,
+  turn: 1.4,
+  /** Body hits take this much (its head and back: all of it, and a CRIT). */
+  armour: 0.5,
+  beam: {
+    /** Fires when you're between these (m). */
+    min: 5,
+    range: 24,
+    /** The eye burns this long (aim), then the beam sweeps this wide (radians, right across you) in this long. */
+    aim: 1.0,
+    time: 1.3,
+    arc: 1.7,
+    /** Above its feet: knee height (jump it). */
+    height: 0.6,
+    damage: 6,
+    cooldown: 3.4,
+  },
+  slam: {
+    range: 5,
+    lift: 0.85,
+    /** The ring: how fast it runs out, how far, how high it reaches off the floor, how thick. */
+    speed: 13,
+    reach: 12,
+    height: 0.7,
+    band: 0.75,
+    damage: 5,
+    /** Open (vented) after it, this long. */
+    open: 1.5,
+  },
+  rest: 1.0,
+  gravity: 25,
+  contactDamage: 4,
+  body: { lo: v3(-0.85, -1.4, -0.85), hi: v3(0.85, 1.4, 0.85) } as Body,
+};
+
+/** A heavy's slam's shockwave: a ring over the floor at `y`, out to `r`. */
+export interface Ring { x: number; y: number; z: number; r: number; hit: boolean }
+
 export const ENEMY_SHOT = { radius: 0.18, life: 3 };
 
 export interface Enemy {
@@ -257,7 +306,7 @@ export interface Enemy {
   warp?: number;
   /** Rammer: what it's doing. */
   /** Rammer and warden: what it's doing. Burrower: under, rising, up, sinking. */
-  state?: 'idle' | 'wind' | 'charge' | 'stunned' | 'bash' | 'open' | 'under' | 'rise' | 'up' | 'sink';
+  state?: 'idle' | 'wind' | 'charge' | 'stunned' | 'bash' | 'open' | 'under' | 'rise' | 'up' | 'sink' | 'aim' | 'sweep' | 'lift';
   /** Splitter: a piece of a broken one. */
   small?: boolean;
   /** Burrower: under the floor (it can't be hurt, or hurt you). */
@@ -284,6 +333,14 @@ export interface Enemy {
   busy?: number;
   knock?: number;
   spiked?: boolean;
+  /** Heavy: its beam (which way it points now, which way it sweeps, how far it reaches, whether it's had you this
+   *  sweep), its slams' rings, and what it did this step (for sounds). */
+  beamYaw?: number;
+  beamDir?: number;
+  beamLen?: number;
+  beamHit?: boolean;
+  rings?: Ring[];
+  did?: 'aim' | 'sweep' | 'lift' | 'slam';
 }
 
 export interface EnemyShot {
@@ -321,7 +378,7 @@ export interface EnemyContext {
 
 const STATS: Record<EnemyKind, { hp: number; radius: number }> = {
   drone: DRONE, hopper: HOPPER, collector: COLLECTOR, sentry: SENTRY, rammer: RAMMER, mine: MINE, spotter: SPOTTER,
-  warden: WARDEN, bomber: BOMBER, splitter: SPLITTER, burrower: BURROWER, hollow: HOLLOW,
+  warden: WARDEN, bomber: BOMBER, splitter: SPLITTER, burrower: BURROWER, hollow: HOLLOW, heavy: HEAVY,
 };
 
 /** Damage from touching it. */
@@ -334,6 +391,7 @@ export function contactDamage(e: Enemy): number {
   if (e.kind === 'warden') return e.state === 'bash' ? WARDEN.bashDamage : WARDEN.contactDamage;
   if (e.kind === 'splitter') return e.small ? SPLITTER.small.contactDamage : SPLITTER.contactDamage;
   if (e.kind === 'hollow') return HOLLOW.contactDamage;
+  if (e.kind === 'heavy') return HEAVY.contactDamage;
   if (e.kind === 'burrower') return e.state === 'up' && e.timer > BURROWER.up - BURROWER.pop ? BURROWER.popDamage : BURROWER.contactDamage;
   return DRONE.shotDamage;
 }
@@ -360,6 +418,7 @@ export function createEnemy(spawn: EnemySpawn, phase = 0): Enemy {
       : kind === 'warden' ? WARDEN.rest
       : kind === 'bomber' ? BOMBER.firstDrop
       : kind === 'burrower' ? BURROWER.rest
+      : kind === 'heavy' ? HEAVY.rest
       : HOPPER.hopEvery[0],
     telegraph: 0,
     aware: false,
@@ -372,6 +431,7 @@ export function createEnemy(spawn: EnemySpawn, phase = 0): Enemy {
     e.under = true;
     e.dug = 0;
   }
+  if (kind === 'heavy') e.rings = [];
   if (kind === 'spotter') e.spot = createSpotter(spawn.pos, spawn.look ?? 0, spawn.arc, spawn.reach, spawn.ground ?? spawn.pos.y - 6);
   if (spawn.alarm) {
     e.alive = false;
@@ -558,6 +618,10 @@ export function stepEnemy(e: Enemy, dt: number, ctx: EnemyContext): EnemyShot | 
   }
   if (e.kind === 'hollow') {
     stepHollow(e, dt, ctx);
+    return null;
+  }
+  if (e.kind === 'heavy') {
+    stepHeavy(e, dt, ctx);
     return null;
   }
   stepHopper(e, dt, ctx);
@@ -753,6 +817,7 @@ export function touches(e: Enemy, playerBox: Box): boolean {
   if (e.kind === 'warden') return boxesOverlap(bodyBox(e.pos, WARDEN.body), playerBox);
   if (e.kind === 'splitter') return boxesOverlap(bodyBox(e.pos, e.small ? SPLITTER.small.body : SPLITTER.body), playerBox);
   if (e.kind === 'burrower') return !e.under && boxesOverlap(bodyBox(e.pos, BURROWER.body), playerBox);
+  if (e.kind === 'heavy') return boxesOverlap(bodyBox(e.pos, HEAVY.body), playerBox);
   const cx = Math.max(playerBox.min.x, Math.min(e.pos.x, playerBox.max.x));
   const cy = Math.max(playerBox.min.y, Math.min(e.pos.y, playerBox.max.y));
   const cz = Math.max(playerBox.min.z, Math.min(e.pos.z, playerBox.max.z));
@@ -858,6 +923,115 @@ function stepWarden(e: Enemy, dt: number, ctx: EnemyContext): void {
     e.state = 'open';
     e.timer = WARDEN.open;
   }
+}
+
+/** Heavy step: plods at you; far off, an aimed beam swept across you at knee height; close in, a slam. */
+function stepHeavy(e: Enemy, dt: number, ctx: EnemyContext): void {
+  const st = e.state ?? 'idle';
+  e.did = undefined;
+  const sees = senses(e, ctx, HEAVY.range);
+  if (sees) e.aware = true;
+  const dx = ctx.target.x - e.pos.x, dz = ctx.target.z - e.pos.z;
+  const d = Math.hypot(dx, dz) || 1;
+  const want = Math.atan2(-dx, -dz);
+  const fx = -Math.sin(e.yaw), fz = -Math.cos(e.yaw);
+  const feet = e.pos.y + HEAVY.body.lo.y;
+  const ledge = (ux: number, uz: number) => !groundAt(e.pos.x + ux * 1.2, feet - 0.3, e.pos.z + uz * 1.2, ctx.solids);
+  let vx = 0, vz = 0;
+  e.timer -= dt;
+  if (st === 'idle') {
+    if (e.aware) {
+      e.yaw = turnToward(e.yaw, want, HEAVY.turn * dt);
+      if (d > 2.4 && !ledge(fx, fz)) {
+        vx = fx * HEAVY.walk;
+        vz = fz * HEAVY.walk;
+      }
+      if (e.timer <= 0 && e.grounded) {
+        if (d < HEAVY.slam.range) {
+          e.state = 'lift';
+          e.timer = HEAVY.slam.lift;
+          e.did = 'lift';
+        } else if (sees && d > HEAVY.beam.min && d < HEAVY.beam.range) {
+          e.state = 'aim';
+          e.timer = HEAVY.beam.aim;
+          e.did = 'aim';
+        }
+      }
+    }
+  } else if (st === 'aim') {
+    // Turns square on to you, its eye burning; then the beam starts off to one side of you
+    e.yaw = turnToward(e.yaw, want, HEAVY.turn * 1.5 * dt);
+    if (e.timer <= 0) {
+      e.state = 'sweep';
+      e.timer = HEAVY.beam.time;
+      e.beamDir = ctx.rng() < 0.5 ? -1 : 1;
+      e.beamYaw = want - (e.beamDir * HEAVY.beam.arc) / 2;
+      e.beamHit = false;
+      e.did = 'sweep';
+    }
+  } else if (st === 'sweep') {
+    e.beamYaw = (e.beamYaw ?? e.yaw) + ((e.beamDir ?? 1) * HEAVY.beam.arc * dt) / HEAVY.beam.time;
+    if (e.timer <= 0) {
+      e.state = 'idle';
+      e.timer = HEAVY.beam.cooldown;
+      e.beamYaw = undefined;
+    }
+  } else if (st === 'lift') {
+    e.yaw = turnToward(e.yaw, want, HEAVY.turn * dt);
+    if (e.timer <= 0) {
+      // Down come its fists: the ring goes out from in front of it
+      e.state = 'open';
+      e.timer = HEAVY.slam.open;
+      e.rings!.push({ x: e.pos.x + fx * 1.1, y: feet, z: e.pos.z + fz * 1.1, r: 0.5, hit: false });
+      e.did = 'slam';
+    }
+  } else if (st === 'open' && e.timer <= 0) {
+    e.state = 'idle';
+    e.timer = HEAVY.rest;
+  }
+  for (let i = e.rings!.length - 1; i >= 0; i--) {
+    const r = e.rings![i];
+    r.r += HEAVY.slam.speed * dt;
+    if (r.r > HEAVY.slam.reach) e.rings!.splice(i, 1);
+  }
+  e.vel.x = vx;
+  e.vel.z = vz;
+  walk(e, dt, ctx, HEAVY.body, HEAVY.gravity);
+  // How far its beam reaches (to the first wall)
+  if (e.beamYaw !== undefined) {
+    const o = heavyBeamFrom(e);
+    const bd = { x: -Math.sin(e.beamYaw) * HEAVY.beam.range, y: 0, z: -Math.cos(e.beamYaw) * HEAVY.beam.range };
+    let t = 1;
+    for (const s of ctx.solids) {
+      const h = rayVsBox(o, bd, s, 1);
+      if (h !== null && h < t) t = h;
+    }
+    e.beamLen = HEAVY.beam.range * t;
+  }
+}
+
+/** Where a heavy's beam comes from: its hip cannon, knee height off the floor, in front of it. */
+export function heavyBeamFrom(e: Enemy): Vec3 {
+  const yaw = e.beamYaw ?? e.yaw;
+  return { x: e.pos.x - Math.sin(yaw) * 0.9, y: e.pos.y + HEAVY.body.lo.y + HEAVY.beam.height, z: e.pos.z - Math.cos(yaw) * 0.9 };
+}
+
+/** Does its beam (sweeping) cross the player's body? */
+export function heavyBeamHits(e: Enemy, playerBox: Box): boolean {
+  if (e.state !== 'sweep' || e.beamYaw === undefined || e.beamHit) return false;
+  const o = heavyBeamFrom(e);
+  const len = e.beamLen ?? HEAVY.beam.range;
+  const d = { x: -Math.sin(e.beamYaw) * len, y: 0, z: -Math.cos(e.beamYaw) * len };
+  const pad = 0.12;
+  const b = { min: { x: playerBox.min.x - pad, y: playerBox.min.y - pad, z: playerBox.min.z - pad }, max: { x: playerBox.max.x + pad, y: playerBox.max.y + pad, z: playerBox.max.z + pad } };
+  return rayVsBox(o, d, b, 1) !== null;
+}
+
+/** Does a slam's ring catch someone standing at `feet` (not over it in a jump)? */
+export function ringHits(r: Ring, feet: Vec3): boolean {
+  if (r.hit) return false;
+  if (feet.y - r.y > HEAVY.slam.height || feet.y < r.y - 0.5) return false;
+  return Math.abs(Math.hypot(feet.x - r.x, feet.z - r.z) - r.r) < HEAVY.slam.band / 2;
 }
 
 /** Bomber step: flies to over you (staying near home), the bay glows, a bomb drops. */

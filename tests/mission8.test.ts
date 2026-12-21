@@ -479,7 +479,7 @@ describe('the backface', () => {
     expect(MISSION8.boss?.trophies).toEqual(TROPHIES);
     expect(NOTES[MISSION8.notes![0].id]).toBeDefined();
     expect(ACT4_CRAWL.at(-1)).toContain('ACT 4');
-    expect(CHAPTERS.mission8.level).toBe(MISSION8);
+    expect(CHAPTERS.mission8.level.blocks).toBe(MISSION8.blocks); // (the chapter's is a copy, with its miniboss)
     expect(HAULER.table8 && HAULER.back8 && HAULER.wall8).toBeTruthy();
     expect(MISSION8.theme?.untextured).toBe(true);
     expect(ARENA.x1 - ARENA.x0).toBeGreaterThan(20);

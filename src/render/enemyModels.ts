@@ -51,6 +51,8 @@ export const ROLES = {
   charger: { colour: '#ff9a1f', kinds: ['hopper', 'rammer', 'burrower', 'splitter'] },
   /** Shielded: get round it. */
   guard: { colour: '#3ad8ff', kinds: ['warden'] },
+  /** Armoured, and it holds ground: aim for its head or its back; jump its beam and its slam. */
+  heavy: { colour: '#ff6a1f', kinds: ['heavy'] },
   /** Blows up: keep clear, or shoot it from afar. */
   hazard: { colour: '#ffe23a', kinds: ['mine'] },
   /** Calls the others, or carries things off: get it first. */
@@ -1141,7 +1143,117 @@ export function hollowModel(): EnemyModel {
   };
 }
 
+// --- heavy ---------------------------------------------------------------------------------------------
+
+/**
+ * HEAVY: nearly three metres of gunmetal siege walker: thick legs with hazard-striped shins, a barrel chest
+ * with an orange vent grille, shoulder armour like slabs, two huge fists on long arms, a squat head with one
+ * big round eye, a hip cannon (the beam's), and on its back a caged core that glows orange (its weak point).
+ * Aiming, its eye burns white-hot; lifting, its fists go up over its head; slammed, they're down on the floor
+ * and the core blazes, vented (open).
+ */
+export function heavyModel(): EnemyModel {
+  const shell = flashable('#4a4f58', { metalness: 0.6, roughness: 0.4 });
+  const plate = flashable('#6a5a48', { metalness: 0.5, roughness: 0.45 });
+  const root = new THREE.Group();
+  const body = group(root, 0, 0, 0);
+  // Legs (feet at -1.4)
+  const legs: THREE.Group[] = [];
+  for (const s of [-1, 1]) {
+    const hip = group(body, s * 0.42, -0.35, 0);
+    add(hip, rbox(0.42, 0.5, 0.46, 0.08), shell.mat, 0, -0.2, 0);
+    const shin = add(hip, rbox(0.36, 0.42, 0.4, 0.06), HAZARD(), 0, -0.62, -0.02);
+    shin.scale.z = 0.95;
+    add(hip, rbox(0.3, 0.1, 0.12, 0.03), STEEL(), 0, -0.45, -0.24);
+    add(hip, rbox(0.5, 0.16, 0.66, 0.05), RUBBER(), 0, -0.97, -0.08);
+    legs.push(hip);
+  }
+  // Torso: a barrel chest, a vent grille, a belt with the hip cannon
+  const torso = group(body, 0, 0.35, 0);
+  add(torso, rbox(1.3, 1.0, 0.95, 0.18), shell.mat);
+  add(torso, rbox(1.0, 0.5, 0.1, 0.04), plate.mat, 0, 0.12, -0.48);
+  const ventMat = new THREE.MeshStandardMaterial({ color: '#2a1a10', emissive: '#ff6a1f', emissiveIntensity: 0.6 });
+  for (let k = 0; k < 4; k++) add(torso, box(0.7, 0.05, 0.04), ventMat, 0, -0.12 - k * 0.08, -0.5);
+  add(torso, box(1.15, 0.16, 0.9), DARK(), 0, -0.56, 0);
+  const cannon = group(body, 0.3, -0.8, -0.55);
+  add(cannon, cyl(0.12, 0.14, 0.4, 10), DARK(), 0, 0, 0).rotation.x = Math.PI / 2;
+  const muzzleMat = new THREE.MeshBasicMaterial({ color: '#ff4020' });
+  add(cannon, sph(0.08, 10, 8), muzzleMat, 0, 0, -0.22);
+  // The core, on its back, in a cage
+  const coreMat = new THREE.MeshStandardMaterial({ color: '#ffb040', emissive: '#ff7a1f', emissiveIntensity: 1.2 });
+  const core = add(torso, sph(0.22, 16, 12), coreMat, 0, 0.05, 0.5);
+  for (const a of [0, 1, 2, 3]) {
+    const bar = add(torso, box(0.04, 0.5, 0.04), STEEL(), Math.cos((a * Math.PI) / 2) * 0.22, 0.05, 0.56);
+    bar.rotation.z = (a * Math.PI) / 4;
+  }
+  add(torso, geo('heavyCoreRim', () => new THREE.TorusGeometry(0.28, 0.05, 8, 24)), STEEL(), 0, 0.05, 0.5);
+  // Shoulders: armour slabs, with exhaust stacks
+  for (const s of [-1, 1]) {
+    add(torso, rbox(0.5, 0.34, 0.8, 0.08), plate.mat, s * 0.82, 0.42, 0);
+    add(torso, cyl(0.07, 0.08, 0.36, 8), DARK(), s * 0.55, 0.72, 0.3);
+  }
+  // The head: squat, one big round eye
+  const head = group(torso, 0, 0.66, -0.1);
+  add(head, rbox(0.56, 0.36, 0.5, 0.1), shell.mat);
+  add(head, cyl(0.17, 0.17, 0.08, 18), RUBBER(), 0, 0, -0.26).rotation.x = Math.PI / 2;
+  const eyeMat = new THREE.MeshBasicMaterial({ color: '#ff5a1f' });
+  const eye = add(head, sph(0.12, 14, 10), eyeMat, 0, 0, -0.27);
+  eye.scale.z = 0.4;
+  // Arms and fists
+  const arms: THREE.Group[] = [];
+  for (const s of [-1, 1]) {
+    const sh = group(torso, s * 0.88, 0.3, -0.05);
+    add(sh, rbox(0.3, 0.6, 0.3, 0.08), shell.mat, 0, -0.3, 0);
+    const fore = group(sh, 0, -0.62, 0);
+    add(fore, rbox(0.34, 0.5, 0.34, 0.08), plate.mat, 0, -0.22, 0);
+    add(fore, rbox(0.46, 0.4, 0.46, 0.1), DARK(), 0, -0.6, 0);
+    bolts(fore, [[-0.14, -0.5], [0.14, -0.5], [-0.14, -0.7], [0.14, -0.7]], -0.235, 0.03);
+    arms.push(sh);
+  }
+  const ck = clock();
+  let walkPh = 0;
+  let lift = 0;
+  let vent = 0;
+  return {
+    root,
+    flashMats: [shell, plate],
+    animate(e, time, i) {
+      const dt = ck(time);
+      root.rotation.y = e.yaw;
+      const st = e.state ?? 'idle';
+      const moving = Math.hypot(e.vel.x, e.vel.z) > 0.1;
+      walkPh += dt * (moving ? 4 : 0);
+      legs.forEach((l, k) => (l.rotation.x = Math.sin(walkPh + k * Math.PI) * (moving ? 0.35 : 0)));
+      body.position.y = moving ? Math.abs(Math.sin(walkPh)) * 0.06 : 0;
+      // Fists: up over its head lifting; down on the floor in the slam (open)
+      const wantLift = st === 'lift' ? 1 : st === 'open' ? -1 : 0;
+      lift += (wantLift - lift) * Math.min(1, dt * (st === 'open' ? 25 : 5));
+      for (const [k, a] of arms.entries()) {
+        a.rotation.x = lift > 0 ? -lift * 2.6 : -lift * 0.6;
+        a.rotation.z = (k ? -1 : 1) * (lift > 0 ? lift * 0.25 : 0.08);
+        if (!lift && moving) a.rotation.x = Math.sin(walkPh + k * Math.PI) * 0.25;
+      }
+      torso.rotation.x = st === 'open' ? 0.35 : st === 'lift' ? -0.15 * lift : 0;
+      // Turned at the beam as it sweeps (the cannon's on its hip)
+      cannon.rotation.y = e.beamYaw !== undefined ? e.beamYaw - e.yaw : 0;
+      // Its eye: dull orange; aiming, it burns up to white-hot
+      const aim = st === 'aim' ? Math.min(1, 1 - e.timer / 1.0) : st === 'sweep' ? 1 : 0;
+      eyeMat.color.set('#ff5a1f').lerp(WHITE_HOT, aim);
+      eye.scale.setScalar(1 + aim * 0.35);
+      eye.scale.z = 0.4;
+      muzzleMat.color.set(st === 'sweep' ? '#ffffff' : st === 'aim' ? (blink(time, 0.1, 0.05) ? '#ffffff' : '#ff4020') : '#ff4020');
+      // The core glows; vented (open after a slam), it blazes and the chest vents with it
+      vent += ((st === 'open' ? 1 : 0) - vent) * Math.min(1, dt * 8);
+      coreMat.emissiveIntensity = 1 + Math.sin(time * 3 + i) * 0.25 + vent * (2.5 + Math.sin(time * 18) * 0.8);
+      core.scale.setScalar(1 + vent * 0.3);
+      ventMat.emissiveIntensity = 0.6 + vent * 2.5;
+    },
+  };
+}
+const WHITE_HOT = new THREE.Color('#ffffff');
+
 export const MODELS: Partial<Record<Enemy['kind'], (e: Enemy) => EnemyModel>> = {
+  heavy: heavyModel,
   hollow: hollowModel,
   drone: droneModel,
   hopper: hopperModel,

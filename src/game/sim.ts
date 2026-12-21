@@ -2,6 +2,7 @@
 // draws what it holds, and plays the events it reports.
 import { ALL_TOOLS, type ToolId } from './tools';
 import { VERTEX, waveHits } from './vertex';
+import { MINI, type MinibossSpec, fieldPosts, inMiniGround, wavePlaces } from './miniboss';
 import { type Blow, REACT, airborne, ebbPoise, reeling, stepStagger, takeBlow } from './react';
 import { BLADE, type BladeState, PARRY, createBlade, inCut, parrying, type SlashWave, stepBlade, trySweep, waveCuts } from './blade';
 import { EDGE, dropHammer, edgeCentre as edgeCentreOf, edgeParried, hammerReady, lungeHits, onBed, ringCatches, slamHits, slashHits, waveCatches } from './edge';
@@ -23,7 +24,7 @@ import { FIELD_MIDDLE, VOID, type VoidOut, type VoidPhase, type VoidState, type 
 import { type PadState, type RoomState, SEAL, TURN, type Turn, applyTurn, createRoom, insideRoom, padPivot, padTurn, quarterPoint, resetRoom, rotatePoint, startTurn, turnEase } from './turn';
 import { type Box, type Vec3, bodyBox, boxesOverlap, moveAndCollide, rayVsBox, v3 } from './collision';
 import { type Door, createDoor, doorSolid, stepDoor } from './doors';
-import { type Enemy, type EnemyShot, COLLECTOR, DRONE, MINE, contactDamage, splitPieces, WARP_IN, createEnemy, damageEnemy, rammed, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
+import { type Enemy, type EnemyShot, COLLECTOR, DRONE, HEAVY, MINE, heavyBeamFrom, heavyBeamHits, ringHits as heavyRingHits, contactDamage, splitPieces, WARP_IN, createEnemy, damageEnemy, rammed, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
 import type { Block, Checkpoint, Level } from './level';
 import { currentOn } from './level';
 import { FULL, atLens, edgesLit, isEdge } from './cullFull';
@@ -333,6 +334,10 @@ export type SimEvent =
   /** RAY is aiming at the bridge (Mission 4). */
   /** New enemies joined (the bridge's waves): the meshes need building again. */
   | { type: 'spawned'; at: Vec3 }
+  /** The miniboss (src/game/miniboss.ts): its field up (you walked in), a wave warping in (`n` of `of`), all cleared. */
+  | { type: 'miniStart'; name: string; at: Vec3 }
+  | { type: 'miniWave'; n: number; of: number; at: Vec3 }
+  | { type: 'miniDone'; name: string; at: Vec3 }
   /** A splitter broke in two (the pieces are new enemies: the meshes need building again). */
   | { type: 'split'; at: Vec3 }
   /** A bomber's bomb burst. */
@@ -376,6 +381,8 @@ export type SimEvent =
   /** A machine's hit reactions (src/game/react.ts): reeled (its attack lost), launched up, kept up (a juggle),
    *  knocked into a wall (pinned), spiked into the floor. */
   | { type: 'staggered'; at: Vec3; key: unknown }
+  /** A heavy (src/game/enemies.ts HEAVY): its eye burning (aim), its beam starting, its fists going up, the slam. */
+  | { type: 'heavy'; what: 'aim' | 'sweep' | 'lift' | 'slam'; at: Vec3 }
   | { type: 'launched'; at: Vec3 }
   | { type: 'juggled'; at: Vec3 }
   | { type: 'pinned'; at: Vec3 }
@@ -958,6 +965,8 @@ export class Sim {
     }
     // RAY's mirrors
     this.solidsNow.push(...this.mirrorBlocks);
+    // A miniboss's field, while it's up
+    if (this.mini?.state === 'on') this.solidsNow.push(...this.mini.posts);
     // The world's edge: nothing south of it
     const c = this.collapse;
     if (c?.on) this.solidsNow = this.solidsNow.map((b) => clipBox(c, b)).filter((b): b is Box => !!b);
@@ -1105,6 +1114,12 @@ export class Sim {
 
   private resetActors(): void {
     this.enemies = this.level.enemies.map((s, i) => createEnemy(s, i * 1.7));
+    // A miniboss you went down in: all as it was (its field down, its machines gone)
+    if (this.mini?.state === 'on') {
+      this.mini.state = 'waiting';
+      this.mini.wave = -1;
+      this.updateSolids();
+    }
     // CULL's ships go, and come again (the town's machines are all back, so are its waves)
     this.dropships = [];
     this.shipsSent.clear();
@@ -1223,6 +1238,11 @@ export class Sim {
 
   /** Damage from the player's weapons to an enemy. */
   private hitEnemy(e: Enemy, damage: number, at: Vec3, dir?: Vec3, crit = false, blow?: Blow): 'hit' | 'killed' | 'ignored' {
+    // A heavy's armoured: only its head and back (a CRIT) take it all; after a slam it's open, all of it a CRIT
+    if (e.kind === 'heavy') {
+      if (e.state === 'open') crit = true;
+      if (!crit) damage *= HEAVY.armour;
+    }
     if (crit) damage *= CRIT.mult;
     // Which way the hit came (a warden's shield takes it from in front): the shot's way, else from you
     const c = this.chest();
@@ -1873,6 +1893,8 @@ export class Sim {
     this.invuln = 0;
     this.collapse = this.level.collapse ? createCollapse(this.level.collapse) : null;
     this.sweep = this.level.sweep ? createSweep(this.level.sweep) : null;
+    // (From the start again: the miniboss is there to beat again too)
+    if (this.mini?.state === 'done') this.mini.state = 'waiting';
     this.resetActors();
     this.placeAtCheckpoint();
     this.emit({ type: 'respawned' });
@@ -3215,6 +3237,91 @@ export class Sim {
     }
   }
 
+  /** The stage's miniboss, if it has one: waiting for you, on (its field up), done. */
+  private miniState?: { spec: MinibossSpec; state: 'waiting' | 'on' | 'done'; wave: number; next: number; posts: Box[] } | null;
+  get mini() {
+    if (this.miniState === undefined) {
+      const spec = this.level.miniboss;
+      this.miniState = spec ? { spec, state: 'waiting', wave: -1, next: 0, posts: fieldPosts(spec) } : null;
+    }
+    return this.miniState;
+  }
+
+  /** The highest floor at (x, z) no higher than `top`, with room to stand on it (null: none). */
+  private floorAt(x: number, z: number, top: number): number | null {
+    let best: number | null = null;
+    for (const b of this.solids) {
+      if (x <= b.min.x || x >= b.max.x || z <= b.min.z || z >= b.max.z) continue;
+      if (b.max.y <= top && (best === null || b.max.y > best)) best = b.max.y;
+    }
+    if (best === null) return null;
+    const f = best;
+    const blocked = this.solids.some((b) => x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z && b.min.y < f + 2 && b.max.y > f + 0.3);
+    return blocked ? null : f;
+  }
+
+  /** The miniboss: walk onto its ground and it starts; its waves one after another; all down, it's done. */
+  private stepMini(dt: number): void {
+    const m = this.mini;
+    if (!m || m.state === 'done') return;
+    const s = m.spec;
+    const p = this.player;
+    if (m.state === 'waiting') {
+      if (this.dying > 0 || this.cinema || !p.grounded || !inMiniGround(s, p.pos)) return;
+      m.state = 'on';
+      m.wave = -1;
+      m.next = 0.8;
+      this.updateSolids();
+      this.emit({ type: 'miniStart', name: s.name, at: { ...s.at } });
+      return;
+    }
+    // Everything inside the field has to be down (the stage's own machines in there too, and a splitter's pieces)
+    const inside = this.enemies.some((e) => (e.alive || (e.warp ?? 0) > 0) && Math.hypot(e.pos.x - s.at.x, e.pos.z - s.at.z) < s.radius + 0.5 && Math.abs(e.pos.y - s.at.y) < 12);
+    if (inside) {
+      m.next = Math.max(m.next, MINI.gap);
+      return;
+    }
+    m.next -= dt;
+    if (m.next > 0) return;
+    m.wave++;
+    if (m.wave >= s.waves.length) {
+      m.state = 'done';
+      this.updateSolids();
+      this.hp = MAX_HP;
+      this.emit({ type: 'miniDone', name: s.name, at: { ...s.at } });
+      if (this.boltDrops) this.emit({ type: 'boltsGot', n: MINI.bolts, at: { x: p.pos.x, y: p.pos.y + 1.5, z: p.pos.z } });
+      return;
+    }
+    const places = wavePlaces(s, s.waves[m.wave], p.pos, (x, z) => this.floorAt(x, z, s.at.y + 1.2));
+    places.forEach((sp, i) => {
+      const e = createEnemy(sp, this.rng() * 6 + i);
+      e.spawned = true;
+      e.warp = WARP_IN;
+      e.aware = true;
+      this.enemies.push(e);
+    });
+    m.next = MINI.gap;
+    this.emit({ type: 'miniWave', n: m.wave + 1, of: s.waves.length, at: { ...s.at } });
+    this.emit({ type: 'spawned', at: { ...s.at } });
+  }
+
+  /** A heavy's beam and slams: what it started this step (for sounds), and whether they've caught you. */
+  private heavyAttacks(e: Enemy, pbox: Box): void {
+    if (e.did) this.emit({ type: 'heavy', what: e.did, at: e.did === 'slam' && e.rings?.length ? { ...e.rings[e.rings.length - 1] } : { ...e.pos } });
+    if (!e.alive) return;
+    const ghost = ghosted(this.clipDash);
+    if (!ghost && heavyBeamHits(e, pbox)) {
+      e.beamHit = true;
+      this.hurt(HEAVY.beam.damage, heavyBeamFrom(e));
+    }
+    for (const r of e.rings ?? []) {
+      if (!ghost && heavyRingHits(r, this.player.pos)) {
+        r.hit = true;
+        this.hurt(HEAVY.slam.damage, { x: r.x, y: r.y, z: r.z });
+      }
+    }
+  }
+
   /** The boss is beaten: win its weapon, then STAGE CLEAR. */
   private victory(): void {
     const a = this.arsenal;
@@ -3277,6 +3384,7 @@ export class Sim {
     }
     if (this.walker) input = this.walkerMoves(input, dt); // (it doesn't slide: it dashes; and its boosters, its dive)
     this.stepArena(dt);
+    this.stepMini(dt);
     const solids = this.solids;
 
     // Player (or the Ray Line pulling him)
@@ -4059,6 +4167,7 @@ export class Sim {
         this.enemyShots.push(shot);
         this.emit({ type: 'enemyFire', at: { ...shot.pos } });
       }
+      if (e.kind === 'heavy') this.heavyAttacks(e, pbox);
       if (e.volley) {
         for (const v of e.volley) v.from = e;
         this.enemyShots.push(...e.volley);

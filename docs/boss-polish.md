@@ -2178,6 +2178,33 @@ first of three on them; next, a heavy; then minibosses) makes their attacks meet
   drops when its time's up. 890 tests pass.
 - **Still to do:** your playtest: shot speeds and how much leading, poise values, juggle hang.
 
+## Round 171: the heavy, and a miniboss on every stage with machines
+
+- ☑ **The HEAVY** (`HEAVY` in `src/game/enemies.ts`; model `heavyModel` in `src/render/enemyModels.ts`; its beam and
+  rings `src/render/heavy.ts`): CULL's siege machine, 2.7 m of gunmetal (1.5 times Ultraguy), one big eye, huge fists,
+  a hip cannon, and a caged core glowing on its back. 24 life; armoured, so body hits do half; its head and its back
+  are CRITs (double). It plods at you and:
+  - *Sweep:* far off, its eye burns white for a second (a thin sight line flickers), then a beam from its hip sweeps
+    across you at knee height: jump it.
+  - *Slam:* close in, fists up over its head, then down: a shockwave ring runs out over the floor (jump it), and it's
+    OPEN for 1.5 s (its core vented, every hit a CRIT).
+  - It can't be knocked about, but enough damage staggers it and costs it its beam. It goes down like a boss's blow.
+  - Its own role rim (orange), its own tip from Rivet the first time you meet one.
+- ☑ **Minibosses** (`src/game/miniboss.ts`, the twelve in `src/levels/minibosses.ts`, the field
+  `src/render/miniboss.ts`): on every stage with machines (Missions 1–9, the walker, VANTAGE, the rail yard), an open
+  stretch of the way before the boss (the spots found by script: the most open floor near the boss). Walk onto it
+  and a force field slams up round it (posts all round: nothing in or out); its waves warp in one after another (the
+  stage's own machines, then its heavies; two at a time from the Citadel on); everything inside has to go down. Then the
+  field sinks: "<NAME>: CLEARED", your life back, 25 bolts. Go down in it and it's all as it was (field down, its
+  machines gone); start the stage again and it's back. Each wave's machines warp in across from you, on its floor.
+  The stage files are untouched: the chapters carry a copy with its miniboss.
+- ☑ Tests: `tests/heavy.test.ts` (5: the sweep, jumping it, the slam and ring, staggered off its beam, armour and
+  CRITs), `tests/miniboss.test.ts` (15: every stage's, start to clear; the walls go up and come down; every wave inside
+  and on its floor; reset when you go down; placement). Checked in game: a heavy aiming, sweeping, slamming (a jump over
+  the ring left you unhurt); Mission 1's ROOFTOP AMBUSH from walking in to CLEARED. 910 tests pass.
+- Not done: making the warden, rammer and splitter bigger (their bodies would need every stage's placements checked).
+- **Still to do:** your playtest: where each field sits, how long the waves take, the heavy's beam and slam timing.
+
 ## Next
 
 <!-- Add notes here as you play. -->

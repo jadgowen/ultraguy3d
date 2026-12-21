@@ -576,7 +576,7 @@ describe('the edge of the world', () => {
     for (const t of MISSION7.triggers!) expect(LINES[t.id]).toBeDefined();
     for (const k of ['start', 'intro', 'plan', 'retry', 'split', 'recopy', 'merged', 'echo', 'grid', 'half', 'last', 'won', 'caught']) expect(LINES[k]).toBeDefined();
     expect(NOTES[MISSION7.notes![0].id]).toBeDefined();
-    expect(CHAPTERS.mission7.level).toBe(MISSION7);
+    expect(CHAPTERS.mission7.level.blocks).toBe(MISSION7.blocks); // (the chapter's is a copy, with its miniboss)
     expect(HAULER.table7 && FIT.clipDash.before.length && HAULER.wall7).toBeTruthy();
   });
 

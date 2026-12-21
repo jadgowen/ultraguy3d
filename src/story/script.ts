@@ -447,6 +447,7 @@ export const MACHINES: Partial<Record<string, Line[]>> = {
   warden: [R("That one's carrying a riot shield! Shots off the front just bounce. It turns slow: get round the side, or let it bash and hit it while it's open.")],
   bomber: [R("Bomber overhead! Watch for the red ring on the ground. That's where it lands. Keep moving!")],
   splitter: [R("Careful, that blob splits when you break it! Two little fast ones. Have your next shots ready.")],
+  heavy: [R("That's a heavy! Armour all over: go for its head, or get round to the glowing core on its back. When its eye burns, a beam's coming in low: jump it. Get close and it slams the floor: jump the ring, and it's wide open!")],
   burrower: [R("Something's digging under the floor! It comes up right where you're standing. Step off the shaking ground and hit it while it's up!"), P('bwee! (it watches the ground nervously)')],
 };
 

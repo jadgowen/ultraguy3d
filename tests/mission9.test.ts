@@ -874,7 +874,7 @@ describe('the end', () => {
     for (const k of ['start', 'door', 'intro', 'gone', 'volley', 'netted', 'free', 'half', 'lash', 'caught', 'last', 'won']) expect(LINES[k]).toBeDefined();
     expect(NOTES[MISSION9.notes![0].id]).toBeDefined();
     expect(ENDING_CRAWL.length).toBeGreaterThan(4);
-    expect(CHAPTERS.mission9.level).toBe(MISSION9);
+    expect(CHAPTERS.mission9.level.blocks).toBe(MISSION9.blocks); // (the chapter's is a copy, with its miniboss)
     expect(HAULER.table9 && HAULER.back9 && HAULER.wall9).toBeTruthy();
   });
 

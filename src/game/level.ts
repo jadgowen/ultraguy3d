@@ -3,6 +3,7 @@
 import type { Box, Vec3 } from './collision';
 import type { BossSpawn } from './boss';
 import type { EnemySpawn } from './enemies';
+import type { MinibossSpec } from './miniboss';
 import type { RoomSpec, SwitchSpec, PadSpec } from './turn';
 import type { CollapseSpec } from './collapse';
 import type { SweepSpec } from './sweep';
@@ -280,6 +281,8 @@ export interface Level {
   /** Scrub fields (the Depth Works): walk through one and your viewports are wiped; a cube can't get through
    *  one (it's taken back where it came from). Viewports go over them. */
   fields?: Box[];
+  /** Its miniboss (src/game/miniboss.ts): a ringed fight of waves between you and its boss. */
+  miniboss?: MinibossSpec;
 }
 
 const b = (kind: BlockKind, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Block => ({

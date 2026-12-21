@@ -23,6 +23,7 @@ import { PROLOGUE } from './prologue';
 import { STAGE1 } from './stage1';
 import { STAGE2 } from './stage2';
 import { WORKSHOP } from './workshop';
+import { MINIBOSSES } from './minibosses';
 
 export interface StageInfo {
   id: string;
@@ -50,25 +51,31 @@ export interface StoryStage {
   music: 'prologue' | 'hub' | 'chase' | 'foundry' | 'memories' | 'reef' | 'climb' | 'marsh' | 'fortress' | 'edge' | 'backface' | 'walker' | 'railyard' | 'vantage' | 'depthworks' | 'sortie' | 'cullwalk';
 }
 
+/** A stage with its miniboss (src/levels/minibosses.ts). (A copy: the stage itself, as tests load it, has none.) */
+function withMini(level: Level, id: string): Level {
+  const m = MINIBOSSES[id];
+  return m ? { ...level, miniboss: m } : level;
+}
+
 export const CHAPTERS: Record<Chapter, StoryStage> = {
   prologue: { id: 'prologue', level: PROLOGUE, music: 'prologue' },
   hub: { id: 'hub', level: WORKSHOP, music: 'hub' },
-  mission1: { id: 'mission1', level: MISSION1, music: 'chase' },
-  mission2: { id: 'mission2', level: MISSION2, music: 'foundry' },
+  mission1: { id: 'mission1', level: withMini(MISSION1, 'mission1'), music: 'chase' },
+  mission2: { id: 'mission2', level: withMini(MISSION2, 'mission2'), music: 'foundry' },
   homecoming: { id: 'homecoming', level: HOMECOMING, music: 'memories' },
   hauler: { id: 'hauler', level: HAULER, music: 'hub' },
-  mission3: { id: 'mission3', level: MISSION3, music: 'reef' },
-  mission4: { id: 'mission4', level: MISSION4, music: 'climb' },
-  mission5: { id: 'mission5', level: MISSION5, music: 'marsh' },
-  mission6: { id: 'mission6', level: MISSION6, music: 'fortress' },
-  mission7: { id: 'mission7', level: MISSION7, music: 'edge' },
-  walker: { id: 'walker', level: WALKER_LEVEL, music: 'walker' },
-  vantage: { id: 'vantage', level: VANTAGE_LEVEL, music: 'vantage' },
-  railyard: { id: 'railyard', level: RAILYARD_LEVEL, music: 'railyard' },
+  mission3: { id: 'mission3', level: withMini(MISSION3, 'mission3'), music: 'reef' },
+  mission4: { id: 'mission4', level: withMini(MISSION4, 'mission4'), music: 'climb' },
+  mission5: { id: 'mission5', level: withMini(MISSION5, 'mission5'), music: 'marsh' },
+  mission6: { id: 'mission6', level: withMini(MISSION6, 'mission6'), music: 'fortress' },
+  mission7: { id: 'mission7', level: withMini(MISSION7, 'mission7'), music: 'edge' },
+  walker: { id: 'walker', level: withMini(WALKER_LEVEL, 'walker'), music: 'walker' },
+  vantage: { id: 'vantage', level: withMini(VANTAGE_LEVEL, 'vantage'), music: 'vantage' },
+  railyard: { id: 'railyard', level: withMini(RAILYARD_LEVEL, 'railyard'), music: 'railyard' },
   depthworks: { id: 'depthworks', level: MISSION8_DEPTH, music: 'depthworks' },
-  mission8: { id: 'mission8', level: MISSION8, music: 'backface' },
+  mission8: { id: 'mission8', level: withMini(MISSION8, 'mission8'), music: 'backface' },
   sortie: { id: 'sortie', level: SORTIE_LEVEL, music: 'sortie' },
-  mission9: { id: 'mission9', level: MISSION9, music: 'cullwalk' },
+  mission9: { id: 'mission9', level: withMini(MISSION9, 'mission9'), music: 'cullwalk' },
 };
 
 /** Each mission's boss's own music (two phases: src/audio.ts PHASED). CULL's is its own thing (finalboss). */
