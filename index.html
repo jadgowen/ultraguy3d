@@ -45,6 +45,19 @@
       #gauge.fuel-low .fuel .seg.on { fill: rgba(255, 90, 60, 0.9); }
       #gauge text.read.fuel, #gauge text.tag.fuel { fill: rgba(255, 200, 120, 0.95); }
       #gauge:not(.fuel) text.fuel { display: none; }
+      /* OVERDRIVE across the top: gold as it fills; full, red and pulsing, READY and its key over it; on, red
+         draining. Hidden where there's none (the hub, the hauler, cutscenes) */
+      #gauge:not(.ultra) text.ultra { display: none; }
+      #gauge .ultra .seg.on { fill: rgba(255, 210, 63, 0.8); filter: drop-shadow(0 0 3px rgba(255, 170, 40, 0.6)); }
+      #gauge .ultra .seg.lost { fill: rgba(255, 210, 63, 0.25); }
+      #gauge text.tag.ultra { fill: rgba(255, 220, 120, 0.75); font-size: 8px; }
+      #gauge text.read.ultra { font-size: 10px; letter-spacing: 1.5px; fill: rgba(255, 226, 140, 0.9); }
+      #gauge.ultra-ready .ultra .seg.on { fill: #ff4a3a; filter: drop-shadow(0 0 5px #ff4a3a); animation: ultra-pulse 0.7s ease-in-out infinite alternate; }
+      #gauge.ultra-ready text.ultra { fill: #ffd23f; animation: ultra-pulse 0.7s ease-in-out infinite alternate; }
+      #gauge.ultra-ready text.read.ultra { font-size: 11px; font-weight: bold; }
+      #gauge.ultra-on .ultra .seg.on { fill: #ff4a3a; filter: drop-shadow(0 0 4px #ff2a1a); }
+      #gauge.ultra-on text.tag.ultra { fill: #ff6a4a; font-size: 10px; font-weight: bold; }
+      @keyframes ultra-pulse { from { opacity: 0.65; } to { opacity: 1; } }
       #gauge.fuel text.shell { display: none; }
       #gauge.low .life .seg.on { fill: rgba(255, 90, 60, 0.9); filter: drop-shadow(0 0 4px rgba(255, 60, 40, 0.8)); animation: lowPulse 0.7s ease-in-out infinite; }
       #gauge.low text.read.life { fill: #ff7a5a; }

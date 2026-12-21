@@ -5395,7 +5395,12 @@ function frame(now: number): void {
   strikeMeshes.sync(sim.boss, sim.time);
   enemyMeshes.sync(sim.enemies, camera.position, sim.time, scene.fog instanceof THREE.Fog ? scene.fog.far : Infinity); // (past the fog: not drawn)
   setRumble(settings.vibration);
-  feel.setUltra(inStageNow() && chapter !== 'hub' && chapter !== 'hauler' && !sim.viewports && !sim.cinema, sim.ultra, sim.overdrive > 0 ? sim.overdrive / OVERDRIVE.time : null, ultraKey());
+  {
+    const showUltra = inStageNow() && chapter !== 'hub' && chapter !== 'hauler' && !sim.viewports && !sim.cinema;
+    const odLeft = sim.overdrive > 0 ? sim.overdrive / OVERDRIVE.time : null;
+    feel.setUltra(showUltra, sim.ultra, odLeft);
+    hud.setUltra(showUltra, sim.ultra, odLeft, ultraKey());
+  }
   if (sim.overdrive > 0 && sim.lock) feel.setLock(sim.lock.pos);
   else feel.setLock(null);
   feel.update(dt, camera, settings.damageNumbers);

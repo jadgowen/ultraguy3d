@@ -121,6 +121,8 @@ const SHELL_ARC = { from: -40, to: 40 };
 /** The walker's booster fuel: the life's mirror, on the right. */
 const FUEL_ARC = { from: -52, to: 52 };
 const FUEL_SEGS = 20;
+/** OVERDRIVE's meter: across the top of the reticle, between the life and the shell (left to right as it fills). */
+export const ULTRA_ARC = { from: 114, to: 66, segs: 16 };
 
 export class Hud {
   private readonly fps = document.getElementById('fps')!;
@@ -153,6 +155,11 @@ export class Hud {
   private readonly fuelText: SVGTextElement;
   private lastFuel: number | null = -1;
   private readonly weaponText: SVGTextElement;
+  /** OVERDRIVE: its meter across the top, its name over it, and how full (or its key, when it's ready). */
+  private readonly ultra: Arc;
+  private readonly ultraTag: SVGTextElement;
+  private readonly ultraText: SVGTextElement;
+  private ultraShown = '';
   /** The boss: its name over a long thin bar along the bottom. */
   private readonly bossEl = document.getElementById('boss')!;
   private readonly bossName: HTMLDivElement;
@@ -207,6 +214,7 @@ export class Hud {
     this.weapon = new Arc(svg, 'weapon', MAX_ENERGY, 86, 91, LIFE_ARC.from, LIFE_ARC.to, 0.7);
     this.shell = new Arc(svg, 'shell', SHELL.max, 96, 106, SHELL_ARC.from, SHELL_ARC.to, 1.6);
     this.fuel = new Arc(svg, 'fuel', FUEL_SEGS, 96, 106, FUEL_ARC.from, FUEL_ARC.to, 1.2);
+    this.ultra = new Arc(svg, 'ultra', ULTRA_ARC.segs, 97, 105, ULTRA_ARC.from, ULTRA_ARC.to, 1.2);
     /** Text by the end of an arc (at angle `a`), `dy` below it. */
     const label = (cls: string, a: number, r: number, dy: number, anchor: string, text = '') => {
       const t = document.createElementNS(SVG, 'text');
@@ -224,12 +232,16 @@ export class Hud {
     this.shellText = label('read shell', SHELL_ARC.from, 102, 16, 'middle');
     label('tag shell', SHELL_ARC.from, 102, 26, 'middle', 'AEGIS');
     this.fuelText = label('read fuel', FUEL_ARC.from, 102, 16, 'middle');
+    // Over the middle of its arc, one line each: its name, then how full (READY and the key, when it's full)
+    this.ultraTag = label('tag ultra', 90, 102, -20, 'middle', 'OVERDRIVE');
+    this.ultraText = label('read ultra', 90, 102, -8, 'middle');
     label('tag fuel', FUEL_ARC.from, 102, 26, 'middle', 'BOOST');
     this.gauge.append(svg);
     this.fuel.show(false);
     this.shell.show(false);
     this.gauge.classList.add('no-shell');
     this.weapon.show(false);
+    this.setUltra(false, 0, null, '');
 
     this.bossEl.innerHTML = '<div class="name"></div><div class="pip"><span>PIP</span><div class="meter"><div></div></div></div><div class="track"><div class="lost"></div><div class="fill"></div></div>';
     this.pipEl = this.bossEl.querySelector('.pip')!;
@@ -290,6 +302,24 @@ export class Hud {
     this.fuel.set(n);
     this.fuelText.textContent = `${Math.round((value / WALKER.boost.fuel) * 100)}%`;
     this.gauge.classList.toggle('fuel-low', value < WALKER.dash.cost);
+  }
+
+  /** OVERDRIVE: shown or not, its meter (0..1), whether it's on (and how much of it's left, 0..1), its key. */
+  setUltra(show: boolean, charge: number, on: number | null, key: string): void {
+    const ready = on === null && charge >= 1;
+    const k = on !== null ? on : Math.min(1, charge);
+    const state = show ? `${on !== null ? 'on' : ready ? 'ready' : 'fill'}|${Math.ceil(k * ULTRA_ARC.segs)}|${Math.floor(k * 100)}|${key}` : '';
+    if (state === this.ultraShown) return;
+    this.ultraShown = state;
+    this.gauge.classList.toggle('ultra', show);
+    this.gauge.classList.toggle('ultra-ready', show && ready);
+    this.gauge.classList.toggle('ultra-on', show && on !== null);
+    this.ultra.show(show);
+    if (!show) return;
+    this.ultra.set(k * ULTRA_ARC.segs);
+    this.ultraTag.textContent = on !== null ? 'OVERDRIVE!' : 'OVERDRIVE';
+    this.ultraText.textContent = on !== null ? '' : ready ? (key ? `READY · ${key.toUpperCase()}` : 'READY') : `${Math.floor(charge * 100)}%`;
+    if (ready) this.quiet = 0;
   }
 
   setShell(value: number | null): void {
@@ -498,12 +528,13 @@ export class Hud {
 
   /** Call once per rendered frame with real elapsed time. */
   tick(dt: number): void {
+    this.ultra.tick(dt);
     this.health.tick(dt);
     this.weapon.tick(dt);
     this.shell.tick(dt);
     // Full and untouched for a while, the gauge fades back; any change brings it up again
     this.quiet += dt;
-    const resting = this.quiet > 3 && this.lastLife >= MAX_HP && (this.lastShell === null || this.lastShell >= SHELL.max);
+    const resting = this.quiet > 3 && this.lastLife >= MAX_HP && (this.lastShell === null || this.lastShell >= SHELL.max) && !this.gauge.classList.contains('ultra-ready') && !this.gauge.classList.contains('ultra-on');
     this.gauge.classList.toggle('resting', resting);
     const lost = this.bossGhost.update(this.bossHp, this.bossMax, dt);
     this.bossFill.style.width = `${(this.bossHp / this.bossMax) * 100}%`;

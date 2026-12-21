@@ -1978,6 +1978,23 @@ aim (which raises the arm onto where you're aiming every frame) went over the to
 - ☑ Checked in game with a slowed camera shot of a held hit.
 - **Still to do:** your playtest.
 
+## Round 160: OVERDRIVE on the reticle
+
+**Found:** OVERDRIVE's meter was a dial on its own in the bottom-left corner, in the hit-feel overlay
+(`src/feel.ts`), which sits on its own layer above everything, the pause menu included; full, its key went in
+the middle of a 72 px dial, so a long one (a pad's D-pad) broke onto two lines.
+
+- ☑ **On the gauge** (`src/hud.ts`, `ULTRA_ARC`, `setUltra`; `index.html`): the meter is now a third arc across the
+  top of the reticle's ring, between the life (left) and the shell (right), filling left to right in gold. Over it,
+  one line each: OVERDRIVE, and how full it is.
+- ☑ **Ready**: the arc goes red and pulses, and the line over it reads READY and the key (READY · D-PAD ↑), on one
+  line; the gauge doesn't fade back while it's ready.
+- ☑ **On**: OVERDRIVE! over a red arc draining away (the red rim round the screen and the lock-on stay as they were).
+- ☑ It's part of the HUD now, so it sits under the pause menu like the rest; the corner dial is gone.
+- ☑ Checked in game: the arc and its lines sit clear of the life and its labels, the pad's key fits on one line,
+  and the pause menu's dim covers it.
+- **Still to do:** your playtest.
+
 ## Next
 
 <!-- Add notes here as you play. -->

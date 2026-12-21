@@ -2,15 +2,15 @@
 //  - The hitmarker: a white X round the crosshair on a hit, a gold one on a CRIT, a red one (bigger) on a kill.
 //  - Damage numbers (OPTIONS > DAMAGE NUMBERS): they pop off what you hit and float up; hits on the same thing
 //    in quick succession add up into one number. CRITs in gold.
-//  - OVERDRIVE's meter, bottom left: a dial that fills as you fight. Full, it pulses and shows its key; on, it
-//    drains, a red rim comes round the screen, and a lock-on reticle sits on what it's locked on to.
+//  - OVERDRIVE on: a red rim comes round the screen, and a lock-on reticle sits on what it's locked on to. (Its
+//    meter is on the gauge round the reticle: src/hud.ts.)
 // src/main.ts feeds it from the sim's events (src/game/overdrive.ts has the rules).
 import * as THREE from 'three';
 import type { Vec3 } from './game/collision';
 
 const CSS = `
 #feel { position: fixed; inset: 0; pointer-events: none; z-index: 4; font-family: inherit; }
-body.on-title #feel, body.flying #feel, body.cinema #feel .ultra { display: none; }
+body.on-title #feel, body.flying #feel { display: none; }
 #feel .hitmark { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; opacity: 0; }
 #feel .hitmark i { position: absolute; left: 50%; top: 50%; width: 9px; height: 2px; margin: -1px 0 0 -4.5px; background: #fff; box-shadow: 0 0 2px #000c; }
 #feel .hitmark i:nth-child(1) { transform: rotate(45deg) translateX(-11px); }
@@ -29,20 +29,6 @@ body.on-title #feel, body.flying #feel, body.cinema #feel .ultra { display: none
 #feel .num.crit { color: #ffd23f; font-size: 22px; text-shadow: 0 0 6px #f28c28, 0 2px 3px #000c; }
 #feel .num.crit::after { content: ' !'; }
 #feel .num.od { color: #ff6a4a; }
-#feel .ultra { position: absolute; left: 26px; bottom: 26px; width: 72px; height: 72px; transition: bottom 0.3s; }
-body.boss-on #feel .ultra { bottom: 84px; }
-#feel .ultra svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
-#feel .ultra .track { fill: #0a0e1a99; stroke: #ffffff33; stroke-width: 6; }
-#feel .ultra .fill { fill: none; stroke: #ffd23f; stroke-width: 6; stroke-linecap: round; transition: stroke-dashoffset 0.15s; }
-#feel .ultra b { position: absolute; inset: 0; display: grid; place-items: center; font-size: 17px; color: #fff; text-shadow: 0 1px 2px #000; }
-#feel .ultra span { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); margin-top: 3px; font-size: 9px; letter-spacing: 0.18em; white-space: nowrap; opacity: 0.85; text-shadow: 0 1px 2px #000; }
-#feel .ultra.ready .fill { stroke: #ff4a3a; }
-#feel .ultra.ready { animation: ultra-pulse 0.7s ease-in-out infinite alternate; }
-#feel .ultra.ready b { color: #ffd23f; font-size: 15px; }
-#feel .ultra.ready span { color: #ffd23f; opacity: 1; }
-#feel .ultra.on .fill { stroke: #ff4a3a; transition: none; }
-#feel .ultra.on span { color: #ff6a4a; opacity: 1; }
-@keyframes ultra-pulse { from { filter: drop-shadow(0 0 2px #ff4a3a); transform: scale(1); } to { filter: drop-shadow(0 0 12px #ff4a3a); transform: scale(1.06); } }
 #feel .rim { position: absolute; inset: 0; opacity: 0; transition: opacity 0.25s;
   box-shadow: inset 0 0 120px 10px #ff2a1acc; background: repeating-linear-gradient(0deg, #ff3a2a0c 0 2px, transparent 2px 5px); }
 #feel .rim.on { opacity: 1; }
@@ -80,17 +66,12 @@ export const shown = (dmg: number): number => Math.max(1, Math.round(dmg * 10));
 export class Feel {
   private readonly el: HTMLDivElement;
   private readonly mark: HTMLDivElement;
-  private readonly dial: HTMLDivElement;
-  private readonly fill: SVGCircleElement;
-  private readonly pct: HTMLElement;
-  private readonly label: HTMLElement;
   private readonly rim: HTMLDivElement;
   private readonly lock: HTMLDivElement;
   private readonly nums: Num[] = [];
   private readonly v = new THREE.Vector3();
   private lockAt: Vec3 | null = null;
   private killUntil = 0;
-  private static readonly C = 2 * Math.PI * 31;
 
   constructor() {
     const style = document.createElement('style');
@@ -101,15 +82,9 @@ export class Feel {
     this.el.innerHTML = `
       <div class="rim"></div>
       <div class="hitmark"><i></i><i></i><i></i><i></i></div>
-      <div class="lock"><div class="in"><div class="spin"></div><i></i><i></i><i></i><i></i><b>LOCKED</b></div></div>
-      <div class="ultra"><svg viewBox="0 0 72 72"><circle class="track" cx="36" cy="36" r="31"/><circle class="fill" cx="36" cy="36" r="31"/></svg><b>0%</b><span>OVERDRIVE</span></div>`;
+      <div class="lock"><div class="in"><div class="spin"></div><i></i><i></i><i></i><i></i><b>LOCKED</b></div></div>`;
     document.body.append(this.el);
     this.mark = this.el.querySelector('.hitmark')!;
-    this.dial = this.el.querySelector('.ultra')!;
-    this.fill = this.el.querySelector('.fill')!;
-    this.fill.style.strokeDasharray = `${Feel.C}`;
-    this.pct = this.dial.querySelector('b')!;
-    this.label = this.dial.querySelector('span')!;
     this.rim = this.el.querySelector('.rim')!;
     this.lock = this.el.querySelector('.lock')!;
   }
@@ -160,19 +135,11 @@ export class Feel {
     this.setLock(null);
   }
 
-  /** OVERDRIVE: the meter (0..1), whether it's on (and how much of it's left, 0..1), its key. */
-  setUltra(show: boolean, charge: number, on: number | null, key: string): void {
-    this.dial.style.display = show ? '' : 'none';
+  /** OVERDRIVE: the meter (0..1), whether it's on (and how much of it's left, 0..1). */
+  setUltra(show: boolean, charge: number, on: number | null): void {
     this.rim.classList.toggle('on', on !== null);
     document.body.classList.toggle('overdrive', on !== null);
     document.body.classList.toggle('ultra-ready', show && on === null && charge >= 1);
-    if (!show) return;
-    const k = on !== null ? on : charge;
-    this.fill.style.strokeDashoffset = `${Feel.C * (1 - k)}`;
-    this.dial.classList.toggle('on', on !== null);
-    this.dial.classList.toggle('ready', on === null && charge >= 1);
-    this.pct.textContent = on !== null ? '◎' : charge >= 1 ? (key ? `[${key}]` : 'GO') : `${Math.floor(charge * 100)}%`;
-    this.label.textContent = on !== null ? 'OVERDRIVE!' : charge >= 1 ? 'OVERDRIVE READY' : 'OVERDRIVE';
   }
 
   /** Where the lock-on reticle sits (null: none). `fresh`: it's just locked on (the reticle snaps in). */
