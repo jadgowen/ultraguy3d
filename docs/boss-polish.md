@@ -1963,6 +1963,21 @@ aim (which raises the arm onto where you're aiming every frame) went over the to
 - ☑ Checked in game with a slowed camera shot of the line biting an anchor (put in the hub for it).
 - **Still to do:** your playtest.
 
+## Round 159: a more powerful Aegis Shell
+
+- ☑ **The flash** (`src/render/kit.ts`, `SHELL_FLASH`): as it takes a hit, the shell slams out round him at once,
+  overshooting by about a third, and rings back in over 0.45 s (it used to swell gently); its cage now has a
+  glowing skin filling it. Broken, it bursts outward further, flickering red.
+- ☑ **Held** (`src/main.ts`, `shellHit`): a ring of the shell's light bursts out round him, sparks thrown off it, a
+  deep clang under the deflect, a jolt and a rumble.
+- ☑ **Broken** (`SHELL_BREAK_STOP`): shards of it fly, a crash and a glitch, a 0.06 s hitch in time, a harder jolt
+  and rumble.
+- ☑ **Whole again** (`shellFull`): a ring of its light sweeps out round his boots, a chime with a hum under it, a
+  soft buzz.
+- ☑ **Test** (`tests/kit.test.ts`): it slams out past its size and rings back in; broken, it bursts outward.
+- ☑ Checked in game with a slowed camera shot of a held hit.
+- **Still to do:** your playtest.
+
 ## Next
 
 <!-- Add notes here as you play. -->

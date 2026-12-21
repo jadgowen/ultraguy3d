@@ -250,6 +250,9 @@ export class SwordTrail {
 }
 
 const FORGE_TIME = 0.7;
+/** The Aegis Shell's flash as it takes a hit: how long (s), how far it overshoots as it slams out, how far it
+ *  bursts when it breaks, and how bright its skin glows. */
+export const SHELL_FLASH = { time: 0.45, punch: 0.32, burst: 1.1, fill: 0.35 };
 const GHOSTS = 5;
 const GHOST_GAP = 0.035; // seconds between afterimages
 const MINT = '#40ffd0';
@@ -398,6 +401,8 @@ export class HeroKit {
   // In the world, around him
   private readonly bubble: THREE.LineSegments;
   private readonly bubbleMat: THREE.LineBasicMaterial;
+  private readonly bubbleFill: THREE.Mesh;
+  private readonly bubbleFillMat: THREE.MeshBasicMaterial;
   private readonly ring: THREE.Mesh;
   private readonly ringMat: THREE.MeshBasicMaterial;
   private afterimages: Afterimages | null = null;
@@ -541,6 +546,10 @@ export class HeroKit {
     this.bubbleMat = new THREE.LineBasicMaterial({ color: TOOLS.aegisShell.colour, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
     this.bubble = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(1.05, 1)), this.bubbleMat);
     this.bubble.visible = false;
+    // ...and its skin: a glow filling the cage, brightest at the flash
+    this.bubbleFillMat = new THREE.MeshBasicMaterial({ color: TOOLS.aegisShell.colour, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    this.bubbleFill = new THREE.Mesh(new THREE.IcosahedronGeometry(1.0, 2), this.bubbleFillMat);
+    this.bubble.add(this.bubbleFill);
     this.ringMat = new THREE.MeshBasicMaterial({ color: TOOLS.springBoots.colour, transparent: true, opacity: 0, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.75, 1, 32), this.ringMat);
     this.ring.rotation.x = -Math.PI / 2;
@@ -647,14 +656,21 @@ export class HeroKit {
       mat.emissiveIntensity = on ? 0.7 + Math.sin(t * 3 + i) * 0.15 + full : 0.03;
     });
     this.bubbleT += dt;
-    this.bubble.visible = visible && this.bubbleT < 0.35 && s.tools.has('aegisShell');
+    const B = SHELL_FLASH;
+    this.bubble.visible = visible && this.bubbleT < B.time && s.tools.has('aegisShell');
     if (this.bubble.visible) {
-      const k = this.bubbleT / 0.35;
+      const k = this.bubbleT / B.time;
       this.bubble.position.set(this.root.position.x, this.root.position.y + this.m.chest.y, this.root.position.z);
       this.bubble.rotation.y = t * 2;
-      this.bubble.scale.setScalar(this.bubbleBroke ? 1 + k * 0.8 : 0.9 + k * 0.2);
-      this.bubbleMat.color.set(this.bubbleBroke ? '#ff6a7a' : TOOLS.aegisShell.colour);
-      this.bubbleMat.opacity = (this.bubbleBroke ? Math.floor(t * 30) % 2 : 1) * (1 - k);
+      // Held: it slams out round him at once, overshooting, and rings back in. Broken: it bursts outward, flickering
+      const ring = 1 + B.punch * Math.exp(-k * 5) * Math.cos(k * 10);
+      this.bubble.scale.setScalar(this.bubbleBroke ? 1 + k * B.burst : ring);
+      const colour = this.bubbleBroke ? '#ff6a7a' : TOOLS.aegisShell.colour;
+      this.bubbleMat.color.set(colour);
+      this.bubbleFillMat.color.set(colour);
+      const fade = (this.bubbleBroke ? Math.floor(t * 30) % 2 : 1) * (1 - k);
+      this.bubbleMat.opacity = fade;
+      this.bubbleFillMat.opacity = B.fill * fade * (1 - k);
     }
 
     // Edge Blade: the blade comes out of the hilt for a cut (from the wind-up to the end of its finish), a charge
@@ -855,6 +871,6 @@ export class HeroKit {
 
   /** For tests: the parts the moves point. */
   get limbs() {
-    return { tipL: this.tipL, tipR: this.tipR, kneeL: this.kneeL, kneeR: this.kneeR, plasma: this.plasma, afterimages: this.afterimages, hilt: this.hilt, trail: this.trail, bladeTip: this.bladeTip };
+    return { tipL: this.tipL, tipR: this.tipR, kneeL: this.kneeL, kneeR: this.kneeR, plasma: this.plasma, afterimages: this.afterimages, bubble: this.bubble, hilt: this.hilt, trail: this.trail, bladeTip: this.bladeTip };
   }
 }

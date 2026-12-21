@@ -12,7 +12,7 @@ import { ALL_TOOLS, type ToolId, WORN_TOOLS } from '../src/game/tools';
 import { directionWeights, HeroRig, landWeight, type RigPose } from '../src/render/animator';
 import { SimpleHero } from '../src/render/hero';
 import { AIR_BURST, AirBursts } from '../src/render/airBurst';
-import { CUTS, type HeroKit, type KitState } from '../src/render/kit';
+import { CUTS, SHELL_FLASH, type HeroKit, type KitState } from '../src/render/kit';
 
 async function rig() {
   const buf = readFileSync(join(__dirname, '../public/models/hero.glb'));
@@ -347,6 +347,27 @@ describe('the double jump', () => {
     expect(b.showing).toBe(true);
     b.update(AIR_BURST.time);
     expect(b.showing).toBe(false);
+  });
+});
+
+describe('the Aegis Shell, hit', () => {
+  it('slams out round him past its size and rings back in; broken, it bursts outward', async () => {
+    const r = await rig();
+    const k = r.kit!;
+    const state = kit({ shell: 0.5 });
+    play(r, 0.5, { kit: state });
+    k.shellHit(false);
+    play(r, 0.03, { kit: state }, 1);
+    const bubble = k.limbs.bubble;
+    expect(bubble.visible).toBe(true);
+    expect(bubble.scale.x).toBeGreaterThan(1.15); // (slammed out)
+    play(r, SHELL_FLASH.time * 0.8, { kit: state }, 1.1);
+    expect(Math.abs(bubble.scale.x - 1)).toBeLessThan(0.05); // (rung back in)
+    play(r, 0.3, { kit: state }, 1.6);
+    expect(bubble.visible).toBe(false);
+    k.shellHit(true);
+    play(r, SHELL_FLASH.time * 0.5, { kit: state }, 2);
+    expect(bubble.scale.x).toBeGreaterThan(1.4);
   });
 });
 

@@ -1285,6 +1285,8 @@ const CLIP_DASH_BURST = { reach: 1.9, jet: false };
 /** And the view, thrown wider by this many degrees as he goes, easing back. */
 const CLIP_DASH_FOV = 12;
 let dashKick = 0;
+/** The Aegis Shell breaking: a hitch in time this long (s). */
+const SHELL_BREAK_STOP = 0.06;
 /** The Ray Line biting: its ring's reach (m), the view widened as it pulls you (degrees), the hitch as it yanks a
  *  machine (s). */
 const LINE_BITE = { reach: 1.5, fov: 8, yankStop: 0.05 };
@@ -3098,15 +3100,37 @@ function present(): void {
         sound.play('zap', { volume: 0.7, rate: 0.6, at: ev.at, listener: ear });
         shake = Math.max(shake, 0.15);
         break;
-      case 'shellHit':
+      case 'shellHit': {
         hud.flashHurt();
         sound.play(ev.broke ? 'punchBlock' : 'deflect', { volume: 0.6, rate: 1.4 });
         hero.shellHit(ev.broke);
-        if (ev.broke) hud.note('SHELL DOWN', '', 0.8, '#5fe0ff');
+        // It takes it: a ring of the shell's light bursts out round him, sparks thrown off it, a deep clang under
+        // the deflect, a jolt. It breaks: shards of it fly, a crash, a hitch in time, a harder jolt and rumble
+        const c = sim.chest();
+        if (ev.broke) {
+          hud.note('SHELL DOWN', '', 0.8, '#5fe0ff');
+          particles.burst(c, ['#ff6a7a', '#5fe0ff', '#ffffff'], 30, 7, 0.08, 0.5, 8);
+          sound.play('crumble', { volume: 0.5, rate: 1.6 });
+          sound.play('glitch', { volume: 0.35, rate: 1.2 });
+          hitStop = Math.max(hitStop, SHELL_BREAK_STOP);
+          shake = Math.max(shake, 0.14);
+          rumble(input.padDevice, 220, 0.8, 0.6);
+        } else {
+          airBursts.start(c, { colour: TOOLS.aegisShell.colour, reach: 2, jet: false });
+          particles.burst(c, [TOOLS.aegisShell.colour, '#ffffff'], 14, 5, 0.05, 0.25, 0);
+          sound.play('punchBlock', { volume: 0.4, rate: 0.75 });
+          shake = Math.max(shake, 0.06);
+          rumble(input.padDevice, 90, 0.3, 0.4);
+        }
         break;
+      }
       case 'shellFull':
+        // Whole again: a ring of its light sweeps up round him, a chime with a hum under it
         hero.shellFull();
-        sound.play('checkpoint', { volume: 0.35, rate: 1.4 });
+        airBursts.start({ ...sim.player.pos, y: sim.player.pos.y + 0.1 }, { colour: TOOLS.aegisShell.colour, reach: 1.6, jet: false });
+        sound.play('checkpoint', { volume: 0.4, rate: 1.4 });
+        sound.play('chargeShot', { volume: 0.2, rate: 1.7 });
+        rumble(input.padDevice, 60, 0.1, 0.2);
         break;
       case 'spotted':
         sound.play('select', { volume: 0.9, rate: 0.6 });
