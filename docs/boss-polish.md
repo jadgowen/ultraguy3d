@@ -2053,6 +2053,19 @@ the middle of a 72 px dial, so a long one (a pad's D-pad) broke onto two lines.
 - ☑ Checked in game with a hit from his right in Mission 1: the crescent on the right, the gauge shaking.
 - **Still to do:** your playtest.
 
+## Round 165: the bosses' blows land harder
+
+- ☑ **One weight for all of them** (`src/main.ts`, `BOSS_BLOWS`, `bossBlow`): every boss's heavy blows get the same
+  layer on top of their own effects: a shockwave ring tearing out flat over the floor in the boss's colour (3 to
+  7 m), dust thrown up, a deep boom and, close by, a thump; the closer you are and the heavier the blow, the harder
+  the view jolts and kicks wide and the longer the rumble; right by you, a heavy one freezes things for 0.05 s.
+- ☑ **Which blows**: VERTEX's landing and wave; EDGE's slam, lunge and slashes (lightly); FACE's burst; RAY's
+  burst; FOG's lunge; NORMAL's slam; CLIP merging; MESH's dive and landing; DEPTH's burst and columns; SCALE's
+  slam; SPLINE's dive; CULL's strikes, its echoes and the floor cracking. The table is typed by the sim's event
+  names, so a misspelt one doesn't build.
+- ☑ Checked in game with VERTEX landing six metres off in Mission 1; all tests pass.
+- **Still to do:** your playtest (the powers are a first guess: say which feel too much or too little).
+
 ## Next
 
 <!-- Add notes here as you play. -->

@@ -7,7 +7,7 @@ import { Portraits } from './render/portraits';
 import { BOOM, firstHit, placeBoom } from './game/camera';
 import { rotatePoint } from './game/turn';
 import { applyLook, eyeHeight, inWater, lookDir } from './game/player';
-import { CLEAR_TIME, CORE, DEATH_TIME, SHELL, Sim, VICTORY_TIME } from './game/sim';
+import { CLEAR_TIME, CORE, DEATH_TIME, SHELL, Sim, type SimEvent, VICTORY_TIME } from './game/sim';
 import { WEAPONS, WHEEL, type WeaponId } from './game/weapons';
 import { DEFAULT_THEME, type Level } from './game/level';
 import { hitAngle, Hud } from './hud';
@@ -1285,6 +1285,45 @@ const CLIP_DASH_BURST = { reach: 1.9, jet: false };
 /** And the view, thrown wider by this many degrees as he goes, easing back. */
 const CLIP_DASH_FOV = 12;
 let dashKick = 0;
+/**
+ * A boss's heavy blows (slams, landings, bursts, strikes), and how hard each lands (1: the heaviest) in the boss's
+ * colour. On top of each one's own effects: see bossBlow.
+ */
+const BOSS_BLOWS: Partial<Record<SimEvent['type'], { power: number; colour: string }>> = {
+  vertexLand: { power: 1, colour: '#b8ff3a' }, vertexWave: { power: 0.8, colour: '#b8ff3a' },
+  edgeSlam: { power: 1, colour: '#ff5a6a' }, edgeLunge: { power: 0.6, colour: '#ff5a6a' }, edgeSlash: { power: 0.45, colour: '#ff5a6a' },
+  faceBurst: { power: 1, colour: '#5fe0ff' },
+  rayBurst: { power: 0.8, colour: '#ffcf3a' },
+  fogLunge: { power: 0.7, colour: '#c9d2dc' },
+  normalSlam: { power: 1, colour: '#ff9a3a' },
+  clipMerged: { power: 0.8, colour: '#40ffd0' },
+  meshDive: { power: 1, colour: '#c08aff' }, meshLand: { power: 0.8, colour: '#c08aff' },
+  depthBurst: { power: 1, colour: '#5fb4ff' }, depthColumn: { power: 0.7, colour: '#5fb4ff' },
+  scaleSlam: { power: 1, colour: '#ffd23f' },
+  splineDive: { power: 0.9, colour: '#ff40c0' },
+  cullStrike: { power: 1, colour: '#ffffff' }, echoStrike: { power: 0.8, colour: '#ffffff' }, floorCracked: { power: 1, colour: '#ffffff' },
+};
+/** How far off a boss's blow is still felt (m, at full power), and the freeze when one lands right by you (s). */
+const BLOW = { range: 20, stop: 0.05 };
+
+/** A boss's blow lands at `at`: a shockwave ring out flat over the floor in its colour, dust thrown up, a deep boom
+ *  and a thump; close by (more, the closer and heavier), the view jolted and kicked wide, a rumble, and right by you
+ *  a beat of freeze. */
+function bossBlow(at: Vec3, b: { power: number; colour: string }): void {
+  const floor = floorUnder(at.x, at.y + 0.5, at.z) ?? at.y;
+  const ground = { x: at.x, y: floor + 0.06, z: at.z };
+  airBursts.start(ground, { colour: b.colour, reach: 3 + 4 * b.power, jet: false });
+  particles.burst(ground, ['#c9d2dc', '#9aa6b4', b.colour], Math.round(10 + 16 * b.power), 5 + 4 * b.power, 0.08, 0.5, 6);
+  const c = sim.chest();
+  const near = Math.max(0, 1 - Math.hypot(c.x - at.x, c.y - at.y, c.z - at.z) / (BLOW.range * (0.5 + 0.5 * b.power)));
+  sound.play('explode', { volume: 0.25 + 0.3 * b.power, rate: 0.55, at, listener: camera.position });
+  if (near <= 0) return;
+  sound.play('land', { volume: 0.5 * b.power * near, rate: 0.5 });
+  shake = Math.max(shake, 0.35 * b.power * near);
+  dashKick = Math.max(dashKick, 4 * b.power * near);
+  rumble(input.padDevice, Math.round(120 + 220 * b.power * near), 0.8 * b.power * near, 0.6 * b.power * near);
+  if (near > 0.75 && b.power >= 0.9) hitStop = Math.max(hitStop, BLOW.stop);
+}
 /** Getting hit: a hit this big (damage) or more gets the most of it; the freeze (s) and how hard he's thrown back
  *  (the hurt clip's weight) for a small one. */
 const HURT_FEEL = { big: 4, stop: 0.06, flinch: 1.4 };
@@ -1389,6 +1428,8 @@ function present(): void {
   const charged = !!chargeShot;
   const ear = camera.position;
   for (const ev of events) {
+    const blow = BOSS_BLOWS[ev.type];
+    if (blow && 'at' in ev && ev.at) bossBlow(ev.at, blow);
     switch (ev.type) {
       case 'fire':
         if (sim.walker && !events.some((e) => e.type === 'chargeShot')) {
