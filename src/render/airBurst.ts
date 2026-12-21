@@ -36,7 +36,7 @@ export class AirBursts {
     // A cone with its point up at his feet, opening downwards (a unit long), so it scales to the jet
     const jet = new THREE.ConeGeometry(0.22, 1, 24, 1, true).rotateX(Math.PI).translate(0, -0.5, 0);
     const mat = (o: number) => new THREE.MeshBasicMaterial({ color: COLOUR, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 6; i++) {
       const ringMats = [mat(0), mat(0)];
       const rings = [new THREE.Mesh(thin, ringMats[0]), new THREE.Mesh(wide, ringMats[1])];
       const jetMat = mat(0);

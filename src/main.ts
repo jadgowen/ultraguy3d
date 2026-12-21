@@ -1285,6 +1285,9 @@ const CLIP_DASH_BURST = { reach: 1.9, jet: false };
 /** And the view, thrown wider by this many degrees as he goes, easing back. */
 const CLIP_DASH_FOV = 12;
 let dashKick = 0;
+/** An enemy going up: its shockwave ring's reach (m), how many embers, how loud the boom, how hard its parts are
+ *  thrown away from you (m/s); a big or critical kill's, and how far it kicks the view out (degrees). */
+const KILL_BLAST = { plain: { ring: 1.6, embers: 10, boom: 0.3, throw: 4 }, big: { ring: 2.6, embers: 20, boom: 0.55, throw: 7 }, fov: 3 };
 /** Hitting a boss: what counts as a heavy hit (damage: a charged shot's, a cut's), the instant it stops things for
  *  (s); a weakness hit's ring (m) and how far it kicks the view out (degrees). */
 const BOSS_HIT = { heavy: 2, heavyStop: 0.04, weakRing: 2.2, weakFov: 5 };
@@ -1546,8 +1549,23 @@ function present(): void {
         sound.play('select', { volume: 0.35, rate: ev.crit ? 2 : 1.7 });
         killFeel(!!ev.crit || !!ev.big);
         particles.burst(ev.at, DEBRIS[ev.kind] ?? ['#4caf50', '#2e7d32', '#9aa3ad', '#ffffff'], 16, 9, 0.1, 0.6);
-        // It breaks into its own parts
-        enemyMeshes.shatter(ev.at, ev.kind, debris, floorUnder(ev.at.x, ev.at.y, ev.at.z));
+        {
+          // It goes up: a fireball's flash, a shockwave ring out flat from it, embers rising, a boom under the
+          // crack; its parts thrown away from you (a big or critical kill: all of it bigger, the view kicked)
+          const big = !!ev.crit || !!ev.big;
+          const K = big ? KILL_BLAST.big : KILL_BLAST.plain;
+          const c = sim.chest();
+          const away = { x: ev.at.x - c.x, z: ev.at.z - c.z };
+          const l = Math.hypot(away.x, away.z) || 1;
+          impacts.spawn(ev.at, '#ffb040');
+          if (big) impacts.spawn(ev.at, '#ffffff');
+          airBursts.start(ev.at, { colour: '#ff8a3a', reach: K.ring, jet: false });
+          particles.burst(ev.at, ['#ffd23f', '#ff8a3a', '#ff4a1a'], K.embers, 4, 0.05, 0.9, -3);
+          sound.play('explode', { volume: K.boom, rate: 1.5 + Math.random() * 0.3, at: ev.at, listener: ear });
+          if (big) dashKick = Math.max(dashKick, KILL_BLAST.fov);
+          // It breaks into its own parts
+          enemyMeshes.shatter(ev.at, ev.kind, debris, floorUnder(ev.at.x, ev.at.y, ev.at.z), { x: (away.x / l) * K.throw, y: K.throw * 0.3, z: (away.z / l) * K.throw });
+        }
         sound.play('enemyDie', { volume: 0.8, at: ev.at, listener: ear });
         break;
       case 'enemyFire':

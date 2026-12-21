@@ -324,13 +324,13 @@ export class EnemyMeshes {
   }
 
   /** The model of the machine that was at `at` (just destroyed), to break up (src/render/debris.ts). */
-  shatter(at: Vec3, kind: Enemy['kind'], debris: Debris, floor: number | null): void {
+  shatter(at: Vec3, kind: Enemy['kind'], debris: Debris, floor: number | null, push?: Vec3): void {
     const e = this.last.find((k) => k.kind === kind && Math.hypot(k.pos.x - at.x, k.pos.y - at.y, k.pos.z - at.z) < 0.05);
     const m = e && this.models.get(e)?.m;
     if (!m) return;
     const white = new Set<THREE.Material>(m.flashMats.map((f) => f.mat));
     const palette = new Map<THREE.Material, THREE.Color>(m.flashMats.map((f) => [f.mat, f.color]));
-    debris.shatter(m.root, floor, white, palette);
+    debris.shatter(m.root, floor, white, palette, push);
   }
 
   /** `far`: past this from the eye (the fog's far end) a machine isn't drawn: it'd only be a fog-coloured shape. */

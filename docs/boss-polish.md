@@ -2024,6 +2024,21 @@ the middle of a 72 px dial, so a long one (a pad's D-pad) broke onto two lines.
   set; all tests pass.
 - **Still to do:** your playtest.
 
+## Round 163: more powerful kills
+
+- ☑ **It goes up** (`src/main.ts`, `enemyKilled`, `KILL_BLAST`): on top of the red X, the freeze-frame, the sparks
+  and its parts breaking off (as before): a fireball's flash and ring of orange light, a shockwave ring out flat
+  from it, embers rising, a boom under the crack.
+- ☑ **Its parts thrown away from you** (`src/render/debris.ts`, `shatter`'s `push`): they fly off the way the kill
+  sent them, not just out every way, 4 m/s (7 for a big or critical kill).
+- ☑ **A big or critical kill**: a bigger ring (2.6 m, not 1.6), twice the embers, a louder boom, a white flash too,
+  and the view kicked 3° wider.
+- ☑ More rings at once (`src/render/airBurst.ts`: six, not three), so a cluster of kills doesn't steal the double
+  jump's.
+- ☑ **Test** (`tests/debris.test.ts`): a kill throws the parts away from what killed it.
+- ☑ Checked in game with a kill on a hopper in Mission 1, slowed; all tests pass.
+- **Still to do:** your playtest.
+
 ## Next
 
 <!-- Add notes here as you play. -->

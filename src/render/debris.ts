@@ -68,9 +68,10 @@ export class Debris {
 
   /**
    * Breaks a model up where it is. `root`: the machine's model (its world transform as it was);
-   * `floor`: the ground under it (null: none, e.g. over water or the void).
+   * `floor`: the ground under it (null: none, e.g. over water or the void). `push`: thrown this way too (m/s:
+   * away from what killed it).
    */
-  shatter(root: THREE.Object3D, floor: number | null, white: Set<THREE.Material>, palette: Map<THREE.Material, THREE.Color>): void {
+  shatter(root: THREE.Object3D, floor: number | null, white: Set<THREE.Material>, palette: Map<THREE.Material, THREE.Color>, push?: { x: number; y: number; z: number }): void {
     root.updateMatrixWorld(true);
     const centre = new THREE.Vector3().setFromMatrixPosition(root.matrixWorld);
     // The biggest parts, the ones you'd recognise
@@ -104,6 +105,7 @@ export class Debris {
       out.normalize();
       const speed = 3 + Math.random() * 3.5;
       const vel = out.multiplyScalar(speed).add(new THREE.Vector3((Math.random() - 0.5) * 2, 3 + Math.random() * 3, (Math.random() - 0.5) * 2));
+      if (push) vel.add(new THREE.Vector3(push.x, push.y, push.z).multiplyScalar(0.7 + Math.random() * 0.6));
       const spin = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(14 / Math.max(0.3, size * 2));
       this.pieces.push({ mesh: piece, vel, spin, life: PIECE_LIFE * (0.8 + Math.random() * 0.4), floor, size, scale: piece.scale.clone() });
     }
