@@ -12,7 +12,7 @@ import bpy
 
 FPS = 30
 CLIPS = ["idle", "run", "jump", "fall", "doubleJump", "slide", "death", "shoot", "hurt", "charge"]
-LOOP = {"idle", "run", "fall", "slide", "charge"}
+LOOP = {"idle", "run", "fall", "slide", "charge", "strafeL", "strafeR", "backpedal"}
 
 
 def add_clips(rig, hip_scale=1.0, stance=None):
@@ -87,6 +87,46 @@ def add_clips(rig, hip_scale=1.0, stance=None):
         "spine": [(0, 0.16, 0.08), (0.5, 0.16, -0.08), (1, 0.16, 0.08)],
         "head": [(0, -0.1), (1, -0.1)],
     }, hips=[(0, 0), (0.25, 0.045), (0.5, 0), (0.75, 0.045), (1, 0)])
+
+    # Moving sideways, still facing ahead (the game blends these with the run by the way he's going): his hips
+    # turned half way into the move and his chest turned back to the front, so his legs run at a slant, mostly
+    # along their own front (they'd pass through each other swinging straight out to the side); shorter strides
+    # than the run, same length of cycle, so they stay in step blended. `side` +1: to his left, -1: his right
+    def strafe(name, side):
+        A = [(0, -0.75), (0.25, 0), (0.5, 0.6), (0.75, 0), (1, -0.75)]  # (the run's swing, smaller: + back)
+        B = [(0, 0.6), (0.25, 0), (0.5, -0.75), (0.75, 0), (1, 0.6)]  # the other leg, half a cycle on
+        fwd, out, wide = 0.9, 0.42, 0.13  # how a swing along the move splits into his hips' forward and sideways; legs apart
+        leg = lambda ks, o: [(t, fwd * a, 0, side * out * a + o * wide) for t, a in ks]
+        clip(name, 0.6, {
+            "hips": [(0, 0, side * 1.0), (1, 0, side * 1.0)],
+            "spine": [(0, 0.08, -side * 0.72), (0.5, 0.08, -side * 0.78), (1, 0.08, -side * 0.72)],
+            "head": [(0, -0.1, -side * 0.25), (1, -0.1, -side * 0.25)],
+            "thighL": leg(A, -1),
+            "shinL": [(0, 0.25), (0.25, 0.3), (0.5, 1.0), (0.75, 0.9), (1, 0.25)],
+            "thighR": leg(B, 1),
+            "shinR": [(0, 1.0), (0.25, 0.9), (0.5, 0.25), (0.75, 0.3), (1, 1.0)],
+            "upperArmL": [(0, 0.45, 0, 0.1), (0.5, -0.45, 0, 0.1), (1, 0.45, 0, 0.1)],
+            "foreArmL": [(0, -0.6), (0.5, -0.9), (1, -0.6)],
+            "upperArmR": [(0, -0.4, 0, 0.22), (0.5, 0.0, 0, 0.22), (1, -0.4, 0, 0.22)],  # (out clear of his knee)
+            "foreArmR": [(0, -0.3), (1, -0.3)],
+        }, hips=[(0, 0.015), (0.25, 0.05), (0.5, 0.015), (0.75, 0.05), (1, 0.015)])  # (a little up: blended, feet dip)
+    strafe("strafeL", 1)
+    strafe("strafeR", -1)
+
+    # Running backwards, facing ahead: each foot planted behind him and pushed out in front as he goes back,
+    # then lifted (heel up behind) and set down behind again; leaning a touch forward over it, shorter strides
+    clip("backpedal", 0.6, {
+        "thighL": [(0, 0.55), (0.25, 0.0), (0.5, -0.5), (0.75, 0.15), (1, 0.55)],
+        "shinL": [(0, 0.35), (0.25, 0.25), (0.5, 0.3), (0.75, 1.25), (1, 0.35)],
+        "thighR": [(0, -0.5), (0.25, 0.15), (0.5, 0.55), (0.75, 0.0), (1, -0.5)],
+        "shinR": [(0, 0.3), (0.25, 1.25), (0.5, 0.35), (0.75, 0.25), (1, 0.3)],
+        "spine": [(0, 0.14, 0.06), (0.5, 0.14, -0.06), (1, 0.14, 0.06)],
+        "head": [(0, -0.12), (1, -0.12)],
+        "upperArmL": [(0, -0.35, 0, 0.1), (0.5, 0.35, 0, 0.1), (1, -0.35, 0, 0.1)],
+        "foreArmL": [(0, -0.7), (0.5, -0.5), (1, -0.7)],
+        "upperArmR": [(0, 0.2), (0.5, -0.25), (1, 0.2)],
+        "foreArmR": [(0, -0.3), (1, -0.3)],
+    }, hips=[(0, 0.026), (0.25, 0.055), (0.5, 0.026), (0.75, 0.055), (1, 0.026)])
 
     # Rising: one knee up, the other leg back, the free arm up
     clip("jump", 0.25, {

@@ -5120,6 +5120,7 @@ function frame(now: number): void {
     yaw: p.yaw,
     pitch: p.pitch,
     speed: fit || sim.grind ? 0 : Math.hypot(p.vel.x, p.vel.z), // (on a rail: stood still on it, riding)
+    move: { x: p.vel.x, z: p.vel.z },
     grind: sim.grind ? { yaw: Math.atan2(-p.vel.x, -p.vel.z), crouch: (sim.grind.boost ?? 0) > 0 ? 1 : 0.3 } : undefined,
     grounded: p.grounded || !!fit || !!sim.grind, // (standing for Rivet, whatever the paused sim last said)
     vy: fit || sim.grind ? 0 : p.vel.y,

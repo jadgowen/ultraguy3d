@@ -37,6 +37,8 @@ export interface HeroPose {
   kit?: KitState;
   /** On a rail: the way he's going (a yaw), and how low he's kneeling (0..1: the boost is 1). */
   grind?: GrindPose;
+  /** His ground velocity (world), for which way he runs: ahead, to a side, backwards. */
+  move?: { x: number; z: number };
 }
 
 export interface GrindPose {

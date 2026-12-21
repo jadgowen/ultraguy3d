@@ -8,7 +8,7 @@ import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HeroKit, type KitBones, type KitState, NO_KIT, RIG_MARKS } from './kit';
 import { type Heat, heatGlow } from './heatGlow';
 import { TOOLS } from '../game/tools';
-import { BASE_CLIPS, type BaseClip, BONE_ALIASES, type BoneName, MATERIALS, OPTIONAL_CLIPS, OVERLAY_CLIPS, type OverlayClip } from './modelContract';
+import { BASE_CLIPS, type BaseClip, BONE_ALIASES, type BoneName, DIRECTION_CLIPS, type DirectionClip, MATERIALS, OPTIONAL_CLIPS, OVERLAY_CLIPS, type OverlayClip } from './modelContract';
 
 /** What he's doing, as far as choosing a clip goes. */
 export interface MotionState {
@@ -35,6 +35,16 @@ export function pickClip(s: MotionState): { clip: BaseClip; timeScale: number } 
 }
 
 const CROSSFADE = 0.12; // seconds to blend from one clip to the next
+/** How fast the run's blend follows a change of direction (per second). */
+const TURN_BLEND = 10;
+
+/** How much of each running clip, going this way: `rel` is the way he's moving less the way he faces
+ *  (+ to his left). Ahead is all run, square to a side all strafe, straight back all backpedal; in between,
+ *  shared (cos² and sin², so they add to 1). Pure, so it's tested. */
+export function directionWeights(rel: number): { run: number } & Record<DirectionClip, number> {
+  const c = Math.cos(rel), s = Math.sin(rel);
+  return { run: c > 0 ? c * c : 0, backpedal: c < 0 ? c * c : 0, strafeL: s > 0 ? s * s : 0, strafeR: s < 0 ? s * s : 0 };
+}
 /** The cannon arm comes up to aim this fast (fraction per second)... */
 const AIM_RAISE = 14;
 /** ...stays up this long after the last shot... */
@@ -76,6 +86,8 @@ export interface RigPose extends MotionState {
   kit?: KitState;
   /** On a rail: the way he's going, and how low he's kneeling (src/render/hero.ts). */
   grind?: { yaw: number; crouch: number };
+  /** His ground velocity (world): which way he's running, against the way he faces. */
+  move?: { x: number; z: number };
 }
 
 /** Grinding: how far round side-on he turns, and how fast he settles into it (and out of it). */
@@ -87,6 +99,9 @@ export class HeroRig {
   readonly root = new THREE.Group();
   private readonly mixer: THREE.AnimationMixer;
   private readonly base = new Map<BaseClip, THREE.AnimationAction>();
+  /** The run's other ways (if the model has them), played with it, and how much of each (eased). */
+  private readonly dirs = new Map<DirectionClip, THREE.AnimationAction>();
+  private dirW = directionWeights(0);
   private readonly overlay = new Map<OverlayClip, THREE.AnimationAction>();
   private readonly bones = new Map<BoneName, THREE.Object3D>();
   private readonly mats = new Map<string, THREE.MeshStandardMaterial>();
@@ -149,6 +164,10 @@ export class HeroRig {
       }
       this.base.set(name, action);
     }
+    for (const name of DIRECTION_CLIPS) {
+      const clip = gltf.animations.find((a) => a.name === name);
+      if (clip) this.dirs.set(name, this.mixer.clipAction(clip));
+    }
     const dj = this.base.get('doubleJump');
     if (dj) {
       dj.setLoop(THREE.LoopOnce, 1);
@@ -195,7 +214,45 @@ export class HeroRig {
     const prev = this.current ? this.base.get(this.current) : null;
     next.reset().setEffectiveWeight(1).play();
     if (prev) next.crossFadeFrom(prev, CROSSFADE, false);
+    if (this.current === 'run') this.leaveRun(CROSSFADE);
+    if (name === 'run')
+      for (const [n, d] of this.dirs) {
+        d.reset().play();
+        d.weight = this.dirW[n];
+        d.fadeIn(CROSSFADE);
+      }
     this.current = name;
+  }
+
+  /** The run's other ways fade out with it. */
+  private leaveRun(seconds: number): void {
+    for (const d of this.dirs.values()) if (d.isRunning()) d.fadeOut(seconds);
+  }
+
+  /** Shares the run among the ways he can run by which way he's going, and keeps them in step. (Each
+   *  action's own `weight`, so a crossfade going on still scales it.) */
+  private blendRun(dt: number, p: RigPose): void {
+    const run = this.base.get('run');
+    if (!run || !this.dirs.size || this.current !== 'run') return;
+    const v = p.move;
+    if (v && Math.hypot(v.x, v.z) > 0.3) {
+      let rel = Math.atan2(-v.x, -v.z) - this.root.rotation.y;
+      rel = Math.atan2(Math.sin(rel), Math.cos(rel));
+      const want = directionWeights(rel);
+      for (const n of DIRECTION_CLIPS)
+        if (!this.dirs.has(n)) {
+          want.run += want[n]; // (a way the model lacks: he runs it)
+          want[n] = 0;
+        }
+      const k = 1 - Math.exp(-TURN_BLEND * dt);
+      for (const n of ['run', ...DIRECTION_CLIPS] as const) this.dirW[n] += (want[n] - this.dirW[n]) * k;
+    }
+    run.weight = this.dirW.run;
+    for (const [n, d] of this.dirs) {
+      d.weight = this.dirW[n];
+      d.timeScale = run.timeScale;
+      d.time = run.time;
+    }
   }
 
   private overlayOnce(name: OverlayClip): void {
@@ -254,6 +311,7 @@ export class HeroRig {
     const from = this.current ? this.base.get(this.current) : null;
     dj.reset().setEffectiveWeight(1).play();
     if (from) dj.crossFadeFrom(from, 0.06, false);
+    if (this.current === 'run') this.leaveRun(0.06);
     this.oneShot = dj;
     this.current = 'doubleJump';
   }
@@ -285,6 +343,7 @@ export class HeroRig {
       // (on a rail he stands and rides it: the run under the grind pose had his legs going like a cartoon's)
       const { clip, timeScale } = p.grind ? { clip: 'idle' as const, timeScale: 1 } : pickClip(p);
       this.play(clip, timeScale);
+      this.blendRun(dt, p);
     }
     // Aim while firing (and a moment after) and while charging; otherwise the arm follows the clips
     const charging = p.charge > 0.15 && !p.down;

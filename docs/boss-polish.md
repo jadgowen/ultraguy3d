@@ -1770,6 +1770,29 @@ where Blender has them; the game's boots sit that much lower on them.
   floor (it fails on the old model).
 - **Noticed, not changed:** standing (idle) his boots measure 6–7 cm under the floor in game too; the run is on it.
 
+## Round 147: running every way
+
+Moving sideways or backwards, he played the forward run, so he ran ahead while gliding to the side or back.
+
+- ☑ **Three new clips** (`art/blender/v2_clips.py`; VANGUARD plays them round his run stance), each 0.6 s like the
+  run so they stay in step:
+  - **strafeL / strafeR:** his hips turned into the move (about 57°) and his chest turned back to face ahead, so
+    his legs run at a slant, mostly along their own front, set a little apart (swung straight out to the side
+    they'd pass through each other); shorter strides; the cannon held out clear of his knee.
+  - **backpedal:** each foot planted behind and pushed out in front as he goes back, then lifted heel-up behind
+    and set down again; leaning a touch over it.
+  - All clips clean at 2.5 cm; feet within about 1.5 cm of the floor in game going any one way, 4 cm at worst
+    for a moment on a back diagonal (two clips blended).
+- ☑ **Blended by direction** (`src/render/animator.ts`, `directionWeights`): the angle between the way he's moving
+  and the way he faces shares the run among the four (cos² and sin²: ahead all run, square to a side all strafe,
+  straight back all backpedal, a diagonal half and half), eased so a change of direction blends over about a
+  tenth of a second. They play in step with the run, crossfade in and out with it, and a model without them runs
+  every way as before (`docs/models.md`). The aim, the blade and the rest of the kit go over the top as before.
+- ☑ **Tests** (`tests/kit.test.ts`): the weights by direction; on the game model, to his left the strafe plays,
+  his hips turned over 0.6 rad while his shoulders stay within 0.4 of square; to his right the other strafe,
+  backwards the backpedal, ahead the run, and stopping they all fade.
+- **Still to do:** your playtest.
+
 ## Next
 
 <!-- Add notes here as you play. -->

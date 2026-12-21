@@ -91,6 +91,7 @@ Named clips, animated **in place** (the game moves him; clips must not):
 | `shoot` | no | a short recoil; layered on top of whatever else is playing |
 | `hurt` | no | flinch from a hit; layered on top |
 | `charge` (optional) | yes | bracing while the cannon charges (e.g. the free hand steadying it); layered on top |
+| `strafeL`, `strafeR`, `backpedal` (optional) | yes | running to his left, his right, and backwards while facing ahead; as long as `run` (they play in step with it, blended by the way he's going); without them he runs every way |
 
 Layered clips are measured against the rest pose, so they can start mid-move.
 

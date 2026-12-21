@@ -9,7 +9,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { describe, expect, it } from 'vitest';
 import { BLADE } from '../src/game/blade';
 import { ALL_TOOLS, type ToolId, WORN_TOOLS } from '../src/game/tools';
-import { HeroRig, type RigPose } from '../src/render/animator';
+import { directionWeights, HeroRig, type RigPose } from '../src/render/animator';
 import { SimpleHero } from '../src/render/hero';
 import type { HeroKit, KitState } from '../src/render/kit';
 
@@ -270,6 +270,60 @@ describe('the slide', () => {
         expect(lowest()).toBeLessThan(0.04);
       }
     }
+  });
+});
+
+describe('running every way, facing ahead', () => {
+  it('shares the run by the way he goes: ahead, a side, back, and half and half between', () => {
+    const near = (w: ReturnType<typeof directionWeights>, want: Partial<typeof w>) => {
+      for (const k of ['run', 'strafeL', 'strafeR', 'backpedal'] as const) expect(w[k]).toBeCloseTo(want[k] ?? 0, 5);
+    };
+    near(directionWeights(0), { run: 1 });
+    near(directionWeights(Math.PI / 2), { strafeL: 1 });
+    near(directionWeights(-Math.PI / 2), { strafeR: 1 });
+    near(directionWeights(Math.PI), { backpedal: 1 });
+    near(directionWeights(Math.PI / 4), { run: 0.5, strafeL: 0.5 });
+    near(directionWeights((-3 * Math.PI) / 4), { backpedal: 0.5, strafeR: 0.5 });
+  });
+
+  // Line across two bones (his hips: the thighs; his shoulders: the arms), as an angle off square (his right, +X)
+  const across = (r: HeroRig, a: string, b: string) => {
+    const l = world(r.root.getObjectByName(a)!), rr = world(r.root.getObjectByName(b)!);
+    return Math.atan2(-(l.z - rr.z), -(l.x - rr.x)); // (his left is -X: left minus right points -X, angle 0)
+  };
+  const weights = (r: HeroRig) => {
+    const rig = r as unknown as { base: Map<string, THREE.AnimationAction>; dirs: Map<string, THREE.AnimationAction> };
+    return { run: rig.base.get('run')!.getEffectiveWeight(), ...Object.fromEntries([...rig.dirs].map(([n, a]) => [n, a.getEffectiveWeight()])) } as Record<string, number>;
+  };
+
+  it('to his left: the strafe, hips turned into it, shoulders still square to the front', async () => {
+    const r = await rig();
+    play(r, 1, { speed: 7, move: { x: -7, z: 0 } }); // (facing -Z: his left is -X)
+    const w = weights(r);
+    expect(w.strafeL).toBeGreaterThan(0.95);
+    expect(w.run).toBeLessThan(0.05);
+    let hips = 0, shoulders = 0;
+    for (let i = 0; i < 36; i++) {
+      play(r, 1 / 60, { speed: 7, move: { x: -7, z: 0 } }, 1 + i / 60);
+      hips += across(r, 'thighL', 'thighR') / 36;
+      shoulders += across(r, 'upperArmL', 'upperArmR') / 36;
+    }
+    expect(Math.abs(hips)).toBeGreaterThan(0.6);
+    expect(Math.abs(shoulders)).toBeLessThan(0.4);
+  });
+
+  it('to his right and backwards: the strafe the other way, and the backpedal', async () => {
+    const r = await rig();
+    play(r, 1, { speed: 7, move: { x: 7, z: 0 } });
+    expect(weights(r).strafeR).toBeGreaterThan(0.95);
+    play(r, 1, { speed: 7, move: { x: 0, z: 7 } }, 1);
+    expect(weights(r).backpedal).toBeGreaterThan(0.95);
+    play(r, 1, { speed: 7, move: { x: 0, z: -7 } }, 2);
+    expect(weights(r).run).toBeGreaterThan(0.95);
+    // Stopping, they all go
+    play(r, 0.5, { speed: 0 }, 3);
+    const w = weights(r);
+    expect(w.strafeL + w.strafeR + w.backpedal).toBeLessThan(0.01);
   });
 });
 
