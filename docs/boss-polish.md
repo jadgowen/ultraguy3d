@@ -1878,6 +1878,20 @@ The double jump was a tuck and open-out, with a small blue puff and his boots fl
   the ring shows, then goes.
 - **Still to do:** your playtest.
 
+## Round 153: more powerful sword swings
+
+- ☑ **His body in the cuts** (`src/render/kit.ts`, `CUTS`, `CUT_DROP`): a bigger wind-up turn of his shoulders
+  (about half as much again) and a harder turn through, leaning in further as each lands (the overhead from leaning
+  back to well over it); the stroke itself a hundredth of a second quicker (each cut as long as before overall);
+  a step in with his left foot on every cut now, not just the overhead (a long one for it); and his hips dropped
+  into the cut as far as the step lets his boots stay on the floor (about 1 cm on a diagonal, 4 on the overhead).
+- ☑ **The swing** (`src/main.ts`, `swing`): a heavy low whoosh under the sharp one, the view jolts (twice as hard
+  for the overhead), a buzz on a pad. The blade's trail lasts 0.17 s, not 0.13, so the sweep is longer.
+- ☑ **The hit** (`bladeHit`): everything stops for 0.045 s as the blade bites, a bigger spray of sparks, a crack over
+  the punch, the view jolts, a rumble.
+- ☑ **Test** (`tests/kit.test.ts`): each cut lands with his hips down, the overhead most, and his boots on the floor.
+- **Still to do:** your playtest.
+
 ## Next
 
 <!-- Add notes here as you play. -->

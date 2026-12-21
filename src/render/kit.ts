@@ -148,10 +148,12 @@ export interface Cut {
   lean: [number, number];
 }
 export const CUTS: Cut[] = [
-  { wind: 0.06, slash: 0.1, hold: 0.2, arm: [v(0.3, 0.6, -0.75), v(-0.8, -0.45, -0.4)], blade: [v(0.45, 0.85, -0.25), v(-0.7, -0.55, -0.45)], twist: [-0.5, 0.45], lean: [0, 0.15] },
-  { wind: 0.06, slash: 0.1, hold: 0.2, arm: [v(-0.75, 0.6, -0.35), v(0.3, -0.45, -0.85)], blade: [v(-0.55, 0.8, -0.2), v(0.55, -0.6, -0.6)], twist: [0.55, -0.45], lean: [0, 0.15] },
-  { wind: 0.12, slash: 0.11, hold: 0.32, arm: [v(-0.12, 1, 0.12), v(-0.08, -0.3, -0.95)], blade: [v(0, 0.5, 0.9), v(0, -0.5, -0.88)], twist: [0.1, 0], lean: [-0.18, 0.45] },
+  { wind: 0.06, slash: 0.09, hold: 0.21, arm: [v(0.3, 0.6, -0.75), v(-0.8, -0.45, -0.4)], blade: [v(0.45, 0.85, -0.25), v(-0.7, -0.55, -0.45)], twist: [-0.75, 0.62], lean: [-0.06, 0.28] },
+  { wind: 0.06, slash: 0.09, hold: 0.21, arm: [v(-0.75, 0.6, -0.35), v(0.3, -0.45, -0.85)], blade: [v(-0.55, 0.8, -0.2), v(0.55, -0.6, -0.6)], twist: [0.8, -0.62], lean: [-0.06, 0.28] },
+  { wind: 0.12, slash: 0.1, hold: 0.33, arm: [v(-0.12, 1, 0.12), v(-0.08, -0.3, -0.95)], blade: [v(0, 0.5, 0.9), v(0, -0.5, -0.88)], twist: [0.15, 0], lean: [-0.3, 0.62] },
 ];
+/** How far his weight drops into a cut as it lands (m): as far as the step in lets him, boots on the floor. */
+export const CUT_DROP = { diagonal: 0.025, overhead: 0.045 };
 /** How long after its hold a cut takes to hand him back to the clips. */
 export const CUT_OUT = 0.16;
 /** The blade at rest in his hand, hilt only: pointing ahead and a little down, the way the fist holds it. */
@@ -177,7 +179,7 @@ export function cutPose(c: Cut, t: number, start: THREE.Vector3): { blade: THREE
  * cut leaves a sweep behind it (the motion blur EDGE's own blade has), fading as it goes.
  */
 export class SwordTrail {
-  static readonly LIFE = 0.13;
+  static readonly LIFE = 0.17;
   readonly mesh: THREE.Mesh;
   private readonly geo = new THREE.BufferGeometry();
   private samples: { t: number; a: THREE.Vector3; b: THREE.Vector3 }[] = [];
@@ -765,6 +767,9 @@ export class HeroKit {
     }
     turnAbout(bones.spine, root, up, twist);
     turnAbout(bones.hips, root, side, -lean);
+    // His weight drops into a cut as it lands (with the step in, below): a little for the diagonals, more for
+    // the overhead
+    if (cutAt && b) root.position.y -= (b.combo === 2 ? CUT_DROP.overhead : CUT_DROP.diagonal) * cutAt.k * w.cut;
     root.updateMatrixWorld(true);
 
     // The Ray Line: the left fist points where it goes
@@ -804,9 +809,9 @@ export class HeroKit {
       pointLimb(bones.upperArmL, this.tipL, toWorld(cutAt.arm), w.cut);
       // The cannon arm down and back out of the way, for balance
       pointLimb(bones.upperArmR, this.tipR, dir(0.45, -0.8, 0.35), w.cut * 0.6 * free);
-      // The overhead: a step in with his left foot as it comes down
-      if (b && b.combo === 2) {
-        const k = cutAt.k * w.cut;
+      // A step in with his left foot as each comes down (a long one for the overhead), knees bent under him
+      if (b) {
+        const k = cutAt.k * w.cut * (b.combo === 2 ? 1 : 0.7);
         pointLimb(bones.thighL, this.kneeL, dir(0, -0.85, -0.5), k);
         pointLimb(bones.thighR, this.kneeR, dir(0, -0.9, 0.42), k);
       }

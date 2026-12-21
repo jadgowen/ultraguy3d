@@ -1278,6 +1278,8 @@ const ZAP = ['#ffffff', '#fff27a', '#9fd8ff'];
 const WATER = ['#ffffff', '#bff0ff', '#5fd0f0'];
 let shake = 0;
 let hitStop = 0;
+/** The blade biting: a freeze this long (s), so a cut lands with weight. */
+const BLADE_HIT_STOP = 0.045;
 let killStopWait = 0;
 /** OVERDRIVE's lines: said once a session (the first time it's ready, the first time it's on). */
 const odSaid = new Set<string>();
@@ -3460,7 +3462,11 @@ function present(): void {
         arm.swing(ev.combo);
         // Its sweep of light, turned to match the cut: down from his right, down from his left, straight down
         slashArc.swing(slashFrom(), sim.player.yaw, ev.combo, slashTilt(), settings.thirdPerson ? 0.85 : 0.7, CUT_ROLL[Math.min(2, ev.combo)]);
-        sound.play('whoosh', { volume: 0.5, rate: 1.3 + ev.combo * 0.15 });
+        // A sharp whoosh over a heavy one, a jolt and a buzz: harder for the overhead
+        sound.play('whoosh', { volume: 0.55, rate: 1.3 + ev.combo * 0.15 });
+        sound.play('whoosh', { volume: 0.4, rate: 0.7 });
+        shake = Math.max(shake, ev.combo >= 2 ? 0.07 : 0.035);
+        rumble(input.padDevice, 50, 0.15, ev.combo >= 2 ? 0.45 : 0.3);
         break;
       case 'slashWave':
         // The overhead comes down and throws its wave: a crack, a hum, a kick
@@ -3495,8 +3501,13 @@ function present(): void {
         sound.play('select', { volume: 0.25, rate: 0.8 });
         break;
       case 'bladeHit':
-        particles.burst(ev.at, ['#ffffff', '#ff5a6a', '#ffd0d0'], 10, 6, 0.06, 0.25, 2);
-        sound.play('punch', { volume: 0.7 });
+        // The blade bites: everything stops for an instant, a spray of sparks, a crack over the punch, a jolt
+        particles.burst(ev.at, ['#ffffff', '#ff5a6a', '#ffd0d0'], 18, 8, 0.07, 0.3, 2);
+        sound.play('punch', { volume: 0.8 });
+        sound.play('zap', { volume: 0.3, rate: 1.8 });
+        hitStop = Math.max(hitStop, BLADE_HIT_STOP);
+        shake = Math.max(shake, 0.07);
+        rumble(input.padDevice, 60, 0.35, 0.5);
         break;
       case 'parried':
         particles.burst(ev.at, ['#ffffff', '#ff5a6a', '#fff27a'], 10, 6, 0.05, 0.25, 0);

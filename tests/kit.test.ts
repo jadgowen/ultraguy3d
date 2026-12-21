@@ -12,7 +12,7 @@ import { ALL_TOOLS, type ToolId, WORN_TOOLS } from '../src/game/tools';
 import { directionWeights, HeroRig, landWeight, type RigPose } from '../src/render/animator';
 import { SimpleHero } from '../src/render/hero';
 import { AIR_BURST, AirBursts } from '../src/render/airBurst';
-import type { HeroKit, KitState } from '../src/render/kit';
+import { CUTS, type HeroKit, type KitState } from '../src/render/kit';
 
 async function rig() {
   const buf = readFileSync(join(__dirname, '../public/models/hero.glb'));
@@ -299,6 +299,27 @@ describe('the jump', () => {
     play(r, 0.4, { grounded: false, vy: 6 }, 1.12);
     expect(world(r.root.getObjectByName('shinL')!).z).toBeLessThan(world(hips).z - 0.3); // knee up ahead (he faces -z)
     expect(world(r.root.getObjectByName('foreArmL')!).y).toBeGreaterThan(world(head).y); // elbow up past his head
+  });
+});
+
+describe('the cuts, with his weight in them', () => {
+  it('each lands with a step in and his hips down, his boots still on the floor; the overhead most', async () => {
+    const r = await rig();
+    play(r, 1, {});
+    const hips = r.root.getObjectByName('hips')!;
+    const stood = world(hips).y;
+    const drops: number[] = [];
+    for (const combo of [0, 1, 2]) {
+      const c = CUTS[combo];
+      const end = c.wind + c.slash + 0.03; // (just landed)
+      for (let i = 0; i <= Math.round(end * 60); i++) play(r, 1 / 60, { kit: kit({ blade: { since: i / 60, combo, held: 0, lunge: 0 } }) }, 2 + combo + i / 60);
+      drops.push(stood - world(hips).y);
+      expect(lowest(r)).toBeGreaterThan(-0.025);
+      play(r, 0.8, {}, 2.5 + combo);
+    }
+    expect(drops[0]).toBeGreaterThan(0.008);
+    expect(drops[1]).toBeGreaterThan(0.008);
+    expect(drops[2]).toBeGreaterThan(0.035);
   });
 });
 
