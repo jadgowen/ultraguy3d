@@ -69,10 +69,17 @@ describe.each(files)('the game playing %s', (path) => {
     expect(rig.aimWeight).toBe(0);
     expect(offAim()).toBeGreaterThan(0.5);
 
-    // Firing: up to the aim within a few frames
+    // Firing: up to the aim within a few frames, kicked off it by the shot, and back on it as that settles
     rig.fire();
     frames(8);
     expect(rig.aimWeight).toBe(1);
+    expect(offAim()).toBeLessThan(0.06);
+    frames(12);
+    expect(offAim()).toBeLessThan(0.02);
+    rig.fire(2); // (a full charge kicks hardest)
+    frames(1);
+    expect(offAim()).toBeGreaterThan(0.2);
+    frames(30);
     expect(offAim()).toBeLessThan(0.02);
 
     // A while after the last shot it lowers again

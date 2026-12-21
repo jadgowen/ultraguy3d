@@ -1373,9 +1373,11 @@ function present(): void {
         if (!charged && sim.arsenal.equipped === 'buster') {
           const od = sim.overdrive > 0;
           sound.play('shoot', { volume: od ? 0.4 : 0.32, rate: od ? 1.55 + Math.random() * 0.1 : 1.15 + Math.random() * 0.15 + sim.heat * 0.2 });
-          // Each bolt: a tick in the hands (in overdrive, a heavier one)
-          rumble(input.padDevice, 40, od ? 0.25 : 0.03, od ? 0.45 : 0.16 + sim.heat * 0.2);
-          if (od) shake = Math.max(shake, 0.03);
+          // Each bolt: a spit of sparks off the muzzle, a tick in the hands, a nudge of the view (in overdrive,
+          // heavier)
+          particles.burst(sim.muzzle(), ['#fff6a0', '#ffffff', '#ffd23f'], 4, 3, 0.035, 0.12, 0);
+          rumble(input.padDevice, 40, od ? 0.25 : 0.06, od ? 0.45 : 0.2 + sim.heat * 0.2);
+          shake = Math.max(shake, od ? 0.04 : 0.02);
         }
         if (sim.arsenal.equipped === 'bubble') sound.play('bubble', { volume: 0.6 });
         break;
@@ -1384,7 +1386,12 @@ function present(): void {
         if (sim.walker && ev.level === 2) walkerModel.cannonFired();
         hero.fire(ev.level);
         sound.play('chargeShot', { volume: ev.level === 2 ? 1 : 0.7, rate: ev.level === 2 ? 0.9 : 1.15 });
-        shake = Math.max(shake, ev.level === 2 ? 0.15 : 0);
+        // A blast off the muzzle (a full charge: a bigger one, a boom under it and the view knocked)
+        particles.burst(sim.muzzle(), ev.level === 2 ? ['#ffffff', '#7fffd4', '#ffd23f', '#5fb4ff'] : ['#ffffff', '#5fb4ff', '#9fd8ff'], ev.level === 2 ? 22 : 12, ev.level === 2 ? 7 : 5, 0.06, 0.3, 0);
+        sound.play('punch', { volume: ev.level === 2 ? 0.55 : 0.35, rate: 0.6 });
+        if (ev.level === 2) sound.play('explode', { volume: 0.35, rate: 1.5 });
+        if (ev.level !== 2) rumble(input.padDevice, 80, 0.3, 0.3);
+        shake = Math.max(shake, ev.level === 2 ? 0.2 : 0.07);
         break;
       case 'overheat':
         // Too hot: a hiss and a clunk; it vents

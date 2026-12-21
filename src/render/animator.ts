@@ -63,6 +63,9 @@ const AIM_LOWER = 3.5;
 const CHARGE_FADE = 8;
 /** Charged shots kick harder: the shoot clip's weight is 1 + this x the charge level. */
 const CHARGED_KICK = 0.8;
+/** The cannon's recoil, over the aim: how hard a shot kicks (a plain bolt; charged, levels 1 and 2), and how fast
+ *  it settles (per second). At full: the muzzle thrown up, his chest knocked back and his right shoulder round. */
+export const RECOIL = { bolt: 0.35, charged: [0.7, 1] as const, settle: 14, arm: 0.38, lean: 0.16, twist: 0.16, shove: 0.06 };
 const HOLD: readonly BaseClip[] = ['jump', 'death']; // play once and hold the last frame
 const CHARGE_GLOW = new THREE.Color('#5fb4ff');
 /** The double jump lights his boots VERTEX's lime (the Spring Boots are in them), this long. */
@@ -121,6 +124,8 @@ export class HeroRig {
   /** 0 the arm follows the clips, 1 it points where you aim. */
   aimWeight = 0;
   private aimHold = 0;
+  /** The cannon's kick, 0..1, settling. */
+  recoil = 0;
   /** The cannon arm's rest pose: put back each frame, so clips that don't move it leave it at rest. */
   private readonly armRest = new THREE.Quaternion();
   private chargeWeight = 0;
@@ -299,6 +304,7 @@ export class HeroRig {
   /** A shot: the arm comes up (and stays up a moment), the cannon kicks, harder when charged. */
   fire(chargeLevel = 0): void {
     this.overlay.get('shoot')?.reset().setEffectiveWeight(1 + chargeLevel * CHARGED_KICK).play();
+    this.recoil = Math.max(this.recoil, chargeLevel ? RECOIL.charged[Math.min(2, chargeLevel) - 1] : RECOIL.bolt);
     this.flashTime = chargeLevel ? 0.12 : 0.06;
     this.flash.scale.setScalar(1 + chargeLevel * 0.8);
     this.aimHold = AIM_HOLD;
@@ -378,6 +384,7 @@ export class HeroRig {
     this.mixer.update(dt);
     if (this.grindW > 0) this.grindPose(this.grindW, this.crouch);
     if (this.aimWeight > 0) this.aim(p.yaw, p.pitch, this.aimWeight);
+    this.kickBack(dt);
     this.root.updateMatrixWorld(true);
     this.kit?.pose(kitPose);
     this.glow(p);
@@ -453,6 +460,26 @@ export class HeroRig {
     const aimed = parentWorld.invert().multiply(turn.multiply(armWorld));
     arm.quaternion.copy(this.qc.copy(arm.quaternion).slerp(aimed, weight));
     arm.updateMatrixWorld(true);
+  }
+
+  /** The cannon kicks: over the aim (which would otherwise hold it dead still), the muzzle's thrown up, his
+   *  chest knocked back and his right shoulder round, and he's shoved back a touch; settling fast. */
+  private kickBack(dt: number): void {
+    if (this.recoil <= 0.001) {
+      this.recoil = 0;
+      return;
+    }
+    const k = this.recoil;
+    const b = this.root.rotation.y;
+    const right = new THREE.Vector3(Math.cos(b), 0, -Math.sin(b));
+    const up = new THREE.Vector3(0, 1, 0);
+    this.root.position.x += Math.sin(b) * RECOIL.shove * k; // (back: he faces -sin, -cos)
+    this.root.position.z += Math.cos(b) * RECOIL.shove * k;
+    this.root.updateMatrixWorld(true);
+    this.turnWorld(this.bones.get('spine'), right, RECOIL.lean * k); // (leaning back)
+    this.turnWorld(this.bones.get('spine'), up, -RECOIL.twist * k); // (his right shoulder back)
+    this.turnWorld(this.bones.get('upperArmR'), right, RECOIL.arm * k); // (the muzzle up)
+    this.recoil *= Math.exp(-RECOIL.settle * dt);
   }
 
   /** The double jump's flash on his boots: lime, bright at once, fading. */

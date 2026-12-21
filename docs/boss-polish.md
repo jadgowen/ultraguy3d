@@ -1892,6 +1892,23 @@ The double jump was a tuck and open-out, with a small blue puff and his boots fl
 - ☑ **Test** (`tests/kit.test.ts`): each cut lands with his hips down, the overhead most, and his boots on the floor.
 - **Still to do:** your playtest.
 
+## Round 154: more powerful cannon shots
+
+**Found:** in third person the cannon didn't kick at all. Each shot played the small `shoot` recoil clip, but the
+aim (which raises the arm onto where you're aiming every frame) went over the top of it and held the arm dead still.
+
+- ☑ **The recoil, over the aim** (`src/render/animator.ts`, `RECOIL`, `kickBack`): each shot throws the muzzle up,
+  knocks his chest back and his right shoulder round, and shoves him back a touch, settling in about a tenth of a
+  second. A plain bolt kicks a little (so a stream of them judders), a charged shot twice as hard, a full charge
+  hardest: the muzzle up about 0.38 rad.
+- ☑ **Each bolt** (`src/main.ts`, `fire`): a spit of sparks off the muzzle, a stronger tick in the hands, a nudge of
+  the view.
+- ☑ **A charged shot** (`chargeShot`): a blast of sparks off the muzzle, a deep punch under the charge sound, and a
+  jolt of the view; a full charge, a bigger blast, a boom and a hard knock.
+- ☑ **Tests** (`tests/heroRig.test.ts`): a shot kicks the cannon off the aim and it settles back onto it; a full
+  charge kicks it more than 0.2 rad.
+- **Still to do:** your playtest.
+
 ## Next
 
 <!-- Add notes here as you play. -->
