@@ -12,6 +12,8 @@ export interface FrameInput {
   firePressed: boolean;
   /** The Ultra Blast's button went down. */
   blastPressed: boolean;
+  /** ...and is held (the UltraGlider: hold it to lock on). */
+  blastHeld: boolean;
   lookX: number;
   lookY: number;
   /** Q/E and the mouse wheel: weapons to step through (-1 back, +1 forward). */
@@ -66,6 +68,8 @@ export class Input {
   private inspectLatch = false;
   private mouseDown = false;
   private rightDown = false;
+  /** The right mouse button, held. */
+  private blastDown = false;
   private lookX = 0;
   private lookY = 0;
   private weaponStep = 0;
@@ -128,7 +132,7 @@ export class Input {
       if (e.code === 'Escape' && this.active && !this.locked) this.onPause();
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
-    addEventListener('blur', () => { this.keys.clear(); this.mouseDown = this.rightDown = false; });
+    addEventListener('blur', () => { this.keys.clear(); this.mouseDown = this.rightDown = this.blastDown = false; });
 
     addEventListener('mousedown', (e) => {
       if (e.button === 1 && this.active) {
@@ -136,7 +140,7 @@ export class Input {
         this.lineLatch = true;
       }
       // Right mouse: the Ultra Blast. The thumb buttons: the Edge Blade (as R does)
-      if (e.button === 2 && this.active) this.blastLatch = true;
+      if (e.button === 2 && this.active) this.blastLatch = this.blastDown = true;
       if ((e.button === 3 || e.button === 4) && this.active) {
         e.preventDefault();
         this.rightDown = true;
@@ -148,6 +152,7 @@ export class Input {
     });
     addEventListener('mouseup', (e) => {
       if (e.button === 0) this.mouseDown = false;
+      if (e.button === 2) this.blastDown = false;
       if (e.button === 3 || e.button === 4) this.rightDown = false;
     });
     addEventListener('mousemove', (e) => {
@@ -208,6 +213,7 @@ export class Input {
       fireHeld: this.mouseDown || this.held('fire') || ph('fire'),
       firePressed: this.fireLatch || pa('fire'),
       blastPressed: this.blastLatch || pa('blast'),
+      blastHeld: this.blastDown || this.held('blast') || ph('blast'),
       lookX: this.lookX,
       lookY: this.lookY,
       weaponStep: this.weaponStep + (pa('nextWeapon') ? 1 : 0) - (pa('prevWeapon') ? 1 : 0) + (pa('blade') && !this.bladeOnPad ? 1 : 0) - (pa('line') && !this.lineOnPad ? 1 : 0),

@@ -4,7 +4,7 @@
 // lines; this only shows it.
 import * as THREE from 'three';
 import { BOSS_D, LEGS, legAt, railPoint, railSlope, railX } from '../../flight/course';
-import { type FlightEvent, type FlightSim, GLIDER, type Target } from '../../flight/flight';
+import { type FlightEvent, type FlightSim, GLIDER, LOCK, type Target } from '../../flight/flight';
 import { AMBUSH } from '../../flight/ambush';
 import { SKYBOX } from '../../flight/skybox';
 import { CullMesh } from '../cull';
@@ -101,6 +101,13 @@ export class FlightView {
   private readonly reticle: THREE.LineLoop[] = [];
   private readonly reticleMat = new THREE.LineBasicMaterial({ color: '#7dffd8', transparent: true, opacity: 0.85, depthTest: false });
   private readonly lockMark: THREE.LineLoop;
+  /** Lock-on: a red bracket on each painted target, snapping in as it's painted (when, for each). */
+  private readonly paintMarks: THREE.LineSegments[] = [];
+  private readonly paintMat = new THREE.LineBasicMaterial({ color: '#ff4a6a', depthTest: false, transparent: true });
+  private readonly paintedAt: number[] = [];
+  private clock = 0;
+  /** A near miss: the speed lines flash (1, fading). */
+  private nearK = 0;
   private readonly trails: Trail[];
   private readonly eng = [new THREE.Vector3(), new THREE.Vector3()];
   private trailsSet = false;
@@ -165,6 +172,21 @@ export class FlightView {
     this.lockMark = new THREE.LineLoop(d, new THREE.LineBasicMaterial({ color: '#ffb040', depthTest: false, transparent: true }));
     this.lockMark.renderOrder = 10;
     this.scene.add(this.lockMark);
+    // The lock-on's brackets: four corners, like the reticle's but red
+    const bp: THREE.Vector3[] = [];
+    for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      bp.push(new THREE.Vector3(sx * 2.2, sy * 2.2, 0), new THREE.Vector3(sx * 1.2, sy * 2.2, 0));
+      bp.push(new THREE.Vector3(sx * 2.2, sy * 2.2, 0), new THREE.Vector3(sx * 2.2, sy * 1.2, 0));
+    }
+    const bg = new THREE.BufferGeometry().setFromPoints(bp);
+    for (let i = 0; i < LOCK.max; i++) {
+      const m = new THREE.LineSegments(bg, this.paintMat);
+      m.renderOrder = 11;
+      m.visible = false;
+      this.scene.add(m);
+      this.paintMarks.push(m);
+      this.paintedAt.push(-9);
+    }
   }
 
   /** What happened this step, to see. */
@@ -215,7 +237,26 @@ export class FlightView {
         case 'deflect':
           this.impacts.spawn(e.at, '#9fffe8');
           break;
+        case 'lock':
+          this.paintedAt[e.n - 1] = this.clock;
+          this.impacts.spawn(e.at, '#ff4a6a');
+          break;
+        case 'volley':
+          this.particles.burst(e.at, ['#ffffff', '#ffd0a0', '#ff4a6a'], 10 + e.n * 3, 8, 0.15, 0.4, 0);
+          this.shake = Math.max(this.shake, 0.12 + e.n * 0.03);
+          break;
+        case 'nearMiss':
+          this.nearK = 1;
+          this.particles.burst(e.at, ['#ffffff', '#9fffe8', '#5ef0c8'], 18, 12, 0.1, 0.35, 0);
+          this.shake = Math.max(this.shake, 0.12);
+          break;
         case 'boom':
+          if (e.small) {
+            this.particles.burst(e.at, ['#ffb040', '#ffffff', '#ff4a6a'], 26, 14, 0.4, 0.6, 0);
+            this.impacts.spawn(e.at, '#ffb040');
+            this.shake = Math.max(this.shake, 0.1);
+            break;
+          }
           this.particles.burst(e.at, ['#ffb040', '#ffffff', '#ffe090', '#ff6a20'], 70, 26, 0.6, 1.1, 0);
           this.particles.burst(e.at, ['#ff6a20', '#5a3a30', '#ffd060'], 30, 10, 0.9, 1.8, -2);
           this.impacts.spawn(e.at, '#ffb040');
@@ -379,8 +420,9 @@ export class FlightView {
     for (let i = 0; i < 2; i++) this.trails[i].push(this.eng[i], tw, g.crashed > 0 ? 0 : g.thrust > 0 ? 1 : 0.55);
     // Speed lines, boosting
     this.boostK += ((g.thrust > 0 && g.crashed <= 0 ? 1 : 0) - this.boostK) * Math.min(1, dt * 6);
-    this.streakMat.opacity = this.boostK * 0.55;
-    this.streaks.visible = this.boostK > 0.02;
+    this.nearK = Math.max(0, this.nearK - dt * 3);
+    this.streakMat.opacity = Math.max(this.boostK * 0.55, this.nearK * 0.8);
+    this.streaks.visible = this.boostK > 0.02 || this.nearK > 0.02;
     if (this.streaks.visible) {
       this.streakAt.forEach((st, i) => {
         st.z -= dt * g.speed * 1.4;
@@ -441,8 +483,23 @@ export class FlightView {
       r.quaternion.copy(camera.quaternion);
       r.visible = g.crashed <= 0 && !sim.won;
     });
-    // The Ultra Blast's lock: a turning diamond on what it'd go for
-    const target = g.blastWait <= 0 && g.crashed <= 0 ? sim.lockOn() : null;
+    // Lock-on: a bracket on each painted target, snapping in from wide; the volley's missiles trailing smoke
+    this.clock = time;
+    const painted = sim.lockedAt();
+    this.paintMarks.forEach((m, i) => {
+      const p = painted[i];
+      m.visible = !!p && g.crashed <= 0;
+      if (!p) return;
+      const k = Math.min(1, (time - this.paintedAt[i]) / 0.12);
+      m.position.set(p.x, p.y, p.z);
+      m.quaternion.copy(camera.quaternion);
+      // (the same size on screen however far off: about a fortieth of the distance)
+      const far = Math.max(1, camera.position.distanceTo(m.position) / 40);
+      m.scale.setScalar(far * (1 + (1 - k) * 1.6 + Math.sin(time * 14 + i) * 0.05));
+    });
+    for (const ms of sim.missiles) if (ms.small && Math.random() < 0.6) this.particles.burst(ms.pos, ['#ffffff', '#ffd0a0', '#c8c8d0'], 1, 1.2, 0.3, 0.4, 0);
+    // The Ultra Blast's lock: a turning diamond on what it'd go for (not while painting)
+    const target = g.blastWait <= 0 && g.crashed <= 0 && !sim.painting ? sim.lockOn() : null;
     const where = target ? sim.targets().find((t) => sameTarget(t.target, target))?.pos : null;
     this.lockMark.visible = !!where;
     if (where) {

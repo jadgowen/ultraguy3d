@@ -1159,11 +1159,12 @@ export const MISSION9: Record<string, Line[]> = {
 export const SORTIE: Record<string, Line[]> = {
   start: [
     R("Bay doors open! The UltraGlider's all yours. Steer with the stick, hold fire for the lasers, and the Ultra Blast homes in on whatever's in the diamond."),
+    R("Hold the Blast instead and it marks everything you sweep across: let go and they all get one. Six at a time, I'm not made of missiles."),
     R("Roll with jump: shots bounce right off you. Somebody told me that once, a long time ago. Never forgot it."),
     P('BWEE! (from the bubble behind you: it has its seatbelt on)'),
   ],
   launch: [R("Along the coast first: the last of the world that's finished. Then it's backface, then nothing at all.")],
-  arches: [R('Arches! Through the middle, or over the top. Not into the side. I just painted that.')],
+  arches: [R('Arches! Through the middle, or over the top. Not into the side. I just painted that. Close is fine, though: shave past anything and the boost tops itself up.')],
   behind: [P('BWEE BWEE! (behind! behind!)'), R("Darts on your tail! Let them past, then shoot them. Or roll if they shoot first.")],
   kite: [R("That's a kite. It gets in front and fires back three at a time. Roll through it, or don't be there.")],
   backface: [R("There's the edge. Past here nobody painted anything. Mind the grey. And the pink checks: that's where a texture didn't load.")],

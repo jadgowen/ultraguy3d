@@ -2085,6 +2085,29 @@ the middle of a 72 px dial, so a long one (a pad's D-pad) broke onto two lines.
 - ☑ Checked in game (camera shots of the gate, the pedestal); 868 tests pass.
 - **Still to do:** your playtest.
 
+## Round 167: the glider's lock-on and near misses
+
+- ☑ **Lock-on** (`src/flight/flight.ts` `LOCK`, `paint`, `lockedAt`; `src/input.ts` `blastHeld`): hold the Ultra
+  Blast's button and, after a beat (0.22 s), the reticle paints whatever comes into it (a 0.36 rad cone, out to
+  230 m), one every 0.11 s, up to six; each machine once, SKYBOX's core or star as often as you like. Let go and a
+  missile goes for each, fanned out across and up, turning in hard; each bursts small (5 m) for 4, enough for a
+  kite or a pylon, 2 to SKYBOX, no fireball. Then the Blast's cooldown. A tap is still the Ultra Blast, and so is
+  a hold that painted nothing, so holding never wastes it.
+- ☑ **Seen and heard** (`src/render/flight/view.ts`, `craft.ts`, `src/main.ts`): red corner brackets on each
+  painted target, snapping in from wide and the same size on screen at any range (the Blast's diamond hides
+  while you paint); a rising tick per lock; the volley a rush of launches, a kick and a rumble; small missiles
+  trailing smoke; small bursts.
+- ☑ **Near misses** (`NEAR`): skim past a solid (a sea stack, an arch, a tower, a walkway, a piston, a gate's
+  hole) within 2.6 m of its face without touching it and, once you're past, the boost meter fills back 0.3 (and
+  it's not spent any more); not more than once each 0.45 s (an arch is three solids). Touch it and you get the
+  scrape, no reward. A whoosh, NEAR MISS +BOOST, the speed lines flash, sparks off it, a rumble.
+- ☑ Rivet says both: holding the Blast in the opening lines, shaving past things at the arches.
+- ☑ Tests (`tests/flight.test.ts`): five kites painted and all shot down by the volley, no fireball; no more than
+  six, each once; a tap (and an empty hold) is still the Blast; skimming a stack gives one near miss and the
+  meter back; touching one gives none. Checked in game: five brackets, the volley fanning out, all five down;
+  NEAR MISS past a sea stack. 873 tests pass.
+- **Still to do:** your playtest (how fast it paints, how hard the volley hits, the near miss's band and refill).
+
 ## Next
 
 <!-- Add notes here as you play. -->

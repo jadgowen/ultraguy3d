@@ -8,6 +8,10 @@
 //    you're steering), pulled a little toward a machine near the line.
 //  - the Ultra Blast: a homing bolt at whatever's nearest the line ahead (or straight on), that bursts
 //    and takes everything round it. A few seconds between them.
+//  - lock-on: hold the Blast's button instead and the reticle paints what comes into it, one a beat, up to six;
+//    let go and a missile goes for each (LOCK). Let go before anything's painted and it's the Ultra Blast.
+//  - near misses: skim past a tower, an arch, a walkway or a piston without touching it and the meter fills
+//    back a way (NEAR): the closer you fly, the more you can boost.
 //  - the roll: a barrel roll that knocks shots aside (back the way they came, to hit what fired them)
 //    and throws you sideways.
 //  - boost and brake, off one meter that fills back up.
@@ -47,6 +51,16 @@ export const GLIDER = {
   ace: 130,
 } as const;
 
+/** Lock-on: hold the Blast's button past `tap` and it paints a target every `every` s (in `cone` of the nose,
+ *  `range` off), up to `max` (SKYBOX's targets can be painted more than once); let go and a missile goes for
+ *  each, fanned out (`fan` m/s across each), homing harder than the Blast's, bursting small (`radius`) for
+ *  `damage` (`boss` to SKYBOX). The Blast's cooldown after. */
+export const LOCK = { tap: 0.22, every: 0.11, max: 6, cone: 0.36, range: 230, speed: 95, turn: 9, life: 2.4, size: 1.2, radius: 5, damage: 4, boss: 2, fan: 9 } as const;
+
+/** Near misses: within `band` m of a solid's face (not touching), past it, the meter fills back `refill`; not
+ *  more than once each `gap` s (an arch is three solids). */
+export const NEAR = { band: 2.6, refill: 0.3, gap: 0.45 } as const;
+
 /** The new machines' ways: a strip's speed down the lane and its winding; a seeker's (and how fast it turns
  *  to you); a carrier's: how far ahead it paces, how long, its darts. */
 export const MACHINES = {
@@ -80,6 +94,8 @@ export interface FlightInput {
   nudgeY?: number;
   fireHeld: boolean;
   blastPressed: boolean;
+  /** The Blast's button held (lock-on). Left out: let go at once (a tap: the Ultra Blast). */
+  blastHeld?: boolean;
   rollPressed: boolean;
   boostHeld: boolean;
   brakeHeld: boolean;
@@ -159,6 +175,15 @@ export interface Missile {
   vel: Vec3;
   life: number;
   target: Target | null;
+  /** One of a lock-on volley's (smaller, quicker to turn, a small burst, no fireball). */
+  small?: boolean;
+}
+
+/** The Blast's button held: how long, what's painted, the clock to the next. */
+export interface Painting {
+  held: number;
+  locks: Target[];
+  wait: number;
 }
 
 /** An Ultra Blast's fireball, hanging where it burst: how long it's been there, and who it's had already. */
@@ -181,7 +206,12 @@ export type Target = { kind: 'craft'; id: number } | { kind: 'tile'; i: number }
 export type FlightEvent =
   | { type: 'fire'; at: Vec3 }
   | { type: 'blast'; at: Vec3 }
-  | { type: 'boom'; at: Vec3 }
+  | { type: 'boom'; at: Vec3; small?: boolean }
+  /** Lock-on: a target painted (how many now); the volley let go. */
+  | { type: 'lock'; at: Vec3; n: number }
+  | { type: 'volley'; at: Vec3; n: number }
+  /** A near miss: past a solid, close; the meter filled back. */
+  | { type: 'nearMiss'; at: Vec3 }
   | { type: 'roll' }
   | { type: 'boost' }
   | { type: 'craftHit'; at: Vec3 }
@@ -230,6 +260,11 @@ export class FlightSim {
   crafts: Craft[] = [];
   bolts: Bolt[] = [];
   missiles: Missile[] = [];
+  /** The Blast's button held, painting (null: not). */
+  painting: Painting | null = null;
+  /** Solids you're skimming (whether you touched it), and when the last near miss was. */
+  private brushing = new Map<Solid, boolean>();
+  private lastNear = -9;
   fireballs: Fireball[] = [];
   shots: EnemyShot[] = [];
   boss: Skybox | null = null;
@@ -292,6 +327,8 @@ export class FlightSim {
     this.crafts = [];
     this.bolts = [];
     this.missiles = [];
+    this.painting = null;
+    this.brushing.clear();
     this.fireballs = [];
     this.shots = [];
     this.strips.clear();
@@ -701,13 +738,67 @@ export class FlightSim {
       this.bolts.push({ pos: from, vel: add(scale(dir, GLIDER.fire.speed), { x: 0, y: 0, z: -g.speed }), life: GLIDER.fire.life });
       this.emit({ type: 'fire', at: from });
     }
-    if (input.blastPressed && g.blastWait <= 0) {
-      g.blastWait = GLIDER.blast.cooldown;
+    // The Blast's button: a tap's the Ultra Blast; held, it paints, and let go, the volley
+    if (input.blastPressed && g.blastWait <= 0 && !this.painting) this.painting = { held: 0, locks: [], wait: LOCK.tap };
+    const P = this.painting;
+    if (!P) return;
+    P.locks = P.locks.filter((t) => this.targetPos(t));
+    if (input.blastHeld) {
+      P.held += dt;
+      P.wait -= dt;
+      if (P.wait <= 0 && P.locks.length < LOCK.max) {
+        const t = this.paint(P.locks);
+        if (t) {
+          P.locks.push(t.target);
+          P.wait = LOCK.every;
+          this.emit({ type: 'lock', at: { ...t.pos }, n: P.locks.length });
+        }
+      }
+      return;
+    }
+    this.painting = null;
+    g.blastWait = GLIDER.blast.cooldown;
+    const from = { x: at.x, y: at.y - 0.4, z: at.z - 1 };
+    if (!P.locks.length) {
       const target = this.lockOn();
-      const from = { x: at.x, y: at.y - 0.4, z: at.z - 1 };
       this.missiles.push({ pos: from, vel: add(scale(this.nose(), GLIDER.blast.speed), { x: 0, y: 0, z: -g.speed }), life: GLIDER.blast.life, target });
       this.emit({ type: 'blast', at: from });
+      return;
     }
+    // The volley: fanned out across and up, each turning in on its own
+    const n = P.locks.length;
+    P.locks.forEach((target, i) => {
+      const k = i - (n - 1) / 2;
+      const kick = { x: k * LOCK.fan, y: LOCK.fan * 0.6 * (i % 2 ? 1 : -0.4), z: -g.speed };
+      this.missiles.push({ pos: { ...from }, vel: add(scale(this.nose(), LOCK.speed), kick), life: LOCK.life, target, small: true });
+    });
+    this.emit({ type: 'volley', at: from, n });
+  }
+
+  /** The next thing to paint: nearest the nose in the lock's cone, not painted yet (SKYBOX's can be again). */
+  private paint(painted: readonly Target[]): { target: Target; pos: Vec3 } | null {
+    const nose = this.nose();
+    const from = this.gliderPos();
+    let best: { target: Target; pos: Vec3 } | null = null;
+    let bestA: number = LOCK.cone;
+    for (const t of this.targets()) {
+      if (t.target.kind === 'craft' && painted.some((p) => p.kind === 'craft' && p.id === (t.target as { id: number }).id)) continue;
+      if (t.target.kind === 'tile' && painted.some((p) => p.kind === 'tile' && p.i === (t.target as { i: number }).i)) continue;
+      const to = { x: t.pos.x - from.x, y: t.pos.y - from.y, z: t.pos.z - from.z };
+      const len = Math.hypot(to.x, to.y, to.z);
+      if (len < 6 || len > LOCK.range) continue;
+      const a = Math.acos(clamp(dot(to, nose) / len, -1, 1));
+      if (a < bestA) [bestA, best] = [a, t];
+    }
+    return best;
+  }
+
+  /** Where each painted target is now (for the reticle's marks). */
+  lockedAt(): Vec3[] {
+    return (this.painting?.locks ?? []).flatMap((t) => {
+      const p = this.targetPos(t);
+      return p ? [p] : [];
+    });
   }
 
   /** The lasers' line: down the nose, pulled to a target near it. */
@@ -804,12 +895,13 @@ export class FlightSim {
       if (to) {
         // Turning toward it, at its speed
         const want = scale(norm({ x: to.x - m.pos.x, y: to.y - m.pos.y, z: to.z - m.pos.z }), Math.hypot(m.vel.x, m.vel.y, m.vel.z));
-        const k = Math.min(1, B.turn * dt);
+        const k = Math.min(1, (m.small ? LOCK.turn : B.turn) * dt);
         m.vel = add(m.vel, scale({ x: want.x - m.vel.x, y: want.y - m.vel.y, z: want.z - m.vel.z }, k));
       }
       m.pos = add(m.pos, scale(m.vel, dt));
-      const close = to && Math.hypot(to.x - m.pos.x, to.y - m.pos.y, to.z - m.pos.z) < B.size + 1.5;
-      if (close || m.life <= 0 || this.hitSomething(m.pos, B.size, 0, 'probe') || this.inSolid(m.pos, 0.5)) this.burst(m);
+      const size = m.small ? LOCK.size : B.size;
+      const close = to && Math.hypot(to.x - m.pos.x, to.y - m.pos.y, to.z - m.pos.z) < size + 1.5;
+      if (close || m.life <= 0 || this.hitSomething(m.pos, size, 0, 'probe') || this.inSolid(m.pos, 0.5)) this.burst(m);
     }
     this.missiles = this.missiles.filter((m) => m.life > 0);
     // Its fireballs: whatever flies into one burns (once each), and shots in it are gone
@@ -829,32 +921,35 @@ export class FlightSim {
   /** An Ultra Blast bursts: everything in reach takes it. */
   private burst(m: Missile): void {
     m.life = 0;
-    const R = GLIDER.blast.radius;
-    this.emit({ type: 'boom', at: { ...m.pos } });
-    // (what it got now doesn't burn again in its fireball)
-    const burnt = new Set(this.crafts.filter((c) => c.alive && dist(c.pos, m.pos) < R + CRAFT[c.kind].radius).map((c) => c.id));
-    this.fireballs.push({ pos: { ...m.pos }, t: 0, burnt });
+    const R = m.small ? LOCK.radius : GLIDER.blast.radius;
+    const hurt = m.small ? LOCK.boss : SKYBOX.hurt.blast;
+    this.emit(m.small ? { type: 'boom', at: { ...m.pos }, small: true } : { type: 'boom', at: { ...m.pos } });
+    // (what it got now doesn't burn again in its fireball; a volley's leave none)
+    if (!m.small) {
+      const burnt = new Set(this.crafts.filter((c) => c.alive && dist(c.pos, m.pos) < R + CRAFT[c.kind].radius).map((c) => c.id));
+      this.fireballs.push({ pos: { ...m.pos }, t: 0, burnt });
+    }
     const cull = this.cullPos();
     if (cull && dist(cull, m.pos) < R + AMBUSH.radius) this.cullBlink(true);
-    for (const c of this.crafts) if (c.alive && dist(c.pos, m.pos) < R + CRAFT[c.kind].radius) this.hurtCraft(c, GLIDER.blast.damage);
+    for (const c of this.crafts) if (c.alive && dist(c.pos, m.pos) < R + CRAFT[c.kind].radius) this.hurtCraft(c, m.small ? LOCK.damage : GLIDER.blast.damage);
     for (const s of this.shots) if (dist(s.pos, m.pos) < R) s.life = 0;
     const b = this.boss;
     if (b && b.phase === 'tiles')
       b.tiles.forEach((_, i) => {
         const at = tileAt(b, i);
-        if (dist(railPoint(at.d, at.ox, at.oy), m.pos) < R + 2) hitTile(b, i, SKYBOX.hurt.blast, { emit: (e) => this.onBoss(e) });
+        if (dist(railPoint(at.d, at.ox, at.oy), m.pos) < R + 2) hitTile(b, i, hurt, { emit: (e) => this.onBoss(e) });
       });
     if (b && b.phase === 'core') {
       const c = coreAt(b);
       if (dist(railPoint(c.d, c.ox, c.oy), m.pos) < R + SKYBOX.coreRadius) {
-        hitCore(b, SKYBOX.hurt.blast, { emit: (e) => this.onBoss(e) });
+        hitCore(b, hurt, { emit: (e) => this.onBoss(e) });
         this.emit({ type: 'bossHit', at: { ...m.pos } });
       }
     }
     if (b && b.phase === 'net') {
       const c = starAt(b);
       if (dist(railPoint(c.d, c.ox, c.oy), m.pos) < R + SKYBOX.net.star.radius) {
-        hitStar(b, SKYBOX.hurt.blast, { emit: (e) => this.onBoss(e) });
+        hitStar(b, hurt, { emit: (e) => this.onBoss(e) });
         this.emit({ type: 'bossHit', at: { ...m.pos } });
       }
     }
@@ -1022,14 +1117,28 @@ export class FlightSim {
       this.hurt(c.kind === 'panel' ? GLIDER.damage.panel : c.kind === 'seeker' ? GLIDER.damage.seeker : GLIDER.damage.craft, c.pos);
       if (c.kind !== 'pylon' && c.kind !== 'carrier') this.hurtCraft(c, 99);
     }
-    // The solids: a scrape, and pushed off
+    // The solids: a scrape, and pushed off; close by and not touching, a near miss (once you're past)
+    const skim = GLIDER.radius + NEAR.band;
     for (const s of this.near()) {
       const p = closest(at, s);
       const dx = at.x - p.x, dy = at.y - p.y, dz = at.z - p.z;
-      if (dx * dx + dy * dy + dz * dz >= GLIDER.radius * GLIDER.radius) continue;
+      const r2 = dx * dx + dy * dy + dz * dz;
+      if (r2 < skim * skim && !this.brushing.has(s)) this.brushing.set(s, false);
+      if (r2 >= GLIDER.radius * GLIDER.radius) continue;
+      this.brushing.set(s, true);
       this.hurt(GLIDER.damage.solid, p);
       this.emit({ type: 'scrape', at: p });
       this.pushOut(s);
+    }
+    for (const [s, touched] of this.brushing) {
+      const p = closest(at, s);
+      if (dist(at, p) < skim + 0.5) continue;
+      this.brushing.delete(s);
+      if (touched || g.crashed > 0 || this.time - this.lastNear < NEAR.gap) continue;
+      this.lastNear = this.time;
+      g.meter = Math.min(1, g.meter + NEAR.refill);
+      if (g.meter >= GLIDER.meter.again) g.spent = false;
+      this.emit({ type: 'nearMiss', at: p });
     }
     // Rings
     RINGS.forEach((r, i) => {

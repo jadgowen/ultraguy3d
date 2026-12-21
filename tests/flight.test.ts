@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '../src/game/collision';
 import { BOSS_D, BOX, LEGS, PIPE, RINGS, RING_RADIUS, SOLIDS, type Solid, WAVES, moveOff, railPoint, railX, solidAt } from '../src/flight/course';
-import { CRAFT, FLIGHT_STEP, type FlightEvent, type FlightInput, FlightSim, GLIDER, MACHINES, NO_INPUT } from '../src/flight/flight';
+import { CRAFT, FLIGHT_STEP, type FlightEvent, type FlightInput, FlightSim, GLIDER, MACHINES, NEAR, NO_INPUT } from '../src/flight/flight';
 import { AMBUSH } from '../src/flight/ambush';
 import { SKYBOX, createSkybox, hitCore, hitStar, hitTile, netCovers, starAt, stepSkybox, tileAt, tileOn } from '../src/flight/skybox';
 
@@ -687,5 +687,123 @@ describe("CULL's ambush", () => {
     }
     expect(down).toBeGreaterThan(AMBUSH.calm);
     expect(sim.glider.shield).toBe(0);
+  });
+});
+
+describe('lock-on and near misses', () => {
+  const make = (sim: FlightSim, kind: string, d: number, ox: number, oy: number) => {
+    const c = (sim as unknown as { craft: (k: string, p: string) => import('../src/flight/flight').Craft }).craft(kind, 'fixed');
+    [c.d, c.ox, c.oy] = [d, ox, oy];
+    c.pos = railPoint(d, ox, oy);
+    sim.crafts.push(c);
+    return c;
+  };
+
+  it('hold the Blast: it paints what comes into the reticle, one a beat; let go, a missile for each, and they all go', () => {
+    const sim = new FlightSim(seeded(4));
+    sim.invulnerable = true;
+    sim.crafts = [];
+    const g = sim.glider;
+    // Five kites spread wide ahead (too far apart for one small burst to take two)
+    const kites = [-24, -12, 0, 12, 24].map((x, i) => make(sim, 'kite', g.d + 130 + i * 3, g.x + x, g.y + (i % 2 ? 4 : -2)));
+    let ev = run(sim, DT, { blastPressed: true, blastHeld: true });
+    ev.push(...run(sim, 1.2, { blastHeld: true }));
+    const locks = ev.filter((e) => e.type === 'lock');
+    expect(locks.length).toBe(5);
+    expect(sim.painting!.locks.length).toBe(5);
+    expect(sim.lockedAt().length).toBe(5);
+    expect(ev.some((e) => e.type === 'blast')).toBe(false);
+    // Let go
+    ev = run(sim, 2.5);
+    expect(ev.filter((e) => e.type === 'volley')).toEqual([expect.objectContaining({ n: 5 })]);
+    expect(ev.some((e) => e.type === 'blast')).toBe(false);
+    expect(kites.every((k) => !k.alive)).toBe(true);
+    expect(sim.fireballs.length).toBe(0); // (a volley's leave none)
+    expect(sim.painting).toBeNull();
+    expect(g.blastWait).toBeGreaterThan(0);
+  });
+
+  it('it paints no more than six, each machine once', () => {
+    const sim = new FlightSim(seeded(4));
+    sim.invulnerable = true;
+    sim.crafts = [];
+    const g = sim.glider;
+    for (let i = 0; i < 9; i++) make(sim, 'pylon', g.d + 120 + i * 4, g.x + (i - 4) * 5, g.y);
+    run(sim, DT, { blastPressed: true, blastHeld: true });
+    const ev = run(sim, 2, { blastHeld: true });
+    expect(ev.filter((e) => e.type === 'lock').length).toBe(6);
+    const ids = sim.painting!.locks.map((t) => (t.kind === 'craft' ? t.id : -1));
+    expect(new Set(ids).size).toBe(6);
+  });
+
+  it('a tap is still the Ultra Blast; so is a hold with nothing painted', () => {
+    for (const hold of [0, 1]) {
+      const sim = new FlightSim(seeded(4));
+      sim.invulnerable = true;
+      sim.crafts = [];
+      let ev = run(sim, DT, { blastPressed: true, blastHeld: hold > 0 });
+      ev.push(...run(sim, hold, { blastHeld: true }));
+      ev.push(...run(sim, DT));
+      expect(ev.filter((e) => e.type === 'blast').length).toBe(1);
+      expect(ev.some((e) => e.type === 'volley')).toBe(false);
+    }
+  });
+
+  // A still solid the glider can pass beside, inside its box
+  const beside = (() => {
+    for (const s of SOLIDS) {
+      if (s.move || s.max.y - s.min.y < 8) continue;
+      const d = -s.max.z - 30;
+      const ox = s.max.x + 2 - railX(d);
+      const oy = Math.min(BOX.yHi - 1, Math.max(BOX.yLo + 1, (s.min.y + s.max.y) / 2));
+      if (Math.abs(ox) > BOX.x - 1 || oy < s.min.y + 1 || oy > s.max.y - 1) continue;
+      // Nothing else close by
+      if (SOLIDS.some((o) => o !== s && -o.max.z - 40 < -s.min.z + 40 && -o.min.z + 40 > -s.max.z - 40)) continue;
+      return { s, d, ox, oy, leg: LEGS.findIndex((l, i) => l.d <= d && (LEGS[i + 1]?.d ?? Infinity) > d) };
+    }
+    return null;
+  })();
+
+  it('skim past a solid without touching it: the meter fills back a way', () => {
+    expect(beside).not.toBeNull();
+    const { d, ox, oy, leg } = beside!;
+    const sim = new FlightSim(seeded(5), leg);
+    sim.invulnerable = true;
+    sim.crafts = [];
+    const g = sim.glider;
+    [g.d, g.x, g.y, g.meter] = [d, ox, oy, 0.1];
+    let gain = 0, near = 0;
+    for (let i = 0; i < 120 * 3; i++) {
+      const before = g.meter;
+      sim.step({ ...NO_INPUT, steerX: 0, steerY: 0 }, DT);
+      g.x = ox + railX(d) - railX(g.d); // (held beside it, the rail's swing aside)
+      const ev = sim.drain();
+      if (ev.some((e) => e.type === 'scrape')) throw new Error('touched it');
+      if (ev.some((e) => e.type === 'nearMiss')) {
+        near++;
+        gain = g.meter - before;
+      }
+    }
+    expect(near).toBe(1);
+    expect(gain).toBeGreaterThan(NEAR.refill - 0.01);
+  });
+
+  it("touch it, and there's no near miss (just the scrape)", () => {
+    const { s, d, ox, oy, leg } = beside!;
+    const sim = new FlightSim(seeded(5), leg);
+    sim.invulnerable = true;
+    sim.crafts = [];
+    const g = sim.glider;
+    const into = ox - 2.6; // (its edge: a scrape)
+    [g.d, g.x, g.y] = [d, into, oy];
+    const ev: FlightEvent[] = [];
+    for (let i = 0; i < 120 * 3; i++) {
+      sim.step(NO_INPUT, DT);
+      if (i < 120 * 0.7) g.x = into + railX(d) - railX(g.d); // (held on the line into its edge till it's there)
+      ev.push(...sim.drain());
+    }
+    expect(s.max.x).toBeGreaterThan(-99);
+    expect(ev.some((e) => e.type === 'scrape')).toBe(true);
+    expect(ev.some((e) => e.type === 'nearMiss')).toBe(false);
   });
 });

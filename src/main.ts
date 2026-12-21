@@ -4681,7 +4681,7 @@ function flightFrame(dt: number): void {
     const sy = Math.max(-1, Math.min(1, f.moveZ - (f.padLookY ? Math.sign(f.padLookY) * Math.min(1, Math.abs(f.padLookY) * 30) * flip : 0)));
     fl.acc += dt;
     while (fl.acc >= FLIGHT_STEP) {
-      fs.step({ steerX: sx, steerY: sy, nudgeX: nx, nudgeY: ny, fireHeld: f.fireHeld, blastPressed: fl.blast, rollPressed: fl.roll, boostHeld: f.slideHeld, brakeHeld: f.meleeHeld }, FLIGHT_STEP);
+      fs.step({ steerX: sx, steerY: sy, nudgeX: nx, nudgeY: ny, fireHeld: f.fireHeld, blastPressed: fl.blast, blastHeld: f.blastHeld, rollPressed: fl.roll, boostHeld: f.slideHeld, brakeHeld: f.meleeHeld }, FLIGHT_STEP);
       fl.roll = fl.blast = false;
       fl.acc -= FLIGHT_STEP;
     }
@@ -4866,7 +4866,20 @@ function flightEvent(e: FlightEvent): void {
   switch (e.type) {
     case 'fire': sound.play('shoot', { volume: 0.18, rate: 1.5 + Math.random() * 0.15 }); break;
     case 'blast': sound.play('chargeShot', { volume: 0.55, rate: 1.3 }); break;
-    case 'boom': sound.play('explode', { volume: 0.6, at: e.at, listener: ear }); break;
+    case 'boom': sound.play('explode', { volume: e.small ? 0.35 : 0.6, rate: e.small ? 1.35 : 1, at: e.at, listener: ear }); break;
+    // Lock-on: a rising tick per target painted; the volley, a rush of launches
+    case 'lock': sound.play('select', { volume: 0.5, rate: 1.1 + e.n * 0.12 }); break;
+    case 'volley':
+      sound.play('chargeShot', { volume: 0.5, rate: 1.6 });
+      sound.play('whoosh', { volume: 0.6, rate: 1.5 });
+      rumble(input.padDevice, 160, 0.4, 0.3);
+      break;
+    // A near miss: a whoosh past, a thrum, the meter back
+    case 'nearMiss':
+      sound.play('whoosh', { volume: 0.75, rate: 1.7 });
+      hud.say('NEAR MISS +BOOST', 0.7);
+      rumble(input.padDevice, 90, 0.2, 0.35);
+      break;
     case 'roll': sound.play('whoosh', { volume: 0.7, rate: 1.2 }); break;
     case 'boost': sound.play('whoosh', { volume: 0.6, rate: 0.6 }); break;
     case 'craftHit': case 'bossHit': sound.play('hit', { volume: 0.35, rate: 1.3 }); break;

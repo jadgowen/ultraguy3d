@@ -322,6 +322,7 @@ export class ShotMeshes {
       if (!ms) return;
       mesh.position.set(ms.pos.x + ms.vel.x * ahead, ms.pos.y + ms.vel.y * ahead, ms.pos.z + ms.vel.z * ahead);
       mesh.rotation.set(time * 9, time * 7, 0);
+      mesh.scale.setScalar(ms.small ? 0.45 : 1); // (a volley's: small)
       mesh.children[0].scale.setScalar(1 + Math.sin(time * 40) * 0.15);
     });
     // The fireballs: swelling out, then guttering, shrinking and fading as they go
