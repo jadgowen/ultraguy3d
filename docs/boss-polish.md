@@ -2148,6 +2148,36 @@ the middle of a 72 px dial, so a long one (a pad's D-pad) broke onto two lines.
   shoulder. 878 tests pass.
 - **Still to do:** your playtest (how far in, how much steadier).
 
+## Round 170: machines that fight back, and take a hit
+
+The common machines were built for the 2D prototype's pace: slow shots, nothing to react to. This round (the
+first of three on them; next, a heavy; then minibosses) makes their attacks meet your tools, and your hits move them.
+
+- ☑ **Quicker shots that lead you** (`src/game/enemies.ts`, `leadAim`): a drone's bolt 12 → 20 m/s, every 1.9 s (was
+  2.3), leading you half way; a sentry's burst 15 → 24 m/s, each of its three leading you more (at you, half, all the
+  way: run straight and the third has you; change direction and none do); a burrower's ring 9 → 12 m/s. Dodge on the
+  glow (the telegraph's unchanged), not on the shot. Leading takes a run's speed at most: a dash isn't followed.
+- ☑ **Return to sender** (`PARRY` in `src/game/blade.ts`): a parried shot goes back at the machine that fired it
+  (straight back if it's gone), as an Ultra Blast twice over (8: any common machine breaks). "PARRY! RETURN TO SENDER",
+  a freeze, a rumble.
+- ☑ **Hit reactions** (new `src/game/react.ts`):
+  - *Poise:* hits add up, ebbing away; past a machine's poise it staggers and loses what it was winding up (a drone's
+    glowing eye, a sentry's burst, a rammer's charge, a warden's bash). A drone's breaks in about half a second of
+    fire; a warden's takes far longer.
+  - *Knockback:* an Ultra Blast, a parried shot, the blade and the lunge knock it back (heavies less far).
+  - *Pinned:* knocked into a wall hard, it takes 2 more and is stuck reeling. "PINNED!"
+  - *Launch and juggle:* the blade's second cut launches what's on the ground (not a warden); in the air every hit
+    holds it up (held fire, it hangs; slower hits, it sinks), for 2.5 s at most.
+  - *Spike:* the third cut, the overhead, on something in the air drives it into the floor: a ring, a boom, 3 more.
+    "SPIKED!"
+  - Sentries and spotters are bolted down (they reel, but don't move); burrowers and hollows don't react.
+  - Drawn: reeling, it rocks back and shudders; in the air, it tumbles.
+- ☑ Tests: `tests/enemyfeel.test.ts` (12: leading, the burst, return to sender in the sim, stagger, ebb, pin, launch,
+  juggle, spike, the hang, heavies). Mission 1's traversal tests run without machines now (faster bolts knocked the
+  test runs off their jumps). Checked in game: a hopper launched in Mission 1 hangs at about 3 m under held fire and
+  drops when its time's up. 890 tests pass.
+- **Still to do:** your playtest: shot speeds and how much leading, poise values, juggle hang.
+
 ## Next
 
 <!-- Add notes here as you play. -->

@@ -13,6 +13,9 @@
 // Pure logic: the sim asks what a swing hits.
 import type { Vec3 } from './collision';
 
+/** A parried shot: back at whoever fired it, as an Ultra Blast this many times as hard (8: enough for any common machine). */
+export const PARRY = { power: 2 };
+
 export const BLADE = {
   reach: 2.8,
   /** Half-angle of the cut, either side of where you look. */

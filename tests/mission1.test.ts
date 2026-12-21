@@ -21,7 +21,10 @@ const find = (ch: string) => {
 };
 
 function mission() {
-  return new Sim(MISSION1, () => 0.5, [], { tools: [] });
+  // (The way, not the fight: no machines shooting you off a jump)
+  const sim = new Sim(MISSION1, () => 0.5, [], { tools: [] });
+  sim.enemies = [];
+  return sim;
 }
 
 function run(sim: Sim, seconds: number, input: Partial<SimInput> = {}) {

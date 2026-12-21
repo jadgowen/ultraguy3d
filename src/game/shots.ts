@@ -55,6 +55,8 @@ export interface Shot {
   /** Fired in OVERDRIVE: it homes in on what it's locked on to, and hits this much harder. */
   seek?: boolean;
   power?: { other: number; boss: number };
+  /** A parried enemy shot, going back. */
+  parried?: boolean;
 }
 
 /** Anything a shot can hit besides walls. */

@@ -373,6 +373,18 @@ export class EnemyMeshes {
         if (e.flash <= 0 && Math.floor(time * 30) % 2) for (const f of m.flashMats) f.mat.emissive.set('#c8a020');
       }
       m.animate(e, time, i, eye);
+      // Reeling from a hit: it rocks back and shudders; up in the air, it tumbles
+      const reel = e.stagger ?? 0;
+      if (reel > 0 || (e.air ?? 0) > 0) {
+        const k = Math.min(1, reel / 0.25);
+        const up = (e.air ?? 0) > 0;
+        m.root.rotation.x = up ? -0.6 + Math.sin(time * 9 + i) * 0.3 : -0.3 * k;
+        m.root.rotation.z = Math.sin(time * 45 + i) * 0.14 * k;
+        m.root.userData.reeled = true;
+      } else if (m.root.userData.reeled) {
+        m.root.rotation.x = m.root.rotation.z = 0;
+        m.root.userData.reeled = false;
+      }
     });
   }
 }

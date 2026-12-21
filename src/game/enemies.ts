@@ -25,10 +25,12 @@ export const DRONE = {
   hp: 3,
   radius: 0.55,
   range: 24, // sees you this far away
-  cooldown: 2.3, // seconds between shots
+  cooldown: 1.9, // seconds between shots
   firstShot: 1.5, // a beat after it spots you
   telegraph: 0.5, // the eye glows this long before it fires
-  shotSpeed: 12, // slow enough to sidestep
+  shotSpeed: 20, // quick: sidestep on the glow, not on the shot
+  /** How far it leads you (0: at where you are, 1: where you'll be if you keep on as you are). */
+  lead: 0.5,
   shotDamage: 3,
   bobHeight: 0.25,
   strafe: 1.2, // drifts side to side this far
@@ -67,7 +69,9 @@ export const SENTRY = {
   burst: 3,
   burstGap: 0.14,
   cooldown: 2.6,
-  shotSpeed: 15,
+  shotSpeed: 24,
+  /** Each shot of a burst leads you more: at you, half, all the way (keep running straight and the last one has you). */
+  lead: [0, 0.5, 1] as const,
   shotDamage: 2,
   contactDamage: 2,
 };
@@ -193,7 +197,7 @@ export const BURROWER = {
   sink: 0.45,
   rest: 1.2,
   volley: 6,
-  shotSpeed: 9,
+  shotSpeed: 12,
   shotDamage: 2,
   contactDamage: 3,
   /** Being right where it comes up. */
@@ -272,6 +276,14 @@ export interface Enemy {
   waiting?: boolean;
   /** Seconds left dazed (just yanked in on the Ray Line): it doesn't move, fire, or hurt you. */
   dazed?: number;
+  /** Hit reactions (src/game/react.ts): reeling (seconds), damage soaked toward a stagger, up in the air
+   *  (seconds at most), being juggled, how hard it was knocked, spiked (coming down hard). */
+  stagger?: number;
+  poise?: number;
+  air?: number;
+  busy?: number;
+  knock?: number;
+  spiked?: boolean;
 }
 
 export interface EnemyShot {
@@ -288,12 +300,16 @@ export interface EnemyShot {
   damage?: number;
   /** CLIP's: it goes straight through walls (cover is no good against it). */
   phase?: boolean;
+  /** Who fired it (a parried shot goes back at them). */
+  from?: Enemy;
 }
 
 /** What an enemy needs to know about the world each step. */
 export interface EnemyContext {
   /** Point enemies aim at and look for: the player's chest. */
   target: Vec3;
+  /** How the player's moving (what a gun leads). */
+  targetVel?: Vec3;
   solids: readonly Box[];
   time: number;
   killY: number;
@@ -413,6 +429,28 @@ function senses(e: Enemy, ctx: EnemyContext, range: number): boolean {
   return dist < range && lineOfSight(e.pos, ctx.target, ctx.solids);
 }
 
+/** Leading: running faster than this, it's taken as this (a dash isn't followed). */
+const LEAD_MAX = 9;
+
+/**
+ * Which way to fire a shot of `speed` from `from` to meet a target at `target` moving at `vel`: `k` of the way
+ * from straight at it (0) to where it'll be by then if it keeps going (1). (Ground speed only: a jump isn't led.)
+ */
+export function leadAim(from: Vec3, target: Vec3, vel: Vec3 | undefined, speed: number, k: number): Vec3 {
+  let vx = vel?.x ?? 0, vz = vel?.z ?? 0;
+  const v = Math.hypot(vx, vz);
+  if (v > LEAD_MAX) {
+    vx *= LEAD_MAX / v;
+    vz *= LEAD_MAX / v;
+  }
+  let aim = target;
+  for (let i = 0; i < 3 && k > 0; i++) {
+    const t = Math.hypot(aim.x - from.x, aim.y - from.y, aim.z - from.z) / speed;
+    aim = { x: target.x + vx * t * k, y: target.y, z: target.z + vz * t * k };
+  }
+  return normalize({ x: aim.x - from.x, y: aim.y - from.y, z: aim.z - from.z });
+}
+
 function face(e: Enemy, target: Vec3): void {
   // yaw 0 faces -Z, as for the player
   e.yaw = Math.atan2(-(target.x - e.pos.x), -(target.z - e.pos.z));
@@ -440,7 +478,7 @@ function stepDrone(e: Enemy, dt: number, ctx: EnemyContext): EnemyShot | null {
     if (e.telegraph > 0) return null;
     e.telegraph = 0;
     e.timer = DRONE.cooldown;
-    const dir = normalize({ x: ctx.target.x - e.pos.x, y: ctx.target.y - e.pos.y, z: ctx.target.z - e.pos.z });
+    const dir = leadAim(e.pos, ctx.target, ctx.targetVel, DRONE.shotSpeed, DRONE.lead);
     const s = DRONE.shotSpeed;
     const from = { x: e.pos.x + dir.x * 0.6, y: e.pos.y + dir.y * 0.6, z: e.pos.z + dir.z * 0.6 };
     return { pos: from, vel: { x: dir.x * s, y: dir.y * s, z: dir.z * s }, life: ENEMY_SHOT.life };
@@ -555,9 +593,10 @@ function stepSentry(e: Enemy, dt: number, ctx: EnemyContext): EnemyShot | null {
     // Mid-burst: keeps firing even if you duck (at where you were)
     e.timer -= dt;
     if (e.timer > 0) return null;
+    const nth = SENTRY.burst - (e.burst ?? 1); // (0: the burst's first)
     e.burst = (e.burst ?? 1) - 1;
     e.timer = e.burst > 0 ? SENTRY.burstGap : SENTRY.cooldown;
-    const dir = normalize({ x: ctx.target.x - e.pos.x, y: ctx.target.y - e.pos.y, z: ctx.target.z - e.pos.z });
+    const dir = leadAim(e.pos, ctx.target, ctx.targetVel, SENTRY.shotSpeed, SENTRY.lead[Math.min(nth, SENTRY.lead.length - 1)] ?? 0);
     const s = SENTRY.shotSpeed;
     const from = { x: e.pos.x + dir.x * 0.7, y: e.pos.y + 0.2 + dir.y * 0.7, z: e.pos.z + dir.z * 0.7 };
     return { pos: from, vel: { x: dir.x * s, y: dir.y * s, z: dir.z * s }, life: ENEMY_SHOT.life, look: 'shard', damage: SENTRY.shotDamage };

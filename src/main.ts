@@ -3743,10 +3743,48 @@ function present(): void {
         rumble(input.padDevice, 60, 0.35, 0.5);
         break;
       case 'parried':
-        particles.burst(ev.at, ['#ffffff', '#ff5a6a', '#fff27a'], 10, 6, 0.05, 0.25, 0);
-        sound.play('deflect', { volume: 0.7, rate: 1.4 });
-        hud.note('PARRY!', '', 0.6, '#ff5a6a');
+        particles.burst(ev.at, ['#ffffff', '#ff5a6a', '#fff27a'], 16, 8, 0.05, 0.3, 0);
+        sound.play('deflect', { volume: 0.8, rate: 1.4 });
+        sound.play('zap', { volume: 0.35, rate: 2.2 });
+        hitStop = Math.max(hitStop, BLADE_HIT_STOP * 1.5);
+        shake = Math.max(shake, 0.08);
+        rumble(input.padDevice, 80, 0.5, 0.7);
+        hud.note('PARRY!', ev.back ? 'RETURN TO SENDER' : '', 0.7, '#ff5a6a');
         break;
+      // Machines taking a hit (src/game/react.ts)
+      case 'staggered':
+        particles.burst(ev.at, ['#ffffff', '#ffd23f'], 5, 4, 0.04, 0.2, 2);
+        sound.play('punchBlock', { volume: 0.35, rate: 1.5, at: ev.at, listener: camera.position });
+        break;
+      case 'launched':
+        particles.burst(ev.at, ['#ffffff', '#ff5a6a', '#c9d2dc'], 10, 5, 0.06, 0.3, 4);
+        sound.play('whoosh', { volume: 0.6, rate: 1.3 });
+        sound.play('punch', { volume: 0.5, rate: 0.9 });
+        hitStop = Math.max(hitStop, BLADE_HIT_STOP);
+        break;
+      case 'juggled':
+        sound.play('punch', { volume: 0.3, rate: 1.6, at: ev.at, listener: camera.position });
+        break;
+      case 'pinned': {
+        particles.burst(ev.at, ['#c9d2dc', '#9aa6b4', '#ffd23f'], 14, 5, 0.08, 0.4, 6);
+        sound.play('land', { volume: 0.7, rate: 0.7, at: ev.at, listener: camera.position });
+        sound.play('punchBlock', { volume: 0.6, rate: 0.8, at: ev.at, listener: camera.position });
+        shake = Math.max(shake, 0.12);
+        hitStop = Math.max(hitStop, BLADE_HIT_STOP);
+        hud.note('PINNED!', '', 0.5, '#ffd23f');
+        break;
+      }
+      case 'slammed': {
+        const floor = floorUnder(ev.at.x, ev.at.y + 0.5, ev.at.z) ?? ev.at.y;
+        airBursts.start({ x: ev.at.x, y: floor + 0.06, z: ev.at.z }, { colour: '#ff5a6a', reach: 3, jet: false });
+        particles.burst(ev.at, ['#c9d2dc', '#9aa6b4', '#ff5a6a'], 16, 6, 0.08, 0.45, 6);
+        sound.play('explode', { volume: 0.45, rate: 0.8, at: ev.at, listener: camera.position });
+        shake = Math.max(shake, 0.2);
+        hitStop = Math.max(hitStop, BLADE_HIT_STOP * 1.5);
+        rumble(input.padDevice, 120, 0.6, 0.5);
+        hud.note('SPIKED!', '', 0.6, '#ff5a6a');
+        break;
+      }
       case 'restored':
         miniMeshes?.restore(ev.group);
         storyMeshes.restore(ev.group);

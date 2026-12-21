@@ -2,7 +2,8 @@
 // draws what it holds, and plays the events it reports.
 import { ALL_TOOLS, type ToolId } from './tools';
 import { VERTEX, waveHits } from './vertex';
-import { BLADE, type BladeState, createBlade, inCut, parrying, type SlashWave, stepBlade, trySweep, waveCuts } from './blade';
+import { type Blow, REACT, airborne, ebbPoise, reeling, stepStagger, takeBlow } from './react';
+import { BLADE, type BladeState, PARRY, createBlade, inCut, parrying, type SlashWave, stepBlade, trySweep, waveCuts } from './blade';
 import { EDGE, dropHammer, edgeCentre as edgeCentreOf, edgeParried, hammerReady, lungeHits, onBed, ringCatches, slamHits, slashHits, waveCatches } from './edge';
 import { type SweepState, createSweep, legOf, resetSweep, stepSweep } from './sweep';
 import { FACE, type Pod, createFace, popPod } from './face';
@@ -371,7 +372,14 @@ export type SimEvent =
   | { type: 'bladeReady' }
   /** A sword dash: the blade pressed mid-slide or mid-dash (it parries all round, and cuts what you pass). */
   | { type: 'swordDash' }
-  | { type: 'parried'; at: Vec3 }
+  | { type: 'parried'; at: Vec3; back?: boolean }
+  /** A machine's hit reactions (src/game/react.ts): reeled (its attack lost), launched up, kept up (a juggle),
+   *  knocked into a wall (pinned), spiked into the floor. */
+  | { type: 'staggered'; at: Vec3; key: unknown }
+  | { type: 'launched'; at: Vec3 }
+  | { type: 'juggled'; at: Vec3 }
+  | { type: 'pinned'; at: Vec3 }
+  | { type: 'slammed'; at: Vec3 }
   /** Mission 6: a switch was shot; a room started turning, and finished. `byYou`: a switch, not NORMAL. */
   | { type: 'switchHit'; at: Vec3 }
   | { type: 'turnStart'; room: string; byYou: boolean; pad?: boolean }
@@ -1214,7 +1222,7 @@ export class Sim {
   }
 
   /** Damage from the player's weapons to an enemy. */
-  private hitEnemy(e: Enemy, damage: number, at: Vec3, dir?: Vec3, crit = false): 'hit' | 'killed' | 'ignored' {
+  private hitEnemy(e: Enemy, damage: number, at: Vec3, dir?: Vec3, crit = false, blow?: Blow): 'hit' | 'killed' | 'ignored' {
     if (crit) damage *= CRIT.mult;
     // Which way the hit came (a warden's shield takes it from in front): the shot's way, else from you
     const c = this.chest();
@@ -1227,7 +1235,15 @@ export class Sim {
     if (r === 'ignored') return r;
     this.chargeUltra(damage * OVERDRIVE.perDamage);
     this.emit({ type: 'enemyHit', at, dmg: damage, crit, key: e });
-    if (r !== 'killed') return r;
+    if (r !== 'killed') {
+      // It reels, is knocked back, launched, spiked (src/game/react.ts)
+      const was = airborne(e);
+      const how = takeBlow(e, blow ?? (damage >= BLAST.damage ? 'blast' : 'bolt'), way, damage);
+      if (how.launched) this.emit({ type: 'launched', at: { ...e.pos } });
+      else if (how.staggered && !was && !airborne(e)) this.emit({ type: 'staggered', at: { ...e.pos }, key: e });
+      if (was && blow !== 'spike' && airborne(e)) this.emit({ type: 'juggled', at: { ...e.pos } });
+      return r;
+    }
     this.emit({ type: 'enemyKilled', at: { ...e.pos }, kind: e.kind, crit, big: damage >= BLAST.damage });
     this.blowMine(e);
     this.pieces.push(...splitPieces(e));
@@ -3086,8 +3102,8 @@ export class Sim {
     const out = stepBlade(s, dt, !!input.meleePressed && !swept, !!input.meleeHeld);
     if (out.ready) this.emit({ type: 'bladeReady' });
     const eye = this.eye();
-    const targets: { at: Vec3; hit: (dmg: number) => void; key: unknown; radius: number }[] = [];
-    for (const e of this.enemies) if (e.alive && !e.under) targets.push({ at: e.pos, radius: e.radius, key: e, hit: (d) => this.hitEnemy(e, d, { ...e.pos }) });
+    const targets: { at: Vec3; hit: (dmg: number, blow?: Blow) => void; key: unknown; radius: number }[] = [];
+    for (const e of this.enemies) if (e.alive && !e.under) targets.push({ at: e.pos, radius: e.radius, key: e, hit: (d, blow) => this.hitEnemy(e, d, { ...e.pos }, undefined, false, blow) });
     const b = this.boss;
     if (b && tangible(b)) {
       const c = bossCentre(b);
@@ -3105,10 +3121,12 @@ export class Sim {
       this.emit({ type: 'swing', combo: out.swing });
       if (out.swing === 2) this.waveIn = BLADE.waveDelay;
       const dmg = BLADE.damage[out.swing];
+      // The second cut launches; the third, the overhead, spikes what's in the air
+      const blow: Blow = out.swing === 1 ? 'launch' : out.swing === 2 ? 'spike' : 'cut';
       for (const t of targets) {
         if (!inCut(eye, p.yaw, t.at, BLADE.reach, t.radius)) continue;
         this.emit({ type: 'bladeHit', at: { ...t.at } });
-        t.hit(dmg);
+        t.hit(dmg, blow);
       }
       // Barricades in reach
       const fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw);
@@ -3139,7 +3157,7 @@ export class Sim {
         if (w.hit.has(t.key) || !waveCuts(w, from, t.at, t.radius)) continue;
         w.hit.add(t.key);
         this.emit({ type: 'bladeHit', at: { ...t.at } });
-        t.hit(BLADE.waveDamage);
+        t.hit(BLADE.waveDamage, 'cut');
       }
       if (!s.clear || w.t >= BLADE.waveLife) {
         if (!s.clear) this.chipBarricade(s.at!, BLADE.breakDamage * 2);
@@ -3159,7 +3177,7 @@ export class Sim {
         if (s.lungeHit.has(t.key) || Math.hypot(t.at.x - c.x, t.at.y - c.y, t.at.z - c.z) > 1.3 + t.radius) continue;
         s.lungeHit.add(t.key);
         this.emit({ type: 'bladeHit', at: { ...t.at } });
-        t.hit(BLADE.lungeDamage);
+        t.hit(BLADE.lungeDamage, 'lunge');
       }
     }
     // A sword dash cuts what you dash through, once each
@@ -3169,7 +3187,7 @@ export class Sim {
         if (s.sweepHit.has(t.key) || Math.hypot(t.at.x - c.x, t.at.y - c.y, t.at.z - c.z) > 1.5 + t.radius) continue;
         s.sweepHit.add(t.key);
         this.emit({ type: 'bladeHit', at: { ...t.at } });
-        t.hit(BLADE.sweepDamage);
+        t.hit(BLADE.sweepDamage, 'cut');
       }
     }
     // Parry: shots just in front of you, early in a swing, go back where they came from; in a sword
@@ -3185,8 +3203,14 @@ export class Sim {
         if (d > (all ? BLADE.sweepReach : BLADE.parryReach)) continue;
         if (!all && d > 0.5 && (dx * fx + dz * fz) / Math.hypot(dx, dz) < Math.cos(BLADE.cone)) continue;
         this.enemyShots.splice(i, 1);
-        this.shots.push(createShot(sh.pos, { x: -sh.vel.x, y: -sh.vel.y, z: -sh.vel.z }, 1));
-        this.emit({ type: 'parried', at: { ...sh.pos } });
+        // Back at whoever fired it (if it's still there), as hard as an Ultra Blast and then some
+        const f = sh.from;
+        const dir = f && f.alive && !f.under ? { x: f.pos.x - sh.pos.x, y: f.pos.y - sh.pos.y, z: f.pos.z - sh.pos.z } : { x: -sh.vel.x, y: -sh.vel.y, z: -sh.vel.z };
+        const back = createShot(sh.pos, dir, 2);
+        back.power = { other: PARRY.power, boss: 1 };
+        back.parried = true;
+        this.shots.push(back);
+        this.emit({ type: 'parried', at: { ...sh.pos }, back: !!f?.alive });
       }
     }
   }
@@ -3986,7 +4010,7 @@ export class Sim {
     }
 
     // Enemies
-    const ctx = { target: this.chest(), solids, time: this.time, killY: this.level.killY, rng: this.rng, eye: this.eye(), look: lookDir(p.yaw, p.pitch) };
+    const ctx = { target: this.chest(), targetVel: p.vel, solids, time: this.time, killY: this.level.killY, rng: this.rng, eye: this.eye(), look: lookDir(p.yaw, p.pitch) };
     const pbox = bodyBox(p.pos, bodyOf(p));
     for (const e of this.enemies) {
       let target = ctx.target;
@@ -4015,12 +4039,28 @@ export class Sim {
         e.dazed = Math.max(0, e.dazed - dt);
         continue;
       }
+      // Reeling from a hit (knocked back, launched, juggled): moved by it, nothing it does counts
+      ebbPoise(e, dt);
+      if (e.alive && reeling(e)) {
+        const r = stepStagger(e, dt, solids, this.level.killY, this.time);
+        if (r.pinned) {
+          this.emit({ type: 'pinned', at: r.pinned });
+          this.hitEnemy(e, REACT.pin.damage, r.pinned);
+        }
+        if (r.slammed && e.alive) {
+          this.emit({ type: 'slammed', at: r.slammed });
+          this.hitEnemy(e, REACT.spikeDamage, r.slammed);
+        }
+        continue;
+      }
       const shot = stepEnemy(e, dt, target === ctx.target ? ctx : { ...ctx, target });
       if (shot) {
+        shot.from = e;
         this.enemyShots.push(shot);
         this.emit({ type: 'enemyFire', at: { ...shot.pos } });
       }
       if (e.volley) {
+        for (const v of e.volley) v.from = e;
         this.enemyShots.push(...e.volley);
         this.emit({ type: 'enemyFire', at: { ...e.pos } });
         e.volley = undefined;
