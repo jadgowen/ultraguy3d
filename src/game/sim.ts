@@ -93,7 +93,7 @@ export const MUZZLE_OFFSET = v3(0.2, -0.2, -0.65);
 import { FUEL, MINI_VALUE, TOPPLE, type MiniSpec, miniFall, toppleTime } from './minicity';
 import { DROPSHIP, type Dropship, createDropship, dropPoint, hitDropship, shipUp, stepDropship } from './dropship';
 import { type Rocket, WALKER, type WalkerState, createWalker, launchRocket, steerRocket, stepBoost, stepWalker, tryDash, walkerHit } from './walker';
-import { GRIND, type GrindState, HOP, type Rail, boostGrind, nearestOnRail, planHop, railAt, railLength, stepGrind, tryCatch } from './grind';
+import { GRIND, type GrindState, type Rail, boostGrind, nearestOnRail, planHop, railAt, railLength, stepGrind, tryCatch } from './grind';
 import { SPLINE, grindNodes, splineHurt } from './spline';
 import { GAZE, VANTAGE_VIEW, crossLoop, gazeWants, lookingAlong, onPad } from './vantage';
 import { PENROSE, inMagma, penroseEye, penroseMarkHits } from './penrose';
@@ -1022,8 +1022,6 @@ export class Sim {
   /** The hook the Ray Line's locked onto (sticky: src/game/line.ts hookLock), and a press waiting for a lock. */
   private hookHeld: Vec3 | null = null;
   private lineBuffer = 0;
-  /** The stick's sideways last step, along the rail (a flick across is a hop). */
-  private lastSide = 0;
   /** A grind run's rules (Level.grindRun): on the way, not once its boss is up (its fight has its own). */
   private get runRules(): Level['grindRun'] {
     const b = this.boss;
@@ -1446,11 +1444,9 @@ export class Sim {
   private rideRail(input: SimInput, dt: number) {
     const p = this.player, g = this.grind!;
     const none = { jumped: false, airJumped: false, landed: false, landSpeed: 0, slid: false, splash: null };
-    // Across to another rail: jump with the stick to one side, or (a grind run) flick it
+    // Across to another rail: jump with the stick to one side (round 178: the flick's gone; only a jump hops)
     const side = this.railSide(input, g);
-    const flick = !!this.runRules && Math.abs(this.lastSide) < HOP.flick.from && Math.abs(side) > HOP.flick.to;
-    this.lastSide = side;
-    if ((input.jumpPressed && Math.abs(side) > 0.5) || flick) {
+    if (input.jumpPressed && Math.abs(side) > 0.5) {
       const plan = planHop(this.rails(), g, p.pos, side > 0 ? 1 : -1, this.tuning.gravity);
       if (plan) {
         p.vel = { ...plan.vel };
@@ -1736,7 +1732,8 @@ export class Sim {
       this.chargeUltra(amount * OVERDRIVE.perHurt);
     }
     const p = this.player;
-    if (from) {
+    // (a grind run: no shove, ever: it could turn you round, back down the line or off it)
+    if (from && !this.runRules) {
       let dx = p.pos.x - from.x, dz = p.pos.z - from.z;
       const d = Math.hypot(dx, dz) || 1;
       dx /= d; dz /= d;
@@ -3673,7 +3670,6 @@ export class Sim {
     const rails = this.rails();
     if (this.grind && !rails.includes(this.grind.rail)) this.leaveRail(false); // (its rail's gone from under you)
     const grinding = !!this.grind && !carried && !this.line;
-    if (!grinding) this.lastSide = 0;
     // (a lane hop: the stick's no say till you're down)
     const held = this.hop ? { ...input, moveX: 0, moveZ: 0 } : input;
     const ev = grinding ? this.rideRail(input, dt) : carried ? still : this.line ? this.pullLine(input, dt) : stepPlayer(p, held, dt, mine, this.tuning, this.level.water);
@@ -3691,6 +3687,9 @@ export class Sim {
       if (g && run) {
         g.min = run.min;
         g.speed = Math.max(g.speed, run.catch);
+        // (and always on along the line, north: never back down it, however you came down on the rail)
+        const { tan } = railAt(g.rail, g.s);
+        if (Math.abs(tan.z) > 0.2) g.dir = tan.z < 0 ? 1 : -1;
       }
       if (g && this.line) {
         // Swung onto a rail: the line lets go

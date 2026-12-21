@@ -58,11 +58,11 @@ export interface GrindState {
 }
 
 /**
- * The lane hop (a grind run, src/levels/nightline.ts): jump with the stick to one side, or flick it, and you hop
+ * The lane hop (a grind run, src/levels/nightline.ts): jump with the stick to one side and you hop
  * across onto the next rail that way, up or down to it: how long the hop takes (s, at most), how far across it'll
  * look (m), how far up or down, and the least it counts as another lane.
  */
-export const HOP = { times: [0.36, 0.42, 0.48, 0.56, 0.64], across: 8.5, nearest: 1.4, up: 4.6, down: 7.5, flick: { from: 0.3, to: 0.72 } };
+export const HOP = { times: [0.36, 0.42, 0.48, 0.56, 0.64], across: 8.5, nearest: 1.4, up: 4.6, down: 7.5 };
 
 export interface HopPlan {
   rail: Rail;

@@ -727,7 +727,7 @@ function beginChapter(): void {
     hud.note(`MISSION ${missionNumber('walker')}`, `fire: its guns · ${keysFor(settings.keys, 'blast')}: the cannon · ${keysFor(settings.keys, 'blade')} / R1: ROCKETS · ${keysFor(settings.keys, 'line')} / L1: STOMP (in the air: DIVE) · hold ${keysFor(settings.keys, 'jump')}: BOOST · ${keysFor(settings.keys, 'slide')}: DASH · ${keysFor(settings.keys, 'use')} / Y: GRAB a car, again: THROW it`, 9, '#ff8a3a');
   } else if (chapter === 'railyard') {
     dialogue.radio(RAILYARD.start);
-    hud.note(`MISSION ${missionNumber('railyard')}`, `jump onto a rail · stick left/right (or ${keysFor(settings.keys, 'jump')} + a side): hop rails · ${keysFor(settings.keys, 'jump')}: jump · ${keysFor(settings.keys, 'slide')}: kneel & boost · ${keysFor(settings.keys, 'line')}: swing`, 7, '#7af0ff');
+    hud.note(`MISSION ${missionNumber('railyard')}`, `jump onto a rail · ${keysFor(settings.keys, 'jump')} + stick left/right: hop rails · ${keysFor(settings.keys, 'jump')}: jump · ${keysFor(settings.keys, 'slide')}: kneel & boost · ${keysFor(settings.keys, 'line')}: swing`, 7, '#7af0ff');
   } else if (chapter === 'vantage') {
     dialogue.radio(VANTAGE.start);
     hud.note(`MISSION ${missionNumber('vantage')}`, 'some things are only true from one place', 5, '#f4b8d8');

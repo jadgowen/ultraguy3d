@@ -235,10 +235,18 @@ describe('the night line: the moves', () => {
     expect(sim.grind).not.toBeNull();
   });
 
-  it('flick the stick across and you hop onto the next rail (round the crate)', () => {
+  it('the stick to one side alone does nothing (no flick): it takes a jump with it', () => {
+    const sim = line();
+    onMiddle(sim, -8, 20);
+    const ev = go(sim, 0.4, () => ({ moveX: 1 }));
+    expect(ev.some((e) => e.type === 'railHop')).toBe(false);
+    expect(laneOf(sim.player.pos.x, sim.player.pos.z)).toBe(0);
+  });
+
+  it('jump with the stick to one side and you hop onto the next rail (round the crate)', () => {
     const sim = line();
     onMiddle(sim, -10, 20);
-    const ev = go(sim, 1.2, (i) => ({ moveX: i < 3 ? 0 : 1 }));
+    const ev = go(sim, 1.2, (i) => ({ moveX: 1, jumpPressed: i === 3, jumpHeld: true }));
     expect(ev.some((e) => e.type === 'railHop')).toBe(true);
     expect(ev.some((e) => e.type === 'railCrash')).toBe(false);
     expect(laneOf(sim.player.pos.x, sim.player.pos.z)).toBe(1);
@@ -257,6 +265,33 @@ describe('the night line: the moves', () => {
       });
       expect(ev.some((e) => e.type === 'railCrash'), `${beam} ${act}`).toBe(crash);
     }
+  });
+
+  it('hit in the air (mid-hop, by a bomb) and nothing shoves you: you keep on the way you were going, and land on along the line', () => {
+    const sim = line();
+    onMiddle(sim, -10, 20);
+    go(sim, 0.05, () => ({ moveX: 1, jumpPressed: true, jumpHeld: true }));
+    expect(sim.hop).not.toBeNull();
+    const v = { ...sim.player.vel };
+    // A bomb bursting just ahead of him
+    sim.hurt(5, { x: sim.player.pos.x, y: sim.player.pos.y, z: sim.player.pos.z - 1.5 });
+    expect(sim.player.vel.z).toBeCloseTo(v.z, 5);
+    expect(sim.player.vel.x).toBeCloseTo(v.x, 5);
+    go(sim, 0.8);
+    expect(sim.grind).not.toBeNull();
+    expect(sim.player.vel.z).toBeLessThan(-10);
+  });
+
+  it('come down on a rail going backwards (somehow) and it still takes you on along the line', () => {
+    const sim = line();
+    const p = sim.player;
+    p.pos = { x: cx(-470), y: laneY(0, -470) + 0.4, z: -470 };
+    p.vel = { x: 0, y: -1, z: 15 };
+    p.grounded = false;
+    p.yaw = Math.PI;
+    go(sim, 0.3);
+    expect(sim.grind).not.toBeNull();
+    expect(sim.player.vel.z).toBeLessThan(0);
   });
 
   it("a chaser's bomb comes down where you'd be on your rail: stay on it and it gets you", () => {

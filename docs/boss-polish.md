@@ -2338,6 +2338,20 @@ Most of what you fight is smaller than Ultraguy. This one's a wall.
   from 18 m before the rails end; the new track loads. 935 tests pass.
 - **Still to do:** your ears on the track; whether the lock's too generous anywhere else (Mission 4's anchors).
 
+## Round 178: no flick; no knockback on the run; a deeper grind crouch
+
+- ☑ **The flick's gone** (`rideRail` in `src/game/sim.ts`, `HOP` in `src/game/grind.ts`): a sideways stick alone
+  does nothing on a rail now. Only a jump with the stick to a side hops you across (a straight jump is a jump).
+  The mission's hint and Rivet's line say so.
+- ☑ **Nothing turns you round** (a grind run): hits don't shove you at all (`hurt`: no knockback, no stun), so a
+  bomb or a chaser can't knock you back down the line or off it mid-hop; and landing on a rail you always go on
+  along the line (north), however you came down on it.
+- ☑ **Down low like a skater** (`grindPose` in `src/render/animator.ts`): knees bent about three times as far,
+  bent over them at the hips, the free arm further out; deeper still boosting.
+- ☑ Tests (`tests/nightline.test.ts`): the stick alone doesn't hop; jump with it does; a hit mid-hop leaves your
+  speed alone and you land riding on; coming down on a rail going backwards still takes you on along the line.
+  938 tests pass. Checked in game: the crouch on a rail.
+
 ## Next
 
 <!-- Add notes here as you play. -->

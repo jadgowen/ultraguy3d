@@ -661,7 +661,7 @@ export const RAILYARD: Record<string, Line[]> = {
     P('bwee-eee! (it is sliding down the inside of the hold on its tummy)'),
   ],
   railStart: [R("Run off the end of the platform and jump onto a rail. Any of the three. You'll stick, and you won't slow down. Not on this line.")],
-  nlHop: [R("Crate on your rail! Push the stick left or right and you'll hop across onto the next one. Or jump with the stick to a side. Same thing.")],
+  nlHop: [R("Crate on your rail! Hold the stick left or right and jump: you'll hop across onto the next rail that way. Jump with the stick straight and you just jump.")],
   nlJump: [R("Low beam across all three! Jump it. You'll land back on your rail.")],
   nlBreaks: [R("The rails are broken up ahead. Not all at once, mind: one here, one there. Be on one that's still going.")],
   nlChase: [

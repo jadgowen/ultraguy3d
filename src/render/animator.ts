@@ -411,19 +411,19 @@ export class HeroRig {
     bone.updateMatrixWorld(true);
   }
 
-  /** On a rail: side on, riding it easy: knees a little bent (a little more as he boosts), leaning in a touch,
-   *  his head round to look the way he's going. `w` eases it in and out. */
+  /** On a rail: side on, down low like a skater on a grind (round 178: deeper): knees well bent (deeper still as he
+   *  boosts), bent over them at the hips, his head round to look the way he's going. `w` eases it in and out. */
   private grindPose(w: number, crouch: number): void {
     this.root.updateMatrixWorld(true);
     const b = this.root.rotation.y;
     const right = new THREE.Vector3(Math.cos(b), 0, -Math.sin(b));
     const fwd = new THREE.Vector3(-Math.sin(b), 0, -Math.cos(b));
     const up = new THREE.Vector3(0, 1, 0);
-    const knee = (0.14 + 0.2 * crouch) * w, spread = 0.12 * w;
+    const knee = (0.42 + 0.22 * crouch) * w, spread = 0.16 * w;
     // Down he goes (so his feet stay on the rail as his knees bend)
     this.root.position.y -= LEG * (1 - Math.cos(knee)) + 0.02 * w;
     this.root.updateMatrixWorld(true);
-    this.turnWorld(this.bones.get('spine'), right, -(0.06 + 0.12 * crouch) * w); // leaning in
+    this.turnWorld(this.bones.get('spine'), right, -(0.22 + 0.14 * crouch) * w); // bent over his knees
     this.turnWorld(this.bones.get('spine'), up, -0.45 * w); // his shoulders round a little to the rail
     this.turnWorld(this.bones.get('head'), up, -(Math.PI / 2 - 0.45) * w); // and his head the rest of the way
     this.turnWorld(this.bones.get('thighL'), fwd, spread);
@@ -433,7 +433,7 @@ export class HeroRig {
     this.turnWorld(this.bones.get('shinL'), right, -knee * 2);
     this.turnWorld(this.bones.get('shinR'), right, -knee * 2);
     // His free arm out for balance
-    this.turnWorld(this.bones.get('upperArmL'), fwd, 0.45 * w);
+    this.turnWorld(this.bones.get('upperArmL'), fwd, 0.6 * w);
   }
 
   /** Points the cannon arm (shoulder to muzzle) along the aim, blended over the clip by `weight`. */
