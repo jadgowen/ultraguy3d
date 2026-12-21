@@ -34,6 +34,8 @@ export const LINE = {
   hookReach: 6,
   stickCone: 0.95,
   buffer: 0.35,
+  /** A hook to swing from (a level's swingAnchors) locks only this far over your chest, at least (round 179). */
+  swingAbove: 2,
 };
 
 export interface LinePull {
@@ -46,7 +48,12 @@ export interface LinePull {
 
 /** Swinging on the Ray Line (the rail yard's anchors): the longest rope (it reels in to this), how fast it
  *  reels, how much you can push the swing, the kick when you let go (jump), and the longest you can hang on. */
-export const SWING = { len: 9, reel: 14, push: 9, kick: 6, boost: 1.12, maxTime: 6 };
+/**
+ * Swinging (a level's swingAnchors): the rope reels in to `len` at `reel` m/s; pushed by the stick; let go with a
+ * `kick` up and a `boost`; at most `maxTime` s on it. Flying in toward the hook the rope takes up its slack (never
+ * shorter than `take`), so it catches you as you pass it: no slack to fall through (round 179).
+ */
+export const SWING = { len: 9, reel: 14, push: 9, kick: 6, boost: 1.12, maxTime: 6, take: 6 };
 
 /** Is the line from `a` to `b` clear of solids? */
 export function clearLine(a: Vec3, b: Vec3, solids: readonly Box[]): boolean {
@@ -90,9 +97,10 @@ export function offAim(eye: Vec3, look: Vec3, p: Vec3): number | null {
  * The hook to lock onto (round 177): the one you had, if it's still near enough your aim (sticky); else the one
  * nearest your aim inside the wide hook cone (nearer ones a little preferred). Index into `hooks`, or -1.
  */
-export function hookLock(eye: Vec3, look: Vec3, hooks: readonly Vec3[], solids: readonly Box[], range: number, had: Vec3 | null): number {
+export function hookLock(eye: Vec3, look: Vec3, hooks: readonly Vec3[], solids: readonly Box[], range: number, had: Vec3 | null, allow: (p: Vec3) => boolean = () => true): number {
   const reach = range + LINE.hookReach;
   const ok = (p: Vec3, cone: number) => {
+    if (!allow(p)) return false;
     const a = offAim(eye, look, p);
     return a !== null && a < cone && Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z) <= reach && clearLine(eye, p, solids);
   };

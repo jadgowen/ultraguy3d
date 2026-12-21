@@ -62,7 +62,7 @@ function placed(o: PlayOptions): { volume: number; pan: number } {
  * bash: its shield slamming; whistle: a bomb falling; bay: a bomber's doors; pop: a splitter breaking;
  * rumble: a burrower digging; erupt: it bursting up.
  */
-export type SynthName = 'clang' | 'bash' | 'whistle' | 'bay' | 'pop' | 'rumble' | 'erupt';
+export type SynthName = 'clang' | 'bash' | 'whistle' | 'bay' | 'pop' | 'rumble' | 'erupt' | 'horn' | 'cullzap';
 
 export class Sound {
   private ctx: AudioContext | null = null;
@@ -233,6 +233,15 @@ export class Sound {
         tone('sine', 520, 90, 0.22, 0.5);
         hiss('bandpass', 1400, 300, 0.18, 0.35, 2);
         tone('sine', 900, 300, 0.12, 0.2, 0.06);
+        break;
+      case 'horn':
+        // A train's horn, coming at you: a held minor chord, a little flat
+        for (const [f, p] of [[233, 0.075], [277, 0.06], [349, 0.05]] as const) tone('sawtooth', f, f * 0.985, 1.4, p);
+        break;
+      case 'cullzap':
+        // A rail being culled: a buzzing drop, a crackle
+        tone('square', 900, 120, 0.5, 0.05);
+        hiss('bandpass', 2200, 600, 0.45, 0.2, 4);
         break;
       case 'rumble':
         hiss('lowpass', 220, 120, 0.7, 0.5, 1, 0, 0.12);

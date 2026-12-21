@@ -2352,6 +2352,44 @@ Most of what you fight is smaller than Ultraguy. This one's a wall.
   speed alone and you land riding on; coming down on a rail going backwards still takes you on along the line.
   938 tests pass. Checked in game: the crouch on a rail.
 
+## Round 179: the night line, bigger: a route that turns, a fork, a spiral, and new hazards
+
+- ☑ **A route, not a straight line** (`Route` in `src/game/runHazards.ts`; `src/levels/nightline.ts`, now placed by
+  how far along it things are): 2.64 km, up from 1.8. North off the platform; a long S through the breaks; a hard
+  right, east down the boulevard; the fork; a hard left, north, climbing to the tower; a full turn spiralling down
+  round it (20 m down, passing well under its own start); the grand drop; the tiers on an S; the last dash north to
+  SPLINE's door. The yard's where the route ends (now well east of the start).
+- ☑ **The fork**: the left rail climbs away on its own to the high line over the rooftops (gaps to jump, a low and
+  a high beam, its own two-hook swing, big pickups), and meets the others again. The other two stay low: lasers,
+  a second train. Not all three rails all the way any more.
+- ☑ **New hazards** (`src/game/runHazards.ts`, drawn in `src/render/nightline.ts`):
+  - Oncoming trains: wait on a rail till you come near, then come down it at you, headlights first, horn
+    blowing. Hop off its rail (it hits you once, then it's past).
+  - Sweepers: a gate on a gantry sliding across the rails; one rail wide, so one's always clear.
+  - Lasers: a red beam across one rail, on and off (flickering before it comes on). Each one leaves a rail open.
+  - Culled rails (round the tower): a piece flickers out as you come within 55 m and is gone before you get there.
+    Back when you come back to a checkpoint.
+- ☑ **More hooks**: four drops now (the boulevard's two-hook swing, the high line's two, the grand drop's three,
+  a last one before SPLINE's door), up from two.
+- ☑ **Swinging, steadier** (all swinging hooks): the rope takes up its own slack as you fly toward a hook, so it
+  catches you at your closest pass, not after a free fall (`SWING.take`). And a hook to swing from locks only
+  once it's 2 m over your chest (`LINE.swingAbove`): no more grabbing one level with you and being yanked to a stop.
+- ☑ **The city**: about 700 towers drawn along the line with lit windows (kept clear of the rails: well below them
+  close in, taller further off); the tower in the spiral with a red light on top; the steel's lamps lower and
+  smaller (they were glaring as you passed). The night line's rails can be shown and hidden one by one.
+- ☑ **Fixed in passing**: on a grind run you now always ride on along the line whichever way it's going (was
+  "north"); the bombers' fairness check works at any heading.
+- ☑ Rivet: lines for the turn, the train, the sweepers, the fork, the lasers, the high line, the tower, the culling.
+- ☑ Tests (`tests/nightline.test.ts`, rewritten): the route's length and turns; it never comes within 12 m of
+  itself; the city stays clear; a rail to be on everywhere; every laser and sweeper leaves one open; hops on
+  curves; the train (hits once; hop off and it goes by); a laser and a sweeper (some timings hit, some don't);
+  culling; landing backwards on a bend; checkpoints facing on along the line. A bot rides it end to end on the low
+  line and over the high line with no falls, crashes or damage, and with the chasers taking 15. 946 tests pass.
+  Checked in game: the city and curves, the sweeper, the train on its rail, the lasers, the high line, the
+  spiral's approach, the grand drop; no console errors.
+- **Still to do:** how it plays by hand: the high line's pace (you crest it at about 14 m/s), whether the lasers'
+  timing reads well at speed, and whether the train's warning is long enough.
+
 ## Next
 
 <!-- Add notes here as you play. -->

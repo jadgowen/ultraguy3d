@@ -656,8 +656,8 @@ export const WALKER: Record<string, Line[]> = {
 /** The night line: CONTINUITY. SPLINE's line, at night (src/levels/nightline.ts): three rails, ridden all the way. */
 export const RAILYARD: Record<string, Line[]> = {
   start: [
-    R("SPLINE's line. Three rails, high over the city, all the way to its roundhouse. And not a scrap of ground between here and there."),
-    R("So you don't get off. Not once. Ride them the whole way. It's night, so watch for the lamps."),
+    R("SPLINE's line. Three rails, high over the city, right across it to its roundhouse. And not a scrap of ground between here and there."),
+    R("So you don't get off. Not once. Ride them the whole way: round the corners, up the tower, all of it. It's night, so watch for the lamps."),
     P('bwee-eee! (it is sliding down the inside of the hold on its tummy)'),
   ],
   railStart: [R("Run off the end of the platform and jump onto a rail. Any of the three. You'll stick, and you won't slow down. Not on this line.")],
@@ -669,7 +669,17 @@ export const RAILYARD: Record<string, Line[]> = {
     R("See a red ring on your rail? Hop off it. Or shoot them, if you can do that and steer."),
   ],
   nlKneel: [R("High beam! You can't jump that one. Crouch down low, the slide button, and boost under it.")],
-  nlHeights: [R("The rails split! One goes up, one goes down, and there's a whole train on the middle one. Hop up or hop down. Just not straight on.")],
+  nlTurn: [R("Hard right! Lean into it. The line turns down the boulevard, and there's traffic on it.")],
+  nlTrain: [R("Headlights! A train on the right-hand rail, coming straight AT you. Get off its rail. Any other rail. Now!")],
+  nlSweep: [R("Sweepers! Gates sliding across the rails. Watch where they're going, not where they are, and be on the rail they're not.")],
+  nlFork: [
+    R("The line splits ahead. The left rail climbs away on its own: the high line, over the rooftops. Gaps to jump, a drop to swing, and the good stuff up there."),
+    R("Or stay low on the other two. It's lasers down there. Your call. Pick a rail."),
+  ],
+  nlLasers: [R("Lasers across the rails. On, off, on. When one's on, you don't want to be on that rail. Hop, or time it.")],
+  nlRoof: [R("The high line! One rail, all yours. Jump the gaps, kneel the beams, swing the drop. Don't look down. Actually do, it's lovely.")],
+  nlTower: [R("See the tower? SPLINE's wound its line round it, all the way down. Keep your speed through the spiral. It's a long way round.")],
+  nlCull: [R("It's culling the rails! A piece flickers, then it's gone. See one flicker ahead? Get off it before you get there.")],
   nlSwing: [
     R("The line's out ahead. Nothing but a long drop, and hooks of light over it. One over every rail."),
     R("Fly off the end and Ray Line the hook: you'll SWING. Let go with jump as you come up the far side, and come down on the rails past the drop."),

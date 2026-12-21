@@ -1,5 +1,6 @@
 // The test level: an arena with steps and a ledge, then a pit run over floating platforms.
 // Plain data; src/render/world.ts turns it into meshes. Y is up, the arena's north door faces -Z.
+import type { RunHazard } from './runHazards';
 import type { Box, Vec3 } from './collision';
 import type { BossSpawn } from './boss';
 import type { EnemySpawn } from './enemies';
@@ -249,7 +250,7 @@ export interface Level {
    * (you catch a rail at `catch` at least); the camera swings round behind you as you ride; falling, you're
    * drawn toward the rail under you; the Ray Line finds a hook ahead of you without your aiming at it.
    */
-  grindRun?: { min: number; catch: number };
+  grindRun?: { min: number; catch: number; hazards?: RunHazard[] };
   /** Turning rooms (Mission 6), and the switches on their walls that turn them. */
   rooms?: RoomSpec[];
   switches?: SwitchSpec[];

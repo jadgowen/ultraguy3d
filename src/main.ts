@@ -595,7 +595,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   railMeshes?.dispose();
   railMeshes = info.level.rails ? new RailMeshes(root, info.level.rails) : null;
   nightLine?.dispose();
-  nightLine = info.level.grindRun ? new NightLine(root, info.level.blocks) : null;
+  nightLine = info.level.grindRun ? new NightLine(root, info.level.blocks, info.level.grindRun.hazards) : null;
   blastMarks?.dispose();
   blastMarks = new BlastMarks(root);
   vantageMeshes?.dispose();
@@ -1926,6 +1926,18 @@ function present(): void {
         // Across to another rail: a whoosh, sparks off the one you left
         sound.play('whoosh', { volume: 0.55, rate: 1.5 });
         particles.burst(ev.at, ['#fff4c0', '#7af0ff', '#ffffff'], 12, 4, 0.05, 0.3, 6);
+        break;
+      case 'trainComing':
+        // An oncoming train set off down its rail at you: its horn
+        sound.synth('horn', { volume: 0.9 });
+        if (!said.has('strain')) {
+          said.add('strain');
+          hud.note('TRAIN! OFF ITS RAIL', '', 1.6, '#ffd23f');
+        }
+        break;
+      case 'railCulling':
+        sound.synth('cullzap', { volume: 0.6 });
+        particles.burst(ev.at, ['#ff3a2a', '#ffffff', '#7af0ff'], 14, 4, 0.05, 0.4, 4);
         break;
       case 'railCrash':
         // Through a barrier: a smash, splinters, a jolt
@@ -5553,7 +5565,7 @@ function frame(now: number): void {
   }
   heroSwirl.update(playing ? dt : 0, 0, 0, sim.time);
   enemyShotMeshes.sync(sim.enemyShots.filter((s) => !s.look || s.look === 'pellet'));
-  nightLine?.sync(sim.time);
+  nightLine?.sync(sim.time, sim.hazardWoke, railMeshes ?? undefined);
   blastMarks?.sync(sim.enemyShots, sim.time);
   orbMeshes.sync(sim.enemyShots.filter((s) => s.look === 'orb'));
   bubbleMeshes.sync(sim.enemyShots.filter((s) => s.look === 'bubble'));

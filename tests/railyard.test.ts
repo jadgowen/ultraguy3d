@@ -86,7 +86,7 @@ describe('grinding', () => {
 describe("SPLINE's roundhouse", () => {
   it("SPLINE's yard is walled in high, its door shuts and locks behind you, and SPLINE wakes", () => {
     const sim = yard();
-    sim.player.pos = { x: 0, y: 0, z: APRON.min.z + 3 };
+    sim.player.pos = { x: YARD.x, y: 0, z: APRON.min.z + 3 };
     run(sim, 0.2);
     const ev = run(sim, 3, { moveZ: 1 });
     expect(ev.some((e) => e.type === 'doorLocked')).toBe(true);
@@ -98,7 +98,7 @@ describe("SPLINE's roundhouse", () => {
 
 describe('SPLINE', () => {
   it('the floor runs unbroken from the apron, under its door, into its yard (no gap to drop into)', () => {
-    for (const x of [-3.5, 0, 3.5]) for (let z = YARD.z + YARD.half - 3.1; z <= APRON.min.z + 3; z += 0.25) {
+    for (const x of [YARD.x - 3.5, YARD.x, YARD.x + 3.5]) for (let z = YARD.z + YARD.half - 3.1; z <= APRON.min.z + 3; z += 0.25) {
       const top = Math.max(-99, ...RAILYARD_LEVEL.blocks.filter((b) => b.kind !== 'wall' && x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z && b.max.y <= 0.01).map((b) => b.max.y));
       expect(top, `x ${x}, z ${z}`).toBe(0);
     }

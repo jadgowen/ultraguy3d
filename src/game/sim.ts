@@ -94,6 +94,7 @@ import { FUEL, MINI_VALUE, TOPPLE, type MiniSpec, miniFall, toppleTime } from '.
 import { DROPSHIP, type Dropship, createDropship, dropPoint, hitDropship, shipUp, stepDropship } from './dropship';
 import { type Rocket, WALKER, type WalkerState, createWalker, launchRocket, steerRocket, stepBoost, stepWalker, tryDash, walkerHit } from './walker';
 import { GRIND, type GrindState, type Rail, boostGrind, nearestOnRail, planHop, railAt, railLength, stepGrind, tryCatch } from './grind';
+import { type RunHazard, cullState, hazardHits } from './runHazards';
 import { SPLINE, grindNodes, splineHurt } from './spline';
 import { GAZE, VANTAGE_VIEW, crossLoop, gazeWants, lookingAlong, onPad } from './vantage';
 import { PENROSE, inMagma, penroseEye, penroseMarkHits } from './penrose';
@@ -167,6 +168,9 @@ export type SimEvent =
   | { type: 'railHop'; at: Vec3; to: Vec3 }
   /** Crashed through a barrier on a rail. */
   | { type: 'railCrash'; at: Vec3 }
+  /** A grind run: an oncoming train set off down its rail at you; a rail ahead started flickering out. */
+  | { type: 'trainComing'; at: Vec3 }
+  | { type: 'railCulling'; at: Vec3 }
   | { type: 'nodeBroken'; at: Vec3; left: number }
   | { type: 'splineLaid' }
   | { type: 'splineFaded' }
@@ -1432,7 +1436,8 @@ export class Sim {
 
   /** Every rail there is now: the level's, and SPLINE's (while it's up). */
   rails(): Rail[] {
-    const own = this.level.rails ?? [];
+    const all = this.level.rails ?? [];
+    const own = this.culledRails.size ? all.filter((r) => !this.culledRails.has(r)) : all;
     const laid = this.boss?.spline?.rail;
     const full = this.boss?.cull?.full;
     // CULL's final form: its frame's four edges (lit: not while it's dazed, beaten or you're dying)
@@ -1531,6 +1536,38 @@ export class Sim {
     return w.x * -f.z + w.z * f.x;
   }
 
+  /** A grind run's moving hazards (src/game/runHazards.ts): when each woke (trains, culled rails); which trains have
+   *  already hit you (they're past you); which rails are culled (gone). Back as they were when you come back. */
+  readonly hazardWoke = new Map<RunHazard, number>();
+  private readonly hazardSpent = new Set<RunHazard>();
+  private readonly culledRails = new Set<Rail>();
+
+  private stepHazards(): void {
+    const list = this.runRules?.hazards;
+    if (!list) return;
+    const p = this.player;
+    for (const h of list) {
+      if ((h.kind === 'train' || h.kind === 'cull') && !this.hazardWoke.has(h)) {
+        if (Math.hypot(p.pos.x - h.wake.x, p.pos.y - h.wake.y, p.pos.z - h.wake.z) < h.wakeDist) {
+          this.hazardWoke.set(h, this.time);
+          this.emit(h.kind === 'train' ? { type: 'trainComing', at: railAt(h.rail, h.from).pos } : { type: 'railCulling', at: { ...h.rail.points[0] } });
+        }
+      }
+      if (h.kind === 'cull' && cullState(this.hazardWoke.get(h), this.time) === 'gone') this.culledRails.add(h.rail);
+    }
+    if (this.invuln > 0 || this.dying > 0) return;
+    const g = this.grind;
+    const body = bodyBox(p.pos, g && (g.boost ?? 0) > 0 ? SLIDE_BODY : bodyOf(p));
+    for (const h of list) {
+      if (this.hazardSpent.has(h) || !hazardHits(h, this.hazardWoke.get(h), this.time, p.pos, body)) continue;
+      if (h.kind === 'train') this.hazardSpent.add(h);
+      this.hurt(RUN.crash, null);
+      if (g) g.speed = g.min ?? GRIND.min;
+      this.emit({ type: 'railCrash', at: { ...p.pos } });
+      return;
+    }
+  }
+
   /** The barriers over a grind run's rails: through one (on a rail, kneeling low and boosting ducks you under a
    *  high one; or in the air), and you crash: hurt, and on a rail, slowed right down. */
   private crashes(): void {
@@ -1552,7 +1589,12 @@ export class Sim {
     return this.rails().some((r) => {
       const n = nearestOnRail(r, m);
       if (n.flat < 2 || n.flat > 5 || Math.abs(n.pos.y - m.y) > 5 || n.s < gap || n.s > railLength(r) - gap) return false;
-      return !this.crashBlocks.some((b) => m.z > b.min.z - gap && m.z < b.max.z + gap && n.pos.x > b.min.x - 0.5 && n.pos.x < b.max.x + 0.5);
+      // (clear of barriers along it, a good way both sides)
+      for (let s = n.s - gap; s <= n.s + gap; s += 1.5) {
+        const q = railAt(r, s).pos;
+        if (this.crashBlocks.some((b) => q.x > b.min.x - 0.5 && q.x < b.max.x + 0.5 && q.z > b.min.z - 0.5 && q.z < b.max.z + 0.5 && q.y + 2 > b.min.y && q.y - 0.5 < b.max.y)) return false;
+      }
+      return true;
     });
   }
 
@@ -1698,6 +1740,9 @@ export class Sim {
     p.vel = v3();
     this.grind = null;
     this.hop = null;
+    this.hazardWoke.clear();
+    this.hazardSpent.clear();
+    this.culledRails.clear();
     p.yaw = cp.yaw;
     p.pitch = 0;
     p.stun = 0;
@@ -2552,7 +2597,9 @@ export class Sim {
     // A machine (or MESH's shard) right in your sights first; then a hook: locked (sticky), or the wide cone
     const i = lineTarget(eye0, look, points, this.solids, this.lineRange);
     if (i >= anchors.length) return i;
-    const h = hookLock(eye0, look, anchors, this.solids, this.lineRange, this.hookHeld);
+    const chest = this.chest().y;
+    const above = this.level.swingAnchors ? (a: Vec3) => a.y > chest + LINE.swingAbove : undefined;
+    const h = hookLock(eye0, look, anchors, this.solids, this.lineRange, this.hookHeld, above);
     this.hookHeld = h >= 0 ? anchors[h] : null;
     if (h >= 0 || !this.runRules) return h >= 0 ? h : i;
     // A grind run: the nearest hook out ahead of you, aimed at or not
@@ -2561,7 +2608,7 @@ export class Sim {
     anchors.forEach((a, k) => {
       const d = { x: a.x - eye.x, y: a.y - eye.y, z: a.z - eye.z };
       const l = Math.hypot(d.x, d.y, d.z), fl = Math.hypot(d.x, d.z) || 1;
-      if (l > this.lineRange || (d.x * f.x + d.z * f.z) / fl < RUN.hookCone || l >= bestD || !clearLine(eye, a, this.solids)) return;
+      if (l > this.lineRange || (d.x * f.x + d.z * f.z) / fl < RUN.hookCone || l >= bestD || (above && !above(a)) || !clearLine(eye, a, this.solids)) return;
       best = k;
       bestD = l;
     });
@@ -2697,6 +2744,7 @@ export class Sim {
     const c = { x: p.pos.x, y: p.pos.y + off, z: p.pos.z };
     const d = { x: c.x - l.to.x, y: c.y - l.to.y, z: c.z - l.to.z };
     const len = Math.hypot(d.x, d.y, d.z) || 1;
+    if (len < sw.len) sw.len = Math.max(SWING.take, len); // (the slack taken up)
     if (len > sw.len) {
       const n = { x: d.x / len, y: d.y / len, z: d.z / len };
       const want = { x: l.to.x + n.x * sw.len, y: l.to.y + n.y * sw.len - off, z: l.to.z + n.z * sw.len };
@@ -3679,6 +3727,7 @@ export class Sim {
     }
     if (this.runRules && !this.grind && !this.hop && !this.line && !p.grounded && p.vel.y < 0) this.railMagnet(rails, dt);
     this.crashes();
+    this.stepHazards();
     // Coming down onto a rail: on you get
     this.railWait = Math.max(0, this.railWait - dt);
     if (!this.grind && !p.grounded && !carried && (!this.line || this.line.swing) && !this.cinema && rails.length) {
@@ -3687,9 +3736,9 @@ export class Sim {
       if (g && run) {
         g.min = run.min;
         g.speed = Math.max(g.speed, run.catch);
-        // (and always on along the line, north: never back down it, however you came down on the rail)
-        const { tan } = railAt(g.rail, g.s);
-        if (Math.abs(tan.z) > 0.2) g.dir = tan.z < 0 ? 1 : -1;
+        // (and always on along the line: never back down it, however you came down on the rail. A grind run's rails
+        // are laid the way it goes)
+        g.dir = 1;
       }
       if (g && this.line) {
         // Swung onto a rail: the line lets go
