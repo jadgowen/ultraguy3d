@@ -111,10 +111,10 @@ export const HUB = {
   ] as Line[],
   /** The mission table, before Mission 2 (it starts when the lines end). */
   table2: [
-    { who: 'TABLE', text: 'MISSION 2: CUTTING EDGE. The industrial district. CULL is deleting it street by street.' },
-    R("That was a fellow called Black Jared on the radio. Runs a hot dog truck over there. One of CULL's machines just walked off with it."),
-    R("A swordsman, he says. Took it to the old foundry. And CULL's deleting the district right behind it."),
-    R("So no hanging about. Get to the foundry before there's no district left to cross. Off you go!"),
+    { who: 'TABLE', text: 'MISSION 2: CUTTING EDGE. Meridian City. It is being cut out of the world, a street at a time.' },
+    R("Not deleted. CUT. Clean through, like a cake. One of CULL's machines is doing it from the rooftops, and what it slices just... slides off."),
+    R("There's a square in the middle where all the city's power comes in. That's where it's working towards. So that's where you're going."),
+    R("It'll be cutting right behind you the whole way. So don't stop. Off you go!"),
   ] as Line[],
   rivetAfter: [
     [R('Spring Boots! Jump, then jump again in mid-air. Go on, try it in here. Mind the lamps.')],
@@ -185,63 +185,67 @@ export const MISSION1: Record<string, Line[]> = {
 /** MISSION 2: CUTTING EDGE, by trigger (src/levels/mission2.ts). */
 export const MISSION2: Record<string, Line[]> = {
   start: [
-    J("UltraGuy! Down here, man! Behind the bins!"),
-    J("A robot with a SWORD took my truck. Cut the parking brake, picked it up, and WALKED OFF with it. Who does that?"),
-    R("He's taken it to the old foundry, right across the district. And CULL's deleting the district behind you. Run!"),
+    E('UNIT DETECTED. YOU ARE STANDING ON A LINE. I AM ABOUT TO CUT ALONG IT.'),
+    R("That's him! And that's the street going, right behind you! Head for the square. RUN!"),
   ],
-  /** The first leg starts flickering. */
-  warn: [R("The street behind you's flickering! When it goes, it goes. Keep moving!")],
-  bar1: [R("Barricade! Shoot it down... or there's a side yard through those gates. There's always a way round."), J("I'm right behind you, man. Way behind. Safely behind.")],
-  yard: [
-    R("The rail yard. There's a barricade between those freight cars. Shoot through it, or climb the cars: drums first, then jump."),
+  /** The first stretch of it trembles. */
+  warn: [R("When it shakes, it's about to go. Be somewhere else!")],
+  gap: [R("He's had a bit out of the road. Take a run at it. Jump, then jump again!")],
+  slices: [R("He's cutting ahead of you too! A red line on the road means a blade's coming down on it. Wait for it, then go!")],
+  market: [
+    R("Market Street. Health's thin out here, so spend it carefully. The drinks machines are full of the stuff. Shoot one open!"),
   ],
-  scrap: [
-    R("The scrapyard. Stay off the gravel where it's moving: CULL's got burrowers under there."),
-    R("Containers across the middle, barricaded. Shoot it, go round by the far end, or there's a drum by the containers. Up and over."),
-    J("Half my old fridges are in here, man."),
+  loose: [R("Those yellow slabs are already cut through! They'll hold you for about a second.")],
+  shop: [E('YOUR ROUTE IS INEFFICIENT. I AM SHORTENING IT.')],
+  runners: [R("Now he's sending them down the street at you! Low ones, jump. High ones, slide!")],
+  climb: [R("Road's gone up ahead. Up the scaffolding, planks to planks, and over the roofs!")],
+  roofs: [R("Keep your speed up between the roofs. Don't look at what's happening behind you."), E('IT SHOULD LOOK. IT IS VERY PRECISE.')],
+  ledge: [R("There's a big capsule up on that ledge on the right. The water tank's a step up. If you've time. Have you got time?")],
+  tower: [R("That's a whole TOWER lying on its side! Run along it. Mind the windows, they won't hold you long!")],
+  glass: [E('FORTY FLOORS. ONE CUT. YOU MAY APPLAUD.')],
+  under: [R("Down into the underpass. He can't see you in there.")],
+  dark: [E('I DO NOT NEED TO SEE YOU. I KNOW WHERE THE ROAD IS.')],
+  plaza: [
+    R("Meridian Plaza. The cutting's stopped! ...Oh. That's because he wants to see how you do against this lot."),
   ],
-  alley: [
-    R("Two alleys. Both barricaded, but not in the same place, and there's a cut-through between them."),
-    R("The cut-through's mined. And watch the roofs: CULL's put guns up there."),
+  rush: [
+    E('ASSESSMENT COMPLETE. YOU ARE WORTH FINISHING. INCREASING SPEED.'),
+    R("He's stopped playing! Last avenue! GO GO GO!"),
   ],
-  sheds: [
-    R("A yard of sheds. Down between them it's all rammers and mines. Or get up on the roofs: crates by the first one."),
-    R("There's a long jump between two of them up there. Take a run at it."),
-  ],
-  market: [J("The market! I used to park right there. Best pitch in town, man."), R("Out the far side. The road's barricaded, but there's a passage through that warehouse.")],
-  canal: [R("The canal. The road bridge is barricaded at the far end. The pipe bridge isn't, but it's one step wide."), J("Don't look down, man. There's nothing down there to look at.")],
-  gas: [
-    R("The old gasworks. The foundry's just past it. The gate in that wall's barricaded, but the pump house at the east end has a hole in it."),
-    J("Don't shoot the big round things, man! ...They're empty, right? Rivet? They're empty?"),
-    R("They're empty, Jared."),
-  ],
-  foundry: [
-    R("That's it. The foundry. Nothing's deleting past here, I think he wants you to get there."),
-    J("I can SMELL her, man. The onions. She's in there."),
-  ],
+  square: [R("Grid Square. Nothing's cut past here. Fill up, get your breath. He's waiting for you.")],
   /** His cinematic, a line to a beat (main.ts times them). */
   intro: [
-    E('YOU CAME FOR THE CART. GOOD. I HOPED YOU WOULD.'),
-    E('I AM THE LINE BETWEEN TWO POINTS. EVERYTHING THAT IS, I DIVIDE.'),
-    E('EN GARDE.'),
+    E('ARRIVAL TIME: AS CALCULATED. GOOD AFTERNOON.'),
+    E('I AM THE SHORTEST LINE BETWEEN TWO POINTS. EVERYTHING ELSE IS WASTE.'),
+    E('DUEL PROTOCOL. EN GARDE.'),
   ],
-  half: [E('NOT BAD. NOW, SHALL WE BEGIN PROPERLY?')],
-  plan: [R("Drop hammers! See the lamps on top? Shoot a lamp when he's on its bed mid-swing, and flatten him!"), J("Not my truck, though! Don't drop anything on my truck!")],
-  retry: [E('AGAIN? VERY WELL. EN GARDE.'), R("The hammer lamps! Wait till he swings at you on a bed, then shoot.")],
-  pinned: [R("Flattened! Hit him while he's stuck under there!")],
-  pinned2: [R('Hammered again! Get him!')],
-  evaded: [E('I SAW THAT COMING.'), R("He stepped off! Wait till he's mid-swing. He can't stop himself then.")],
-  resting: [R("That hammer's still winding back up. Give it a few seconds.")],
-  counter: [R("He's gone still. That's a counter stance! Shoot him now and he'll go straight through you. Wait it out, or Ultra Blast him!")],
+  plan: [R("He runs on current, and those pylons carry the whole city's! Stand so there's one behind you, let him lunge, and step aside!")],
+  retry: [E('REMATCH ACCEPTED. EN GARDE.'), R("Pylon behind you, let him come, step off the line!")],
+  hint: [R("His guard's turning your shots! Hit him when he's open after a swing. An Ultra Blast knocks it aside, but he'll be braced for the next.")],
+  shorted: [E('SURGE. SURGE. REBOO-'), R("He's put his blade in it! He's DOWN! Hit him with everything!")],
+  shorted2: [R("Right through him! Get in there while he's down!")],
+  counter: [R("He's gone still. That's a counter! Shoot him now and he'll go straight through you. Wait it out!")],
   riposte: [E('PATIENCE, LITTLE MACHINE.')],
-  echo: [R("He's leaving copies of himself! That line's another cut. Get off both!")],
-  hint: [R("His guard's turning your shots! Hit him while he's open after a swing, or Ultra Blast that sword aside!")],
-  won: [
-    E('...A CLEAN CUT. WELL FOUGHT.'),
-    J("My TRUCK! Not a scratch on her! ...One scratch. One. I'm counting it."),
-    R("He dropped his sword! Grab it, and get yourselves home. Jared's driving."),
+  read: [E('PATTERN FOUND. YOU ALWAYS GO THAT WAY.'), R("He's learning you! Watch where the line IS, not where it was last time!")],
+  grid: [R("He's measuring the whole square! Get between the lines!")],
+  /** Half health: he shuts down... */
+  half: [E('LIMIT REACHED. SHUTTING D-'), R("Is that it? Did you... is he OFF?")],
+  /** ...and the horizon goes. */
+  split: [
+    E('LIMITS REMOVED.'),
+    R("He's cut the WHOLE CITY away! And the covers off the pylons. Those lamps are breakers! Shoot one when he's busy on that island, and it all goes live!"),
   ],
-  lost: [R("The street went out from under you! Back up, and faster this time. It's waiting for no one.")],
+  armed: [R("It's thrown! One second! Don't be standing on that one!")],
+  onYou: [R("OW! Be off that island when it goes. Or in the air!")],
+  evaded: [E('I SAW THE LAMP.'), R("He hopped off! Throw it when he's in the middle of something. He can't stop himself then!")],
+  siphon: [R("He's plugged himself in! He's mending! Shoot THAT breaker, NOW!")],
+  bits: [R("The fins are off his back! They go where the line goes. Shoot them down, there's health in some of them!")],
+  won: [
+    E('CALCULATION... ERROR. YOU WERE NOT... THE SHORTEST LINE.'),
+    E('...A CLEAN CUT. WELL FOUGHT.'),
+    R("You did it! He's dropped his sword! Grab it, and get yourself home before the rest of this place remembers it's not attached to anything."),
+  ],
+  lost: [R("It went out from under you! Back up, and keep moving this time. It won't wait!")],
 };
 
 /** Mission 3: SURFACE TENSION, the salvage dive (src/levels/mission3.ts), by trigger and event. */
@@ -304,67 +308,71 @@ export const MISSION3: Record<string, Line[]> = {
 /** Mission 4: LINE OF SIGHT, RAY's tower (src/levels/mission4.ts), by trigger and event. */
 export const MISSION4: Record<string, Line[]> = {
   start: [
-    R("That's it. The tallest tower downtown, and that's RAY on the roof. That beam coming off the top is it LOOKING."),
-    R("It can't see through floors, though. So we go up the inside. Lobby, stairs, all the way."),
-    J("Take the stairs, man. Good for your heart."),
+    R("There it is. A lighthouse. It used to bring ships in. Now RAY lives in the top of it, and it doesn't bring anything in."),
+    R("That light isn't a light. It's RAY, LOOKING. So we go up in the dark."),
   ],
-  street: [
-    R("Careful. See that mast on the roof across the street, with the lens on top? RAY's put up eyes. Relays."),
-    R("If that beam finds you, RAY fires right down it, and every machine near it wakes up. Go round it, go under it, or shoot it down."),
+  light: [
+    R("Watch how it swings. If it's on you and there's nothing between you, it's seeing you. That eye by your crosshair says how much."),
+    R("Fills up, and it shoots you. Straight down the light, and your shell won't stop light. Get behind a statue!"),
   ],
-  lobby: [R("We're in. Stairs are in the far corner. Every floor's stairs are in a different corner, so you'll have to cross every floor. Of course they are.")],
-  trading: [
-    R("A trading floor. There are two relays hanging off the ceiling in here: one off the lifts, one down the far side."),
-    R("Keep the desks between you and them. Or go straight across the front and hope."),
-    J("Buy low, man. Sell... also low. Everything's low. Stay low."),
+  second: [R("Another one, from the other side. Wait for it to pass, then go. Shadows are your friends.")],
+  door: [R("The big one over the door goes right across. Behind the statue, let it by, then straight in.")],
+  well: [
+    R("Whoa. It's hollow. All the way up."),
+    R("There's a lamp going round that column, and something walking about at the back. Stairs are along the far wall. Keep a pillar between you and the light."),
   ],
-  offices: [
-    R("Offices. Keep low behind the desks: there's a relay on the roof across the alley, looking in the windows."),
-    J("Somebody left their lunch in here, man. Since before the world was deleted."),
+  watcher: [R("That walking lantern's all shutter in front. Shots just bounce off, and then it knows. Get BEHIND it. One good cut.")],
+  gallery: [R("Two beams up here, opposite each other. When one's just gone by, you've got half a turn. And mind the gaps.")],
+  archive: [
+    R("Books! Hundreds of thousands of... oh. They're all the same book. It's called LOOKING, by RAY."),
+    R("Watchers in the stacks. They only look where they're going. You don't."),
   ],
-  servers: [R("The server floor. No windows, but there's a relay hanging off the ceiling, right down the aisles. And mines. Lots of mines.")],
-  atrium: [R("Oh, wow. A garden, inside! It goes right up through the next floor. That balcony up there has a relay on it, looking down. Corner to corner, fast.")],
-  balcony: [
-    R("The balcony round the garden. It's broken in places. Jump the gaps."),
-    R("Hang on. The floors under you are dropping off my map, one by one. CULL. It's deleting the tower behind you. Don't look back. Just keep going UP."),
+  fuse: [R("Ooh. See that brass box on the wall? That's the fuse for the lamps in here. Shoot it and you'll have the dark to yourself for a bit.")],
+  fuseOut: [R("Lights out! Go, go, before it comes back on!")],
+  reading: [R("Nothing's looking in here. That's... nice? I don't like how nice it is.")],
+  mirrors: [
+    R("Careful! That one isn't for looking. It's RAY's light, loose, and it BURNS. Over it or under it."),
+    R("It's bouncing off those mirrors. Shoot one and it turns. Get the light into that socket by the far wall and I bet the door opens."),
   ],
-  gutted: [
-    R("Whoa. This floor's half gone. No walls, the sky right there, and the floor's split clean across."),
-    R("Those planks over the gap are only there while you look at them. Keep your eyes on them. Or jump it, Spring Boots!"),
-    J("Don't look down, man. Look at the planks. Then look down a little bit."),
+  beamHome: [R("It's in! Door's open. Remind me to never play pool with you.")],
+  outside: [
+    R("Outside. Okay! Don't look down. It's just clouds. I think it's just clouds."),
+    R("Searchlights, on little airships. The fins on the ledges will hide you. So will the cradles, if you stay behind the screen."),
   ],
-  ledge: [
-    R("The ceiling's come down. The stairs up are on the other side of all that, and there's no way through."),
-    R("...Except outside. There's a ledge round the tower. Out the window, round the corner, and back in on the north side."),
-    J("Out the WINDOW? We're like forty floors up, man!"),
-    R("Nine. And the floors under you are going. So, quickly. There are relays on the roofs next door, too."),
+  shaft: [
+    R("The shaft. Straight up the middle. And that at the top of it is... an eye. A really, really big eye."),
+    R("It opens every few seconds and sees EVERYTHING in here. Hear it ticking? Third tick, be in a box."),
   ],
-  plant: [
-    R("The plant room. All the tower's machinery. There's a relay hanging over the floor, and mines down there."),
-    R("Or up the steps onto the catwalk. There's a gun on that, though."),
-  ],
-  alarm: [R("Uh oh. That's an alarm! Everything round here just woke up!"), J("It's a car alarm, man. A car alarm with teeth.")],
-  spotted: [R('It sees you! Break the line!')],
-  unseen: [R("It lost you. Phew.")],
-  hit: [R('Ow! Okay, so THAT is what it does.'), J('Man, that thing does NOT miss.')],
+  halfway: [R("Halfway! Don't rush it. Tick, tick, box. Tick, tick, box.")],
+  alarm: [R("That woke things up! Everything near you!")],
+  spotted: [R("It sees you! Break the line! Get something in the way!")],
+  unseen: [R("It lost you. Phew. Breathe.")],
+  hit: [R("Ow! Okay. So THAT is what it does. Right through your shell!")],
   intro: [
-    Y('I SEE YOU.'),
+    Y('I SAW YOU ON THE CAUSEWAY. I SAW YOU ON THE STAIRS.'),
     Y('I SEE EVERYTHING I LOOK AT. AND I LOOK AT EVERYTHING.'),
     Y('HOLD STILL.'),
   ],
   plan: [
-    R("See those mirrors? All eight of them, turned to face it, wherever it goes. They feed it the sun."),
-    R("Get one between you and it, and let it shoot. Whatever hits those goes straight back up at it!"),
-    J("It can see you in them, man. So let it look."),
+    R("Lid shut, nothing gets in. But it has to OPEN it to look at you. So when it stares, stare back. With the gun!"),
+    R("Get off the line when it goes red. And if it ticks, look away!"),
   ],
-  retry: [R("The mirrors! Get one between you and it, and let it take its shot.")],
-  reflected: [R("Ha! Right back in its eye! Hit it now, while it can't see!"), J("Look at it, man. It's seeing stars.")],
-  scorched: [R("That mirror's scorched black. Nothing bounces off it till it cools, and it can't see you through it either. Find a bright one.")],
-  focus: [Y('THEN I WILL USE THE SUN.'), R("It's turned the mirrors on YOU! Keep moving. Lead that spot right under it!")],
-  selfBurn: [J("It burned its own feet, man!"), R("Now! Hit it while it's hopping about!")],
-  half: [Y('YOU KEEP MOVING OUT OF MY LINE. STOP THAT.')],
-  hint: [R("Its lens is shut tight! Make it fire into a mirror, or dodge and hit it while it's venting. When the beam stops and flashes, it's about to shoot!")],
-  won: [Y('...I DID NOT... SEE THAT... COMING.'), R("Grab its beam! I bet I can make a line out of that.")],
+  retry: [R("It has to open its eye to see you. That's when you hit it. Off the line when it goes red!")],
+  arms: [R("It's a lighthouse again! Jump the light. The high ones, slide!")],
+  flash: [R("It's ticking! Don't look at it! LOOK AWAY!")],
+  dazzled: [R("You looked. I said don't look! Everyone looks.")],
+  suns: [R("Those are slow. Slow enough to hit back! Swing at one!")],
+  act2: [
+    Y('YOU HIDE WELL. LET US SEE HOW WELL. IN THE DARK.'),
+    R("It can't see you now either, not unless its light's on you. Go round the columns, get close behind it, and hit it hard."),
+    R("Two of those are just reflections. The real one's gold."),
+  ],
+  seen: [R("It's got you! Off the line!")],
+  ambush: [R("HA! It never saw you coming!")],
+  act3: [Y('ENOUGH. NO MORE DARK. NO MORE ANYWHERE TO HIDE.'), R("It's turning everything up! Hang on!")],
+  last: [Y('LOOK. AT. ME.'), R("That's all of it, in one shot! Don't dodge it! SWING! Send it back!")],
+  hint: [R("Its lid's shut. Nothing's getting through that. Wait for it to open up and look at you.")],
+  won: [Y('...OH. SO THAT IS WHAT... I LOOK LIKE.'), R("Grab its beam! I bet I can make a line out of that.")],
 };
 
 /** Mission 5: DRAW DISTANCE, FOG's marsh (src/levels/mission5.ts), by trigger and event. */
@@ -1008,7 +1016,7 @@ export const MISSION8: Record<string, Line[]> = {
   vertex: [V('BOING. BOING. (it hops like VERTEX, more than once: jump each shockwave, then hit it while it\'s stuck!)')],
   edge: [E('EN GARDE. AND AGAIN. (it draws its line first, then another back through you: step off them, and it staggers at the end)')],
   face: [F('NOTHING GETS IN. (except through the gap in its shell, when it turns to fire)')],
-  ray: [Y('I SEE YOU. (get behind a column before it fires: its iris opens after)')],
+  ray: [Y('I SEE YOU. (it has to open its eye to look at you: hit it then)')],
   normal: [N('DOWN IS WHERE I SAY. (keep moving: then it dives at you, and sticks in the floor)')],
   clip: [K("c-can't hide from this one. (its shots go through the columns: dodge, then hit it while it lags)")],
   tore: [R("It's torn open! That's the piece, hanging out! Ray Line it, NOW!")],
@@ -1327,8 +1335,8 @@ export const HAULER = {
     { who: 'WALL', text: 'Five spaces to go.' },
   ] as Line[],
   table4: [
-    { who: 'TABLE', text: 'MISSION 5: LINE OF SIGHT. Downtown, the tallest tower in the city, and something on the roof of it, watching.' },
-    R("I'll drop you in the street out front. After that it's you, a lot of stairs, and a lot of things to hide behind."),
+    { who: 'TABLE', text: 'MISSION 5: LINE OF SIGHT. A lighthouse, above the clouds, and something in the top of it. Watching.' },
+    R("I'll drop you at the end of the causeway. After that it's you, a lot of stairs, and the dark. Stay in the dark."),
   ] as Line[],
   wall4: [
     { who: 'WALL', text: "THE TROPHY WALL. VERTEX's spring, a chip off EDGE's blade, one of FACE's hex panels, and RAY's cracked lens." },

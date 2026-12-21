@@ -2,19 +2,18 @@
 // boss), and its waves, from the stage's own machines and, last, its heavies.
 import type { MinibossSpec } from '../game/miniboss';
 import { v3 } from '../game/collision';
-import { FOUNDRY } from './mission2';
-
-const GATE_X = (FOUNDRY.gate.x0 + FOUNDRY.gate.x1) / 2;
+import { PLAZA } from './mission2';
+import { READING } from './mission4';
 
 export const MINIBOSSES: Record<string, MinibossSpec> = {
   // The rooftop before VERTEX's tower: your first heavy, after a warm-up
   mission1: { name: 'ROOFTOP AMBUSH', at: v3(19, 0, 68), radius: 8, also: { min: v3(8, -1, 64), max: v3(30, 3, 66.5) } /* (the roof's whole north edge, where you jump off it) */, waves: [['hopper', 'hopper', 'hopper', 'drone', 'drone'], ['heavy']] },
-  // Right in front of the foundry gate (and its doorway starts it too: no slipping past along the wall)
-  mission2: { name: 'THE FOUNDRY GATE', at: v3(GATE_X, 0, FOUNDRY.gate.z + 6.5), radius: 6.5, also: { min: v3(FOUNDRY.gate.x0, -1, FOUNDRY.gate.z), max: v3(FOUNDRY.gate.x1, 3, FOUNDRY.gate.z + 3) }, waves: [['rammer', 'rammer', 'hopper', 'hopper'], ['mine', 'mine', 'drone', 'drone'], ['heavy']] },
+  // Meridian Plaza, wall to wall: the cut waits for it, and so must you
+  mission2: { name: 'MERIDIAN PLAZA', at: PLAZA, radius: 11, also: { min: { x: PLAZA.x - 13, y: -1, z: PLAZA.z - 1 }, max: { x: PLAZA.x + 13, y: 12, z: PLAZA.z + 1 } }, waves: [['hopper', 'hopper', 'hopper', 'drone', 'drone'], ['rammer', 'sentry', 'mine', 'mine'], ['heavy', 'drone', 'drone']] },
   // Down on the sea floor, on the way to FACE's dome
   mission3: { name: 'THE SEA FLOOR', at: v3(13, -6, 137), radius: 7, waves: [['splitter', 'drone', 'drone'], ['burrower', 'mine', 'mine'], ['heavy']] },
   // The tower's lobby, before the climb
-  mission4: { name: 'THE LOBBY', at: v3(21.5, 0, 30.5), radius: 8, waves: [['hopper', 'hopper', 'hopper', 'drone', 'drone'], ['rammer', 'bomber'], ['heavy']] },
+  mission4: { name: 'THE READING ROOM', at: READING, radius: 7, also: { min: { x: READING.x - 1.5, y: READING.y - 1, z: 0.6 }, max: { x: READING.x + 1.5, y: READING.y + 6, z: 16 } }, waves: [['hopper', 'hopper', 'hopper', 'drone', 'drone'], ['rammer', 'bomber'], ['heavy']] },
   // The island in the marsh
   mission5: { name: 'THE ISLAND', at: v3(17, -1, 147), radius: 7, waves: [['burrower', 'burrower', 'drone'], ['bomber', 'mine', 'mine'], ['heavy']] },
   // NORMAL's gate

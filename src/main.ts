@@ -38,14 +38,15 @@ import { MinibossField, WallFx } from './render/miniboss';
 import { Debris } from './render/debris';
 import { CoreMeshes, FaceMesh } from './render/face';
 import { AnchorMeshes, RayMesh } from './render/ray';
-import { RAY, createRay, rayMirrorSpots } from './game/ray';
+import { RAY, type RayCue } from './game/ray';
 import { FogMesh } from './render/fog';
 import { GroveDressing } from './render/grove';
 import { FOG } from './game/fog';
 import { NormalMesh } from './render/normal';
 import { ChamberDressing } from './render/chamber';
-import { CrownDressing } from './render/crown';
-import { FoundryDressing } from './render/foundry';
+import { SquareDressing } from './render/gridsquare';
+import { CutCity } from './render/cutcity';
+import { GridCuts, SliceMeshes } from './render/slices';
 import { NORMAL, normalOpen } from './game/normal';
 import { RoomMeshes } from './render/turn';
 import { ClipMesh, EdgeFront, MAGENTA as CLIP_MAGENTA, MINT as CLIP_MINT } from './render/clip';
@@ -101,14 +102,13 @@ import { chipWall } from './render/walls';
 import { ACT2_CRAWL, ACT3_CRAWL, ACT4_CRAWL, CORE_BROKEN, CRAWL, FIT, HAULER, HINTS, HOMECOMING, HUB, type Line, DEPTHWORKS, MISSION1, MISSION2, MISSION3, MISSION4, MISSION5, MISSION6, MISSION7, MISSION8, MISSION9, SORTIE, WALKER, VANTAGE, RAILYARD, ENDING_CRAWL, MACHINES, NOTES, OVERDRIVE_LINES, PROLOGUE } from './story/script';
 import { RAMP_GROUP, WORKSHOP_GROUP } from './levels/homecoming';
 import { CHASE } from './levels/mission1';
-import { CROWN_LAYOUT, FLOOR_CULLS, SKYSCRAPER } from './levels/mission4';
-import { SkyscraperDressing } from './render/skyscraper';
-import { FOUNDRY, TRUCK } from './levels/mission2';
-import { SWEEP, sweepNext } from './game/sweep';
+import { Lighthouse } from './render/lighthouse';
+import { SeenHud } from './seenHud';
+import { SWEEP, wayAt } from './game/sweep';
 import { EdgeMesh, SlashArc } from './render/edge';
 import { SlashWaves } from './render/slashWave';
 import { AirBursts } from './render/airBurst';
-import { EDGE, createEdge } from './game/edge';
+import { EDGE } from './game/edge';
 import { VertexMesh } from './render/vertex';
 import { TowerDressing } from './render/tower';
 import { DomeDressing } from './render/faceDome';
@@ -368,10 +368,13 @@ let walkerToys: WalkerToys | null = null;
 /** Mission 6: NORMAL's room, dressed (its wells and spike banks, its rings away from it, the edge lights). */
 let chamber: ChamberDressing | null = null;
 let works: WorksDressing | null = null;
-let crown: CrownDressing | null = null;
-let skyscraper: SkyscraperDressing | null = null;
-/** Mission 2: EDGE's foundry, dressed (its drop hammers, the crane and Jared's truck, the casting pit). */
-let foundry: FoundryDressing | null = null;
+let lighthouse: Lighthouse | null = null;
+const seenHud = new SeenHud();
+/** Mission 2: the city (and it coming apart), EDGE's cuts across the way, his square, and his grid on it. */
+let cutCity: CutCity | null = null;
+let sliceMeshes: SliceMeshes | null = null;
+let square: SquareDressing | null = null;
+let gridCuts: GridCuts | null = null;
 let roomMeshes!: RoomMeshes;
 let clipMesh!: ClipMesh;
 let edgeFront!: EdgeFront;
@@ -548,15 +551,11 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   grove = info.level.boss?.kind === 'fog' ? new GroveDressing(root, info.level.boss.lanterns ?? [], info.level.boss.pos.y) : null;
   normalMesh = new NormalMesh(root);
   chamber = info.level.boss?.kind === 'normal' && info.level.boss.room ? new ChamberDressing(root, info.level.boss.room) : null;
-  if (info.level.boss?.kind === 'ray') {
-    const r = createRay(info.level.boss);
-    crown = new CrownDressing(root, rayMirrorSpots(info.level.boss), r.roof, r.perches, CROWN_LAYOUT);
-    skyscraper = new SkyscraperDressing(root, info.level, SKYSCRAPER);
-  } else {
-    crown = null;
-    skyscraper = null;
-  }
-  foundry = info.level.boss?.kind === 'edge' ? new FoundryDressing(root, createEdge(info.level.boss).hammers, FOUNDRY, TRUCK.pos) : null;
+  lighthouse = info.level.watch ? new Lighthouse(root, info.level) : null;
+  cutCity = info.level.sweep ? new CutCity(root, info.level) : null;
+  sliceMeshes = info.level.slices ? new SliceMeshes(root, info.level.slices) : null;
+  square = info.level.boss?.square ? new SquareDressing(root, info.level.boss.square) : null;
+  gridCuts = info.level.boss?.square ? new GridCuts(root) : null;
   roomMeshes = new RoomMeshes(root, sim.rooms);
   clipMesh = new ClipMesh(root);
   edgeFront = new EdgeFront(root);
@@ -700,6 +699,14 @@ function trophyWall(done: readonly string[]): Line[] {
   ];
 }
 
+/** Says something on the radio, the first time only. Returns whether it did. */
+function sayOnce(id: string, lines: Line[]): boolean {
+  if (said.has(id)) return false;
+  said.add(id);
+  dialogue.radio(lines, true);
+  return true;
+}
+
 /** The first lines of a chapter. */
 function beginChapter(): void {
   if (chapter === 'prologue') {
@@ -710,14 +717,14 @@ function beginChapter(): void {
     hud.note(`MISSION ${missionNumber('mission1')}`, 'keep VERTEX in sight', 4, '#c8f040');
   } else if (chapter === 'mission2') {
     dialogue.radio(MISSION2.start);
-    hud.note(`MISSION ${missionNumber('mission2')}`, 'get to the foundry before the district is gone', 4, '#ff5a6a');
+    hud.note(`MISSION ${missionNumber('mission2')}`, 'stay ahead of the cut', 4, '#ff5a6a');
     sim.startSweep();
   } else if (chapter === 'mission3') {
     dialogue.radio(MISSION3.start);
     hud.note(`MISSION ${missionNumber('mission3')}`, 'break the shield cores before FACE takes them', 4, '#5fe0ff');
   } else if (chapter === 'mission4') {
     dialogue.radio(MISSION4.start);
-    hud.note(`MISSION ${missionNumber('mission4')}`, "reach RAY's tower without being seen", 4, '#ffcf3a');
+    hud.note(`MISSION ${missionNumber('mission4')}`, "go up in the dark: stay out of the light", 4, '#ffcf3a');
   } else if (chapter === 'mission5') {
     dialogue.radio(MISSION5.start);
     hud.note(`MISSION ${missionNumber('mission5')}`, 'find Pip: follow its beeps', 4, '#b8f0d8');
@@ -1159,14 +1166,6 @@ function storyTrigger(id: string): void {
   }
   if (chapter === 'mission2' || chapter === 'mission3' || chapter === 'mission4' || chapter === 'mission5' || chapter === 'mission6' || chapter === 'mission7' || chapter === 'mission8' || chapter === 'mission9') {
     const lines = (chapter === 'mission2' ? MISSION2 : chapter === 'mission3' ? MISSION3 : chapter === 'mission4' ? MISSION4 : chapter === 'mission5' ? MISSION5 : chapter === 'mission6' ? MISSION6 : chapter === 'mission7' ? MISSION7 : chapter === 'mission8' ? MISSION8 : MISSION9)[id];
-    // Up RAY's tower, CULL deletes the floors behind you (two and more down: you only see them out of a window)
-    if (chapter === 'mission4' && FLOOR_CULLS[id]) {
-      for (const g of FLOOR_CULLS[id]) sim.cullGroup(g);
-      sound.play('glitch', { volume: 0.7, rate: 0.45 });
-      sound.play('crumble', { volume: 0.6, rate: 0.6 });
-      shake = Math.max(shake, 0.25);
-      rumble(input.padDevice, 400, 0.4, 0.2);
-    }
     // On the run there's no time to wait: what's happening now cuts in
     if (lines) dialogue.radio(lines, chapter === 'mission7' && id !== 'edge');
     return;
@@ -1433,7 +1432,6 @@ const BOSS_BLOWS: Partial<Record<SimEvent['type'], { power: number; colour: stri
   vertexLand: { power: 1, colour: '#b8ff3a' }, vertexWave: { power: 0.8, colour: '#b8ff3a' },
   edgeSlam: { power: 1, colour: '#ff5a6a' }, edgeLunge: { power: 0.6, colour: '#ff5a6a' }, edgeSlash: { power: 0.45, colour: '#ff5a6a' },
   faceBurst: { power: 1, colour: '#5fe0ff' },
-  rayBurst: { power: 0.8, colour: '#ffcf3a' },
   fogLunge: { power: 0.7, colour: '#c9d2dc' },
   normalSlam: { power: 1, colour: '#ff9a3a' },
   clipMerged: { power: 0.8, colour: '#40ffd0' },
@@ -1802,7 +1800,7 @@ function present(): void {
         if (chapter !== 'prologue' || !sim.culled.size) sound.music(stage.music); // the Prologue's music went with the street
         sound.play('ready', { volume: 0.6 });
         // Mission 2: caught by the sweep (or anything else on the way): the clock's started again
-        if (chapter === 'mission2' && sim.sweep?.on && sweepNext(sim.sweep) && !said.has('sweepLost')) {
+        if (chapter === 'mission2' && sim.sweep?.on && !sim.sweep.held && !said.has('sweepLost')) {
           said.add('sweepLost');
           dialogue.radio(MISSION2.lost, true);
         }
@@ -3245,6 +3243,7 @@ function present(): void {
       }
       case 'broken': {
         storyMeshes.gone(ev.group);
+        cutCity?.show(ev.group, false);
         miniMeshes?.collapse(ev.group, ev.fall);
         if (chapter === 'walker') {
           // A rampage: everything brought down close on the heels of the last
@@ -3270,19 +3269,49 @@ function present(): void {
         sound.play('punchBlock', { volume: 0.35, at: ev.at, listener: ear });
         break;
       case 'sweepWarn':
-        // The leg behind you (or under you) flickers: it's about to go
-        sound.play('glitch', { volume: 0.8, rate: 0.5 });
-        hud.say('DELETING', 1.2);
-        for (const g of ev.groups) shaking.set(g, sim.time + SWEEP.warn);
+        // The next stretch of it trembles: it's about to go
+        sound.synth('rumble', { volume: 0.5 });
+        for (const g of ev.groups) {
+          shaking.set(g, sim.time + SWEEP.warn + 0.5);
+          cutCity?.tremble(g);
+        }
         if (!said.has('sweepWarn')) {
           said.add('sweepWarn');
           dialogue.radio(MISSION2.warn, true);
         }
         break;
-      case 'sweepGone':
-        sound.play('crumble', { volume: 0.9, rate: 0.6 });
-        shake = Math.max(shake, 0.2);
-        rumble(input.padDevice, 300, 0.4, 0.3);
+      case 'sweepGone': {
+        // Nearer, louder: a slice you feel, then it all coming down
+        const near = Math.max(0.25, 1 - (sim.sweep?.gap ?? 40) / 45);
+        sound.play('whoosh', { volume: 0.5 + near * 0.4, rate: 0.35 });
+        sound.play('crumble', { volume: 0.35 + near * 0.6, rate: 0.55 });
+        shake = Math.max(shake, 0.06 + near * 0.26);
+        rumble(input.padDevice, 300, near * 0.6, near * 0.4);
+        break;
+      }
+      case 'cut': {
+        // Sliced through: off it slides (from where it was cut)
+        storyMeshes.gone(ev.group);
+        const w = sim.sweep;
+        const at = w && !ev.group.startsWith('sq') ? wayAt(w.spec, w.s) : sim.player.pos;
+        cutCity?.cut(ev.group, ev.boxes, at);
+        shaking.delete(ev.group);
+        const b = ev.boxes[0];
+        if (b?.loose) {
+          const mid = { x: (b.min.x + b.max.x) / 2, y: b.max.y, z: (b.min.z + b.max.z) / 2 };
+          particles.burst(mid, ['#ff3048', '#c8b8a8', '#ffffff'], 16, 4, 0.09, 0.6, 8);
+          sound.play('crumble', { volume: 0.6, rate: 1.2, at: mid, listener: ear });
+        }
+        break;
+      }
+      case 'looseShake':
+        shaking.set(ev.group, sim.time + 1);
+        particles.burst(ev.at, ['#ff3048', '#ffffff'], 8, 3, 0.05, 0.3, 4);
+        sound.play('punchBlock', { volume: 0.6, rate: 0.7, at: ev.at, listener: ear });
+        break;
+      case 'slice':
+        sound.play('whoosh', { volume: 0.7, rate: ev.runs ? 0.55 : 0.85, at: ev.at, listener: ear });
+        if (!ev.runs) sound.synth('clang', { volume: 0.25, at: ev.at, listener: ear });
         break;
       case 'coreHit':
         particles.burst(ev.at, ['#5fe0ff', '#ffffff'], 8, 4, 0.06, 0.3, 0);
@@ -3409,7 +3438,6 @@ function present(): void {
         break;
       case 'spotted':
         sound.play('select', { volume: 0.9, rate: 0.6 });
-        hud.say('SPOTTED!', 0.9);
         rumble(input.padDevice, 120, 0.4, 0.2);
         if (!said.has('spotted')) {
           said.add('spotted');
@@ -3436,6 +3464,7 @@ function present(): void {
       case 'snipe':
         rayMesh.snipe(ev.from, ev.to);
         particles.burst(ev.to, ['#ffffff', '#ffcf3a', '#ff8a3a'], 16, 7, 0.08, 0.4, 2);
+        rayWhite = Math.max(rayWhite, ev.hit ? 0.3 : 0);
         sound.play('zap', { volume: 1, rate: 0.5 });
         sound.play('chargeShot', { volume: 0.7, rate: 0.7, at: ev.from, listener: ear });
         shake = Math.max(shake, ev.hit ? 0.4 : 0.15);
@@ -3444,85 +3473,56 @@ function present(): void {
           dialogue.radio(MISSION4.hit);
         }
         break;
-      case 'rayHop':
-        sound.play('jump', { volume: 0.8, rate: 0.6, at: sim.boss?.pos, listener: ear });
-        if (sim.boss) particles.burst(sim.boss.pos, ['#d8c8a8', '#b08a3a'], 12, 4, 0.08, 0.5, 6);
+      case 'greatEye':
+        if (ev.what === 'shut') { sound.play('door', { volume: 0.35, rate: 0.8 }); break; }
+        if (ev.what === 'open') {
+          sound.play('chargeShot', { volume: 0.9, rate: 0.4 });
+          sound.play('wind', { volume: 0.5, rate: 1.7 });
+          shake = Math.max(shake, 0.12);
+        } else sound.play('select', { volume: 0.8, rate: 0.7 + 0.3 * (sim.watching?.eye?.ticks ?? 1) });
         break;
-      case 'rayAim':
-        // Committed: the beam stops dead
-        sound.play('select', { volume: 0.9, rate: 1.6, at: ev.at, listener: ear });
-        rayMesh.commit();
+      case 'watcherHeard':
+        sound.play('select', { volume: 0.8, rate: 0.9, at: ev.at, listener: ear });
         break;
-      case 'rayFlares':
-        sound.play('whoosh', { volume: 0.7, rate: 1.3, at: ev.at, listener: ear });
-        sound.synth('pop', { volume: 0.6, at: ev.at, listener: ear });
+      case 'watcherBroke':
+        particles.burst(ev.at, ['#ffcf3a', '#ff5a3a', '#b08a3a', '#ffffff'], 34, 6, 0.1, 0.7, 6);
+        impacts.spawn(ev.at, '#ffcf3a');
+        sound.play('explode', { volume: 0.7, rate: 1.3, at: ev.at, listener: ear });
+        sound.synth('clang', { volume: 0.7, at: ev.at, listener: ear });
+        if (!ev.burnt) hitStop = Math.max(hitStop, 0.06);
         break;
-      case 'rayBurst': {
-        particles.burst(ev.at, ['#ffffff', '#ffcf3a', '#ff8a3a'], 22, 6, 0.09, 0.5, 4);
-        sound.synth('erupt', { volume: 0.8, at: ev.at, listener: ear });
-        const c = sim.player.pos;
-        if (Math.hypot(c.x - ev.at.x, c.z - ev.at.z) < 6) shake = Math.max(shake, 0.25);
+      case 'fuseOut':
+        particles.burst(ev.at, ['#ffffff', '#ffcf3a', '#9fd8ff'], 26, 6, 0.07, 0.6, 5);
+        sound.play('zap', { volume: 0.9, rate: 0.6, at: ev.at, listener: ear });
+        sound.play('door', { volume: 0.7, rate: 0.5 });
+        hud.note('LIGHTS OUT', 'for a little while', 2, '#9fc4ff');
+        sayOnce('fuseOut', MISSION4.fuseOut);
         break;
-      }
-      case 'rayReflected':
-        // Its own shot, back off a mirror into its lens
-        crown?.reflect(ev.at, ev.eye);
-        particles.burst(ev.at, ['#ffffff', '#e8f0f8', '#ffcf3a'], 24, 8, 0.08, 0.4, 1);
-        particles.burst(ev.eye, ['#ffffff', '#ffcf3a', '#ff8a3a'], 30, 7, 0.1, 0.5, 2);
-        sound.play('glitch', { volume: 0.9, rate: 1.4, at: ev.at, listener: ear });
-        sound.play('weakHit', { volume: 1, rate: 0.7, at: ev.eye, listener: ear });
-        sound.play('explode', { volume: 0.6, rate: 1.4, at: ev.eye, listener: ear });
-        hud.say(`-${ev.damage}`, 0.9);
-        hitStop = Math.max(hitStop, 0.12);
-        shake = Math.max(shake, 0.45);
-        rumble(input.padDevice, 260, 0.6, 0.6);
-        if (!said.has('reflected')) {
-          said.add('reflected');
-          dialogue.radio(MISSION4.reflected, true);
-        } else if (!said.has('scorched')) {
-          said.add('scorched');
-          dialogue.radio(MISSION4.scorched, true);
-        }
+      case 'fuseBack':
+        sound.play('zap', { volume: 0.5, rate: 1.3 });
         break;
-      case 'rayFocus':
-        sound.play('chargeShot', { volume: 1, rate: 0.35, at: ev.at, listener: ear });
-        sound.play('wind', { volume: 0.6, rate: 1.6 });
-        hud.say('THE SUN!', 1.4);
-        shake = Math.max(shake, 0.2);
-        if (!said.has('focus')) {
-          said.add('focus');
-          dialogue.radio(MISSION4.focus, true);
-        }
+      case 'mirrorTurned':
+        sound.synth('clang', { volume: 0.5, at: ev.at, listener: ear });
+        sound.play('door', { volume: 0.5, rate: 1.7, at: ev.at, listener: ear });
+        particles.burst(ev.at, ['#ffffff', '#dfe8ff'], 8, 3, 0.06, 0.4, 0);
         break;
-      case 'sunBurn':
-        sound.play('zap', { volume: ev.hit ? 0.8 : 0.25, rate: 1.8, at: ev.at, listener: ear });
-        particles.burst(ev.at, ['#fff4c8', '#ffcf3a', '#ff8a3a'], ev.hit ? 14 : 5, 4, 0.07, 0.4, -2);
+      case 'beamHome':
+        particles.burst(ev.at, ['#ffffff', '#ffcf3a', '#ff8a3a'], 40, 6, 0.09, 0.8, 0);
+        sound.play('checkpoint', { volume: 0.7, rate: 1.2 });
+        sound.play('door', { volume: 0.9, rate: 0.6 });
+        shake = Math.max(shake, 0.15);
+        sayOnce('beamHome', MISSION4.beamHome);
         break;
-      case 'rayFocusEnd':
-        sound.play('select', { volume: 0.6, rate: 0.5 });
+      case 'beamBurn':
+        particles.burst(ev.at, ['#fff4c8', '#ffcf3a', '#ff8a3a'], 16, 5, 0.07, 0.4, 0);
+        sound.play('zap', { volume: 0.8, rate: 1.7 });
         break;
-      case 'raySelfBurn':
-        particles.burst(ev.at, ['#ffffff', '#ffcf3a', '#ff4a10'], 36, 8, 0.1, 0.6, 2);
-        sound.synth('erupt', { volume: 1, at: ev.at, listener: ear });
-        sound.play('weakHit', { volume: 1, rate: 0.6, at: ev.at, listener: ear });
-        hud.say(`-${ev.damage}`, 0.9);
-        hitStop = Math.max(hitStop, 0.1);
-        shake = Math.max(shake, 0.4);
-        if (!said.has('selfBurn')) {
-          said.add('selfBurn');
-          dialogue.radio(MISSION4.selfBurn, true);
-        }
+      case 'ghost':
+        hud.note('UNSEEN', 'nothing caught you since the last checkpoint', 2.2, '#9fc4ff');
+        sound.play('checkpoint', { volume: 0.35, rate: 1.6 });
         break;
-      case 'mirrorBright':
-        sound.play('select', { volume: 0.5, rate: 2.2, at: ev.at, listener: ear });
-        particles.burst(ev.at, ['#ffffff', '#e8f0f8'], 8, 3, 0.06, 0.4, 0);
-        break;
-      case 'rayPulse':
-      case 'rayPhase':
-        particles.burst(ev.at, ['#ffffff', '#ffcf3a'], ev.type === 'rayPulse' ? 30 : 20, 9, 0.08, 0.4, 0);
-        sound.play('zap', { volume: 1, rate: ev.type === 'rayPulse' ? 0.7 : 0.4, at: ev.at, listener: ear });
-        rayMesh.pulse();
-        shake = Math.max(shake, 0.3);
+      case 'ray':
+        rayCue(ev.what, ev.at, ear);
         break;
       case 'lineFired':
         rayMesh.line(ev.from, ev.to);
@@ -3732,63 +3732,113 @@ function present(): void {
           dialogue.radio(MISSION2.riposte, true);
         }
         break;
-      case 'edgeEcho':
-        sound.play('glitch', { volume: 0.6, rate: 1.2, at: ev.from, listener: ear });
-        if (!said.has('edgeEcho')) {
-          said.add('edgeEcho');
-          dialogue.radio(MISSION2.echo, true);
+      case 'edgeRead':
+        sound.play('glitch', { volume: 0.5, rate: 2, at: ev.at, listener: ear });
+        sayOnce('edgeRead', MISSION2.read);
+        break;
+      case 'edgeGrid':
+        sound.play('chargeShot', { volume: 0.6, rate: 0.5, at: ev.at, listener: ear });
+        sayOnce('edgeGrid', MISSION2.grid);
+        break;
+      case 'edgeGridCut':
+        sound.play('whoosh', { volume: 1, rate: 0.7 });
+        sound.synth('clang', { volume: 0.7 });
+        shake = Math.max(shake, 0.18);
+        rumble(input.padDevice, 120, 0.4, 0.5);
+        break;
+      case 'edgeBits':
+        sound.play('whoosh', { volume: 0.8, rate: 1.3, at: ev.at, listener: ear });
+        particles.burst({ ...ev.at, y: ev.at.y + 2 }, ['#ff5a6a', '#ffffff'], 16, 6, 0.06, 0.4, 0);
+        sayOnce('edgeBits', MISSION2.bits);
+        break;
+      case 'bitFly':
+        sound.play('whoosh', { volume: 0.6, rate: 1.7, at: ev.at, listener: ear });
+        break;
+      case 'bitBroke':
+        particles.burst(ev.at, ['#ff5a6a', '#ffffff', '#ffd23f'], 22, 7, 0.07, 0.5, 6);
+        sound.play('explode', { volume: 0.5, rate: 1.7, at: ev.at, listener: ear });
+        break;
+      case 'edgeSiphon':
+        sound.synth('rumble', { volume: 0.6, at: ev.at, listener: ear });
+        sayOnce('edgeSiphon', MISSION2.siphon);
+        break;
+      case 'edgeShorted': {
+        // The whole city's current, through him: a flash, arcs off him to the ground all round, everything stops
+        const chest = { ...ev.at, y: ev.at.y + 1.4 };
+        const from = sim.boss?.edge?.pylons[ev.pylon]?.breaker ?? chest;
+        for (let i = 0; i < 6; i++) arcs.strike(from, { x: chest.x + (Math.random() - 0.5), y: chest.y + (Math.random() - 0.5) * 1.6, z: chest.z + (Math.random() - 0.5) });
+        for (let i = 0; i < 9; i++) {
+          const a = (i / 9) * Math.PI * 2, d = 2 + Math.random() * 2.5;
+          arcs.strike(chest, { x: chest.x + Math.cos(a) * d, y: ev.at.y + 0.05, z: chest.z + Math.sin(a) * d });
         }
-        break;
-      case 'hammerDrop':
-        // Let go: a hiss of steam, the clank of the catch
-        particles.burst(ev.at, ['#ffffff', '#c8ccd2'], 16, 3, 0.12, 0.6, -1);
-        sound.play('door', { volume: 0.9, rate: 0.7, at: ev.at, listener: ear });
-        break;
-      case 'hammerHit': {
-        // Down: a slam you feel in your teeth
-        particles.burst({ ...ev.at, y: ev.at.y + 0.3 }, ['#4a4e58', '#ffd23f', '#ffffff', '#ffb020'], 30, 8, 0.1, 0.6, 10);
-        sound.synth('bash', { volume: 1, at: ev.at, listener: ear });
-        sound.play('land', { volume: 1, rate: 0.4, at: ev.at, listener: ear });
-        const c = sim.player.pos;
-        shake = Math.max(shake, Math.hypot(c.x - ev.at.x, c.z - ev.at.z) < 10 ? 0.45 : 0.2);
-        rumble(input.padDevice, 300, 0.8, 0.6);
-        break;
-      }
-      case 'hammerUp':
-        sound.play('door', { volume: 0.5, rate: 1.1 });
-        break;
-      case 'edgePinned': {
-        // Flattened: sparks, a groan of steel
-        particles.burst(ev.at, ['#ffd23f', '#ffffff', '#ff5a6a', '#ffb020'], 46, 9, 0.08, 0.9, 10);
-        sound.synth('clang', { volume: 1, at: ev.at, listener: ear });
-        sound.play('crumble', { volume: 0.8, rate: 0.7 });
+        arcs.dome(chest, 3.4);
+        particles.burst(chest, ['#5fe8ff', '#ffffff', '#ffd23f', '#ff5a6a'], 50, 9, 0.08, 0.9, 6);
+        sound.play('zap', { volume: 1, rate: 0.6 });
+        sound.synth('erupt', { volume: 0.8, at: ev.at, listener: ear });
         shake = Math.max(shake, 0.5);
-        rumble(input.padDevice, 400, 0.9, 0.7);
+        hitStop = Math.max(hitStop, BLADE_HIT_STOP * 2);
+        rumble(input.padDevice, 420, 0.9, 0.8);
         if (sim.boss && sim.boss.mode !== 'dying') {
-          const first = !said.has('edgePinned');
-          said.add('edgePinned');
-          dialogue.radio(first ? MISSION2.pinned : MISSION2.pinned2, true);
+          hud.note('SHORTED!', '', 1.2, '#5fe8ff');
+          if (!sayOnce('edgeShorted', MISSION2.shorted) && ev.breaker) sayOnce('edgeShorted2', MISSION2.shorted2);
         }
         break;
       }
+      case 'edgeReboot':
+        sound.play('ready', { volume: 0.6, rate: 0.6, at: ev.at, listener: ear });
+        sound.play('whoosh', { volume: 0.6, rate: 0.7, at: ev.at, listener: ear });
+        break;
+      case 'edgeDown':
+        // Off, like a light. Quiet
+        sound.play('glitch', { volume: 1, rate: 0.4 });
+        sound.music(null);
+        particles.burst({ ...ev.at, y: ev.at.y + 1.6 }, ['#ff5a6a', '#ffffff'], 14, 3, 0.05, 0.6, 6);
+        sayOnce('half', MISSION2.half);
+        break;
+      case 'edgeRoof':
+        // The cinematic: the roof behind him slides off, and he doesn't look
+        sound.play('whoosh', { volume: 0.9, rate: 0.4 });
+        sound.play('crumble', { volume: 0.9, rate: 0.6 });
+        shake = Math.max(shake, 0.25);
+        break;
+      case 'edgeSplit':
+        // One cut, all the way round: the horizon goes
+        sound.play('whoosh', { volume: 1, rate: 0.3 });
+        sound.synth('clang', { volume: 1 });
+        sound.play('crumble', { volume: 1, rate: 0.45 });
+        sound.synth('rumble', { volume: 1 });
+        sound.music(bossTheme());
+        shake = Math.max(shake, 0.8);
+        hitStop = Math.max(hitStop, BLADE_HIT_STOP * 2);
+        rumble(input.padDevice, 900, 1, 0.8);
+        sayOnce('edgeSplit', MISSION2.split);
+        break;
+      case 'breaker':
+        particles.burst(ev.at, ['#ffc21a', '#ffffff'], 16, 5, 0.06, 0.4, 0);
+        sound.play('door', { volume: 0.9, rate: 1.4, at: ev.at, listener: ear });
+        sound.synth('horn', { volume: 0.25, at: ev.at, listener: ear });
+        sayOnce('edgeArmed', MISSION2.armed);
+        break;
+      case 'breakerDead':
+        particles.burst(ev.at, ['#8a7a88', '#ffffff'], 5, 3, 0.04, 0.2, 0);
+        sound.play('punchBlock', { volume: 0.5, at: ev.at, listener: ear });
+        break;
+      case 'islandLive':
+        sound.play('zap', { volume: 0.9, rate: 0.8, at: ev.at, listener: ear });
+        arcs.dome({ ...ev.at, y: ev.at.y + 4.5 }, 2.2);
+        shake = Math.max(shake, ev.onYou ? 0.4 : 0.15);
+        if (ev.onYou) sayOnce('edgeOnYou', MISSION2.onYou);
+        break;
+      case 'pylonLive':
+        sound.play('ready', { volume: 0.4, rate: 1.2, at: ev.at, listener: ear });
+        particles.burst({ ...ev.at, y: ev.at.y + 4 }, ['#5fe8ff', '#ffffff'], 12, 3, 0.05, 0.5, 0);
+        break;
       case 'edgeEvaded':
         particles.burst(ev.at, ['#ff5a6a', '#ffffff'], 10, 5, 0.05, 0.3, 0);
         sound.play('whoosh', { volume: 0.8, at: ev.at, listener: ear });
         if (!said.has('edgeEvaded')) {
           said.add('edgeEvaded');
           dialogue.radio(MISSION2.evaded, true);
-        }
-        break;
-      case 'edgeVaulted':
-        sound.play('whoosh', { volume: 0.8, rate: 0.8, at: ev.at, listener: ear });
-        sound.play('jump', { volume: 0.6, rate: 0.7, at: ev.at, listener: ear });
-        break;
-      case 'hammerResting':
-        particles.burst(ev.at, ['#ffb020', '#ffffff'], 6, 4, 0.04, 0.2, 0);
-        sound.play('punchBlock', { volume: 0.6, at: ev.at, listener: ear });
-        if (!said.has('hammerResting')) {
-          said.add('hammerResting');
-          dialogue.radio(MISSION2.resting, true);
         }
         break;
       case 'edgeBroke':
@@ -3800,7 +3850,8 @@ function present(): void {
         break;
       case 'guarded':
         if (ev.shield) {
-          // Off a warden's shield
+          // Off a warden's shield (or a watcher's shutter)
+          if (sim.watching && sim.watching.watchers.some((k) => k.alive && Math.hypot(k.pos.x - ev.at.x, k.pos.z - ev.at.z) < 1)) sayOnce('watcher', MISSION4.watcher);
           particles.burst(ev.at, ['#ffffff', '#40e8ff'], 8, 7, 0.05, 0.2, 0);
           sound.synth('clang', { volume: 0.8, at: ev.at, listener: ear });
           break;
@@ -3979,9 +4030,9 @@ function present(): void {
       }
       case 'restored':
         miniMeshes?.restore(ev.group);
+        cutCity?.show(ev.group, true);
         storyMeshes.restore(ev.group);
         scenery?.restored(ev.group);
-        skyscraper?.restored(ev.group);
         storyMeshes.jiggle(ev.group, 0);
         shaking.delete(ev.group);
         break;
@@ -4077,7 +4128,6 @@ function present(): void {
       case 'culled':
         storyMeshes.culled(ev.group, ev.boxes);
         scenery?.culled(ev.group);
-        skyscraper?.culled(ev.group);
         if (ev.group.startsWith(WALL_GROUP)) {
           // CULL's hall: a panel of wall goes, in a burst of the cubes it was made of
           for (const b of ev.boxes) {
@@ -4153,12 +4203,91 @@ const stareWhite = (() => {
   return d;
 })();
 let whiteNow = 0;
+/** RAY's flash, still in your eyes. */
+let rayWhite = 0;
+
+/** RAY did something (src/game/ray.ts): how it sounds, what you see, what Rivet makes of it the first time. */
+function rayCue(what: RayCue, at: Vec3, ear: Vec3): void {
+  const from = { at, listener: ear };
+  const GOLDS = ['#ffffff', '#ffcf3a', '#ff8a3a'];
+  switch (what) {
+    case 'rise': sound.play('wind', { volume: 0.8, rate: 0.6 }); sound.play('chargeShot', { volume: 0.6, rate: 0.25 }); break;
+    case 'open': sound.play('door', { volume: 0.7, rate: 0.7, ...from }); sound.play('select', { volume: 0.6, rate: 0.5, ...from }); break;
+    case 'lock': sound.play('select', { volume: 1, rate: 1.7, ...from }); break;
+    case 'blink':
+      hud.say('IT BLINKED!', 1);
+      particles.burst(at, GOLDS, 30, 7, 0.1, 0.6, 3);
+      sound.play('weakHit', { volume: 1, rate: 0.7, ...from });
+      hitStop = Math.max(hitStop, 0.09);
+      shake = Math.max(shake, 0.3);
+      break;
+    case 'arms': sound.play('chargeShot', { volume: 0.9, rate: 0.4, ...from }); sayOnce('rayArms', MISSION4.arms); break;
+    case 'armsEnd': sound.play('door', { volume: 0.5, rate: 0.9, ...from }); break;
+    case 'tick':
+      sound.play('select', { volume: 1, rate: 0.7 + 0.35 * (sim.boss?.ray?.ticks ?? 1) });
+      if (sim.boss?.ray?.ticks === 1) hud.say('LOOK AWAY!', 1.4);
+      sayOnce('rayFlash', MISSION4.flash);
+      break;
+    case 'flash':
+      sound.play('zap', { volume: 1, rate: 0.35 });
+      sound.play('explode', { volume: 0.7, rate: 1.6, ...from });
+      particles.burst(at, ['#ffffff', '#fff6d8'], 50, 14, 0.1, 0.5, 0);
+      rayWhite = Math.max(rayWhite, 0.35);
+      shake = Math.max(shake, 0.3);
+      break;
+    case 'dazzled': rayWhite = 1; sayOnce('rayDazzled', MISSION4.dazzled); break;
+    case 'looked': break;
+    case 'sun': sound.play('chargeShot', { volume: 0.7, rate: 1.1, ...from }); if (sim.tools.has('edgeBlade')) sayOnce('raySuns', MISSION4.suns); break;
+    case 'sunBack':
+      particles.burst(at, GOLDS, 46, 9, 0.12, 0.8, 2);
+      sound.play('explode', { volume: 1, rate: 0.8, ...from });
+      sound.play('weakHit', { volume: 1, rate: 0.6, ...from });
+      hud.say('RIGHT IN THE EYE!', 1.1);
+      hitStop = Math.max(hitStop, 0.12);
+      shake = Math.max(shake, 0.45);
+      rumble(input.padDevice, 260, 0.6, 0.6);
+      break;
+    case 'act2': sound.play('chargeShot', { volume: 1, rate: 0.3 }); sound.play('glitch', { volume: 0.6, rate: 0.5 }); shake = Math.max(shake, 0.3); dialogue.radio(said.has('rayAct2') ? MISSION4.act2.slice(0, 1) : MISSION4.act2, true); said.add('rayAct2'); break;
+    case 'dark': sound.play('door', { volume: 1, rate: 0.4 }); sound.play('zap', { volume: 0.8, rate: 0.3 }); hud.note('LIGHTS OUT', 'stay out of its light · get close behind it · hit it hard', 4, '#9fc4ff'); break;
+    case 'act3': sound.play('chargeShot', { volume: 1, rate: 0.3 }); shake = Math.max(shake, 0.4); dialogue.radio(MISSION4.act3, true); break;
+    case 'light': rayWhite = 0.7; sound.play('explode', { volume: 1, rate: 0.6 }); hud.say('WHITE HOT', 1.4); shake = Math.max(shake, 0.5); break;
+    case 'hunt': case 'copies': break;
+    case 'fade': sound.play('whoosh', { volume: 0.6, rate: 0.6, ...from }); particles.burst(at, ['#ffcf3a', '#9fc4ff'], 16, 3, 0.07, 0.6, 0); break;
+    case 'seen': sound.play('zap', { volume: 0.8, rate: 0.5 }); hud.say('SEEN!', 0.9); sayOnce('raySeen', MISSION4.seen); break;
+    case 'ambush':
+      hud.say('AMBUSH!', 1.1);
+      particles.burst(at, GOLDS, 46, 9, 0.12, 0.7, 2);
+      sound.play('weakHit', { volume: 1, rate: 0.55, ...from });
+      sound.play('punch', { volume: 1, rate: 0.6 });
+      hitStop = Math.max(hitStop, 0.13);
+      shake = Math.max(shake, 0.4);
+      rumble(input.padDevice, 260, 0.7, 0.6);
+      sayOnce('rayAmbush', MISSION4.ambush);
+      break;
+    case 'pop': sound.synth('pop', { volume: 0.9, ...from }); particles.burst(at, ['#c8d8ff', '#ffffff'], 26, 5, 0.09, 0.6, 0); hud.say('JUST A REFLECTION', 0.9); break;
+    case 'last': sound.play('chargeShot', { volume: 1, rate: 0.22 }); hud.note('SEND IT BACK', sim.tools.has('edgeBlade') ? 'swing the Edge Blade as it reaches you' : 'an Ultra Blast as it reaches you', 5, '#ffcf3a'); dialogue.radio(MISSION4.last, true); break;
+    case 'lastSun': sound.play('chargeShot', { volume: 1, rate: 0.6, ...from }); break;
+    case 'lastSent':
+      particles.burst(at, GOLDS, 34, 9, 0.1, 0.5, 0);
+      sound.play('deflect', { volume: 1, rate: 0.8 + 0.2 * (sim.boss?.ray?.sent ?? 1) });
+      sound.synth('clang', { volume: 1 });
+      hitStop = Math.max(hitStop, 0.1);
+      shake = Math.max(shake, 0.3);
+      rumble(input.padDevice, 160, 0.6, 0.7);
+      break;
+    case 'lastBack': sound.play('deflect', { volume: 0.9, rate: 0.6, ...from }); break;
+    case 'lastHit': particles.burst(at, GOLDS, 40, 8, 0.12, 0.6, 0); sound.play('explode', { volume: 0.8 }); break;
+  }
+}
+
 function syncWhiteout(dt: number): void {
   const b = sim.boss;
   const f = b?.cull?.full;
   const want = chapter !== 'mission9' || !b ? 0 : f?.stage === 'stare' && b.mode !== 'dying' && b.mode !== 'dead' ? f.stare * 0.75 : b.cull?.full && b.mode === 'dying' ? Math.max(0, 0.95 - b.t * 0.3) : 0;
   whiteNow += (want - whiteNow) * Math.min(1, dt * 6);
-  stareWhite.style.opacity = whiteNow < 0.005 ? '0' : whiteNow.toFixed(3);
+  rayWhite = Math.max(0, rayWhite - dt * (rayWhite > 0.6 ? 0.45 : 0.9));
+  const white = Math.max(whiteNow, rayWhite);
+  stareWhite.style.opacity = white < 0.005 ? '0' : white.toFixed(3);
 }
 
 const cineEnd = (): number => (sim.boss?.mode === 'transform' ? FULL.rise.time : sim.boss?.vertex ? VERTEX.cine.end : sim.boss?.face ? FACE.cine.end : sim.boss?.fog ? FOG.cine.end : sim.boss?.mesh ? MESH.cine.end : sim.boss?.clip ? CLIP.cine.end : sim.boss?.normal ? NORMAL.cine.end : sim.boss?.ray ? RAY.cine.end : sim.boss?.edge ? EDGE.cine.end : sim.boss?.depth ? DEPTH.cine.end : VOID.cine.end);
@@ -4616,57 +4745,44 @@ function normalShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | nu
 }
 
 /**
- * RAY's cinematic, filmed: high over the head of the stairs, it up on its mezzanine across the floor, the mirrors swinging up one by one; in
- * close on its head as the sun pours into its lens off them; over your shoulder as it turns and its beam comes
- * across the roof to you; in on its lens as it fires one past your head; then back to you.
+ * RAY's cinematic, filmed: low behind you, across its lantern room, the night, and it comes up out of the clouds over
+ * the far edge like a moon; in close on it as its lid opens; over your shoulder as it comes in and its line finds
+ * you; in on its eye as it fires one past your head; then back to you.
  */
 function rayShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null {
-  const b = sim.boss!;
-  const r = b.ray!;
-  const C = RAY.cine;
+  const b = sim.boss!, C = RAY.cine;
   if (t >= C.end - 1.5) return null;
-  const top = r.roof.min.y;
-  const mid = new THREE.Vector3((r.roof.min.x + r.roof.max.x) / 2, top, (r.roof.min.z + r.roof.max.z) / 2);
-  const p = sim.player.pos;
+  const p = sim.player.pos, floor = b.ray!.floorY;
   const it = new THREE.Vector3(b.pos.x, b.pos.y, b.pos.z);
-  const head = it.clone().setY(b.pos.y + RAY.eyeHeight);
   const toYou = new THREE.Vector3(p.x - it.x, 0, p.z - it.z).normalize();
   const side = new THREE.Vector3(-toYou.z, 0, toYou.x);
   const k = (a: number, z: number) => Math.min(1, Math.max(0, (t - a) / (z - a)));
   const ease = (x: number) => x * x * (3 - 2 * x);
   return crossfade(t, [
     [0, () => {
-      // High over the head of the stairs, behind you: the whole floor, it up on its mezzanine across it,
-      // the mirrors coming up one by one
-      const e = ease(k(0, C.drink[0]));
-      return { pos: new THREE.Vector3(p.x + 3 - e * 2, top + 10 - e * 3, p.z + 3 - e * 1.5), look: mid.clone().lerp(it, 0.6).setY(top + 1.5) };
+      const e = ease(k(0, C.rise[1]));
+      return { pos: new THREE.Vector3(p.x + 2.6 - e, floor + 1 + e * 0.5, p.z + 3.4 - e * 1.4), look: new THREE.Vector3(0, floor + 2 + e * 2.6, -24) };
     }],
-    [C.drink[0] - 0.2, () => {
-      // Off its face, low, out over the edge: the sun pouring off the mirrors into its lens, its corona opening
-      const e = ease(k(C.drink[0] - 0.2, C.turn[0]));
-      const fwd = new THREE.Vector3(-Math.sin(b.yaw), 0, -Math.cos(b.yaw));
-      const across = new THREE.Vector3(-fwd.z, 0, fwd.x);
-      return { pos: head.clone().addScaledVector(fwd, 2.6 - e * 0.6).addScaledVector(across, 1.8 - e * 0.4).setY(head.y - 0.7 + e * 0.3), look: head.clone().addScaledVector(fwd, 0.3) };
+    [C.rise[1] + 0.25, () => {
+      const e = ease(k(C.rise[1], C.over[0]));
+      return { pos: it.clone().addScaledVector(toYou, 6.2 - e * 1.6).addScaledVector(side, 1.6 - e).setY(it.y - 0.7), look: it.clone() };
     }],
-    [C.turn[0], () => {
-      // Over your shoulder, low: it turns, its beam comes across the roof to you
-      const e = ease(k(C.turn[0], C.fire - 1.1));
-      const back = toYou.clone();
-      return { pos: new THREE.Vector3(p.x, p.y + 1.5 - e * 0.2, p.z).addScaledVector(back, 2.2 + e * 0.4).addScaledVector(side, 0.9), look: head.clone().setY(head.y - 0.4) };
+    [C.over[0] + 0.1, () => {
+      const e = ease(k(C.over[0], C.fire - 1));
+      return { pos: new THREE.Vector3(p.x, p.y + 1.7 - e * 0.3, p.z).addScaledVector(toYou, 2.8).addScaledVector(side, 1), look: it.clone().setY(it.y - 0.3) };
     }],
-    [C.fire - 1.1, () => {
-      // In on its lens as it fires one past you
-      const e = ease(k(C.fire - 1.1, C.end - 1.5));
-      return { pos: head.clone().addScaledVector(toYou, 3.6 - e * 0.8).addScaledVector(side, -1.1).setY(head.y - 0.1), look: head };
+    [C.fire - 1, () => {
+      const e = ease(k(C.fire - 1, C.end - 1.5));
+      return { pos: it.clone().addScaledVector(toYou, 4.4 - e * 0.8).addScaledVector(side, -1.2).setY(it.y - 0.3), look: it.clone() };
     }],
   ]);
 }
 
 /**
- * EDGE's cinematic, filmed: low from the gate, across the foundry to the truck hanging over the glowing pit,
- * him stood on its roof; under him, up against the roof trusses; from the side as he leaps down; in close as
- * he draws his blade down out of the air; over your shoulder as a hammer comes down beside him and he doesn't
- * flinch; in close on his salute; then back to you.
+ * EDGE's cinematic, filmed: low from the avenue, across the square, him small up on a roof with the sun behind
+ * the city; under him, looking up; from the side as he leaps down; in close as he draws his blade down out of
+ * the air; over your shoulder as the building he was stood on slides in half behind him and he doesn't look; in
+ * close on his salute; then back to you.
  */
 function edgeShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null {
   const b = sim.boss!;
@@ -4679,34 +4795,34 @@ function edgeShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null
   const head = him.clone().setY(b.pos.y + 1.7);
   const toYou = new THREE.Vector3(p.x - him.x, 0, p.z - him.z).normalize();
   const side = new THREE.Vector3(-toYou.z, 0, toYou.x);
-  const truckAt = new THREE.Vector3(TRUCK.pos.x, TRUCK.pos.y + 1.4, TRUCK.pos.z);
+  const roof = e.perch ?? b.spawn;
   const k = (a: number, z: number) => Math.min(1, Math.max(0, (t - a) / (z - a)));
   const ease = (x: number) => x * x * (3 - 2 * x);
   return crossfade(t, [
     [0, () => {
-      // Low by the gate, across the floor and the hammers to the truck on its chains, him on its roof
+      // Low by the way in, across the square and its pylons to him, up on the roof
       const q = ease(k(0, 2.6));
-      return { pos: new THREE.Vector3(p.x + 2.5, y + 1.2 + q * 1.5, p.z + 1 - q * 5), look: truckAt.clone().lerp(head, 0.3 + q * 0.5) };
+      return { pos: new THREE.Vector3(p.x + 3.5, y + 1.0 + q * 1.4, p.z + 3 - q * 4), look: head.clone().setY(head.y - 3 + q * 2) };
     }],
     [2.2, () => {
-      // Under him, up against the trusses, the pit's glow on him
+      // Under him, looking up
       const q = ease(k(2.2, C.leap[0]));
-      return { pos: new THREE.Vector3(TRUCK.pos.x + 4.5 - q, y + 2.6, TRUCK.pos.z + 7 - q), look: head.clone() };
+      return { pos: new THREE.Vector3(roof.x + 4.5 - q, roof.y - 4, roof.z + 8 - q), look: head.clone() };
     }],
     [C.leap[0] - 0.1, () => {
-      // From the side: the leap down off the truck
+      // From the side: the leap down
       const q = ease(k(C.leap[0], C.leap[1]));
-      return { pos: new THREE.Vector3(e.min.x + 2, y + 4 - q * 2, b.spawn.z - 6 + q * 3), look: him.clone().setY(him.y + 1) };
+      return { pos: new THREE.Vector3(e.min.x + 2, y + 4 - q * 2, b.spawn.z + 4 + q * 2), look: him.clone().setY(him.y + 1) };
     }],
     [C.leap[1] + 0.35, () => {
       // In close and low: he stands, raises a hand, and the blade comes down out of the air into it
       const q = ease(k(C.leap[1] + 0.4, C.draw[1]));
       return { pos: head.clone().addScaledVector(toYou, 3.2 - q * 0.6).addScaledVector(side, 1.2).setY(head.y - 0.9), look: head.clone().setY(head.y + 0.6 - q * 0.6) };
     }],
-    [C.hammer - 0.6, () => {
-      // Over your shoulder: a hammer comes down right beside him; he doesn't so much as look
-      const q = ease(k(C.hammer - 0.6, C.salute));
-      return { pos: new THREE.Vector3(p.x, 0, p.z).addScaledVector(toYou, 3.0 - q * 0.6).addScaledVector(side, -1.5).setY(p.y + 2.4 - q * 0.3), look: head.clone().setY(head.y - 0.5) };
+    [C.slice - 0.6, () => {
+      // Over your shoulder: the building behind him comes apart; he doesn't so much as look
+      const q = ease(k(C.slice - 0.6, C.salute));
+      return { pos: new THREE.Vector3(p.x, 0, p.z).addScaledVector(toYou, 3.0 - q * 0.6).addScaledVector(side, -1.5).setY(p.y + 1.6 - q * 0.3), look: head.clone().setY(head.y + 2.6) };
     }],
     [C.salute - 0.1, () => {
       // In close, low, on his salute
@@ -5478,15 +5594,18 @@ function frame(now: number): void {
     best: save.rangeBest,
   } : null);
   rangeMeshes?.sync(range, save.rangeBest, camera.position, dt);
-  // CULL's sweep: the clock on the next leg of the way to go
-  if (sim.sweep) {
-    const next = sweepNext(sim.sweep);
-    const late = !!next && next.t <= SWEEP.warn;
-    hud.setScore(next && (!late || Math.floor(sim.time * 6) % 2 === 0) ? `DELETING IN ${Math.max(0, Math.ceil(next.t))}` : '');
+  // The cut: how far behind you it is (flashing when it's right there)
+  if (sim.sweep?.on) {
+    const w = sim.sweep, gap = Math.max(0, Math.round(w.gap));
+    const shown = !w.held && w.wait <= 0 && (!sim.boss || sim.boss.mode === 'dormant');
+    hud.setScore(shown && (gap > 14 || Math.floor(sim.time * 7) % 2 === 0) ? `THE CUT  ${gap} m` : '');
   }
-  const ray = sim.boss?.ray;
-  if (ray && sim.boss!.mode === 'dormant') hud.setScore(ray.look === 'lock' ? '◉ SPOTTED' : ray.look === 'cool' ? '◎ IT FIRED' : '○ UNSEEN');
-  else if (ray) hud.setScore('');
+  // How seen you are: by RAY's lights on the way up; by RAY itself, in the dark
+  {
+    const w = sim.watching, b = sim.boss, hunt = b?.ray && b.mode === 'hunt' ? b.ray.seen : null;
+    const up = w && (!b || b.mode === 'dormant') && sim.dying <= 0 ? w.seen : null;
+    seenHud.set(sim.cinema ? null : hunt ?? up, hunt !== null ? hunt > 0.02 : !!w?.lit, dt);
+  }
   if (chapter === 'walker' && sim.level.minis) {
     // SCALE's town: the damage so far, and Rivet on each milestone it passes (from 0 again on a restart)
     if (sim.collateral < (COLLATERAL_STEPS[collateralSaid - 1] ?? 0)) collateralSaid = 0;
@@ -5744,15 +5863,18 @@ function frame(now: number): void {
     (gate) => !sim.culled.has(gate),
     sim.boss?.depth && sim.boss.mode !== 'dormant' && sim.boss.mode !== 'dead' && sim.boss.mode !== 'dying' && !sim.cinema ? { i: sim.boss.depth.hatch, open: sim.boss.mode === 'stuck' } : null,
   );
-  crown?.sync(sim.boss, sim.time, dt, camera);
-  foundry?.sync(sim.boss, sim.time, dt);
+  lighthouse?.sync(sim, sim.time, playing ? dt : 0, camera);
+  cutCity?.sync(sim.time, playing ? dt : 0, sim.sweep, camera.position);
+  sliceMeshes?.sync(sim.sliceNow, sim.time);
+  square?.sync(sim.boss, sim.time, playing ? dt : 0, arcs, sim.player.pos);
+  gridCuts?.sync(sim.boss?.mode !== 'dormant' ? sim.boss?.edge : null, sim.time);
   roomMeshes.sync(sim.rooms, (r) => sim.turnable(r), (r) => sim.turnProgress(r), sim.time);
   fogMesh.sync(sim.boss, sim.time, playing ? dt : 0, camera.position);
   grove?.sync(sim.boss?.fog ?? null, sim.time, dt);
   faceMesh.sync(sim.boss, sim.time, camera.position, sim.solids);
   dome?.sync(sim.time, !!sim.boss?.face?.fortified, domePower(sim.boss));
   coreMeshes.sync(sim.cores, sim.time);
-  rayMesh.sync(sim.boss, sim.time, sim.line, sim.eye(), settings.thirdPerson ? hero.reelPoint() : null, camera);
+  rayMesh.sync(sim.boss, sim.time, sim.line, sim.eye(), settings.thirdPerson ? hero.reelPoint() : null, camera, sim);
   {
     // The hook the Ray Line's locked onto: a reticle on it
     const aim = sim.tools.has('rayLine') && playing && !sim.line ? sim.lineAim() : -1;
@@ -6094,26 +6216,14 @@ function frame(now: number): void {
   if (chapter === 'mission4') {
     const b = sim.boss;
     if (b?.ray && sim.cinema) {
-      // RAY's cinematic: the mirrors swinging up, the sun poured in; a line as it turns, as it locks on, as it fires
+      // RAY's cinematic: a line as it opens, as it comes in, as its line finds you
       const C = RAY.cine;
-      [C.turn[0] + 0.3, C.turn[1] + 0.9, C.fire - 0.9].forEach((at, i) => {
+      [C.open[0] + 0.3, C.over[0] + 0.4, C.find[1] + 0.1].forEach((at, i) => {
         if (b.t >= at && !said.has(`ycine${i}`)) {
           said.add(`ycine${i}`);
           dialogue.radio([MISSION4.intro[i]], true);
         }
       });
-      C.mirrors.forEach((at, i) => {
-        if (b.t >= at && !said.has(`ycineM${i}`)) {
-          said.add(`ycineM${i}`);
-          sound.play('door', { volume: 0.4, rate: 1.5 + i * 0.1 });
-          sound.play('select', { volume: 0.35, rate: 2 + i * 0.15 });
-        }
-      });
-      if (b.t >= C.drink[0] && !said.has('ycineSun')) {
-        said.add('ycineSun');
-        sound.play('chargeShot', { volume: 0.9, rate: 0.3 });
-        sound.play('wind', { volume: 0.5, rate: 1.3 });
-      }
       if (b.t >= C.fire && !said.has('ycineMusic')) {
         said.add('ycineMusic');
         sound.music(bossTheme());
@@ -6122,15 +6232,11 @@ function frame(now: number): void {
       said.add('ycineEnd');
       dialogue.radio(MISSION4.plan, true);
     }
-    if (b && b.hp <= RAY.hp / 2 && b.mode !== 'dying' && b.mode !== 'dead' && !said.has('half')) {
-      said.add('half');
-      dialogue.radio(MISSION4.half);
-    }
   }
   if (chapter === 'mission2') {
     const b = sim.boss;
     if (b?.edge && sim.cinema) {
-      // EDGE's cinematic: up on the truck, a line; one as he draws; he salutes
+      // EDGE's cinematic: up on the roof, a line; one as he draws; he salutes
       const C = EDGE.cine;
       [0.6, C.draw[0], C.salute + 0.3].forEach((at, i) => {
         if (b.t >= at && !said.has(`ecine${i}`)) {
@@ -6140,8 +6246,7 @@ function frame(now: number): void {
       });
       if (b.t >= 0.1 && !said.has('ecineCreak')) {
         said.add('ecineCreak');
-        sound.play('wind', { volume: 0.5, rate: 0.6 });
-        sound.play('door', { volume: 0.4, rate: 0.35 }); // (the chains)
+        sound.play('wind', { volume: 0.6, rate: 0.6 });
       }
       if (b.t >= C.leap[0] && !said.has('ecineLeap')) {
         said.add('ecineLeap');
@@ -6161,10 +6266,6 @@ function frame(now: number): void {
     } else if (said.has('ecine0') && !said.has('ecineEnd')) {
       said.add('ecineEnd');
       dialogue.radio(MISSION2.plan, true);
-    }
-    if (b && b.hp <= EDGE.hp / 2 && b.mode !== 'dying' && b.mode !== 'dead' && !said.has('half')) {
-      said.add('half');
-      dialogue.radio(MISSION2.half);
     }
   }
   updateLead(playing ? dt : 0, sim.time);

@@ -118,7 +118,7 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
     ];
     for (const [fx, fz, nx, nz, along] of sides) {
       const lo = along === 'z' ? w.min.z : w.min.x, hi = along === 'z' ? w.max.z : w.max.x;
-      // A tall wall's short end (the side of a way through it, like the foundry's gate): plain, no facade (its
+      // A tall wall's short end (the side of a way through it): plain, no facade (its
       // doors, awnings and shutters would hang out into the way, and a washing line would go across it)
       if (isTall && hi - lo < SHORT_END) continue;
       for (let s = lo + STEP / 2; s < hi; s += STEP) {

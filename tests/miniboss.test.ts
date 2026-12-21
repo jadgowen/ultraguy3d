@@ -89,10 +89,10 @@ describe('minibosses', () => {
 });
 
 describe('no slipping past', () => {
-  it("Mission 2's: the foundry's doorway starts it too, and you're pulled in clear of the field's posts", () => {
+  it("Mission 2's: hug the plaza's wall and it still starts, and you're pulled in clear of the field's posts", () => {
     const m = MINIBOSSES.mission2;
     const a = m.also!;
-    const corner = v3(a.min.x + 0.5, 0, a.min.z + 0.6); // (the doorway's corner, by the frame)
+    const corner = v3(a.min.x + 0.5, 0, a.min.z + 0.6); // (against the wall)
     expect(inMiniGround(m, corner)).toBe(true);
     const level = CHAPTERS.mission2.level;
     const sim = new Sim(level, () => 0.5, [], { tools: [] });

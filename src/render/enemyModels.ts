@@ -56,7 +56,7 @@ export const ROLES = {
   /** Blows up: keep clear, or shoot it from afar. */
   hazard: { colour: '#ffe23a', kinds: ['mine'] },
   /** Calls the others, or carries things off: get it first. */
-  support: { colour: '#c27bff', kinds: ['spotter', 'collector'] },
+  support: { colour: '#c27bff', kinds: ['collector'] },
   /** CULL's: deleted, back as a wireframe. Only moves while you aren't looking. */
   hollow: { colour: '#b06cff', kinds: ['hollow'] },
 } as const satisfies Record<string, { colour: string; kinds: readonly Enemy['kind'][] }>;
@@ -996,100 +996,6 @@ export function mineModel(): EnemyModel {
   };
 }
 
-// --- spotter -------------------------------------------------------------------------------------------
-
-const UP = new THREE.Vector3(0, 1, 0);
-const tmpV = new THREE.Vector3();
-
-/**
- * RAY's spotter (Mission 4): a lattice mast up from the street (three rods, scaled to reach it) on a
- * footing, a sandstone-and-brass head with one lens in a hood and iris blades round it, fins, a little
- * dish; and its beam: pale while it sweeps, red and thickening as it locks on.
- */
-export function spotterModel(): EnemyModel {
-  const shell = flashable('#d8c8a8', { metalness: 0.3, roughness: 0.5 });
-  const brass = std('#b08a3a', { metalness: 0.9, roughness: 0.3 });
-  const root = new THREE.Group();
-  const mast = group(root); // a unit tall, from the lens down (scaled to the street)
-  const rod = geo('spotterRod', () => new THREE.CylinderGeometry(0.025, 0.035, 1, 5).translate(0, -0.5, 0));
-  for (let k = 0; k < 3; k++) {
-    const a = (k / 3) * Math.PI * 2;
-    add(mast, rod, brass, Math.cos(a) * 0.1, 0, Math.sin(a) * 0.1);
-  }
-  add(mast, geo('spotterCore', () => new THREE.CylinderGeometry(0.03, 0.03, 1, 5).translate(0, -0.5, 0)), DARK());
-  const footing = group(root);
-  add(footing, cyl(0.24, 0.3, 0.12, 10), std('#8a7a60', { roughness: 0.8 }), 0, 0.06, 0);
-  add(footing, cyl(0.14, 0.16, 0.2, 8), brass, 0, 0.2, 0);
-  const collar = add(root, cyl(0.16, 0.12, 0.14, 10), brass, 0, -0.38, 0);
-  collar.castShadow = true;
-  const body = group(root);
-  add(body, cyl(0.34, 0.34, 0.55, 16).clone().rotateX(Math.PI / 2), shell.mat);
-  for (const z of [-0.2, 0.2]) add(body, geo('spotterBand', () => new THREE.TorusGeometry(0.345, 0.025, 6, 24)), brass, 0, 0, z);
-  const hood = add(body, geo('spotterHood', () => new THREE.CylinderGeometry(0.27, 0.3, 0.35, 16, 1, true).rotateX(Math.PI / 2)), brass, 0, 0, -0.42);
-  hood.material = std('#b08a3a', { metalness: 0.9, roughness: 0.3, side: THREE.DoubleSide }, 'hood');
-  // Iris blades round the lens
-  for (let k = 0; k < 8; k++) {
-    const a = (k / 8) * Math.PI * 2;
-    const b = add(body, box(0.12, 0.05, 0.02), DARK(), Math.cos(a) * 0.2, Math.sin(a) * 0.2, -0.33);
-    b.rotation.z = a + 0.6;
-  }
-  const pupilMat = new THREE.MeshBasicMaterial({ color: '#ffcf3a' });
-  const pupil = add(body, sph(0.17, 14, 10), pupilMat, 0, 0, -0.3);
-  pupil.scale.z = 0.4;
-  // Fins and a small dish on its back
-  add(body, rbox(0.04, 0.42, 0.36, 0.015), brass, 0, 0.36, 0.12);
-  for (const s of [-1, 1]) add(body, rbox(0.3, 0.04, 0.26, 0.015), brass, s * 0.4, 0, 0.16);
-  const dish = add(body, geo('spotterDish', () => new THREE.SphereGeometry(0.16, 12, 6, 0, Math.PI * 2, 0, 0.9)), std('#e8e0d0', { side: THREE.DoubleSide }, 'dish'), 0, 0.12, 0.36);
-  dish.rotation.x = -Math.PI / 2 - 0.4;
-  const beam = new THREE.Mesh(
-    geo('spotterBeam', () => new THREE.CylinderGeometry(1, 1, 1, 8, 1, true)),
-    new THREE.MeshBasicMaterial({ color: '#fff2b0', transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }),
-  );
-  const spot = new THREE.Mesh(
-    geo('spotterSpot', () => new THREE.CircleGeometry(1, 24)),
-    new THREE.MeshBasicMaterial({ color: '#fff2b0', transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }),
-  );
-  spot.rotation.x = -Math.PI / 2;
-  root.add(beam, spot);
-  return {
-    root,
-    flashMats: [shell],
-    noShadow: [beam, spot],
-    animate(e, time) {
-      const s = e.spot;
-      if (!s) return;
-      const h = Math.max(0.1, e.pos.y - s.ground);
-      mast.scale.y = h;
-      footing.position.y = -h;
-      const dx = s.gaze.x - e.pos.x, dy = s.gaze.y - e.pos.y, dz = s.gaze.z - e.pos.z;
-      body.rotation.set(Math.atan2(dy, Math.hypot(dx, dz)), Math.atan2(-dx, -dz), 0, 'YXZ');
-      const lock = s.look === 'lock';
-      const k = lock ? Math.min(1, s.lookT / 1.4) : 0;
-      const strobe = Math.floor(time * (8 + k * 20)) % 2 === 1;
-      pupilMat.color.set(lock ? (strobe ? '#ff4a2a' : '#ffffff') : s.look === 'cool' ? '#5a4010' : '#ffcf3a');
-      pupil.scale.setScalar(lock ? 1 - k * 0.3 : 1);
-      pupil.scale.z = 0.4;
-      beam.visible = s.look !== 'cool';
-      spot.visible = s.look === 'sweep';
-      if (beam.visible) {
-        tmpV.set(dx, dy, dz);
-        const len = tmpV.length();
-        const end = lock ? Math.max(0.1, len - 1.4) : len;
-        tmpV.normalize();
-        beam.position.copy(tmpV).multiplyScalar(end / 2);
-        beam.quaternion.setFromUnitVectors(UP, tmpV);
-        const r = lock ? 0.04 + k * 0.07 : 0.07;
-        beam.scale.set(r, end, r);
-        const mat = beam.material as THREE.MeshBasicMaterial;
-        mat.color.set(lock ? '#ff4a2a' : '#fff2b0');
-        mat.opacity = lock ? 0.35 + k * 0.4 + (strobe ? 0.15 : 0) : 0.22;
-      }
-      spot.position.set(dx, dy + 0.04, dz);
-      spot.scale.setScalar(2);
-    },
-  };
-}
-
 // --- hollow (CULL's) -----------------------------------------------------------------------------------
 
 /** A hollow: a machine CULL deleted, back as its own wireframe (a hopper's shape, in violet light), a faint
@@ -1328,7 +1234,6 @@ export const MODELS: Partial<Record<Enemy['kind'], (e: Enemy) => EnemyModel>> = 
   burrower: burrowerModel,
   collector: collectorModel,
   mine: mineModel,
-  spotter: spotterModel,
 };
 
 /** A bomber's bomb, falling: dark, finned, its light blinking. One reusable mesh per slot. */

@@ -5,11 +5,12 @@ import { VERTEX, waveHits } from './vertex';
 import { MINI, type MinibossSpec, WALL, fieldPosts, inField as inMiniField, inMiniGround, insideField, wallBox, wallLanes, wavePlaces } from './miniboss';
 import { type Blow, REACT, airborne, ebbPoise, reeling, stepStagger, takeBlow } from './react';
 import { BLADE, type BladeState, PARRY, createBlade, inCut, parrying, type SlashWave, stepBlade, trySweep, waveCuts } from './blade';
-import { EDGE, dropHammer, edgeCentre as edgeCentreOf, edgeParried, hammerReady, lungeHits, onBed, ringCatches, slamHits, slashHits, waveCatches } from './edge';
-import { type SweepState, createSweep, legOf, resetSweep, stepSweep } from './sweep';
+import { EDGE, bitHits, breakerReady, edgeCentre as edgeCentreOf, edgeParried, hitBit, islandLive, islandMid, islandOf, lineHits, lungeHits, ringCatches, slamHits, slashHits, throwBreaker, waveCatches } from './edge';
+import { type SweepState, along, createSweep, resetSweep, stepSweep } from './sweep';
+import { LOOSE, SLICE, type SliceNow, sliceAt, sliceCatches } from './slices';
 import { FACE, type Pod, createFace, popPod } from './face';
-import { RAY, type Sight, flareHits, mirrorBox, pulseHits, rayEye, rayMirrorSpots, sunHits } from './ray';
-import { SPOTTER, stepSpotter } from './spotter';
+import { RAY, type RayCue, lastSunNear, popReflection, raySunned, sendLastSun } from './ray';
+import { type MoverSpec, type Sight, WATCH, type SeenState, createSeen, hitWatcher, moverAt, stepSeen, turnMirror, watcherEye } from './watch';
 import { LINE, type LinePull, SWING, clearLine, hookLock, lineTarget } from './line';
 import { type Boss, VOLT, bossCentre, bossDef, bossRadius, bossTouches, boltHits, createBoss, damageBoss, startIntro, stepBoss, tangible } from './boss';
 import { FOG, fogFound, fogHidden, lightLantern } from './fog';
@@ -51,8 +52,6 @@ const USE_REACH = 3.6;
 const USE_ANGLE = 0.9;
 /** Groups starting with this are cover on RAY's roof: its shots break them, and a retry brings them back. */
 export const COVER = 'cover';
-/** RAY's mirrors on its roof (solid; its shots come back off them): `mirror0`, `mirror1`... */
-export const MIRROR = 'mirror';
 /** Groups starting with this are CLIP's walls (Mission 7): hidden until the trigger of the same name. */
 export const CLIP_WALL = 'clipwall';
 /** Far from anything: what enemy shots aim at while they go through you (the Clip Dash). */
@@ -291,25 +290,24 @@ export type SimEvent =
   /** The Aegis Shell took (some of) a hit; it's full again. */
   | { type: 'shellHit'; amount: number; broke: boolean }
   | { type: 'shellFull' }
-  /** RAY: its beam found you; lost you; it committed; it fired (hit: at you); it hopped to another perch;
-   *  flares lobbed, and one bursting; its lens's blast; it drew itself up (half health). */
+  /** Being seen (RAY's tower: src/game/watch.ts): half seen; they've lost you; caught (a shot down the light). */
   | { type: 'spotted'; at: Vec3 }
   | { type: 'unseen' }
-  | { type: 'rayAim'; at: Vec3 }
   | { type: 'snipe'; from: Vec3; to: Vec3; hit: boolean }
-  | { type: 'rayHop' }
-  | { type: 'rayFlares'; at: Vec3 }
-  | { type: 'rayBurst'; at: Vec3 }
-  | { type: 'rayPulse'; at: Vec3 }
-  | { type: 'rayPhase'; at: Vec3 }
-  /** RAY: its shot came back off a mirror into its lens; it turned its mirrors on you (the sun, focused);
-   *  the spot burned (on you or not); the focus ended; the spot reached its own feet; a mirror's bright again. */
-  | { type: 'rayReflected'; at: Vec3; eye: Vec3; damage: number }
-  | { type: 'rayFocus'; at: Vec3 }
-  | { type: 'sunBurn'; at: Vec3; hit: boolean }
-  | { type: 'rayFocusEnd' }
-  | { type: 'raySelfBurn'; at: Vec3; damage: number }
-  | { type: 'mirrorBright'; at: Vec3 }
+  /** Its great eye: about to open (and each tick of it), open, shut. A watcher heard you; took a hit on its shutter;
+   *  broke (the beam's doing?). A fuse blew; its lamps are back. A mirror turned; the beam's in its cell; it burnt you. */
+  | { type: 'greatEye'; what: 'warn' | 'tick' | 'open' | 'shut'; at: Vec3 }
+  | { type: 'watcherHeard'; at: Vec3 }
+  | { type: 'watcherBroke'; at: Vec3; burnt: boolean }
+  | { type: 'fuseOut'; at: Vec3; fuse: number }
+  | { type: 'fuseBack'; at: Vec3; fuse: number }
+  | { type: 'mirrorTurned'; at: Vec3; i: number }
+  | { type: 'beamHome'; at: Vec3 }
+  | { type: 'beamBurn'; at: Vec3 }
+  /** A checkpoint reached without being caught since the last. */
+  | { type: 'ghost'; at: Vec3 }
+  /** RAY did something (src/game/ray.ts). */
+  | { type: 'ray'; what: RayCue; at: Vec3 }
   | { type: 'pipBeep'; at: Vec3; urgent: boolean; dim: boolean }
   | { type: 'fogRise'; at: Vec3 }
   | { type: 'fogLunge'; at: Vec3 }
@@ -341,11 +339,17 @@ export type SimEvent =
   | { type: 'hidden'; group: string }
   /** Shots knocked a chip off a barricade. */
   | { type: 'chipped'; at: Vec3 }
-  /** CULL's sweep (Mission 2): it started; the next leg of the way is flickering (about to go); it's gone. */
+  /** The cut (Mission 2): it's coming; the next section's trembling (about to go); sections gone. */
   | { type: 'sweepStart' }
   | { type: 'sweepWarn'; groups: string[] }
   | { type: 'sweepGone'; groups: string[] }
-  /** A spotter (or RAY) saw you: the machines sleeping near it woke (`woke`: where they are). */
+  /** Sliced through, and falling (a section of the city, a loose slab, the rim of the square). */
+  | { type: 'cut'; group: string; boxes: Block[] }
+  /** A loose slab's taken your weight: it's about to go. */
+  | { type: 'looseShake'; group: string; at: Vec3 }
+  /** One of EDGE's cuts across the way lands (where; whether it runs down it). */
+  | { type: 'slice'; at: Vec3; runs: boolean }
+  /** RAY's light caught you: the machines sleeping nearby woke (`woke`: where they are). */
   | { type: 'alarm'; at: Vec3; woke: Vec3[] }
   /** RAY is aiming at the bridge (Mission 4). */
   /** New enemies joined (the bridge's waves): the meshes need building again. */
@@ -375,17 +379,27 @@ export type SimEvent =
   | { type: 'edgeDash'; at: Vec3 }
   | { type: 'edgeCounter'; at: Vec3 }
   | { type: 'edgeRiposte'; at: Vec3 }
-  | { type: 'edgeEcho'; from: Vec3; to: Vec3 }
-  /** The foundry's drop hammers: one let go (you shot its lamp), came down (on him: pinned; on you), went back
-   *  up. He sidestepped one; heaved one off and leapt out. */
-  | { type: 'hammerDrop'; hammer: number; at: Vec3 }
-  | { type: 'hammerHit'; hammer: number; at: Vec3; onYou: boolean }
-  | { type: 'hammerUp'; hammer: number }
-  | { type: 'edgePinned'; at: Vec3; damage: number }
+  /** EDGE's read you: this line leads you. His grid lights up; a set of it cuts. His bits go up; one flies. */
+  | { type: 'edgeRead'; at: Vec3 }
+  | { type: 'edgeGrid'; at: Vec3 }
+  | { type: 'edgeGridCut'; at: Vec3 }
+  | { type: 'edgeBits'; at: Vec3 }
+  | { type: 'bitFly'; at: Vec3 }
+  | { type: 'bitBroke'; at: Vec3 }
+  /** He plugs himself in to mend. The current goes through him; he's up again. He hops off an island. */
+  | { type: 'edgeSiphon'; at: Vec3 }
+  | { type: 'edgeShorted'; at: Vec3; damage: number; pylon: number; breaker: boolean }
+  | { type: 'edgeReboot'; at: Vec3 }
   | { type: 'edgeEvaded'; at: Vec3 }
-  | { type: 'edgeVaulted'; at: Vec3 }
-  /** You shot a hammer's lamp while it's dark (still going back up). */
-  | { type: 'hammerResting'; at: Vec3 }
+  /** Half health: he shuts down; then the horizon goes, and the square's in four. The cinematic: the roof slides. */
+  | { type: 'edgeDown'; at: Vec3 }
+  | { type: 'edgeSplit'; at: Vec3 }
+  | { type: 'edgeRoof'; at: Vec3 }
+  /** A pylon: its breaker thrown (its island's about to go live); live; dead till it's charged; charged again. */
+  | { type: 'breaker'; pylon: number; at: Vec3 }
+  | { type: 'breakerDead'; pylon: number; at: Vec3 }
+  | { type: 'islandLive'; pylon: number; at: Vec3; onYou: boolean }
+  | { type: 'pylonLive'; pylon: number; at: Vec3 }
   | { type: 'guarded'; at: Vec3; dir?: Vec3; power?: number; shield?: boolean }
   /** The Edge Blade: a cut (0-2 of the combo), a lunge, a hit with it, a shot sent back. */
   | { type: 'swing'; combo: number }
@@ -718,8 +732,8 @@ export class Sim {
     this.collapse = level.collapse ? createCollapse(level.collapse) : null;
     this.sweep = level.sweep ? createSweep(level.sweep) : null;
     if (level.viewports) this.viewports = createViewports();
-    // RAY's mirrors stand on its roof, whatever it's doing
-    if (level.boss?.kind === 'ray') this.mirrorBlocks = rayMirrorSpots(level.boss).map((pos, i) => ({ kind: 'block' as const, ...mirrorBox({ pos, scorch: 0 }), group: `${MIRROR}${i}` }));
+    this.watching = level.watch ? createSeen(level.watch) : null;
+    this.movers = (level.movers ?? []).map((spec) => ({ spec, at: moverAt(spec, 0), boxes: spec.boxes.map((b) => ({ min: { ...b.min }, max: { ...b.max } })) }));
     if (isVoidLevel(level.blocks)) {
       this.arena = createVoid(level.blocks);
       for (const t of this.arena.tiles) this.arenaTiles.set(t.block, t);
@@ -986,8 +1000,8 @@ export class Sim {
       const b = doorSolid(d);
       if (b) this.solidsNow.push(b);
     }
-    // RAY's mirrors
-    this.solidsNow.push(...this.mirrorBlocks);
+    // What moves (its boxes are moved in place: stepMovers)
+    for (const m of this.movers) this.solidsNow.push(...m.boxes);
     // A miniboss's field, while it's up
     if (this.mini?.state === 'on') this.solidsNow.push(...this.mini.posts);
     // Its wall, till it's beaten
@@ -1065,10 +1079,14 @@ export class Sim {
   private normalSeen = false;
   /** RAY's cinematic has played. */
   private raySeen = false;
-  /** RAY's mirrors, as solids (they're always there). */
-  private mirrorBlocks: Block[] = [];
+  /** RAY's tower: what's lit, and how seen you are (null elsewhere). */
+  watching: SeenState | null = null;
+  /** Things on tracks: where each is along its own (0..1), and its boxes now. */
+  movers: { spec: MoverSpec; at: number; boxes: Box[] }[] = [];
   /** EDGE's cinematic has played. */
   private edgeSeen = false;
+  /** How many times EDGE has been shorted. */
+  private shorts = 0;
 
   /** CULL's arena, each step: the hall breaking (the cinematic), then the floor changing under you. */
   private stepArena(dt: number): void {
@@ -1122,7 +1140,7 @@ export class Sim {
   raiseAlarm(at: Vec3): void {
     const woke: Vec3[] = [];
     for (const e of this.enemies) {
-      if (!e.waiting || Math.hypot(e.spawn.x - at.x, e.spawn.z - at.z) > SPOTTER.alarmRange) continue;
+      if (!e.waiting || Math.hypot(e.spawn.x - at.x, e.spawn.z - at.z) > WATCH.alarm || Math.abs(e.spawn.y - at.y) > WATCH.floor) continue;
       e.waiting = false;
       e.alive = true;
       e.aware = true;
@@ -1182,7 +1200,9 @@ export class Sim {
         if (!this.culled.has(gate)) this.cullGroup(gate, 'hidden');
       } else if (this.culled.has(gate)) this.restoreGroup(gate);
     }
-    // A fresh go at RAY gets its roof's cover back
+    // RAY's tower: its watchers back on their rounds
+    if (this.watching) this.watching = createSeen(this.watching.spec, this.watching);
+    // A fresh go at RAY gets its room's cover back
     for (const g of [...this.culled]) {
       if (!g.startsWith(COVER)) continue;
       this.culled.delete(g);
@@ -1192,6 +1212,14 @@ export class Sim {
     for (const g of [...this.culled]) {
       if (!g.startsWith(TILE)) continue;
       this.culled.delete(g);
+      this.emit({ type: 'restored', group: g });
+    }
+    // ...Mission 2's vending machines (but not where the cut's been), and EDGE's square
+    for (const g of [...this.culled]) {
+      const cutAway = this.sweep && this.sweep.spec.sections.findIndex((k) => k.groups.includes(g)) >= 0 && this.sweep.spec.sections.findIndex((k) => k.groups.includes(g)) < this.sweep.i;
+      if (!(g.startsWith('vend') && !cutAway) && !g.startsWith('sq')) continue;
+      this.culled.delete(g);
+      this.barricades.delete(g);
       this.emit({ type: 'restored', group: g });
     }
     // CLIP's walls aren't there until it puts them there
@@ -1210,7 +1238,7 @@ export class Sim {
     // CULL's arena: once it's broken it stays broken (you don't sit through it twice); the fight starts over
     if (this.arena?.broken) breakAtOnce(this.arena);
     if (!this.culled.has(SEAL) && this.level.blocks.some((b) => b.group === SEAL)) this.cullGroup(SEAL, 'hidden');
-    this.boss = this.level.boss ? createBoss(this.level.boss, this.coresStanding + this.coresLost, this.level.gaze) : null;
+    this.boss = this.level.boss ? createBoss(this.level.boss, this.coresStanding + this.coresLost) : null;
     // CULL's hollows go with it; beaten once, it's straight back to its final form
     this.enemies = this.enemies.filter((e) => e.kind !== 'hollow');
     if (this.boss?.cull && this.cullRisen) this.boss.cull.skipToFull = true;
@@ -1391,15 +1419,44 @@ export class Sim {
     }
     const ed = b?.edge;
     if (ed && b && b.mode !== 'dormant' && b.mode !== 'intro' && b.mode !== 'dying' && b.mode !== 'dead') {
-      ed.hammers.forEach((h, i) => out.push({ pos: h.lamp, radius: EDGE.hammer.lampRadius, alive: h.state === 'up', key: h, hit: () => {
-        if (!hammerReady(h)) {
-          this.emit({ type: 'hammerResting', at: { ...h.lamp } });
-          return false;
-        }
-        if (dropHammer(b, i)) this.emit({ type: 'hammerDrop', hammer: i, at: { ...h.lamp } });
+      // The breakers on the pylons (once he's cut them open), and his bits in the air
+      if (ed.split) ed.pylons.forEach((k, i) => out.push({ pos: k.breaker, radius: EDGE.breaker.radius, alive: k.state === 'live' || k.state === 'spent', key: k, hit: () => {
+        if (!breakerReady(ed, i)) this.emit({ type: 'breakerDead', pylon: i, at: { ...k.breaker } });
+        else throwBreaker(b, i);
+        return false;
+      } }));
+      for (const k of ed.bits) out.push({ pos: k.pos, radius: EDGE.bits.radius, alive: k.state === 'aim' || k.state === 'fly' || k.state === 'stuck', key: k, hit: (damage) => {
+        if (!hitBit(k, damage)) return false;
+        this.emit({ type: 'bitBroke', at: { ...k.pos } });
+        if (k.drop) this.dropHealth({ x: k.pos.x, y: Math.max(k.pos.y, b.edge!.floorY + 0.6), z: k.pos.z });
+        return true;
+      } });
+    }
+    // RAY's tower: watchers, fuses, mirrors to turn; and in the dark, its reflections
+    const w = this.watching;
+    if (w && (!b || b.mode === 'dormant')) {
+      for (const k of w.watchers) out.push({ pos: { x: k.pos.x, y: k.pos.y + 1.1, z: k.pos.z }, radius: WATCH.watcher.radius, alive: k.alive, key: k, hit: (damage) => {
+        const r = hitWatcher(k, damage, this.player.pos), at = watcherEye(k);
+        if (r === 'glanced') this.emit({ type: 'guarded', at, shield: true });
+        else if (r === 'hit') this.emit({ type: 'enemyHit', at, dmg: damage, key: k });
+        else this.watcherDown(at, false);
+        return r === 'broke';
+      } });
+      w.spec.fuses.forEach((at, i) => out.push({ pos: at, radius: WATCH.fuse.radius, alive: w.fuses[i] <= 0, key: at, hit: () => {
+        w.fuses[i] = WATCH.fuse.out;
+        this.emit({ type: 'fuseOut', at: { ...at }, fuse: i });
+        return true;
+      } }));
+      (w.spec.beam?.mirrors ?? []).forEach((m, i) => out.push({ pos: m.at, radius: WATCH.beam.mirror, alive: !w.beam!.open, key: m, hit: () => {
+        if (turnMirror(w, i)) this.emit({ type: 'mirrorTurned', at: { ...m.at }, i });
         return false;
       } }));
     }
+    for (const k of b?.ray?.copies ?? []) out.push({ pos: k.pos, radius: RAY.radius, alive: k.alive && b!.mode === 'hunt', key: k, hit: () => {
+      if (!popReflection(k)) return false;
+      this.emit({ type: 'ray', what: 'pop', at: { ...k.pos } });
+      return true;
+    } });
     for (const pod of b?.face?.pods ?? []) out.push({ pos: pod.pos, radius: pod.anchor ? FACE.anchorRadius : FACE.pods.radius, alive: pod.alive, key: pod, hit: () => this.hitPod(pod) });
     const f = b?.fog;
     // (Before the fight they're just lanterns: no lighting them till it's woken)
@@ -1426,7 +1483,8 @@ export class Sim {
   private hitBoss(damage: number, weapon: WeaponId, at: Vec3, dir?: Vec3): void {
     const b = this.boss!;
     const wasDown = b.mode === 'dive';
-    const r = damageBoss(b, damage, weapon, at, dir);
+    const mode = b.mode;
+    const r = damageBoss(b, damage, weapon, at, dir, this.player.pos);
     if (r === 'ignored') return;
     if (b.vertex && b.mode === 'dive' && !wasDown) this.emit({ type: 'vertexKnocked', at: bossCentre(b) });
     if (r === 'panel') this.emit({ type: 'panelHit', at });
@@ -1441,6 +1499,7 @@ export class Sim {
     if (r === 'ripped' && b.mesh) this.emit({ type: 'meshRipped', at: meshShard(b), form: b.mesh.ripped.at(-1)!, left: b.mesh.shards.length, line: false });
     if (r === 'hit' || r === 'weak' || r === 'killed') this.chargeUltra(damage * OVERDRIVE.perDamage);
     if (r === 'hit' || r === 'weak') this.emit({ type: 'bossHit', at, weak: r === 'weak', dmg: damage });
+    if (b.ray && b.mode === 'dazed' && (mode === 'gaze' || mode === 'hunt')) this.emit({ type: 'ray', what: mode === 'gaze' ? 'blink' : 'ambush', at: bossCentre(b) });
     if (r === 'risen') {
       // CULL doesn't fall: it rises
       this.enemyShots = [];
@@ -1847,13 +1906,14 @@ export class Sim {
   }
 
   /** Takes damage unless blinking. `from` is where the hit came from, for knockback. */
-  hurt(amount: number, from: Vec3 | null, ignoreInvuln = false): void {
+  /** `light`: it's light (being caught in RAY's tower): it goes straight through the shell. */
+  hurt(amount: number, from: Vec3 | null, ignoreInvuln = false, light = false): void {
     if (this.dying > 0) return;
     if (this.invuln > 0 && !ignoreInvuln) return;
     if (this.upgrades.has('plating')) amount = plated(amount, MAX_HP);
     if (this.walker) amount = walkerHit(amount); // its armour takes the most of it
     // The Aegis Shell takes what it can first
-    if (this.tools.has('aegisShell')) {
+    if (this.tools.has('aegisShell') && !light) {
       this.shellWait = this.upgrades.has('aegisCells') ? UPGRADE.shellWait : SHELL.wait;
       if (this.shell > 0) {
         const took = Math.min(this.shell, amount);
@@ -1942,7 +2002,7 @@ export class Sim {
     this.updateSolids();
   }
 
-  /** Sets CULL's sweep off (from the mission's opening). */
+  /** Sets the cut going (from the mission's opening). */
   startSweep(): void {
     const w = this.sweep;
     if (!w || w.on) return;
@@ -1950,37 +2010,177 @@ export class Sim {
     this.emit({ type: 'sweepStart' });
   }
 
-  /** The sweep, each step: a leg flickers, then goes (and you with it, if you're on it). */
+  /** The cut, each step: it comes on along the way; a section trembles, then goes (and you with it, if you're on it). */
   private updateSweep(dt: number): void {
     const w = this.sweep;
     if (!w?.on) return;
     // (Not while a boss is awake: it's done with by then)
     if (this.boss && this.boss.mode !== 'dormant') return;
-    const r = stepSweep(w, dt);
+    const r = stepSweep(w, dt, along(w.spec, this.player.pos), (id) => (id === 'mini' ? !this.mini || this.mini.state === 'done' : this.fired.has(id)));
     if (r.warn) this.emit({ type: 'sweepWarn', groups: [...r.warn.groups] });
-    if (r.gone) {
-      for (const g of r.gone.groups) this.cullGroup(g);
-      this.emit({ type: 'sweepGone', groups: [...r.gone.groups] });
+    for (const gone of r.gone) {
+      for (const g of gone.groups) this.cullGroup(g, 'cut');
+      this.emit({ type: 'sweepGone', groups: [...gone.groups] });
     }
   }
 
-  /** Back to a checkpoint: its leg of the way and the ones after it are put back, and the clock starts again. */
+  /** Back to a checkpoint: the way's put back from a little behind it, and the cut waits a moment. */
   private rewindSweep(): void {
     const w = this.sweep;
     if (!w?.on) return;
-    const at = this.level.blocks.find((b) => b.group && legOf(w, b.group) >= 0 && b.max.y <= this.checkpoint.spawn.y + 0.01 && b.max.y >= this.checkpoint.spawn.y - 0.01 &&
-      this.checkpoint.spawn.x > b.min.x && this.checkpoint.spawn.x < b.max.x && this.checkpoint.spawn.z > b.min.z && this.checkpoint.spawn.z < b.max.z);
-    // (The start's on the first leg)
-    const leg = at ? legOf(w, at.group) : this.checkpoint.area ? -1 : 0;
-    for (const g of resetSweep(w, leg)) {
+    // (The vending machines and the loose slabs still ahead are whole again)
+    const back = [...resetSweep(w, along(w.spec, this.checkpoint.spawn)), ...this.looseAt.keys()];
+    this.looseAt.clear();
+    for (const g of back) {
+      if (g.startsWith('vend') && this.barricades.get(g)! <= 0) continue;
       if (!this.culled.delete(g)) continue;
       this.emit({ type: 'restored', group: g });
     }
     this.updateSolids();
   }
 
+  /** Loose slabs: a moment after you're on one, it goes; a while later it's back. By group: how long you've been
+   *  on it (> 0), or how long till it's back (< 0). */
+  private readonly looseAt = new Map<string, number>();
+  private updateLoose(dt: number): void {
+    const loose = (this.looseBlocks ??= this.level.blocks.filter((b) => b.loose));
+    if (!loose.length) return;
+    const p = this.player;
+    if (p.grounded) {
+      const r = PLAYER_BODY.hi.x;
+      for (const b of loose) {
+        if (this.looseAt.has(b.group!) || this.culled.has(b.group!)) continue;
+        if (Math.abs(b.max.y - p.pos.y) > 0.05 || p.pos.x + r < b.min.x || p.pos.x - r > b.max.x || p.pos.z + r < b.min.z || p.pos.z - r > b.max.z) continue;
+        this.looseAt.set(b.group!, 1e-6);
+        this.emit({ type: 'looseShake', group: b.group!, at: { ...p.pos } });
+      }
+    }
+    for (const [g, t] of [...this.looseAt]) {
+      if (t > 0) {
+        if (t + dt < LOOSE.hold) this.looseAt.set(g, t + dt);
+        else {
+          this.looseAt.set(g, -LOOSE.back);
+          this.cullGroup(g, 'cut');
+        }
+      } else if (t + dt < 0) this.looseAt.set(g, t + dt);
+      else {
+        // (Not if the cut's been through since)
+        this.looseAt.delete(g);
+        const w = this.sweep;
+        if (!w || w.spec.sections.findIndex((k) => k.groups.includes(g)) >= w.i) this.restoreGroup(g);
+      }
+    }
+  }
+  private looseBlocks: Block[] | undefined;
+
+  /** RAY's tower, each step: its lights, its watchers, its great eye, the burning beam; and how seen you are. */
+  private updateWatch(input: SimInput, dt: number): void {
+    const w = this.watching;
+    if (!w || (this.boss && this.boss.mode !== 'dormant') || this.dying > 0) return;
+    // (Ringed in by the miniboss: they know where you are, and it's not the light's business)
+    if (this.mini?.state === 'on') w.wait = Math.max(w.wait, 1);
+    const p = this.player, body = bodyBox(p.pos, bodyOf(p));
+    const o = stepSeen(w, dt, { chest: this.chest(), feet: p.pos, body, firing: input.fireHeld || input.firePressed || !!input.blastPressed, sight: (a, c) => this.sight(a, c) });
+    if (o.warned) this.emit({ type: 'spotted', at: { ...p.pos } });
+    if (o.lost) this.emit({ type: 'unseen' });
+    if (o.eye) this.emit({ type: 'greatEye', what: o.eye, at: { ...w.spec.eye!.at } });
+    for (const at of o.heard) this.emit({ type: 'watcherHeard', at });
+    for (const at of o.burnt) this.watcherDown(at, true);
+    for (const i of o.relit) this.emit({ type: 'fuseBack', at: { ...w.spec.fuses[i] }, fuse: i });
+    if (o.opened) {
+      this.emit({ type: 'beamHome', at: { ...w.spec.beam!.cell } });
+      this.cullGroup(w.spec.beam!.gate, 'lifted');
+    }
+    if (o.burn && this.invuln === 0) {
+      this.emit({ type: 'beamBurn', at: o.burn });
+      this.hurt(WATCH.beam.damage, null);
+    }
+    if (o.caught) {
+      this.emit({ type: 'snipe', from: { ...o.caught }, to: this.chest(), hit: true });
+      this.hurt(WATCH.damage, o.caught, false, true);
+      this.raiseAlarm(p.pos);
+    }
+  }
+  private watcherDown(at: Vec3, burnt: boolean): void {
+    this.emit({ type: 'watcherBroke', at, burnt });
+    if (this.boltDrops) this.emit({ type: 'boltsGot', n: 4, at: { ...at } });
+  }
+  /** At a checkpoint: not caught since the last one? A little something for it. */
+  private ghosted(): void {
+    const w = this.watching;
+    if (!w) return;
+    if (!w.caught) {
+      const p = this.player.pos, f = lookDir(this.player.yaw, 0);
+      this.emit({ type: 'ghost', at: { ...p } });
+      if (this.hp < MAX_HP) this.dropHealth({ x: p.x + f.x, y: p.y + 1, z: p.z + f.z });
+      if (this.boltDrops) this.emit({ type: 'boltsGot', n: 10, at: { ...p } });
+    }
+    w.caught = false;
+  }
+  /** What last hurt you in RAY's fight (for the bots' reckoning). */
+  hurtBy = '';
+  /** RAY's last sun, sent back at it. */
+  private batSun(blast: boolean): void {
+    const b = this.boss, s = b?.ray?.sun;
+    if (!b || !s || !s.mine) return;
+    const c = this.chest(), p = this.player;
+    if (!blast) {
+      if (!lastSunNear(b, c)) return;
+      const dx = s.pos.x - c.x, dz = s.pos.z - c.z, d = Math.hypot(dx, dz);
+      if (d > 1 && (dx * -Math.sin(p.yaw) + dz * -Math.cos(p.yaw)) / d < Math.cos(BLADE.cone)) return;
+    }
+    sendLastSun(b);
+    this.emit({ type: 'ray', what: 'lastSent', at: { ...s.pos } });
+  }
+
+  /** What moves, moves (and takes you with it, if you're on it; or shoves you along, if you're in its way). */
+  private stepMovers(dt: number): void {
+    const p = this.player;
+    for (const m of this.movers) {
+      const at = moverAt(m.spec, this.time + dt), k = at - m.at;
+      m.at = at;
+      if (k === 0) continue;
+      const d = { x: m.spec.by.x * k, y: m.spec.by.y * k, z: m.spec.by.z * k }, r = PLAYER_BODY.hi.x;
+      const on = p.grounded && !this.line && m.boxes.some((b) => Math.abs(b.max.y - p.pos.y) < 0.06 && p.pos.x + r > b.min.x && p.pos.x - r < b.max.x && p.pos.z + r > b.min.z && p.pos.z - r < b.max.z);
+      for (const b of m.boxes) for (const e of ['x', 'y', 'z'] as const) { b.min[e] += d[e]; b.max[e] += d[e]; }
+      const body = bodyBox(p.pos, bodyOf(p));
+      if (on || m.boxes.some((b) => boxesOverlap(b, body))) moveAndCollide(p.pos, bodyOf(p), d, this.solidsNow.filter((b) => !m.boxes.includes(b)));
+    }
+  }
+
+  /** What each of the level's slices is doing now (src/render/slices.ts draws them). */
+  readonly sliceNow: SliceNow[] = [];
+  /** EDGE's cuts across the way: him watching the road near you. They catch CULL's machines too. */
+  private updateSlices(): void {
+    const slices = this.level.slices;
+    if (!slices) return;
+    const p = this.player, box = bodyBox(p.pos, bodyOf(p));
+    const quiet = !!this.boss && this.boss.mode !== 'dormant';
+    slices.forEach((s, i) => {
+      const mx = (s.a.x + s.b.x) / 2, mz = (s.a.z + s.b.z) / 2;
+      const was = this.sliceNow[i]?.state;
+      const near = !quiet && !this.culled.has(s.group) && Math.hypot(mx - p.pos.x, mz - p.pos.z) < SLICE.range;
+      let now: SliceNow = near ? sliceAt(s, this.time) : { state: 'off' };
+      // (Come near one mid-cut and it waits its turn: always a warning first)
+      if (now.state === 'cut' && was !== 'warn' && was !== 'cut') now = { state: 'off' };
+      this.sliceNow[i] = now;
+      if (now.state !== 'cut') return;
+      if (was === 'warn') this.emit({ type: 'slice', at: { x: mx, y: s.a.y + 1, z: mz }, runs: !!s.run });
+      if (sliceCatches(s, now, box)) this.hurt(SLICE.damage, null);
+      for (const e of this.enemies) {
+        if (!e.alive || !sliceCatches(s, now, { min: { x: e.pos.x - e.radius, y: e.pos.y - e.radius, z: e.pos.z - e.radius }, max: { x: e.pos.x + e.radius, y: e.pos.y + e.radius, z: e.pos.z + e.radius } })) continue;
+        if (was === 'warn' || s.run) this.hitEnemy(e, s.run ? SLICE.machine / 4 : SLICE.machine, { ...e.pos });
+      }
+    });
+  }
+
+  /** A small capsule, dropped here, for a while. */
+  private dropHealth(at: Vec3): void {
+    this.pickups.push({ pos: { ...at }, vel: { x: 0, y: 3, z: 0 }, big: false, kind: 'health', fixed: false, life: 14, grounded: false });
+  }
+
   /** Deletes a cull group from the world now. 'broken': shot down (a barricade). */
-  cullGroup(group: string, how: 'culled' | 'broken' | 'hidden' | 'lifted' = 'culled', at?: Vec3): void {
+  cullGroup(group: string, how: 'culled' | 'broken' | 'hidden' | 'lifted' | 'cut' = 'culled', at?: Vec3): void {
     if (this.culled.has(group)) return;
     this.cullPending.delete(group);
     this.culled.add(group);
@@ -2002,9 +2202,12 @@ export class Sim {
       if (m?.kind === 'fuel') this.fuelling.push({ at: { x: m.pos.x, y: m.pos.y + m.h * 0.5, z: m.pos.z }, t: FUEL.delay });
       this.emit({ type: 'broken', group, at: at ?? { ...boxes[0].min }, boxes, ...(fall ? { fall } : {}) });
       if (m) this.collateral += MINI_VALUE[m.kind];
+      // A vending machine: what's in it
+      if (group.startsWith('vend') && boxes[0]) this.dropHealth({ x: (boxes[0].min.x + boxes[0].max.x) / 2, y: boxes[0].min.y + 1, z: (boxes[0].min.z + boxes[0].max.z) / 2 });
     }
     else if (how === 'hidden') this.emit({ type: 'hidden', group });
     else if (how === 'lifted') this.emit({ type: 'lifted', group });
+    else if (how === 'cut') this.emit({ type: 'cut', group, boxes });
     else this.emit({ type: 'culled', group, boxes });
     this.updateSolids();
   }
@@ -2152,6 +2355,7 @@ export class Sim {
     this.invuln = 0;
     this.collapse = this.level.collapse ? createCollapse(this.level.collapse) : null;
     this.sweep = this.level.sweep ? createSweep(this.level.sweep) : null;
+    this.looseAt.clear();
     // (From the start again: the miniboss is there to beat again too)
     if (this.mini?.state === 'done') this.mini.state = 'waiting';
     this.resetActors();
@@ -2639,6 +2843,7 @@ export class Sim {
     for (const e of this.enemies) {
       if (e.alive && !e.under && ringTouches(r, e.pos, e.radius) && ringMayHit(r, e)) this.hitEnemy(e, RING.damage, { ...e.pos });
     }
+    if (this.boss?.ray?.sun && ringTouches(r, this.boss.ray.sun.pos, RAY.last.radius)) this.batSun(true);
     const b = this.boss;
     if (b && tangible(b) && ringTouches(r, bossCentre(b), bossRadius(b)) && ringMayHit(r, b)) this.hitBoss(RING.damage, 'spark', bossCentre(b));
     for (let i = this.enemyShots.length - 1; i >= 0; i--) {
@@ -2870,7 +3075,6 @@ export class Sim {
     if (!hit) return { clear: true };
     const at = { x: a.x + dir.x * best, y: a.y + dir.y * best, z: a.z + dir.z * best };
     const g = (hit as Block).group;
-    if (g?.startsWith(MIRROR)) return { clear: false, at, mirror: Number(g.slice(MIRROR.length)) };
     return g?.startsWith(COVER) ? { clear: false, at, group: g } : { clear: false, at };
   }
 
@@ -2882,11 +3086,24 @@ export class Sim {
     return b.arena.some((q) => Math.abs(q.x - p.x) < 1.1 && Math.abs(q.z - p.z) < 1.1);
   }
 
-  /** Inside EDGE's foundry, past the gate (a step in, so the gate can shut behind you). */
-  private inFoundry(b: Boss): boolean {
+  /** On EDGE's square, past the way in (a step in, so it can shut behind you). */
+  private inSquare(b: Boss): boolean {
     const e = b.edge!;
     const p = this.player.pos;
     return p.x > e.min.x && p.x < e.max.x && p.z > e.min.z && p.z < e.max.z - 1.2 && Math.abs(p.y - e.floorY) < 2;
+  }
+
+  /** Off EDGE's islands: back on one of them, not his, and not one about to go live. */
+  private backOnSquare(b: Boss): void {
+    const e = b.edge!, p = this.player;
+    const far = [0, 1, 2, 3].filter((i) => e.pylons[i].state !== 'armed' && !islandLive(e, i)).map((i) => islandMid(e, i)).sort((m, n) => Math.hypot(n.x - b.pos.x, n.z - b.pos.z) - Math.hypot(m.x - b.pos.x, m.z - b.pos.z));
+    p.pos = { ...(far[0] ?? islandMid(e, 0)) };
+    p.vel = v3();
+    p.stun = 0;
+    p.yaw = Math.atan2(p.pos.x - b.pos.x, p.pos.z - b.pos.z);
+    p.pitch = 0;
+    this.line = null;
+    this.invuln = INVULN_TIME * 1.5;
   }
 
   /** The Aegis Shell refills, a bar at a time, once you've gone a while without a hit. */
@@ -3500,6 +3717,8 @@ export class Sim {
         t.hit(BLADE.sweepDamage, 'cut');
       }
     }
+    // RAY's last sun: in reach, facing it, mid-swing
+    if (parrying(s)) this.batSun(false);
     // Parry: shots just in front of you, early in a swing, go back where they came from; in a sword
     // dash, shots from any side, a little further off
     if (parrying(s)) {
@@ -3516,6 +3735,9 @@ export class Sim {
         // Back at whoever fired it (if it's still there), as hard as an Ultra Blast and then some
         const f = sh.from;
         const dir = f && f.alive && !f.under ? { x: f.pos.x - sh.pos.x, y: f.pos.y - sh.pos.y, z: f.pos.z - sh.pos.z } : { x: -sh.vel.x, y: -sh.vel.y, z: -sh.vel.z };
+        // (RAY's suns go back in its eye)
+        const eye = this.boss?.ray && tangible(this.boss) ? bossCentre(this.boss) : null;
+        if (eye) Object.assign(dir, { x: eye.x - sh.pos.x, y: eye.y - sh.pos.y, z: eye.z - sh.pos.z });
         const back = createShot(sh.pos, dir, 2);
         back.power = { other: PARRY.power, boss: 1 };
         back.parried = true;
@@ -3629,7 +3851,7 @@ export class Sim {
     }
     let hp = 0;
     for (const e of this.enemies) {
-      if ((e.alive || (e.warp ?? 0) > 0) && inMiniField(s, e.pos.x, e.pos.z, 0.5) && Math.abs(e.pos.y - s.at.y) < 12) hp += Math.max(0, e.hp);
+      if ((e.alive || (e.warp ?? 0) > 0) && inMiniField(s, e.pos.x, e.pos.z, 0.5) && e.pos.y - s.at.y < 12 && e.pos.y - s.at.y > -4) hp += Math.max(0, e.hp);
     }
     m.most = Math.max(m.most, hp);
     return { name: `${s.name} · ${m.wave + 1 >= s.waves.length ? 'LAST WAVE' : `WAVE ${m.wave + 1} OF ${s.waves.length}`}`, hp, max: m.most };
@@ -3675,7 +3897,7 @@ export class Sim {
       }
     }
     // (A wall: just its eyes and what it warped in; the stage's own, a burrower dug in somewhere, don't hold it up)
-    const inside = this.enemies.some((e) => (e.alive || (e.warp ?? 0) > 0) && (!m.wall || e.kind === 'eye' || e.spawned) && inMiniField(s, e.pos.x, e.pos.z, 0.5) && Math.abs(e.pos.y - s.at.y) < 12);
+    const inside = this.enemies.some((e) => (e.alive || (e.warp ?? 0) > 0) && (!m.wall || e.kind === 'eye' || e.spawned) && inMiniField(s, e.pos.x, e.pos.z, 0.5) && e.pos.y - s.at.y < 12 && e.pos.y - s.at.y > -4);
     if (inside) {
       m.next = Math.max(m.next, MINI.gap);
       return;
@@ -3785,6 +4007,7 @@ export class Sim {
     }
     if (this.walker) input = this.walkerMoves(input, dt); // (it doesn't slide: it dashes; and its boosters, its dive)
     this.stepArena(dt);
+    this.stepMovers(dt);
     this.stepMini(dt);
     const solids = this.solids;
 
@@ -3904,6 +4127,7 @@ export class Sim {
         if (p.pos.x > a.min.x && p.pos.x < a.max.x && p.pos.y > a.min.y && p.pos.y < a.max.y && p.pos.z > a.min.z && p.pos.z < a.max.z) {
           this.checkpoint = cp;
           this.emit({ type: 'checkpoint' });
+          this.ghosted();
         }
       }
     }
@@ -3949,6 +4173,8 @@ export class Sim {
       this.rewindSweep();
       const sb = this.boss;
       if (sb?.spline && sb.mode !== 'dormant' && sb.spline.act !== 'wait') this.backOnCircuit(sb);
+      else if (sb?.edge?.split && sb.mode !== 'dormant') this.backOnSquare(sb);
+      else if (sb?.ray && sb.mode !== 'dormant') this.player.pos = { x: sb.spawn.x, y: sb.spawn.y + 0.1, z: sb.spawn.z + 9 };
       else this.placeAtCheckpoint();
       if (this.dying > 0) return;
     }
@@ -3977,6 +4203,12 @@ export class Sim {
         this.shellBurst(hit.point);
         continue;
       }
+      if (onBoss && shot.parried && this.boss?.ray && raySunned(this.boss)) {
+        this.shots.splice(i, 1);
+        this.emit({ type: 'ray', what: 'sunBack', at: bossCentre(this.boss) });
+        this.emit({ type: 'bossHit', at: hit.point, weak: true });
+        continue;
+      }
       let pierce = false;
       if (hit.kind === 'wall' && !this.chipBarricade(hit.point, damage)) this.emit({ type: 'shotWall', at: hit.point });
       // A full charge blasts straight through anything it destroys.
@@ -3988,6 +4220,9 @@ export class Sim {
     if (this.walker) this.updateWalker(input, dt);
     else this.updateBlade(input, dt);
     this.updateSweep(dt);
+    this.updateLoose(dt);
+    this.updateSlices();
+    this.updateWatch(input, dt);
     this.updateShell(dt);
     if (this.range) {
       const was = this.range.t;
@@ -4002,7 +4237,7 @@ export class Sim {
     if (b) {
       const nr = b.normal?.room;
       const inArena = !!nr && Math.abs(p.pos.x - nr.centre.x) < nr.half - 1.5 && Math.abs(p.pos.z - nr.centre.z) < nr.half - 1.5 && Math.abs(p.pos.y + 1 - nr.centre.y) < nr.half;
-      if (b.mode === 'dormant' && (this.doors.some((d) => d.state === 'locked') || (b.edge && this.inFoundry(b)) || ((b.ray || b.fog) && this.onRoof(b)) || inArena || (b.clip && onIsland(b, p.pos)) || (b.scale && this.inPlaza(b)) || (b.penrose && this.inCourt(b)) || (b.spline && this.inYard(b)) || (b.cull && this.arena && inVoid(p.pos)))) {
+      if (b.mode === 'dormant' && (this.doors.some((d) => d.state === 'locked') || (b.edge && this.inSquare(b)) || ((b.ray || b.fog) && this.onRoof(b)) || inArena || (b.clip && onIsland(b, p.pos)) || (b.scale && this.inPlaza(b)) || (b.penrose && this.inCourt(b)) || (b.spline && this.inYard(b)) || (b.cull && this.arena && inVoid(p.pos)))) {
         startIntro(b);
         if (b.cull) b.cull.cinematic = !!this.arena && !this.arena.broken; // the first time: CULL culls its hall
         if (b.vertex) {
@@ -4035,21 +4270,20 @@ export class Sim {
           }
         }
         if (b.ray) {
-          b.ray.cinematic = !this.raySeen; // the first time: its mirrors pour the sun into it; it turns on you
+          b.ray.cinematic = !this.raySeen; // the first time: it comes up over the edge, opens, and finds you
           this.raySeen = true;
           if (b.ray.cinematic) {
-            // Out on its floor (or just up the stairs), facing it across the roof
-            const at = this.level.boss?.stand;
-            p.pos = at ? { ...at } : { ...p.pos, y: Math.max(p.pos.y, b.ray.roof.min.y) };
+            // Out on its floor, facing the middle of it
+            p.pos = { x: b.spawn.x, y: b.spawn.y, z: b.spawn.z + 10 };
             p.vel = { x: 0, y: 0, z: 0 };
-            p.yaw = Math.atan2(p.pos.x - b.pos.x, p.pos.z - b.pos.z);
+            p.yaw = 0;
           }
         }
         if (b.edge) {
-          b.edge.cinematic = !this.edgeSeen; // the first time: he's up on the truck over the pit
+          b.edge.cinematic = !this.edgeSeen; // the first time: he's up on a roof over the square
           this.edgeSeen = true;
           if (b.edge.cinematic) {
-            // In from the gate, looking up at him
+            // In from the avenue, looking up at him
             const e = b.edge;
             p.pos = this.level.boss?.stand ? { ...this.level.boss.stand } : { x: (e.min.x + e.max.x) / 2, y: e.floorY, z: e.max.z - 2 };
             p.vel = { x: 0, y: 0, z: 0 };
@@ -4129,7 +4363,7 @@ export class Sim {
       }
       const wasDying = b.mode === 'dying';
       if (b.spline) b.spline.on = !this.grind ? null : this.grind.rail === b.spline.rail ? 'line' : 'lane';
-      const out = stepBoss(b, dt, { feet: p.pos, chest: this.chest(), rng: this.rng, sight: (x, y) => this.sight(x, y), eye: this.eye(), look: lookDir(p.yaw, p.pitch), riding: !!this.grind && isEdge(b.cull?.full, this.grind.rail), grounded: p.grounded, hollows: this.enemies.filter((e) => e.alive && e.kind === 'hollow').length });
+      const out = stepBoss(b, dt, { feet: p.pos, chest: this.chest(), rng: this.rng, sight: (x, y) => this.sight(x, y), eye: this.eye(), look: lookDir(p.yaw, p.pitch), riding: !!this.grind && isEdge(b.cull?.full, this.grind.rail), body: bodyBox(p.pos, bodyOf(p)), grounded: p.grounded, hollows: this.enemies.filter((e) => e.alive && e.kind === 'hollow').length });
       for (const s of out.shots) {
         this.enemyShots.push(s);
         this.emit({ type: 'enemyFire', at: { ...s.pos } });
@@ -4230,43 +4464,21 @@ export class Sim {
       }
       const ro = out.ray;
       if (ro) {
-        if (ro.spotted) {
-          this.emit({ type: 'spotted', at: { ...p.pos } });
-          if (b.mode === 'dormant') this.raiseAlarm(p.pos);
-        }
-        if (ro.lost) this.emit({ type: 'unseen' });
-        if (ro.hopped) this.emit({ type: 'rayHop' });
-        if (ro.committed) this.emit({ type: 'rayAim', at: rayEye(b) });
-        if (ro.lobbed) this.emit({ type: 'rayFlares', at: ro.lobbed });
-        for (const at of ro.bursts) {
-          this.emit({ type: 'rayBurst', at });
-          if (flareHits(at, p.pos)) this.hurt(RAY.flareDamage, at);
-        }
-        if (ro.pulsed) {
-          this.emit({ type: 'rayPulse', at: rayEye(b) });
-          if (pulseHits(ro.pulsed, p.pos)) this.hurt(RAY.pulseDamage, ro.pulsed);
-        }
-        if (ro.phased) this.emit({ type: 'rayPhase', at: rayEye(b) });
+        for (const c of ro.cues) this.emit({ type: 'ray', what: c.what, at: c.at });
         if (ro.snipe) {
           this.emit({ type: 'snipe', from: ro.snipe.from, to: ro.snipe.to, hit: ro.snipe.hit });
-          if (ro.snipe.hit) this.hurt(RAY.snipeDamage, ro.snipe.from);
           if (ro.snipe.group) this.cullGroup(ro.snipe.group, 'broken', ro.snipe.to);
         }
-        if (ro.reflected) this.emit({ type: 'rayReflected', at: ro.reflected.at, eye: ro.reflected.eye, damage: RAY.mirror.reflect });
-        if (ro.focused) this.emit({ type: 'rayFocus', at: rayEye(b) });
-        if (ro.burn) {
-          const hit = sunHits(ro.burn, p.pos);
-          this.emit({ type: 'sunBurn', at: ro.burn, hit });
-          if (hit) this.hurt(RAY.focus.damage, ro.burn);
+        for (const h of ro.hurts) {
+          this.hurtBy = h.by;
+          this.hurt(h.amount, h.from);
         }
-        if (ro.focusEnded) this.emit({ type: 'rayFocusEnd' });
-        if (ro.selfBurn) this.emit({ type: 'raySelfBurn', at: ro.selfBurn, damage: RAY.focus.self });
-        for (const at of ro.cleared) this.emit({ type: 'mirrorBright', at });
-        if ((ro.reflected || ro.selfBurn) && b.mode === 'dying') {
-          // Its own light finished it
+        if (ro.cues.some((c) => c.what === 'act3')) for (const g of [...this.culled]) if (g.startsWith(COVER)) this.restoreGroup(g);
+        if (ro.cues.some((c) => c.what === 'sunBack') && b.mode === 'dying') {
+          // Its own last look finished it
           this.enemyShots = [];
-          this.emit({ type: 'bossDefeated', at: rayEye(b), name: bossDef(b).name, boss: b.kind });
-          if (this.boltDrops) this.emit({ type: 'boltsGot', n: BOLTS.boss, at: rayEye(b) });
+          this.emit({ type: 'bossDefeated', at: { ...b.pos }, name: bossDef(b).name, boss: b.kind });
+          if (this.boltDrops) this.emit({ type: 'boltsGot', n: BOLTS.boss, at: { ...b.pos } });
         }
       }
       const fo = out.fog;
@@ -4521,31 +4733,53 @@ export class Sim {
         if (eo.dashAt) this.emit({ type: 'edgeDash', at: eo.dashAt });
         if (eo.counter) this.emit({ type: 'edgeCounter', at: eo.counter });
         if (eo.riposte) this.emit({ type: 'edgeRiposte', at: eo.riposte });
-        if (eo.echoAt) this.emit({ type: 'edgeEcho', from: eo.echoAt.from, to: eo.echoAt.to });
-        for (const c of eo.echoes) {
-          if (!c.echo.hit && lungeHits(c, p.pos)) {
-            c.echo.hit = true;
-            this.hurt(EDGE.echoDamage, c.from);
+        if (eo.read) this.emit({ type: 'edgeRead', at: eo.read });
+        if (eo.gridAt) this.emit({ type: 'edgeGrid', at: eo.gridAt });
+        if (eo.gridCut) this.emit({ type: 'edgeGridCut', at: { ...b.pos } });
+        for (const l of e.lines) {
+          if (lineHits(l, p.pos) && p.pos.y < e.floorY + 4) {
+            l.hit = true;
+            this.hurt(EDGE.grid.damage, null);
           }
         }
-        // (In the cinematic a hammer comes down of itself)
-        if (e.cinematic) for (const i of eo.hammerDrop) this.emit({ type: 'hammerDrop', hammer: i, at: { ...e.hammers[i].lamp } });
-        if (eo.hammerHit !== null) {
-          const h = e.hammers[eo.hammerHit];
-          const onYou = onBed(h, p.pos) && !e.cinematic;
-          this.emit({ type: 'hammerHit', hammer: eo.hammerHit, at: { ...h.bed }, onYou });
-          if (onYou) this.hurt(EDGE.hammer.playerDamage, h.bed);
+        if (eo.bitsAt) this.emit({ type: 'edgeBits', at: eo.bitsAt });
+        if (eo.bitFly) this.emit({ type: 'bitFly', at: eo.bitFly });
+        for (const k of e.bits) {
+          if (bitHits(k, this.chest())) {
+            k.hit = true;
+            this.hurt(EDGE.bits.damage, k.pos);
+          }
         }
-        if (eo.hammerUp !== null) this.emit({ type: 'hammerUp', hammer: eo.hammerUp });
+        if (eo.siphonAt) this.emit({ type: 'edgeSiphon', at: eo.siphonAt });
+        if (eo.downAt) this.emit({ type: 'edgeDown', at: eo.downAt });
+        if (eo.sliced) {
+          this.cullGroup('sqRoof', 'cut');
+          this.emit({ type: 'edgeRoof', at: { ...b.pos } });
+        }
+        if (eo.split) {
+          // Everything round the square, its rim, and the cross through its middle
+          for (const g of ['sqRoof', 'sqCity', 'sqRim', 'sqCross']) this.cullGroup(g, 'cut');
+          this.emit({ type: 'edgeSplit', at: { ...b.pos } });
+        }
+        if (eo.armed !== null) this.emit({ type: 'breaker', pylon: eo.armed, at: { ...e.pylons[eo.armed].breaker } });
+        if (eo.zapped !== null) {
+          // (On the ground there, it goes through you too: be in the air)
+          const onYou = islandOf(e, p.pos) === eo.zapped && p.grounded;
+          this.emit({ type: 'islandLive', pylon: eo.zapped, at: { ...e.pylons[eo.zapped].at }, onYou });
+          if (onYou) this.hurt(EDGE.breaker.damage, null);
+        }
+        if (eo.live !== null) this.emit({ type: 'pylonLive', pylon: eo.live, at: { ...e.pylons[eo.live].at } });
         if (eo.evaded) this.emit({ type: 'edgeEvaded', at: eo.evaded });
-        if (eo.vaulted) this.emit({ type: 'edgeVaulted', at: eo.vaulted });
-        if (eo.pinned) {
-          this.emit({ type: 'edgePinned', at: eo.pinned.at, damage: eo.pinned.damage });
+        if (eo.rebooted) this.emit({ type: 'edgeReboot', at: eo.rebooted });
+        if (eo.shorted) {
+          this.emit({ type: 'edgeShorted', ...eo.shorted, breaker: e.split });
+          // Something shaken loose by it: a little health, now and then
+          if (++this.shorts % 2 === 1) this.dropHealth({ x: eo.shorted.at.x, y: e.floorY + 2, z: eo.shorted.at.z });
           if (b.mode === 'dying') {
-            // The hammer finished him
+            // The current finished him
             this.enemyShots = [];
-            this.emit({ type: 'bossDefeated', at: eo.pinned.at, name: bossDef(b).name, boss: b.kind });
-            if (this.boltDrops) this.emit({ type: 'boltsGot', n: BOLTS.boss, at: eo.pinned.at });
+            this.emit({ type: 'bossDefeated', at: eo.shorted.at, name: bossDef(b).name, boss: b.kind });
+            if (this.boltDrops) this.emit({ type: 'boltsGot', n: BOLTS.boss, at: eo.shorted.at });
           }
         }
         const pb = bodyBox(p.pos, bodyOf(p));
@@ -4576,20 +4810,6 @@ export class Sim {
     for (const e of this.enemies) {
       let target = ctx.target;
       if (e.kind === 'collector') target = this.collectorTarget(e);
-      if (e.kind === 'spotter' && e.alive && e.spot && this.dying <= 0 && (!this.boss || this.boss.mode === 'dormant')) {
-        const so = stepSpotter(e.spot, e.pos, dt, { chest: ctx.target, feet: p.pos, sight: (a, c) => this.sight(a, c) });
-        e.yaw = so.yaw;
-        if (so.spotted) {
-          this.emit({ type: 'spotted', at: { ...p.pos } });
-          this.raiseAlarm(e.pos);
-        }
-        if (so.lost) this.emit({ type: 'unseen' });
-        if (so.snipe) {
-          this.emit({ type: 'snipe', from: so.snipe.from, to: so.snipe.to, hit: so.snipe.hit });
-          if (so.snipe.hit) this.hurt(SPOTTER.damage, so.snipe.from);
-          if (so.snipe.group) this.cullGroup(so.snipe.group, 'broken', so.snipe.to);
-        }
-      }
       // Still warping in: it's forming, and does nothing yet
       if (e.warp && e.warp > 0) {
         e.warp = Math.max(0, e.warp - dt);

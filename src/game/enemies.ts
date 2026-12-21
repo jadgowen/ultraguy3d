@@ -1,22 +1,18 @@
 // Enemies: hovering drones that shoot, and hoppers that chase you on foot. CULL's newer machines (from
 // Mission 6 on): sentries (gun posts that fire bursts), rammers (bull bots that wind up and charge in a
 // straight line, and stun themselves on walls) and seeker mines (drift at you, blow up). Pure logic.
-import { SPOTTER, type SpotterState, createSpotter } from './spotter';
 import { type Body, type Box, type Vec3, boxesOverlap, bodyBox, moveAndCollide, normalize, rayVsBox, v3 } from './collision';
 
-export type EnemyKind = 'drone' | 'hopper' | 'collector' | 'sentry' | 'rammer' | 'mine' | 'spotter' | 'warden' | 'bomber' | 'splitter' | 'burrower' | 'hollow' | 'heavy' | 'eye';
+export type EnemyKind = 'drone' | 'hopper' | 'collector' | 'sentry' | 'rammer' | 'mine' | 'warden' | 'bomber' | 'splitter' | 'burrower' | 'hollow' | 'heavy' | 'eye';
 
 export interface EnemySpawn {
   kind: EnemyKind;
-  /** Centre of the enemy (a spotter's: its lens). */
+  /** Centre of the enemy. */
   pos: Vec3;
-  /** Asleep until a spotter nearby sees you (Mission 4's alarm). */
+  /** Asleep until RAY's light catches you nearby (Mission 4's alarm). */
   alarm?: boolean;
-  /** A spotter's sweep: which way its middle points (0: up the map), how wide, how far out it lands, and how high the street there is. */
+  /** A wall's eye: which way it faces. */
   look?: number;
-  arc?: number;
-  reach?: number;
-  ground?: number;
   /** A splitter's piece (what a big one breaks into). */
   small?: boolean;
   /** A bomber that chases you down a grind run (CHASER): keeps up with you, and lobs bombs onto the rail ahead. */
@@ -347,8 +343,6 @@ export interface Enemy {
   burst?: number;
   /** Mine: it blew up this step (the sim hurts what's near, once). */
   boom?: boolean;
-  /** Spotter: its sweep and its eye. */
-  spot?: SpotterState;
   /** Asleep (not there yet) until the alarm wakes it. */
   waiting?: boolean;
   /** Seconds left dazed (just yanked in on the Ray Line): it doesn't move, fire, or hurt you. */
@@ -420,7 +414,7 @@ export interface EnemyContext {
 }
 
 const STATS: Record<EnemyKind, { hp: number; radius: number }> = {
-  drone: DRONE, hopper: HOPPER, collector: COLLECTOR, sentry: SENTRY, rammer: RAMMER, mine: MINE, spotter: SPOTTER,
+  drone: DRONE, hopper: HOPPER, collector: COLLECTOR, sentry: SENTRY, rammer: RAMMER, mine: MINE,
   warden: WARDEN, bomber: BOMBER, splitter: SPLITTER, burrower: BURROWER, hollow: HOLLOW, heavy: HEAVY, eye: EYE,
 };
 
@@ -430,7 +424,6 @@ export function contactDamage(e: Enemy): number {
   if (e.kind === 'hopper') return HOPPER.contactDamage;
   if (e.kind === 'collector') return COLLECTOR.contactDamage;
   if (e.kind === 'sentry') return SENTRY.contactDamage;
-  if (e.kind === 'spotter') return SPOTTER.contactDamage;
   if (e.kind === 'warden') return e.state === 'bash' ? WARDEN.bashDamage : WARDEN.contactDamage;
   if (e.kind === 'splitter') return e.small ? SPLITTER.small.contactDamage : SPLITTER.contactDamage;
   if (e.kind === 'hollow') return HOLLOW.contactDamage;
@@ -487,7 +480,6 @@ export function createEnemy(spawn: EnemySpawn, phase = 0): Enemy {
     e.yaw = spawn.look ?? 0;
     e.state = 'idle';
   }
-  if (kind === 'spotter') e.spot = createSpotter(spawn.pos, spawn.look ?? 0, spawn.arc, spawn.reach, spawn.ground ?? spawn.pos.y - 6);
   if (spawn.alarm) {
     e.alive = false;
     e.waiting = true;
@@ -730,7 +722,6 @@ export function stepEnemy(e: Enemy, dt: number, ctx: EnemyContext): EnemyShot | 
     stepMine(e, dt, ctx);
     return null;
   }
-  if (e.kind === 'spotter') return null; // the sim steps its eye (it needs the sim's sight)
   if (e.kind === 'warden') {
     stepWarden(e, dt, ctx);
     return null;

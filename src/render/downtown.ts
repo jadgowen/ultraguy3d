@@ -416,52 +416,6 @@ function drums(h: number): THREE.Group {
   return root;
 }
 
-/**
- * A works gate's frame, `w` wide and `h` tall, its front to +Z: steel posts either side (against the wall's face,
- * not in the way) and a deep lintel across the top in hazard stripes, a lamp under it either side, FOUNDRY on a
- * plate over it.
- */
-function gateFrame(w: number, h: number): THREE.Group {
-  const root = new THREE.Group();
-  const steel = mat('#3a4048', { roughness: 0.5, metalness: 0.6 });
-  const P = 0.5; // the posts' size
-  for (const s of [-1, 1]) {
-    add(root, new THREE.BoxGeometry(P, h, P), steel, s * (w / 2 + P / 2), h / 2, P / 2 - 0.1);
-    // A lamp under the lintel, lit
-    add(root, new THREE.BoxGeometry(0.35, 0.18, 0.3), mat('#fff2c0', { emissive: '#ffd080', emissiveIntensity: 1.6 }), s * (w / 2 - 0.4), h - 1.0, 0.35);
-  }
-  const stripes = tex('gatestripes', 128, 16, (g, tw, th) => {
-    g.fillStyle = '#1a1a1e';
-    g.fillRect(0, 0, tw, th);
-    g.fillStyle = '#f2b233';
-    for (let x = -th; x < tw + th; x += th * 2) {
-      g.beginPath();
-      g.moveTo(x, th);
-      g.lineTo(x + th, 0);
-      g.lineTo(x + th * 2, 0);
-      g.lineTo(x + th, th);
-      g.fill();
-    }
-  });
-  stripes.wrapS = THREE.RepeatWrapping;
-  stripes.repeat.set(Math.max(1, Math.round((w + 2 * P) / 3)), 1);
-  const lintelW = w + 2 * P, lintelH = 0.8;
-  add(root, new THREE.BoxGeometry(lintelW, lintelH, P + 0.2), steel, 0, h - lintelH / 2, P / 2);
-  add(root, new THREE.PlaneGeometry(lintelW, lintelH * 0.8), mat('#ffffff', { map: stripes, roughness: 0.7 }), 0, h - lintelH / 2, P + 0.21);
-  // The plate over it
-  const plate = tex('gateplate', 256, 48, (g, tw, th) => {
-    g.fillStyle = '#2a2e34';
-    g.fillRect(0, 0, tw, th);
-    g.strokeStyle = '#8a8e94';
-    g.lineWidth = 4;
-    g.strokeRect(2, 2, tw - 4, th - 4);
-    text(g, 'FOUNDRY', tw / 2, th / 2, 22, '#f2e8d8');
-  });
-  add(root, new THREE.BoxGeometry(4.2, 0.85, 0.12), steel, 0, h + 0.5, 0.25);
-  add(root, new THREE.PlaneGeometry(4, 0.75), mat('#ffffff', { map: plate, roughness: 0.6 }), 0, h + 0.5, 0.32);
-  return root;
-}
-
 /** A market stall (2 m square; its counter 1.2 high, as the block it wraps): crates of fruit on the counter, a striped awning over it. */
 function stall(h: number): THREE.Group {
   const root = new THREE.Group();
@@ -1196,10 +1150,6 @@ export function streetProp(id: string, at: { x: number; z: number }): THREE.Grou
   if (id.startsWith('shed:')) {
     const [, w, d, h] = id.split(':').map(Number);
     return shed(w, d, h);
-  }
-  if (id.startsWith('gateframe:')) {
-    const [, w, h] = id.split(':').map(Number);
-    return gateFrame(w, h);
   }
   if (id.startsWith('gasholder:')) {
     const [, size, tall] = id.split(':').map(Number);

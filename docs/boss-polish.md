@@ -2423,6 +2423,41 @@ Most of what you fight is smaller than Ultraguy. This one's a wall.
   long the kink lasts (`kink.time`), whether the camera's right in the bends (`RUN.followFight`). Its music's still
   the old yard's western synthwave.
 
+## Round 181: CUTTING EDGE, rebuilt: the city, cut out from behind you, and EDGE on Grid Square
+
+- ☑ **A new mission from the start** (`src/levels/mission2.ts`): Meridian City, 540 m, one way through. No foundry, no
+  hot dog truck, no Black Jared. The avenue, Market Street, the rooftops, a tower lying on its side, the underpass,
+  Meridian Plaza (the miniboss), the last avenue, Grid Square.
+- ☑ **The cut** (`src/game/sweep.ts`, rewritten; `src/render/cutcity.ts`): a curtain of red light coming up the way after
+  you, slower than a run. It hurries when you're far ahead, hangs back when it's on your heels, waits for the plaza,
+  and rushes the last avenue. Each section trembles, then slides apart in slabs; scraps hang where it was.
+- ☑ **Things in the way** (`src/game/slices.ts`): cuts across the road, blades running down it (low: jump; high: slide),
+  cut-through slabs that hold you a second. They cut CULL's machines too.
+- ☑ **Life's the budget** (no shield yet): small capsules, vending machines to shoot open, a big one up a side ledge,
+  a full patch-up at the plaza, more at the square's gate.
+- ☑ **EDGE, two fights in one** (`src/game/edge.ts`, rewritten). First half: get his blade into a live pylon and he's
+  SHORTED. He learns the side you dodge to. An Ultra Blast only opens his guard once every 11 s. Half health: he shuts
+  down, and cuts the whole city away. Second half: four islands, breakers to throw under him, his fins hunting you,
+  double lunges, grids both ways, and mending himself at a pylon.
+- ☑ **Bots play it** (`tests/cityBot.ts`, `tests/edgeBot.ts`): the city in 100 to 140 s with a death or so; the fight in
+  about a minute using the pylons, half as long again and lost half the time without.
+
+## Round 182: LINE OF SIGHT, rebuilt: RAY's lighthouse, climbed in the dark, and RAY as the great eye in the top
+
+- ☑ **A new mission from the start** (`src/levels/mission4.ts`): the office tower's gone, and its spotters, planks and
+  mirrors with it. A lighthouse at the end of a causeway: the well, the gallery, the archive, the reading room (the
+  miniboss), the lens room, round the outside, the shaft, the lantern room.
+- ☑ **Being seen, done properly** (`src/game/watch.ts`; `src/render/lightcone.ts`, `src/render/lighthouse.ts`,
+  `src/seenHud.ts`): what you see lit is what's lit (the light's drawn stopping at cover), an eye under the crosshair
+  fills while you're in it, and being caught goes through the shell: 6 life, and an alarm.
+- ☑ **Things to do about it:** watchers to break from behind, a fuse to shoot out, a loose beam to turn home on four
+  mirrors (one way round does it), a great eye that ticks before it opens, booths to be in.
+- ☑ **RAY, three acts and an ending** (`src/game/ray.ts`, `src/render/ray.ts`, both rewritten): stare back when its lid
+  opens; hunt it in the dark while it hunts you; everything on; then its last sun, sent back three times.
+- ☑ **Bots play it** (`tests/towerBot.ts`, `tests/rayBot.ts`): minding the light, up in 3 min 15 s, caught 8 times, no
+  deaths; not minding it, caught 15 times and a death. The fight's about two minutes: played well, won 6 of 6; badly, 3 of 6.
+- ☐ **Played by hand**: how dark it is, how fast the eye fills, and whether the mirrors read, all want a person.
+
 ## Next
 
 <!-- Add notes here as you play. -->

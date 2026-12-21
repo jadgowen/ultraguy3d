@@ -8,6 +8,7 @@ import type { MinibossSpec } from './miniboss';
 import type { RoomSpec, SwitchSpec, PadSpec } from './turn';
 import type { CollapseSpec } from './collapse';
 import type { SweepSpec } from './sweep';
+import type { SliceSpec } from './slices';
 import type { DriftSpec } from './drift';
 import type { RangeSpot } from './range';
 import type { PlateSpec } from './viewport';
@@ -15,6 +16,7 @@ import type { MiniSpec } from './minicity';
 import type { DropshipSpec } from './dropship';
 import type { GazeSpec, LoopSpec, VantageSpec } from './vantage';
 import type { Rail } from './grind';
+import type { MoverSpec, WatchSpec } from './watch';
 
 export type BlockKind = 'floor' | 'wall' | 'platform' | 'block';
 
@@ -36,6 +38,8 @@ export interface Block extends Box {
   screen?: boolean;
   /** A sorting belt (the Depth Works): it carries whatever stands on its top along at this velocity (m/s). */
   belt?: { x: number; z: number };
+  /** A loose slab (Mission 2): it goes a moment after you're on it, and is back a while later (src/game/slices.ts). */
+  loose?: boolean;
   /** Glass (Mission 8): solid to you, but you see through it, and the Viewport Gun's shots go through it. */
   glass?: boolean;
   /** Not drawn (something else draws it: DEPTH's tower). */
@@ -44,12 +48,6 @@ export interface Block extends Box {
   crash?: boolean;
   /** Drawn as this natural surface, not its kind's tiles (src/render/world.ts naturalTexture). */
   look?: 'sand' | 'coral' | 'rock' | 'rust' | 'asphalt' | 'paving' | 'marble' | 'gravel' | 'boxcar' | 'girder' | 'planks' | 'mud' | 'bark' | 'reeds' | 'cobbles' | 'carpet' | 'fabric' | 'wood' | 'rack' | 'leaves' | 'concrete' | 'lab' | 'plate' | 'hazard';
-}
-
-/** A point on a route (RAY's gaze). `hold`: it stops here a while. */
-export interface PathPoint {
-  pos: Vec3;
-  hold: boolean;
 }
 
 /** A story trigger: walking into any of its areas fires it, once. */
@@ -239,8 +237,10 @@ export interface Level {
    * ceiling) and `pos` (its crystal's middle, what you shoot: above its base, or below it if it hangs).
    */
   cores?: { pos: Vec3; base: Vec3 }[];
-  /** RAY's gaze route before the fight (Mission 4). */
-  gaze?: PathPoint[];
+  /** RAY's tower (Mission 4): its lights, what patrols it, its great eye, its burning beam (src/game/watch.ts). */
+  watch?: WatchSpec;
+  /** Things on tracks: lifts, cradles (src/game/watch.ts). */
+  movers?: MoverSpec[];
   /** What the Ray Line can pull you to. */
   anchors?: Vec3[];
   /** The anchors swing you (on a rope) instead of pulling you to them (the rail yard). */
@@ -258,8 +258,10 @@ export interface Level {
   pads?: PadSpec[];
   /** The world's edge, collapsing toward you (Mission 7). */
   collapse?: CollapseSpec;
-  /** CULL's sweep: the level deleted behind you a leg at a time, on the clock (Mission 2). */
+  /** The cut: the city sliced away behind you, a section at a time (Mission 2: src/game/sweep.ts). */
   sweep?: SweepSpec;
+  /** EDGE's cuts across the way (Mission 2: src/game/slices.ts). */
+  slices?: SliceSpec[];
   /** NORMAL's gravity bands, out on its walkways (Mission 6: src/game/drift.ts). */
   drifts?: DriftSpec[];
   /** The range's targets (the Hauler's beach): a board (an interact called 'range') starts them. */

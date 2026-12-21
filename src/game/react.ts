@@ -7,7 +7,7 @@
 //  - The blade's second cut LAUNCHES what's on the ground: up it goes, and while it's up, every hit holds it up
 //    (a JUGGLE: it falls slowly while you keep it busy). The third cut, the overhead, SPIKES what's in the air
 //    into the floor: it lands hard, for more damage.
-// Heavy machines (`MASS`) go less far; a warden can't be launched. Sentries and spotters are bolted down (they
+// Heavy machines (`MASS`) go less far; a warden can't be launched. Sentries are bolted down (they
 // reel, but don't move); burrowers and hollows don't react. Pure logic.
 import { type Body, type Box, type Vec3, moveAndCollide, v3 } from './collision';
 import { type Enemy, BOMBER, HOPPER, RAMMER, SPLITTER, WARDEN } from './enemies';
@@ -16,7 +16,7 @@ export type Blow = 'bolt' | 'blast' | 'cut' | 'launch' | 'spike' | 'lunge';
 
 export const REACT = {
   /** Damage it takes, within a moment, to stagger it; poise ebbs at `ebb` a second. */
-  poise: { drone: 1.5, hopper: 2, collector: 1.5, sentry: 2.5, rammer: 3, mine: 1, spotter: 2, warden: 5, bomber: 2, splitter: 2.5, burrower: Infinity, hollow: Infinity, heavy: 9, eye: Infinity } as Record<Enemy['kind'], number>,
+  poise: { drone: 1.5, hopper: 2, collector: 1.5, sentry: 2.5, rammer: 3, mine: 1, warden: 5, bomber: 2, splitter: 2.5, burrower: Infinity, hollow: Infinity, heavy: 9, eye: Infinity } as Record<Enemy['kind'], number>,
   ebb: 2,
   /** A poise break: reeling this long. */
   stagger: 0.45,
@@ -44,7 +44,7 @@ export const REACT = {
 };
 
 /** How heavy it is: knocks go 1/mass as far. */
-const MASS: Partial<Record<Enemy['kind'], number>> = { rammer: 1.6, warden: 2.2, splitter: 1.4, sentry: Infinity, spotter: Infinity, heavy: Infinity };
+const MASS: Partial<Record<Enemy['kind'], number>> = { rammer: 1.6, warden: 2.2, splitter: 1.4, sentry: Infinity, heavy: Infinity };
 
 /** Machines that walk (fall when knocked up) and those that fly (drift and stop). */
 const WALKS = new Set<Enemy['kind']>(['hopper', 'rammer', 'warden', 'splitter']);

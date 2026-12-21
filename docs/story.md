@@ -86,9 +86,9 @@ with **rays**, **fog**, **normals** (which way a surface faces) and **clipping**
 | # | Boss | What it is | The fight | You get |
 |---|---|---|---|---|
 | 1 | **VERTEX** | A single point given a body: a springy, ball-shaped bounder | Ricochets around a tall arena; you fight it on the way up, platform to platform | **SPRING BOOTS**: the double jump (later upgrades: a higher second jump, a wall bounce) |
-| 2 | **EDGE** | A sword robot: a duellist whose blade is a sharpened edge of the world | A duel: block, dodge, wait for openings; he cuts the floor apart as he goes | **EDGE BLADE**: melee. A combo, a charged lunge, and a parry that sends shots back |
+| 2 | **EDGE** | A sword robot: a duellist whose blade is a sharpened edge of the world | A duel among live pylons: get him to put his blade in one and he shorts out; at half health he cuts the square into four islands | **EDGE BLADE**: melee. A combo, a charged lunge, and a parry that sends shots back |
 | 3 | **FACE** | A force-field fortress: a robot inside a shell of glowing hexagonal panels | Break panels to make gaps, shoot through them before they regrow | **AEGIS SHELL**: rechargeable armour. A bar over your health that soaks hits and refills after a few seconds without being hit |
-| 4 | **RAY** | A sniper in a tower: everything it sees, it hits | Line of sight: approach through cover, then fight it across a tower top | **RAY LINE**: a grapple. Pull yourself to anchor points; yank shields and small enemies to you |
+| 4 | **RAY** | The great eye in the top of a lighthouse: everything its light touches, it sees | Line of sight: climb in the dark, stay out of the light, then stare it down in the lantern room | **RAY LINE**: a grapple. Pull yourself to anchor points; yank shields and small enemies to you |
 | 5 | **FOG** | A creature that hides in its own mist | Find it by the sound and by what it disturbs; then it surfaces | Nothing but Pip back: the rescue is the reward |
 | 6 | **NORMAL** | Master of "which way is up": its fortress turns | A rotating arena; walls become floors mid-fight | **GRAVITY BOOTS**: walk on marked walls and ceilings |
 | 7 | **CLIP** | A glitch at the edge of the world: it passes through walls | It phases through cover; you learn to as well | **CLIP DASH**: an air dash that passes through thin barriers and enemy shots |
@@ -142,7 +142,7 @@ Each mission has its own way to win. Rough length: 10 to 20 minutes each.
 - **The first culling:** a street behind UltraGuy blinks out of existence when he turns away.
 - Ends at Rivet's workshop: the home base, and the story so far. You walk in through its garage door, rolled up, with
   RIVET'S over it and the lights on inside.
-- Black Jared isn't here: you meet him in Mission 2, when EDGE has walked off with his truck.
+- Black Jared's only passing through: he gets his truck out just ahead of CULL, and turns up again with it later.
 
 ### Act 1: THE FRONT OF THE WORLD
 
@@ -162,25 +162,27 @@ goes round all four walls, five springs (the pinball), and its banks come three 
 flares (three shockwaves in a row) and its slams come three at a time. Stand still and it comes for you. The
 floor stays all fight.
 
-**2. CUTTING EDGE** (the industrial district). **A race.** EDGE has carried Black Jared's hot dog truck off to
-the old foundry, and CULL is deleting the district behind it. Get across before there's nothing left to cross.
-*Boss: EDGE, a duel in his foundry. You get: EDGE BLADE.*
-*As built:* Jared calls Rivet, and is hiding behind the bins at the depot when you beam in; he follows you the
-whole way, well behind. CULL's sweep deletes the district a leg at a time on the clock: the depot street, the
-rail yard, the alleys, the market, the canal. Six barricades, each with a way round (a side yard, over the
-freight cars, an alley's cut-through, a warehouse passage, a pipe bridge). Then the foundry yard, and the gate
-shuts behind you. Round it: warehouse fronts, washing lines, smoking stacks.
-*The fight:* the foundry floor, the casting pit at the back with Jared's truck hanging over it from the crane.
-Two drop hammers: shoot a lamp while EDGE is mid-attack on its bed and it flattens him, pinned and open. On guard,
-he steps off. He feints, dashes in if you stand off, and keep shooting his guard and he takes a counter stance
-(shoot him in it and he goes straight through you). At half health his lunges leave afterimages that cut across
-them. The first time, he's up on the truck's roof; he leaps down, draws his blade out of the air, doesn't flinch
-as a hammer comes down beside him, and salutes. Beaten, he drops his sword, and Jared drives you home.
-
-**Act 1 ends:** you come home to find the workshop gone, cleanly cut out of the world. Rivet's voice on the radio:
-he made it out, in the Hauler.
-
-### Act 2: SURFACES
+**2. CUTTING EDGE** (Meridian City). **A run with the world going behind you.** EDGE isn't deleting the city, he's
+cutting it: a red line of light comes up the streets after you, and whatever it's been through comes apart along
+clean slanting lines and slides off into nothing.
+*Boss: EDGE, a duel on Grid Square. You get: EDGE BLADE.*
+*As built:* one way through, 540 m of it, a section at a time (each a stretch of street with its buildings, gone
+whole when the cut reaches its end): the avenue, Market Street, up scaffolding and over the rooftops, along the side
+of a forty-floor tower lying across the gap, down through the underpass, Meridian Plaza (the miniboss: the cut waits
+for you to finish it), then a last avenue with the cut at a rush. On the way: bits missing from the road, slabs he's
+already cut through (they hold a second), and his cuts coming down ahead of you as well, across the road (cross
+between them) or down it at you (jump the low, slide under the high). No shield yet, so life's the budget: small
+capsules on the way, vending machines to shoot open, one big capsule up on a ledge if you've the time.
+*The fight:* the square where the city's power comes in, at four pylons. He's a machine, the most robotic of them: he
+calculates, he learns which side you dodge to, and he runs on current. **Duel protocol:** his guard turns shots from
+in front (an Ultra Blast knocks it aside once, then he's braced for the next), so get a live pylon behind you, let him
+lunge, step off the line, and his blade goes in it: SHORTED, down and open. **Limits removed:** at half health he
+shuts down, starts again, and cuts the whole horizon away: four islands over nothing, a breaker lit on each pylon.
+Shoot the breaker when he's busy on that island and it all goes live a second later (on guard, he hops off; stand on
+it yourself and it's you). His fins come off his back and hunt you, he measures the square both ways and cuts it, and
+he plugs himself in to mend, which is the best time there is to throw that breaker.
+*The first time* you see him he's up on a roof over the square; he leaps down, draws his blade out of the air, and the
+building he was standing on slides in half behind him while he salutes.
 
 **3. SURFACE TENSION** (a sunken reef: the water we've built). **Salvage.** Dive for the shield cores FACE is
 built from, before it gets them first.
@@ -219,19 +221,20 @@ opens in one quarter of its top. Chutes in the corners drop cubes: drop one thro
 open hatch (the ceiling's only panels are four, one over each quarter of its top; the next hatch's glows
 gold). Stand on it and it shrugs you off. Four hits; the hatch moves round after each; from half health it flushes your viewports ("Z-FIGHT"). The first time in, it stacks itself up out of the floor, plate by plate, shuts its armour, opens its eye, and sorts you: a column of light, just beside you.
 
-**5. LINE OF SIGHT** (RAY's tower, the tallest downtown). **Get there unseen.** Its gaze is a visible beam. It
-can't see through floors, so you go up the inside, floor by floor, staying out of the line.
-*Boss: RAY at the top. You get: RAY LINE.*
-*As built:* seven floors, climbed on the stairs, each floor's stairs in a different corner. RAY has put up
-spotters, lens masts sweeping a beam (seen by one, RAY fires down its beam, and the alarm wakes the machines
-nearby): on the roof across the street, across the alley looking in at the offices, hung over the server racks,
-on the balcony over the atrium's garden, on a crane by the gutted floor. Partway up, CULL starts deleting the
-floors below you; the gutted floor's split clean across, with planks you have to watch.
-*The fight:* the whole top of the tower, open to the sky: a solar crown of eight mirrors that feed RAY the sun,
-a mezzanine it starts on, a stepped dais, gantries, pillars it shoots through. The mirrors don't hide you (it
-sees you in them), so let it fire into one: its own shot comes back into its lens. From half health it turns
-the mirrors on you, a spot of focused sun chasing you over the floor; lead it under RAY and it burns its own
-feet.
+**5. LINE OF SIGHT** (RAY's lighthouse, out past the city on its own causeway). **Get there unseen.** It used to
+bring ships in. RAY lives in the top of it now, and everything the light touches, it sees.
+*Boss: RAY, the great eye in the lantern room. You get: RAY LINE.*
+*As built:* one climb in the dark, 80 m up. Lamps swing across the floor and their light really stops at whatever's in
+the way, so a shadow is a place to stand. In the light an eye opens under your crosshair and fills; full, RAY fires
+straight through your shell and wakes whatever sleeps nearby. The causeway and its statues; the well; the gallery's
+patrolling watchers (a shutter in front, nothing behind); the archive, with a fuse to shoot; the reading room (the
+miniboss); the lens room, a loose beam to turn home on mirrors; round the outside on ledges and cradles; then the shaft,
+eighteen steps up round the great eye itself, with booths to be in when it opens.
+*The fight:* three acts and an ending. **The light:** its lid only opens to look at you, so stare back; its arms sweep the
+room (jump the low, slide the high), and its flash wants you looking away. **Lights out:** the room goes dark, and it
+hunts you with a searchlight, two reflections with it; get behind it unseen and hit it hard. **Everything on:** all of it
+at once, and the columns you hide behind burn away. Then its last look: one sun, sent back with the Edge Blade three
+times.
 
 ### Act 3: WHAT YOU CAN'T SEE
 

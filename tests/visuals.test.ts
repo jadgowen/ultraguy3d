@@ -47,7 +47,7 @@ describe('speed lines', () => {
 
 describe('machine roles', () => {
   it('every kind of machine has exactly one role', () => {
-    const kinds: EnemyKind[] = ['drone', 'hopper', 'collector', 'sentry', 'rammer', 'mine', 'spotter', 'warden', 'bomber', 'splitter', 'burrower'];
+    const kinds: EnemyKind[] = ['drone', 'hopper', 'collector', 'sentry', 'rammer', 'mine', 'warden', 'bomber', 'splitter', 'burrower'];
     for (const k of kinds) {
       const roles = Object.values(ROLES).filter((r) => (r.kinds as readonly string[]).includes(k));
       expect(roles.length, k).toBe(1);
