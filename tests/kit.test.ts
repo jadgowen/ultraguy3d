@@ -350,6 +350,27 @@ describe('the double jump', () => {
   });
 });
 
+describe('the clip dash', () => {
+  it('bursts its rings out upright across his path, not flat', () => {
+    const scene = new THREE.Scene();
+    const b = new AirBursts(scene);
+    const facing = Math.PI / 2; // (dashing along +x)
+    b.start({ x: 0, y: 1, z: 0 }, { colour: '#40ffd0', reach: 1.9, jet: false, facing });
+    b.update(0.05);
+    const ring = scene.children.find((m) => m.visible)!;
+    ring.updateMatrixWorld(true);
+    const normal = new THREE.Vector3(0, 1, 0).transformDirection(ring.matrixWorld); // (the ring's own up, flat)
+    expect(Math.abs(normal.x)).toBeGreaterThan(0.99); // facing along the dash
+    // ...and the double jump's after it lies flat again
+    b.update(1);
+    b.start({ x: 0, y: 1, z: 0 });
+    b.update(0.02);
+    const flat = scene.children.find((m) => m.visible)!;
+    flat.updateMatrixWorld(true);
+    expect(new THREE.Vector3(0, 1, 0).transformDirection(flat.matrixWorld).y).toBeGreaterThan(0.99);
+  });
+});
+
 describe('the sword dash', () => {
   it('bursts a ring of the blade\'s red out round him, wider than the double jump\'s and with no jet', () => {
     const scene = new THREE.Scene();

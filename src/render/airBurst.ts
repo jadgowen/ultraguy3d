@@ -23,6 +23,8 @@ export interface BurstLook {
   colour?: string;
   reach?: number;
   jet?: boolean;
+  /** Stood upright, facing along this heading (radians, as atan2(x, z)), not flat: a ring he bursts through. */
+  facing?: number;
 }
 
 export class AirBursts {
@@ -55,6 +57,7 @@ export class AirBursts {
     b.reach = look.reach ?? AIR_BURST.reach;
     b.withJet = look.jet ?? true;
     for (const m of [...b.ringMats, b.jetMat]) m.color.set(look.colour ?? COLOUR);
+    for (const r of b.rings) r.rotation.set(look.facing === undefined ? 0 : Math.PI / 2, look.facing ?? 0, 0, 'YXZ');
     for (const m of [...b.rings, b.jet]) m.position.set(at.x, at.y, at.z);
   }
 

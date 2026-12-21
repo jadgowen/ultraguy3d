@@ -1280,6 +1280,11 @@ let shake = 0;
 let hitStop = 0;
 /** Sparks off the floor while he slides: this many a second (and the part of the next one due). */
 const SLIDE_SPARKS = 70;
+/** The Clip Dash's rings, upright across his path where he left: no jet. */
+const CLIP_DASH_BURST = { reach: 1.9, jet: false };
+/** And the view, thrown wider by this many degrees as he goes, easing back. */
+const CLIP_DASH_FOV = 12;
+let dashKick = 0;
 /** The sword dash's ring of light round him: the blade's red, wide, no jet. */
 const SWORD_DASH_BURST = { colour: '#ff5a6a', reach: 3, jet: false };
 let slideSparks = 0;
@@ -2210,12 +2215,25 @@ function present(): void {
       case 'grip':
         sound.play('punchBlock', { volume: 0.3, rate: ev.how === 'hang' ? 1.6 : 1.3 });
         break;
-      case 'clipDash':
-        particles.burst({ ...ev.at, y: ev.at.y + 0.9 }, ['#40ffd0', '#ff40c0', '#ffffff'], 18, 5, 0.06, 0.3, 0);
-        sound.play('glitch', { volume: 0.5, rate: 1.4 });
-        sound.play('whoosh', { volume: 0.5, rate: 1.3 });
-        rumble(input.padDevice, 120, 0.2, 0.4);
+      case 'clipDash': {
+        // He blinks forward: a ring of CLIP's mint and one of its magenta burst out upright where he left, across
+        // his path, a glitch and a crack under the whoosh, the view jolted and widened, the speed lines thrown
+        // out, a hard rumble (and his afterimages strung out behind him: the kit)
+        const at = { ...ev.at, y: ev.at.y + 0.9 };
+        const facing = Math.atan2(sim.player.dashVel.x, sim.player.dashVel.z);
+        airBursts.start(at, { ...CLIP_DASH_BURST, colour: '#40ffd0', facing });
+        airBursts.start(at, { ...CLIP_DASH_BURST, colour: '#ff40c0', reach: CLIP_DASH_BURST.reach * 0.65, facing });
+        particles.burst(at, ['#40ffd0', '#ff40c0', '#ffffff'], 26, 6, 0.06, 0.3, 0);
+        sound.play('glitch', { volume: 0.6, rate: 1.4 });
+        sound.play('whoosh', { volume: 0.55, rate: 1.3 });
+        sound.play('whoosh', { volume: 0.45, rate: 0.65 });
+        sound.play('zap', { volume: 0.3, rate: 0.9 });
+        shake = Math.max(shake, 0.07);
+        dashKick = CLIP_DASH_FOV;
+        speedLines.burst(1);
+        rumble(input.padDevice, 150, 0.45, 0.6);
         break;
+      }
       case 'collapseStart':
         sound.play('crumble', { volume: 0.9, rate: 0.5 });
         sound.play('glitch', { volume: 0.7, rate: 0.6 });
@@ -4334,7 +4352,8 @@ function placeCamera(dt: number): void {
     return;
   }
   eyeY += (eyeHeight(p) - eyeY) * Math.min(1, dt * 18);
-  const targetFov = p.slide > 0 ? settings.fov + 7 : settings.fov;
+  dashKick = Math.max(0, dashKick - dt * CLIP_DASH_FOV * 2.5);
+  const targetFov = (p.slide > 0 ? settings.fov + 7 : settings.fov) + dashKick;
   if (Math.abs(targetFov - fov) > 0.05) {
     fov += (targetFov - fov) * Math.min(1, dt * 12);
     camera.fov = fov;

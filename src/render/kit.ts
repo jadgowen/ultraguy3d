@@ -250,8 +250,8 @@ export class SwordTrail {
 }
 
 const FORGE_TIME = 0.7;
-const GHOSTS = 3;
-const GHOST_GAP = 0.045; // seconds between afterimages
+const GHOSTS = 5;
+const GHOST_GAP = 0.035; // seconds between afterimages
 const MINT = '#40ffd0';
 const MAGENTA = '#ff40c0';
 
@@ -366,7 +366,7 @@ class Afterimages {
         if (k > 0) o.visible = snap.vis[k] === 1 && !(o as THREE.LineSegments).isLineSegments;
       });
       g.root.position.x += i % 2 ? 0.04 : -0.04; // a little out of line
-      g.mat.opacity = 0.42 * Math.min(1, fade) * (1 - i * 0.22);
+      g.mat.opacity = 0.5 * Math.min(1, fade) * (1 - i * 0.16);
     });
   }
 }

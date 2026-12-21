@@ -1933,6 +1933,22 @@ aim (which raises the arm onto where you're aiming every frame) went over the to
 - ☑ Checked in game with a slowed camera shot of a sword dash out of a slide.
 - **Still to do:** your playtest.
 
+## Round 157: a more powerful clip dash
+
+- ☑ **Rings he bursts through** (`src/render/airBurst.ts`, `BurstLook.facing`; `src/main.ts`, `CLIP_DASH_BURST`): two
+  rings of light, CLIP's mint and a smaller magenta one inside it, burst out upright across his path where he
+  left, at chest height.
+- ☑ **More afterimages** (`src/render/kit.ts`, `GHOSTS`, `GHOST_GAP`): five copies of him trailing the dash, not
+  three, closer together and brighter, so they string out in a line behind him.
+- ☑ **The view** (`CLIP_DASH_FOV`): thrown 12° wider as he goes, easing back over about 0.4 s, and jolted; the speed
+  lines thrown out in full.
+- ☑ **Sound and feel**: a deep whoosh and a crack under the glitch and the sharp whoosh, more sparks, a harder
+  rumble.
+- ☑ **Test** (`tests/kit.test.ts`): the rings stand upright, facing along the dash; the double jump's after them
+  lie flat again.
+- ☑ Checked in game with a slowed camera shot from the side of a clip dash out of a jump.
+- **Still to do:** your playtest.
+
 ## Next
 
 <!-- Add notes here as you play. -->
