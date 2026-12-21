@@ -80,6 +80,18 @@
       #boss .fill, #boss .lost { position: absolute; left: 0; top: 0; bottom: 0; }
       #boss .lost { background: rgba(255, 214, 120, 0.75); }
       #boss .fill { background: linear-gradient(180deg, #ff8a64, #c8321e 60%, #8a1c12); transition: width 0.1s; }
+      /* A hit: the bar jolts and its fill flashes white (harder for a heavy hit; a weakness hit, gold and hardest) */
+      #boss.hit .track { animation: boss-jolt 0.12s ease-out; }
+      #boss.hit-heavy .track { animation: boss-jolt-heavy 0.22s ease-out; }
+      #boss.hit-weak .track { animation: boss-jolt-weak 0.35s ease-out; }
+      #boss.hit .fill { animation: boss-flash 0.12s ease-out; }
+      #boss.hit-heavy .fill { animation: boss-flash 0.22s ease-out; }
+      #boss.hit-weak .fill { animation: boss-flash-weak 0.35s ease-out; }
+      @keyframes boss-jolt { 0% { transform: translateY(1px); } 100% { transform: none; } }
+      @keyframes boss-jolt-heavy { 0% { transform: translate(-4px, 2px); } 35% { transform: translate(3px, -1px); } 100% { transform: none; } }
+      @keyframes boss-jolt-weak { 0% { transform: translate(-7px, 3px) scaleY(1.6); } 20% { transform: translate(6px, -2px) scaleY(1.3); } 45% { transform: translate(-3px, 1px); } 100% { transform: none; } }
+      @keyframes boss-flash { 0% { filter: brightness(2.4) saturate(0.4); } 100% { filter: none; } }
+      @keyframes boss-flash-weak { 0% { filter: brightness(3) sepia(1) saturate(3); box-shadow: 0 0 14px #fff27a; } 100% { filter: none; box-shadow: none; } }
       /* CULL's cinematic: black bars, nothing of the HUD but its name filling in */
       body::before, body::after { content: ''; position: fixed; left: 0; right: 0; height: 0; background: #000; z-index: 5; pointer-events: none; transition: height 0.8s ease; }
       body::before { top: 0; }

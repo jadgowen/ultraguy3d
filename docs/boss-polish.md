@@ -2008,6 +2008,22 @@ the middle of a 72 px dial, so a long one (a pad's D-pad) broke onto two lines.
 - ☑ Checked in game with a slowed shot of it going off in Mission 1; all tests pass.
 - **Still to do:** your playtest.
 
+## Round 162: more powerful boss hits
+
+- ☑ **Every hit** (`src/main.ts`, `bossHit`, `BOSS_HIT`): a flash and a ring of light on the boss where it lands,
+  facing back the way the hit came; more sparks; a nudge of the view.
+- ☑ **A heavy hit** (2 damage or more: a charged shot, a cut, a full charge): everything stops for 0.04 s, a deep
+  punch under the hit, a jolt of the view and a firmer rumble. (A plain bolt doesn't freeze anything, so a stream
+  of them never stutters.)
+- ☑ **A weakness hit**: as before (the 0.1 s freeze, the big sound), plus a second flash, a gold ring bursting out
+  of it facing you, a deep punch, the view kicked 5° wider, more sparks and a harder, longer rumble.
+- ☑ **The boss's bar** (`src/hud.ts`, `bossHit`; `index.html`): it jolts and its fill flashes white on each hit,
+  harder for a heavy one; a weakness hit throws it about and flashes it gold. A light hit doesn't cut short a
+  bigger one's jolt.
+- ☑ Checked in game with a weakness hit on VERTEX in Mission 1: the flash and the ring at the hit, the bar's class
+  set; all tests pass.
+- **Still to do:** your playtest.
+
 ## Next
 
 <!-- Add notes here as you play. -->

@@ -383,6 +383,16 @@ export class Hud {
   }
 
   /** null hides the boss's bar. */
+  /** A hit on the boss: its bar jolts and flashes (`how`: 0 a light hit, 1 a heavy one, 2 a weakness hit). */
+  bossHit(how: 0 | 1 | 2): void {
+    const cls = ['hit', 'hit-heavy', 'hit-weak'][how];
+    // A light hit doesn't cut short a bigger one's jolt
+    if (how === 0 && (this.bossEl.classList.contains('hit-heavy') || this.bossEl.classList.contains('hit-weak'))) return;
+    this.bossEl.classList.remove('hit', 'hit-heavy', 'hit-weak');
+    void this.bossEl.offsetWidth; // (restart it)
+    this.bossEl.classList.add(cls);
+  }
+
   setBoss(boss: { name: string; hp: number; max: number } | null): void {
     this.bossEl.classList.toggle('show', boss !== null);
     document.body.classList.toggle('boss-on', boss !== null);

@@ -1285,6 +1285,9 @@ const CLIP_DASH_BURST = { reach: 1.9, jet: false };
 /** And the view, thrown wider by this many degrees as he goes, easing back. */
 const CLIP_DASH_FOV = 12;
 let dashKick = 0;
+/** Hitting a boss: what counts as a heavy hit (damage: a charged shot's, a cut's), the instant it stops things for
+ *  (s); a weakness hit's ring (m) and how far it kicks the view out (degrees). */
+const BOSS_HIT = { heavy: 2, heavyStop: 0.04, weakRing: 2.2, weakFov: 5 };
 /** Into OVERDRIVE: everything stops this long (s), its shockwave reaches this far (m), the view's thrown this
  *  much wider (degrees). */
 const OD_BURST = { stop: 0.14, reach: 6, fov: 14 };
@@ -1683,16 +1686,36 @@ function present(): void {
       case 'bossHit':
         feel.hit(ev.weak ? 'crit' : 'hit');
         if (settings.damageNumbers && ev.dmg !== undefined) feel.number(ev.at, ev.dmg, ev.weak, sim.boss, sim.overdrive > 0);
-        rumble(input.padDevice, ev.weak ? 120 : 40, ev.weak ? 0.6 : 0.1, ev.weak ? 0.6 : 0.3);
-        if (ev.weak) {
-          // A weakness hit lands hard: a freeze, a shake, a big burst
-          particles.burst(ev.at, ['#ffffff', '#fff27a', '#7fffd4'], 20, 9, 0.1, 0.4, 2);
-          sound.play('weakHit');
-          shake = Math.max(shake, 0.35);
-          hitStop = WEAK_HIT_STOP;
-        } else {
-          particles.burst(ev.at, ['#ffffff', '#fff7b0', '#3a4fa0'], 8, 6, 0.07, 0.25, 4);
-          sound.play('hit', { volume: 0.7 });
+        {
+          // Every hit: a flash and a ring on it, facing back the way the hit came, and the boss's bar jolts. A
+          // heavy one (a charged shot, a cut) also stops things for an instant, with a deep punch; a weakness hit
+          // hardest of all: a long freeze, a gold ring bursting out of it, the view kicked
+          const heavy = (ev.dmg ?? 0) >= BOSS_HIT.heavy;
+          const c = sim.chest();
+          const dir = { x: ev.at.x - c.x, y: ev.at.y - c.y, z: ev.at.z - c.z };
+          impacts.spawn(ev.at, ev.weak ? '#fff27a' : '#fff7b0', dir);
+          hud.bossHit(ev.weak ? 2 : heavy ? 1 : 0);
+          rumble(input.padDevice, ev.weak ? 160 : heavy ? 90 : 40, ev.weak ? 0.8 : heavy ? 0.4 : 0.1, ev.weak ? 0.8 : heavy ? 0.5 : 0.3);
+          if (ev.weak) {
+            particles.burst(ev.at, ['#ffffff', '#fff27a', '#7fffd4'], 30, 10, 0.1, 0.45, 2);
+            impacts.spawn(ev.at, '#ffffff', dir);
+            airBursts.start(ev.at, { colour: '#fff27a', reach: BOSS_HIT.weakRing, jet: false, facing: Math.atan2(dir.x, dir.z) });
+            sound.play('weakHit');
+            sound.play('punch', { volume: 0.6, rate: 0.6 });
+            shake = Math.max(shake, 0.4);
+            dashKick = Math.max(dashKick, BOSS_HIT.weakFov);
+            hitStop = Math.max(hitStop, WEAK_HIT_STOP);
+          } else if (heavy) {
+            particles.burst(ev.at, ['#ffffff', '#fff7b0', '#ffb040'], 16, 8, 0.08, 0.3, 4);
+            sound.play('hit', { volume: 0.8 });
+            sound.play('punch', { volume: 0.45, rate: 0.75 });
+            shake = Math.max(shake, 0.09);
+            hitStop = Math.max(hitStop, BOSS_HIT.heavyStop);
+          } else {
+            particles.burst(ev.at, ['#ffffff', '#fff7b0', '#3a4fa0'], 10, 6, 0.07, 0.25, 4);
+            sound.play('hit', { volume: 0.7 });
+            shake = Math.max(shake, 0.02);
+          }
         }
         break;
       case 'deflected':
