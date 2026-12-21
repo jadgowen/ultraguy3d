@@ -1807,6 +1807,27 @@ Standing still, his boots sat 6–7 cm into the floor in game.
   differently from Blender; set by measurement for now.
 - **Still to do:** your playtest.
 
+## Round 149: why the game and Blender disagreed on his legs
+
+**The cause:** the export (`art/blender/export_hero.py`) bakes each armour piece where it sits in the scene and
+skins it to its bone's *rest* place. The .blend is saved on the idle's first frame, not at rest, so every piece
+was baked already posed (knees bent, arms out, hips shifted) and the game then posed it again on top: in game he
+wore the idle's pose twice. That's why raising the idle's hips 6.5 cm lifted his boots 12.7 cm, why the slide sat
+5–6 cm lower than in Blender, and why the idle sank. It also had his forearms bent and arms out a little further
+than designed in every pose.
+
+- ☑ **The fix:** the export takes the pieces with the rig at rest (`pose_position = "REST"`), then puts the file
+  back as it was.
+- ☑ **Checked:** every clip's lowest point, frame by frame, now matches between Blender and three.js to the
+  centimetre (idle, run, slide, both strafes, backpedal).
+- ☑ **The workarounds undone:** the slide's 6 cm lift (round 146) and the strafes' 2 cm lift (round 147) are out:
+  they were making up for the double pose. The idle's lift is now 4 cm, measured in Blender (his soft knees put
+  his boots that far into the floor there too); in game it stands at 0 cm.
+- ☑ Every clip clean at 2.5 cm; the kit (hilt in his fist, wrist emitter, FACE panels, boot bands) checked by
+  camera in game; the floor tests (slide, idle) pass.
+- **Still to do:** your playtest; his arms hang a touch closer in and his forearms a touch straighter than
+  before, as designed.
+
 ## Next
 
 <!-- Add notes here as you play. -->

@@ -34,7 +34,12 @@ pieces = [o for o in body.all_objects if o.type == "MESH" and o.parent == rig an
 skinned = [o for o in body.all_objects if o.type == "MESH" and any(m.type == "ARMATURE" for m in o.modifiers)]
 empties = [o for o in body.all_objects if o.type == "EMPTY"]
 
-# Each bone-parented piece, modifiers applied, in world space, skinned fully to its bone...
+# Each bone-parented piece, modifiers applied, in world space, skinned fully to its bone... taken with the rig at
+# rest: the skin binds each piece to its bone's rest place, so a piece taken where a pose had put it (the file
+# saved on a clip's frame) would carry that pose twice in the game (his legs bent twice as far as the clip says)
+was_pose = rig.data.pose_position
+rig.data.pose_position = "REST"
+bpy.context.view_layer.update()
 depsgraph = bpy.context.evaluated_depsgraph_get()
 temp = []
 for o in pieces:
@@ -44,6 +49,8 @@ for o in pieces:
     body.objects.link(t)
     t.vertex_groups.new(name=o.parent_bone).add(range(len(mesh.vertices)), 1.0, "REPLACE")
     temp.append(t)
+rig.data.pose_position = was_pose
+bpy.context.view_layer.update()
 
 # ...joined into one mesh on the rig
 joined = None

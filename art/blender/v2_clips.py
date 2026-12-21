@@ -109,7 +109,7 @@ def add_clips(rig, hip_scale=1.0, stance=None):
             "foreArmL": [(0, -0.6), (0.5, -0.9), (1, -0.6)],
             "upperArmR": [(0, -0.4, 0, 0.22), (0.5, 0.0, 0, 0.22), (1, -0.4, 0, 0.22)],  # (out clear of his knee)
             "foreArmR": [(0, -0.3), (1, -0.3)],
-        }, hips=[(0, 0.015), (0.25, 0.05), (0.5, 0.015), (0.75, 0.05), (1, 0.015)])  # (a little up: blended, feet dip)
+        }, hips=[(0, 0), (0.25, 0.035), (0.5, 0), (0.75, 0.035), (1, 0)])
     strafe("strafeL", 1)
     strafe("strafeR", -1)
 
@@ -126,7 +126,7 @@ def add_clips(rig, hip_scale=1.0, stance=None):
         "foreArmL": [(0, -0.7), (0.5, -0.5), (1, -0.7)],
         "upperArmR": [(0, 0.2), (0.5, -0.25), (1, 0.2)],
         "foreArmR": [(0, -0.3), (1, -0.3)],
-    }, hips=[(0, 0.026), (0.25, 0.055), (0.5, 0.026), (0.75, 0.055), (1, 0.026)])
+    }, hips=[(0, 0.011), (0.25, 0.04), (0.5, 0.011), (0.75, 0.04), (1, 0.011)])
 
     # Rising: one knee up, the other leg back, the free arm up
     clip("jump", 0.25, {
@@ -175,9 +175,7 @@ def add_clips(rig, hip_scale=1.0, stance=None):
         "upperArmL": [(0, 0.45, 0, -0.4), (0.5, 0.42, 0, -0.4), (1, 0.45, 0, -0.4)],
         "foreArmL": [(0, -0.15), (1, -0.15)],
         "upperArmR": [(0, -1.25, 0, 0.12), (1, -1.25, 0, 0.12)],
-    # (hips 6 cm higher than "just touching" in Blender: in the game the boots sit that much lower on the bones,
-    # so this is what keeps them on the floor there)
-    }, hips=[(0, -0.354), (0.5, -0.344), (1, -0.354)])
+    }, hips=[(0, -0.4), (0.5, -0.39), (1, -0.4)])
 
     # Beaten: knees buckle, then he topples backward onto the floor
     clip("death", 1.0, {
