@@ -35,8 +35,8 @@ export function pickClip(s: MotionState): { clip: BaseClip; timeScale: number } 
 }
 
 const CROSSFADE = 0.12; // seconds to blend from one clip to the next
-/** ...but into the jump, quicker: the leap snaps off the ground. */
-const JUMP_FADE = 0.05;
+/** ...but into the jump and the slide, quicker: the leap snaps off the ground, he drops into the slide. */
+const SNAP_FADE = 0.05;
 /** How fast the run's blend follows a change of direction (per second). */
 const TURN_BLEND = 10;
 
@@ -226,7 +226,7 @@ export class HeroRig {
     if (this.current === name) return;
     const prev = this.current ? this.base.get(this.current) : null;
     next.reset().setEffectiveWeight(1).play();
-    const fade = name === 'jump' ? JUMP_FADE : CROSSFADE;
+    const fade = name === 'jump' || name === 'slide' ? SNAP_FADE : CROSSFADE;
     if (prev) next.crossFadeFrom(prev, fade, false);
     if (this.current === 'run') this.leaveRun(fade);
     if (name === 'run')

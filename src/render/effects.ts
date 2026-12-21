@@ -545,6 +545,16 @@ export class Particles {
     }
   }
 
+  /** One particle, flying off with this velocity (a spark off a skid). */
+  spray(at: Vec3, vel: Vec3, color: string, size: number, life: number, gravity = 14): void {
+    const mesh = new THREE.Mesh(this.geo, this.mat(color));
+    mesh.position.set(at.x, at.y, at.z);
+    mesh.scale.setScalar(size * (0.6 + Math.random() * 0.8));
+    this.scene.add(mesh);
+    const l = life * (0.7 + Math.random() * 0.6);
+    this.list.push({ mesh, vel: new THREE.Vector3(vel.x, vel.y, vel.z), life: l, maxLife: l, gravity });
+  }
+
   update(dt: number): void {
     for (let i = this.list.length - 1; i >= 0; i--) {
       const p = this.list[i];

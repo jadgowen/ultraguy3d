@@ -1909,6 +1909,18 @@ aim (which raises the arm onto where you're aiming every frame) went over the to
   charge kicks it more than 0.2 rad.
 - **Still to do:** your playtest.
 
+## Round 155: a more powerful slide
+
+- ☑ **He drops into it** (`src/render/animator.ts`, `SNAP_FADE`): the slide clip comes in over 0.05 s, as the jump
+  does, not the usual crossfade, so he hits the floor at once instead of easing down.
+- ☑ **The drop** (`src/main.ts`, `slide`): a burst of dust off the floor, a thump as his hip hits under the whoosh,
+  the view jolts, the speed lines kick, a rumble.
+- ☑ **The skid** (`SLIDE_SPARKS`, `Particles.spray` in `src/render/effects.ts`): while he slides on the ground,
+  orange and white sparks spray up off the floor behind him, about 70 a second, flung back the way he came (none
+  in water).
+- ☑ Checked in game with a slowed camera shot from in front of him; all tests pass.
+- **Still to do:** your playtest.
+
 ## Next
 
 <!-- Add notes here as you play. -->

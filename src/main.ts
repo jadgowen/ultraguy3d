@@ -1278,6 +1278,9 @@ const ZAP = ['#ffffff', '#fff27a', '#9fd8ff'];
 const WATER = ['#ffffff', '#bff0ff', '#5fd0f0'];
 let shake = 0;
 let hitStop = 0;
+/** Sparks off the floor while he slides: this many a second (and the part of the next one due). */
+const SLIDE_SPARKS = 70;
+let slideSparks = 0;
 /** The blade biting: a freeze this long (s), so a cut lands with weight. */
 const BLADE_HIT_STOP = 0.045;
 let killStopWait = 0;
@@ -1476,7 +1479,18 @@ function present(): void {
         }
         break;
       }
-      case 'slide': sound.play('whoosh', { volume: 0.5, rate: 1.2 }); break;
+      case 'slide': {
+        // He drops into it: a burst of dust off the floor, a thump as he hits his hip under the whoosh, the view
+        // jolts, the speed lines kick, a rumble (sparks fly off the floor behind him while it lasts: below)
+        const at = sim.player.pos;
+        particles.burst({ x: at.x, y: at.y + 0.05, z: at.z }, ['#c9d2dc', '#9aa6b4', '#ffffff'], 12, 3, 0.05, 0.3, 6);
+        sound.play('whoosh', { volume: 0.6, rate: 1.1 });
+        sound.play('land', { volume: 0.3, rate: 1.25 });
+        shake = Math.max(shake, 0.05);
+        speedLines.burst(0.6);
+        rumble(input.padDevice, 120, 0.35, 0.2);
+        break;
+      }
       case 'shotWall': particles.burst(ev.at, SPARK, 5, 4, 0.05, 0.25, 6); break;
       case 'enemyHit':
         particles.burst(ev.at, ev.crit ? ['#ffd23f', '#ffffff', '#f28c28'] : ['#ffffff', '#fff7b0'], ev.crit ? 10 : 6, ev.crit ? 7 : 5, 0.06, 0.2, 4);
@@ -5111,6 +5125,14 @@ function frame(now: number): void {
       particles.burst({ x: steamAt.x, y: steamAt.y + 0.08, z: steamAt.z }, ['#f2f4f8', '#d6dae2'], 2, 1.1, 0.07, 0.55, -2.5);
     }
   }
+  // Sliding: sparks spray off the floor behind him where his hip and boot scrape it (on the ground, not in water)
+  if (playing && sim.player.slide > 0 && sim.player.grounded && !sim.player.inWater) {
+    slideSparks += dt * SLIDE_SPARKS;
+    const p = sim.player;
+    const back = { x: -p.slideDir.x, z: -p.slideDir.z };
+    for (; slideSparks >= 1; slideSparks--)
+      particles.spray({ x: p.pos.x + back.x * 0.2 + (Math.random() - 0.5) * 0.3, y: p.pos.y + 0.04, z: p.pos.z + back.z * 0.2 + (Math.random() - 0.5) * 0.3 }, { x: back.x * 3 + (Math.random() - 0.5) * 2, y: 1.5 + Math.random() * 2.5, z: back.z * 3 + (Math.random() - 0.5) * 2 }, Math.random() < 0.7 ? '#ffb347' : '#fff3c4', 0.055, 0.3, 12);
+  } else slideSparks = 0;
   {
     // Speed lines: running is none; a slide a few; a dash, a lunge, a long fall, the walker's boost, plenty
     const v = sim.player.vel; // (in the walker, the walker's)
