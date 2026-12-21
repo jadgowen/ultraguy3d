@@ -571,6 +571,24 @@ describe('the deep end: the well, the hold, the fall', () => {
     expect(sim.player.pos.z).toBeLessThan(R9.shelfZ);
   });
 
+  it("the well: the pedestal takes a viewport only on its top (its sides are steel: no use, and none goes there)", () => {
+    const sim = mission();
+    sim.player.pos = v3(0, R9.pit, R9.shelfZ + 9);
+    run(sim, 0.3);
+    // At its +z side, from the pit's floor: refused
+    expect(placed(shoot(sim, v3(0, R9.pit + 2, R9.shelfZ + 4), 0), 0)).toBe(false);
+    // Its top, from the ledge: taken
+    sim.player.pos = v3(0, R9.y, R9.lip + 0.5);
+    run(sim, 0.3);
+    expect(placed(shoot(sim, top(PANELS.pedestal), 1), 1)).toBe(true);
+  });
+
+  it('every screen panel is a sheet (thin one way), so it draws as a framed panel, not a black block', () => {
+    for (const b of MISSION8_DEPTH.blocks.filter((k) => k.screen)) {
+      expect(Math.min(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z)).toBeLessThanOrEqual(0.4);
+    }
+  });
+
   it("the well: without it, the shelf's out of reach from the pit or the pedestal, and the steps take you back up to the ledge", () => {
     expect(R9.shelf - R9.pedestal).toBeGreaterThan(4); // (more than a double jump)
     const sim = mission();

@@ -203,6 +203,13 @@ describe('the long way to SPLINE', () => {
 });
 
 describe('SPLINE', () => {
+  it('the floor runs unbroken from the apron, under its door, into its yard (no gap to drop into)', () => {
+    for (const x of [-3.5, 0, 3.5]) for (let z = YARD.z + YARD.half - 3.1; z <= APRON.min.z + 3; z += 0.25) {
+      const top = Math.max(-99, ...RAILYARD_LEVEL.blocks.filter((b) => b.kind !== 'wall' && x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z && b.max.y <= 0.01).map((b) => b.max.y));
+      expect(top, `x ${x}, z ${z}`).toBe(0);
+    }
+  });
+
   it('its loops start low enough to hop on, go up high, and stay in its yard', () => {
     for (let k = 0; k < 4; k++) {
       const p = splineLoop(SPLINE_POS, YARD.y, k);

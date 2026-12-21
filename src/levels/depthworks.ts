@@ -146,9 +146,10 @@ export const PANELS = {
   lineCeiling: box(-6.1, R8.y + R8.h - 0.2, -203, -4.1, R8.y + R8.h, -201),
   shelfFloor: box(3.5, R8.y - 0.3, -205, 6.5, R8.y + 0.02, -201),
   shelfWall: box(W - 0.2, R8.y + R8.shelf, -198.5, W, R8.y + R8.shelf + 4, -194.5),
-  // The well: the pit's floor below the lip, the pedestal's top at the shelf's foot
+  // The well: the pit's floor below the lip, the pedestal's top at the shelf's foot (only its top: its sides are
+  // steel, so the only way out of it is up)
   wellFloor: box(-3, R9.pit - 0.3, R9.lip - 6, 3, R9.pit + 0.02, R9.lip - 2),
-  pedestal: box(-2, R9.pit, R9.shelfZ, 2, R9.pedestal, R9.shelfZ + 4),
+  pedestal: box(-2, R9.pedestal - 0.3, R9.shelfZ, 2, R9.pedestal + 0.02, R9.shelfZ + 4),
   // The hold: the wall over the balcony, and the floor past the gate (in the fall's room, just in)
   holdWall: box(W - 0.2, R10.balcony, R10.z0 - 7.5, W, R10.balcony + 4, R10.z0 - 2.5),
   holdFar: box(3.5, R11.y - 0.3, R11.z0 - 5.5, 6.5, R11.y + 0.02, R11.z0 - 1.5),
@@ -275,6 +276,7 @@ const blocks: Block[] = [
   block('floor', box(-W, R9.pit - 1, R9.shelfZ, W, R9.pit, R9.lip)),
   screen(PANELS.wellFloor),
   ...Array.from({ length: 5 }, (_, i) => block('platform', box(4, R9.pit, R9.lip - 1 - i, W, R9.y - 0.5 - 1.5 * i, R9.lip - i))),
+  block('block', box(-2, R9.pit, R9.shelfZ, 2, R9.pedestal, R9.shelfZ + 4)),
   screen(PANELS.pedestal),
   block('block', box(-W, R9.pit - 1, R9.z1, W, R9.shelf, R9.shelfZ)),
   ...across(R9.z1, R9.y, R9.h, R9.shelf),

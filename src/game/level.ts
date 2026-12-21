@@ -128,6 +128,8 @@ export interface SceneryPlan {
   roofsFrom?: number;
   /** The stone of window sills, bands and doorways. */
   trim?: string;
+  /** Where the walls are left plain (no facade, no wires across): round a gate, so nothing crowds it. */
+  clear?: { x0: number; x1: number; z0: number; z1: number }[];
   /** About how far apart the wires across are (m). */
   wireEvery?: number;
   birds?: number;

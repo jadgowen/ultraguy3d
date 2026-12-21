@@ -107,6 +107,8 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
   const roofs = plan.roofsFrom === undefined ? [] : blocks.filter((b) => b.kind === 'floor' && b.max.y - b.min.y >= plan.roofsFrom!);
   const faces: Face[] = [];
   const STEP = 2;
+  /** A tall wall's side this short is the end of it (the side of a way through): left plain. */
+  const SHORT_END = 3;
   for (const w of [...tall, ...houses, ...roofs]) {
     const isRoof = roofs.includes(w);
     const isTall = tall.includes(w);
@@ -116,6 +118,9 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
     ];
     for (const [fx, fz, nx, nz, along] of sides) {
       const lo = along === 'z' ? w.min.z : w.min.x, hi = along === 'z' ? w.max.z : w.max.x;
+      // A tall wall's short end (the side of a way through it, like the foundry's gate): plain, no facade (its
+      // doors, awnings and shutters would hang out into the way, and a washing line would go across it)
+      if (isTall && hi - lo < SHORT_END) continue;
       for (let s = lo + STEP / 2; s < hi; s += STEP) {
         const x = along === 'z' ? fx : s, z = along === 'z' ? s : fz;
         const ox = x + nx * 0.5, oz = z + nz * 0.5;
@@ -128,6 +133,7 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
         // (A side up against another block all the way up, like two roofs side by side, isn't a facade: its
         // trim would end up inside the other one, its top flush with the roof, the two flickering through)
         if (y0 > w.max.y - room || solidAt(ox, y0 + 0.3, oz)) continue;
+        if (plan.clear?.some((r) => x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1)) continue;
         faces.push({ x, z, nx, nz, y0, y1: w.max.y, tall: isTall, ...(isRoof ? { bare: true } : {}), ...(w.group ? { group: w.group } : {}) });
       }
     }
@@ -232,6 +238,8 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
     if (Math.abs(a.z - lastZ) < (plan.wireEvery ?? 12)) continue;
     const b = eastward.find((q) => Math.abs(q.z - a.z) < 0.01);
     if (!b) continue;
+    // (Not across a gate kept clear)
+    if (plan.clear?.some((r) => a.z >= r.z0 && a.z <= r.z1 && a.x <= r.x1 && b.x >= r.x0)) continue;
     // High up the walls (on low ones, nearer their tops), and well over anyone's head
     const top = Math.min(a.y1, b.y1), base = Math.max(a.y0, b.y0);
     const h = top - Math.min(6, (top - base) * 0.25) - rand() * Math.min(8, (top - base) * 0.2);

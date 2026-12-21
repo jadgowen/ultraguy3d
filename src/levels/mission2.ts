@@ -380,6 +380,9 @@ export const TRUCK: { pos: Vec3; roof: number } = {
   roof: 4.5 + 2.7,
 };
 
+/** How high the gate's frame stands (its lintel's top): well over a jump, under the walls' tops. */
+export const GATE_FRAME_H = 6.5;
+
 /** The gate: shut once the fight starts (so nothing follows you in, and you stay); open again to try again. */
 export const FOUNDRY_GATE: Block = {
   kind: 'wall',
@@ -393,8 +396,10 @@ export const MISSION2: Level = {
   blocks: [...built.blocks, FOUNDRY_GATE],
   // He starts up on the truck's roof (for the cinematic)
   boss: built.boss ? { ...built.boss, perches: [{ x: TRUCK.pos.x, y: TRUCK.roof, z: TRUCK.pos.z }], stand: { x: (FOUNDRY.gate.x0 + FOUNDRY.gate.x1) / 2, y: 0, z: FOUNDRY.z1 - 1.5 } } : null,
+  // The gate, framed (on the yard side), and the wall kept plain round it
+  props: [...(built.props ?? []), { id: `gateframe:${FOUNDRY.gate.x1 - FOUNDRY.gate.x0}:${GATE_FRAME_H}`, pos: { x: (FOUNDRY.gate.x0 + FOUNDRY.gate.x1) / 2, y: 0, z: FOUNDRY.gate.z + CELL / 2 }, yaw: 0 }],
   sweep: SWEEP_LEGS,
   // Warehouse fronts, wires over the streets, the city and its smokestacks round it, the canal below
   // (and close round it: the district's roofs over the warehouse walls, taller blocks and towers behind, the ends shut)
-  scenery: { seed: 2, wallsFrom: 8, trim: '#b8a898', wireEvery: 9, birds: 8, mesas: false, stacks: 9, skyline: false, city: { alley: 3, lift: FOUNDRY_WALL }, river: { y: -9, colour: '#3a7890', z0: canal.lo, z1: canal.hi }, dust: '#ffe8d0' },
+  scenery: { seed: 2, wallsFrom: 8, clear: [{ x0: FOUNDRY.gate.x0 - 6, x1: FOUNDRY.gate.x1 + 6, z0: FOUNDRY.gate.z - 2, z1: FOUNDRY.gate.z + 4 }], trim: '#b8a898', wireEvery: 9, birds: 8, mesas: false, stacks: 9, skyline: false, city: { alley: 3, lift: FOUNDRY_WALL }, river: { y: -9, colour: '#3a7890', z0: canal.lo, z1: canal.hi }, dust: '#ffe8d0' },
 };

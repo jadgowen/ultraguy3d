@@ -2066,6 +2066,25 @@ the middle of a 72 px dial, so a long one (a pad's D-pad) broke onto two lines.
 - ☑ Checked in game with VERTEX landing six metres off in Mission 1; all tests pass.
 - **Still to do:** your playtest (the powers are a first guess: say which feel too much or too little).
 
+## Round 166: EDGE's gate, SPLINE's door, DEPTH's pedestal
+
+- ☑ **EDGE's foundry gate, cleaned up** (`src/levels/mission2.ts`, `src/render/downtown.ts` `gateFrame`,
+  `src/render/scenery.ts`): the opening was crowded with the warehouse fronts' doors, awnings and shutters
+  hanging into it and a washing line strung across it. Now the wall either side is kept plain (a new
+  `scenery.clear` area: no facade, no wires across), a tall wall's short ends (the sides of a way through) get no
+  facade anywhere, and the gate has a frame: steel posts, a hazard-striped lintel with a lamp under each end, and
+  a FOUNDRY plate over it.
+- ☑ **SPLINE's door: no gap** (`src/levels/railyard.ts`): the yard's floor stopped a metre short of the apron,
+  right under the door, so you could drop into the slot and wedge under the yard, out of the fight. A threshold
+  now floors it through; a test walks the floor from the apron into the yard and finds no hole.
+- ☑ **DEPTH's well: the pedestal makes sense** (`src/levels/depthworks.ts`): it was one solid block of screen, so
+  the panels' dark bezel (drawn for a thin sheet) covered its top and two sides, a black obelisk, and a viewport
+  went on any side of it (no use: out sideways, nowhere near the shelf). Now it's a steel block with a screen
+  panel on its top only: it reads like every other panel, and the only way out of it is up, over the shelf's
+  edge. Tests: its sides refuse a viewport, its top takes one, every screen in the Works is a thin sheet.
+- ☑ Checked in game (camera shots of the gate, the pedestal); 868 tests pass.
+- **Still to do:** your playtest.
+
 ## Next
 
 <!-- Add notes here as you play. -->

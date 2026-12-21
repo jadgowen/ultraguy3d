@@ -252,6 +252,9 @@ const blocks: Block[] = [
   block('wall', box(Y.x - Y.half, -2, Y.z + Y.half, -4, W, Y.z + Y.half + 2), { look: 'boxcar' }),
   block('wall', box(4, -2, Y.z + Y.half, Y.x + Y.half, W, Y.z + Y.half + 2), { look: 'boxcar' }),
   block('wall', box(-4, 8, Y.z + Y.half, 4, W, Y.z + Y.half + 2), { look: 'boxcar' }),
+  // The door's threshold: floor right through under it, the yard's to the apron's (a gap here, under the door, and
+  // you could drop into it and wedge under the yard's floor, out of the fight)
+  block('floor', box(-4, -2, Y.z + Y.half, 4, 0, APRON.min.z), { look: 'concrete' }),
   // Its corners: stacks of crates, out of the way of its loops
   ...[[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([sx, sz]) => block('block', box(Y.x + sx * 20.5 - 2, 0, Y.z + sz * 20.5 - 2, Y.x + sx * 20.5 + 2, 3, Y.z + sz * 20.5 + 2), { look: 'planks' })),
 ];
