@@ -12,7 +12,7 @@ export const MINIBOSSES: Record<string, MinibossSpec> = {
   // Right in front of the foundry gate (and its doorway starts it too: no slipping past along the wall)
   mission2: { name: 'THE FOUNDRY GATE', at: v3(GATE_X, 0, FOUNDRY.gate.z + 6.5), radius: 6.5, also: { min: v3(FOUNDRY.gate.x0, -1, FOUNDRY.gate.z), max: v3(FOUNDRY.gate.x1, 3, FOUNDRY.gate.z + 3) }, waves: [['rammer', 'rammer', 'hopper', 'hopper'], ['mine', 'mine', 'drone', 'drone'], ['heavy']] },
   // Down on the sea floor, on the way to FACE's dome
-  mission3: { name: 'THE SEA FLOOR', at: v3(13, -6, 115), radius: 7, waves: [['splitter', 'drone', 'drone'], ['burrower', 'mine', 'mine'], ['heavy']] },
+  mission3: { name: 'THE SEA FLOOR', at: v3(13, -6, 137), radius: 7, waves: [['splitter', 'drone', 'drone'], ['burrower', 'mine', 'mine'], ['heavy']] },
   // The tower's lobby, before the climb
   mission4: { name: 'THE LOBBY', at: v3(21.5, 0, 30.5), radius: 8, waves: [['hopper', 'hopper', 'hopper', 'drone', 'drone'], ['rammer', 'bomber'], ['heavy']] },
   // The island in the marsh

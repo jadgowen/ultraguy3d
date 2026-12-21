@@ -60,7 +60,8 @@ const NOWHERE: Box = { min: { x: 0, y: -1e6, z: 0 }, max: { x: 0, y: -1e6, z: 0 
 /** FACE's collectors (Mission 3): one this often, this many at a time, the first a little after you start. */
 export const COLLECTORS = { every: 9, first: 7, maxAlive: 2, within: 50 };
 /** Mission 3's shield cores: how many hits one takes to break, and how big it is to hit. */
-export const CORE = { hp: 3, radius: 0.75, flash: 0.15 };
+/** Mission 3's power pylons: hits to bring one down (any hit's at least one), how big its crystal is to hit. */
+export const CORE = { hp: 8, radius: 1.05, flash: 0.15 };
 /** The Aegis Shell: armour over your health. Takes hits first; refills after `wait` without one. */
 export const SHELL = { max: 8, wait: 3, refill: 4 };
 export const PIT_DAMAGE = 7;
@@ -638,7 +639,7 @@ export class Sim {
    * Mission 3's shield cores: still lying there, shot to pieces (FACE can't have it), or taken by FACE. Breaking
    * them is up to you: any left can be taken, and each one taken thickens its shell. (Kept through a retry.)
    */
-  readonly cores: { pos: Vec3; state: 'here' | 'broken' | 'lost'; hp: number; flash: number }[];
+  readonly cores: { pos: Vec3; base: Vec3; state: 'here' | 'broken' | 'lost'; hp: number; flash: number }[];
   private collectorTimer: number = COLLECTORS.first;
   /** The Aegis Shell's armour, and seconds until it starts refilling. */
   shell = 0;
@@ -677,7 +678,7 @@ export class Sim {
     this.retune();
     this.range = level.range ? createRange(level.range) : null;
     this.notesTaken = new Set(opts.notes ?? []);
-    this.cores = (level.cores ?? []).map((pos) => ({ pos: { ...pos }, state: 'here' as 'here' | 'broken' | 'lost', hp: CORE.hp, flash: 0 }));
+    this.cores = (level.cores ?? []).map((k) => ({ pos: { ...k.pos }, base: { ...k.base }, state: 'here' as 'here' | 'broken' | 'lost', hp: CORE.hp, flash: 0 }));
     this.shell = this.tools.has('aegisShell') ? SHELL.max : 0;
     for (const b of level.blocks) if (b.watched) this.watch.set(b, createWatch());
     this.arsenal = createArsenal(weapons);
@@ -1177,7 +1178,7 @@ export class Sim {
     // CULL's arena: once it's broken it stays broken (you don't sit through it twice); the fight starts over
     if (this.arena?.broken) breakAtOnce(this.arena);
     if (!this.culled.has(SEAL) && this.level.blocks.some((b) => b.group === SEAL)) this.cullGroup(SEAL, 'hidden');
-    this.boss = this.level.boss ? createBoss(this.level.boss, this.coresLost, this.level.gaze) : null;
+    this.boss = this.level.boss ? createBoss(this.level.boss, this.coresStanding + this.coresLost, this.level.gaze) : null;
     // CULL's hollows go with it; beaten once, it's straight back to its final form
     this.enemies = this.enemies.filter((e) => e.kind !== 'hollow');
     if (this.boss?.cull && this.cullRisen) this.boss.cull.skipToFull = true;
@@ -1208,6 +1209,11 @@ export class Sim {
 
   get coresLost(): number {
     return this.cores.filter((c) => c.state === 'lost').length;
+  }
+
+  /** Mission 3: the power pylons still up (each one feeds FACE two more panels). */
+  get coresStanding(): number {
+    return this.cores.filter((c) => c.state === 'here').length;
   }
 
   /**
@@ -2657,6 +2663,9 @@ export class Sim {
     }
     c.state = 'broken';
     this.emit({ type: 'coreBroken', at: { ...c.pos }, broken: this.coresBroken, total: this.cores.length });
+    // One less feeding FACE: its shell's two panels thinner (while it's still asleep: awake, it has what it has)
+    const b = this.boss;
+    if (b?.face && b.mode === 'dormant' && this.level.boss) b.face = createFace(this.level.boss, this.coresStanding + this.coresLost);
     return true;
   }
 

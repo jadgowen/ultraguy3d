@@ -231,8 +231,11 @@ export interface Level {
   props?: Placed[];
   /** Where enemies come from (FACE's collectors, from the deep). */
   spawners?: Vec3[];
-  /** Mission 3's shield cores, where they lie (their middles). */
-  cores?: Vec3[];
+  /**
+   * Mission 3's power pylons (FACE's power): each one's `base` (where it's fixed, on a floor or hanging from a
+   * ceiling) and `pos` (its crystal's middle, what you shoot: above its base, or below it if it hangs).
+   */
+  cores?: { pos: Vec3; base: Vec3 }[];
   /** RAY's gaze route before the fight (Mission 4). */
   gaze?: PathPoint[];
   /** What the Ray Line can pull you to. */

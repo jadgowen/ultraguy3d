@@ -17,6 +17,9 @@ import type { Box, Vec3 } from '../game/collision';
 import { FACE, type FaceState, faceCentre, panelBuilt, panelWorld } from '../game/face';
 import { VERTEX } from '../game/vertex';
 import { CORE } from '../game/sim';
+import { PYLON_CORE } from '../game/gridLevel';
+
+const PYLON_CRYSTAL = PYLON_CORE.crystal;
 
 const CYAN = '#5fe0ff';
 const RINGS = 3;
@@ -505,75 +508,248 @@ export class FaceMesh {
 }
 
 /**
- * The shield cores lying about the reef. Each one's light stays in the scene when it's picked up, turned
- * down to nothing: hiding a light changes how many there are, and three.js then recompiles every lit
- * material at once (a stall of half a second or so, right as you grab one).
+ * Mission 3's power pylons, FACE's power (src/game/gridLevel.ts PYLON_CORE): fixed to the reef (a floor, or hanging
+ * from a ceiling), each one a hex plinth clamped down, a column with strips of light up it, and at its top a caged
+ * crystal, rings of light turning round it, arcs crackling between the cage's claws and it. Five thick cables arc
+ * out from its plinth and down into the rock through clamps, pulses of light running down them: into the reef, to
+ * FACE. Hit, it flashes white and cracks; the more cracked, the more it shakes and flickers. Down, its crystal's
+ * gone, its strips a dying red, its cables dark. Its light stays in the scene, turned down to nothing (hiding a
+ * light makes three.js recompile every lit material at once: a stall).
  */
-/**
- * Mission 3's shield cores: a glowing hexagonal crystal in a dark frame, bobbing and turning. You shoot them to
- * pieces (CORE.hp hits): each hit flashes it white and cracks it more (lines of light across it), dims it, and
- * sets it shaking; broken or taken, it's gone (its light's off).
- */
-export class CoreMeshes {
-  private readonly cores: { g: THREE.Group; crystal: THREE.MeshStandardMaterial; cracks: THREE.LineSegments[]; light: THREE.PointLight }[] = [];
+interface PylonParts {
+  g: THREE.Group;
+  top: THREE.Group;
+  crystal: THREE.Mesh;
+  crystalMat: THREE.MeshStandardMaterial;
+  heart: THREE.Mesh;
+  halos: THREE.Mesh[];
+  stripMat: THREE.MeshStandardMaterial;
+  tipMat: THREE.MeshBasicMaterial;
+  cracks: THREE.LineSegments[];
+  arcs: THREE.LineSegments;
+  arcPts: Float32Array;
+  arcAt: number;
+  beads: { m: THREE.Mesh; curve: THREE.CatmullRomCurve3; t: number }[];
+  beadMat: THREE.MeshBasicMaterial;
+  prongTips: THREE.Vector3[];
+  stub: THREE.Mesh;
+  light: THREE.PointLight;
+  up: number;
+}
 
-  constructor(scene: THREE.Object3D, cores: readonly { pos: Vec3 }[]) {
-    const frame = new THREE.MeshStandardMaterial({ color: '#2a3a44', metalness: 0.8, roughness: 0.3 });
+const ARC_SEGS = 5;
+
+export class CoreMeshes {
+  private readonly pylons: PylonParts[] = [];
+
+  constructor(scene: THREE.Object3D, cores: readonly { pos: Vec3; base?: Vec3 }[]) {
+    const steel = new THREE.MeshStandardMaterial({ color: '#3a4450', metalness: 0.85, roughness: 0.3 });
+    const dark = new THREE.MeshStandardMaterial({ color: '#1c2228', metalness: 0.7, roughness: 0.45 });
+    const cableMat = new THREE.MeshStandardMaterial({ color: '#262c33', metalness: 0.75, roughness: 0.35 });
+    const hazard = new THREE.MeshStandardMaterial({ color: '#e8b020', metalness: 0.3, roughness: 0.5 });
     const crackMat = new THREE.LineBasicMaterial({ color: '#ffffff' });
     cores.forEach((c, n) => {
+      const base = c.base ?? { x: c.pos.x, y: c.pos.y - PYLON_CRYSTAL, z: c.pos.z };
+      const up = c.pos.y >= base.y ? 1 : -1;
       const g = new THREE.Group();
-      const glow = new THREE.MeshStandardMaterial({ color: CYAN, emissive: CYAN, emissiveIntensity: 1.2, metalness: 0.3, roughness: 0.2 });
-      const crystal = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.5, 6), glow);
-      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.08, 6), frame);
-      top.position.y = 0.28;
-      const bottom = top.clone();
-      bottom.position.y = -0.28;
-      g.add(crystal, top, bottom);
-      // Its cracks, one set for each hit it's taken (shown as it takes them): jagged lines over its faces
+      g.position.set(base.x, base.y, base.z);
+      if (up < 0) g.rotation.x = Math.PI; // (hanging from a ceiling)
+      g.rotation.y = n * 0.7;
+      // The plinth, clamped down: a hex slab, a band of light round it, four clamps
+      const plinth = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.15, 0.4, 6), dark);
+      plinth.position.y = 0.2;
+      g.add(plinth);
+      const stripMat = new THREE.MeshStandardMaterial({ color: CYAN, emissive: CYAN, emissiveIntensity: 1.6 });
+      const band = new THREE.Mesh(new THREE.TorusGeometry(1.02, 0.045, 6, 6), stripMat);
+      band.rotation.x = Math.PI / 2;
+      band.rotation.z = Math.PI / 6;
+      band.position.y = 0.38;
+      g.add(band);
+      for (let k = 0; k < 4; k++) {
+        const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
+        const clamp = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.22, 0.3), hazard);
+        clamp.position.set(Math.cos(a) * 1.1, 0.08, Math.sin(a) * 1.1);
+        clamp.rotation.y = -a;
+        g.add(clamp);
+      }
+      // The column: tapering, strips of light up its faces
+      const column = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.55, 1.5, 6), steel);
+      column.position.y = 1.15;
+      g.add(column);
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2 + Math.PI / 6;
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.2, 0.04), stripMat);
+        strip.position.set(Math.cos(a) * 0.43, 1.15, Math.sin(a) * 0.43);
+        strip.rotation.y = -a + Math.PI / 2;
+        strip.rotation.z = Math.cos(a) * 0.06;
+        g.add(strip);
+      }
+      const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.5, 0.2, 6), dark);
+      collar.position.y = 1.95;
+      g.add(collar);
+      // The cage: four claws up round the crystal, bending in at the top, glowing at their tips
+      const top = new THREE.Group();
+      g.add(top);
+      const tipMat = new THREE.MeshBasicMaterial({ color: '#bff4ff' });
+      const prongTips: THREE.Vector3[] = [];
+      for (let k = 0; k < 4; k++) {
+        const a = (k / 4) * Math.PI * 2;
+        const o = (r: number, y: number) => new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r);
+        const curve = new THREE.CatmullRomCurve3([o(0.5, 1.98), o(0.85, 2.3), o(0.82, 2.85), o(0.42, 3.25)]);
+        top.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.07, 6), steel));
+        const tip = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), tipMat);
+        tip.position.copy(o(0.42, 3.25));
+        top.add(tip);
+        prongTips.push(o(0.42, 3.25));
+      }
+      // The crystal: tall, faceted, bright; a white-hot heart in it; rings of light turning round it
+      const crystalMat = new THREE.MeshStandardMaterial({ color: '#9ff0ff', emissive: CYAN, emissiveIntensity: 2.2, metalness: 0.2, roughness: 0.08, transparent: true, opacity: 0.92 });
+      const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.52, 0), crystalMat);
+      crystal.scale.set(1, 1.5, 1);
+      crystal.position.y = PYLON_CRYSTAL;
+      top.add(crystal);
+      const heart = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), new THREE.MeshBasicMaterial({ color: '#ffffff' }));
+      heart.position.y = PYLON_CRYSTAL;
+      top.add(heart);
+      const halos: THREE.Mesh[] = [];
+      const haloMat = new THREE.MeshBasicMaterial({ color: CYAN, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false });
+      for (let k = 0; k < 2; k++) {
+        const h = new THREE.Mesh(new THREE.TorusGeometry(0.95 + k * 0.18, 0.035, 6, 32), haloMat);
+        h.position.y = PYLON_CRYSTAL;
+        top.add(h);
+        halos.push(h);
+      }
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.55, 6), steel);
+      spike.position.y = 3.55;
+      top.add(spike);
+      const spikeTip = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), tipMat);
+      spikeTip.position.y = 3.85;
+      top.add(spikeTip);
+      // Its cracks (shown as it takes hits): jagged lines over the crystal
       const cracks: THREE.LineSegments[] = [];
-      for (let k = 0; k < 3; k++) {
+      for (let k = 0; k < 4; k++) {
         const pts: THREE.Vector3[] = [];
         for (let f = 0; f < 3; f++) {
-          const a = ((k * 2 + f * 2 + n) / 6) * Math.PI * 2;
-          let y = 0.22, x = Math.cos(a) * 0.33, z = Math.sin(a) * 0.33;
-          for (let step = 0; step < 4; step++) {
-            const a2 = a + (((step + k) % 3) - 1) * 0.25;
-            const y2 = y - 0.11;
-            const p2 = new THREE.Vector3(Math.cos(a2) * 0.33, y2, Math.sin(a2) * 0.33);
+          const a = ((k * 3 + f * 2 + n) / 8) * Math.PI * 2;
+          let y = PYLON_CRYSTAL + 0.55, x = Math.cos(a) * 0.2, z = Math.sin(a) * 0.2;
+          for (let step = 0; step < 5; step++) {
+            const a2 = a + (((step + k) % 3) - 1) * 0.3;
+            const y2 = y - 0.22;
+            const w = 0.52 * (1 - Math.abs(y2 - PYLON_CRYSTAL) / 0.78) + 0.02;
+            const p2 = new THREE.Vector3(Math.cos(a2) * w, y2, Math.sin(a2) * w);
             pts.push(new THREE.Vector3(x, y, z), p2);
             ({ x, y, z } = p2);
           }
         }
         const line = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(pts), crackMat);
         line.visible = false;
-        g.add(line);
+        top.add(line);
         cracks.push(line);
       }
-      g.position.set(c.pos.x, c.pos.y, c.pos.z);
-      const light = new THREE.PointLight(CYAN, 2.5, 6);
-      light.position.copy(g.position);
+      // Arcs: crackling between the claws' tips and the crystal (redrawn every so often)
+      const arcPts = new Float32Array(4 * ARC_SEGS * 2 * 3);
+      const arcGeo = new THREE.BufferGeometry();
+      arcGeo.setAttribute('position', new THREE.BufferAttribute(arcPts, 3));
+      const arcs = new THREE.LineSegments(arcGeo, new THREE.LineBasicMaterial({ color: '#dffaff', transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending }));
+      arcs.frustumCulled = false;
+      top.add(arcs);
+      // What's left when it's down: a jagged stub of crystal in the collar
+      const stub = new THREE.Mesh(new THREE.OctahedronGeometry(0.3, 0), new THREE.MeshStandardMaterial({ color: '#1a2a30', emissive: '#3a0a0a', emissiveIntensity: 0.6, roughness: 0.6 }));
+      stub.scale.set(1, 0.7, 1);
+      stub.position.y = 2.1;
+      stub.visible = false;
+      g.add(stub);
+      // The cables: five, thick, arcing out of the plinth and down into the rock through clamps; pulses down them
+      const beadMat = new THREE.MeshBasicMaterial({ color: '#bff8ff' });
+      const beads: PylonParts['beads'] = [];
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * Math.PI * 2 + 0.3;
+        const o = (r: number, y: number) => new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r);
+        const curve = new THREE.CatmullRomCurve3([o(0.55, 0.55), o(1.15, 0.75), o(1.75, 0.5), o(2.15, 0.05), o(2.35, -0.7)]);
+        g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 28, 0.13, 7), cableMat));
+        // Bands along it (its armour), and the clamp where it goes into the rock
+        for (const t of [0.22, 0.42, 0.62]) {
+          const ring = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.04, 6, 10), steel);
+          ring.position.copy(curve.getPoint(t));
+          ring.lookAt(ring.position.clone().add(curve.getTangent(t)));
+          g.add(ring);
+        }
+        const into = curve.getPoint(0.86);
+        const clamp = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.32, 0.18, 8), hazard);
+        clamp.position.set(into.x, 0.06, into.z);
+        g.add(clamp);
+        for (let b = 0; b < 2; b++) {
+          const m = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), beadMat);
+          g.add(m);
+          beads.push({ m, curve, t: (b * 0.5 + k * 0.17) % 1 });
+        }
+      }
+      g.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) (o as THREE.Mesh).castShadow = true;
+      });
+      const light = new THREE.PointLight(CYAN, 3, 10);
       scene.add(g, light);
-      this.cores.push({ g, crystal: glow, cracks, light });
+      this.pylons.push({ g, top, crystal, crystalMat, heart, halos, stripMat, tipMat, cracks, arcs, arcPts, arcAt: 0, beads, beadMat, prongTips, stub, light, up });
     });
   }
 
   sync(cores: readonly { pos: Vec3; state: string; hp?: number; flash?: number }[], time: number): void {
     cores.forEach((c, i) => {
-      const m = this.cores[i];
+      const m = this.pylons[i];
       if (!m) return;
       const here = c.state === 'here';
-      m.g.visible = here;
       const hp = c.hp ?? CORE.hp, flash = c.flash ?? 0;
-      const hurt = 1 - hp / CORE.hp;
-      const shake = hurt > 0 ? Math.sin(time * 40 + i) * 0.03 * hurt : 0;
-      m.g.position.set(c.pos.x + shake, c.pos.y + Math.sin(time * 2 + i) * 0.12, c.pos.z);
-      m.g.rotation.y = time * (0.9 + hurt * 1.5) + i;
-      m.cracks.forEach((line, k) => (line.visible = k < CORE.hp - hp));
-      // White when hit; dimmer and flickering the more it's cracked
-      m.crystal.emissive.set(flash > 0 ? '#ffffff' : CYAN);
-      m.crystal.emissiveIntensity = flash > 0 ? 2.4 : 1.2 - hurt * 0.5 + (hurt > 0 ? Math.sin(time * 17 + i) * 0.25 * hurt : 0);
-      m.light.intensity = here ? 2.5 * (1 - hurt * 0.4) + (flash > 0 ? 3 : 0) : 0;
-      m.light.position.copy(m.g.position);
+      const hurt = here ? 1 - hp / CORE.hp : 1;
+      // Standing: its crystal turning (faster, and shaking, the more it's cracked), rings round it
+      for (const o of [m.crystal, m.heart, m.arcs, ...m.halos]) o.visible = here;
+      m.stub.visible = !here;
+      const shake = here && hurt > 0 ? Math.sin(time * 45 + i) * 0.04 * hurt : 0;
+      m.top.position.x = shake;
+      m.crystal.rotation.y = time * (0.8 + hurt * 2) + i;
+      m.crystal.position.y = PYLON_CRYSTAL + Math.sin(time * 1.6 + i) * 0.06;
+      m.heart.scale.setScalar(1 + Math.sin(time * 6 + i) * 0.15);
+      m.halos[0].rotation.set(Math.PI / 2 + Math.sin(time * 0.9 + i) * 0.5, time * 1.3, 0);
+      m.halos[1].rotation.set(Math.PI / 2 + Math.cos(time * 0.7 + i) * 0.6, -time * 1.1, 0.4);
+      m.cracks.forEach((line, k) => (line.visible = here && k < Math.ceil(hurt * m.cracks.length)));
+      m.crystalMat.emissive.set(flash > 0 ? '#ffffff' : CYAN);
+      m.crystalMat.emissiveIntensity = flash > 0 ? 4 : 2.2 - hurt * 0.9 + (hurt > 0 ? Math.sin(time * 19 + i) * 0.5 * hurt : 0);
+      // Its strips: cyan, pulsing up; down, a dying red flicker
+      m.stripMat.color.set(here ? CYAN : '#ff3a2a');
+      m.stripMat.emissive.set(here ? CYAN : '#ff2a1a');
+      m.stripMat.emissiveIntensity = here ? 1.4 + Math.sin(time * 4 + i) * 0.4 : Math.random() < 0.08 ? 1.2 : 0.15;
+      m.tipMat.color.set(here ? '#bff4ff' : '#2a3036');
+      // Arcs: a few at a time, redrawn every so often
+      if (here && time - m.arcAt > 0.07) {
+        m.arcAt = time;
+        const a = m.arcPts;
+        a.fill(0);
+        let w = 0;
+        for (const [k, tip] of m.prongTips.entries()) {
+          if (Math.random() < 0.45 - hurt * 0.2 && k !== Math.floor(time * 3) % 4) continue;
+          const to = new THREE.Vector3(tip.x * 0.15, PYLON_CRYSTAL + (Math.random() - 0.3) * 0.5, tip.z * 0.15);
+          let prev = tip.clone();
+          for (let s = 1; s <= ARC_SEGS; s++) {
+            const p = tip.clone().lerp(to, s / ARC_SEGS);
+            if (s < ARC_SEGS) p.add(new THREE.Vector3((Math.random() - 0.5) * 0.25, (Math.random() - 0.5) * 0.25, (Math.random() - 0.5) * 0.25));
+            a.set([prev.x, prev.y, prev.z, p.x, p.y, p.z], w);
+            w += 6;
+            prev = p;
+          }
+        }
+        (m.arcs.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+      }
+      // Its power, pulsing down the cables into the reef (stopped once it's down)
+      for (const b of m.beads) {
+        b.m.visible = here;
+        if (!here) continue;
+        const t = (time * 0.55 + b.t) % 1;
+        b.m.position.copy(b.curve.getPoint(Math.min(0.9, t)));
+        b.m.scale.setScalar(t > 0.85 ? Math.max(0.1, (0.95 - t) * 10) : 1);
+      }
+      // Its light, on its crystal: off (not hidden) once it's down
+      const lp = m.crystal.getWorldPosition(new THREE.Vector3());
+      m.light.position.copy(lp);
+      m.light.intensity = here ? 3 * (1 - hurt * 0.4) + (flash > 0 ? 4 : 0) + Math.sin(time * 5 + i) * 0.3 : 0;
     });
   }
 }

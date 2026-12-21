@@ -248,12 +248,12 @@ export const MISSION2: Record<string, Line[]> = {
 export const MISSION3: Record<string, Line[]> = {
   start: [
     R("Okay, I'm on the radio from the Hauler. The reef's right off the beach. Walk in, you'll sink. You're heavy."),
-    R("There are seven shield cores down there, from the old sea defences. FACE is sending things to collect them."),
-    R("Every core it gets makes its shell thicker. So shoot them. Break one and it's no use to anybody."),
+    R("FACE has put seven power pylons down there, bolted to the reef. Big cables off them, straight into the rock. That's its power."),
+    R("Every one still standing makes its shell thicker. So shoot them down. Each one you take out, it's that much weaker."),
     R("Or leave them, if you want FACE with a shell like a bank vault. Your call."),
   ],
   reef: [J('He can breathe under there, right? Rivet? He can breathe?'), R("He's a robot, Jared."), J('That is NOT a yes, man.')],
-  deep: [R("That's the deep reef. Watch for the collectors: little blue fish things with a claw. They go straight for the cores.")],
+  deep: [R("That's the deep reef. See the light on that pylon? That's FACE's power, going down those cables. Shoot the crystal at the top.")],
   harbour: [
     R("That's the old navy harbour. It sank with the sea wall. Those round things over the basin are mines, and they've noticed you."),
     R("The pier still goes across, mostly. Or stay on the quay, but the guns on it still work."),
@@ -261,7 +261,7 @@ export const MISSION3: Record<string, Line[]> = {
   ],
   vents: [
     R("Vents! Hot water coming up out of the rock. Get in one and it'll carry you up. It comes and goes, though."),
-    R("When it stops, you sink. Don't sink anywhere that isn't a vent. That's spikes down there."),
+    R("When it stops, you sink. Spikes all along the bottom, vents and all. Ride one up, then get to a ledge before it stops."),
   ],
   village: [
     R("There's a whole village down here. The sea took it before the wall went up. The roofs are gone."),
@@ -269,17 +269,17 @@ export const MISSION3: Record<string, Line[]> = {
     R("There's a gun on the church."),
   ],
   seawall: [
-    R("That's the old sea wall. The cores came from these defences. There's one up on that tower, I'd bet."),
+    R("That's the old sea wall. FACE has stuck one of its pylons right up on that tower, I'd bet."),
     R("And careful: those gun posts on top still work. Nobody told them the war's over."),
     J("Nobody tells me anything either, man. I relate to the guns."),
   ],
   current: [R("Feel that? There's a current, and it runs hard, straight into a sinkhole. There are spikes at the bottom! Get behind the rocks: it can't push you there.")],
-  tunnel: [R("The only way on is through the ridge. There's a tunnel. It's dark in there, so watch your step. And your head.")],
-  wreck: [R("There's an old wreck there. I'd bet a core rolled inside. Find the way in.")],
+  tunnel: [R("The only way on is under the ridge. Caves, and they go deep. It's dark down there: there's a chasm in the big one, spikes at the bottom. And I'm reading a pylon in there somewhere. Hanging from the ceiling? Look up.")],
+  wreck: [R("There's an old wreck there. Something's glowing inside it. Another pylon. Find the way in.")],
   trench: [R("A trench! Don't fall in. There's a bed of spikes down there. Old sea defences, I think.")],
   dome: [R("That's it. FACE's dome. Whatever's in there, it's been waiting for you.")],
   lost: [R("A collector got one! That's going to show up on FACE's shell.")],
-  all: [R("That's all seven in pieces! FACE has nothing. Go and knock on its door.")],
+  all: [R("That's all seven pylons down! FACE has no power left. Go and knock on its door.")],
   intro: [
     F('HALT. YOU ARE OUTSIDE.'),
     F('I HAVE DRAINED MY ROOM. WATER BENDS THINGS. NOTHING BENDS ME.'),
@@ -1239,7 +1239,7 @@ export const ENDING_CRAWL = [
 ];
 
 /** Mission 3: a shield core shot to pieces. */
-export const CORE_BROKEN: Line[][] = [[R('Smashed it!')], [R("That's another one FACE won't get.")], [P('BWEE!')], [R('Nice. FACE is going to be so annoyed.')]];
+export const CORE_BROKEN: Line[][] = [[R('Smashed it!')], [R("That's one less feeding FACE.")], [P('BWEE!')], [R('Nice. FACE is going to feel that one.')]];
 
 /** The end of Act 1: home, to find the workshop gone (src/levels/homecoming.ts). */
 export const HOMECOMING = {
@@ -1310,8 +1310,8 @@ export const HAULER = {
   ] as Line[][],
   table: [
     { who: 'TABLE', text: 'ACT 2: SURFACES. MISSION 3: SURFACE TENSION. A sunken reef, just off this beach.' },
-    { who: 'TABLE', text: "Something called FACE is pulling the reef's shield cores out of the water. Break them first." },
-    R("Seven cores. Shoot them to bits if you can. Every one FACE gets is another layer between you and it. Off you go, and don't track sand in when you're back!"),
+    { who: 'TABLE', text: "Something called FACE has bolted power pylons all over the reef. Bring them down first." },
+    R("Seven pylons. Shoot them down if you can. Every one still standing is another layer between you and FACE. Off you go, and don't track sand in when you're back!"),
   ] as Line[],
   wall3: [
     { who: 'WALL', text: "THE TROPHY WALL. VERTEX's spring, a chip off EDGE's blade, and one of FACE's hex panels, still faintly glowing." },

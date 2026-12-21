@@ -3,10 +3,10 @@
 import { describe, expect, it } from 'vitest';
 import { BOSS_TOUGHNESS, createBoss, damageBoss, stepBoss } from '../src/game/boss';
 import { v3, type Vec3 } from '../src/game/collision';
-import { createEnemy } from '../src/game/enemies';
 import { FACE, domePower, livePods, panelAt, panelBuilt, panelWorld } from '../src/game/face';
-import { COLLECTORS, CORE, SHELL, type SimInput, Sim } from '../src/game/sim';
-import { BASIN, COTTAGE, CURRENT, DOME_FLOOR, DOME_ROWS, MISSION3, MISSION3_SOURCE, PIT_FLOOR, STEEPLE, SURFACE, TOWER_TOP, VENT } from '../src/levels/mission3';
+import { CORE, SHELL, type SimInput, Sim } from '../src/game/sim';
+import { BASIN, COTTAGE, CURRENT, DOME_FLOOR, DOME_ROWS, GROTTO, MISSION3, MISSION3_SOURCE, PIT_FLOOR, SPIKE, STEEPLE, SURFACE, TOWER_TOP, VENT } from '../src/levels/mission3';
+import { PYLON_CORE } from '../src/game/gridLevel';
 import { currentOn } from '../src/game/level';
 import { MISSION3 as LINES, NOTES } from '../src/story/script';
 
@@ -39,9 +39,9 @@ function face(lost = 0) {
 const ctxAt = (feet: Vec3) => ({ feet, chest: { ...feet, y: feet.y + 1.1 }, rng: () => 0.5 });
 
 describe('the reef', () => {
-  it('has seven cores, four collector spawners, FACE behind a door, and a line for every trigger', () => {
+  it('has seven power pylons, no collectors, FACE behind a door, and a line for every trigger', () => {
     expect(MISSION3.cores!.length).toBe(7);
-    expect(MISSION3.spawners!.length).toBe(4);
+    expect(MISSION3.spawners ?? []).toHaveLength(0);
     expect(MISSION3.boss?.kind).toBe('face');
     expect(MISSION3.doors.length).toBeGreaterThan(0);
     expect(MISSION3.water.length).toBeGreaterThan(10);
@@ -130,27 +130,56 @@ describe('the way through', () => {
     expect(ground(q.r, q.c - 1)).toBe('~');
   });
 
-  it('the tunnel: through the ridge with a roof over you, and a side passage to the core', () => {
+  it('the deep grotto: down into it, round its chasm, up into the village; a ceiling over all of it', () => {
     const x = find('X'), t = find('t');
-    expect(walk(x, t, ['r', 'm', '<'])).toBe(true); // (through the village)
-    expect(walk(find('J'), find('z'), ['m'])).toBe(true);
-    // Its roof: something solid over the tunnel's floor
-    const z = at(find('z'), -6);
-    expect(MISSION3.blocks.some((b) => z.x > b.min.x && z.x < b.max.x && z.z > b.min.z && z.z < b.max.z && b.min.y > -6 && b.min.y < -2)).toBe(true);
+    const cave = ['Γ', 'Δ', 'Θ', 'Λ', 'Ξ', 'Π', 'Φ', 'Ψ'];
+    expect(walk(x, t, ['r', '<', ...cave])).toBe(true); // (through the village)
+    expect(walk(x, t, ['r', '<'])).toBe(false); // (the only way on is down through it)
+    // Its steps: none more than a jump (1.5 m) from the next
+    const top = (ch: string) => MISSION3_SOURCE.terrain[ch][0].top;
+    const order = ['r', 'Γ', 'Δ', 'Θ', 'Λ', 'Ξ', 'Π'];
+    for (let i = 1; i < order.length; i++) expect(top(order[i - 1]) - top(order[i])).toBeLessThanOrEqual(1.5 + 1e-9);
+    expect(top('Π')).toBe(GROTTO);
+    // A ceiling over every cell of it (it's enclosed)
+    rows.forEach((row, r) => [...row].forEach((_, c) => {
+      if (!cave.includes(ground(r, c))) return;
+      const p = at({ r, c }, 0);
+      expect(MISSION3.blocks.some((b) => p.x > b.min.x && p.x < b.max.x && p.z > b.min.z && p.z < b.max.z && b.min.y > top(ground(r, c)) + 2 && b.min.y < 0)).toBe(true);
+    }));
+    // Its pylon hangs in the low cave, from its ceiling, reachable from the cavern floor
+    expect(walk(find('J'), find('z'), ['Π', 'Φ', 'Ψ'])).toBe(true);
   });
 
-  it('collectors come from this part of the reef, not the far end', () => {
-    const sim = mission();
-    const w = find('U');
-    sim.player.pos = at(w, -6);
-    const ev = run(sim, COLLECTORS.first + 0.1);
-    const sp = ev.find((e) => e.type === 'spawned') as { at: Vec3 };
-    expect(sp).toBeDefined();
-    expect(Math.hypot(sp.at.x - sim.player.pos.x, sp.at.z - sim.player.pos.z)).toBeLessThan(COLLECTORS.within);
+  it('sealed: nothing gets over its walls, every floor is over the kill line, and no pit is without spikes', () => {
+    // Walls: up far over the water (unseen past their tops)
+    rows.forEach((row, r) => [...row].forEach((wall, c) => {
+      if (wall !== '#' && wall !== '!') return;
+      const p = at({ r, c }, 0);
+      expect(Math.max(...MISSION3.blocks.filter((b) => p.x > b.min.x && p.x < b.max.x && p.z > b.min.z && p.z < b.max.z).map((b) => b.max.y))).toBeGreaterThanOrEqual(30);
+    }));
+    // Every cell's lowest floor: over the kill line; every pit's floor: spikes on it
+    const spikes = MISSION3.spikes!;
+    let pits = 0;
+    rows.forEach((row, r) => [...row].forEach((_cell, c) => {
+      const p = at({ r, c }, 0);
+      const under = MISSION3.blocks.filter((b) => p.x > b.min.x && p.x < b.max.x && p.z > b.min.z && p.z < b.max.z);
+      expect(under.length).toBeGreaterThan(0);
+      const low = Math.min(...under.map((b) => b.max.y));
+      expect(low).toBeGreaterThan(MISSION3.killY + 2);
+      if (['~', '@', 'Σ'].includes(ground(r, c))) {
+        pits++;
+        expect(spikes.some((k) => p.x > k.min.x && p.x < k.max.x && p.z > k.min.z && p.z < k.max.z && Math.abs(k.min.y - low) < 0.01)).toBe(true);
+      }
+    }));
+    expect(pits).toBeGreaterThan(100);
+    // Under the vents too
+    const vent = find('@');
+    const v = at(vent, 0);
+    expect(spikes.some((k) => v.x > k.min.x && v.x < k.max.x && v.z > k.min.z && v.z < k.max.z)).toBe(true);
   });
 });
 
-describe('the shield cores', () => {
+describe('the power pylons', () => {
   it('touching one does nothing: they are not picked up', () => {
     const sim = mission();
     const c = sim.cores[0];
@@ -161,7 +190,7 @@ describe('the shield cores', () => {
 
   it(`shooting one ${CORE.hp} times breaks it (FACE can't have it), and a death keeps it broken`, () => {
     const sim = mission();
-    const c = sim.cores.find((k) => Math.abs(k.pos.y - -0.1) < 0.01)!; // the high ledge's (out in the open)
+    const c = sim.cores.find((k) => Math.abs(k.base.y - -1) < 0.01)!; // the high ledge's (out in the open)
     // Stand off it, level with it, and fire at it
     sim.player.pos = v3(c.pos.x, c.pos.y - 1.5, c.pos.z + 5);
     sim.player.yaw = Math.PI; // facing -z
@@ -189,23 +218,30 @@ describe('the shield cores', () => {
     expect(MISSION3.doors?.some((d) => JSON.stringify(d).includes('core')) ?? false).toBe(false);
   });
 
-  it('collectors come from the deep while cores are left', () => {
+  it('nothing comes to take them: no collectors, however long you wait', () => {
     const sim = mission();
-    const ev = run(sim, COLLECTORS.first + 0.1);
-    expect(ev.some((e) => e.type === 'spawned')).toBe(true);
-    expect(sim.enemies.filter((e) => e.alive && e.kind === 'collector').length).toBe(1);
+    run(sim, 20);
+    expect(sim.enemies.some((e) => e.kind === 'collector')).toBe(false);
+    expect(sim.cores.every((c) => c.state === 'here')).toBe(true);
   });
 
-  it('a collector that reaches a core takes it, and FACE grows two more panels', () => {
+  it('each one standing feeds FACE two panels; bring one down and its shell is two thinner', () => {
     const sim = mission();
-    const before = sim.boss!.face!.panels.length;
-    const c = sim.cores.find((k) => Math.abs(k.pos.y - -0.1) < 0.01)!; // the high ledge's (out in the open)
-    sim.enemies.push(createEnemy({ kind: 'collector', pos: v3(c.pos.x + 3, c.pos.y, c.pos.z) }));
-    const ev = run(sim, 2);
-    expect(ev.some((e) => e.type === 'coreLost')).toBe(true);
-    expect(c.state).toBe('lost');
-    expect(sim.coresLost).toBe(1);
-    expect(sim.boss!.face!.panels.length).toBe(before + FACE.perCore);
+    expect(sim.boss!.face!.panels.length).toBe(FACE.panels + FACE.perCore * 7);
+    const c = sim.cores[0];
+    for (let i = 0; i < CORE.hp; i++) (sim as unknown as { hitCore: (c: unknown, d: number, at: unknown) => void }).hitCore(c, 1, c.pos);
+    expect(c.state).toBe('broken');
+    expect(sim.boss!.face!.panels.length).toBe(FACE.panels + FACE.perCore * 6);
+  });
+
+  it('fixed to a surface: a solid column at its base, its crystal up off it (or down, hanging)', () => {
+    for (const k of MISSION3.cores!) {
+      const up = Math.sign(k.pos.y - k.base.y);
+      expect(Math.abs(k.pos.y - k.base.y)).toBeCloseTo(PYLON_CORE.crystal, 5);
+      const col = MISSION3.blocks.find((b) => b.unseen && k.base.x > b.min.x && k.base.x < b.max.x && k.base.z > b.min.z && k.base.z < b.max.z && Math.abs((up > 0 ? b.min.y : b.max.y) - k.base.y) < 0.01);
+      expect(col).toBeTruthy();
+    }
+    expect(MISSION3.cores!.filter((k) => k.pos.y < k.base.y)).toHaveLength(1); // the grotto's, hanging
   });
 });
 
@@ -659,7 +695,7 @@ describe('the longer way', () => {
     expect(vent.pulse!.on).toBeLessThan(vent.pulse!.every);
     const sim = mission();
     const x = (vent.box.min.x + vent.box.max.x) / 2, z = (vent.box.min.z + vent.box.max.z) / 2;
-    sim.player.pos = v3(x, PIT_FLOOR + 0.1, z);
+    sim.player.pos = v3(x, PIT_FLOOR + SPIKE + 3, z); // (over its spikes)
     // Wait for it to come on
     while (!currentOn(vent, sim.time)) run(sim, DT);
     run(sim, 1.8);
@@ -719,5 +755,48 @@ describe('the longer way', () => {
 
   it('round it, a rocky coast instead of open sea', () => {
     expect(MISSION3.scenery!.coast!.shore).toBe(rows.findIndex((r) => r.includes('/')) * cell);
+  });
+});
+
+describe('the deep grotto, climbed', () => {
+  const rows = MISSION3_SOURCE.rows, C = MISSION3_SOURCE.cell;
+  const centreOf = (r: number, c: number) => ({ x: (c + 0.5) * C, z: (r + 0.5) * C });
+  /** Walk (and jump, every so often) to each cell in turn; returns how far it got. */
+  function climb(sim: Sim, path: [number, number][]): number {
+    for (const [k, [r, c]] of path.entries()) {
+      const to = centreOf(r, c);
+      let ok = false;
+      for (let t = 0; t < 4 && !ok; t += DT) {
+        const p = sim.player.pos;
+        sim.player.yaw = Math.atan2(-(to.x - p.x), -(to.z - p.z));
+        const jump = sim.player.grounded && Math.floor(t / DT) % 30 === 0;
+        sim.step({ ...idle, moveZ: 1, jumpPressed: jump, jumpHeld: true }, DT);
+        sim.drain();
+        ok = Math.hypot(p.x - to.x, p.z - to.z) < 0.7;
+      }
+      if (!ok) return k;
+    }
+    return path.length;
+  }
+
+  it('from the cavern floor, a step at a time, up and out into the village', () => {
+    const sim = mission();
+    const top = rows.findIndex((row) => row.includes('ΓΓ#######'));
+    const start = top + 5; // (the cavern's top row)
+    sim.player.pos = v3(centreOf(start, 3).x, GROTTO + 0.1, centreOf(start, 3).z);
+    const path: [number, number][] = [[start - 1, 3], [start - 2, 4], [start - 3, 4], [start - 3, 5], [start - 4, 5], [start - 4, 6], [start - 5, 6], [start - 5, 7], [start - 6, 7], [start - 7, 7]];
+    const got = climb(sim, path);
+    expect(got).toBe(path.length);
+    expect(sim.player.pos.y).toBeGreaterThan(-6.5);
+  });
+
+  it('and down into it from the deep reef', () => {
+    const sim = mission();
+    const bottom = rows.findIndex((row) => row === '#########ΓΓ####');
+    sim.player.pos = v3(centreOf(bottom + 1, 9).x, -5.9, centreOf(bottom + 1, 9).z);
+    const path: [number, number][] = [[bottom, 9], [bottom - 1, 9], [bottom - 2, 9], [bottom - 3, 9], [bottom - 4, 9], [bottom - 5, 9]];
+    expect(climb(sim, path)).toBe(path.length);
+    run(sim, 3); // (sinking: the water slows it)
+    expect(sim.player.pos.y).toBeLessThan(GROTTO + 0.5);
   });
 });

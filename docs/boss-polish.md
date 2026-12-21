@@ -2247,6 +2247,32 @@ Most of what you fight is smaller than Ultraguy. This one's a wall.
 - **Still to do:** your playtest: the eyes' life (14) and timings, whether 6 m of burn is too much, whether it wants
   a second wall (another stage) or variations (two eyes open at once on the last one).
 
+## Round 174: FACE's reef, sealed and deeper; its power pylons
+
+- ☑ **Sealed** (`src/levels/mission3.ts`): the reef's walls go on up, unseen, to 40 m (nothing gets over them to
+  the open sea); every pit has spikes on its floor, the vents' chasm included, under the vents too (`spikeBeds`:
+  the trench, the sinkhole, the vents, the grotto's chasm); the kill line's under every floor. A test walks every
+  cell: no hole, no bare pit, no wall you could clear.
+- ☑ **The deep grotto** (replacing the tunnel through the ridge): down from the deep reef a 1.5 m step at a time to
+  15 m under it, a ceiling over every cell. A cavern 10 m high, a spiked chasm down its middle with rock columns
+  standing in it, a low cave off its west side (a pylon hanging from its ceiling), a drone and a hopper; then up a
+  step at a time into the drowned village. It's the only way on. (A bot walks down into it and climbs out.)
+- ☑ **Power pylons** (were shield cores; `PYLON_CORE` in `src/game/gridLevel.ts`, drawn by `CoreMeshes` in
+  `src/render/face.ts`): FACE's power, bolted to the reef (one hanging from a ceiling). A hex plinth clamped down,
+  a column with strips of light, a caged crystal at the top (rings turning round it, arcs crackling from the cage's
+  claws), and five thick armoured cables arcing out of its base and down into the rock through clamps, pulses of
+  light running down them. A solid column you can't walk through. 8 hits on its crystal (was 3), and it's down: the
+  crystal gone, a stump, its strips a dying red, its cables dark.
+  - Not stealable: no collectors any more. Each pylon still standing gives FACE two more panels (16, up to 30 with
+    all seven); bring one down while FACE sleeps and its shell's two thinner. The HUD: PYLONS DOWN n/7 · FACE
+    POWERED BY n.
+  - Rivet's lines reworded (pylons, FACE's power; the vents' spikes; the caves).
+- ☑ Tests: `tests/mission3.test.ts` (the seal; the grotto enclosed, its steps, walked both ways; pylons fixed, a
+  column each, one hanging; no collectors; panels by pylons standing). Checked in game: the HUD, the wreck's pylon
+  (crystal, rings, claws, arcs), the hanging one in the dark grotto, its chasm's spikes. 931 tests pass.
+- **Still to do:** your playtest: the vents with spikes under them (no more resting on the bottom), whether 30 panels
+  is too thick for skipping every pylon, the grotto's lighting.
+
 ## Next
 
 <!-- Add notes here as you play. -->

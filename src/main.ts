@@ -3161,8 +3161,8 @@ function present(): void {
         sound.play('crumble', { volume: 0.8, rate: 1.4, at: ev.at, listener: ear });
         sound.play('glitch', { volume: 0.4, rate: 1.6 });
         shake = Math.max(shake, 0.15);
-        hud.say(`CORE BROKEN ${ev.broken}/${ev.total}`, 1.4);
-        dialogue.radio(sim.cores.every((c) => c.state !== 'here') && sim.coresLost === 0 ? MISSION3.all : CORE_BROKEN[Math.floor(Math.random() * CORE_BROKEN.length)]);
+        hud.say(`PYLON DOWN ${ev.broken}/${ev.total}`, 1.4);
+        dialogue.radio(sim.coresStanding === 0 && sim.coresLost === 0 ? MISSION3.all : CORE_BROKEN[Math.floor(Math.random() * CORE_BROKEN.length)]);
         break;
       case 'coreLost':
         particles.burst(ev.at, ['#5fe0ff', '#1a2440', '#ffffff'], 16, 4, 0.08, 0.5, 0);
@@ -5367,7 +5367,7 @@ function frame(now: number): void {
     const going = rampage.t > 0 && rampage.n >= 3;
     hud.setScore(sim.collateral > 0 ? `COLLATERAL ${money(sim.collateral)}${going ? `  ·  RAMPAGE ×${rampage.n}` : ''}` : '');
   }
-  if (sim.cores.length) hud.setScore(`CORES BROKEN ${sim.coresBroken}/${sim.cores.length}${sim.coresLost ? ` · FACE HAS ${sim.coresLost}` : ''}`);
+  if (sim.cores.length) hud.setScore(`PYLONS DOWN ${sim.coresBroken}/${sim.cores.length}${sim.coresStanding ? ` · FACE POWERED BY ${sim.coresStanding}` : ''}`);
   // The Edge Blade: on pads, RB swings it; on phones, a CUT button
   const hasBlade = sim.tools.has('edgeBlade');
   // (In Rivet's walker: RB its rockets, LB its stomp)

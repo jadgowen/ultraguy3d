@@ -54,8 +54,8 @@ export type ThingSpec =
   | { on: string; prop: string; yaw?: number; /** Moved off the cell's centre this far (metres, x and z). */ shift?: [number, number] }
   /** Enemy waves fly in from here, this high. */
   | { on: string; spawner: true; height?: number }
-  /** A shield core to salvage (Mission 3). */
-  | { on: string; core: true }
+  /** A power pylon (Mission 3): on the floor, or hanging from the ceiling (`hang`) over it. */
+  | { on: string; core: true; hang?: boolean }
   /** A point on RAY's gaze route (numbered in order); `hold`: it stares here a while. */
   | { on: string; gaze: number; hold?: boolean }
   /** Something the Ray Line can pull you to, this high over the terrain. */
@@ -86,6 +86,12 @@ export interface GridLevelSource {
 }
 
 const DEFAULT_DRONE_HEIGHT = 3;
+
+/**
+ * A power pylon's size (Mission 3; drawn by src/render/face.ts PylonMeshes): its crystal's middle this far from its
+ * base, its column (a solid) this wide and this tall. Its cables run out over the surface it's fixed to.
+ */
+export const PYLON_CORE = { crystal: 2.4, column: 0.9, columnHeight: 1.5, height: 3.4 };
 /** Bombers fly higher: over the rooftops, where you have to look up for them. */
 const DEFAULT_BOMBER_HEIGHT = 6;
 const DEFAULT_SPOTTER_HEIGHT = 7;
@@ -205,7 +211,7 @@ export function buildGridLevel(src: GridLevelSource): Level {
   const npcs: Placed[] = [];
   const props: Placed[] = [];
   const spawners: Vec3[] = [];
-  const cores: Vec3[] = [];
+  const cores: { pos: Vec3; base: Vec3 }[] = [];
   const gaze: { n: number; point: PathPoint }[] = [];
   const anchors: Vec3[] = [];
   const perches: { n: number; at: Vec3 }[] = [];
@@ -270,7 +276,14 @@ export function buildGridLevel(src: GridLevelSource): Level {
       }
       props.push({ id: spec.prop, pos, yaw: spec.yaw ?? 0 });
     } else if ('core' in spec) {
-      cores.push(centre(r, c, top + 0.9));
+      // Fixed to its floor (or to the ceiling over it): its crystal up off it, its column a solid
+      const roof = spec.hang ? Math.min(...src.terrain[spec.on].filter((b) => b.bottom > top + 1).map((b) => b.bottom)) : NaN;
+      if (spec.hang && !Number.isFinite(roof)) throw new Error(`${src.name}: a hanging pylon with no ceiling at ${r},${c}`);
+      const base = centre(r, c, spec.hang ? roof : top);
+      const up = spec.hang ? -1 : 1;
+      cores.push({ base, pos: { ...base, y: base.y + up * PYLON_CORE.crystal } });
+      const h = PYLON_CORE.column / 2, y0 = base.y, y1 = base.y + up * PYLON_CORE.columnHeight;
+      blocks.push({ kind: 'block', unseen: true, min: { x: base.x - h, y: Math.min(y0, y1), z: base.z - h }, max: { x: base.x + h, y: Math.max(y0, y1), z: base.z + h } });
     } else if ('gaze' in spec) {
       gaze.push({ n: spec.gaze, point: { pos: centre(r, c, top + 1), hold: !!spec.hold } });
     } else if ('perch' in spec) {
