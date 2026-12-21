@@ -1444,12 +1444,22 @@ function present(): void {
         particles.burst(ev.at, ['#9fd8ff', '#ffffff', '#5fb4ff'], 14, 3, 0.06, 0.35, -1);
         sound.play('jump', { volume: 0.4, rate: 1.35 });
         break;
-      case 'land':
+      case 'land': {
+        hero.land(ev.speed);
         if (ev.speed > 6) {
           arm.land(ev.speed);
-          sound.play('land', { volume: Math.min(0.6, ev.speed / 30) });
+          // The floor takes it: dust out round his boots, a thud (deeper the harder), the view jolts, a rumble;
+          // down from a long drop, a heavier one, and a ring of dust
+          const k = Math.min(1, (ev.speed - 6) / 12);
+          const at = sim.player.pos;
+          particles.burst({ x: at.x, y: at.y + 0.05, z: at.z }, ['#c9d2dc', '#9aa6b4', '#ffffff'], 8 + Math.round(k * 14), 2.5 + k * 3, 0.05 + k * 0.03, 0.3 + k * 0.15, 6);
+          sound.play('land', { volume: Math.min(0.75, 0.3 + k * 0.45), rate: 1 - k * 0.25 });
+          if (k > 0.5) sound.play('punchBlock', { volume: 0.25 * k, rate: 0.55 });
+          shake = Math.max(shake, 0.03 + k * 0.12);
+          rumble(input.padDevice, 60 + Math.round(k * 90), 0.2 + k * 0.4, 0.15 + k * 0.3);
         }
         break;
+      }
       case 'slide': sound.play('whoosh', { volume: 0.5, rate: 1.2 }); break;
       case 'shotWall': particles.burst(ev.at, SPARK, 5, 4, 0.05, 0.25, 6); break;
       case 'enemyHit':

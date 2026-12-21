@@ -307,6 +307,10 @@ export class HeroModel {
     this.rig?.hurt();
   }
 
+  land(speed: number): void {
+    this.rig?.land(speed);
+  }
+
   airJump(): void {
     this.rig?.airJump();
     this.kit.airJump();

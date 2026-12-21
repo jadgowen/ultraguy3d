@@ -206,6 +206,21 @@ def add_clips(rig, hip_scale=1.0, stance=None):
         "upperArmL": [(0, 0), (0.3, -0.8, 0, 0.6), (1, 0)],
     })
 
+    # Landing (layered over whatever he lands into, stronger the harder he lands): the impact taken in a deep
+    # crouch, fast (down in a fifteenth of a second), knees bent and hips dropped so his feet stay where they hit,
+    # leaning in over them, his free fist thrown down and out to the side, the cannon out for balance; then up
+    clip("land", 0.45, {
+        "thighL": [(0, 0), (0.15, -0.92), (0.4, -0.8), (1, 0)],
+        "shinL": [(0, 0), (0.15, 1.5), (0.4, 1.32), (1, 0)],
+        "thighR": [(0, 0), (0.15, -0.92), (0.4, -0.8), (1, 0)],
+        "shinR": [(0, 0), (0.15, 1.5), (0.4, 1.32), (1, 0)],
+        "spine": [(0, 0), (0.15, 0.5), (0.4, 0.42), (1, 0)],
+        "head": [(0, 0), (0.15, -0.4), (0.4, -0.34), (1, 0)],
+        "upperArmL": [(0, 0), (0.15, -0.35, 0, -0.65), (0.4, -0.3, 0, -0.55), (1, 0)],
+        "foreArmL": [(0, 0), (0.15, -0.2), (1, 0)],
+        "upperArmR": [(0, 0), (0.15, 0, 0, 0.3), (0.4, 0, 0, 0.25), (1, 0)],
+    }, hips=[(0, 0), (0.15, -0.09), (0.4, -0.072), (1, 0)])
+
     # Charging (layered, looping): braced and leaning in, the free hand reaching over to steady the
     # cannon, a tremble through the body. The game raises the cannon arm to aim while he charges.
     clip("charge", 0.3, {

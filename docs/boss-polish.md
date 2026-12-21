@@ -1844,6 +1844,23 @@ The jump was a small hop pose (one knee up, the other leg back), blended in over
   up ahead of him and his elbow above his head.
 - **Still to do:** your playtest.
 
+## Round 151: a more powerful landing
+
+Landing, his body did nothing in third person (the first-person arm dipped, a thud over 6 m/s).
+
+- ☑ **A landing crouch** (`art/blender/v2_clips.py`, `land`, 0.45 s, layered over whatever he lands into, like the
+  hurt flinch): down in a fifteenth of a second into a deep crouch, knees bent and hips dropped so his boots stay
+  where they hit, leaning in over them, his free fist thrown down and out to the side, the cannon out for balance;
+  then back up. Clean at 2.5 cm; boots within 5 cm of the floor through it.
+- ☑ **By how hard** (`src/render/animator.ts`, `landWeight`): nothing for a step down, three quarters for a full
+  jump (10 m/s), all of it from a double jump or a drop (12 m/s and more).
+- ☑ **The floor takes it** (`src/main.ts`, the `land` event, from 6 m/s): dust out round his boots (more, faster and
+  bigger the harder), a thud (louder and deeper the harder), a heavy low knock on a big landing, the view jolts,
+  and a rumble on a pad.
+- ☑ **Tests** (`tests/kit.test.ts`): how deep by speed; landing hard his hips drop 10 cm and more at once with his
+  knees out ahead, his boots on the floor, and he's back up within 0.6 s.
+- **Still to do:** your playtest.
+
 ## Next
 
 <!-- Add notes here as you play. -->

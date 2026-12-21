@@ -40,6 +40,12 @@ const JUMP_FADE = 0.05;
 /** How fast the run's blend follows a change of direction (per second). */
 const TURN_BLEND = 10;
 
+/** How deep a landing at `speed` m/s (down) goes: none for a step down, three quarters for a full jump
+ *  (10 m/s), all of it from a double jump or a drop (12 m/s and more). */
+export function landWeight(speed: number): number {
+  return Math.max(0, Math.min(1, (speed - 3) / 9));
+}
+
 /** How much of each running clip, going this way: `rel` is the way he's moving less the way he faces
  *  (+ to his left). Ahead is all run, square to a side all strafe, straight back all backpedal; in between,
  *  shared (cos² and sin², so they add to 1). Pure, so it's tested. */
@@ -300,6 +306,13 @@ export class HeroRig {
 
   hurt(): void {
     this.overlayOnce('hurt');
+  }
+
+  /** Down from a jump or a fall at `speed` m/s: he takes it in a crouch, deeper the harder he lands. */
+  land(speed: number): void {
+    const w = landWeight(speed);
+    if (w <= 0) return;
+    this.overlay.get('land')?.reset().setEffectiveWeight(w).play();
   }
 
   /** His boots flash lime for `seconds` (a double jump; the Spring Boots being fitted). */

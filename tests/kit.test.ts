@@ -9,7 +9,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { describe, expect, it } from 'vitest';
 import { BLADE } from '../src/game/blade';
 import { ALL_TOOLS, type ToolId, WORN_TOOLS } from '../src/game/tools';
-import { directionWeights, HeroRig, type RigPose } from '../src/render/animator';
+import { directionWeights, HeroRig, landWeight, type RigPose } from '../src/render/animator';
 import { SimpleHero } from '../src/render/hero';
 import type { HeroKit, KitState } from '../src/render/kit';
 
@@ -298,6 +298,29 @@ describe('the jump', () => {
     play(r, 0.4, { grounded: false, vy: 6 }, 1.12);
     expect(world(r.root.getObjectByName('shinL')!).z).toBeLessThan(world(hips).z - 0.3); // knee up ahead (he faces -z)
     expect(world(r.root.getObjectByName('foreArmL')!).y).toBeGreaterThan(world(head).y); // elbow up past his head
+  });
+});
+
+describe('the landing', () => {
+  it('goes deeper the harder he lands: nothing for a step down, most of it for a jump, all of it from higher', () => {
+    expect(landWeight(2)).toBe(0);
+    expect(landWeight(10)).toBeGreaterThan(0.7);
+    expect(landWeight(10)).toBeLessThan(1);
+    expect(landWeight(14)).toBe(1);
+  });
+
+  it('a crouch at once (hips down, knees out ahead, leaning in), his boots kept on the floor, then back up', async () => {
+    const r = await rig();
+    play(r, 1, {});
+    const hips = r.root.getObjectByName('hips')!, knee = r.root.getObjectByName('shinL')!;
+    const stood = world(hips).y;
+    r.land(14);
+    play(r, 0.07, {}, 1);
+    expect(world(hips).y).toBeLessThan(stood - 0.1);
+    expect(world(knee).z).toBeLessThan(world(hips).z - 0.2); // (he faces -z)
+    expect(lowest(r)).toBeGreaterThan(-0.06);
+    play(r, 0.6, {}, 1.07);
+    expect(world(hips).y).toBeCloseTo(stood, 1);
   });
 });
 

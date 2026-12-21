@@ -35,7 +35,7 @@ export const BASE_CLIPS = ['idle', 'run', 'jump', 'fall', 'doubleJump', 'slide',
 /** Short moves layered on top of whatever's playing (made additive at load, against the rest pose). */
 export const OVERLAY_CLIPS = ['shoot', 'hurt'] as const;
 /** Layered too, but a model may leave them out: `charge` loops while he charges (bracing, trembling). */
-export const OPTIONAL_CLIPS = ['charge'] as const;
+export const OPTIONAL_CLIPS = ['charge', 'land'] as const;
 export type BaseClip = (typeof BASE_CLIPS)[number];
 /** Running other ways than ahead, facing ahead: blended with the run by the way he's going (a model may leave
  *  them out: he then runs every way). As long as the run, so they keep in step. */
