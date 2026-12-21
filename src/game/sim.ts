@@ -10,7 +10,7 @@ import { type SweepState, createSweep, legOf, resetSweep, stepSweep } from './sw
 import { FACE, type Pod, createFace, popPod } from './face';
 import { RAY, type Sight, flareHits, mirrorBox, pulseHits, rayEye, rayMirrorSpots, sunHits } from './ray';
 import { SPOTTER, stepSpotter } from './spotter';
-import { LINE, type LinePull, SWING, clearLine, lineTarget } from './line';
+import { LINE, type LinePull, SWING, clearLine, hookLock, lineTarget } from './line';
 import { type Boss, VOLT, bossCentre, bossDef, bossRadius, bossTouches, boltHits, createBoss, damageBoss, startIntro, stepBoss, tangible } from './boss';
 import { FOG, fogFound, fogHidden, lightLantern } from './fog';
 import { NORMAL, coreOpen, inBand, knockOver, normalCentre, normalCore } from './normal';
@@ -1019,6 +1019,9 @@ export class Sim {
   private railWait = 0;
   /** A lane hop in the air (planHop): the rail it's taking you to, how long it's been, how long it takes. */
   hop: { rail: Rail; t: number; time: number } | null = null;
+  /** The hook the Ray Line's locked onto (sticky: src/game/line.ts hookLock), and a press waiting for a lock. */
+  private hookHeld: Vec3 | null = null;
+  private lineBuffer = 0;
   /** The stick's sideways last step, along the rail (a flick across is a hop). */
   private lastSide = 0;
   /** A grind run's rules (Level.grindRun): on the way, not once its boss is up (its fight has its own). */
@@ -2548,8 +2551,13 @@ export class Sim {
     const points = [...anchors, ...small.map((e) => ({ x: e.pos.x, y: e.pos.y + 0.5, z: e.pos.z }))];
     const b = this.boss;
     if (b?.mesh && meshTorn(b)) points.push(meshShard(b)); // MESH, torn open: its shard, to rip out
-    const i = lineTarget(this.eye(), lookDir(this.player.yaw, this.player.pitch), points, this.solids, this.lineRange);
-    if (i >= 0 || !this.runRules) return i;
+    const eye0 = this.eye(), look = lookDir(this.player.yaw, this.player.pitch);
+    // A machine (or MESH's shard) right in your sights first; then a hook: locked (sticky), or the wide cone
+    const i = lineTarget(eye0, look, points, this.solids, this.lineRange);
+    if (i >= anchors.length) return i;
+    const h = hookLock(eye0, look, anchors, this.solids, this.lineRange, this.hookHeld);
+    this.hookHeld = h >= 0 ? anchors[h] : null;
+    if (h >= 0 || !this.runRules) return h >= 0 ? h : i;
     // A grind run: the nearest hook out ahead of you, aimed at or not
     const eye = this.eye(), f = { x: -Math.sin(this.player.yaw), z: -Math.cos(this.player.yaw) };
     let best = -1, bestD = Infinity;
@@ -2570,6 +2578,12 @@ export class Sim {
     const anchors = this.level.anchors ?? [];
     const small = this.enemies.filter((e) => e.alive && !e.under);
     const i = this.lineAim();
+    if (i < 0 && this.lineBuffer === 0 && (this.level.anchors?.length ?? 0) > 0) {
+      // Nothing locked yet: hold the press a moment (it fires the moment a hook locks)
+      this.lineBuffer = LINE.buffer;
+      return;
+    }
+    this.lineBuffer = 0;
     this.lineCooldown = LINE.cooldown;
     if (i < 0) {
       // Nothing to grab: it flicks out as far as it goes (or to the wall) and snaps back
@@ -3638,6 +3652,16 @@ export class Sim {
 
     // Player (or the Ray Line pulling him)
     this.lineCooldown = Math.max(0, this.lineCooldown - dt);
+    if (this.lineBuffer > 0 && !input.linePressed) {
+      // A press waiting for a lock: fire once there's one (or when it runs out, the flick that misses)
+      this.lineBuffer = Math.max(0, this.lineBuffer - dt);
+      if (this.line) this.lineBuffer = 0;
+      else if (this.lineAim() >= 0 || this.lineBuffer === 0) {
+        this.lineBuffer = Math.max(this.lineBuffer, 1e-9);
+        this.fireLine();
+        this.lineBuffer = 0;
+      }
+    }
     if (input.linePressed) this.fireLine();
     const carried = !!this.carry?.chest || !!this.carry?.pad;
     const still = { jumped: false, airJumped: false, landed: false, landSpeed: 0, slid: false, splash: null };

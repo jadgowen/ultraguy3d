@@ -706,8 +706,8 @@ describe('the Ray Line', () => {
     other.player.pos = v3(a.x, 0, a.z - 4);
     other.player.yaw = 0; // facing away
     other.player.pitch = 0;
-    // It still flicks out (so you know it's there), but grabs nothing
-    const ev = run(other, DT, { linePressed: true });
+    // It still flicks out (so you know it's there), but grabs nothing: after a moment waiting for a lock (LINE.buffer)
+    const ev = [...run(other, DT, { linePressed: true }), ...run(other, LINE.buffer + 0.05)];
     expect(ev.find((e) => e.type === 'lineFired')).toMatchObject({ miss: true });
     expect(other.line).toBeNull();
     expect(other.lineAim()).toBe(-1);

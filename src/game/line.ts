@@ -25,6 +25,15 @@ export const LINE = {
   yankDaze: 0.25,
   /** Seconds before you can fire it again. */
   cooldown: 0.35,
+  /**
+   * Locking onto a hook (round 177: easier). A hook locks from this far off your aim (radians: much wider than a
+   * machine's), and this much further off than the line reaches; once locked it stays locked till it's this far off
+   * your aim. Fire with nothing locked and it waits this long for something to lock (then fires).
+   */
+  hookCone: 0.55,
+  hookReach: 6,
+  stickCone: 0.95,
+  buffer: 0.35,
 };
 
 export interface LinePull {
@@ -55,17 +64,48 @@ export function clearLine(a: Vec3, b: Vec3, solids: readonly Box[]): boolean {
  * The best target along your aim: the one nearest your crosshair, in range, with a clear line. `points`
  * are where each candidate is; returns its index, or -1.
  */
-export function lineTarget(eye: Vec3, look: Vec3, points: readonly Vec3[], solids: readonly Box[], range: number = LINE.range): number {
+export function lineTarget(eye: Vec3, look: Vec3, points: readonly Vec3[], solids: readonly Box[], range: number = LINE.range, cone: number = LINE.cone): number {
   let best = -1;
-  let bestAngle = LINE.cone;
+  let bestAngle = cone;
   points.forEach((p, i) => {
-    const d = { x: p.x - eye.x, y: p.y - eye.y, z: p.z - eye.z };
-    const l = Math.hypot(d.x, d.y, d.z);
-    if (l > range || l < 0.5) return;
-    const cos = (d.x * look.x + d.y * look.y + d.z * look.z) / l;
-    const a = Math.acos(Math.max(-1, Math.min(1, cos)));
-    if (a < bestAngle && clearLine(eye, p, solids)) {
+    const a = offAim(eye, look, p);
+    if (a === null || a >= bestAngle || Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z) > range) return;
+    if (clearLine(eye, p, solids)) {
       bestAngle = a;
+      best = i;
+    }
+  });
+  return best;
+}
+
+/** How far off your aim a point is (radians); null if it's on top of you. */
+export function offAim(eye: Vec3, look: Vec3, p: Vec3): number | null {
+  const d = { x: p.x - eye.x, y: p.y - eye.y, z: p.z - eye.z };
+  const l = Math.hypot(d.x, d.y, d.z);
+  if (l < 0.5) return null;
+  return Math.acos(Math.max(-1, Math.min(1, (d.x * look.x + d.y * look.y + d.z * look.z) / l)));
+}
+
+/**
+ * The hook to lock onto (round 177): the one you had, if it's still near enough your aim (sticky); else the one
+ * nearest your aim inside the wide hook cone (nearer ones a little preferred). Index into `hooks`, or -1.
+ */
+export function hookLock(eye: Vec3, look: Vec3, hooks: readonly Vec3[], solids: readonly Box[], range: number, had: Vec3 | null): number {
+  const reach = range + LINE.hookReach;
+  const ok = (p: Vec3, cone: number) => {
+    const a = offAim(eye, look, p);
+    return a !== null && a < cone && Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z) <= reach && clearLine(eye, p, solids);
+  };
+  if (had) {
+    const k = hooks.indexOf(had);
+    if (k >= 0 && ok(had, LINE.stickCone)) return k;
+  }
+  let best = -1, score = Infinity;
+  hooks.forEach((p, i) => {
+    if (!ok(p, LINE.hookCone)) return;
+    const s = offAim(eye, look, p)! + Math.hypot(p.x - eye.x, p.y - eye.y, p.z - eye.z) * 0.006;
+    if (s < score) {
+      score = s;
       best = i;
     }
   });

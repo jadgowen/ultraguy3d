@@ -5616,7 +5616,11 @@ function frame(now: number): void {
   dome?.sync(sim.time, !!sim.boss?.face?.fortified, domePower(sim.boss));
   coreMeshes.sync(sim.cores, sim.time);
   rayMesh.sync(sim.boss, sim.time, sim.line, sim.eye(), settings.thirdPerson ? hero.reelPoint() : null, camera);
-  anchorMeshes.sync(sim.time);
+  {
+    // The hook the Ray Line's locked onto: a reticle on it
+    const aim = sim.tools.has('rayLine') && playing && !sim.line ? sim.lineAim() : -1;
+    anchorMeshes.sync(sim.time, aim < (sim.level.anchors?.length ?? 0) ? aim : -1, sim.eye());
+  }
   bombMeshes.sync(sim.bubbles);
   tideMesh.sync(sim.boss, sim.time);
   ringMeshes.sync(sim.ring);

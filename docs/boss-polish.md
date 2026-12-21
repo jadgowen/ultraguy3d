@@ -2322,6 +2322,22 @@ Most of what you fight is smaller than Ultraguy. This one's a wall.
 - **Still to do:** your playtest (the flick's feel, the chasers' pace, how dense the crates are); SPLINE's fight
   (to be redone); the old viaduct scenery (`src/render/viaduct.ts`) is unused now.
 
+## Round 177: an easier lock on the Ray Line's hooks; the night line's music
+
+- ☑ **Locking onto a hook** (everywhere; `hookLock`, `LINE.hookCone`, `hookReach`, `stickCone`, `buffer` in
+  `src/game/line.ts`): a hook locks from up to about 31° off your aim (a machine still needs about 14°), and from 6 m
+  further than the line reaches. Once locked it stays locked till you look about 54° away, even if another comes
+  nearer your aim. Press with nothing locked and it waits a third of a second, firing the moment a hook locks (or
+  then flicking out and missing, as before). Machines (and MESH's shard) right in your sights still come first.
+- ☑ **You can see it**: a gold reticle snaps onto the locked hook, and its glow swells (`AnchorMeshes.sync`).
+- ☑ **The night line's music** (`scripts/music.mjs` railyard, `public/audio/music_railyard.mp3`): new, covert and
+  fast. Dark minimal drum and bass at 174 bpm, muted plucks and sub bass, a low spy-theme motif, a hushed
+  breakdown back into the loop. (Was sunset surf rock.)
+- ☑ Tests: `tests/hooklock.test.ts` (the wide cone, the reach, the nearest wins, sticky, the early press). The
+  mission 4 miss test waits out the buffer. Checked in game: the reticle on the grand drop's middle hook, locked
+  from 18 m before the rails end; the new track loads. 935 tests pass.
+- **Still to do:** your ears on the track; whether the lock's too generous anywhere else (Mission 4's anchors).
+
 ## Next
 
 <!-- Add notes here as you play. -->

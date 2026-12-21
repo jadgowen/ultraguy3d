@@ -688,6 +688,11 @@ export class RayMesh {
  */
 export class AnchorMeshes {
   private readonly rings: { g: THREE.Group; inner: THREE.Mesh; glow: THREE.Mesh }[] = [];
+  /** The lock (round 177): a reticle closing on the hook the Ray Line's locked onto, turned to face you. */
+  private readonly lock: THREE.Mesh;
+  private readonly lockMat: THREE.MeshBasicMaterial;
+  private locked = -1;
+  private lockedAt = 0;
 
   constructor(scene: THREE.Object3D, anchors: readonly Vec3[]) {
     const mat = new THREE.MeshBasicMaterial({ color: GOLD });
@@ -712,14 +717,34 @@ export class AnchorMeshes {
       scene.add(g);
       this.rings.push({ g, inner, glow });
     }
+    this.lockMat = new THREE.MeshBasicMaterial({ map: reticleTexture(), color: '#fff0a0', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, side: THREE.DoubleSide, fog: false });
+    this.lock = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.lockMat);
+    this.lock.visible = false;
+    this.lock.renderOrder = 6;
+    scene.add(this.lock);
   }
 
-  sync(time: number): void {
+  /** `locked`: the hook the Ray Line would take now (-1: none); `eye`: where you're looking from. */
+  sync(time: number, locked = -1, eye?: Vec3): void {
+    if (locked !== this.locked) {
+      this.locked = locked;
+      this.lockedAt = time;
+    }
     this.rings.forEach(({ g, inner, glow }, i) => {
       g.rotation.y = time * 1.5 + i;
       g.rotation.x = Math.sin(time + i) * 0.3;
       inner.rotation.x = Math.PI / 2 + time * 2.1;
-      glow.scale.setScalar(1 + Math.sin(time * 3 + i) * 0.12);
+      glow.scale.setScalar((1 + Math.sin(time * 3 + i) * 0.12) * (i === locked ? 1.45 : 1));
     });
+    const r = this.rings[locked];
+    this.lock.visible = !!r && !!eye;
+    if (!r || !eye) return;
+    // It snaps in from wide to tight as it locks, then turns slowly
+    const k = Math.min(1, (time - this.lockedAt) / 0.18);
+    this.lock.position.copy(r.g.position);
+    this.lock.lookAt(eye.x, eye.y, eye.z);
+    this.lock.rotateZ(time * 1.5);
+    this.lock.scale.setScalar(4.2 - k * 1.6 + Math.sin(time * 9) * 0.08);
+    this.lockMat.opacity = 0.55 + k * 0.45;
   }
 }

@@ -68,11 +68,12 @@ Object.assign(TRACKS, {
     ['breakdown with a giant single stomp every bar', 'the riff climbing back in'],
   ),
   // SPLINE's rail yard: grinding rails over a culled viaduct at sundown
+  // The night line (round 177): a grind run across the city in the dark, chased: covert, and fast
   railyard: stage(
-    ['fast surf rock meets synthwave', 'twangy reverb guitar and analog synth bass', 'driving train-rhythm drums', 'sunset adventure', 'speed and flow', '150 bpm'],
-    ['shuffling train-beat snare and brushes', 'galloping bass line', 'twangy guitar riff'],
-    ['soaring synth lead melody', 'guitar answering the synth', 'rail-clack percussion'],
-    ['half-time slide guitar swell', 'distant train horn chord'],
+    ['covert stealth espionage electronic', 'dark minimal drum and bass', 'night city infiltration', 'tense and hushed but relentless', 'muted plucked synths and deep sub bass', 'no bright melodies', '174 bpm'],
+    ['tight muffled breakbeat with ghost-note hi-hats', 'pulsing sub bass', 'sparse muted pluck motif in a minor key', 'distant city ambience'],
+    ['rolling breakbeats at full pace', 'sneaking staccato synth riff', 'dark filtered pads', 'metallic rail-grind textures', 'a low wordless synth motif like a spy theme'],
+    ['drums drop to a ticking hi-hat and heartbeat kick', 'filter sweeping back open', 'tension rising'],
   ),
   // VANTAGE's gallery of perspective: things only whole from one spot
   vantage: stage(
