@@ -1921,6 +1921,18 @@ aim (which raises the arm onto where you're aiming every frame) went over the to
 - ☑ Checked in game with a slowed camera shot from in front of him; all tests pass.
 - **Still to do:** your playtest.
 
+## Round 156: a more powerful sword dash
+
+- ☑ **A ring of red** (`src/render/airBurst.ts`, `BurstLook`; `src/main.ts`, `SWORD_DASH_BURST`): the double jump's
+  ring of light, borrowed: in the blade's red, reaching 3 m (not 2.4), no jet, bursting out flat round him at the
+  height the blade cuts (waist height in the air, just off the floor from a slide).
+- ☑ **The rest** (`swordDash`): a spray of red and white sparks flung out all round him, a heavy low whoosh and a
+  punch under the sharp one, a jolt of the view, a kick of the speed lines, a harder rumble.
+- ☑ **Test** (`tests/kit.test.ts`): the ring is red, wider than the double jump's, with no jet; the double jump's
+  after it is lime again, with its jet.
+- ☑ Checked in game with a slowed camera shot of a sword dash out of a slide.
+- **Still to do:** your playtest.
+
 ## Next
 
 <!-- Add notes here as you play. -->

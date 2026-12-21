@@ -350,6 +350,27 @@ describe('the double jump', () => {
   });
 });
 
+describe('the sword dash', () => {
+  it('bursts a ring of the blade\'s red out round him, wider than the double jump\'s and with no jet', () => {
+    const scene = new THREE.Scene();
+    const b = new AirBursts(scene);
+    b.start({ x: 0, y: 1, z: 0 }, { colour: '#ff5a6a', reach: 3, jet: false });
+    b.update(AIR_BURST.time * 0.9);
+    const meshes = scene.children.filter((m) => m.visible) as THREE.Mesh[];
+    expect(meshes.length).toBe(2); // (the two rings; no jet)
+    const mat = meshes[0].material as THREE.MeshBasicMaterial;
+    expect(mat.color.getHexString()).toBe('ff5a6a');
+    expect(meshes[0].scale.x).toBeGreaterThan(AIR_BURST.reach);
+    // ...and the double jump's after it is lime again, with its jet
+    b.update(1);
+    b.start({ x: 0, y: 1, z: 0 });
+    b.update(0.02);
+    const next = scene.children.filter((m) => m.visible) as THREE.Mesh[];
+    expect(next.length).toBe(3);
+    expect((next[0].material as THREE.MeshBasicMaterial).color.getHexString()).toBe('b8ff3a');
+  });
+});
+
 describe('the landing', () => {
   it('goes deeper the harder he lands: nothing for a step down, most of it for a jump, all of it from higher', () => {
     expect(landWeight(2)).toBe(0);

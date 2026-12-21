@@ -1280,6 +1280,8 @@ let shake = 0;
 let hitStop = 0;
 /** Sparks off the floor while he slides: this many a second (and the part of the next one due). */
 const SLIDE_SPARKS = 70;
+/** The sword dash's ring of light round him: the blade's red, wide, no jet. */
+const SWORD_DASH_BURST = { colour: '#ff5a6a', reach: 3, jet: false };
 let slideSparks = 0;
 /** The blade biting: a freeze this long (s), so a cut lands with weight. */
 const BLADE_HIT_STOP = 0.045;
@@ -3515,7 +3517,25 @@ function present(): void {
         } else slashArc.swing(slashFrom(), sim.player.yaw, 2, slashTilt(), settings.thirdPerson ? 1.25 : 0.9);
         sound.play('whoosh', { volume: 0.85, rate: 1.15 });
         sound.play('zap', { volume: 0.3, rate: 1.6 });
-        rumble(input.padDevice, 120, 0.4, 0.5);
+        // And its force: a ring of the blade's red bursting out flat round him at the height it cuts, a spray of
+        // red sparks flung out round him, a heavy whoosh and a punch under it, the view jolted, the speed lines
+        // kicked, a hard rumble
+        {
+          const p = sim.player.pos;
+          const low = sim.player.slide > 0;
+          const at = { x: p.x, y: p.y + (low ? 0.42 : 1.0), z: p.z };
+          airBursts.start(at, SWORD_DASH_BURST);
+          for (let i = 0; i < 16; i++) {
+            const a = (i / 16) * Math.PI * 2 + Math.random() * 0.3;
+            const s = 5 + Math.random() * 3;
+            particles.spray(at, { x: Math.sin(a) * s, y: 0.5 + Math.random() * 1.5, z: Math.cos(a) * s }, Math.random() < 0.6 ? '#ff5a6a' : '#ffffff', 0.05, 0.3, 6);
+          }
+          sound.play('whoosh', { volume: 0.55, rate: 0.6 });
+          sound.play('punch', { volume: 0.4, rate: 0.7 });
+          shake = Math.max(shake, 0.09);
+          speedLines.burst(0.8);
+          rumble(input.padDevice, 160, 0.55, 0.7);
+        }
         break;
       case 'bladeReady':
         arm.bladeReady();
