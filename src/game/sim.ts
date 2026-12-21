@@ -2,7 +2,7 @@
 // draws what it holds, and plays the events it reports.
 import { ALL_TOOLS, type ToolId } from './tools';
 import { VERTEX, waveHits } from './vertex';
-import { MINI, type MinibossSpec, fieldPosts, inMiniGround, wavePlaces } from './miniboss';
+import { MINI, type MinibossSpec, fieldPosts, inMiniGround, insideField, wavePlaces } from './miniboss';
 import { type Blow, REACT, airborne, ebbPoise, reeling, stepStagger, takeBlow } from './react';
 import { BLADE, type BladeState, PARRY, createBlade, inCut, parrying, type SlashWave, stepBlade, trySweep, waveCuts } from './blade';
 import { EDGE, dropHammer, edgeCentre as edgeCentreOf, edgeParried, hammerReady, lungeHits, onBed, ringCatches, slamHits, slashHits, waveCatches } from './edge';
@@ -24,7 +24,7 @@ import { FIELD_MIDDLE, VOID, type VoidOut, type VoidPhase, type VoidState, type 
 import { type PadState, type RoomState, SEAL, TURN, type Turn, applyTurn, createRoom, insideRoom, padPivot, padTurn, quarterPoint, resetRoom, rotatePoint, startTurn, turnEase } from './turn';
 import { type Box, type Vec3, bodyBox, boxesOverlap, moveAndCollide, rayVsBox, v3 } from './collision';
 import { type Door, createDoor, doorSolid, stepDoor } from './doors';
-import { type Enemy, type EnemyShot, COLLECTOR, DRONE, HEAVY, MINE, heavyBeamFrom, heavyBeamHits, ringHits as heavyRingHits, contactDamage, splitPieces, WARP_IN, createEnemy, damageEnemy, rammed, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
+import { type Enemy, type EnemyShot, COLLECTOR, DRONE, HEAVY, MINE, TURNS, heavyBeamFrom, heavyBeamHits, ringHits as heavyRingHits, contactDamage, splitPieces, WARP_IN, createEnemy, damageEnemy, rammed, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
 import type { Block, Checkpoint, Level } from './level';
 import { currentOn } from './level';
 import { FULL, atLens, edgesLit, isEdge } from './cullFull';
@@ -384,6 +384,8 @@ export type SimEvent =
   /** A heavy (src/game/enemies.ts HEAVY): its eye burning (aim), its beam starting, its fists going up, the slam. */
   | { type: 'heavy'; what: 'aim' | 'sweep' | 'lift' | 'slam'; at: Vec3 }
   | { type: 'launched'; at: Vec3 }
+  /** A drone in your sights jinked aside. */
+  | { type: 'dodged'; at: Vec3 }
   | { type: 'juggled'; at: Vec3 }
   | { type: 'pinned'; at: Vec3 }
   | { type: 'slammed'; at: Vec3 }
@@ -3238,13 +3240,26 @@ export class Sim {
   }
 
   /** The stage's miniboss, if it has one: waiting for you, on (its field up), done. */
-  private miniState?: { spec: MinibossSpec; state: 'waiting' | 'on' | 'done'; wave: number; next: number; posts: Box[] } | null;
+  private miniState?: { spec: MinibossSpec; state: 'waiting' | 'on' | 'done'; wave: number; next: number; posts: Box[]; most: number } | null;
   get mini() {
     if (this.miniState === undefined) {
       const spec = this.level.miniboss;
-      this.miniState = spec ? { spec, state: 'waiting', wave: -1, next: 0, posts: fieldPosts(spec) } : null;
+      this.miniState = spec ? { spec, state: 'waiting', wave: -1, next: 0, posts: fieldPosts(spec), most: 0 } : null;
     }
     return this.miniState;
+  }
+
+  /** The miniboss's bar: its name and wave, and what's left of the wave in there (null: not on). */
+  miniBar(): { name: string; hp: number; max: number } | null {
+    const m = this.mini;
+    if (!m || m.state !== 'on' || m.wave < 0) return null;
+    const s = m.spec;
+    let hp = 0;
+    for (const e of this.enemies) {
+      if ((e.alive || (e.warp ?? 0) > 0) && Math.hypot(e.pos.x - s.at.x, e.pos.z - s.at.z) < s.radius + 0.5 && Math.abs(e.pos.y - s.at.y) < 12) hp += Math.max(0, e.hp);
+    }
+    m.most = Math.max(m.most, hp);
+    return { name: `${s.name} · ${m.wave + 1 >= s.waves.length ? 'LAST WAVE' : `WAVE ${m.wave + 1} OF ${s.waves.length}`}`, hp, max: m.most };
   }
 
   /** The highest floor at (x, z) no higher than `top`, with room to stand on it (null: none). */
@@ -3271,6 +3286,7 @@ export class Sim {
       m.state = 'on';
       m.wave = -1;
       m.next = 0.8;
+      p.pos = insideField(s, p.pos);
       this.updateSolids();
       this.emit({ type: 'miniStart', name: s.name, at: { ...s.at } });
       return;
@@ -3301,6 +3317,7 @@ export class Sim {
       this.enemies.push(e);
     });
     m.next = MINI.gap;
+    m.most = 0;
     this.emit({ type: 'miniWave', n: m.wave + 1, of: s.waves.length, at: { ...s.at } });
     this.emit({ type: 'spawned', at: { ...s.at } });
   }
@@ -4118,7 +4135,10 @@ export class Sim {
     }
 
     // Enemies
-    const ctx = { target: this.chest(), targetVel: p.vel, solids, time: this.time, killY: this.level.killY, rng: this.rng, eye: this.eye(), look: lookDir(p.yaw, p.pitch) };
+    // Only so many shooters wind up at once: those already at it hold turns; the rest wait theirs
+    let turns = this.enemies.filter((e) => e.alive && (e.telegraph > 0 || (e.burst ?? 0) > 0 || e.state === 'aim' || e.state === 'sweep')).length;
+    const mayAttack = () => (turns < TURNS ? (turns++, true) : false);
+    const ctx = { target: this.chest(), targetVel: p.vel, firing: input.fireHeld || input.firePressed ? { from: this.aimFrom(), dir: this.aim() } : null, mayAttack, solids, time: this.time, killY: this.level.killY, rng: this.rng, eye: this.eye(), look: lookDir(p.yaw, p.pitch) };
     const pbox = bodyBox(p.pos, bodyOf(p));
     for (const e of this.enemies) {
       let target = ctx.target;
@@ -4162,6 +4182,10 @@ export class Sim {
         continue;
       }
       const shot = stepEnemy(e, dt, target === ctx.target ? ctx : { ...ctx, target });
+      if (e.dodged) {
+        e.dodged = false;
+        this.emit({ type: 'dodged', at: { ...e.pos } });
+      }
       if (shot) {
         shot.from = e;
         this.enemyShots.push(shot);

@@ -21,6 +21,17 @@ export interface EnemySpawn {
   small?: boolean;
 }
 
+/**
+ * The heavier machines, grown (round 172): wardens and rammers are this much bigger than they were, so they read
+ * as heavies next to Ultraguy. (Stages place them by their old size: createEnemy lifts them so their feet stay put.)
+ */
+export const GROWN = 1.3;
+const GROWS = new Set<EnemyKind>(['rammer', 'warden']);
+/** How big a kind is drawn (and is), against its model. */
+export function sizeOf(kind: EnemyKind): number {
+  return GROWS.has(kind) ? GROWN : 1;
+}
+
 export const DRONE = {
   hp: 3,
   radius: 0.55,
@@ -82,7 +93,7 @@ export const SENTRY = {
  */
 export const RAMMER = {
   hp: 6,
-  radius: 0.6,
+  radius: 0.6 * GROWN,
   range: 18,
   walk: 2.2,
   windUp: 0.75,
@@ -93,7 +104,7 @@ export const RAMMER = {
   gravity: 25,
   contactDamage: 3,
   chargeDamage: 6,
-  body: { lo: v3(-0.5, -0.55, -0.5), hi: v3(0.5, 0.55, 0.5) } as Body,
+  body: { lo: v3(-0.5 * GROWN, -0.55 * GROWN, -0.5 * GROWN), hi: v3(0.5 * GROWN, 0.55 * GROWN, 0.5 * GROWN) } as Body,
 };
 
 /** A seeker mine: drifts at you; close in, it beeps (the fuse) and blows. Shoot it first: it blows there. */
@@ -117,14 +128,14 @@ export const MINE = {
  */
 export const WARDEN = {
   hp: 8,
-  radius: 0.65,
+  radius: 0.65 * GROWN,
   range: 18,
   walk: 1.7,
   /** How fast it turns to you (radians a second): slow enough to get round. */
   turn: 1.7,
   /** The shield covers this either side of straight ahead (radians). */
   guardArc: 1.15,
-  bashRange: 2.6,
+  bashRange: 2.6 * GROWN,
   windUp: 0.55,
   lunge: 9,
   lungeTime: 0.28,
@@ -134,7 +145,7 @@ export const WARDEN = {
   gravity: 25,
   contactDamage: 3,
   bashDamage: 6,
-  body: { lo: v3(-0.5, -0.75, -0.5), hi: v3(0.5, 0.75, 0.5) } as Body,
+  body: { lo: v3(-0.5 * GROWN, -0.75 * GROWN, -0.5 * GROWN), hi: v3(0.5 * GROWN, 0.75 * GROWN, 0.5 * GROWN) } as Body,
 };
 
 /** A bomber: flies high, comes over you, its bay glows, and a bomb drops (it bursts where it lands). Keep moving. */
@@ -341,6 +352,11 @@ export interface Enemy {
   beamHit?: boolean;
   rings?: Ring[];
   did?: 'aim' | 'sweep' | 'lift' | 'slam';
+  /** Drone: jinking aside (seconds left, how fast), till it may again, and that it did this step (a sound). */
+  dodge?: number;
+  dodgeVel?: Vec3;
+  dodgeCool?: number;
+  dodged?: boolean;
 }
 
 export interface EnemyShot {
@@ -367,6 +383,10 @@ export interface EnemyContext {
   target: Vec3;
   /** How the player's moving (what a gun leads). */
   targetVel?: Vec3;
+  /** The player's firing, and the line their shots go along (a drone on it dodges). */
+  firing?: { from: Vec3; dir: Vec3 } | null;
+  /** May it start an attack now? (Only so many wind up at once: src/game/sim.ts hands out the turns.) */
+  mayAttack?: () => boolean;
   solids: readonly Box[];
   time: number;
   killY: number;
@@ -426,6 +446,12 @@ export function createEnemy(spawn: EnemySpawn, phase = 0): Enemy {
     phase,
   };
   if (spawn.small) e.small = true;
+  // Placed by its old size: lifted so its feet are where they were
+  if (GROWS.has(kind)) {
+    const half = kind === 'rammer' ? 0.55 : 0.75;
+    e.pos.y += half * (GROWN - 1);
+    e.spawn.y = e.pos.y;
+  }
   if (kind === 'burrower') {
     e.state = 'under';
     e.under = true;
@@ -489,6 +515,31 @@ function senses(e: Enemy, ctx: EnemyContext, range: number): boolean {
   return dist < range && lineOfSight(e.pos, ctx.target, ctx.solids);
 }
 
+/**
+ * Round 172: smarter machines.
+ *  - A drone in your sights while you fire jinks aside (a burst of its thrusters), now and then.
+ *  - Hoppers and splitters don't all come straight at you: each picks a side and swings round it (they surround
+ *    you), straightening up for the last few metres.
+ *  - Only so many shooters wind up at once (`TURNS`): a crowd takes turns, so more of them isn't a wall of fire.
+ */
+export const DODGE = { cone: 0.14, speed: 10, time: 0.3, every: 2.4, chance: 0.6 };
+export const FLANK = { offset: 4.5, near: 4, far: 10 };
+export const TURNS = 3;
+
+/** Where a chaser heads for: off to its side of you, swinging in as it closes. */
+export function flankPoint(e: Enemy, target: Vec3): Vec3 {
+  const dx = target.x - e.pos.x, dz = target.z - e.pos.z, d = Math.hypot(dx, dz) || 1;
+  const k = Math.max(0, Math.min(1, (d - FLANK.near) / (FLANK.far - FLANK.near)));
+  const side = Math.floor(e.phase / 1.7) % 2 === 0 ? 1 : -1; // (placed ones alternate; a wave's spread)
+  return { x: target.x + (-dz / d) * side * FLANK.offset * k, y: target.y, z: target.z + (dx / d) * side * FLANK.offset * k };
+}
+
+/** Is it in the sights of someone looking from `eye` along `look`? */
+export function inSights(at: Vec3, eye: Vec3, look: Vec3, cone: number): boolean {
+  const dx = at.x - eye.x, dy = at.y - eye.y, dz = at.z - eye.z, d = Math.hypot(dx, dy, dz) || 1;
+  return (dx * look.x + dy * look.y + dz * look.z) / d > Math.cos(cone);
+}
+
 /** Leading: running faster than this, it's taken as this (a dash isn't followed). */
 const LEAD_MAX = 9;
 
@@ -519,6 +570,26 @@ function face(e: Enemy, target: Vec3): void {
 /** Drone step. Returns a shot when it fires. */
 function stepDrone(e: Enemy, dt: number, ctx: EnemyContext): EnemyShot | null {
   const t = ctx.time;
+  // In your sights while you fire: now and then it jinks aside (its post goes with it)
+  e.dodgeCool = Math.max(0, (e.dodgeCool ?? 0) - dt);
+  if ((e.dodge ?? 0) <= 0 && e.dodgeCool <= 0 && e.aware && ctx.firing && inSights(e.pos, ctx.firing.from, ctx.firing.dir, DODGE.cone)) {
+    e.dodgeCool = DODGE.every;
+    if (ctx.rng() < DODGE.chance) {
+      const side = ctx.rng() < 0.5 ? -1 : 1;
+      const f = ctx.firing.dir, l = Math.hypot(f.x, f.z) || 1;
+      e.dodge = DODGE.time;
+      e.dodgeVel = { x: (-f.z / l) * side * DODGE.speed, y: 0, z: (f.x / l) * side * DODGE.speed };
+      e.dodged = true;
+    }
+  }
+  if ((e.dodge ?? 0) > 0 && e.dodgeVel) {
+    e.dodge = Math.max(0, e.dodge! - dt);
+    const from = { ...e.pos };
+    const r = DRONE.radius * 0.8;
+    moveAndCollide(e.pos, { lo: v3(-r, -r, -r), hi: v3(r, r, r) }, { x: e.dodgeVel.x * dt, y: 0, z: e.dodgeVel.z * dt }, ctx.solids);
+    e.spawn.x += e.pos.x - from.x;
+    e.spawn.z += e.pos.z - from.z;
+  }
   e.pos.x = e.spawn.x + Math.sin(t * 0.7 + e.phase) * DRONE.strafe;
   e.pos.y = e.spawn.y + Math.sin(t * 1.8 + e.phase) * DRONE.bobHeight;
   e.pos.z = e.spawn.z;
@@ -544,7 +615,11 @@ function stepDrone(e: Enemy, dt: number, ctx: EnemyContext): EnemyShot | null {
     return { pos: from, vel: { x: dir.x * s, y: dir.y * s, z: dir.z * s }, life: ENEMY_SHOT.life };
   }
   e.timer -= dt;
-  if (e.timer <= 0) e.telegraph = DRONE.telegraph;
+  if (e.timer <= 0) {
+    // Its turn? (Else a beat more)
+    if (ctx.mayAttack && !ctx.mayAttack()) e.timer = 0.3 + ctx.rng() * 0.4;
+    else e.telegraph = DRONE.telegraph;
+  }
   return null;
 }
 
@@ -557,7 +632,8 @@ function stepHopper(e: Enemy, dt: number, ctx: EnemyContext): void {
     let vx = 0, vz = 0;
     if (e.aware) {
       face(e, ctx.target);
-      const dx = ctx.target.x - e.pos.x, dz = ctx.target.z - e.pos.z;
+      const go = flankPoint(e, ctx.target);
+      const dx = go.x - e.pos.x, dz = go.z - e.pos.z;
       const d = Math.hypot(dx, dz);
       if (d > 0.8) {
         vx = (dx / d) * HOPPER.speed;
@@ -680,7 +756,10 @@ function stepSentry(e: Enemy, dt: number, ctx: EnemyContext): EnemyShot | null {
     return null;
   }
   e.timer -= dt;
-  if (e.timer <= 0) e.telegraph = SENTRY.telegraph;
+  if (e.timer <= 0) {
+    if (ctx.mayAttack && !ctx.mayAttack()) e.timer = 0.3 + ctx.rng() * 0.4;
+    else e.telegraph = SENTRY.telegraph;
+  }
   return null;
 }
 
@@ -951,7 +1030,7 @@ function stepHeavy(e: Enemy, dt: number, ctx: EnemyContext): void {
           e.state = 'lift';
           e.timer = HEAVY.slam.lift;
           e.did = 'lift';
-        } else if (sees && d > HEAVY.beam.min && d < HEAVY.beam.range) {
+        } else if (sees && d > HEAVY.beam.min && d < HEAVY.beam.range && (!ctx.mayAttack || ctx.mayAttack())) {
           e.state = 'aim';
           e.timer = HEAVY.beam.aim;
           e.did = 'aim';
@@ -1087,7 +1166,8 @@ function stepSplitter(e: Enemy, dt: number, ctx: EnemyContext): void {
     let vx = 0, vz = 0;
     if (e.aware) {
       face(e, ctx.target);
-      const dx = ctx.target.x - e.pos.x, dz = ctx.target.z - e.pos.z;
+      const go = flankPoint(e, ctx.target);
+      const dx = go.x - e.pos.x, dz = go.z - e.pos.z;
       const d = Math.hypot(dx, dz);
       if (d > 0.6) {
         vx = (dx / d) * k.speed;

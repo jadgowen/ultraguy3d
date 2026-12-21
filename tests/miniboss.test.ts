@@ -87,3 +87,19 @@ describe('minibosses', () => {
     expect(fieldPosts(m).length).toBeGreaterThan(Math.PI * 2 * m.radius * MINI.perMetre - 1);
   });
 });
+
+describe('no slipping past', () => {
+  it("Mission 2's: the foundry's doorway starts it too, and you're pulled in clear of the field's posts", () => {
+    const m = MINIBOSSES.mission2;
+    const a = m.also!;
+    const corner = v3(a.min.x + 0.5, 0, a.min.z + 0.6); // (the doorway's corner, by the frame)
+    expect(inMiniGround(m, corner)).toBe(true);
+    const level = CHAPTERS.mission2.level;
+    const sim = new Sim(level, () => 0.5, [], { tools: [] });
+    sim.enemies = [];
+    sim.player.pos = { ...corner, y: 0.2 };
+    for (let i = 0; i < 60 && sim.mini!.state === 'waiting'; i++) { sim.step(idle, DT); sim.drain(); }
+    expect(sim.mini!.state).toBe('on');
+    expect(Math.hypot(sim.player.pos.x - m.at.x, sim.player.pos.z - m.at.z)).toBeLessThanOrEqual(m.radius - MINI.inside + 1e-6);
+  });
+});

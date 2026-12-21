@@ -1,11 +1,12 @@
 // The walker mission: Rivet's walker (big, slow, armoured, the cannon, the stomp), SCALE's city (it can be
 // got through in the walker), and SCALE (its handles, shrinking, growing back, beaten small).
 import { describe, expect, it } from 'vitest';
+import { createEnemy } from '../src/game/enemies';
 import type { Box, Vec3 } from '../src/game/collision';
 import { FUEL, MINI_VALUE, miniBoxes, miniFall, money, toppleTime } from '../src/game/minicity';
 import { type SimEvent, type SimInput, Sim } from '../src/game/sim';
 import { AXES, SCALE, handlePos, handlesLeft, scaleRingHits, scaleTouches } from '../src/game/scale';
-import { bodyBox } from '../src/game/collision';
+import { bodyBox, v3 } from '../src/game/collision';
 import { WALKER } from '../src/game/walker';
 import { BANK, GUN_TOWER, HILL, HOLE, MAIN, MINIS, PLAZA, QUARRY, RESERVOIR, RING, SCALE_HOME, STADIUM, TIER, TOWERS, VALVE_TOWER, WALKER_LEVEL, WATER_TOWER, groundAt } from '../src/levels/walker';
 import { WALKER as WALKER_LINES } from '../src/story/script';
@@ -765,8 +766,10 @@ describe('SCALE\'s town, coming down', () => {
     const { t } = towerWithNeighbour();
     sim.player.pos = { x: t.pos.x, y: 0, z: t.pos.z + 8 };
     run(sim, 0.2);
-    const e = sim.enemies.find((k) => k.kind === 'rammer')!;
-    e.alive = true;
+    // (a hopper: the rammers are too broad, since round 172, for the gap this test finds by the next building)
+    const e = createEnemy({ kind: 'hopper', pos: v3(0, 0.6, 0) });
+    sim.enemies.push(e);
+    e.aware = false;
     e.hp = 10;
     // (somewhere clear along the way it'll fall)
     const boxes = MINIS.filter((m) => m !== t).flatMap((m) => miniBoxes(m));

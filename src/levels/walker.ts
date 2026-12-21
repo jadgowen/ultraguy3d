@@ -456,8 +456,8 @@ const enemies: EnemySpawn[] = [
   { kind: 'hopper', pos: { x: -16, y: 0.5, z: 128 } },
   { kind: 'hopper', pos: { x: -24, y: 0.5, z: 116 } },
   { kind: 'hopper', pos: { x: -14, y: 0.5, z: 100 } },
-  { kind: 'rammer', pos: { x: 2, y: 0.6, z: 104 } },
-  { kind: 'rammer', pos: { x: -2, y: 0.6, z: 98 } },
+  { kind: 'rammer', pos: { x: 2, y: 2.6, z: 104 } }, // (on the motorway's deck)
+  { kind: 'rammer', pos: { x: -2, y: 2.6, z: 98 } },
   { kind: 'sentry', pos: { x: WATER_TOWER.x, y: WATER_TOWER.h + 0.6, z: WATER_TOWER.z } },
   { kind: 'bomber', pos: { x: 18, y: 11, z: 112 } },
   { kind: 'drone', pos: { x: 20, y: 7, z: 92 } },

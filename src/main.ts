@@ -3796,6 +3796,10 @@ function present(): void {
         sound.play('punch', { volume: 0.5, rate: 0.9 });
         hitStop = Math.max(hitStop, BLADE_HIT_STOP);
         break;
+      case 'dodged':
+        particles.burst(ev.at, ['#ffd23f', '#ff8a3a', '#ffffff'], 6, 3, 0.04, 0.25, 0);
+        sound.play('whoosh', { volume: 0.4, rate: 1.8, at: ev.at, listener: camera.position });
+        break;
       case 'juggled':
         sound.play('punch', { volume: 0.3, rate: 1.6, at: ev.at, listener: camera.position });
         break;
@@ -5277,7 +5281,8 @@ function frame(now: number): void {
   const bossMax = b ? BOSS_DEFS[b.kind].hp : 1;
   // Its last phase: its music turns too (only a boss's own: src/audio.ts lastPhase)
   if (b && b.mode !== 'dormant' && b.mode !== 'intro' && b.mode !== 'dying' && b.mode !== 'dead' && phase2(b)) sound.lastPhase();
-  hud.setBoss(!b || b.mode === 'dormant' || b.mode === 'dead' ? null : { name: b.cull?.full || b.mode === 'transform' ? 'CULL, FULL VIEW' : BOSS_DEFS[b.kind].name, hp: b.mode === 'intro' ? b.introFill * b.hp : b.hp, max: bossMax });
+  const mini = sim.miniBar();
+  hud.setBoss(!b || b.mode === 'dormant' || b.mode === 'dead' ? mini : { name: b.cull?.full || b.mode === 'transform' ? 'CULL, FULL VIEW' : BOSS_DEFS[b.kind].name, hp: b.mode === 'intro' ? b.introFill * b.hp : b.hp, max: bossMax });
   hud.setPipLock(b?.cull && b.mode !== 'dormant' && b.mode !== 'intro' && b.mode !== 'dying' && b.mode !== 'dead' ? { lock: b.cull.lock, netted: b.mode === 'netted', ready: b.cull.cooldown <= 0 } : null);
   hud.setEnemies(sim.enemiesLeft, chapter ? 0 : sim.enemies.length); // the story doesn't count
   hud.setBolts(chapter ? save.bolts : null, chapter === 'hauler', dt);

@@ -4,7 +4,7 @@
 // Fall (or go down) and it's all as it was: the field down, the machines gone, ready for you to walk back in.
 // Pure logic: src/game/sim.ts runs it (Sim.stepMini), src/render/miniboss.ts draws the field.
 import { type Box, type Vec3, v3 } from './collision';
-import { type EnemyKind, type EnemySpawn, BOMBER, BURROWER, HEAVY, HOPPER, RAMMER, SPLITTER, WARDEN } from './enemies';
+import { type EnemyKind, type EnemySpawn, BOMBER, GROWN, BURROWER, HEAVY, HOPPER, RAMMER, SPLITTER, WARDEN } from './enemies';
 
 export interface MinibossSpec {
   /** What it's called (on screen when it starts). */
@@ -15,11 +15,15 @@ export interface MinibossSpec {
   radius: number;
   /** Its waves, in order: each warps in when the last is all down. */
   waves: EnemyKind[][];
+  /** Somewhere else that starts it (a doorway you might otherwise slip past it to). */
+  also?: Box;
 }
 
 export const MINI = {
   /** Within this much of its radius from the middle (and on its floor), it starts. */
-  trigger: 0.6,
+  trigger: 0.8,
+  /** Starting it, you're put at least this far inside the field (not in its posts). */
+  inside: 1.2,
   /** The field: how tall, how thick its posts, how many to the metre round. */
   height: 12,
   post: 0.9,
@@ -45,15 +49,25 @@ export function fieldPosts(m: MinibossSpec): Box[] {
 
 /** Is someone standing at `feet` on its ground, in far enough to start it? */
 export function inMiniGround(m: MinibossSpec, feet: Vec3): boolean {
+  const a = m.also;
+  if (a && feet.x > a.min.x && feet.x < a.max.x && feet.z > a.min.z && feet.z < a.max.z && feet.y > a.min.y - 0.5 && feet.y < a.max.y) return true;
   return Math.abs(feet.y - m.at.y) < 1.5 && Math.hypot(feet.x - m.at.x, feet.z - m.at.z) < m.radius * MINI.trigger;
+}
+
+/** Where to put someone starting it from `feet`: where they are, or pulled in clear of the field's posts. */
+export function insideField(m: MinibossSpec, feet: Vec3): Vec3 {
+  const dx = feet.x - m.at.x, dz = feet.z - m.at.z, d = Math.hypot(dx, dz);
+  const most = m.radius - MINI.inside;
+  if (d <= most) return feet;
+  return { x: m.at.x + (dx / d) * most, y: feet.y, z: m.at.z + (dz / d) * most };
 }
 
 /** How high above the floor a machine of this kind is placed (its middle; flyers up in the air). */
 export function standHeight(kind: EnemyKind): number {
   if (kind === 'heavy') return -HEAVY.body.lo.y;
   if (kind === 'hopper') return -HOPPER.body.lo.y;
-  if (kind === 'rammer') return -RAMMER.body.lo.y;
-  if (kind === 'warden') return -WARDEN.body.lo.y;
+  if (kind === 'rammer') return -RAMMER.body.lo.y / GROWN; // (createEnemy lifts it the rest)
+  if (kind === 'warden') return -WARDEN.body.lo.y / GROWN;
   if (kind === 'splitter') return -SPLITTER.body.lo.y;
   if (kind === 'burrower') return -BURROWER.body.lo.y;
   if (kind === 'bomber') return 6 + BOMBER.body.hi.y;

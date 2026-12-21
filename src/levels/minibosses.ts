@@ -2,12 +2,15 @@
 // boss), and its waves, from the stage's own machines and, last, its heavies.
 import type { MinibossSpec } from '../game/miniboss';
 import { v3 } from '../game/collision';
+import { FOUNDRY } from './mission2';
+
+const GATE_X = (FOUNDRY.gate.x0 + FOUNDRY.gate.x1) / 2;
 
 export const MINIBOSSES: Record<string, MinibossSpec> = {
   // The rooftop before VERTEX's tower: your first heavy, after a warm-up
-  mission1: { name: 'ROOFTOP AMBUSH', at: v3(19, 0, 68), radius: 8, waves: [['hopper', 'hopper', 'hopper', 'drone', 'drone'], ['heavy']] },
-  // The yard outside the foundry gate
-  mission2: { name: 'THE FOUNDRY YARD', at: v3(25, 0, 51), radius: 7, waves: [['rammer', 'rammer', 'hopper', 'hopper'], ['mine', 'mine', 'drone', 'drone'], ['heavy']] },
+  mission1: { name: 'ROOFTOP AMBUSH', at: v3(19, 0, 68), radius: 8, also: { min: v3(8, -1, 64), max: v3(30, 3, 66.5) } /* (the roof's whole north edge, where you jump off it) */, waves: [['hopper', 'hopper', 'hopper', 'drone', 'drone'], ['heavy']] },
+  // Right in front of the foundry gate (and its doorway starts it too: no slipping past along the wall)
+  mission2: { name: 'THE FOUNDRY GATE', at: v3(GATE_X, 0, FOUNDRY.gate.z + 6.5), radius: 6.5, also: { min: v3(FOUNDRY.gate.x0, -1, FOUNDRY.gate.z), max: v3(FOUNDRY.gate.x1, 3, FOUNDRY.gate.z + 3) }, waves: [['rammer', 'rammer', 'hopper', 'hopper'], ['mine', 'mine', 'drone', 'drone'], ['heavy']] },
   // Down on the sea floor, on the way to FACE's dome
   mission3: { name: 'THE SEA FLOOR', at: v3(13, -6, 115), radius: 7, waves: [['splitter', 'drone', 'drone'], ['burrower', 'mine', 'mine'], ['heavy']] },
   // The tower's lobby, before the climb

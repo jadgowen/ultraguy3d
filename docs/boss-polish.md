@@ -2205,6 +2205,25 @@ first of three on them; next, a heavy; then minibosses) makes their attacks meet
 - Not done: making the warden, rammer and splitter bigger (their bodies would need every stage's placements checked).
 - **Still to do:** your playtest: where each field sits, how long the waves take, the heavy's beam and slam timing.
 
+## Round 172: smarter machines, bigger heavies, minibosses you can't skip
+
+- ☑ **Smarter machines** (`DODGE`, `FLANK`, `TURNS` in `src/game/enemies.ts`):
+  - *Drones dodge:* in the line of your fire, a drone now and then (60%, at most every 2.4 s) jinks 3 m aside on its
+    thrusters (a puff, a whoosh): the first shot may land, the rest you have to track.
+  - *Chasers flank:* hoppers and splitters each pick a side and swing round you (4.5 m out), straightening up over the
+    last 4 m: a pack surrounds you instead of queueing in a line.
+  - *Shooters take turns:* only 3 drones, sentries or heavies' beams wind up at once; the rest wait a beat. A crowd is
+    a rhythm to read, not a wall of shots.
+- ☑ **Wardens and rammers 1.3 times bigger** (`GROWN`): a warden's now about 2 m, nearer Ultraguy's size. Stages place
+  them as they were: they're lifted so their feet stay put; every placed one checked clear of its walls (two of the
+  walker's rammers had been put inside the motorway's deck: now on it).
+- ☑ **Minibosses:** the boss bar shows the field's name and wave, and what's left of that wave. Mission 2's moved to
+  right in front of the foundry gate (THE FOUNDRY GATE), and its doorway starts it too; Mission 1's starts anywhere
+  along the roof's north edge, where you jump off. You can't slip past either. Starting it at the edge pulls you inside.
+- ☑ Tests: `tests/smarter.test.ts` (4), `tests/grown.test.ts` (3), one more in `tests/miniboss.test.ts`. Checked in
+  game: the CITADEL GATE's bar, a grown warden beside Ultraguy, a drone jinking out of fire. 919 tests pass.
+- **Still to do:** your playtest: whether the dodge reads (or just annoys), whether the flank feels like a pack.
+
 ## Next
 
 <!-- Add notes here as you play. -->

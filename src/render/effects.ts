@@ -1,7 +1,7 @@
 // Shot pellets, drone meshes, and particle bursts.
 import * as THREE from 'three';
 import type { Vec3 } from '../game/collision';
-import { ENEMY_SHOT, type Enemy, WARP_IN } from '../game/enemies';
+import { ENEMY_SHOT, type Enemy, WARP_IN, sizeOf } from '../game/enemies';
 import { PICKUP, type Pickup } from '../game/pickups';
 import { RING, type SparkRing, sparkPositions } from '../game/ring';
 import { SHOT } from '../game/shots';
@@ -356,13 +356,14 @@ export class EnemyMeshes {
         f.mat.emissive.set(e.flash > 0 ? '#ffffff' : '#000000');
       }
       // Warping in: nothing at first but the column; then a sliver of it that fills out, flickering
-      m.root.scale.setScalar(1);
+      const size = sizeOf(e.kind);
+      m.root.scale.setScalar(size);
       if (warp > 0) {
         const k = 1 - warp / WARP_IN;
-        fx?.update(k, e.pos, e.kind === 'drone' || e.kind === 'collector' || e.kind === 'mine' || e.kind === 'bomber' ? 1.2 : e.kind === 'warden' ? 0.75 : e.kind === 'heavy' ? 1.4 : 0, time);
+        fx?.update(k, e.pos, e.kind === 'drone' || e.kind === 'collector' || e.kind === 'mine' || e.kind === 'bomber' ? 1.2 : e.kind === 'warden' ? 0.75 * size : e.kind === 'heavy' ? 1.4 : 0, time);
         const f = Math.max(0, (k - 0.35) / 0.65);
         m.root.visible = f > 0 && !(f < 0.75 && Math.floor(time * 34 + i) % 3 === 0);
-        m.root.scale.set(0.15 + 0.85 * f * f, 0.25 + 0.75 * f, 0.15 + 0.85 * f * f);
+        m.root.scale.set((0.15 + 0.85 * f * f) * size, (0.25 + 0.75 * f) * size, (0.15 + 0.85 * f * f) * size);
         for (const fm of m.flashMats) fm.mat.emissive.copy(WARP_COLOUR).multiplyScalar(1 - f);
       }
       // Dazed (just yanked in on the Ray Line): it shudders and flickers yellow
