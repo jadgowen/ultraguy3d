@@ -19,6 +19,7 @@ import { OVERDRIVE } from './game/overdrive';
 import { type FrameInput, Input } from './input';
 import { MISSIONS, BOSS_THEMES, CHAPTERS, type Chapter } from './levels';
 import { Ending } from './play/ending';
+import { soundscape } from './play/soundscape';
 import { CULL_NOW } from './story/ending';
 import { BOSS_D, LEGS } from './flight/course';
 import { FLIGHT_STEP, type FlightEvent, FlightSim, GLIDER, GUNS } from './flight/flight';
@@ -639,6 +640,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   pipBuddy = new PipBuddy(root);
   arenaMeshes = sim.arena ? new VoidMeshes(root, sim.arena) : null;
   cine = null;
+  sound.goTo(chapter);
   theEnd?.dispose();
   portraits.small = info.level === CHAPTERS.finish.level || save.done.includes('mission9') && chapter === 'hauler';
   document.body.classList.toggle('ending', info.level === CHAPTERS.finish.level);
@@ -3413,7 +3415,6 @@ function present(): void {
           rumble(input.padDevice, 700, 0.9, 0.7);
           hud.note('LURE', 'that was never a pylon · swim', 3, '#c8ff4a');
           dialogue.radio(MISSION3.lure, true);
-          sound.music('chase');
         } else if (ev.what === 'bite') {
           sound.play('punch', { volume: 1, rate: 0.6 });
           shake = Math.max(shake, 0.5);
@@ -3445,7 +3446,6 @@ function present(): void {
           hitStop = Math.max(hitStop, 0.08);
           rumble(input.padDevice, 600, 1, 0.8);
           dialogue.radio(MISSION3.stuck, true);
-          sound.music('reef');
         } else if (ev.what === 'flood') {
           sound.synth('rumble', { volume: 1 });
           sound.play('splash', { volume: 1, rate: 0.35 });
@@ -6756,6 +6756,7 @@ function frame(now: number): void {
   if (mode === 'playing' && !document.hidden) setRows(rowsNow, settings.autoRes ? sharpness.frame(went, 1 / (settings.frameCap || 60)) : 1);
   renderer.shadowMap.needsUpdate = true;
   hud.tick(dt);
+  soundscape(sound, sim, { mode, flying: !!flight, underwater: wasUnder, talking: dialogue.up });
   const page = mode !== 'title' && !flight ? sim.unfold : null;
   setRows(!page || page.mode === 'open' ? 0 : page.mode === 'flat' ? SHARPEN[0][1] : SHARPEN.filter(([t]) => page.t >= t).pop()![1], partNow);
   document.body.classList.toggle('page', !!page && page.mode !== 'open');

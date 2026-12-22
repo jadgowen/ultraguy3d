@@ -47,6 +47,11 @@ export class Dialogue {
     return this.line && this.shown < this.line.text.length ? this.line.who : null;
   }
 
+  /** Somebody's line's up (typed out or not). */
+  get up(): boolean {
+    return this.line !== null;
+  }
+
   get crawling(): boolean {
     return this.crawlDone !== null;
   }

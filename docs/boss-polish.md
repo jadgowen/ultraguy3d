@@ -2873,6 +2873,21 @@ six lines. Now (`src/game/home.ts`; words in `src/story/home.ts`):
 - **After**: CULL sits on a log at the edge of the water on the Hauler's beach, looking at it. You can sit with it.
 - Gone: the old crawl over the backface, and `src/render/finish.ts`.
 
+## Round 208: twelve tunes for twelve champions, and what places sound like
+
+- **Every champion has a theme** (`src/game/score.ts`), played live by a synth band in the game (`src/band.ts`), no files:
+  the WRECKER's clanks, SNIPS's tango with blades in it, THE INDEX at a harpsichord, THE RINGER tolling once a bar, Z-FIGHT's
+  one tune twice, WINDUP's march that runs down, and so on; THE BULWARK and LURE too. Half beaten, it speeds up by a tenth and
+  piles on; beaten, it stops on one big major chord, and the stage's own music comes back. Measured against the recorded
+  tracks: -10 to -14 LUFS, as they are. (Tests: whole bars, on the chord at the front of each.)
+- **Places** (`src/ambience.ts`): wind on the roofs, frogs in the marsh, a clock in the lighthouse's library, the sea and the
+  odd gull at home. Quiet, and pushed down in a fight.
+- **The mix** (`src/play/soundscape.ts`): music goes behind a door under water, paused, in FOCUS and with his hands over his
+  eyes, and steps back when somebody's talking.
+- **Still to be made:** nine stages have been rebuilt since their recorded tracks were made. Briefs for new ones are in
+  `scripts/music.mjs` (`new_mission1` to `new_mission8`, `new_ending`); it needs the ElevenLabs key. Each is switched to as it's
+  made (`src/newMusic.json`); till then the old ones play.
+
 ## Next
 
 <!-- Add notes here as you play. -->

@@ -2,6 +2,11 @@
 // from public/audio, plus a synthesized hum for the charge shot. Web Audio only starts after a
 // click, so start() is called from the click that starts play. M toggles sound.
 import type { Vec3 } from './game/collision';
+import type { TuneId } from './game/score';
+import type { Chapter } from './levels';
+import { Ambience } from './ambience';
+import { Band } from './band';
+import made from './newMusic.json';
 
 const SFX = [
   'shoot', 'chargeShot', 'hit', 'weakHit', 'deflect', 'enemyDie', 'hurt', 'die', 'pickup', 'enemyShot',
@@ -10,21 +15,31 @@ const SFX = [
 ] as const;
 export type SfxName = (typeof SFX)[number];
 
-export const MUSIC = { title: 'music_title', stage: 'music_powerplant', reef: 'music_reef', boss: 'music_boss', victory: 'music_jingle_victory', prologue: 'music_intro', hub: 'music_shop', chase: 'music_chase', foundry: 'music_foundry', memories: 'music_memories', climb: 'music_climb', marsh: 'music_canopy', fortress: 'music_fortress', edge: 'music_shooter', backface: 'music_dungeon', finalboss: 'music_finalboss', cullrise: 'music_cullrise', ending: 'music_ending',
+const TRACKS = { title: 'music_title', stage: 'music_powerplant', reef: 'music_reef', boss: 'music_boss', victory: 'music_jingle_victory', prologue: 'music_intro', hub: 'music_shop', chase: 'music_chase', foundry: 'music_foundry', memories: 'music_memories', climb: 'music_climb', marsh: 'music_canopy', fortress: 'music_fortress', edge: 'music_shooter', backface: 'music_dungeon', finalboss: 'music_finalboss', cullrise: 'music_cullrise', ending: 'music_ending',
   // The later stages' own (scripts/music.mjs)
   walker: 'music_walker', railyard: 'music_railyard', vantage: 'music_vantage', depthworks: 'music_depthworks', sortie: 'music_sortie', cullwalk: 'music_mission9',
   // Each boss's own, in two phases (PHASED)
   boss_vertex: 'music_boss_vertex', boss_edge: 'music_boss_edge', boss_face: 'music_boss_face', boss_depth: 'music_boss_depth', boss_ray: 'music_boss_ray',
   boss_spline: 'music_boss_spline', boss_fog: 'music_boss_fog', boss_normal: 'music_boss_normal', boss_scale: 'music_boss_scale', boss_clip: 'music_boss_clip',
   boss_vantage: 'music_boss_vantage', boss_mesh: 'music_boss_mesh', boss_skybox: 'music_boss_skybox' } as const;
+export type MusicName = keyof typeof TRACKS;
+/** Stages rebuilt since their tracks were made: the new one, once there is one (scripts/music.mjs keeps the list). */
+export const REMADE: Partial<Record<MusicName, string>> = {
+  chase: 'new_mission1', foundry: 'new_mission2', reef: 'new_mission3', climb: 'new_mission4', marsh: 'new_mission5', fortress: 'new_mission6', edge: 'new_mission7', backface: 'new_mission8', ending: 'new_ending',
+};
+export const MUSIC: Record<MusicName, string> = Object.fromEntries(Object.entries(TRACKS).map(([name, file]) => {
+  const to = REMADE[name as MusicName];
+  return [name, to && (made as string[]).includes(to) ? `music_${to}` : file];
+})) as Record<MusicName, string>;
 /** How every boss's own track is laid out (seconds; scripts/music-phases.json): the fight loops, the turn plays
  *  once when it's down to its last phase, then the last stand loops. */
 export const PHASED = { fight: [0, 64], turn: [64, 72], last: [72, 128] } as const;
 export const isPhased = (name: MusicName): boolean => name.startsWith('boss_');
 /** How many music tracks are kept decoded at once (what's playing, what's next, the title and the jingle). */
 const MUSIC_KEPT = 5;
-export type MusicName = keyof typeof MUSIC;
 
+/** The band beside the records: as loud as they are (measured, both about -12 LUFS: docs/boss-polish.md round 208). */
+const BAND_LEVEL = 0.95;
 const MUTE_KEY = 'ultraguy3d.muted';
 const url = (file: string) => `${import.meta.env.BASE_URL}audio/${file}.mp3`;
 
@@ -69,6 +84,12 @@ export class Sound {
   private master!: GainNode;
   private sfxBus!: GainNode;
   private musicBus!: GainNode;
+  /** What the music goes through: a door shut on it (underwater, paused), and a hand on the volume (somebody talking). */
+  private door!: BiquadFilterNode;
+  private duck!: GainNode;
+  private band: Band | null = null;
+  private air: Ambience | null = null;
+  private place: Chapter | null = null;
   private readonly buffers = new Map<string, AudioBuffer>();
   private readonly lastPlayed = new Map<string, number>();
   private track: { name: MusicName; source: AudioBufferSourceNode; gain: GainNode; last?: boolean } | null = null;
@@ -94,7 +115,15 @@ export class Sound {
     this.sfxBus.connect(this.master);
     this.musicBus = ctx.createGain();
     this.musicBus.gain.value = (this.volumes.music / 10) * 0.5;
-    this.musicBus.connect(this.master);
+    this.door = ctx.createBiquadFilter();
+    this.door.type = 'lowpass';
+    this.door.frequency.value = 20000;
+    this.door.Q.value = 0.3;
+    this.duck = ctx.createGain();
+    this.musicBus.connect(this.door).connect(this.duck).connect(this.master);
+    this.band = new Band(ctx, this.musicBus, BAND_LEVEL);
+    this.air = new Ambience(ctx, this.sfxBus, this.noiseBuffer(ctx));
+    this.air.go(this.place);
     for (const name of SFX) void this.load(`sfx_${name}`);
     // (music's fetched when it's wanted, or about to be: prefetch)
     if (this.wanted) this.music(this.wanted);
@@ -272,12 +301,51 @@ export class Sound {
     }
   }
 
+  /**
+   * A champion's tune, live (null: it's over; `won`: with a big finish). What was on before, or what's asked for
+   * meanwhile, comes back after. `hot`: it's half beaten. Call it every frame.
+   */
+  champion(id: TuneId | null, hot = false, won = false): void {
+    const b = this.band, ctx = this.ctx;
+    if (!b || !ctx) return;
+    if (id !== b.playing) {
+      if (id) {
+        const after = this.wanted;
+        b.stop(false);
+        this.music(null);
+        this.wanted = after;
+        b.start(id);
+      } else {
+        b.stop(won);
+        const after = this.wanted;
+        // (A breath, before the stage's own comes back)
+        globalThis.setTimeout(() => { if (!b.playing && this.wanted === after && !this.track) this.music(after); }, won ? 2600 : 500);
+      }
+    }
+    b.hot = hot;
+    b.tick();
+  }
+
+  /** Each frame: how shut the door is on the music (0..1), how far it's turned down (0..1), and how much of the place you hear. */
+  mix(muffled: number, down: number, air: number): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    this.door.frequency.setTargetAtTime(20000 * (420 / 20000) ** muffled, ctx.currentTime, 0.12);
+    this.duck.gain.setTargetAtTime(1 - down, ctx.currentTime, 0.18);
+    this.air?.tick(air);
+  }
+  /** Where you are, for what it sounds like (src/ambience.ts). */
+  goTo(place: Chapter | null): void {
+    this.place = place;
+    this.air?.go(place);
+  }
+
   /** Switches music (null: silence). Fades the old track out and the new one in; loops unless it's a jingle. */
   music(name: MusicName | null): void {
     this.wanted = name;
     const ctx = this.ctx;
     if (!ctx) return;
-    if (this.track?.name === name) return;
+    if (this.track?.name === name || (this.band?.playing && name)) return; // (it's for after the champion)
     if (this.track) {
       const old = this.track;
       old.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.15);

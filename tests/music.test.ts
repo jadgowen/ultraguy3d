@@ -1,7 +1,7 @@
 // The music: every stage its own, every boss its own (in two phases), laid out as the generator wrote them.
 import { existsSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { MUSIC, PHASED, isPhased } from '../src/audio';
+import { MUSIC, PHASED, REMADE, isPhased } from '../src/audio';
 import { BOSS_THEMES, CHAPTERS, MISSIONS } from '../src/levels';
 
 const file = (name: keyof typeof MUSIC) => `public/audio/${MUSIC[name]}.mp3`;
@@ -35,5 +35,10 @@ describe('the music', () => {
     const missions = MISSIONS.map((m) => CHAPTERS[m.id].music);
     expect(new Set(missions).size).toBe(missions.length);
     for (const c of Object.values(CHAPTERS)) expect(existsSync(file(c.music)), file(c.music)).toBe(true);
+  });
+
+  it('has a brief written for every one that is to be remade', () => {
+    const script = readFileSync('scripts/music.mjs', 'utf8');
+    for (const n of Object.values(REMADE)) expect(script).toContain(`${n}: `);
   });
 });

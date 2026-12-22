@@ -11,6 +11,8 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const OUT = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'audio');
+/** The remade ones that are here (the game reads it: src/audio.ts). */
+const MADE = join(OUT, '..', '..', 'src', 'newMusic.json');
 const API = 'https://api.elevenlabs.io/v1';
 
 const NEGATIVE = ['chiptune', '8-bit', 'vocals with words', 'pop', 'rap', 'lo-fi', 'comedy'];
@@ -103,6 +105,80 @@ Object.assign(TRACKS, {
     ['strings rising with the motif', 'heavy toms', 'wordless choir far off'],
     ['near silence and a heartbeat', 'the motif returning, darker'],
   ),
+});
+
+// ---- Remade: the stages that have been rebuilt since their tracks were made (docs/boss-polish.md round 208) -------
+// Their old tracks play till these are here; each one's switched to as it's made (src/newMusic.json).
+
+Object.assign(TRACKS, {
+  // SPRING LOADED: after VERTEX, over the rooftops, thrown from coil to coil
+  new_mission1: stage(
+    ['bouncy rooftop chase', 'big band brass and surf guitar', 'elastic synth bass', 'breathless and cheeky', '156 bpm'],
+    ['boinging bass riff', 'walking hi-hats', 'guitar stabs on the off-beat'],
+    ['brass melody that leaps up in octaves and falls back', 'hand claps', 'swooping strings on every big jump'],
+    ['drums drop out, a long held note as if in mid air', 'then landing back on the riff'],
+  ),
+  // CUTTING EDGE: Meridian City sliding apart behind you, one straight line at a time
+  new_mission2: stage(
+    ['urgent precision chase', 'staccato strings and razor sharp synths', 'taut dry drums', 'elegant and dangerous', 'minor key', '168 bpm'],
+    ['relentless sixteenth-note string ostinato', 'metallic blade scrapes in rhythm', 'pulsing bass'],
+    ['a cold elegant violin melody', 'accents like cuts, then silence, then on'],
+    ['everything slides down in pitch as if sliced through', 'the ostinato starting again, closer'],
+  ),
+  // SURFACE TENSION: down through a reef that goes dark
+  new_mission3: stage(
+    ['underwater exploration', 'glassy electric piano and marimba', 'warm round bass', 'weightless wonder turning uneasy', '100 bpm'],
+    ['bubbling arpeggios', 'soft brushed drums', 'slow swelling pads like tides'],
+    ['a wide graceful melody on flute and synth', 'whale-like calls far away'],
+    ['darker and deeper, sub bass and sonar pings', 'light coming back in the arpeggios'],
+  ),
+  // LINE OF SIGHT: up a lighthouse, unseen, by the dark
+  new_mission4: stage(
+    ['stealth music', 'pizzicato strings, bass clarinet and brushed drums', 'candlelit library at night', 'tiptoeing and clever', '104 bpm'],
+    ['tiptoeing pizzicato bass line', 'a clock ticking in time', 'long pauses'],
+    ['sly clarinet melody', 'harp runs like a beam of light sweeping past'],
+    ['held breath: one high string note', 'the bass line creeping back'],
+  ),
+  // DRAW DISTANCE: looking for Pip in the fog, lantern by lantern
+  new_mission5: stage(
+    ['lonely foggy marsh', 'muted piano, bowed vibraphone and low cello', 'hollow wooden percussion', 'worried but tender', '84 bpm'],
+    ['sparse piano notes with long echoes', 'distant frogs and water textures', 'soft heartbeat drum'],
+    ['a small hopeful music-box motif calling, and a cello answering it', 'warm lantern-glow strings'],
+    ['the fog closing: dissonant pads', 'the little motif again, nearer'],
+  ),
+  // WHICH WAY IS UP: a house that turns round you
+  new_mission6: stage(
+    ['disorienting puzzle fortress', 'waltz that keeps losing its beat', 'pipe organ, tuned percussion and heavy synth bass', 'grand and topsy-turvy', '112 bpm'],
+    ['lurching organ pattern', 'creaking timber textures', 'heavy downbeats that move'],
+    ['a grand melody that turns upside down halfway', 'timpani rolling round the room'],
+    ['a slow tumble: everything glides down an octave', 'landing on its feet'],
+  ),
+  // NEAR PLANE: the world's edge, coming away in sheets
+  new_mission7: stage(
+    ['edge of the world', 'glitching breakbeat with vast empty pads', 'half the instruments missing at any moment', 'exhilarating vertigo', '138 bpm'],
+    ['drums that cut out and back in', 'thin high synth lines', 'wind'],
+    ['a huge open melody over nothing', 'deep sub drops'],
+    ['down to a single flickering tone', 'the beat snapping back'],
+  ),
+  // BEHIND EVERYTHING: wire, wool, and what's left over
+  new_mission8: stage(
+    ['backstage of reality', 'prepared piano, plucked wire and loom rhythms', 'dark ambient electronic', 'homespun and uncanny', '120 bpm'],
+    ['clacking loom percussion', 'thrumming cables', 'low drone'],
+    ['a threadbare folk melody that keeps unravelling', 'strings picking up the thread'],
+    ['knots of overlapping rhythms', 'pulled tight into the start'],
+  ),
+  // THE BACKS OF THINGS: the credits (src/game/credits.ts: 134 s, place by place, blank to finished)
+  new_ending: {
+    positive_global_styles: ['heartfelt ending credits', 'piano and full warm orchestra with synths', 'starts almost empty and ends enormous', 'the hero theme at last in a major key', 'instrumental', '104 bpm'],
+    negative_global_styles: NEGATIVE,
+    sections: [
+      { section_name: 'Blank', positive_local_styles: ['solo piano, a few notes', 'space'], negative_local_styles: ['drums'], duration_ms: 22000, lines: [] },
+      { section_name: 'Colour', positive_local_styles: ['strings and glockenspiel joining one by one', 'light drums'], negative_local_styles: [], duration_ms: 32000, lines: [] },
+      { section_name: 'Everywhere', positive_local_styles: ['full band, soaring heroic melody', 'brass and choir'], negative_local_styles: [], duration_ms: 40000, lines: [] },
+      { section_name: 'It looks too', positive_local_styles: ['a shy new counter-melody on a single synth joins the hero theme', 'tender'], negative_local_styles: [], duration_ms: 18000, lines: [] },
+      { section_name: 'Home', positive_local_styles: ['the biggest, warmest statement', 'then settling to piano and one last chord'], negative_local_styles: [], duration_ms: 28000, lines: [] },
+    ],
+  },
 });
 
 // ---- The bosses: one track each, in two phases (scripts/music-phases.json) ---------------------------------------
@@ -230,6 +306,10 @@ for (const [name, plan] of Object.entries(TRACKS)) {
       });
       if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 300)}`);
       writeFileSync(path, Buffer.from(await res.arrayBuffer()));
+      if (name.startsWith('new_')) {
+        const list = JSON.parse(readFileSync(MADE, 'utf8'));
+        if (!list.includes(name)) writeFileSync(MADE, `${JSON.stringify([...list, name].sort())}\n`);
+      }
       console.log('ok');
       break;
     } catch (e) {
