@@ -147,12 +147,13 @@ Each mission has its own way to win. Rough length: 10 to 20 minutes each.
 ### Act 1: THE FRONT OF THE WORLD
 
 **1. SPRING LOADED** (Downtown rooftops). **A chase.** VERTEX is bouncing across the rooftops, culling as it goes.
-Keep it in sight, across roofs that only exist while you look at them, and corner it in a water tower.
+Keep up with it, over what it knocks down on the way, and corner it in a water tower.
 *Boss: VERTEX. You get: SPRING BOOTS.*
-*As built:* roof 1 and roof 2; the girders of a building going up (beams a step wide, a gap to jump along one);
-watched planks onto roof 3 and its billboard (slide under); the tall roof (steps up to its upper deck, then a leap
-off it down onto roof 4); more planks, and the water tower. VERTEX waits a roof ahead the whole way, and each roof
-is deleted behind you once you look away. All round: the rest of downtown, the street far below.
+*As built:* he has no tools yet, so the city throws him: the coils VERTEX sheds. Two roofs, then a coil over the
+avenue; a great FIZZ sign, whose one bolt VERTEX takes out, so it falls for a bridge; a long roof with VERTEX stomping
+at the end of it (jump the red shockwaves); a dead end on a skylight, which it comes down through with you on it;
+the atrium, its ambush, and up the balconies by coil; a tower going up (girders, a crane's load, loose planks); and
+a girder over a pivot: you on one end, VERTEX down on the other, and over downtown to the water tower.
 *The fight:* the water tower is a big one (its floor 24 m across, a ledge round it with crates), roofed, with a skylight hatch VERTEX drops in through, windows round it, and steel-plated walls inside. VERTEX's shell
 of plates is shut while it hops, ricochets and slams, and plain shots glance off it. It opens when VERTEX is stuck
 after a slam, dizzy after a ricochet (its line shows on the floor first), after it comes down off the walls,

@@ -1,25 +1,20 @@
-// Mission 1: the rooftops (culling roof by roof, checkpoints on each) and VERTEX's fight (bouncing,
+// Mission 1: the way over downtown on nothing but your legs and VERTEX's coils (the throws, the sign, the long roof's
+// shockwaves, the skylight, the crane, the beam), a bot that plays it with no tools; and VERTEX's fight (bouncing,
 // slams and shockwaves, springing off the walls, coming for you if you stand still), ending with the Spring Boots.
 import { describe, expect, it } from 'vitest';
 import { v3 } from '../src/game/collision';
 import { BOSS_TOUGHNESS, bossTouches, createBoss, damageBoss, stepBoss } from '../src/game/boss';
 import { type SimInput, Sim } from '../src/game/sim';
 import { VERTEX, bankPath, vertexCentre, vertexOpen, waveHits } from '../src/game/vertex';
-import { CHASE, HEDGE, MISSION1, MISSION1_SOURCE, SIGN, TALL_TOP, TOWER_HALL } from '../src/levels/mission1';
+import { SPRINGS, createSprings, stepSprings, throwOf } from '../src/game/springs';
+import { ATRIUM, COILS, LONG, MISSION1, PAD, STANDS, TOWER_HALL } from '../src/levels/mission1';
+import { CHAPTERS } from '../src/levels/index';
 import { MISSION1 as LINES, NOTES } from '../src/story/script';
+import { seeded } from './cityBot';
+import { SpringBot } from './springBot';
 
 const DT = 1 / 120;
 const idle: SimInput = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, firePressed: false, fireHeld: false, slidePressed: false };
-const at = (row: number, col: number) => ({ x: (col + 0.5) * 2, y: 0, z: (row + 0.5) * 2 });
-const rows = MISSION1_SOURCE.rows;
-const find = (ch: string) => {
-  for (let r = 0; r < rows.length; r++) {
-    const c = rows[r].indexOf(ch);
-    if (c >= 0) return { r, c };
-  }
-  throw new Error(ch);
-};
-
 function mission() {
   // (The way, not the fight: no machines shooting you off a jump)
   const sim = new Sim(MISSION1, () => 0.5, [], { tools: [] });
@@ -38,29 +33,22 @@ function run(sim: Sim, seconds: number, input: Partial<SimInput> = {}) {
 
 /** Into the tower and through its door (which locks behind you and wakes VERTEX). */
 function enterTower(sim: Sim) {
-  const d = find('D');
-  const p = at(d.r + 1, d.c);
-  sim.player.pos = v3(p.x + 1, 0.01, p.z);
+  const d = TOWER_HALL.door;
+  sim.player.pos = v3((d.x0 + d.x1) / 2, 0.01, TOWER_HALL.outer.z1 + 1);
   sim.player.yaw = 0;
   return run(sim, 2.5, { moveZ: 1 });
 }
 
-describe('the rooftops', () => {
-  it('has the chase laid out: VERTEX marks on each roof, a trigger and a checkpoint per roof, a note', () => {
-    expect(MISSION1.props!.map((p) => p.id).filter((id) => id.startsWith('vertex')).sort()).toEqual(Array.from({ length: 10 }, (_, i) => `vertex${i}`));
-    // The roofs' dressing: an air conditioner on every unit, the billboard
-    expect(MISSION1.props!.filter((p) => p.id === 'aircon').length).toBe(MISSION1_SOURCE.rows.join('').split('').filter((ch) => 'mou'.includes(ch)).length);
-    expect(MISSION1.props!.some((p) => p.id.startsWith('billboard:'))).toBe(true);
-    expect(MISSION1.triggers!.map((t) => t.id).sort()).toEqual(['bridge', 'garden', 'girders', 'hop1', 'neon', 'roof2', 'roof3', 'roof4', 'tall', 'tower']);
-    for (const t of MISSION1.triggers!) {
-      expect(LINES[t.id]).toBeDefined();
-      expect(CHASE[t.id]).toBeDefined();
-    }
-    // Every mark VERTEX goes to is on the map
-    for (const [mark] of Object.values(CHASE)) if (mark) expect(MISSION1.props!.some((p) => p.id === mark)).toBe(true);
-    expect(MISSION1.checkpoints.length).toBe(9);
+describe('the way there', () => {
+  it('has its cast: a trigger for every line, somewhere for VERTEX to be all along it, a note, plenty of checkpoints', () => {
+    const cues = MISSION1.triggers!.map((t) => t.id);
+    expect(cues).toEqual(['hop1', 'roof2', 'roof3', 'sign', 'long', 'corner', 'atrium', 'fall', 'site', 'load', 'planks', 'beam', 'tower']);
+    for (const id of cues) if (id !== 'fall') expect(LINES[id], id).toBeDefined(); // (the glass going says it: LINES.glass)
+    for (const s of STANDS.slice(1)) expect([...cues, 'flung'], s.on).toContain(s.on);
+    expect(MISSION1.checkpoints.length).toBeGreaterThanOrEqual(12);
     expect(NOTES[MISSION1.notes![0].id]).toBeDefined();
-    expect(MISSION1.boss?.kind).toBe('vertex');
+    expect(MISSION1.enemies.length).toBeGreaterThanOrEqual(20);
+    expect(MISSION1.spawn.z - TOWER_HALL.outer.z1).toBeGreaterThan(400);
   });
 
   it('no double jump on the mission: the Spring Boots are the prize', () => {
@@ -69,155 +57,167 @@ describe('the rooftops', () => {
     expect(sim.player.maxAirJumps).toBe(0);
   });
 
-  it('each roof gives a checkpoint as you reach it, so a deleted roof is never where you come back', () => {
-    const sim = mission();
-    // Run from roof 1 across the jump onto roof 2
-    const s = at(find('a').r + 2, 7);
-    sim.player.pos = v3(s.x, 0.01, s.z);
-    const ev = run(sim, 2.2, { moveZ: 1, jumpHeld: true, jumpPressed: true });
-    expect(ev.some((e) => e.type === 'trigger' && e.id === 'roof2')).toBe(true);
-    expect(ev.some((e) => e.type === 'checkpoint')).toBe(true);
-    expect(ev.some((e) => e.type === 'pit')).toBe(false);
-    sim.cullWhenUnseen('roof1');
-    run(sim, 0.1);
-    expect(sim.culled.has('roof1')).toBe(true);
-    // Fall off the roof: back on roof 2, not roof 1
-    sim.player.pos = v3(0.5, -15, sim.player.pos.z);
-    run(sim, 0.5);
-    expect(sim.player.pos.z).toBeLessThan(at(find('b').r, 0).z);
-  });
-});
-
-describe('the way', () => {
-  it('every row is as wide as the rest', () => {
-    for (const r of rows) expect(r.length).toBe(rows[0].length);
-  });
-
-  it('the girders: one beam from roof 2 to the planks, turns and a gap along it', () => {
-    // Walk the beams (and the decks), from the south deck to the north one
-    const ok = (r: number, c: number) => ['=', 'i', 'h', 'E', 'r', '!'].includes(rows[r]?.[c] ?? '');
-    const from = find('E'), to = find('i');
-    const seen = new Set<string>();
-    const reach = (gap: number) => {
-      seen.clear();
-      const todo = [from];
-      seen.add(`${from.r},${from.c}`);
-      while (todo.length) {
-        const { r, c } = todo.shift()!;
-        if (r === to.r && c === to.c) return true;
-        for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          for (let k = 1; k <= gap + 1; k++) {
-            const nr = r + dr * k, nc = c + dc * k;
-            if (!ok(nr, nc)) continue;
-            if (!seen.has(`${nr},${nc}`)) {
-              seen.add(`${nr},${nc}`);
-              todo.push({ r: nr, c: nc });
-            }
-            break;
-          }
-        }
-      }
-      return false;
-    };
-    expect(reach(0)).toBe(false); // not without a jump
-    expect(reach(1)).toBe(true); // gaps a cell wide: a jump
-    // The beams are a step wide: no 2 x 2 of steel anywhere but the decks
-    const beams = MISSION1.blocks.filter((b) => b.group === 'girders');
-    expect(beams.length).toBeGreaterThan(5);
-  });
-
-  it("the tall roof: steps up it no higher than a jump each, and off the top, a run and a jump carries you over the gap onto roof 4", () => {
-    const tops = MISSION1.blocks.filter((b) => b.group === 'tall').map((b) => b.max.y);
-    const steps = [...new Set(tops)].sort((a, b) => a - b);
-    for (let i = 1; i < steps.length; i++) expect(steps[i] - steps[i - 1]).toBeLessThan(1.6);
-    expect(Math.max(...steps)).toBe(TALL_TOP);
-    // Off the deck's north edge, running, with no double jump
-    const sim = mission();
-    const deck = MISSION1.blocks.filter((b) => b.group === 'tall' && b.max.y === TALL_TOP).sort((a, b) => a.min.z - b.min.z)[0];
-    const roof4 = MISSION1.blocks.filter((b) => b.group === 'roof4').sort((a, b) => b.max.z - a.max.z)[0];
-    expect(deck.min.z - roof4.max.z).toBeGreaterThan(3); // a real gap
-    sim.player.pos = v3(19, TALL_TOP, deck.min.z + 5);
-    sim.player.yaw = 0;
-    run(sim, 0.2);
-    run(sim, 0.6, { moveZ: 1 });
-    // Jump at the edge
-    for (let i = 0; i < 120 && sim.player.pos.z > deck.min.z + 0.4; i++) sim.step({ ...idle, moveZ: 1, jumpHeld: true }, DT);
-    sim.step({ ...idle, moveZ: 1, jumpHeld: true, jumpPressed: true }, DT);
-    run(sim, 1.5, { moveZ: 1, jumpHeld: true });
-    expect(sim.player.pos.y).toBeCloseTo(0, 1);
-    expect(sim.player.pos.z).toBeLessThan(roof4.max.z);
-  });
-});
-
-describe('the longer way', () => {
-  /** Whether you can walk (no jumping) from row `from` to row `to` over the cells `ok` allows. */
-  const walk = (ok: (ch: string) => boolean, from: number, to: number) => {
-    const seen = new Set<string>();
-    const todo = [...rows[from]].flatMap((ch, c) => (ok(ch) ? [{ r: from, c }] : []));
-    for (const t of todo) seen.add(`${t.r},${t.c}`);
-    while (todo.length) {
-      const { r, c } = todo.shift()!;
-      if (r === to) return true;
-      for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const nr = r + dr, nc = c + dc;
-        if (!ok(rows[nr]?.[nc] ?? ' ') || seen.has(`${nr},${nc}`)) continue;
-        seen.add(`${nr},${nc}`);
-        todo.push({ r: nr, c: nc });
-      }
+  it('every checkpoint puts you down on something solid, clear of its walls', () => {
+    for (const cp of MISSION1.checkpoints) {
+      const sim = mission();
+      sim.culled.delete('signDown');
+      sim.cullGroup('glass', 'hidden');
+      sim.player.pos = { ...cp.spawn };
+      run(sim, 0.4);
+      expect(sim.player.grounded, JSON.stringify(cp.spawn)).toBe(true);
+      expect(Math.abs(sim.player.pos.y - cp.spawn.y)).toBeLessThan(0.3);
     }
-    return false;
-  };
+  });
+});
 
-  it('is a good deal longer than it was: ten roofs and the way between, 220 m of it', () => {
-    expect(rows.length * MISSION1_SOURCE.cell).toBeGreaterThanOrEqual(220);
-    expect(MISSION1.enemies.length).toBeGreaterThanOrEqual(22);
+describe('the coils', () => {
+  /** Onto a coil, hands off: where you come down. */
+  function ride(id: string, input: Partial<SimInput> = {}) {
+    const sim = mission(), c = COILS.find((k) => k.id === id)!;
+    sim.cullGroup('glass', 'hidden');
+    sim.player.pos = { ...c.at, y: c.at.y + 0.01 };
+    sim.player.yaw = Math.atan2(-(c.to.x - c.at.x), -(c.to.z - c.at.z));
+    const evs = run(sim, 0.5, {});
+    expect(evs.some((e) => e.type === 'coil' && e.what === 'throw'), id).toBe(true);
+    expect(sim.springs!.ride, id).not.toBeNull();
+    evs.push(...run(sim, throwOf(c).time - 0.2, input));
+    const at = { ...sim.player.pos };
+    return { sim, c, evs, at, down: evs.find((e) => e.type === 'coil' && e.what === 'down') };
+  }
+
+  for (const c of COILS.filter((k) => !k.beam)) it(`${c.id}: puts you down where it's aimed, whatever you do on the way`, () => {
+    for (const input of [{}, { moveZ: 1, jumpHeld: true }, { moveX: 1 }, { moveX: -1, moveZ: -1 }]) {
+      const { sim, down, evs } = ride(c.id, input);
+      expect(down, JSON.stringify([input, sim.player.pos])).toBeDefined();
+      const at = (down as { at: { x: number; y: number; z: number } }).at;
+      expect(at.y).toBeCloseTo(c.to.y, 1);
+      expect(Math.hypot(at.x - c.to.x, at.z - c.to.z)).toBeLessThan(3.6); // (leaned on it all the way)
+      expect(evs.some((e) => e.type === 'pit')).toBe(false);
+      if (!Object.keys(input).length) expect(Math.hypot(at.x - c.to.x, at.z - c.to.z)).toBeLessThan(0.8);
+    }
   });
 
-  it('VERTEX leads you section by section, and each one you reach deletes the one you came from', () => {
-    const order = ['hop1', 'roof2', 'garden', 'girders', 'roof3', 'bridge', 'tall', 'roof4', 'neon', 'tower'];
-    const groups = ['roof1', 'roof2', 'garden', 'girders', 'roof3', 'bridge', 'tall', 'roof4', 'neon'];
-    order.forEach((id, i) => {
-      expect(CHASE[id][0]).toBe(id === 'tower' ? null : `vertex${i + 1}`);
-      expect(CHASE[id][1]).toBe(i === 0 ? null : groups[i - 1]);
-    });
+  it('none of them is a jump you could make yourself', () => {
+    for (const c of COILS) expect(Math.hypot(c.to.x - c.at.x, c.to.z - c.at.z) > 6 || c.to.y - c.at.y > 3, c.id).toBe(true);
   });
 
-  it('the roof garden: hedges a jump clears, and a way through between them on foot', () => {
-    expect(HEDGE).toBeLessThan(1.5);
-    const top = rows.findIndex((r) => r.includes('0')), bottom = find('-').r;
-    expect(walk((ch) => '-+0pAz$'.includes(ch) && ch !== ' ', bottom, top)).toBe(true);
-    // ...but not straight: the hedges are in the way
-    const straight = rows.slice(top, bottom + 1).every((r) => 'B' !== r[9]);
-    expect(straight).toBe(false);
+  it('a hit in the air does not knock you off a throw', () => {
+    const sim = mission(), c = COILS[0];
+    sim.player.pos = { ...c.at, y: 0.01 };
+    run(sim, 0.8);
+    expect(sim.springs!.ride).not.toBeNull();
+    sim.hurt(1, v3(0, 10, -60), true);
+    const evs = run(sim, 1.6);
+    expect(evs.some((e) => e.type === 'coil' && e.what === 'down')).toBe(true);
+    expect(sim.player.pos.y).toBeCloseTo(4, 1);
   });
+});
 
-  it("the sign roof: steel too tall to hop, and a slalom through it", () => {
-    expect(SIGN).toBeGreaterThan(2);
-    const top = rows.findIndex((r) => r.includes('%')), bottom = find('q').r;
-    expect(walk((ch) => 'eqUyw~%'.includes(ch) && ch !== ' ', bottom, top)).toBe(true);
-  });
-
-  it('the skybridge: a span gone in the middle, and a run and a jump carries you over it', () => {
-    const t = find('t').r;
-    let gap = t - 1;
-    while (rows[gap][9] !== ' ') gap--;
-    expect(rows[gap - 1][9]).not.toBe(' '); // a single span: one cell
+describe('VERTEX, on the way', () => {
+  /** A mission at `at`, with VERTEX on to stand `n`. */
+  function from(n: number, at: { x: number; y: number; z: number }) {
     const sim = mission();
-    const from = at(gap + 4, 9);
-    sim.player.pos = v3(from.x, 0.01, from.z);
-    sim.player.yaw = 0;
-    run(sim, 0.2);
-    const edge = at(gap + 1, 9).z - 0.6;
-    for (let i = 0; i < 240 && sim.player.pos.z > edge; i++) sim.step({ ...idle, moveZ: 1, jumpHeld: true }, DT);
-    sim.step({ ...idle, moveZ: 1, jumpHeld: true, jumpPressed: true }, DT);
-    run(sim, 1, { moveZ: 1 });
-    expect(sim.player.pos.y).toBeCloseTo(0, 1);
-    expect(sim.player.pos.z).toBeLessThan(at(gap - 1, 9).z + 1);
+    for (let i = 1; i <= n; i++) if (STANDS[i].on) sim.fired.add(STANDS[i].on!);
+    sim.player.pos = { ...at };
+    const s = sim.springs!;
+    s.stand = n;
+    s.hop = STANDS[n].hops.length - 1;
+    s.pos = { ...STANDS[n].hops[s.hop].to };
+    return sim;
+  }
+
+  it('takes out the sign: it is up till then, and a way across once it is down', () => {
+    const sim = mission();
+    expect(sim.culled.has('signDown')).toBe(true);
+    sim.fired.add('hop1').add('roof2');
+    sim.player.pos = v3(0, 4.01, -80);
+    const evs = run(sim, 8);
+    expect(evs.filter((e) => e.type === 'chase' && (e.what === 'topple' || e.what === 'toppled')).length).toBe(2);
+    expect(sim.culled.has('signUp')).toBe(true);
+    expect(sim.culled.has('signDown')).toBe(false);
+    // Over it on foot
+    sim.springs!.waves = [];
+    const over = run(sim, 4.5, { moveZ: 1 });
+    expect(over.some((e) => e.type === 'pit')).toBe(false);
+    expect(sim.player.pos.z).toBeLessThan(-108);
   });
 
-  it('the city stands close round it, not far off over a plain', () => {
-    expect(MISSION1.scenery?.city?.alley).toBeLessThanOrEqual(8);
+  it('on the long roof it stomps: a shockwave down the length of it, that hurts stood still and misses if you jump', () => {
+    const still = from(3, v3(0, LONG.y + 0.01, -125));
+    const evs = run(still, 7);
+    expect(evs.filter((e) => e.type === 'chase' && e.what === 'stomp').length).toBeGreaterThan(1);
+    expect(evs.some((e) => e.type === 'hurt' && e.amount === SPRINGS.wave.damage)).toBe(true);
+    // (Up on an air conditioner you are over it)
+    const up = from(3, v3(4, LONG.y + 1.21, -127));
+    expect(run(up, 7).some((e) => e.type === 'hurt')).toBe(false);
   });
+
+  it('comes down through the skylight with you on it: down you go, to the atrium, and only the coils go up again', () => {
+    const sim = from(4, v3(0, 4.01, -183));
+    const evs = run(sim, 4.5);
+    expect(evs.some((e) => e.type === 'broken' && e.group === 'glass')).toBe(true);
+    expect(sim.player.pos.y).toBeCloseTo(ATRIUM.floor, 1);
+    expect(evs.some((e) => e.type === 'pit')).toBe(false);
+    expect(evs.some((e) => e.type === 'checkpoint')).toBe(true);
+    expect(ATRIUM.low - ATRIUM.floor).toBeGreaterThan(3);
+  });
+
+  it('the beam: stand on the low end, down it comes on the high one, and over you go to the tower. Step off, and it tries again', () => {
+    const c = COILS.find((k) => k.beam)!;
+    const sim = from(8, { ...c.at, y: c.at.y + 0.05 });
+    run(sim, 0.4);
+    expect(sim.springs!.beam).toBe('up');
+    // Off it, before it lands: nothing thrown
+    sim.player.pos = v3(5, c.at.y, -328);
+    expect(run(sim, 2).some((e) => e.type === 'coil')).toBe(false);
+    run(sim, 2.5);
+    expect(sim.springs!.beam).toBe('idle');
+    // On it, and stay on
+    sim.player.pos = { ...c.at, y: c.at.y + 0.05 };
+    const evs = run(sim, 6.2);
+    expect(evs.some((e) => e.type === 'coil' && e.what === 'fling')).toBe(true);
+    expect(evs.some((e) => e.type === 'trigger' && e.id === 'flung')).toBe(true);
+    const p = sim.player.pos;
+    expect(p.y).toBeCloseTo(0, 1);
+    expect(p.x > PAD.x0 && p.x < PAD.x1 && p.z > PAD.z0 && p.z < PAD.z1).toBe(true);
+    // It went with you, and it's gone in through the tower's roof
+    run(sim, 3);
+    expect(sim.springs!.away).toBe(true);
+  });
+
+  it('catches up if you get ahead of it, stand by stand', () => {
+    const s = createSprings(MISSION1.springs!);
+    const fired = new Set(['hop1', 'roof2', 'sign', 'long', 'corner']);
+    for (let t = 0; t < 14; t += DT) stepSprings(s, DT, { feet: v3(0, 60, 0), grounded: false, safe: true }, (id) => fired.has(id));
+    expect(s.stand).toBe(4);
+    expect(s.away).toBe(true);
+  });
+
+  it('from the start again: the sign is up again, the skylight whole', () => {
+    const sim = from(8, v3(0, 32.05, -326));
+    sim.cullGroup('glass', 'broken');
+    sim.restartStage();
+    expect(sim.culled.has('glass')).toBe(false);
+    expect(sim.culled.has('signDown')).toBe(true);
+    expect(sim.springs!.stand).toBe(0);
+  });
+});
+
+describe('all of it, on his own two legs', () => {
+  it('a bot with no tools at all gets from the first roof to the tower door', () => {
+    let through = 0, falls = 0;
+    for (const seed of [1, 2, 4, 6]) {
+      const sim = new Sim(CHAPTERS.mission1.level, seeded(seed), [], { tools: [] });
+      const bot = new SpringBot();
+      for (let t = 0; t < 260 && !bot.done; t += DT) {
+        sim.step(bot.input(sim), DT);
+        for (const e of sim.drain()) if (e.type === 'pit') falls++;
+      }
+      if (bot.done) through++;
+    }
+    expect(through).toBe(4);
+    expect(falls).toBeLessThanOrEqual(1);
+  }, 60000);
 });
 
 describe('VERTEX', () => {

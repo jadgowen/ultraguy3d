@@ -19,6 +19,7 @@ import type { Rail } from './grind';
 import type { MoverSpec, WatchSpec } from './watch';
 import type { GlowSpec } from './glow';
 import type { SheetSpec } from './sheets';
+import type { SpringSpec } from './springs';
 import type { TipSpec, WeightPlate, WeightSpec } from './weights';
 
 export type BlockKind = 'floor' | 'wall' | 'platform' | 'block';
@@ -275,6 +276,8 @@ export interface Level {
   collapse?: CollapseSpec;
   /** CLIP's sheets, and what they cut (Mission 7). */
   sheets?: SheetSpec[];
+  /** VERTEX's springs, its chase, and the city it brings down (Mission 1: src/game/springs.ts). */
+  springs?: SpringSpec;
   /** The cut: the city sliced away behind you, a section at a time (Mission 2: src/game/sweep.ts). */
   sweep?: SweepSpec;
   /** EDGE's cuts across the way (Mission 2: src/game/slices.ts). */

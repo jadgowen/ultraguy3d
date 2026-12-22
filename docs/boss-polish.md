@@ -2516,6 +2516,27 @@ Asked for: "i want you to do revamps for NORMAL, FOG, and CLIP next. power throu
 - ☐ **Played by hand**: how hard the tug of war pulls (`CLIP.creep`, `CLIP.shove`), how close the edge runs
   (`CLIP.run.edge`; `speed` in the level's `collapse`), and whether the dash explains itself.
 
+## Round 187: SPRING LOADED, rebuilt: he can't jump, so the city throws him; and one ring that always means jump
+
+Mission 1, first roof to tower door, for an UltraGuy with nothing on him but a blaster. VERTEX's fight is as it was.
+
+- ☑ **The rings.** Every hop VERTEX made put out the same lime ring as its shockwave. Now an ordinary landing is a puff
+  of dust, no ring at all; and the shockwave that hurts is a low wall of fire, red and white hot, as wide as what
+  catches you (`src/render/shockring.ts`). The tower floor's painted rings were lime too: old white paint now. CULL's
+  copy of VERTEX (Mission 9) has the red one as well.
+- ☑ **Coils** (`src/game/springs.ts`): springs VERTEX sheds. Step on one and it throws you up and over to where it's aimed,
+  its way through the air dotted out ahead of you. Lime is always good for you; red never is.
+- ☑ **The way** (`src/levels/mission1.ts`, drawn by `src/render/springtown.ts`), about 420 m of it, from 14 m down to 32 m
+  up: over the avenue in one bound; the FIZZ sign, that VERTEX knocks down for a bridge; the long roof, with VERTEX
+  stomping at the far end and its shockwaves coming down the length of it (what the fight will ask of you, taught
+  first); the skylight, that it comes down through with you on it, into the atrium (THE ATRIUM, the miniboss) and up
+  again by coils; the site, its girders, a load on a crane's hook, planks that give; and the beam: you on the low end,
+  VERTEX down on the high one, and 70 m over downtown to the water tower.
+- ☑ **A bot with no tools plays it** (`tests/springBot.ts`): first roof to tower door in about 1 min 40 s, 4 seeds of 4, now and
+  then going down once to the atrium's ambush. Every coil lands you where it's aimed however you lean on it.
+- ☐ **Played by hand**: how often it stomps on the long roof (`every` in the level's `STANDS`; `SPRINGS.wave`), how hard the
+  atrium's ambush is this early, and whether the green ring on the beam explains itself.
+
 ## Next
 
 <!-- Add notes here as you play. -->

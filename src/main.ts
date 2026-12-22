@@ -106,7 +106,6 @@ import { COLLAPSE_PLANE, DoorMeshes, GoalMesh, buildWorld, disposeTree, mistSky,
 import { chipWall } from './render/walls';
 import { ACT2_CRAWL, ACT3_CRAWL, ACT4_CRAWL, CORE_BROKEN, CRAWL, FIT, HAULER, HINTS, HOMECOMING, HUB, type Line, DEPTHWORKS, MISSION1, MISSION2, MISSION3, MISSION4, MISSION5, MISSION6, MISSION7, MISSION8, MISSION9, SORTIE, WALKER, VANTAGE, RAILYARD, ENDING_CRAWL, MACHINES, NOTES, OVERDRIVE_LINES, PROLOGUE } from './story/script';
 import { RAMP_GROUP, WORKSHOP_GROUP } from './levels/homecoming';
-import { CHASE } from './levels/mission1';
 import { Lighthouse } from './render/lighthouse';
 import { SeenHud } from './seenHud';
 import { SWEEP, wayAt } from './game/sweep';
@@ -115,7 +114,9 @@ import { SlashWaves } from './render/slashWave';
 import { AirBursts } from './render/airBurst';
 import { EDGE } from './game/edge';
 import { VertexMesh } from './render/vertex';
+import { SIGN } from './levels/mission1';
 import { TowerDressing } from './render/tower';
+import { SpringTown } from './render/springtown';
 import { DomeDressing } from './render/faceDome';
 import { SpikeMeshes } from './render/spikes';
 import { FACE, domePower, panelBuilt } from './game/face';
@@ -319,6 +320,8 @@ let finishing: Finishing | null = null;
 let vertexMesh!: VertexMesh;
 /** Mission 1: VERTEX's water tower, dressed (its roof, windows, walls). */
 let tower: TowerDressing | null = null;
+/** Mission 1: its coils, its sign, its skylight, its beam (src/render/springtown.ts). */
+let springTown: SpringTown | null = null;
 /** Mission 3: FACE's dome, dressed (its force field, plates, pylons). */
 let dome: DomeDressing | null = null;
 /** FACE's cinematic: how many of its panels have locked into place (a click each). */
@@ -339,13 +342,11 @@ let normalGlances = 0;
 let vertexGlances = 0;
 /** Mission 2: lines already said (the hold, EDGE at half health). */
 const said = new Set<string>();
-/** Mission 1: VERTEX leading you over the roofs (before the fight). Where it is, where it's hopping to. */
 /** The walker mission's COLLATERAL milestones Rivet's passed (COLLATERAL_STEPS). */
 let collateralSaid = 0;
 /** SCALE's town: a rampage, things brought down one on the heels of the last (how many; time left to keep it going; the bill when it started). */
 const RAMPAGE_WINDOW = 2.2;
 const rampage = { n: 0, t: 0, from: 0 };
-let lead: { pos: Vec3; from: Vec3; to: Vec3 | null; t: number; squash: number } | null = null;
 let sim!: Sim;
 let stageRoot: THREE.Group | null = null;
 let followSun!: (focus: THREE.Vector3) => void;
@@ -463,8 +464,6 @@ function loadChapter(id: Chapter): void {
     sim.away.add('pip');
     storyMeshes.setPip(false);
   }
-  const start = sim.level.props?.find((p) => p.id === 'vertex0');
-  lead = start ? { pos: { ...start.pos }, from: { ...start.pos }, to: null, t: 0, squash: 0 } : null;
 }
 
 /** Between Missions 4 and 5: the fog came into the Hauler and took Pip. */
@@ -472,51 +471,17 @@ function pipTaken(): boolean {
   return save.met.includes('pipTaken') && save.done.includes('mission4') && !save.done.includes('mission5');
 }
 
-/** VERTEX bounces on ahead: to the mark called `id`, or (null) up and over into its tower. */
-function leadTo(id: string | null): void {
-  if (!lead) return;
-  const mark = id ? sim.level.props?.find((p) => p.id === id)?.pos : null;
-  const boss = sim.level.boss?.pos;
-  const to = mark ?? (boss ? { x: boss.x, y: 17, z: boss.z } : null);
-  if (!to) return;
-  lead.from = { ...lead.pos };
-  lead.to = { ...to };
-  lead.t = 0;
-  sound.play('jump', { volume: 0.6, rate: 0.6, at: lead.pos, listener: camera.position });
-}
-
-/** Moves the leading VERTEX: arcs between roofs, bounces on the spot while it waits. */
-function updateLead(dt: number, time: number): void {
-  const bossAwake = sim.boss && sim.boss.mode !== 'dormant';
-  if (!lead || bossAwake) return; // in the fight, vertexMesh.sync draws it
-  const p = sim.player.pos;
-  const yaw = Math.atan2(-(p.x - lead.pos.x), -(p.z - lead.pos.z));
-  lead.squash = Math.max(0, lead.squash - dt * 4);
-  if (lead.to) {
-    lead.t = Math.min(1, lead.t + dt / 1.2);
-    const k = lead.t;
-    const high = Math.max(lead.from.y, lead.to.y) + 7;
-    // A parabola through from, the top and to
-    const y = (1 - k) * (1 - k) * lead.from.y + 2 * k * (1 - k) * (2 * high - (lead.from.y + lead.to.y) / 2) + k * k * lead.to.y;
-    lead.pos = { x: lead.from.x + (lead.to.x - lead.from.x) * k, y, z: lead.from.z + (lead.to.z - lead.from.z) * k };
-    if (k >= 1) {
-      const over = lead.to.y > 10; // gone into its tower
-      lead.to = null;
-      lead.squash = 1;
-      if (over) {
-        vertexMesh.lead(null, 0, 0, false, time);
-        lead = null;
-        return;
-      }
-      sound.play('land', { volume: 0.5, at: lead.pos, listener: camera.position });
-    }
-    vertexMesh.lead(lead.pos, yaw, lead.squash, true, time);
-    return;
-  }
+/** VERTEX, leading you on (Mission 1, before the fight: src/game/springs.ts has where it is), facing you. */
+function updateLead(time: number): void {
+  const s = sim.springs;
+  if (!s || (sim.boss && sim.boss.mode !== 'dormant')) return; // in the fight, vertexMesh.sync draws it
+  if (s.away) return vertexMesh.lead(null, 0, 0, false, time);
+  const p = sim.player.pos, yaw = Math.atan2(-(p.x - s.pos.x), -(p.z - s.pos.z));
   // Waiting: little bounces on the spot
-  const hop = Math.abs(Math.sin(time * 3.2)) * 0.7;
-  if (hop < 0.05) lead.squash = Math.max(lead.squash, 0.6);
-  vertexMesh.lead({ x: lead.pos.x, y: lead.pos.y + hop, z: lead.pos.z }, yaw, lead.squash, hop > 0.05, time);
+  const waiting = !s.air && s.beam === 'idle' && !s.spec.stands[s.stand].stomps;
+  const hop = waiting ? Math.abs(Math.sin(time * 3.2)) * 0.7 : 0;
+  const squash = waiting && hop < 0.05 ? Math.max(s.squash, 0.6) : s.squash;
+  vertexMesh.lead({ x: s.pos.x, y: s.pos.y + hop, z: s.pos.z }, yaw, squash, !!s.air || hop > 0.05, time);
 }
 
 function build(info: { level: Level; music: MusicName }, s: Sim): void {
@@ -551,6 +516,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   storyMeshes = new StoryMeshes(root, info.level);
   vertexMesh = new VertexMesh(root);
   tower = info.level.boss?.kind === 'vertex' ? new TowerDressing(root) : null;
+  springTown = info.level.springs ? new SpringTown(root, sim) : null;
   edgeMesh = new EdgeMesh(root);
   faceMesh = new FaceMesh(root);
   dome = info.level.boss?.kind === 'face' ? new DomeDressing(root, info.level.boss.pos) : null;
@@ -631,7 +597,6 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   edgeParries = 0;
   normalGlances = 0;
   vertexGlances = 0;
-  lead = null;
   dress('buster');
   if (sim.viewports) arm.setColors('#e8ecef', VIEWPORT.colours[0]); // (Rivet's Viewport Gun)
   started = false;
@@ -729,7 +694,7 @@ function beginChapter(): void {
     hud.note(...HINTS.start, 6, '#9fd8ff');
   } else if (chapter === 'mission1') {
     dialogue.radio(MISSION1.start);
-    hud.note(`MISSION ${missionNumber('mission1')}`, 'keep VERTEX in sight', 4, '#c8f040');
+    hud.note(`MISSION ${missionNumber('mission1')}`, 'after VERTEX. Step on the coils it leaves; jump the red shockwaves', 6, '#c8f040');
   } else if (chapter === 'mission2') {
     dialogue.radio(MISSION2.start);
     hud.note(`MISSION ${missionNumber('mission2')}`, 'stay ahead of the cut', 4, '#ff5a6a');
@@ -1217,14 +1182,11 @@ function storyTrigger(id: string): void {
   if (lines) dialogue.radio(lines);
 }
 
-/** Mission 1's beats: each new roof sends VERTEX on, and deletes the roof before last when unseen. */
+/** Mission 1's beats (VERTEX goes on by the same triggers: src/game/springs.ts). */
 function missionTrigger(id: string): void {
-  const step = CHASE[id];
-  if (!step) return;
-  leadTo(step[0]);
-  if (step[1]) sim.cullWhenUnseen(step[1]);
   const lines = MISSION1[id];
-  if (lines) dialogue.radio(lines);
+  // (Past the first roofs it all goes by quickly: what's said is about where you are now)
+  if (lines) dialogue.radio(lines, id !== 'hop1' && id !== 'roof2');
 }
 
 /** The way home: the workshop's gone; Rivet calls; the Hauler flies in; aboard, Act 1 ends. */
@@ -1441,8 +1403,9 @@ let dashKick = 0;
  * A boss's heavy blows (slams, landings, bursts, strikes), and how hard each lands (1: the heaviest) in the boss's
  * colour. On top of each one's own effects: see bossBlow.
  */
-const BOSS_BLOWS: Partial<Record<SimEvent['type'], { power: number; colour: string }>> = {
-  vertexLand: { power: 1, colour: '#b8ff3a' }, vertexWave: { power: 0.8, colour: '#b8ff3a' },
+const BOSS_BLOWS: Partial<Record<SimEvent['type'], { power: number; colour: string; ring?: boolean }>> = {
+  // (VERTEX's shockwave is its own ring, and the only one: its ordinary hops land with none, so a ring always means jump)
+  vertexWave: { power: 0.8, colour: '#ff5a1f', ring: false },
   edgeSlam: { power: 1, colour: '#ff5a6a' }, edgeLunge: { power: 0.6, colour: '#ff5a6a' }, edgeSlash: { power: 0.45, colour: '#ff5a6a' },
   faceBurst: { power: 1, colour: '#5fe0ff' },
   meshDive: { power: 1, colour: '#c08aff' }, meshLand: { power: 0.8, colour: '#c08aff' },
@@ -1456,10 +1419,10 @@ const BLOW = { range: 20, stop: 0.05 };
 /** A boss's blow lands at `at`: a shockwave ring out flat over the floor in its colour, dust thrown up, a deep boom
  *  and a thump; close by (more, the closer and heavier), the view jolted and kicked wide, a rumble, and right by you
  *  a beat of freeze. */
-function bossBlow(at: Vec3, b: { power: number; colour: string }): void {
+function bossBlow(at: Vec3, b: { power: number; colour: string; ring?: boolean }): void {
   const floor = floorUnder(at.x, at.y + 0.5, at.z) ?? at.y;
   const ground = { x: at.x, y: floor + 0.06, z: at.z };
-  airBursts.start(ground, { colour: b.colour, reach: 3 + 4 * b.power, jet: false });
+  if (b.ring !== false) airBursts.start(ground, { colour: b.colour, reach: 3 + 4 * b.power, jet: false });
   particles.burst(ground, ['#c9d2dc', '#9aa6b4', b.colour], Math.round(10 + 16 * b.power), 5 + 4 * b.power, 0.08, 0.5, 6);
   const c = sim.chest();
   const near = Math.max(0, 1 - Math.hypot(c.x - at.x, c.y - at.y, c.z - at.z) / (BLOW.range * (0.5 + 0.5 * b.power)));
@@ -3035,6 +2998,62 @@ function present(): void {
           hud.note('THE RANGE', `break all ${ev.n} targets, quick as you can · the steel-rimmed ones only to the Edge Blade · beat ${RANGE.medals.map((m) => `${m.name.toLowerCase()} ${m.time}s`).reverse().join(', ')}`, 7, '#e83a3a');
         }
         break;
+      case 'coil': {
+        if (ev.what === 'press') {
+          sound.synth('clang', { volume: 0.35, at: ev.at, listener: ear });
+          break;
+        }
+        if (ev.what === 'down') {
+          // Down again, from a long way up
+          particles.burst(ev.at, ['#c9d2dc', '#9aa6b4', '#ffffff'], 26, 6, 0.09, 0.5, 5);
+          sound.play('land', { volume: 0.9, rate: 0.7 });
+          shake = Math.max(shake, 0.28);
+          rumble(input.padDevice, 220, 0.8, 0.5);
+          break;
+        }
+        // Thrown: lime off the coil, a kick wide, the wind (and off the beam, all of it more)
+        const big = ev.what === 'fling';
+        airBursts.start({ x: ev.at.x, y: ev.at.y + 0.3, z: ev.at.z }, { colour: '#c8ff3a', reach: big ? 5 : 3 });
+        particles.burst(ev.at, ['#c8ff3a', '#f4ffd8', '#ffffff'], big ? 50 : 26, big ? 12 : 8, 0.09, 0.6, 4);
+        sound.play('jump', { volume: 1, rate: big ? 0.45 : 0.6 });
+        sound.play('whoosh', { volume: big ? 1 : 0.7, rate: big ? 0.5 : 0.8 });
+        dashKick = Math.max(dashKick, big ? 20 : 12);
+        speedLines.burst(1);
+        shake = Math.max(shake, big ? 0.35 : 0.14);
+        rumble(input.padDevice, big ? 400 : 200, 0.7, 0.9);
+        break;
+      }
+      case 'chase': {
+        // VERTEX, on ahead of you
+        const far = Math.hypot(ev.at.x - ear.x, ev.at.y - ear.y, ev.at.z - ear.z), near = Math.max(0, 1 - far / 45);
+        if (ev.what === 'hop') sound.play('jump', { volume: 0.7, rate: 0.55, at: ev.at, listener: ear });
+        else if (ev.what === 'land') {
+          sound.play('land', { volume: 0.7, rate: 0.8, at: ev.at, listener: ear });
+          particles.burst(ev.at, ['#c9d2dc', '#9aa3ad'], 10, 4, 0.07, 0.4, 3);
+          springTown?.crack(ev.at, 0.6);
+        } else if (ev.what === 'stomp' || ev.what === 'heavy') {
+          const heavy = ev.what === 'heavy';
+          particles.burst(ev.at, heavy ? ['#c9d2dc', '#8a8e98', '#ffffff'] : ['#ff5a1f', '#ffb03a', '#c9d2dc'], heavy ? 40 : 18, heavy ? 10 : 7, 0.1, 0.7, 5);
+          sound.play('explode', { volume: heavy ? 0.9 : 0.55, rate: heavy ? 0.6 : 0.8, at: ev.at, listener: ear });
+          if (!heavy) sound.synth('erupt', { volume: 0.3, at: ev.at, listener: ear });
+          shake = Math.max(shake, (heavy ? 0.45 : 0.22) * near);
+          rumble(input.padDevice, 200, near * 0.8, near * 0.5);
+          springTown?.crack(ev.at, 1.2);
+        } else if (ev.what === 'topple') {
+          sound.synth('clang', { volume: 0.9, at: ev.at, listener: ear });
+          sound.play('crumble', { volume: 0.8, rate: 0.5 });
+          dialogue.radio(MISSION1.topple, true);
+        } else {
+          // The sign's down: all sixteen metres of it, flat
+          sound.play('explode', { volume: 1, rate: 0.5 });
+          sound.play('crumble', { volume: 0.9, rate: 0.7 });
+          for (const z of [SIGN.z - 3, SIGN.z - 8, SIGN.far + 1]) for (const x of [-SIGN.half, SIGN.half]) particles.burst({ x, y: 4, z }, ['#c9d2dc', '#9aa6b4', '#ffe08a'], 18, 6, 0.12, 0.8, 4);
+          shake = Math.max(shake, 0.5);
+          rumble(input.padDevice, 400, 0.9, 0.6);
+          hitStop = Math.max(hitStop, 0.05);
+        }
+        break;
+      }
       case 'drift':
         // Caught by a gravity band: a whoosh, a puff of violet
         sound.play('whoosh', { volume: 0.6, rate: ev.lift ? 0.7 : 1 });
@@ -3126,6 +3145,16 @@ function present(): void {
           if (rampage.t <= 0) rampage.from = sim.collateral;
           rampage.n++;
           rampage.t = RAMPAGE_WINDOW;
+        }
+        if (ev.group === 'glass') {
+          // The skylight, all of it, and the floor out from under you
+          springTown?.shatter(ev.at);
+          for (let k = 0; k < 5; k++) sound.play('crumble', { volume: 0.8, rate: 1.3 + k * 0.15 });
+          sound.play('whoosh', { volume: 0.8, rate: 0.5 });
+          shake = Math.max(shake, 0.6);
+          hitStop = Math.max(hitStop, 0.07);
+          dashKick = Math.max(dashKick, 14);
+          dialogue.radio(MISSION1.glass, true);
         }
         const b = ev.boxes[0];
         const mid = b ? { x: (b.min.x + b.max.x) / 2, y: (b.min.y + b.max.y) / 2, z: (b.min.z + b.max.z) / 2 } : ev.at;
@@ -3751,6 +3780,7 @@ function present(): void {
         hud.say(`${ev.name}: CLEARED`, 2.4);
         sound.play('checkpoint', { volume: 0.9 });
         sound.play('door', { volume: 0.6, rate: 0.8 });
+        if (chapter === 'mission1') dialogue.radio(MISSION1.up);
         break;
       // A wall machine: an eye opening (its lane warns), burning its lane, shutting; beaten, coming down
       case 'wallEye':
@@ -3829,15 +3859,16 @@ function present(): void {
         const p = sim.player.pos;
         const d = Math.hypot(p.x - ev.at.x, p.z - ev.at.z);
         if (d < 10) shake = Math.max(shake, 0.18 * (1 - d / 10));
-        particles.burst(ev.at, ['#c8f040', '#ffffff', '#9aa3ad'], 8, 4, 0.06, 0.3, 0);
+        particles.burst(ev.at, ['#c9d2dc', '#9aa3ad'], 8, 3, 0.06, 0.3, 0); // (a puff of dust, no more: it isn't the shockwave)
         sound.play('land', { volume: 0.8, rate: 0.7, at: ev.at, listener: ear });
         break;
       }
       case 'vertexWave':
         shake = Math.max(shake, 0.3);
         rumble(input.padDevice, 200, 0.6, 0.6);
-        particles.burst(ev.at, ['#c8f040', '#f8ffd0', '#ffffff'], 24, 9, 0.1, 0.5, 2);
+        particles.burst(ev.at, ['#ff5a1f', '#ffb03a', '#fff2c8'], 24, 9, 0.1, 0.5, 2);
         sound.play('explode', { volume: 0.6, rate: 1.3 });
+        sound.synth('erupt', { volume: 0.35, at: ev.at, listener: ear });
         break;
       case 'vertexOpen':
         // Its shell opens: the plates lift off, the core blazes
@@ -5044,6 +5075,12 @@ function placeCamera(dt: number): void {
   }
   eyeY += (eyeHeight(p) - eyeY) * Math.min(1, dt * 18);
   dashKick = Math.max(0, dashKick - dt * CLIP_DASH_FOV * 2.5);
+  const thrown = sim.springs?.ride;
+  if (thrown && playing) {
+    // Up in the air off a coil: the view stays thrown wide, the wind goes by
+    dashKick = Math.max(dashKick, thrown.time > 2.4 ? 15 : 9);
+    if (Math.floor(thrown.t * 5) !== Math.floor((thrown.t - dt) * 5)) speedLines.burst(0.6);
+  }
   aimK += ((playing && aimHeld ? 1 : 0) - aimK) * Math.min(1, dt * AIM.ease);
   document.body.classList.toggle('aiming', aimK > 0.5);
   const targetFov = (p.slide > 0 ? settings.fov + 7 : settings.fov) * (1 - (1 - AIM.zoom) * aimK) + dashKick;
@@ -5569,7 +5606,7 @@ if (import.meta.env.DEV) {
   Object.assign(window, {
     __ug: {
       get sim() { return sim; }, // the current stage's (it changes when you pick another)
-      debug, renderer, scene, sound, settings, save, hero, post, start: play, pause, loadChapter, dialogue, toTitle, titleScene, setMode, get lead() { return lead; }, get flight() { return flight; },
+      debug, renderer, scene, sound, settings, save, hero, post, start: play, pause, loadChapter, dialogue, toTitle, titleScene, setMode, get flight() { return flight; },
     },
   });
 }
@@ -6072,6 +6109,7 @@ function frame(now: number): void {
   );
   lighthouse?.sync(sim, sim.time, playing ? dt : 0, camera);
   cutCity?.sync(sim.time, playing ? dt : 0, sim.sweep, camera.position);
+  springTown?.sync(sim, playing ? dt : 0, camera.position);
   sliceMeshes?.sync(sim.sliceNow, sim.time);
   square?.sync(sim.boss, sim.time, playing ? dt : 0, arcs, sim.player.pos);
   gridCuts?.sync(sim.boss?.mode !== 'dormant' ? sim.boss?.edge : null, sim.time);
@@ -6423,7 +6461,7 @@ function frame(now: number): void {
       dialogue.radio(MISSION2.plan, true);
     }
   }
-  updateLead(playing ? dt : 0, sim.time);
+  updateLead(sim.time);
   storyMeshes.update({ time: sim.time, dt: playing ? dt : 0, player: sim.player.pos, watch: sim.watch, notesTaken: sim.notesTaken, faceHim: !!fit || !!repair, speaking: dialogue.speaking });
   if (chapter === 'homecoming' && hauler === 'coming' && storyMeshes.haulerMoving) {
     // Its engines: a low roar, and the air shaking as it comes down

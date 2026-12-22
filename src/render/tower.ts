@@ -109,18 +109,18 @@ function hazardTex(): THREE.CanvasTexture {
   });
 }
 
-/** A target painted on the floor: rings, cross-hairs, and VERTEX's lime. */
+/** A target painted on the floor: rings, cross-hairs, in old white paint (not lime, not red: those two mean something here). */
 function targetTex(): THREE.CanvasTexture {
   return canvasTex(256, 256, (g) => {
     g.clearRect(0, 0, 256, 256);
-    g.strokeStyle = 'rgba(200,240,64,0.55)';
+    g.strokeStyle = 'rgba(214,220,226,0.26)';
     g.lineWidth = 6;
     for (const r of [120, 84, 48]) {
       g.beginPath();
       g.arc(128, 128, r, 0, Math.PI * 2);
       g.stroke();
     }
-    g.fillStyle = 'rgba(200,240,64,0.55)';
+    g.fillStyle = 'rgba(214,220,226,0.26)';
     g.beginPath();
     g.arc(128, 128, 14, 0, Math.PI * 2);
     g.fill();

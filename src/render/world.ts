@@ -699,10 +699,11 @@ export function buildWorld(root: THREE.Object3D, scene: THREE.Scene, level: Leve
 
   // Snap to whole metres so the shadows don't shimmer as you move.
   return (focus) => {
-    const fx = Math.round(focus.x), fz = Math.round(focus.z);
+    // (Mission 1 goes a long way up and down: the shadows' box goes with you)
+    const fx = Math.round(focus.x), fz = Math.round(focus.z), fy = level.springs ? Math.round(focus.y) : 0;
     sky.position.set(focus.x, 0, focus.z);
-    sun.target.position.set(fx, 0, fz);
-    sun.position.set(fx + SUN_OFFSET.x, SUN_OFFSET.y, fz + SUN_OFFSET.z);
+    sun.target.position.set(fx, fy, fz);
+    sun.position.set(fx + SUN_OFFSET.x, fy + SUN_OFFSET.y, fz + SUN_OFFSET.z);
   };
 }
 

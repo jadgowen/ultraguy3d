@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import type { Boss } from '../game/boss';
 import type { Vec3 } from '../game/collision';
 import { VERTEX, tucked, vertexOpen } from '../game/vertex';
+import { ShockRing } from './shockring';
 
 const LIME = new THREE.Color('#c8f040');
 const HOT = new THREE.Color('#ff3b2a');
@@ -42,7 +43,7 @@ export class VertexMesh {
   private readonly collar: THREE.Mesh;
   private readonly light = new THREE.PointLight(LIME, 6, 10);
   private readonly shadow: THREE.Group;
-  private readonly waves: THREE.Mesh[] = [];
+  private readonly waves: ShockRing[] = [];
   private readonly legs: THREE.Mesh[] = [];
   private readonly beams: THREE.Mesh[] = [];
   private readonly beamMat = new THREE.MeshBasicMaterial({ color: HOT, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false });
@@ -160,16 +161,7 @@ export class VertexMesh {
     this.shadow.add(disc, edge);
     this.shadow.visible = false;
 
-    for (let i = 0; i < WAVES; i++) {
-      const w = new THREE.Mesh(
-        new THREE.RingGeometry(0.3, 1, 64),
-        new THREE.MeshBasicMaterial({ color: LIME, transparent: true, opacity: 0.85, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }),
-      );
-      w.rotation.x = -Math.PI / 2;
-      w.visible = false;
-      this.waves.push(w);
-      scene.add(w);
-    }
+    for (let i = 0; i < WAVES; i++) this.waves.push(new ShockRing(scene));
     // A ricochet's line: a strip on the floor per leg
     for (let i = 0; i < LEGS; i++) {
       const leg = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.legMat);
@@ -236,7 +228,7 @@ export class VertexMesh {
 
   sync(b: Boss | null, time: number): void {
     const v = b?.vertex;
-    for (const w of this.waves) w.visible = false;
+    for (const w of this.waves) w.hide();
     for (const l of this.legs) l.visible = false;
     for (const l of this.beams) l.visible = false;
     if (!b || !v || b.mode === 'dormant' || b.mode === 'dead') {
@@ -295,15 +287,8 @@ export class VertexMesh {
       const pulse = 1 + Math.sin(time * 18) * 0.06;
       this.shadow.scale.setScalar(pulse);
     }
-    v.waves.slice(0, WAVES).forEach((w, i) => {
-      const m = this.waves[i];
-      m.visible = true;
-      m.position.set(w.centre.x, w.centre.y + 0.06, w.centre.z);
-      // As wide as the band that hurts
-      m.geometry.dispose();
-      m.geometry = new THREE.RingGeometry(Math.max(0, w.r - VERTEX.waveBand), w.r + VERTEX.waveBand, 96);
-      (m.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - w.r / VERTEX.waveReach);
-    });
+    // (As wide as the band that hurts)
+    v.waves.slice(0, WAVES).forEach((w, i) => this.waves[i].show(w.centre, w.r, VERTEX.waveReach, VERTEX.waveBand, time));
     // The ricochet's line, leg by leg, on the floor (the first from where it is now)
     if (b.mode === 'dash' && v.path.length > 1) {
       const pts = [{ x: b.pos.x, z: b.pos.z }, ...v.path.slice(1)];

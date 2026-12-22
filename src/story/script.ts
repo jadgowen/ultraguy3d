@@ -128,37 +128,37 @@ export const HUB = {
 /** MISSION 1: SPRING LOADED, by trigger (src/levels/mission1.ts). */
 export const MISSION1: Record<string, Line[]> = {
   start: [
-    R("Okay. Downtown rooftops. VERTEX was last seen bouncing around up here."),
-    R("There! On the edge of the roof! Don't let it out of your sight."),
+    R("Okay. Downtown. No fancy tools yet, I'm afraid. You've got a blaster and two good legs."),
+    R("And there's VERTEX. The bouncy one, on the edge of the roof. Get after it!"),
   ],
-  hop1: [R("It's leading you somewhere. After it!")],
+  hop1: [V('OH. YOU ARE LOOKING AT ME. BOING.'), J("It BOINGS. Man, it actually said boing.")],
   roof2: [
-    R("The roof you were just on... gone. Same as the street. It's deleting everything you leave behind."),
-    R('Planks over the next gap. Same trick as the bridge: eyes on them the whole way.'),
+    R("Look where it was sitting! It's shedding springs. Huge ones."),
+    R("You can't make a jump like that. But a coil that size could make it FOR you. Step on it!"),
   ],
-  girders: [
-    R("A building going up. Well, the steel of one. Those beams are a step wide, so watch your feet."),
+  roof3: [J("WOOOO! You cleared the whole AVENUE, man!"), R("Told you! There's another one over there, by the old tank. Your call.")],
+  sign: [V('THIS BIG SIGN. DO YOU KNOW WHAT HOLDS IT UP? ONE BOLT.')],
+  topple: [R("It took out the ONE bolt! Look out! ...Oh. Oh, that's handy. That's a bridge.")],
+  long: [
+    V('COME ON THEN. ALL THE WAY DOWN HERE. BOING. BOING.'),
+    R("Shockwaves! Those red ones HURT. Jump each one as it gets to you!"),
+  ],
+  corner: [R("You've got it! ...It went straight up. Where's it gone?")],
+  atrium: [R("Dead end. Just walls, and a glass roof, and you're... standing on the glass roof."), J("What's that shadow, man? It's getting BIGGER.")],
+  glass: [V('ONE PANE.'), J("WHOA WHOA WHOA!")],
+  up: [R("Everybody in one piece? Good. It's left coils all the way up the balconies. Follow them out!")],
+  site: [
+    R("A tower going up. Well, the steel of one. Watch your feet on those beams."),
     J("Don't look down, man. ...I looked down. It's SO far down."),
   ],
-  garden: [
-    R("A roof garden. Somebody up here likes hedges. ...So do the machines, look. Use them for cover."),
-    R("They're only a jump high, if you'd rather go over."),
+  load: [R("That crane's still running! Wait for the load to come round, and hitch a ride.")],
+  planks: [R("Nobody's nailed those planks down. Don't stop on them. Do NOT stop on them.")],
+  beam: [
+    R("Top of the tower. That girder's just balanced there, over a... oh no. Oh, that's a seesaw."),
+    R("Stand on the low end. If it comes down on the other one... just trust me. Stand on the green ring!"),
   ],
-  roof3: [R("There's a billboard across this roof. Slide under it!")],
-  bridge: [
-    R("A skybridge, over to the next tower! Well... most of one. There's a span gone in the middle. Run and jump it."),
-    J("Drones on the bridge, man! Nowhere to hide on a bridge!"),
-  ],
-  tall: [
-    R("That one's taller. There are steps up the side, at the end there. Air conditioners, but steps."),
-    R("And VERTEX is on the next roof over... from up there. Get a run at it and JUMP."),
-  ],
-  roof4: [R("It's slowing down. I think we've got it cornered.")],
-  neon: [
-    R("An old rooftop sign. Just the steel's left. Get behind it when they shoot!"),
-    R("And that's the water tower past it. That's where VERTEX is headed."),
-  ],
-  tower: [R("It went into the old water tower! The door's open..."), R('...which is never a good sign. Careful.')],
+  flung: [J("AAAAAAAAAAAAAAAAAAAAA"), R("YOU'RE DOING GREAT!")],
+  tower: [R("Down! In one piece! And that's the old water tower. It went in through the roof."), R("The door's open... which is never a good sign. Careful.")],
   intro: [
     V('YOU LOOKED AT ME. NOBODY LOOKS AT A VERTEX.'),
     V('ONE POINT. THAT IS ALL I AM. AND THIS WHOLE TOWER HANGS ON ME.'),

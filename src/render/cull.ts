@@ -125,7 +125,7 @@ export class CullMesh {
   private readonly bladeMat = new THREE.MeshBasicMaterial({ color: '#ff5ae0', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
   private readonly slamMark: THREE.Mesh;
   private readonly wave: THREE.Mesh;
-  private readonly waveMat = new THREE.MeshBasicMaterial({ color: '#7cff6a', transparent: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+  private readonly waveMat = new THREE.MeshBasicMaterial({ color: '#ff5a1f', transparent: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
   // Animation
   private last = -1;
   private aperture = 1;

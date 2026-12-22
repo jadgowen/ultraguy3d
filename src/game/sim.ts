@@ -34,6 +34,7 @@ import { currentOn } from './level';
 import { FULL, atLens, edgesLit, isEdge } from './cullFull';
 import { type Pickup, healAmount, placedPickup, rollDrop, stepPickup, touchesPlayer } from './pickups';
 import { type DriftSpec, driftAt } from './drift';
+import { SPRINGS, type SpringState, createSprings, resetSprings, stepSprings, throwOf } from './springs';
 import { RANGE, type RangeState, createRange, hitRange, startRange, stepRange, targetsLeft } from './range';
 import { BOLTS, UPGRADE, type UpgradeId, boltValue, plated, rollBolts } from './upgrades';
 import { PLAYER_BODY, SLIDE_BODY, type PlayerState, TUNING, type Tuning, bodyOf, createPlayer, eyeHeight, lookDir, stepPlayer, wishDir } from './player';
@@ -150,6 +151,10 @@ export type SimEvent =
   | { type: 'rangeGo' }
   /** Caught by one of NORMAL's gravity bands (a lift, or one that pushes you along it). */
   | { type: 'drift'; at: Vec3; lift: boolean }
+  /** Mission 1's springs: a coil gave under you, and threw you (a big throw: from the beam); and VERTEX, on ahead:
+   *  off it goes, down it comes (`heavy`: something breaks), a stomp and its shockwave; the sign starts to go, and is down. */
+  | { type: 'coil'; what: 'press' | 'throw' | 'fling' | 'down'; at: Vec3 }
+  | { type: 'chase'; what: 'hop' | 'land' | 'heavy' | 'stomp' | 'topple' | 'toppled'; at: Vec3 }
   | { type: 'rangeHit'; at: Vec3; left: number }
   | { type: 'rangeDone'; time: number }
   | { type: 'rangeOut' }
@@ -558,6 +563,8 @@ export class Sim {
   readonly range: RangeState | null;
   /** The gravity band you're in (Mission 6), if any. */
   drift: DriftSpec | null = null;
+  /** Mission 1: the coils, VERTEX leading you on, its shockwaves (src/game/springs.ts). */
+  springs: SpringState | null = null;
   /** Rivet's upgrades, fitted (src/game/upgrades.ts). */
   readonly upgrades: Set<UpgradeId>;
   /** Machines drop bolts (the story). */
@@ -718,6 +725,7 @@ export class Sim {
     this.collapse = level.collapse ? createCollapse(level.collapse) : null;
     this.sheets = (level.sheets ?? []).map((q) => createSheet(q));
     this.sweep = level.sweep ? createSweep(level.sweep) : null;
+    this.startSprings();
     if (level.viewports) this.viewports = createViewports();
     this.watching = level.watch ? createSeen(level.watch) : null;
     this.glow = level.glow ? createGlow(level.glow) : null;
@@ -2125,6 +2133,7 @@ export class Sim {
     p.yaw = cp.yaw;
     p.pitch = 0;
     p.stun = 0;
+    if (this.springs) resetSprings(this.springs);
     if (this.glow) resetGlow(this.glow);
     for (const c of this.cubes) c.held = false;
     if (this.collapse?.on) {
@@ -2321,6 +2330,51 @@ export class Sim {
     }
   }
   private looseBlocks: Block[] | undefined;
+
+  private startSprings(): void {
+    const spec = this.level.springs;
+    this.springs = spec ? createSprings(spec) : null;
+    if (spec?.sign) this.cullGroup(spec.sign.down, 'hidden'); // (the sign's still up)
+  }
+
+  /** Mission 1: VERTEX on ahead of you, what it brings down, its shockwaves over the roofs; and the coils that throw you. */
+  private updateSprings(dt: number): void {
+    const s = this.springs, p = this.player;
+    if (!s || (this.boss && this.boss.mode !== 'dormant')) return;
+    const o = stepSprings(s, dt, { feet: p.pos, grounded: p.grounded, safe: this.invuln > 0 || !!s.ride || this.dying > 0 }, (id) => this.fired.has(id));
+    const chase = (what: 'hop' | 'land' | 'heavy' | 'stomp' | 'topple' | 'toppled', at: Vec3) => this.emit({ type: 'chase', what, at: { ...at } });
+    if (o.landed) chase(o.breaks || o.toppling || s.beam === 'sat' ? 'heavy' : 'land', o.landed);
+    if (o.hopped) chase('hop', o.hopped);
+    if (o.stomped) chase('stomp', o.stomped);
+    if (o.breaks) this.cullGroup(o.breaks, 'broken', { ...s.pos });
+    if (o.culls) this.cullWhenUnseen(o.culls);
+    if (o.toppling) {
+      this.cullGroup(s.spec.sign!.up, 'hidden');
+      chase('topple', s.pos);
+    }
+    if (o.toppled) {
+      this.restoreGroup(s.spec.sign!.down);
+      chase('toppled', p.pos);
+    }
+    if (o.pressed >= 0) this.emit({ type: 'coil', what: 'press', at: { ...s.spec.coils[o.pressed].at } });
+    if (o.threw >= 0) {
+      const c = s.spec.coils[o.threw], th = throwOf(c, p.pos);
+      s.coils[o.threw] = 0;
+      s.ride = { coil: o.threw, t: 0, time: th.time, vx: th.vx, vz: th.vz };
+      p.vel = { x: th.vx, y: th.vy, z: th.vz };
+      p.grounded = false;
+      p.jumping = false;
+      p.coyote = 0;
+      p.jumpBuffer = 0;
+      p.slide = 0;
+      this.emit({ type: 'coil', what: c.beam ? 'fling' : 'throw', at: { ...c.at } });
+      if (c.beam && s.spec.beam && !this.fired.has(s.spec.beam.fires)) {
+        this.fired.add(s.spec.beam.fires);
+        this.emit({ type: 'trigger', id: s.spec.beam.fires });
+      }
+    }
+    if (o.hit) this.hurt(SPRINGS.wave.damage, o.hit);
+  }
 
   /** RAY's tower, each step: its lights, its watchers, its great eye, the burning beam; and how seen you are. */
   private updateWatch(input: SimInput, dt: number): void {
@@ -2716,6 +2770,7 @@ export class Sim {
     this.sweep = this.level.sweep ? createSweep(this.level.sweep) : null;
     this.glow = this.level.glow ? createGlow(this.level.glow) : null;
     this.looseAt.clear();
+    this.startSprings();
     // (From the start again: the miniboss is there to beat again too)
     if (this.mini?.state === 'done') this.mini.state = 'waiting';
     this.resetActors();
@@ -4396,7 +4451,29 @@ export class Sim {
     const grinding = !!this.grind && !carried && !this.line;
     // (a lane hop: the stick's no say till you're down)
     const held = this.hop ? { ...input, moveX: 0, moveZ: 0 } : input;
-    const ev = grinding ? this.rideRail(input, dt) : carried ? still : this.line ? this.pullLine(input, dt) : stepPlayer(p, held, dt, mine, this.tuning, this.level.water);
+    // Thrown by a coil: the throw's its own, the stick only leans on it
+    const ride = this.springs?.ride ?? null;
+    if (ride) {
+      p.stun = 0;
+      p.slide = 0;
+      const w = wishDir(p.yaw, input.moveX, input.moveZ);
+      p.vel.x = ride.vx + w.x * SPRINGS.lean;
+      p.vel.z = ride.vz + w.z * SPRINGS.lean;
+    }
+    const ev = grinding ? this.rideRail(input, dt) : carried ? still : this.line ? this.pullLine(input, dt) : stepPlayer(p, ride ? { ...held, moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false } : held, dt, mine, ride ? { ...this.tuning, airAccel: 0 } : this.tuning, this.level.water);
+    if (ride) {
+      ride.t += dt;
+      if (p.grounded || ride.t > ride.time + 2 || (Math.abs(p.vel.x) + Math.abs(p.vel.z) < 0.01 && Math.abs(ride.vx) + Math.abs(ride.vz) > 1)) {
+        this.springs!.ride = null;
+        if (p.grounded) {
+          // (You land on your feet: no sliding on off the far edge)
+          const k = Math.min(1, SPRINGS.land / (Math.hypot(p.vel.x, p.vel.z) || 1));
+          p.vel.x *= k;
+          p.vel.z *= k;
+          this.emit({ type: 'coil', what: 'down', at: { ...p.pos } });
+        }
+      }
+    }
     if (this.hop) {
       this.hop.t += dt;
       if (this.hop.t > this.hop.time + RUN.hopLate || p.grounded || this.line) this.hop = null;
@@ -4582,6 +4659,7 @@ export class Sim {
     if (this.walker) this.updateWalker(input, dt);
     else this.updateBlade(input, dt);
     this.updateSweep(dt);
+    this.updateSprings(dt);
     this.updateLoose(dt);
     this.updateSlices();
     this.updateWatch(input, dt);

@@ -2,13 +2,14 @@
 // boss), and its waves, from the stage's own machines and, last, its heavies.
 import type { MinibossSpec } from '../game/miniboss';
 import { v3 } from '../game/collision';
+import { ATRIUM } from './mission1';
 import { PLAZA } from './mission2';
 import { READING } from './mission4';
 import { LOFT } from './mission5';
 
 export const MINIBOSSES: Record<string, MinibossSpec> = {
-  // The rooftop before VERTEX's tower: your first heavy, after a warm-up
-  mission1: { name: 'ROOFTOP AMBUSH', at: v3(19, 0, 68), radius: 8, also: { min: v3(8, -1, 64), max: v3(30, 3, 66.5) } /* (the roof's whole north edge, where you jump off it) */, waves: [['hopper', 'hopper', 'hopper', 'drone', 'drone'], ['heavy']] },
+  // Under the skylight, down in the atrium: your first heavy, after a warm-up
+  mission1: { name: 'THE ATRIUM', at: v3(0, ATRIUM.floor, -186), radius: 8, waves: [['hopper', 'hopper', 'hopper', 'drone', 'drone'], ['heavy']] },
   // Meridian Plaza, wall to wall: the cut waits for it, and so must you
   mission2: { name: 'MERIDIAN PLAZA', at: PLAZA, radius: 11, also: { min: { x: PLAZA.x - 13, y: -1, z: PLAZA.z - 1 }, max: { x: PLAZA.x + 13, y: 12, z: PLAZA.z + 1 } }, waves: [['hopper', 'hopper', 'hopper', 'drone', 'drone'], ['rammer', 'sentry', 'mine', 'mine'], ['heavy', 'drone', 'drone']] },
   // Down on the sea floor, on the way to FACE's dome
