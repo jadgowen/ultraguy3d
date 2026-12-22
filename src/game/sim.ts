@@ -52,6 +52,7 @@ import { BLAST, CHARGE, type ChargeLevel, HEAT, type Hittable, SHOT, type Shot, 
 import { CRIT, type Lockable, OVERDRIVE, inSight, isCrit, pickLock, steer, toward } from './overdrive';
 import { type Arsenal, MAX_ENERGY, type WeaponId, createArsenal, cycled, energyOf, neediest, spend } from './weapons';
 import { DEPTH, depthAct, depthDive, depthHurt, depthImpact, depthTop, eyeAt, hatchOpen, lensAt, markHits, ringHits } from './depth';
+import { type UnfoldCue, type UnfoldState, createUnfold, fellProp, flatInput, sectionAt, stepUnfold, unfolded } from './unfold';
 import { FOCUS, LIGHT, type LightPath, TOSS, castLight, funnel, lightTouches, shotThrough } from './sorter';
 import { CUBE, type Cube, type PortId, VIEWPORT, type Viewport, type ViewportState, aimViewport, beltUnder, createCube, createViewports, cubeBox, inField, onPlate, setViewport, stepCube, throughViewport } from './viewport';
 
@@ -487,6 +488,8 @@ export type SimEvent =
   | { type: 'clipDash'; at: Vec3 }
   /** Mission 7: the world's edge started collapsing; it caught you. CLIP put a wall up. */
   | { type: 'collapseStart' }
+  /** The Prologue: the page folds, the street comes up, the painted one comes down, a shutter's up. */
+  | ({ type: 'unfold' } & UnfoldCue)
   | { type: 'caught' }
   | { type: 'clipWall'; group: string; at: Vec3 }
   /** CLIP: it flickered out, came back (and MESH, as it); what else it did (src/game/clip.ts). */
@@ -721,6 +724,10 @@ export class Sim {
   grip: Grip = null;
   /** The world's edge, on a level where it collapses (Mission 7). */
   collapse: CollapseState | null = null;
+  /** The Prologue, flat and then not (src/game/unfold.ts). */
+  unfold: UnfoldState | null = null;
+  /** Machines whose bit of street isn't up yet. */
+  private folded: Enemy[] = [];
   /** The wire (Mission 8), the cloth you're on of it, and how fast it's rising under you. */
   web: WebState | null = null;
   private onCloth: ClothSpec | null = null;
@@ -771,6 +778,7 @@ export class Sim {
     this.tips.push(...(level.tips ?? []).map((spec) => ({ spec, t: -1, done: false })));
     this.startVantage();
     this.collapse = level.collapse ? createCollapse(level.collapse) : null;
+    this.unfold = level.unfold ? createUnfold(level.unfold) : null;
     this.sheets = (level.sheets ?? []).map((q) => createSheet(q));
     this.sweep = level.sweep ? createSweep(level.sweep) : null;
     this.startSprings();
@@ -1245,6 +1253,7 @@ export class Sim {
     const keep = (b: Block) => {
       if (b.crash) return false; // (a barrier on a rail: you crash through it, it doesn't stop you: crashes())
       if (b.group && this.culled.has(b.group)) return false;
+      if (b.group && this.unfold && !unfolded(this.unfold, b.group)) return false;
       if (b.watched && !this.watch.get(b)!.solid) return false;
       if (b.drawn && !this.drawnNow.has(b)) return false;
       if (this.cosmos && b.group && this.cosmosRoad.has(b.group) && !this.cosmos.road.has(b.group)) return false;
@@ -1464,6 +1473,7 @@ export class Sim {
 
   private resetActors(): void {
     this.enemies = this.level.enemies.map((s, i) => createEnemy(s, i * 1.7));
+    this.foldEnemies();
     // A miniboss you went down in: all as it was (its field down, its machines gone)
     const mini = this.mini;
     if (mini?.state === 'on') {
@@ -3005,6 +3015,10 @@ export class Sim {
     this.cullPending.delete(group);
     this.culled.add(group);
     const boxes = this.level.blocks.filter((b) => b.group === group);
+    if (how === 'broken' && this.unfold && group === this.unfold.spec.prop.brace) {
+      fellProp(this.unfold);
+      this.emit({ type: 'unfold', what: 'timber', at: { ...boxes[0].max } });
+    }
     // Whatever stood on it goes with it
     const over = (q: Vec3) => boxes.some((b) => q.x > b.min.x && q.x < b.max.x && q.z > b.min.z && q.z < b.max.z);
     for (const e of this.enemies) if (e.alive && over(e.pos)) e.alive = false;
@@ -3150,6 +3164,38 @@ export class Sim {
     this.updateSolids();
   }
 
+  /** What's waiting for its bit of street to come up isn't about yet; and on the page, everything's on the line. */
+  private foldEnemies(): void {
+    const u = this.unfold;
+    if (!u) return;
+    const wait = (e: Enemy) => { const q = sectionAt(u, e.pos.z); return !!q && !u.up.has(q.id); };
+    this.folded = this.enemies.filter(wait);
+    this.enemies = this.enemies.filter((e) => !wait(e));
+  }
+
+  /** The Prologue, unfolding. */
+  private updateUnfold(dt: number): void {
+    const u = this.unfold;
+    if (!u) return;
+    const p = this.player, o = stepUnfold(u, dt, p);
+    if (u.mode === 'flat') {
+      p.vel.z = 0;
+      for (const e of this.enemies) { e.pos.z = 0; e.vel.z = 0; }
+      for (const s of this.shots) if (s.pos) { s.pos.z = 0; s.vel.z = 0; }
+      for (const s of this.enemyShots) { s.pos.z = 0; s.vel.z = 0; }
+    }
+    for (const c of o.cues) {
+      this.emit({ type: 'unfold', ...c });
+      if (c.what === 'section') {
+        const here = this.folded.filter((e) => sectionAt(u, e.pos.z)?.id === c.id);
+        this.folded = this.folded.filter((e) => !here.includes(e));
+        this.enemies.push(...here);
+      }
+      if (c.what === 'fold') { this.enemyShots = []; for (const e of this.enemies) e.alive = false; }
+    }
+    if (o.changed) this.updateSolids();
+  }
+
   /** The world's edge comes on. Returns true if it caught you (and you've died of it). */
   private updateCollapse(dt: number): boolean {
     const c = this.collapse;
@@ -3160,7 +3206,8 @@ export class Sim {
     }
     if (!c.on) return false;
     const before = c.z;
-    stepCollapse(c, dt, this.player.pos.z);
+    const you = lookDir(this.player.yaw, this.player.pitch);
+    stepCollapse(c, dt, this.player.pos.z, you.z > 0.35);
     if (c.z !== before) {
       this.updateSolids();
       // Whatever's past it is gone
@@ -3247,6 +3294,7 @@ export class Sim {
     this.healing = 0;
     this.invuln = 0;
     this.collapse = this.level.collapse ? createCollapse(this.level.collapse) : null;
+    this.unfold = this.level.unfold ? createUnfold(this.level.unfold) : null;
     this.sweep = this.level.sweep ? createSweep(this.level.sweep) : null;
     this.glow = this.level.glow ? createGlow(this.level.glow) : null;
     this.looseAt.clear();
@@ -5390,7 +5438,8 @@ export class Sim {
     const p = this.player;
     // A cinematic: you stand and watch (nothing can hurt you while it talks)
     if (this.finale && (input.jumpPressed || input.firePressed) && this.boss!.t > SKIP_AFTER) this.boss!.t = Math.max(this.boss!.t, FINALE[this.boss!.kind]!.time); // (seen it)
-    if (this.cinema || this.finale || this.resizing) {
+    if (this.unfold?.mode === 'flat') input = flatInput(this.unfold, input);
+    if (this.cinema || this.finale || this.resizing || this.unfold?.mode === 'fold') {
       input = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, firePressed: false, fireHeld: false, slidePressed: false };
       this.invuln = Math.max(this.invuln, 0.2);
     }
@@ -5556,6 +5605,7 @@ export class Sim {
 
     this.player.maxAirJumps = this.tools.has('springBoots') ? 1 : 0;
     this.updateCulling(dt);
+    this.updateUnfold(dt);
     this.updateStory(input);
     if (this.updateCollapse(dt)) return;
 

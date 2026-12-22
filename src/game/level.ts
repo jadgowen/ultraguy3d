@@ -13,6 +13,7 @@ import type { SliceSpec } from './slices';
 import type { DriftSpec } from './drift';
 import type { RangeSpot } from './range';
 import type { PlateSpec } from './viewport';
+import type { UnfoldSpec } from './unfold';
 import type { SorterSpec } from './sorter';
 import type { ProportionSpec } from './proportion';
 import type { MiniSpec } from './minicity';
@@ -356,6 +357,8 @@ export interface Level {
   fields?: Box[];
   /** Sorting light, its eyes, and gates guarded by machines (the Depth Works: src/game/sorter.ts). */
   sorter?: SorterSpec;
+  /** The Prologue: a page that folds open into a street (src/game/unfold.ts). */
+  unfold?: UnfoldSpec;
   /** Its miniboss (src/game/miniboss.ts): a ringed fight of waves between you and its boss. */
   miniboss?: MinibossSpec;
   /** Its champion (src/game/champion.ts): one big thing of its own, between you and its boss. */

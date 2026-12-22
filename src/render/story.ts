@@ -751,7 +751,7 @@ export class StoryMeshes {
   private readonly shops: ((t: number, dt: number) => void)[] = [];
   private readonly watched = new Map<Block, { solid: THREE.Mesh; ghost: THREE.LineSegments; mat: THREE.MeshStandardMaterial }>();
   private readonly grouped = new Map<string, THREE.Mesh[]>();
-  private readonly props: { obj: THREE.Object3D; pos: Vec3 }[] = [];
+  readonly props: { obj: THREE.Object3D; pos: Vec3 }[] = [];
   private truckObj: THREE.Group | null = null;
   private hauler: HaulerRig | null = null;
   private lampsFlickered = false;
@@ -807,7 +807,7 @@ export class StoryMeshes {
       if (p.id === 'truck' || p.id === 'truck-lit') this.truckObj = place(truck(p.id === 'truck-lit'), p) as THREE.Group;
       else if (p.id === 'quikmart') this.props.push({ obj: place(quikmart(), p), pos: p.pos });
       else if (p.id === 'lamp') place(lamp(), p);
-      else if (p.id === 'garage') place(garage(), p);
+      else if (p.id === 'garage') this.props.push({ obj: place(garage(), p), pos: p.pos });
       else if (p.id === 'shop') {
         const s = shop(SHOP_ROOM);
         place(s.root, p);

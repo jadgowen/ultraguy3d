@@ -135,8 +135,15 @@ Each mission has its own way to win. Rough length: 10 to 20 minutes each.
 
 ### Prologue: THE UNFOLDING
 **Downtown**, the first game's opening street, the morning it got deeper.
-- Teaches moving, looking, shooting, charging and sliding in a place you already know, now with sides and depth.
-- **The first culling:** a street behind UltraGuy blinks out of existence when he turns away.
+*As built (round 203):* it starts as the first game was: side on, flat, in big pixels, along a line. Crates to jump, a hole,
+the first machines, a beam to slide under. At the end of the page the drawing lies down and becomes the road, he turns
+round, and the camera comes in behind him: the world's got an in. The street comes up out of the ground as he gets to it,
+like a pop-up book.
+- **The painted street:** the way on's a wall with a street painted on it. Round the back of it, there's nothing holding it
+  up but a couple of sticks. Shoot them, and down it comes with him stood where its window lands: a bridge.
+- **The first culling:** past the square, everything behind him's gone the moment he's not looking. Then it comes up the
+  street after him, but only while he's not looking at it. Two shutters that wind up slowly (stand on the plate, look
+  back), planks that are only there while he looks at *them*, and the last bridge.
 - Ends at Rivet's workshop: the home base, and the story so far. You walk in through its garage door, rolled up, with
   RIVET'S over it and the lights on inside.
 

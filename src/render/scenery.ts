@@ -79,6 +79,8 @@ interface Face {
 export interface Scenery {
   update(time: number, eye: THREE.Vector3): void;
   /** A group was deleted, or came back: its windows go with it. */
+  /** Each group's own bits (windows, doors, sills). */
+  nodes: ReadonlyMap<string, THREE.Object3D>;
   culled(group: string): void;
   restored(group: string): void;
 }
@@ -98,7 +100,7 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
   };
 
   // The tall walls, and their faces that look onto the stage, a column (2 m) at a time
-  const tall = blocks.filter((b) => b.kind === 'wall' && b.max.y >= (plan.wallsFrom ?? 18));
+  const tall = blocks.filter((b) => b.kind === 'wall' && !(b.unseen && level.unfold) && b.max.y >= (plan.wallsFrom ?? 18));
   // ...and the houses in the street (the tower too), if this stage has them
   const houses = plan.housesFrom === undefined ? [] : blocks.filter((b) => b.kind === 'block' && !b.group && !b.sheets && b.max.y >= plan.housesFrom! && b.max.y <= (plan.housesTo ?? Infinity));
   // ...and the buildings whose roofs the stage is (Mission 1)
@@ -232,7 +234,7 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
   const flagBase: { m: THREE.Matrix4; phase: number }[] = [];
   const flags = new Batch(new THREE.PlaneGeometry(1, 1).translate(0, -0.5, 0), cloth, true);
   let lastZ = -Infinity;
-  for (const a of [...westward].sort((p, q) => p.z - q.z)) {
+  if (plan.wireEvery !== 0) for (const a of [...westward].sort((p, q) => p.z - q.z)) {
     if (Math.abs(a.z - lastZ) < (plan.wireEvery ?? 12)) continue;
     const b = eastward.find((q) => Math.abs(q.z - a.z) < 0.01);
     if (!b) continue;
@@ -692,6 +694,7 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
   const sway = new THREE.Matrix4(), turn = new THREE.Matrix4();
   const q = new THREE.Quaternion(), e = new THREE.Euler(), pos = new THREE.Vector3();
   return {
+    nodes: groupNodes,
     culled(group) {
       const n = groupNodes.get(group);
       if (n) n.visible = false;

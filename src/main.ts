@@ -62,6 +62,9 @@ import { MESH_COLOURS, MeshBossMesh } from './render/meshboss';
 import { CubeMeshes, DepthMesh, ViewportMeshes } from './render/depth';
 import { CHUTES as DEPTH_CHUTES, HALL as DEPTH_HALL, WORKS } from './levels/depthworks';
 import { WorksDressing } from './render/works';
+import { SHARPEN, SIDE, UnfoldMeshes } from './render/unfold';
+import { UNFOLD } from './game/unfold';
+import { CULL_GROUPS } from './levels/prologue';
 import { SortHall } from './render/sorthall';
 import { FOCUS } from './game/sorter';
 import { VIEWPORT, aimViewport } from './game/viewport';
@@ -164,7 +167,8 @@ const save = loadSave();
 // --- Three.js setup ---
 const container = document.getElementById('game')!;
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, touchDevice ? 1.5 : 2));
+const FINE = Math.min(devicePixelRatio, touchDevice ? 1.5 : 2);
+renderer.setPixelRatio(FINE);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.autoClear = false;
@@ -179,7 +183,7 @@ scene.add(camera);
 /** Bloom and outlines (src/render/post.ts), each switchable in OPTIONS. */
 const post = new PostFx(renderer);
 /** Draws a frame through the post-processing. */
-const drawFrame = (world: () => void, overlay?: () => void) => post.present(world, camera, { bloom: settings.bloom, outlines: settings.outlines }, overlay);
+const drawFrame = (world: () => void, overlay?: () => void) => post.present(world, camera, { bloom: settings.bloom && !rowsNow, outlines: settings.outlines && !rowsNow }, overlay);
 
 function resize(): void {
   const w = container.clientWidth, h = container.clientHeight;
@@ -190,6 +194,16 @@ function resize(): void {
 }
 addEventListener('resize', resize);
 resize();
+/** The page is drawn in big pixels, and sharpens as it folds (the Prologue: src/render/unfold.ts). 0: as fine as it goes. */
+let rowsNow = 0;
+function setRows(rows: number): void {
+  if (rows === rowsNow) return;
+  rowsNow = rows;
+  renderer.setPixelRatio(rows ? Math.min(FINE, rows / Math.max(1, container.clientHeight)) : FINE);
+  renderer.domElement.style.imageRendering = rows ? 'pixelated' : '';
+  post.resize();
+}
+
 
 const input = new Input(renderer.domElement, () => settings.keys, () => settings.pad);
 const hud = new Hud();
@@ -402,6 +416,7 @@ let chamber: ChamberDressing | null = null;
 let weightMeshes: WeightMeshes | null = null;
 let plunge: Plunge | null = null;
 let works: WorksDressing | null = null;
+let unfoldMeshes: UnfoldMeshes | null = null;
 let sortHall: SortHall | null = null;
 let lighthouse: Lighthouse | null = null;
 const seenHud = new SeenHud(), darkHud = new SeenHud(['#b8d0c8', '#e8f4ec', '#ff6a5a'], '#dfe8e2');
@@ -567,6 +582,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   square = info.level.boss?.square ? new SquareDressing(root, info.level.boss.square) : null;
   gridCuts = info.level.boss?.square ? new GridCuts(root) : null;
   roomMeshes = new RoomMeshes(root, sim.rooms);
+  unfoldMeshes = sim.unfold ? new UnfoldMeshes(root, info.level, sim.unfold, scenery?.nodes ?? new Map(), storyMeshes.props) : null;
   chamber = info.level.boss?.kind === 'normal' && info.level.boss.room ? new ChamberDressing(root, info.level.boss.room, roomMeshes.pivotOf(sim.rooms, info.level.boss.room.id)) : null;
   plunge = chamber ? new Plunge(root) : null;
   weightMeshes = info.level.weights ? new WeightMeshes(root, sim.weights, sim.plates, (id) => roomMeshes.pivotOf(sim.rooms, id)) : null;
@@ -1255,7 +1271,7 @@ function storyTrigger(id: string): void {
   if (hint) hud.note(...hint, 5, '#9fd8ff');
   if (id === 'cull') {
     // The street goes the moment you're not looking
-    sim.cullWhenUnseen('street');
+    for (const g of CULL_GROUPS) sim.cullWhenUnseen(g);
     return;
   }
   if (id === 'arrive') {
@@ -2702,6 +2718,7 @@ function present(): void {
         rumble(input.padDevice, 150, 0.45, 0.6);
         break;
       }
+      case 'unfold': unfoldCue(ev, ear); break;
       case 'collapseStart':
         sound.play('crumble', { volume: 0.9, rate: 0.5 });
         sound.play('glitch', { volume: 0.7, rate: 0.6 });
@@ -4264,7 +4281,8 @@ function present(): void {
           particles.burst(at, ['#4a5068', '#40ffd0', '#1c1430', '#ffffff'], 26, 5, 0.12, 0.9, -6);
           sound.play('crumble', { volume: 0.8, at, listener: ear });
         }
-        if (chapter === 'prologue') {
+        if (chapter === 'prologue' && !said.has('culled')) {
+          said.add('culled');
           sound.music(null); // the music goes with it
           sound.play('zap', { volume: 0.4, rate: 0.5 });
           dialogue.radio([...PROLOGUE.cull, ...PROLOGUE.culled]);
@@ -4795,6 +4813,72 @@ function cineShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null
 }
 
 /** The shot for `t` from a list of shots by start time, crossfading into each over its first 0.7 s. */
+/** The Prologue: the page folds, and the street comes up (src/game/unfold.ts). */
+function unfoldCue(ev: Extract<SimEvent, { type: 'unfold' }>, ear: Vec3): void {
+  const from = { at: ev.at, listener: ear, facing: sim.player.yaw, reach: 60 }, paper = ['#f4ecdc', '#e8d8c0', '#6aa8e8', '#a85a48'];
+  switch (ev.what) {
+    case 'fold':
+      sound.music(null);
+      sound.play('glitch', { volume: 0.6, rate: 0.6 });
+      sound.synth('rumble', { volume: 0.9 });
+      sound.play('whoosh', { volume: 0.9, rate: 0.35 });
+      shake = Math.max(shake, 0.4);
+      rumble(input.padDevice, 900, 0.5, 0.7);
+      dialogue.radio(PROLOGUE.fold, true);
+      break;
+    case 'open':
+      sound.music('prologue');
+      hud.say('THE UNFOLDING', 2.6);
+      sound.play('ready', { volume: 0.7, rate: 0.8 });
+      break;
+    case 'section':
+      sound.play('door', { volume: 0.7, rate: 0.55, ...from });
+      sound.play('whoosh', { volume: 0.7, rate: 0.7, ...from });
+      sound.play('land', { volume: 0.8, rate: 0.6, ...from });
+      shake = Math.max(shake, 0.14);
+      for (const x of [-6, 0, 6]) particles.burst({ x, y: 0.4, z: ev.at.z }, paper, 14, 5, 0.14, 0.9, 5);
+      break;
+    case 'timber':
+      sound.play('crumble', { volume: 1, rate: 0.6 });
+      sound.play('whoosh', { volume: 1, rate: 0.4 });
+      dialogue.radio(PROLOGUE.timber, true);
+      break;
+    case 'down':
+      sound.play('explode', { volume: 1, rate: 0.5 });
+      sound.play('land', { volume: 1, rate: 0.5 });
+      shake = Math.max(shake, 0.55);
+      rumble(input.padDevice, 350, 0.9, 0.6);
+      for (const x of [-6, -3, 0, 3, 6]) for (const z of [-28, -34, -40]) particles.burst({ x, y: 0.2, z }, ['#e8d8c0', '#c8b494', '#ffffff'], 9, 5, 0.2, 1.1, 2);
+      break;
+    case 'plate': sound.play('select', { volume: 0.7, rate: 0.6 }); sound.play('door', { volume: 0.7, rate: 0.5 }); break;
+    case 'shutter': sound.play('ready', { volume: 0.8, rate: 1.1 }); sound.play('door', { volume: 1, rate: 0.9 }); hud.note("IT'S UP", 'go!', 1.4, '#5aff8a'); break;
+  }
+}
+/** How far the camera's come in from the side of the page (0: side on; 1: your own view). */
+let sideK = 1;
+let sideAhead = 0;
+/** The page is seen side on, from a long way off, through a narrow lens (so it's flat). As it folds the lens widens and the
+ *  camera comes in, down behind you. */
+function sideCamera(dt: number): void {
+  const u = sim.unfold;
+  if (!u || u.mode === 'open') {
+    if (sideK < 1) { sideK = 1; fov = camera.fov; }
+    return;
+  }
+  const smooth = (q: number) => { const e = Math.max(0, Math.min(1, q)); return e * e * (3 - 2 * e); };
+  sideK = u.mode === 'flat' ? 0 : smooth((u.t - 1.1) / (UNFOLD.fold - 1.2));
+  sideAhead += (u.face * SIDE.ahead - sideAhead) * Math.min(1, dt * 2.5);
+  const p = sim.player.pos, k = sideK, yours = camera.position, half = (d: number) => Math.tan((d * Math.PI) / 360);
+  const lens = SIDE.fov + (settings.fov - SIDE.fov) * k * k, near = Math.max(0.05, yours.z - p.z);
+  const tall = SIDE.tall + (2 * half(settings.fov) * near - SIDE.tall) * k, d = tall / (2 * half(lens));
+  const j = shake > 0 ? shake * 0.3 : 0;
+  camera.position.set(p.x + sideAhead * (1 - k) + (yours.x - p.x) * k + (Math.random() - 0.5) * j, SIDE.up + (yours.y - SIDE.up) * k + (Math.random() - 0.5) * j, p.z + d);
+  camera.quaternion.slerpQuaternions(new THREE.Quaternion(), camera.quaternion.clone(), k);
+  camera.fov = lens;
+  camera.near = Math.max(0.05, d - 12);
+  camera.updateProjectionMatrix();
+}
+
 function crossfade(t: number, shots: [number, () => { pos: THREE.Vector3; look: THREE.Vector3 }][]): { pos: THREE.Vector3; look: THREE.Vector3 } {
   const k = (a: number, z: number) => Math.min(1, Math.max(0, (t - a) / (z - a)));
   let i = 0;
@@ -5894,6 +5978,7 @@ function placeCamera(dt: number): void {
     camera.lookAt(c.x, f + 7.5, c.z);
     setNear(BOOM.near);
   }
+  sideCamera(dt);
   camera.updateMatrixWorld();
 }
 
@@ -6384,8 +6469,10 @@ if (import.meta.env.DEV) {
 /** How far you see in the open air: the stage's fog. */
 function airFog(): typeof AIR {
   const theme = sim.level.theme ?? DEFAULT_THEME, g = sim.glow, b = sim.boss, f = b?.fog;
-  AIR.near = theme.fogNear ?? 45;
-  AIR.far = theme.fogFar ?? 140;
+  // (The page is seen from a long way off: the air's clear up to it)
+  const off = sim.unfold && sim.unfold.mode !== 'open' ? Math.max(0, camera.position.z - sim.player.pos.z - 6) : 0;
+  AIR.near = (theme.fogNear ?? 45) + off;
+  AIR.far = (theme.fogFar ?? 140) + off;
   AIR.colour.set(theme.fog);
   AIR.sky = 0;
   AIR.rate = 0.8;
@@ -6451,6 +6538,9 @@ function frame(now: number): void {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   hud.tick(dt);
+  const page = mode !== 'title' && !flight ? sim.unfold : null;
+  setRows(!page || page.mode === 'open' ? 0 : page.mode === 'flat' ? SHARPEN[0][1] : SHARPEN.filter(([t]) => page.t >= t).pop()![1]);
+  document.body.classList.toggle('page', !!page && page.mode !== 'open');
   // A pad plugged in: its options show (and on a phone, the title screen's notice goes: play on with the pad)
   document.body.classList.toggle('pad', !!navigator.getGamepads?.().some((g) => !!g));
   if (mode === 'title') {
@@ -6493,7 +6583,7 @@ function frame(now: number): void {
     // Pads: shots bend toward a target near the crosshair, and looking slows over one.
     const assist = input.padActive && settings.aimAssist;
     sim.aimAssist = assist ? AIM_ASSIST * (1 + (AIM.assist - 1) * aimK) : 0;
-    if (sim.dying === 0) {
+    if (sim.dying === 0 && !(sim.unfold && sim.unfold.mode !== 'open')) {
       const flip = settings.invertY ? -1 : 1;
       applyLook(sim.player, f.lookX, f.lookY * flip, mouseSensitivity(settings) * steady);
       const slow = (assist && sim.onTarget(AIM_FRICTION.angle) ? AIM_FRICTION.factor : 1) * steady;
@@ -6744,7 +6834,8 @@ function frame(now: number): void {
     sound.play('whoosh', { volume: 0.6, rate: 1.3 });
   }
   const formed = (beamT === null || heroFormed(beamT)) && !gone;
-  arm.shown = inStage && !settings.thirdPerson && sim.dying === 0 && blinkOn && formed && !fit && !repair && !sim.cinema && !sim.finale && !sim.walker;
+  const onPage = !!sim.unfold && sim.unfold.mode !== 'open'; // (seen from the side, whichever view you're in)
+  arm.shown = inStage && !settings.thirdPerson && !onPage && sim.dying === 0 && blinkOn && formed && !fit && !repair && !sim.cinema && !sim.finale && !sim.walker;
   // Rivet's walker: drawn round you in third person, its cockpit round the view in first
   const inWalker = inStage && !!sim.walker && formed;
   walkerModel.update(playing ? dt : 0, sim.walker ? { pos: p.pos, yaw: p.yaw, pitch: p.pitch, speed: Math.hypot(p.vel.x, p.vel.z), grounded: p.grounded, vy: p.vel.y, state: sim.walker, firing: playing && fireHeldNow } : null, inWalker && ((settings.thirdPerson && boomDistance > BOOM.hideAt) || sim.cinema) && blinkOn);
@@ -6775,9 +6866,16 @@ function frame(now: number): void {
       dash: sim.clipDash.t,
       blade: hasBlade ? sim.blade : null,
     },
-  }, (inStage && !sim.walker && ((settings.thirdPerson && boomDistance > BOOM.hideAt) || !!fit || !!repair || sim.cinema || sim.finale) && formed) || !!finishing); // the credits end on him (and he's in the walker's cockpit, in it)
+  }, (inStage && !sim.walker && ((settings.thirdPerson && boomDistance > BOOM.hideAt) || !!fit || !!repair || sim.cinema || sim.finale || (onPage && (settings.thirdPerson || sideK < 0.85))) && formed) || !!finishing); // the credits end on him (and he's in the walker's cockpit, in it)
   // The sim aims along the camera's line in third person
-  sim.thirdPerson = settings.thirdPerson;
+  sim.thirdPerson = settings.thirdPerson && !onPage;
+  hero.flatten(unfoldMeshes?.thick ?? 1);
+  if (sim.unfold) unfoldMeshes?.sync(sim.unfold, sim.time, sim.culled);
+  // What's coming up the street behind you: how far, and if it's stopped
+  if (sim.collapse?.spec.shy && sim.collapse.on) {
+    const c = sim.collapse, gap = Math.round(c.z - sim.player.pos.z);
+    hud.setScore(c.z <= c.spec.end ? '' : c.held ? `STOPPED  ${gap} m` : gap > 14 || Math.floor(sim.time * 7) % 2 === 0 ? `BEHIND YOU  ${gap} m` : '');
+  }
   sim.viewOrigin = settings.thirdPerson ? { x: camera.position.x, y: camera.position.y, z: camera.position.z } : null;
   particles.update(dt);
   debris.update(dt);

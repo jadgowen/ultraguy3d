@@ -17,6 +17,7 @@
       .hud { position: fixed; pointer-events: none; text-shadow: 2px 2px 0 #000; letter-spacing: 1px; }
 
       #crosshair { left: 50%; top: 50%; width: 18px; height: 18px; transform: translate(-50%, -50%); }
+      body.page #crosshair { display: none; } /* (the Prologue's page: you shoot the way you're going) */
       #crosshair::before, #crosshair::after { content: ''; position: absolute; background: #fff; box-shadow: 0 0 0 1px #0008; }
       #crosshair::before { left: 8px; top: 0; width: 2px; height: 18px; }
       #crosshair::after { left: 0; top: 8px; width: 18px; height: 2px; }

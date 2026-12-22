@@ -25,6 +25,8 @@ export interface CollapseSpec {
   trigger: string;
   /** Metres a second, if not the usual. */
   speed?: number;
+  /** It only comes on while you're not looking at it (the Prologue's). */
+  shy?: boolean;
 }
 
 export interface CollapseState {
@@ -34,6 +36,8 @@ export interface CollapseState {
   /** Seconds before it moves again. */
   wait: number;
   on: boolean;
+  /** Shy, and being looked at: it's stopped. */
+  held?: boolean;
 }
 
 export function createCollapse(spec: CollapseSpec): CollapseState {
@@ -41,8 +45,10 @@ export function createCollapse(spec: CollapseSpec): CollapseState {
 }
 
 /** One step: the front moves on toward -Z (faster if you're far ahead), and stops at the end. */
-export function stepCollapse(c: CollapseState, dt: number, playerZ: number): void {
+export function stepCollapse(c: CollapseState, dt: number, playerZ: number, looked = false): void {
   if (!c.on) return;
+  c.held = !!c.spec.shy && looked;
+  if (c.held) return;
   if (c.wait > 0) {
     c.wait = Math.max(0, c.wait - dt);
     return;

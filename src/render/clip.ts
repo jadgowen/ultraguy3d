@@ -512,6 +512,8 @@ export class EdgeFront {
     this.mesh.position.set(focus.x, focus.y, c!.z);
     this.dark.position.set(focus.x, focus.y, c!.z + 0.05);
     const map = this.mat.map!;
+    // (Being looked at: it holds its breath)
+    if (c!.held) { this.mat.opacity += (0.22 - this.mat.opacity) * 0.1; return; }
     map.offset.set((time * 0.7) % 1, Math.floor(time * 12) % 7 === 0 ? Math.random() : map.offset.y);
     this.mat.opacity = 0.45 + Math.sin(time * 9) * 0.1 + (Math.random() < 0.05 ? 0.3 : 0);
   }

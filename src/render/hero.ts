@@ -266,6 +266,12 @@ export class HeroModel {
     return this.rig !== null;
   }
 
+  /** How thick he is, side to side (the Prologue's page: hardly at all). */
+  flatten(k: number): void {
+    this.simple.root.scale.x = k;
+    if (this.rig) this.rig.root.scale.x = this.rig.root.scale.y * k;
+  }
+
   /** Switches to a loaded model (the simple hero stays as the fallback, hidden). */
   useModel(gltf: GLTF): void {
     this.rig = new HeroRig(gltf, this.scene);

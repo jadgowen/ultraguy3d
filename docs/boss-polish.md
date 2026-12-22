@@ -2793,6 +2793,18 @@ carrying. In (`src/game/sorter.ts`; the level's in `src/levels/depthworks.ts`, r
 - **Still to do:** your playtest: whether each panel's easy to find; the far plane's speed; how long DEPTH's line follows
   you; whether 25 m/s takes too many times round. It has none of its own machines (`src/levels/cast.ts`), just plain ones.
 
+## Round 203: THE UNFOLDING, unfolded
+
+The Prologue, rebuilt (`src/levels/prologue.ts`, `src/game/unfold.ts`, `src/render/unfold.ts`). What happens, and why, is in
+`docs/story.md`. What's new underneath:
+
+- **The page:** seen from 67 m off through a 9 degree lens at 216 rows of pixels, so it's flat; the fold widens the lens, comes
+  in and sharpens. It teaches going, jumping, firing and sliding before there's a camera to think about.
+- **Sections** come up when you reach a line; machines in them wait till they do.
+- **A shy collapse** (`CollapseSpec.shy`): the world's edge only comes on while you're not looking at it.
+- `tests/prologue.test.ts` plays it, first step to Rivet's door, with the controls you have.
+- **Still to do:** your playtest: how fast it comes up the street (5.4 m/s), how long the shutters take (5 and 6.5 s).
+
 ## Next
 
 <!-- Add notes here as you play. -->

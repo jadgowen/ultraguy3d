@@ -42,37 +42,56 @@ export const CRAWL = [
 
 /** Control hints shown while you play the Prologue (by trigger). */
 export const HINTS: Record<string, [string, string]> = {
-  start: ['LOOK AROUND', 'mouse or right stick · move with WASD or the left stick'],
+  start: ['GO', 'A and D, or the left stick'],
   jump: ['JUMP', 'Space or A · hold for higher'],
-  shoot: ['FIRE', 'click, J or RT · hold for automatic fire · right click, F or X: the Ultra Blast'],
+  shoot: ['FIRE', 'click, J or RT · hold for automatic fire'],
   slide: ['SLIDE', 'Shift, C or B · under low gaps'],
+  street: ['LOOK AROUND', 'mouse or right stick · WASD or the left stick to go anywhere'],
+  painted: ['LOOK CLOSER', 'everything has a back now'],
+  behind: ['ULTRA BLAST', 'right click, F or X · for something that needs more than a shot'],
+  run: ['RUN', "it only comes when you're not looking"],
+  shutter: ['STAND ON THE PLATE', 'and look BACK: it stops while you look at it'],
 };
 
 /** The Prologue's radio and street lines, by trigger. */
 export const PROLOGUE: Record<string, Line[]> = {
   start: [
-    R('UltraGuy? You there? Good. Now look around. No, really. LOOK AROUND.'),
-    R("Everything's got sides. Backs! The sky goes on and on. Pip's hiding under the workbench."),
-    R("Come on over to the workshop. Take it slow: you've got a whole new direction to get used to."),
+    R("Morning, UltraGuy! Lovely flat day. Same as ever. Pop along the street to the workshop, would you? I've got the kettle on."),
   ],
-  shoot: [
-    R("Those machines aren't ours. Something's pouring them out from... behind things."),
+  shoot: [R("Ooh, mind out. Machines. On the LINE. Go through them, there's nowhere else to go.")],
+  page: [R("...Is it me, or is the kettle getting further away?")],
+  fold: [R('UltraGuy? Something\'s happening. The kettle\'s got a BACK. UltraGuy, what have you DONE?')],
+  street: [
+    R('Okay. Okay okay okay. There\'s an IN. You can go IN. Has there always been an in?'),
+    R("Pip's under the workbench. There's an UNDER. Just... look around. And come IN. Towards me!"),
+  ],
+  painted: [R("That street carries straight on. No it doesn't. That's PAINT! Somebody's painted a street on a wall. So what's round the side of it?")],
+  behind: [R("Would you look at that. There's nothing back here! It's all just propped up with sticks. ...Is EVERYTHING just propped up with sticks?")],
+  timber: [R('TIMBERRRR! ...Did it miss you? How did it MISS you?')],
+  square: [
+    R("Those machines aren't ours. They're coming out from... behind things."),
     R("Don't ask me what that means. I'm a mechanic."),
   ],
   cull: [
-    R('...UltraGuy. Did you see that? The street behind you.'),
+    R('...UltraGuy. The square. Behind you.'),
     R('Turn around.'),
   ],
   culled: [
     R("It's gone. Not broken. Gone. Like it was never drawn at all. ...And there's a voice on my radio."),
     C('IF IT IS NOT SEEN, IT IS NOT NEEDED.'),
-    R('...Okay. Workshop. Now. Please.'),
   ],
+  run: [
+    R("It's still coming! It's coming up the STREET! Run!"),
+    R("Wait. It stopped. It stopped when you LOOKED at it. ...Don't blink."),
+  ],
+  shutter: [R("Shutter's down! There's a plate, stand on it, it'll wind up. Slowly. Keep your eyes on that thing!")],
+  planks: [R("Those planks are only there while you look at THEM. And that only stops while you look at IT. Oh, that's just RUDE.")],
+  shutter2: [R('Another one. You know what to do. Machines in front, nothing at all behind!')],
   bridge: [
-    R("Something's wrong with that bridge. It's only there while you're looking at it."),
+    R("It's stopped. I think it's stopped. Last bridge! Same as the planks: it's only there while you're looking at it."),
     R('Keep your eyes on it the whole way across. Do NOT look back.'),
   ],
-  workshop: [R("There's the door! In you come.")],
+  workshop: [R("There's the door! In you come. Kettle's boiled.")],
 };
 
 /** In the workshop. */
