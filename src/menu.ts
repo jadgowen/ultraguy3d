@@ -1,11 +1,12 @@
 // The title screen, the pause menu, OPTIONS, Rivet's bench and PLAY AGAIN: DOM screens over the game (their look's
 // in index.html; what's behind the title is src/render/title.ts).
+import { MAX_HP, SHELL } from './game/sim';
 import { CHAPTERS, MISSIONS } from './levels';
 import { ACTIONS, type Action, MAX_KEYS, PAD_ACTIONS, type PadAction, type PadKind, bind, bindPad, defaultKeys, defaultPad, keyName, padName, padReserved, reserved, unbind } from './keys';
 import { FRAME_CAPS, RANGES, type Settings, type ToggleKey } from './settings';
 import type { ToolId } from './game/tools';
 import { TOOLS } from './game/tools';
-import { UPGRADES, UPGRADE_ORDER, type UpgradeId, canBuy } from './game/upgrades';
+import { type Levels, TRACKS, TRACK_ORDER, type TrackId, UPGRADES, UPGRADE_ORDER, type UpgradeId, canBuy, canLevel, levelPrice, lifeAt, powerAt, shellAt } from './game/upgrades';
 import { SKINS, SKIN_ORDER, type SkinId, skinState } from './game/skins';
 import { patternTexture } from './render/skins';
 
@@ -20,6 +21,8 @@ export interface MenuHandlers {
   pickMission(id: string): void;
   /** Bought an upgrade at Rivet's bench. */
   buy(id: UpgradeId): void;
+  /** Took armour, shield or blaster up a level there. */
+  level(id: TrackId): void;
   /** A suit at the bench: bought (and put on), or put on. */
   suit(id: SkinId): void;
   resume(): void;
@@ -290,12 +293,30 @@ export class Menus {
    * Rivet's bench: every upgrade, what it does and costs, and a button to buy it (greyed out if it's
    * fitted, needs a tool you haven't got, or you're short). `focus`: keep the pad's place after a buy.
    */
-  showBench(bolts: number, owned: readonly UpgradeId[], tools: readonly ToolId[], suits: { owned: readonly SkinId[]; wearing: SkinId }, focus?: UpgradeId | SkinId): void {
+  showBench(bolts: number, owned: readonly UpgradeId[], levels: Readonly<Levels>, tools: readonly ToolId[], suits: { owned: readonly SkinId[]; wearing: SkinId }, focus?: UpgradeId | SkinId | TrackId): void {
     const el = this.screens.get('bench')!;
     const was = el.querySelector('.shelves')?.scrollTop ?? 0;
-    el.innerHTML = `<h2>RIVET'S BENCH</h2><div class="sub"><i class="nut"></i>${bolts} BOLTS</div><div class="shelves"><h3>UPGRADES</h3><div class="shop"></div><h3>SUITS</h3><div class="shop suits"></div></div><div class="buttons"></div>`;
-    const shop = el.querySelector('.shop')!;
+    el.innerHTML = `<h2>RIVET'S BENCH</h2><div class="sub"><i class="nut"></i>${bolts} BOLTS</div><div class="shelves"><h3>LEVELS</h3><div class="shop tracks"></div><h3>UPGRADES</h3><div class="shop kit"></div><h3>SUITS</h3><div class="shop suits"></div></div><div class="buttons"></div>`;
+    const shop = el.querySelector('.kit')!;
     let keep: HTMLButtonElement | null = null;
+    // Armour, shield, blaster: how far each has got, what it gives you now and what the next one would
+    const says: Record<TrackId, (at: number) => string> = { armour: (n) => `${lifeAt(n, MAX_HP)} life`, shield: (n) => `${shellAt(n, SHELL.max)} bars of shell`, damage: (n) => `${powerAt(n).toFixed(2)}× damage` };
+    for (const id of TRACK_ORDER) {
+      const t = TRACKS[id], at = levels[id], state = canLevel(id, at, bolts, tools);
+      const row = document.createElement('div');
+      row.className = `item track ${state}`;
+      row.style.setProperty('--c', t.colour);
+      const pips = Array.from({ length: t.most }, (_, i) => `<i class="pip${i < at ? ' on' : ''}"></i>`).join('');
+      const note = state === 'needs' ? `needs the ${TOOLS[t.needs!].name}` : state === 'owned' ? `${says[id](at)}: as far as it goes` : `${says[id](at)} <em>▸ ${says[id](at + 1)}</em>`;
+      row.innerHTML = `<div><b>${t.name}<u>${pips}</u></b><span>${note}</span></div>`;
+      const b = this.button('', () => this.on.level(id), 'buy');
+      b.innerHTML = state === 'owned' ? 'FULL' : state === 'needs' ? '—' : `<i class="nut"></i>${levelPrice(at)}`;
+      b.disabled = state === 'needs' || state === 'short';
+      b.classList.toggle('done', state === 'owned');
+      if (id === focus) keep = b;
+      row.append(b);
+      el.querySelector('.tracks')!.append(row);
+    }
     for (const id of UPGRADE_ORDER) {
       const u = UPGRADES[id];
       const state = canBuy(id, bolts, owned, tools);

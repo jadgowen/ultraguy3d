@@ -1,6 +1,7 @@
 // BOLTS and Rivet's bench (docs/story.md, "Home base"): CULL's machines give up bolts when they're beaten (straight to you), and
-// bosses leave a pile. Back aboard the Hauler, Rivet turns them into upgrades for what you've got, one of
-// each. Pure logic: what each costs and does, and the bolts' drop. Tested in tests/upgrades.test.ts.
+// bosses leave a pile. Back aboard the Hauler, Rivet turns them into two things: LEVELS (armour, shield, blaster: the same
+// three, again and again, each dearer than the last), and upgrades for what you've got, one of each. Pure logic: what each
+// costs and does, and the bolts' drop. Tested in tests/upgrades.test.ts.
 import type { Pickup } from './pickups';
 import type { ToolId } from './tools';
 
@@ -24,6 +25,47 @@ export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
   plating: { name: 'ARMOUR PLATING', blurb: 'Every hit does a quarter less damage.', price: 60, needs: null, colour: '#ffb070' },
   pipMagnet: { name: "PIP'S MAGNET", blurb: "Pip pulls in what's dropped (capsules, bolts) from up to 5 m away.", price: 25, needs: null, colour: '#ff6a5a' },
 };
+
+/** What Rivet can go on making better, a level at a time. */
+export type TrackId = 'armour' | 'shield' | 'damage';
+export type Levels = Record<TrackId, number>;
+export const NO_LEVELS: Levels = { armour: 0, shield: 0, damage: 0 };
+
+/**
+ * The three tracks: what a level adds, and how many there are. (Harder fights to come? Raise `most`: what a level costs
+ * and does carries on by itself, and the gauges draw however many bars there are.)
+ */
+export const TRACKS: Record<TrackId, { name: string; unit: string; step: number; most: number; needs: ToolId | null; colour: string }> = {
+  armour: { name: 'ARMOUR', unit: 'life', step: 4, most: 5, needs: null, colour: '#ffb070' },
+  shield: { name: 'SHIELD', unit: 'Aegis Shell', step: 2, most: 5, needs: 'aegisShell', colour: '#5fe0ff' },
+  damage: { name: 'BLASTER', unit: 'damage', step: 0.15, most: 5, needs: null, colour: '#ffcf3a' },
+};
+export const TRACK_ORDER = Object.keys(TRACKS) as TrackId[];
+
+/** What the next level costs (from the one you're at): 25, 40, 60, 85, 115, 150... */
+export function levelPrice(at: number): number {
+  return 25 + 15 * at + 2.5 * at * (at - 1);
+}
+
+/** What a track gives at a level: bars of life or shell over the first, or how many times the damage. */
+export const lifeAt = (level: number, base: number) => base + TRACKS.armour.step * level;
+export const shellAt = (level: number, base: number) => base + TRACKS.shield.step * level;
+export const powerAt = (level: number) => 1 + TRACKS.damage.step * level;
+
+/** Whether a track's next level can be had. */
+export function canLevel(id: TrackId, at: number, bolts: number, tools: readonly ToolId[]): 'owned' | 'needs' | 'short' | 'ok' {
+  const t = TRACKS[id];
+  if (at >= t.most) return 'owned';
+  if (t.needs && !tools.includes(t.needs)) return 'needs';
+  return bolts < levelPrice(at) ? 'short' : 'ok';
+}
+
+/** Levels as they were saved, tidied (nothing daft, nothing over the top). */
+export function readLevels(raw: unknown): Levels {
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>, out = { ...NO_LEVELS };
+  for (const id of TRACK_ORDER) { const v = r[id]; if (typeof v === 'number' && Number.isFinite(v)) out[id] = Math.max(0, Math.min(TRACKS[id].most, Math.floor(v))); }
+  return out;
+}
 
 export const UPGRADE_ORDER = Object.keys(UPGRADES) as UpgradeId[];
 
@@ -52,8 +94,8 @@ export const BOLTS = {
   /** A handful's worth, and a big one's. */
   small: 1,
   big: 3,
-  /** A boss's pile. */
-  boss: 20,
+  /** A boss's pile (more than its champion's: src/game/champion.ts). */
+  boss: 45,
 };
 
 /**

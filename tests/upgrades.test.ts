@@ -7,7 +7,7 @@ import type { Level } from '../src/game/level';
 import { TUNING } from '../src/game/player';
 import { BLAST } from '../src/game/shots';
 import { MAX_HP, SHELL, type SimInput, Sim } from '../src/game/sim';
-import { BOLTS, UPGRADE, UPGRADES, type UpgradeId, canBuy, plated, rollBolts } from '../src/game/upgrades';
+import { BOLTS, TRACKS, TRACK_ORDER, UPGRADE, UPGRADES, type UpgradeId, canBuy, canLevel, levelPrice, plated, readLevels, rollBolts } from '../src/game/upgrades';
 import { HAULER } from '../src/levels/hauler';
 import { HAULER as LINES } from '../src/story/script';
 
@@ -91,7 +91,8 @@ describe("Rivet's bench", () => {
   });
 
   it('a full playthrough earns enough for most of it, not all', () => {
-    const total = Object.values(UPGRADES).reduce((a, u) => a + u.price, 0);
+    const levels = TRACK_ORDER.reduce((a, id) => a + Array.from({ length: TRACKS[id].most }, (_, i) => levelPrice(i)).reduce((x, y) => x + y, 0), 0);
+    const total = Object.values(UPGRADES).reduce((a, u) => a + u.price, 0) + levels;
     expect(total).toBeGreaterThan(BOLTS.boss * 8); // the bosses alone don't buy everything
     expect(Math.max(...Object.values(UPGRADES).map((u) => u.price))).toBeLessThanOrEqual(BOLTS.boss * 3);
   });
@@ -177,5 +178,53 @@ describe('the upgrades', () => {
     expect(s.lineRange).toBe(LINE.range);
     s.fit('longLine');
     expect(s.lineRange).toBe(UPGRADE.lineRange);
+  });
+});
+
+describe('levels', () => {
+  const at = (levels: { armour: number; shield: number; damage: number }) => new Sim(FLAT, () => 0.5, [], { levels });
+
+  it('cost more each time, need the shell for the shield, and stop somewhere', () => {
+    expect([0, 1, 2, 3, 4].map(levelPrice)).toEqual([25, 40, 60, 85, 115]);
+    expect(canLevel('armour', 0, 25, [])).toBe('ok');
+    expect(canLevel('armour', 0, 24, [])).toBe('short');
+    expect(canLevel('shield', 0, 999, [])).toBe('needs');
+    expect(canLevel('damage', TRACKS.damage.most, 999, [])).toBe('owned');
+    expect(readLevels({ armour: 99, shield: -4, damage: 'lots' })).toEqual({ armour: TRACKS.armour.most, shield: 0, damage: 0 });
+    expect(readLevels(undefined)).toEqual({ armour: 0, shield: 0, damage: 0 });
+  });
+
+  it('ARMOUR: more life, kept through a death; SHIELD: more shell, full in the same time', () => {
+    const s = at({ armour: 3, shield: 2, damage: 0 });
+    expect(s.hp).toBe(MAX_HP + 12);
+    expect(s.shell).toBe(SHELL.max + 4);
+    s.shell = 0;
+    s.hurt(s.maxHp, null);
+    run(s, 6);
+    expect(s.hp).toBe(MAX_HP + 12);
+    const fill = (shield: number) => {
+      const q = at({ armour: 0, shield, damage: 0 });
+      for (const e of q.enemies) e.alive = false;
+      q.shell = 0;
+      let t = 0;
+      while (q.shell < q.maxShell && t < 10) { q.step(idle, DT); t += DT; }
+      return t;
+    };
+    expect(Math.abs(fill(5) - fill(0))).toBeLessThan(0.3);
+  });
+
+  it('BLASTER: a tougher machine takes fewer; bought, all of it works at once', () => {
+    const shots = (damage: number) => {
+      const s = at({ armour: 0, shield: 0, damage }), e = s.enemies[0];
+      e.hp = 10;
+      let n = 0;
+      while (e.alive && n < 50) { (s as unknown as { hitEnemy(e: unknown, d: number, at: unknown): void }).hitEnemy(e, 1, { ...e.pos }); n++; }
+      return n;
+    };
+    expect(shots(0)).toBe(10);
+    expect(shots(5)).toBe(6);
+    const s = at({ armour: 0, shield: 0, damage: 0 });
+    s.levelUp('armour');
+    expect(s.hp).toBe(MAX_HP + 4);
   });
 });

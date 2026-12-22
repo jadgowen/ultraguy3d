@@ -10,7 +10,7 @@ import { railHeading } from './game/grind';
 import { rotatePoint } from './game/turn';
 import { applyLook, eyeHeight, inWater, lookDir } from './game/player';
 import type { ChampKind } from './game/champion';
-import { CLEAR_TIME, CORE, DEATH_TIME, SHELL, Sim, type SimEvent, VICTORY_TIME } from './game/sim';
+import { CLEAR_TIME, CORE, DEATH_TIME, Sim, type SimEvent, VICTORY_TIME } from './game/sim';
 import { WEAPONS, type WeaponId } from './game/weapons';
 import { DEFAULT_THEME, type Level, type Theme } from './game/level';
 import { hitAngle, Hud } from './hud';
@@ -129,7 +129,7 @@ import { SpikeMeshes } from './render/spikes';
 import { FACE, domePower, panelBuilt } from './game/face';
 import { VERTEX } from './game/vertex';
 import { TOOLS, type ToolId } from './game/tools';
-import { UPGRADES, canBuy } from './game/upgrades';
+import { NO_LEVELS, UPGRADES, canBuy, canLevel, levelPrice } from './game/upgrades';
 import { PAD_BUTTONS, keysFor, padKindOf, padName } from './keys';
 import type { Vec3 } from './game/collision';
 import { loadSave, storeSave } from './save';
@@ -471,7 +471,7 @@ function loadChapter(id: Chapter): void {
   hauler = 'away';
   save.chapter = id;
   storeSave(save);
-  build(CHAPTERS[id], new Sim(CHAPTERS[id].level, Math.random, [], { tools: save.tools.filter((t) => !save.fitting.includes(t)), notes: save.notes, upgrades: save.upgrades, bolts: true }));
+  build(CHAPTERS[id], new Sim(CHAPTERS[id].level, Math.random, [], { tools: save.tools.filter((t) => !save.fitting.includes(t)), notes: save.notes, upgrades: save.upgrades, levels: save.levels, bolts: true }));
   setFlight(id === 'sortie');
   // Back from the Works: Rivet's Viewport Gun on his bench
   if (id === 'hauler') storyMeshes.setBenchGun(save.done.includes('depthworks'));
@@ -652,7 +652,7 @@ function setMode(m: Mode): void {
   document.body.classList.toggle('on-title', m === 'title' || m === 'crawl');
   document.body.classList.toggle('paused', m === 'paused' || m === 'missions' || m === 'bench');
   if (m === 'missions') menus.showMissions();
-  else if (m === 'bench') menus.showBench(save.bolts, save.upgrades, save.tools, suits());
+  else if (m === 'bench') menus.showBench(save.bolts, save.upgrades, save.levels, save.tools, suits());
   else menus.show(m === 'title' ? 'title' : m === 'paused' ? 'pause' : null);
   if (m === 'title') menus.setContinue(save.chapter !== null, save.chapter ? CHAPTERS[save.chapter].level.name : '');
   if (m === 'paused') menus.setPlace(sim.level.name);
@@ -886,6 +886,7 @@ function newGame(): void {
   save.done = [];
   save.bolts = 0;
   save.upgrades = [];
+  save.levels = { ...NO_LEVELS };
   storeSave(save);
   sound.music(null);
   setMode('crawl');
@@ -1328,7 +1329,17 @@ const menus = new Menus(document.getElementById('menu')!, settings, {
     storeSave(save);
     sim.fit(id); // at once: try it on the beach
     sound.play('checkpoint', { volume: 0.7 });
-    menus.showBench(save.bolts, save.upgrades, save.tools, suits(), id);
+    menus.showBench(save.bolts, save.upgrades, save.levels, save.tools, suits(), id);
+  },
+  level: (id) => {
+    if (canLevel(id, save.levels[id], save.bolts, save.tools) !== 'ok') return;
+    save.bolts -= levelPrice(save.levels[id]);
+    save.levels[id]++;
+    storeSave(save);
+    sim.levelUp(id); // (its own count: it was given a copy)
+    sound.play('checkpoint', { volume: 0.7 });
+    sound.play('ready', { volume: 0.5, rate: 0.8 + save.levels[id] * 0.12 }); // (higher, the higher you've gone)
+    menus.showBench(save.bolts, save.upgrades, save.levels, save.tools, suits(), id);
   },
   suit: (id) => {
     const state = skinState(id, save.bolts, save.skins, save.skin);
@@ -1341,7 +1352,7 @@ const menus = new Menus(document.getElementById('menu')!, settings, {
     save.skin = id;
     storeSave(save);
     dress(sim.arsenal.equipped); // on at once: he's standing right there
-    menus.showBench(save.bolts, save.upgrades, save.tools, suits(), id);
+    menus.showBench(save.bolts, save.upgrades, save.levels, save.tools, suits(), id);
   },
   pickMission: (id) => {
     dialogue.clear();
@@ -1370,6 +1381,7 @@ const menus = new Menus(document.getElementById('menu')!, settings, {
     save.done = [];
     save.bolts = 0;
     save.upgrades = [];
+  save.levels = { ...NO_LEVELS };
     storeSave(save);
     menus.setContinue(false);
     sim.equip('buster');
@@ -6378,6 +6390,7 @@ function frame(now: number): void {
   present();
   shake = Math.max(0, shake - dt);
 
+  hud.setMost(sim.maxHp, sim.maxShell);
   hud.setHealth(sim.hp);
   hud.setShell(sim.tools.has('aegisShell') ? sim.shell : null);
   hud.setFuel(sim.walker ? sim.walker.fuel : null);
@@ -6578,7 +6591,7 @@ function frame(now: number): void {
     time: sim.time - (1 - blend.at) * STEP, // (in between steps, as he's drawn)
     kit: {
       tools: save.fitting.length ? new Set([...sim.tools].filter((t) => !save.fitting.includes(t))) : sim.tools, // (not on him till Rivet's fitted it)
-      shell: sim.tools.has('aegisShell') ? sim.shell / SHELL.max : 0,
+      shell: sim.tools.has('aegisShell') ? sim.shell / sim.maxShell : 0,
       grip: sim.grip,
       lineTo: sim.line?.to ?? null,
       dash: sim.clipDash.t,

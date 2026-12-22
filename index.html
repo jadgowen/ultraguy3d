@@ -343,6 +343,11 @@
       #menu .screen.bench { overflow-x: hidden; }
       #menu .shelves { max-height: min(62vh, 560px); overflow-y: auto; overflow-x: hidden; padding-right: 8px; scrollbar-color: #e8c06088 transparent; scrollbar-width: thin; display: flex; flex-direction: column; align-items: center; gap: 6px; }
       #menu .shelves h3 { margin: 8px 0 2px; font-size: 13px; letter-spacing: 4px; color: #e8c060; align-self: flex-start; }
+      #menu .shop .track b u { display: inline-flex; gap: 4px; margin-left: 12px; vertical-align: 1px; text-decoration: none; }
+      #menu .shop .track .pip { width: 14px; height: 8px; transform: skewX(-18deg); background: #fff2; box-shadow: inset 0 0 0 1px #fff3; }
+      #menu .shop .track .pip.on { background: var(--c); box-shadow: 0 0 8px var(--c); }
+      #menu .shop .track em { font-style: normal; color: #7fff9a; margin-left: 4px; }
+      #menu .shop .item.track.owned { opacity: 1; }
       #menu .shop.suits .item { grid-template-columns: 34px 1fr 110px; }
       #menu .shop .item.suit.owned { opacity: 1; }
       #menu .shop .item.suit.wearing { box-shadow: inset 0 0 0 1px var(--c); }

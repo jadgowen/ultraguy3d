@@ -53,16 +53,26 @@ export class Ghost {
 
 /** A segmented arc of the gauge, filled from its `from` end. */
 class Arc {
-  private readonly segs: SVGPathElement[] = [];
-  private readonly ghost: Ghost;
+  private segs: SVGPathElement[] = [];
+  private ghost!: Ghost;
   private value = 0;
   readonly el: SVGGElement;
 
-  constructor(svg: SVGSVGElement, className: string, readonly size: number, r0: number, r1: number, from: number, to: number, gap = 0.9) {
+  constructor(svg: SVGSVGElement, className: string, public size: number, private readonly r0: number, private readonly r1: number, private readonly from: number, private readonly to: number, private readonly gap = 0.9) {
     this.el = document.createElementNS(SVG, 'g');
     this.el.setAttribute('class', `arc ${className}`);
+    this.fit(size);
+    svg.append(this.el);
+  }
+
+  /** How many segments: its arc, cut that many ways (Rivet's levels add some). */
+  fit(size: number): void {
+    const { r0, r1, from, to } = this;
+    this.size = size;
+    this.el.replaceChildren();
+    this.segs = [];
     const step = (to - from) / size;
-    const g = Math.sign(step) * gap / 2;
+    const g = Math.sign(step) * Math.min(this.gap, Math.abs(step) * 0.3) / 2;
     for (let i = 0; i < size; i++) {
       const track = document.createElementNS(SVG, 'path');
       track.setAttribute('d', ringSlice(150, 150, r0, r1, from + step * i + g, from + step * (i + 1) - g));
@@ -70,7 +80,6 @@ class Arc {
       this.el.append(track);
       this.segs.push(track);
     }
-    svg.append(this.el);
     this.ghost = new Ghost(size);
   }
 
@@ -251,8 +260,16 @@ export class Hud {
     this.bossLost = this.bossEl.querySelector('.lost')!;
   }
 
+  /** The most life, and shell, there is to have (Rivet's levels): the gauges have that many bars. */
+  setMost(life: number, shell: number): void {
+    if (life !== this.mostLife) { this.mostLife = life; this.health.fit(life); }
+    if (shell !== this.mostShell) { this.mostShell = shell; this.shell.fit(shell); this.lastShell = -1; }
+  }
+  private mostLife = MAX_HP;
+  private mostShell = SHELL.max;
+
   setHealth(hp: number): void {
-    const v = Math.max(0, Math.min(MAX_HP, hp));
+    const v = Math.max(0, Math.min(this.mostLife, hp));
     if (v !== this.lastLife) {
       // The readout jumps: red down on a hit, bright up on a heal
       const cls = v < this.lastLife ? 'hurt' : 'heal';
@@ -263,7 +280,7 @@ export class Hud {
       this.quiet = 0;
       this.health.set(v);
       this.lifeText.textContent = String(Math.ceil(v)).padStart(2, '0');
-      this.gauge.classList.toggle('low', v <= MAX_HP / 4);
+      this.gauge.classList.toggle('low', v <= this.mostLife / 4);
     }
   }
 
@@ -308,7 +325,7 @@ export class Hud {
     this.gauge.classList.toggle('no-shell', value === null);
     if (value !== null) {
       this.shell.set(value);
-      this.shellText.textContent = `${Math.round((value / SHELL.max) * 100)}%`;
+      this.shellText.textContent = `${Math.round((value / this.mostShell) * 100)}%`;
     }
   }
 
@@ -508,7 +525,7 @@ export class Hud {
     this.shell.tick(dt);
     // Full and untouched for a while, the gauge fades back; any change brings it up again
     this.quiet += dt;
-    const resting = this.quiet > 3 && this.lastLife >= MAX_HP && (this.lastShell === null || this.lastShell >= SHELL.max) && !this.gauge.classList.contains('ultra-ready') && !this.gauge.classList.contains('ultra-on');
+    const resting = this.quiet > 3 && this.lastLife >= this.mostLife && (this.lastShell === null || this.lastShell >= this.mostShell) && !this.gauge.classList.contains('ultra-ready') && !this.gauge.classList.contains('ultra-on');
     this.gauge.classList.toggle('resting', resting);
     const lost = this.bossGhost.update(this.bossHp, this.bossMax, dt);
     this.bossFill.style.width = `${(this.bossHp / this.bossMax) * 100}%`;

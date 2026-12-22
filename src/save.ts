@@ -1,7 +1,7 @@
 // What the player has won, kept in the browser between visits.
 import { ALL_TOOLS, type ToolId } from './game/tools';
 import { SKINS, type SkinId } from './game/skins';
-import { UPGRADES, type UpgradeId } from './game/upgrades';
+import { type Levels, NO_LEVELS, UPGRADES, type UpgradeId, readLevels } from './game/upgrades';
 import { CHAPTERS, type Chapter } from './levels';
 
 const KEY = 'ultraguy3d.save';
@@ -20,6 +20,8 @@ export interface Save {
   /** Bolts to spend at Rivet's bench, and the upgrades he's fitted. */
   bolts: number;
   upgrades: UpgradeId[];
+  /** How far he's taken your armour, shield and blaster. */
+  levels: Levels;
   /** Suits bought at the bench (CLASSIC's always yours), and the one he's wearing. */
   skins: SkinId[];
   skin: SkinId;
@@ -41,9 +43,9 @@ export function loadSave(): Save {
     const skin = typeof raw.skin === 'string' && raw.skin in SKINS && (raw.skin === 'classic' || skins.includes(raw.skin as SkinId)) ? (raw.skin as SkinId) : 'classic';
     const kept = (raw as { beachBest?: unknown }).beachBest;
     const rangeBest = typeof kept === 'number' && Number.isFinite(kept) && kept > 0 ? kept : null;
-    return { chapter, notes: strings(raw.notes), met: strings(raw.met), tools, fitting, done: strings(raw.done), bolts, upgrades, skins, skin, rangeBest };
+    return { chapter, notes: strings(raw.notes), met: strings(raw.met), tools, fitting, done: strings(raw.done), bolts, upgrades, levels: readLevels(raw.levels), skins, skin, rangeBest };
   } catch {
-    return { chapter: null, notes: [], met: [], tools: [], fitting: [], done: [], bolts: 0, upgrades: [], skins: [], skin: 'classic', rangeBest: null };
+    return { chapter: null, notes: [], met: [], tools: [], fitting: [], done: [], bolts: 0, upgrades: [], levels: { ...NO_LEVELS }, skins: [], skin: 'classic', rangeBest: null };
   }
 }
 

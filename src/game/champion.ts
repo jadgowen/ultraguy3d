@@ -152,7 +152,7 @@ export const champDef = (k: ChampKind): ChampDef => DEFS[k]();
 export const CHAMP = {
   /** How long it takes to go. Bolts for it. */
   dying: 2.6,
-  bolts: 40,
+  bolts: 25,
   /** Off its ground by this much, this long, and it settles down again. */
   leave: 9,
   leaveFor: 2.5,

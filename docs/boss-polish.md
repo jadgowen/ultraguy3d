@@ -2699,6 +2699,19 @@ they're about to do, do it, and are open for a moment after.
   have moved into DRAW DISTANCE's mud, and there are fewer of the plain drones and hoppers everywhere).
 - MESH's picture on the radio had been missing since its rebuild; drawn again.
 
+## Round 196: what the bolts are for
+
+"should we be allowing UG to level up his armor/shield/damage?" Yes: at Rivet's bench, over the upgrades there were.
+
+- **LEVELS** (`src/game/upgrades.ts` TRACKS): ARMOUR (+4 life a level: 28 to 48), SHIELD (+2 bars of the Aegis Shell a
+  level: 8 to 18, full again in the same time) and BLASTER (+15% to everything you hit with: up to 1.75 times). Five
+  levels of each, 25, 40, 60, 85 and 115 bolts. The gauges round the crosshair draw as many bars as there are.
+- **Room to grow**: the price and what a level gives carry on by themselves, so harder bosses later means raising `most`.
+  A boss's acts still stop where they stop, however hard you hit.
+- **What pays**: a boss 45 bolts (was 20); a champion 25 (was 40, more than the boss after it). Once through is about
+  half of everything: you choose; going back to a stage pays again.
+- The six upgrades and the suits are as they were.
+
 ## Next
 
 <!-- Add notes here as you play. -->

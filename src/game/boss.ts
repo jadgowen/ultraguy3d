@@ -341,6 +341,8 @@ export function damageBoss(
   dir?: Vec3,
   /** RAY: where you are (it matters if it can see you). */
   from?: Vec3,
+  /** How many times harder than it comes (levels at Rivet's bench): what it does to it, not what it knocks aside. */
+  power = 1,
 ): 'hit' | 'weak' | 'deflected' | 'guarded' | 'panel' | 'broke' | 'ripped' | 'killed' | 'risen' | 'ignored' {
   if (!tangible(b)) return 'ignored';
   if (b.cull && !cullTakes(b)) return 'deflected'; // (its armour; its great lens: only a ride up its edge gets to that)
@@ -364,7 +366,7 @@ export function damageBoss(
   if (b.clip && b.hp <= clipFloor(b)) return 'deflected'; // down as far as this act goes: it's about to do something about it
   const weak = weapon === bossDef(b).weakness;
   const dmg0 = weak ? WEAKNESS_DAMAGE : weapon === 'buster' ? amount : 1;
-  const dmg1 = dmg0 * BOSS_TOUGHNESS;
+  const dmg1 = dmg0 * BOSS_TOUGHNESS * power;
   const dmg = b.mesh ? meshHurt(b, dmg1) : b.clip ? clipHurt(b, dmg1) : b.ray ? rayHurt(b, amount, dmg1, from ?? null).dmg : b.scale ? scaleHurt(b, dmg1) : b.penrose ? penroseTakes(b, dmg1) : dmg1;
   b.hp = Math.max(b.spline ? splineFloor(b) : b.ray ? rayFloor(b) : b.fog ? fogFloor(b) : b.normal ? normalFloor(b) : b.scale ? scaleFloor(b) : b.penrose ? penroseFloor(b) : b.cull ? cullFloor(b) : 0, Math.round((b.hp - dmg) * 1000) / 1000); // (a fraction a bolt: kept tidy; SPLINE, no further than its phase goes; RAY, its act)
   b.flash = weak ? 0.25 : 0.12;

@@ -42,7 +42,7 @@ import { type DriftSpec, driftAt } from './drift';
 import { DEEP, type DeepCue, type DeepState, createDeep, resetDeep, stepDeep } from './deep';
 import { SPRINGS, type SpringState, createSprings, resetSprings, stepSprings, throwOf } from './springs';
 import { RANGE, type RangeState, createRange, hitRange, startRange, stepRange, targetsLeft } from './range';
-import { BOLTS, UPGRADE, type UpgradeId, boltValue, plated, rollBolts } from './upgrades';
+import { BOLTS, type Levels, NO_LEVELS, type TrackId, UPGRADE, type UpgradeId, boltValue, lifeAt, plated, powerAt, rollBolts, shellAt } from './upgrades';
 import { PLAYER_BODY, SLIDE_BODY, type PlayerState, type StepEvents, TUNING, type Tuning, bodyOf, createPlayer, eyeHeight, lookDir, stepPlayer, wishDir } from './player';
 import { type WatchState, createWatch, seesBox, stepWatch } from './culling';
 import { BUBBLE, type BubbleBomb, createBubble, splashed, stepBubble } from './bubble';
@@ -598,6 +598,11 @@ export class Sim {
   bubbles: BubbleBomb[] = [];
   arsenal: Arsenal;
   hp = MAX_HP;
+  /** What Rivet's levelled up (src/game/upgrades.ts): more life, more shell, a harder hit. */
+  levels: Levels = { ...NO_LEVELS };
+  get maxHp(): number { return lifeAt(this.levels.armour, MAX_HP); }
+  get maxShell(): number { return shellAt(this.levels.shield, SHELL.max); }
+  get power(): number { return powerAt(this.levels.damage); }
   /** Health still to tick in from capsules. */
   healing = 0;
   invuln = 0;
@@ -712,17 +717,19 @@ export class Sim {
     /** Boss weapons already won (from the save). */
     weapons: readonly WeaponId[] = [],
     /** Tools he has (default: everything so far) and notes already found. */
-    opts: { tools?: readonly ToolId[]; notes?: readonly string[]; upgrades?: readonly UpgradeId[]; bolts?: boolean } = {},
+    opts: { tools?: readonly ToolId[]; notes?: readonly string[]; upgrades?: readonly UpgradeId[]; levels?: Readonly<Levels>; bolts?: boolean } = {},
   ) {
     // In the walker you've none of your own kit: it's the walker's guns and feet
     this.tools = new Set(level.walker ? [] : opts.tools ?? ALL_TOOLS);
     this.upgrades = new Set(opts.upgrades ?? []);
+    this.levels = { ...NO_LEVELS, ...opts.levels };
+    this.hp = this.maxHp;
     this.boltDrops = opts.bolts ?? false;
     this.retune();
     this.range = level.range ? createRange(level.range) : null;
     this.notesTaken = new Set(opts.notes ?? []);
     this.cores = (level.cores ?? []).map((k) => ({ pos: { ...k.pos }, base: { ...k.base }, state: 'here' as 'here' | 'broken' | 'lost', hp: CORE.hp, flash: 0 }));
-    this.shell = this.tools.has('aegisShell') ? SHELL.max : 0;
+    this.shell = this.tools.has('aegisShell') ? this.maxShell : 0;
     for (const b of level.blocks) if (b.watched) this.watch.set(b, createWatch());
     this.arsenal = createArsenal(weapons);
     this.checkpoint = { area: null, spawn: level.spawn, yaw: level.spawnYaw };
@@ -1160,7 +1167,7 @@ export class Sim {
     else {
       const extras = this.bossExtras();
       const i = sw - switches - targets;
-      if (i < extras.length) return extras[i].hit(damage) ? 'killed' : 'other';
+      if (i < extras.length) return extras[i].hit(damage * this.power) ? 'killed' : 'other';
       const core = this.cores[i - extras.length];
       if (core) return this.hitCore(core, damage, at) ? 'killed' : 'other';
       const ship = this.dropships[i - extras.length - this.cores.length];
@@ -1583,14 +1590,14 @@ export class Sim {
     // Which way the hit came (a warden's shield takes it from in front): the shot's way, else from you
     const c = this.chest();
     const way = dir ?? { x: e.pos.x - c.x, y: 0, z: e.pos.z - c.z };
-    const r = damageEnemy(e, damage, way);
+    const real = damage * this.power, r = damageEnemy(e, real, way);
     if (r === 'guarded') {
       this.emit({ type: 'guarded', at, shield: true });
       return 'ignored';
     }
     if (r === 'ignored') return r;
     this.chargeUltra(damage * OVERDRIVE.perDamage);
-    this.emit({ type: 'enemyHit', at, dmg: damage, crit, key: e });
+    this.emit({ type: 'enemyHit', at, dmg: real, crit, key: e });
     if (r !== 'killed') {
       // It reels, is knocked back, launched, spiked (src/game/react.ts)
       const was = airborne(e);
@@ -1829,7 +1836,7 @@ export class Sim {
     const b = this.boss!;
     const wasDown = b.mode === 'dive';
     const mode = b.mode;
-    const r = damageBoss(b, damage, weapon, at, dir, this.player.pos);
+    const r = damageBoss(b, damage, weapon, at, dir, this.player.pos, this.power);
     if (r === 'ignored') return;
     if (b.vertex && b.mode === 'dive' && !wasDown) this.emit({ type: 'vertexKnocked', at: bossCentre(b) });
     if (r === 'panel') this.emit({ type: 'panelHit', at });
@@ -1840,7 +1847,7 @@ export class Sim {
     }
     if (r === 'deflected') this.emit({ type: 'deflected', at, dir, power: damage });
     if (r === 'hit' || r === 'weak' || r === 'killed') this.chargeUltra(damage * OVERDRIVE.perDamage);
-    if (r === 'hit' || r === 'weak') this.emit({ type: 'bossHit', at, weak: r === 'weak', dmg: damage });
+    if (r === 'hit' || r === 'weak') this.emit({ type: 'bossHit', at, weak: r === 'weak', dmg: damage * this.power });
     if (b.ray && b.mode === 'dazed' && (mode === 'gaze' || mode === 'hunt')) this.emit({ type: 'ray', what: mode === 'gaze' ? 'blink' : 'ambush', at: bossCentre(b) });
     if (r === 'risen') {
       // CULL doesn't fall: it rises
@@ -2518,7 +2525,7 @@ export class Sim {
   hurt(amount: number, from: Vec3 | null, ignoreInvuln = false, light = false): void {
     if (this.dying > 0) return;
     if (this.invuln > 0 && !ignoreInvuln) return;
-    if (this.upgrades.has('plating')) amount = plated(amount, MAX_HP);
+    if (this.upgrades.has('plating')) amount = plated(amount, this.maxHp);
     if (this.walker) amount = walkerHit(amount); // its armour takes the most of it
     // The Aegis Shell takes what it can first
     if (this.tools.has('aegisShell') && !light) {
@@ -2559,8 +2566,8 @@ export class Sim {
 
   private respawnAfterDeath(): void {
     this.rewindSweep();
-    this.hp = MAX_HP;
-    if (this.tools.has('aegisShell')) this.shell = SHELL.max;
+    this.hp = this.maxHp;
+    if (this.tools.has('aegisShell')) this.shell = this.maxShell;
     this.healing = 0;
     this.invuln = INVULN_TIME;
     this.resetActors();
@@ -2850,7 +2857,7 @@ export class Sim {
     if (!w.caught) {
       const p = this.player.pos, f = lookDir(this.player.yaw, 0);
       this.emit({ type: 'ghost', at: { ...p } });
-      if (this.hp < MAX_HP) this.dropHealth({ x: p.x + f.x, y: p.y + 1, z: p.z + f.z });
+      if (this.hp < this.maxHp) this.dropHealth({ x: p.x + f.x, y: p.y + 1, z: p.z + f.z });
       if (this.boltDrops) this.emit({ type: 'boltsGot', n: 10, at: { ...p } });
     }
     w.caught = false;
@@ -3198,7 +3205,7 @@ export class Sim {
     this.winning = 0;
     for (const w of this.arsenal.owned) this.arsenal.energy[w] = MAX_ENERGY;
     this.checkpoint = { area: null, spawn: this.level.spawn, yaw: this.level.spawnYaw };
-    this.hp = MAX_HP;
+    this.hp = this.maxHp;
     this.healing = 0;
     this.invuln = 0;
     this.collapse = this.level.collapse ? createCollapse(this.level.collapse) : null;
@@ -3723,8 +3730,15 @@ export class Sim {
   /** A tool Rivet's just fitted: it works from now on. */
   fitTool(id: ToolId): void {
     this.tools.add(id);
-    if (id === 'aegisShell') this.shell = SHELL.max;
+    if (id === 'aegisShell') this.shell = this.maxShell;
     this.retune();
+  }
+
+  /** A level up, at the bench: at once, and filled. */
+  levelUp(id: TrackId): void {
+    this.levels[id]++;
+    this.hp = this.maxHp;
+    if (this.tools.has('aegisShell')) this.shell = this.maxShell;
   }
 
   fit(id: UpgradeId): void {
@@ -3981,14 +3995,15 @@ export class Sim {
 
   /** The Aegis Shell refills, a bar at a time, once you've gone a while without a hit. */
   private updateShell(dt: number): void {
-    if (!this.tools.has('aegisShell') || this.shell >= SHELL.max) return;
+    if (!this.tools.has('aegisShell') || this.shell >= this.maxShell) return;
     this.shellWait = Math.max(0, this.shellWait - dt);
     if (this.shellWait > 0) return;
     this.shellTick -= dt;
     if (this.shellTick > 0) return;
-    this.shellTick = 1 / (this.upgrades.has('aegisCells') ? UPGRADE.shellRefill : SHELL.refill);
+    // (a bigger shell fills faster: full in the same time)
+    this.shellTick = (1 / (this.upgrades.has('aegisCells') ? UPGRADE.shellRefill : SHELL.refill)) * (SHELL.max / this.maxShell);
     this.shell++;
-    if (this.shell === SHELL.max) this.emit({ type: 'shellFull' });
+    if (this.shell === this.maxShell) this.emit({ type: 'shellFull' });
   }
 
   /** Where a collector's going: the nearest core still lying there (or nowhere: it stays put). */
@@ -4878,7 +4893,7 @@ export class Sim {
     if (c.state === 'dying' && c.t >= CHAMP.dying) {
       c.state = 'done';
       this.updateSolids();
-      this.hp = MAX_HP;
+      this.hp = this.maxHp;
       this.emit({ type: 'champ', what: 'done', kind: c.spec.kind, at: { ...c.pos } });
       if (this.boltDrops) this.emit({ type: 'boltsGot', n: CHAMP.bolts, at: { x: p.pos.x, y: p.pos.y + 1.5, z: p.pos.z } });
       return;
@@ -5067,7 +5082,7 @@ export class Sim {
     if (m.wave >= s.waves.length) {
       m.state = 'done';
       this.updateSolids();
-      this.hp = MAX_HP;
+      this.hp = this.maxHp;
       this.emit({ type: 'miniDone', name: s.name, at: { ...s.at } });
       if (m.wall) this.emit({ type: 'wallDown', at: { x: (m.wall.slab.min.x + m.wall.slab.max.x) / 2, y: s.at.y, z: (m.wall.slab.min.z + m.wall.slab.max.z) / 2 } });
       if (this.boltDrops) this.emit({ type: 'boltsGot', n: MINI.bolts, at: { x: p.pos.x, y: p.pos.y + 1.5, z: p.pos.z } });
@@ -6099,8 +6114,8 @@ export class Sim {
       this.healTimer -= dt;
       if (this.healTimer <= 0) {
         this.healTimer = HEAL_TICK;
-        if (this.hp < MAX_HP) this.hp++;
-        this.healing = this.hp < MAX_HP ? this.healing - 1 : 0;
+        if (this.hp < this.maxHp) this.hp++;
+        this.healing = this.hp < this.maxHp ? this.healing - 1 : 0;
       }
     }
 

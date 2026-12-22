@@ -1582,7 +1582,8 @@ export const HAULER = {
   bench: [
     { who: 'RIVET', text: 'My bench! Got it out of the workshop before CULL got it. Most of it.' },
     { who: 'RIVET', text: "CULL's machines are held together with good bolts. Bring me what they drop, bosses especially, and I'll make your kit better." },
-    { who: 'RIVET', text: "One of each, mind. I'm a mechanic, not a miracle." },
+    { who: 'RIVET', text: "Your armour, your shell, your blaster: I can keep on at those. Every level's dearer than the last. So's my time." },
+    { who: 'RIVET', text: "The clever stuff: one of each, mind. I'm a mechanic, not a miracle." },
   ] as Line[],
   tableDone: [
     { who: 'TABLE', text: 'MISSION 11: CULL. Done. Nothing is deleted any more.' },
