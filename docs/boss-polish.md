@@ -2955,6 +2955,17 @@ six lines. Now (`src/game/home.ts`; words in `src/story/home.ts`):
 - **LOADING** (`src/play/loading.ts`, `src/render/ready.ts`): over everything, whenever you go anywhere. Behind it the place is built,
   its pictures, shapes and shaders sent to the graphics card, all of it drawn once (bosses too), and it's off when frames run evenly.
 
+## Round 214: the machine room (DEPTH OF FIELD, the door marked 04)
+
+- It couldn't be done as meant. The two gun posts stood too far back on their ledges to see you, so they hardly ever fired, and
+  sending their shots back is the only way to be rid of them. They're at the front now, and see the whole room (`sees` on a
+  spawn), but not the way in, which has something to stand behind.
+- The pale panels stand 2 cm out of the floor, and machines on foot stopped dead at the edge: only hoppers could ever go down a
+  viewport. To a machine they're flush now (`flush`), here and in every room, and a viewport in the floor draws one in (`DRAW`).
+- It says what it wants: a lamp over the door for each machine, "8 MACHINES LEFT", arrows from the ceiling panel down to the hole
+  (green once there's a viewport on it), Rivet plainer, and a reminder for whichever's left. One for the cube's belt, too.
+- **No way round it:** falling down that hole you could see the panel at the end of the cube's belt from underneath. Walled in.
+
 ## Next
 
 <!-- Add notes here as you play. -->

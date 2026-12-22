@@ -275,13 +275,15 @@ const blocks: Block[] = [
   block('block', box(9, D.y, D.z1, D.w, D.y + D.post, D.z1 + 5)),
   block('block', box(-8, D.y, -204, -6, D.y + 1.4, -201)),
   block('block', box(6, D.y, -224, 8, D.y + 1.4, -221)),
+  //    (somewhere to stand by the way in, while you see what's what: the posts can see the rest of it)
+  block('block', box(2.4, D.y, -196.2, 7.6, D.y + 3.2, -195.4)),
   target(PANELS.holeOver),
   ...PANELS.floors.map(target),
   ...PANELS.walls.map(screen),
   ...across(D.z1, D.y, D.h, D.y, 'gate:returns', D.w),
 
   // E. The belt: your side's floor; the lane's belt, then the slot with its panel across; glass between
-  floor(E.z0, E.z1, E.y, E.glassX + 0.4, W),
+  floor(E.z0, E.z1, E.y, E.glassX, W),
   ...shell(E.z0, E.z1, E.y, E.h),
   block('floor', box(-W, E.y - 1, E.beltEnd, E.glassX, E.y, E.z0), { belt: { x: 0, z: -BELT_SPEED } }),
   //    The slot it drops down at the end (a cube down it is lost, and comes back to the belt's start), its far side a
@@ -290,6 +292,9 @@ const blocks: Block[] = [
   block('block', box(-W, E.y - 6, E.panelFace - 0.2, -6.4, E.y + 1, E.panelFace)),
   block('block', box(-2.4, E.y - 6, E.panelFace - 0.2, E.glassX, E.y + 1, E.panelFace)),
   block('block', box(-6.4, E.y - 6, E.panelFace - 0.2, -2.4, E.y - 1.2, E.panelFace)),
+  //    (...and its near side, a long way down: you could see the panel from under the floor, falling down Returns' hole)
+  block('block', box(-W, E.y - 10, E.beltEnd, E.glassX, E.y - 1, E.beltEnd + 0.4)),
+  ...[-W - 0.4, E.glassX].map((x) => block('block', box(x, E.y - 10, E.z1, x + 0.4, E.y - 1, E.beltEnd + 0.4))),
   screen(PANELS.beltEnd),
   glass(box(E.glassX, E.y, E.z1, E.glassX + 0.4, E.y + E.h, E.z0)),
   screen(PANELS.beltCeiling),
@@ -399,6 +404,8 @@ export const WORKS = {
     { n: 9, z: I.z1, dy: I.farY },
   ],
   door: DOOR,
+  /** Returns: a lamp over its door for each machine; arrows from the panel in the ceiling down to the hole. */
+  returns: { gate: 'gate:returns', z: D.z1, dy: D.y, of: 8, over: PANELS.holeOver, down: D.y },
   /** The Sort (src/render/sorthall.ts): its size, what you stand on in it, the flights over it (and over the far dark). */
   sort: {
     hall: { z0: C.z0, z1: C.z1, half: C.half, floor: C.floor, top: C.top },
@@ -449,9 +456,10 @@ const checkpoints: Checkpoint[] = [
 
 const on = (kind: EnemySpawn['kind'], x: number, y: number, z: number): EnemySpawn => ({ kind, pos: v(x, y + (kind === 'drone' ? 4 : kind === 'warden' ? 0.98 : kind === 'rammer' ? 0.85 : 0.65), z) });
 const enemies: EnemySpawn[] = [
-  // Returns: two gun posts up where a blade can't reach; the rest come for you
-  on('sentry', -13, D.y + D.post, -233.5),
-  on('sentry', 12.5, D.y + D.post, -233.5),
+  // Returns: two gun posts up where a blade can't reach, right at the front of their ledges (any further back and they
+  // can't see you to shoot, and there's nothing to send back); the rest come for you
+  { ...on('sentry', -13, D.y + D.post, -231.7), sees: 48 },
+  { ...on('sentry', 12.5, D.y + D.post, -231.7), sees: 48 },
   on('hopper', -10, D.y, -212),
   on('hopper', 10, D.y, -212),
   on('hopper', 0, D.y, -223),

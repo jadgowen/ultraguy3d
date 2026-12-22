@@ -13,6 +13,8 @@ export interface EnemySpawn {
   pos: Vec3;
   /** Asleep until RAY's light catches you nearby (Mission 4's alarm). */
   alarm?: boolean;
+  /** A gun post that sees this far (m), not SENTRY.range. */
+  sees?: number;
   /** A wall's eye: which way it faces. */
   look?: number;
   /** A splitter's piece (what a big one breaks into). */
@@ -313,6 +315,8 @@ export const ENEMY_SHOT = { radius: 0.18, life: 3 };
 
 export interface Enemy {
   kind: EnemyKind;
+  /** How far it sees, if it's its own (EnemySpawn.sees). */
+  sees?: number;
   spawn: Vec3;
   pos: Vec3; // centre
   vel: Vec3;
@@ -461,6 +465,7 @@ export function createEnemy(spawn: EnemySpawn, phase = 0): Enemy {
   const kind = spawn.kind, stats = kinOf(kind) ?? STATS[kind as Exclude<EnemyKind, KinKind>];
   const e: Enemy = {
     kind,
+    sees: spawn.sees,
     spawn: { ...spawn.pos },
     pos: { ...spawn.pos },
     vel: v3(),
@@ -855,7 +860,7 @@ function stepHollow(e: Enemy, dt: number, ctx: EnemyContext): void {
 
 /** Sentry step: turns to you; when it can see you, the lens glows, then a burst of three. */
 function stepSentry(e: Enemy, dt: number, ctx: EnemyContext): EnemyShot | null {
-  const sees = senses(e, ctx, SENTRY.range);
+  const sees = senses(e, ctx, e.sees ?? SENTRY.range);
   if (sees) {
     e.aware = true;
     face(e, ctx.target);

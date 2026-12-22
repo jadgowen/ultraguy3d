@@ -36,6 +36,9 @@ export const FOCUS = { slow: 0.3, time: 2.6, back: 1.6 };
 /** The funnel over a viewport in the floor: how far to the side, how far up, how hard, once you're falling this fast. */
 export const FUNNEL = { reach: 1.9, height: 34, pull: 7, fall: 7 };
 
+/** ...and it draws a machine in, if it's near enough on foot (m, and how fast). */
+export const DRAW = { reach: 2.4, height: 1.6, pull: 5 };
+
 /** A machine dropped through: how fast it must land to be hurt, how much for each m/s over; what's under it is hurt too. */
 export const TOSS = { from: 8, each: 0.9, under: 1.5 };
 

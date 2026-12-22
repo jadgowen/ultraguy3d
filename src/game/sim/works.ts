@@ -2,13 +2,14 @@
 import type { Sim } from '../sim';
 import { bodyFor, canDrop } from '../react';
 import { type Boss, bossDef } from '../boss';
-import { type Vec3, bodyBox, boxesOverlap, moveAndCollide } from '../collision';
+import type { Block } from '../level';
+import { type Box, type Vec3, bodyBox, boxesOverlap, moveAndCollide } from '../collision';
 import { type Enemy, type EnemyShot } from '../enemies';
 import { bodyOf, lookDir, wishDir } from '../player';
 import { createShot } from '../shots';
 import { inSight } from '../overdrive';
 import { DEPTH, depthHurt, depthImpact, eyeAt, lensAt } from '../depth';
-import { FOCUS, LIGHT, castLight, funnel, lightTouches, shotThrough } from '../sorter';
+import { DRAW, FOCUS, LIGHT, castLight, funnel, lightTouches, shotThrough } from '../sorter';
 import { CUBE, type Cube, type PortId, VIEWPORT, aimViewport, createViewports, cubeBox, inField, onPlate, setViewport, stepCube, throughViewport } from '../viewport';
 import { type SimInput } from './events';
 
@@ -71,18 +72,44 @@ export function stepSorter(sim: Sim, dt: number): void {
     }
   }
   for (const g of spec.guards) {
-    if (sim.openGates.has(g.gate)) continue;
-    const a = g.area, inIt = (q: Vec3) => q.x > a.min.x && q.x < a.max.x && q.z > a.min.z && q.z < a.max.z;
-    if (sim.pieces.length || sim.enemies.some((e) => (e.alive || e.waiting) && (inIt(e.spawn) || inIt(e.pos)))) continue;
+    if (sim.openGates.has(g.gate) || sim.pieces.length || guardsLeft(sim, g.gate).length) continue;
     sim.openGates.add(g.gate);
     sim.emit({ type: 'sorter', what: 'guards', at: { ...p.pos } });
   }
+}
+
+/** The pale panels in a floor stand up out of it a hair, to be seen. You step over that; a machine would stop dead at it
+ *  (and never walk over a viewport on one). To a machine, they're flush. */
+const flushed = new WeakMap<Box, Box>();
+export function flush(solids: readonly Box[]): Box[] {
+  return solids.map((s) => {
+    if (!(s as Block).screen || s.max.y - s.min.y > 0.5) return s;
+    let f = flushed.get(s);
+    if (!f) flushed.set(s, (f = { ...s, max: { ...s.max, y: s.max.y - 0.02 } }));
+    return f;
+  });
+}
+
+/** The machines keeping a gate shut. */
+export function guardsLeft(sim: Sim, gate: string): Enemy[] {
+  const a = sim.level.sorter?.guards.find((g) => g.gate === gate)?.area;
+  if (!a) return [];
+  const inIt = (q: Vec3) => q.x > a.min.x && q.x < a.max.x && q.z > a.min.z && q.z < a.max.z;
+  return sim.enemies.filter((e) => (e.alive || e.waiting) && (inIt(e.spawn) || inIt(e.pos)));
 }
 
 /** A machine over a viewport in the floor (or knocked into one): through it goes, and down hard. */
 export function dropThrough(sim: Sim, e: Enemy, dt: number): void {
   const v = sim.viewports;
   if (!v?.ports[0] || !v.ports[1] || !e.alive || !canDrop(e) || e.under) return;
+  // Near one in the floor, on foot: drawn to its middle (they'd stop just short, or hop it)
+  for (const q of v.ports) {
+    if (!q || q.n.y < 0.9 || e.tossed) continue;
+    const dx = q.at.x - e.pos.x, dz = q.at.z - e.pos.z, d = Math.hypot(dx, dz), up = e.pos.y - q.at.y;
+    if (d > DRAW.reach || d < 0.05 || up < 0 || up > DRAW.height + e.radius) continue;
+    const k = Math.min(d, DRAW.pull * dt) / d;
+    moveAndCollide(e.pos, bodyFor(e), { x: dx * k, y: 0, z: dz * k }, flush(sim.solids));
+  }
   const t = throughViewport(v, e.pos, bodyFor(e), e.vel, dt, e.grounded, e.yaw);
   if (!t) return;
   e.pos = t.pos;

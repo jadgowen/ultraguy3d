@@ -1,4 +1,6 @@
 // The level, drawn as it is this frame: shots, machines, bosses, and everything it's built of that moves.
+import { guardsLeft } from '../game/sim/works';
+import { WORKS } from '../levels/depthworks';
 import * as THREE from 'three';
 import { NORMAL } from '../game/normal';
 import { handleLive } from '../game/clip';
@@ -107,6 +109,7 @@ export function drawn(dt: number, inStage: boolean, between: boolean): void {
     playing ? dt : 0,
     (gate) => !sim.culled.has(gate),
     sim.boss?.depth && sim.boss.mode !== 'dormant' && sim.boss.mode !== 'dead' && sim.boss.mode !== 'dying' && !sim.cinema ? { i: sim.boss.depth.hatch, open: sim.boss.mode === 'stuck', act: depthAct(sim.boss) } : null,
+    works ? { left: guardsLeft(sim, WORKS.returns.gate).length, over: !!sim.viewports?.ports.some((q) => q && q.n.y < -0.9 && q.host.min.z === WORKS.returns.over.min.z) } : null,
   );
   sortHall?.sync(sim.time, playing ? dt : 0, { movers: sim.movers, lights: sim.lights, eyes: sim.eyes, near: camera.position, depth: sim.boss?.depth?.beam ? { path: sim.boss.depth.beam.path?.segs ?? null, lit: sim.boss.depth.beam.lit } : null });
   lighthouse?.sync(sim, sim.time, playing ? dt : 0, camera);

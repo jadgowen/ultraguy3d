@@ -10,12 +10,13 @@ import { TOSS } from '../sorter';
 import { NOWHERE, RUN } from './numbers';
 import { type SimInput } from './events';
 import { blowMine, collectorTarget } from './story';
-import { dropThrough, sendBack } from './works';
+import { dropThrough, flush, sendBack } from './works';
 import { fairMark } from './rails';
 import { heavyAttacks } from './champs';
 
 /** Every machine about: whose turn it is to shoot, what each does, what touches you; and their shots in the air. */
-export function stepMachines(sim: Sim, p: Sim['player'], input: SimInput, solids: readonly Box[], dt: number): void {
+export function stepMachines(sim: Sim, p: Sim['player'], input: SimInput, all: readonly Box[], dt: number): void {
+  const solids = sim.viewports ? flush(all) : all;
 
   // Enemies
   // Only so many shooters wind up at once: those already at it hold turns; the rest wait theirs

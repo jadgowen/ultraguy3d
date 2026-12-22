@@ -22,6 +22,7 @@ export interface WorksLayout {
   rooms: { n: number; z0: number; z1: number; y: number; h: number; w: number }[];
   doors: { n: number; z: number; dy: number }[];
   door: { x0: number; x1: number; h: number };
+  returns?: { gate: string; z: number; dy: number; of: number; over: Box; down: number };
   hall?: { x0: number; x1: number; z0: number; z1: number; y: number; h: number; depth: { x: number; z: number; half: number }; tiles: Box[]; over: Box[] };
 }
 
@@ -98,6 +99,9 @@ export class WorksDressing {
   private readonly beltMats: { mat: THREE.MeshBasicMaterial; speed: number; length: number }[] = [];
   private readonly fields: { mat: THREE.ShaderMaterial; box: Box; flare: number }[] = [];
   private readonly lamps: { gate: string | null; mats: THREE.MeshBasicMaterial[] }[] = [];
+  /** Returns' tally: a lamp for each machine; the arrows down to the hole. */
+  private readonly tally: THREE.MeshBasicMaterial[] = [];
+  private readonly arrows: THREE.MeshBasicMaterial[] = [];
   private readonly pad: THREE.MeshBasicMaterial[] = [];
   /** A gold frame under each of the hall ceiling's panels. */
   private readonly tileGlow: THREE.MeshBasicMaterial[] = [];
@@ -167,6 +171,24 @@ export class WorksDressing {
           mats.push(mat);
         }
       this.lamps.push({ gate: gates.get(d.n) ?? null, mats });
+    }
+
+    // Returns: over its door, a lamp for each machine in there; under the panel over the hole, arrows down into it
+    if (layout.returns) {
+      const R = layout.returns, mid = (D.x0 + D.x1) / 2, y = R.dy + D.h + 1.5, wide = R.of * 0.42;
+      boxAt(bx(mid - wide / 2 - 0.1, y - 0.25, R.z, mid + wide / 2 + 0.1, y + 0.25, R.z + 0.08), metal);
+      for (let i = 0; i < R.of; i++) {
+        const mat = new THREE.MeshBasicMaterial({ color: RED });
+        add(new THREE.BoxGeometry(0.28, 0.28, 0.08), mat, mid + (i - (R.of - 1) / 2) * 0.42, y, R.z + 0.12);
+        this.tally.push(mat);
+      }
+      const chevron = new THREE.Shape([[-1, 0.5], [0, -0.3], [1, 0.5], [1, 0.05], [0, -0.75], [-1, 0.05]].map(([a, b]) => new THREE.Vector2(a, b)));
+      const geo = new THREE.ShapeGeometry(chevron), x = (R.over.min.x + R.over.max.x) / 2, z = (R.over.min.z + R.over.max.z) / 2;
+      for (let i = 0; i < 4; i++) {
+        const mat = new THREE.MeshBasicMaterial({ color: HAZARD, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide });
+        for (const turn of [0, Math.PI / 2]) add(geo, mat, x, R.over.min.y - 2.2 - i * 2.4, z).rotation.y = turn;
+        this.arrows.push(mat);
+      }
     }
 
     // The screen panels' bezels: a dark bar round each, across its thin side (seen from either face)
@@ -370,7 +392,15 @@ export class WorksDressing {
 
   /** `hatch`: DEPTH's next (or open) hatch, which quarter, and whether it's open now. In its last act, they're all
    *  open at once, and it's the four in the corners too: round and round, then in. */
-  sync(time: number, dt: number, shut: (gate: string) => boolean, hatch: { i: number; open: boolean; act?: number } | null = null): void {
+  sync(time: number, dt: number, shut: (gate: string) => boolean, hatch: { i: number; open: boolean; act?: number } | null = null, returns: { left: number; over: boolean } | null = null): void {
+    if (returns) {
+      this.tally.forEach((m, i) => m.color.set(i < returns.left ? RED : GREEN));
+      // Dim till there's a viewport on the panel over the hole; gone once the machines are
+      this.arrows.forEach((m, i) => {
+        m.color.set(returns.over ? GREEN : HAZARD);
+        m.opacity = returns.left ? (returns.over ? 0.75 : 0.32) * (0.55 + 0.45 * Math.sin(time * 5 - i * 1.1)) : 0;
+      });
+    }
     this.tileGlow.forEach((m, i) => {
       const on = hatch?.act === 3 ? true : hatch?.act === 2 ? false : hatch?.i === i;
       const want = on ? (hatch!.open ? 0.85 + 0.15 * Math.sin(time * 10) : 0.22 + 0.1 * Math.sin(time * 3)) : 0;

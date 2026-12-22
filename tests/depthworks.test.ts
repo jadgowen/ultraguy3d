@@ -250,6 +250,61 @@ describe('the Viewport Gun in the Depth Works', () => {
     expect(ev.some((e) => e.type === 'gateOpen' && e.gate === 'gate:returns')).toBe(true);
   });
 
+  /** Only these of the machines in there. */
+  const only = (kind: string) => {
+    const sim = mission();
+    for (const e of sim.enemies) if (e.kind !== kind) e.alive = false;
+    return sim;
+  };
+
+  it('D. returns: the posts shoot at you all over the room, not by the way in; with your back to its wall, their shots are the end of them', () => {
+    const fired = (x: number, z: number) => {
+      const sim = only('sentry');
+      at(sim, x, D.y, z);
+      return run(sim, 5, {}, () => { sim.hp = 28; }).filter((e) => e.type === 'enemyFire').length;
+    };
+    for (const [x, z] of [[-14, -200], [-9, -193], [-14, -213], [14, -213], [8, -222]]) expect(fired(x, z), `${x},${z}`).toBeGreaterThan(0);
+    expect(fired(5, D.z0 - 2.5)).toBe(0);
+    const sim = only('sentry'), wall = (x: number) => v3(x, D.y + 1.4, D.z0 - 0.1);
+    at(sim, -8, D.y, -197);
+    both(sim, wall(-10.5), wall(-5.5));
+    at(sim, -10.5, D.y, D.z0 - 1.4);
+    const ev = run(sim, 20, {}, () => {
+      // Step aside of what's on its way
+      const want = sim.enemyShots.some((s) => s.vel.z > 0 && s.pos.z > -208) ? -12.2 : -10.5, d = want - sim.player.pos.x;
+      sim.player.pos.x += Math.sign(d) * Math.min(Math.abs(d), 6 * DT);
+    });
+    expect(ev.filter((e) => e.type === 'enemyKilled').length).toBe(2);
+    expect(ev.some((e) => e.type === 'gateOpen' && e.gate === 'gate:returns')).toBe(true);
+  });
+
+  it('D. returns: everything on foot in there walks into a viewport in the floor, coming for you', () => {
+    for (const kind of ['hopper', 'warden', 'rammer']) {
+      const sim = only(kind), foe = sim.enemies.find((e) => e.alive && e.spawn.z < D.z0 && e.spawn.z > D.z1)!;
+      for (const e of sim.enemies) if (e !== foe) e.alive = false;
+      const f = mid(PANELS.floors[0]);
+      at(sim, f.x, D.y, -196);
+      both(sim, v3(f.x, D.y, f.z), mid(PANELS.holeOver));
+      at(sim, f.x, D.y, f.z + 3);
+      foe.pos.x = f.x;
+      foe.pos.z = f.z - 6;
+      const ev = run(sim, 12, {}, () => { sim.hp = 28; });
+      expect(sorter(ev, 'tossed').length, kind).toBeGreaterThan(0);
+      expect(foe.alive, kind).toBe(false);
+    }
+  });
+
+  it('D. returns: no way round it, dropping down the hole: nothing past the room can be got at from under it', () => {
+    const past = Object.values(PANELS).flat().filter((b) => b.max.z < E.z0 && b.min.z > H.z0), sim = mission(), got: string[] = [];
+    for (const x of [-10, -4.7, 0, 4.7, 10]) for (let z = -206; z > -246; z -= 4) for (let y = -15.5; y > -52; y -= 4)
+      for (const b of past) for (const u of [0.1, 0.5, 0.9]) for (const w of [0.1, 0.5, 0.9]) for (const k of [0.05, 0.5, 0.95]) {
+        const to = v3(b.min.x + (b.max.x - b.min.x) * u - x, b.min.y + (b.max.y - b.min.y) * w - y, b.min.z + (b.max.z - b.min.z) * k - z), l = Math.hypot(to.x, to.y, to.z);
+        const r = aimViewport(v3(x, y, z), v3(to.x / l, to.y / l, to.z / l), sim.solids, null);
+        if (r.ok && r.port.host.max.z < E.z0) got.push(`${x},${y},${z} ${JSON.stringify(r.port.at)}`);
+      }
+    expect(got).toEqual([]);
+  });
+
   it('D. returns: the door stays shut while any of them is up', () => {
     const sim = mission();
     run(sim, 1);
