@@ -11,6 +11,14 @@ import type { PadSpec, RoomState, SwitchSpec } from '../game/turn';
 
 const AXES = { x: new THREE.Vector3(1, 0, 0), z: new THREE.Vector3(0, 0, 1) };
 
+/** Where a turning room's things are, part way through its turn (`k`, 0..1), from where they were: null if it isn't. */
+export function turnNow(r: RoomState, k: number, out = new THREE.Matrix4()): THREE.Matrix4 | null {
+  const t = r.turning;
+  if (!t) return null;
+  const x = t.pivot ?? r.spec.centre;
+  return out.makeRotationAxis(AXES[t.axis], (t.dir * Math.PI * k) / 2).multiply(new THREE.Matrix4().makeTranslation(-x.x, -x.y, -x.z)).premultiply(new THREE.Matrix4().makeTranslation(x.x, x.y, x.z));
+}
+
 interface PadMesh {
   mesh: THREE.Group;
   fill: THREE.MeshBasicMaterial;
@@ -62,8 +70,13 @@ export class RoomMeshes {
     }
   }
 
-  /** `live`: can this room be turned now (its switches glow)? `progress`: how far through its turn (0..1). */
-  sync(states: readonly RoomState[], live: (r: RoomState) => boolean, progress: (r: RoomState) => number, time: number): void {
+  /** A room's pivot, to hang things off. */
+  pivotOf(states: readonly RoomState[], id: string): THREE.Object3D | undefined {
+    return this.rooms[states.findIndex((r) => r.spec.id === id)]?.pivot;
+  }
+
+  /** `lined`: the walls (which way they are) that'd bring a weight down on NORMAL. `live`: can this room be turned now (its switches glow)? `progress`: how far through its turn (0..1). */
+  sync(states: readonly RoomState[], live: (r: RoomState) => boolean, progress: (r: RoomState) => number, time: number, lined: readonly { x: number; z: number }[] = []): void {
     states.forEach((r, i) => {
       const m = this.rooms[i];
       if (!m) return;
@@ -88,9 +101,11 @@ export class RoomMeshes {
         const k = m.pads[i];
         const wall = Math.abs(p.normal.y) < 0.5 && on;
         const beat = (time * 1.2 + i * 0.37) % 1;
-        k.fill.color.set(wall ? '#ffc830' : '#5a4a90');
-        k.fill.opacity = wall ? 0.3 + Math.sin(time * 4) * 0.06 : 0.14;
-        k.frame.color.set(wall ? '#ffe070' : '#7a68b0');
+        const hot = wall && lined.some((d) => d.x === -Math.round(p.normal.x) && d.z === -Math.round(p.normal.z)), blink = hot && Math.floor(time * 6) % 2 === 0;
+        k.mesh.visible = !r.spec.id.startsWith('arena') || on || !!r.turning;
+        k.fill.color.set(hot ? '#ffffff' : wall ? '#ffc830' : '#5a4a90');
+        k.fill.opacity = hot ? 0.55 : wall ? 0.3 + Math.sin(time * 4) * 0.06 : 0.14;
+        k.frame.color.set(blink ? '#ffffff' : wall ? '#ffe070' : '#7a68b0');
         k.sink.visible = wall;
         k.sink.scale.set(1 - beat * 0.75, 1 - beat * 0.75, 1);
         (k.sink.material as THREE.MeshBasicMaterial).opacity = (1 - beat) * 0.8;

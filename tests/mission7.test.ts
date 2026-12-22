@@ -1,21 +1,22 @@
-// Mission 7: NEAR PLANE. The world's edge collapsing behind you, CLIP's walls (and the ways past them),
-// CLIP on its crumbling island, and the Clip Dash you get for beating it.
+// Mission 7: NEAR PLANE. CLIP's sheets (one side's drawn, the other's only lines), the town, road and tower they cut,
+// the world's edge coming on behind you, CLIP on its island in four acts, and the Clip Dash you tear off it.
 import { describe, expect, it } from 'vitest';
-import { SHOT } from '../src/game/shots';
 import { type Boss, damageBoss } from '../src/game/boss';
-import { CLIP, type ClipCopy, clipCentre, clipTangible, copiesLeft, copyCentre, popCopy } from '../src/game/clip';
+import { CLIP, LAST, LAST_CAGE, LAST_EDGE, RUN, clipCentre, clipDrawn, clipTangible } from '../src/game/clip';
 import { CLIP_DASH, createClipDash, stepClipDash, tryClipDash } from '../src/game/clipdash';
 import { COLLAPSE, clipBox, createCollapse, resetCollapse, stepCollapse } from '../src/game/collapse';
 import { type Box, type Vec3, v3 } from '../src/game/collision';
 import { stepEnemyShot } from '../src/game/enemies';
 import type { Block } from '../src/game/level';
-import { LINE, clearLine } from '../src/game/line';
-import { type PlayerInput, SLIDE_BODY, createPlayer, stepPlayer } from '../src/game/player';
-import { CLIP_WALL, type SimInput, Sim } from '../src/game/sim';
+import { SLIDE_BODY, createPlayer } from '../src/game/player';
+import { type Sheet, createSheet, cutBlock, cutBox, drawnSide, shoveSheet, stepSheet, sweepAt } from '../src/game/sheets';
+import { type SimEvent, type SimInput, Sim } from '../src/game/sim';
 import { ALL_TOOLS, TOOLS } from '../src/game/tools';
-import { CEILING, HIGH, PYLONS, PYLON_ANCHORS, TOWER, TUNNEL, EDGE_END, EDGE_START, ISLAND_MID, ISLETS, ISLET_ANCHORS, ISLET_GAP, MISSION7, PILLAR, RAVINE_ANCHOR, SWING_ANCHOR, TILES, WALLS } from '../src/levels/mission7';
 import { CHAPTERS } from '../src/levels/index';
+import { EDGE_END, EDGE_START, HIGH, HOLE, ISLAND, MISSION7, OUT, PARK, ROAD, ROOFS, SHEETS, STEPS, TOWER, WALLS, WEAVE } from '../src/levels/mission7';
 import { FIT, HAULER, MISSION7 as LINES, NOTES } from '../src/story/script';
+import { fightClip, islandSim } from './clipBot';
+import { through } from './planeBot';
 
 const DT = 1 / 120;
 const idle: SimInput = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, firePressed: false, fireHeld: false, slidePressed: false };
@@ -25,17 +26,61 @@ function mission(tools: readonly string[] = ALL_TOOLS.filter((t) => t !== 'clipD
   for (const e of sim.enemies) e.alive = false;
   return sim;
 }
-
-function run(sim: Sim, seconds: number, input: Partial<SimInput> = {}) {
-  const events = [];
+function run(sim: Sim, seconds: number, input: Partial<SimInput> = {}): SimEvent[] {
+  const events: SimEvent[] = [];
   for (let i = 0; i < Math.round(seconds / DT); i++) {
     sim.step({ ...idle, ...input }, DT);
     events.push(...sim.drain());
   }
   return events;
 }
-
 const solidAt = (boxes: readonly Box[], p: Vec3) => boxes.some((b) => p.x > b.min.x && p.x < b.max.x && p.y > b.min.y && p.y < b.max.y && p.z > b.min.z && p.z < b.max.z);
+const did = (ev: SimEvent[], what: string) => ev.some((e) => e.type === 'clip' && e.what === what);
+
+describe('the sheets', () => {
+  const area = { min: v3(-9, -9, -9), max: v3(9, 9, 9) };
+  const push = () => createSheet({ id: 's', axis: 'z', sign: 1, from: 4, to: -6, push: { step: 1, back: 2 }, area });
+
+  it('cut what is drawn at the sheet, and leave the frames only past it', () => {
+    const s = push(), b = { min: v3(0, 0, 0), max: v3(1, 1, 8) };
+    expect(drawnSide(s, v3(0, 0, 5))).toBe(true);
+    expect(drawnSide(s, v3(0, 0, 3))).toBe(false);
+    expect(cutBox(s, b)).toMatchObject({ min: { z: 4 }, max: { z: 8 } });
+    expect(cutBox(s, b, true)).toMatchObject({ min: { z: 0 }, max: { z: 4 } });
+    expect(cutBox(s, { min: v3(0, 0, 0), max: v3(1, 1, 3) })).toBeNull();
+    const all = new Map<string, Sheet>([['s', s]]);
+    expect(cutBlock(all, b)).toEqual(b); // (nothing to do with it)
+    expect(cutBlock(all, { ...b, sheets: ['s'] })!.min.z).toBe(4);
+    s.on = false;
+    expect(cutBlock(all, { ...b, sheets: ['s'] })!.min.z).toBe(0); // (off: it's all drawn)
+    expect(cutBlock(all, { ...b, sheets: ['s'], undrawn: true })).toBeNull();
+  });
+
+  it('with a handle: each bolt shoves it on, never past its end, and left alone it creeps back', () => {
+    const s = push(), me = v3(0, 0, 6);
+    let t = 0;
+    const step = (secs: number) => { for (let i = 0; i < secs / DT; i++) stepSheet(s, DT, (t += DT), me); };
+    shoveSheet(s, 1);
+    expect(s.hit).toBeGreaterThan(0);
+    step(0.15);
+    const at = s.at;
+    expect(at).toBeLessThan(4);
+    step(1);
+    expect(s.at).toBeGreaterThan(at);
+    step(20);
+    expect(s.at).toBeCloseTo(4);
+    for (let i = 0; i < 60; i++) { shoveSheet(s, 1); step(0.1); }
+    expect(s.at).toBeGreaterThanOrEqual(-6);
+    expect(s.at).toBeLessThan(-5);
+  });
+
+  it('sweeping: to one end, a rest, and back', () => {
+    const spec = SHEETS.find((s) => s.id === 'town')!, seen = Array.from({ length: 1200 }, (_, i) => sweepAt(spec, i / 50));
+    expect(Math.min(...seen)).toBeCloseTo(spec.from);
+    expect(Math.max(...seen)).toBeCloseTo(spec.to);
+    expect(seen.filter((v) => Math.abs(v - spec.to) < 0.01).length / 50).toBeGreaterThan(spec.sweep!.rest);
+  });
+});
 
 describe('the collapse', () => {
   const spec = { start: 16, end: -100, trigger: 'edge' };
@@ -71,75 +116,34 @@ describe('the collapse', () => {
     expect(c.z).toBe(16);
   });
 
-  it('in the mission: walking out of the town square sets it off, and the world behind it is cut away', () => {
+  it('in the mission: past THE GLITCH it comes on, and cuts the world away behind you; it stops short of the island', () => {
     const sim = mission();
     expect(sim.collapse!.on).toBe(false);
-    sim.player.pos = v3(0, 0, 163);
+    sim.player.pos = v3(0, HIGH, -178.5);
     const ev = run(sim, 0.1);
-    expect(ev.some((e) => e.type === 'collapseStart')).toBe(true);
     expect(ev.find((e) => e.type === 'trigger' && e.id === 'edge')).toBeDefined();
-    run(sim, 3); // standing still: it's coming through the square
-    expect(sim.collapse!.z).toBeLessThan(EDGE_START - 10);
-    expect(sim.collapse!.z).toBeGreaterThan(168);
-    expect(solidAt(sim.solids, v3(0, -0.5, 198))).toBe(false); // the houses at the back of the square
-    expect(solidAt(sim.solids, v3(0, -0.5, sim.collapse!.z - 1))).toBe(true);
+    expect(sim.collapse!.on).toBe(true);
+    const was = sim.collapse!.z;
+    sim.player.pos = v3(0, HIGH, -216);
+    run(sim, 4);
+    expect(sim.collapse!.z).toBeLessThan(was - 6);
+    expect(solidAt(sim.solids, v3(0, HIGH - 0.3, sim.collapse!.z + 1.5))).toBe(false);
+    expect(EDGE_START).toBeGreaterThan(-178);
+    expect(MISSION7.collapse!.end).toBe(EDGE_END);
+    expect(ISLAND.z + CLIP.half).toBeLessThan(EDGE_END);
   });
 
   it('caught by it: hurt, and back at the last checkpoint with it behind you again', () => {
     const sim = mission();
-    sim.player.pos = v3(0, 0, -46);
-    run(sim, 0.1); // the first checkpoint
+    sim.player.pos = v3(0, HIGH, -175);
+    run(sim, 0.1);
     sim.collapse!.on = true;
-    sim.collapse!.z = -45.9;
-    const hp = sim.hp + sim.shell;
-    const ev = run(sim, 0.2);
+    sim.collapse!.z = -174.9;
+    const hp = sim.hp + sim.shell, ev = run(sim, 0.2);
     expect(ev.some((e) => e.type === 'caught')).toBe(true);
     expect(sim.hp + sim.shell).toBe(hp - COLLAPSE.damage);
-    expect(sim.player.pos.z).toBeCloseTo(-46);
-    expect(sim.collapse!.z).toBeCloseTo(-46 + COLLAPSE.lead);
-    expect(solidAt(sim.solids, v3(0, -0.5, -40))).toBe(true); // the causeway's back
-  });
-
-  it("stops short of the island: the landing and the island are never cut", () => {
-    for (const b of MISSION7.blocks) if (b.group?.startsWith('tile')) expect(b.max.z).toBeLessThanOrEqual(EDGE_END);
-    expect(MISSION7.collapse!.end).toBe(EDGE_END);
-  });
-});
-
-describe("CLIP's walls", () => {
-  it("aren't there until CLIP puts them there, ahead of you", () => {
-    const sim = mission();
-    const mid = (b: Box) => v3((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2, (b.min.z + b.max.z) / 2);
-    expect(solidAt(sim.solids, mid(WALLS.slide))).toBe(false);
-    sim.player.pos = v3(0, 0, -35);
-    const ev = run(sim, 0.1);
-    expect(ev.find((e) => e.type === 'clipWall')).toMatchObject({ group: `${CLIP_WALL}0` });
-    expect(solidAt(sim.solids, mid(WALLS.slide))).toBe(true);
-  });
-
-  it('the first: too low to walk under, high enough to slide under', () => {
-    expect(WALLS.slide.min.y).toBeLessThan(1.7);
-    expect(WALLS.slide.min.y).toBeGreaterThan(SLIDE_BODY.hi.y);
-    const p = createPlayer(v3(0, 0, -38));
-    const floor: Box = { min: v3(-3, -1, -56), max: v3(3, 0, -33) };
-    const wall = { ...WALLS.slide, kind: 'wall' as const };
-    const fwd: PlayerInput = { moveX: 0, moveZ: 1, jumpHeld: false, jumpPressed: false };
-    for (let i = 0; i < 120; i++) stepPlayer(p, fwd, DT, [floor, wall]);
-    expect(p.pos.z).toBeGreaterThan(-42); // walked into it
-    for (let i = 0; i < 120; i++) stepPlayer(p, { ...fwd, slidePressed: i === 0 }, DT, [floor, wall]);
-    expect(p.pos.z).toBeLessThan(-42); // slid under
-  });
-
-  it('the second: too high to double jump, but the Ray Line clears it from a few steps back', () => {
-    expect(WALLS.swing.max.y - WALLS.swing.min.y).toBeGreaterThan(3.1);
-    const wall = [WALLS.swing];
-    expect(clearLine(v3(0, 7.55, -64), SWING_ANCHOR, wall)).toBe(true);
-    expect(SWING_ANCHOR.z).toBeLessThan(WALLS.swing.min.z - 2); // you let go past it
-  });
-
-  it('the third: a ledge goes round it', () => {
-    const ledge = MISSION7.blocks.find((b) => b.min.x > WALLS.round.max.x && b.min.z < WALLS.round.min.z && b.max.z > WALLS.round.max.z);
-    expect(ledge).toBeDefined();
+    expect(sim.player.pos.z).toBeCloseTo(-175);
+    expect(sim.collapse!.z).toBeGreaterThan(-175 + 5);
   });
 });
 
@@ -201,81 +205,153 @@ describe('the Clip Dash', () => {
   });
 });
 
-describe('CLIP', () => {
-  /** On the island; the first time, its cinematic plays out first. */
-  function fight(sim = mission()) {
-    sim.player.pos = v3(TILES[14].x, TILES[14].y, TILES[14].z);
-    let ev = run(sim, 0.1);
-    expect(ev.find((e) => e.type === 'bossIntro')).toMatchObject({ name: 'CLIP' });
-    ev = run(sim, sim.cinema ? CLIP.cine.end : CLIP.introTime);
-    expect(sim.boss!.mode).not.toBe('intro');
-    return sim;
-  }
-  /** Holding still (its copies, mid-split, too): it's easier to test what it does that way. */
-  const still = (b: Boss) => {
-    b.mode = 'idle';
-    b.t = -1000;
-    b.invuln = 0;
-  };
-  /** Aims you at a point. */
-  function aimAt(sim: Sim, at: Vec3) {
-    const e = sim.eye();
-    const dx = at.x - e.x, dy = at.y - e.y, dz = at.z - e.z;
-    sim.player.yaw = Math.atan2(-dx, -dz);
-    sim.player.pitch = Math.atan2(dy, Math.hypot(dx, dz));
-  }
-  /** Shoots a copy down (it's held still while the shot gets there). */
-  function shoot(sim: Sim, k: ClipCopy) {
-    const freeze = () => {
-      for (const q of sim.boss!.clip!.copies) {
-        q.act = 'drift';
-        q.t = 0;
-        q.target = { ...q.pos };
-      }
-    };
-    freeze();
-    run(sim, SHOT.cooldown + DT); // (the rifle's ready again)
-    freeze();
-    // A clear shot: stand a few metres off it, toward the island's middle (there are walls about now)
-    const mid = sim.boss!.clip!.home;
-    const dx = mid.x - k.pos.x, dz = mid.z - k.pos.z, l = Math.hypot(dx, dz) || 1;
-    sim.player.pos = { x: k.pos.x + (dx / l) * 2.5, y: k.pos.y, z: k.pos.z + (dz / l) * 2.5 };
-    sim.player.vel = { x: 0, y: 0, z: 0 };
-    aimAt(sim, copyCentre(k));
-    const ev = run(sim, DT, { firePressed: true, fireHeld: true });
-    for (let i = 0; i < 60 && k.alive; i++) {
-      freeze();
-      ev.push(...run(sim, DT));
+describe('the way through', () => {
+  it('the bridge over the hole is only there when it is not drawn', () => {
+    const sim = mission(), mid = v3(0, -0.2, (HOLE.z0 + HOLE.z1) / 2), town = sim.sheets.find((s) => s.spec.id === 'town')!;
+    let there = 0, gone = 0;
+    for (let i = 0; i < 1600; i++) {
+      run(sim, DT);
+      const past = town.at > HOLE.z0 + 0.5, solid = solidAt(sim.solids, mid);
+      if (past) { expect(solid).toBe(true); there++; }
+      if (town.at < HOLE.z1 - 0.5) { expect(solid).toBe(false); gone++; }
     }
-    return ev;
-  }
-
-  it('the first time in, a cinematic: you a few steps onto the island facing it; a retry goes straight to the fight', () => {
-    const sim = mission();
-    sim.player.pos = v3(TILES[2].x, TILES[2].y, TILES[2].z);
-    run(sim, 0.1);
-    expect(sim.cinema).toBe(true);
-    const b = sim.boss!;
-    const h = b.clip!.home;
-    expect(Math.hypot(sim.player.pos.x - h.x, sim.player.pos.z - h.z)).toBeCloseTo(7, 1);
-    run(sim, CLIP.cine.build[0] - 0.2);
-    expect(b.fade).toBe(0); // not rendered in yet
-    run(sim, CLIP.cine.end - CLIP.cine.build[0] + 0.3);
-    expect(sim.cinema).toBe(false);
-    expect(b.mode).not.toBe('intro');
-    sim.hurt(100, null, true);
-    run(sim, 2.5);
-    fight(sim);
+    expect(there).toBeGreaterThan(200);
+    expect(gone).toBeGreaterThan(100);
   });
 
-  it('flickered out, shots go straight through it; solid, they hit', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    b.mode = 'phase';
+  it('the roofs, and the slabs over the weave: turn about, drawn and not', () => {
+    for (const row of [ROOFS, WEAVE]) row.forEach((r, i) => { if (i) { expect(r[2]).toBe(!row[i - 1][2]); expect(row[i - 1][1] - r[0]).toBeLessThan(3); } });
+  });
+
+  it("there's no road till you draw it", () => {
+    const sim = mission(), at = v3(0, -0.2, -10), road = sim.sheets.find((s) => s.spec.id === 'road')!;
+    run(sim, 0.1);
+    expect(solidAt(sim.solids, at) && road.at > -9).toBe(false);
+    sim.player.pos = v3(0, 0, 8);
+    let shoves = 0;
+    for (let i = 0; i < 400 && road.at > -12; i++) {
+      const e = sim.eye(), h = road.handle;
+      sim.player.pos = v3(0, 0, Math.max(road.at + 4, -8));
+      sim.player.vel = v3();
+      sim.player.yaw = Math.atan2(-(h.x - e.x), -(h.z - e.z));
+      sim.player.pitch = Math.atan2(h.y - e.y, Math.hypot(h.x - e.x, h.z - e.z));
+      shoves += run(sim, 0.1, { fireHeld: true, firePressed: i % 3 === 0 }).filter((ev) => ev.type === 'sheet' && ev.what === 'shove').length;
+    }
+    expect(shoves).toBeGreaterThan(8);
+    expect(road.at).toBeLessThan(-11);
+    expect(road.at).toBeGreaterThan(ROAD.z1 - 1);
+  });
+
+  it('the tower: a jump to a step, all the way round and up', () => {
+    STEPS.forEach((s, i) => { if (i) { expect(s.y - STEPS[i - 1].y).toBeLessThan(1.5); expect(Math.hypot(s.x - STEPS[i - 1].x, s.z - STEPS[i - 1].z)).toBeLessThan(5); } });
+    expect(TOWER.top - STEPS[STEPS.length - 1].y).toBeLessThan(1.6);
+  });
+
+  it("CLIP's walls aren't there till it puts them there; the first you slide under, the second you can't jump", () => {
+    const sim = mission(), w = WALLS.slide, mid = v3((w.min.x + w.max.x) / 2, (w.min.y + w.max.y) / 2, (w.min.z + w.max.z) / 2);
+    expect(solidAt(sim.solids, mid)).toBe(false);
+    const t = MISSION7.triggers!.find((q) => q.id === 'clipwall0')!;
+    sim.player.pos = v3(0, HIGH, (t.areas[0].min.z + t.areas[0].max.z) / 2);
+    expect(run(sim, 0.1).some((e) => e.type === 'clipWall')).toBe(true);
+    expect(solidAt(sim.solids, mid)).toBe(true);
+    expect(w.min.y - HIGH).toBeGreaterThan(SLIDE_BODY.hi.y);
+    expect(w.min.y - HIGH).toBeLessThan(1.7);
+    expect(WALLS.swing.max.y - HIGH).toBeGreaterThan(3.1);
+  });
+
+  it('a bot gets through it, start to island, ahead of the edge', () => {
+    for (const seed of [1, 3]) {
+      let gap = 99;
+      const r = through(seed, { max: 260, onStep: (s) => { if (s.collapse!.on && s.collapse!.z > EDGE_END + 1) gap = Math.min(gap, s.collapse!.z - s.player.pos.z); } });
+      expect(r.log.filter((l) => l.includes('STUCK'))).toEqual([]);
+      expect(r.done).toBe(true);
+      expect(r.deaths + r.caught).toBe(0);
+      expect(gap).toBeLessThan(24); // (it's close)
+    }
+  }, 120_000);
+
+  it("one that never touches a handle doesn't get past the road", () => {
+    const r = through(1, { idler: true, max: 150 });
+    expect(r.done).toBe(false);
+    expect(Object.keys(r.marks)).not.toContain('tower');
+  }, 60_000);
+
+  it('has CLIP, THE GLITCH, lines for every trigger and cue, a note, and a place in the story', () => {
+    expect(MISSION7.boss?.kind).toBe('clip');
+    for (const t of MISSION7.triggers!) expect(LINES[t.id], t.id).toBeDefined();
+    for (const k of ['start', 'intro', 'plan', 'retry', 'caught', 'caught1', 'wiped', 'heave', 'streak', 'echo', 'copies', 'half', 'gift', 'cage', 'wallHit', 'unlock', 'run', 'corner', 'won']) expect(LINES[k], k).toBeDefined();
+    expect(LINES.intro.length).toBe(3);
+    expect(NOTES[MISSION7.notes![0].id]).toBeDefined();
+    expect(HAULER.table7 && FIT.clipDash.before.length && HAULER.wall7).toBeTruthy();
+    const mini = CHAPTERS.mission7.level.miniboss!;
+    expect(Math.hypot(mini.at.x - PARK.x, mini.at.z - PARK.z)).toBeLessThan(8);
+  });
+
+  it('every checkpoint is on solid ground that no sheet can take', () => {
+    const still = MISSION7.blocks.filter((b) => !b.sheets && !b.undrawn);
+    for (const cp of MISSION7.checkpoints) expect(solidAt(still, v3(cp.spawn.x, cp.spawn.y - 0.2, cp.spawn.z)), `${cp.spawn.z}`).toBe(true);
+    expect(OUT.z1).toBe(EDGE_END);
+  });
+});
+
+describe('CLIP', () => {
+  /** On the island, its cinematic seen, and just starting. */
+  function fight() {
+    const sim = islandSim(1);
+    run(sim, 0.1);
+    for (let i = 0; i < 2000 && (sim.boss!.mode === 'dormant' || sim.boss!.mode === 'intro' || sim.boss!.mode === 'phase'); i++) run(sim, DT);
+    sim.hp = 1e6;
+    return sim;
+  }
+  /** Shoves CLIP's sheet till something happens. */
+  const until = (sim: Sim, what: string, each: (b: Boss) => void, most = 40) => {
+    const all: SimEvent[] = [];
+    for (let i = 0; i < most / DT; i++) {
+      each(sim.boss!);
+      all.push(...run(sim, DT));
+      if (did(all, what)) return all;
+    }
+    return all;
+  };
+  const hold = (sim: Sim) => { sim.player.pos = v3(ISLAND.x, HIGH, ISLAND.z + 9); sim.player.vel = v3(); };
+
+  it('the first time in, a cinematic; a retry goes straight to it', () => {
+    const sim = islandSim(1, false);
+    run(sim, 0.1);
+    expect(sim.cinema).toBe(true);
+    run(sim, CLIP.cine.build[0] - 0.3);
+    expect(sim.boss!.fade).toBe(0);
+    const ev = run(sim, CLIP.cine.end - CLIP.cine.build[0] + 0.5);
+    for (const w of ['split', 'merge', 'sheet']) expect(did(ev, w), w).toBe(true);
+    expect(sim.cinema).toBe(false);
+    expect(sim.boss!.clip!.act).toBe(1);
+    expect(sim.boss!.clip!.sheets[0].on).toBe(true);
+    const again = islandSim(1);
+    run(again, 0.1);
+    expect(again.cinema).toBe(false);
+  });
+
+  it("behind its sheet nothing you fire touches it; shove the world over it and it's caught, and open", () => {
+    const sim = fight(), b = sim.boss!;
+    expect(clipDrawn(b, b.pos)).toBe(false);
     expect(clipTangible(b)).toBe(false);
     expect(damageBoss(b, 4, 'buster', clipCentre(b))).toBe('ignored');
-    b.mode = 'idle';
+    const ev = until(sim, 'caught', (q) => { hold(sim); const s = q.clip!.sheets[0]; s.goal -= s.sign * 0.05; });
+    expect(did(ev, 'caught')).toBe(true);
+    expect(b.mode).toBe('dazed');
+    expect(clipDrawn(b, b.pos)).toBe(true);
+    expect(clipTangible(b)).toBe(true);
+    b.invuln = 0;
+    const hp = b.hp;
     expect(damageBoss(b, 2, 'buster', clipCentre(b))).toBe('hit');
+    expect(b.hp).toBeLessThan(hp);
+  });
+
+  it('do nothing, and the sheet gets to you: wiped', () => {
+    const sim = fight();
+    sim.hp = 1e6;
+    const ev = until(sim, 'wiped', () => hold(sim));
+    expect(did(ev, 'wiped')).toBe(true);
   });
 
   it('its glitch shots go through walls', () => {
@@ -291,435 +367,47 @@ describe('CLIP', () => {
     expect(r).toBe('player');
   });
 
-  it('a streak at you, then it stalls: open', () => {
+  it('the scraps it runs out over: each a jump from the last, its walls on them, the edge stopping short of the end', () => {
+    RUN.forEach((r, i) => {
+      if (i) { expect(RUN[i - 1].z1 - r.z0).toBeLessThanOrEqual(6); expect(Math.abs(r.x - RUN[i - 1].x)).toBeLessThanOrEqual(5); }
+      for (const w of r.walls) { expect(w).toBeLessThan(r.z0 - 3); expect(w).toBeGreaterThan(r.z1 + 3); }
+    });
+    const last = RUN[RUN.length - 1];
+    expect(LAST_CAGE).toBeGreaterThan(last.z1);
+    expect(LAST_CAGE).toBeLessThan(LAST_EDGE);
+    // Not there till it pastes them
     const sim = fight();
-    const b = sim.boss!;
-    b.mode = 'dash';
-    b.t = 0;
-    const ev = run(sim, CLIP.dashWind[0] + CLIP.dashTime + 0.1);
-    expect(ev.some((e) => e.type === 'clipStreak')).toBe(true);
-    expect(b.mode).toBe('dazed');
-    expect(clipTangible(b)).toBe(true);
+    for (let i = 0; i < RUN.length; i++) expect(sim.culled.has(`${LAST}${i}`)).toBe(true);
   });
 
-  it("won't go below its next split till it's split; then it rises into its box and copies itself, and nothing gets through", () => {
-    const sim = fight();
-    const b = sim.boss!;
-    still(b);
-    b.hp = CLIP.splits[0] + 1;
-    expect(damageBoss(b, 4, 'buster', clipCentre(b))).toBe('hit');
-    expect(b.hp).toBe(CLIP.splits[0]);
-    b.invuln = 0;
-    expect(damageBoss(b, 4, 'buster', clipCentre(b))).toBe('deflected');
-    b.t = 0;
-    const ev = run(sim, 0.1);
-    const split = ev.find((e) => e.type === 'clipSplit');
-    expect(split && 'to' in split && split.to.length).toBe(CLIP.copies[0]);
-    expect(b.mode).toBe('split');
-    expect(clipTangible(b)).toBe(false);
-    run(sim, 1.6);
-    expect(b.pos.y).toBeGreaterThan(b.clip!.floorY + CLIP.rise - 0.3);
-    expect(b.clip!.copies.every((k) => k.act !== 'fly')).toBe(true);
-  });
-
-  it('one shot pops a copy; pop them all and they slam back together: a shockwave (jump it), and it falls dazed and open', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    still(b);
-    b.hp = CLIP.splits[0];
-    b.t = 0;
-    run(sim, 1.5);
-    expect(b.mode).toBe('split');
-    const popped = [];
-    for (const k of [...b.clip!.copies]) popped.push(...shoot(sim, k).filter((e) => e.type === 'copyPopped'));
-    expect(popped.map((e) => 'left' in e && e.left)).toEqual(Array.from({ length: CLIP.copies[0] }, (_, i) => CLIP.copies[0] - 1 - i));
-    expect(b.hp).toBe(CLIP.splits[0]); // the copies take nothing off it
-    const ev = run(sim, CLIP.mergeDrop + 0.05);
-    expect(ev.some((e) => e.type === 'clipMerged')).toBe(true);
-    expect(b.pos.y).toBeCloseTo(b.clip!.floorY);
-    // Its shockwave: a jump as it gets to you clears it
-    const hp = sim.hp + sim.shell;
-    const shock = b.clip!.shocks[0];
-    const far = Math.hypot(sim.player.pos.x - shock.centre.x, sim.player.pos.z - shock.centre.z);
-    while (shock.r < far - 2.5) run(sim, DT);
-    run(sim, DT, { jumpPressed: true, jumpHeld: true });
-    run(sim, 1.4, { jumpHeld: true });
-    expect(sim.hp + sim.shell).toBe(hp);
-    expect(b.mode).toBe('dazed');
-    expect(clipTangible(b)).toBe(true);
-    expect(b.clip!.stallFor).toBe(CLIP.merged[0]);
-    b.invuln = 0;
-    expect(damageBoss(b, 2, 'buster', clipCentre(b))).toBe('hit');
-  });
-
-  it('standing still, the shockwave catches you', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    still(b);
-    b.mode = 'merge';
-    b.t = 0;
-    const hp = sim.hp + sim.shell;
-    run(sim, 1.6);
-    expect(sim.hp + sim.shell).toBe(hp - CLIP.shockDamage);
-  });
-
-  it("too slow, and it copies one back", () => {
-    const sim = fight();
-    const b = sim.boss!;
-    still(b);
-    b.hp = CLIP.splits[0];
-    b.t = 0;
-    run(sim, 1.5);
-    shoot(sim, b.clip!.copies[0]);
-    expect(copiesLeft(b)).toBe(CLIP.copies[0] - 1);
-    const ev = run(sim, CLIP.recopy[0] + 0.2);
-    expect(ev.some((e) => e.type === 'clipRecopy')).toBe(true);
-    expect(copiesLeft(b)).toBe(CLIP.copies[0]);
-  });
-
-  it('three splits, more copies each time, and only then can it go down', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    for (let i = 0; i < CLIP.splits.length; i++) {
-      still(b);
-      b.hp = CLIP.splits[i];
-      b.t = 0;
-      const ev = run(sim, 0.1);
-      const split = ev.find((e) => e.type === 'clipSplit');
-      expect(split && 'to' in split && split.to.length).toBe(CLIP.copies[i]);
-      for (const k of b.clip!.copies) popCopy(b, k);
-      run(sim, CLIP.mergeTime + 0.1);
-      expect(b.mode).toBe('dazed');
+  it('a bot beats it: all four acts, the dash torn off it, its walls gone through, and run down at the end', () => {
+    for (const seed of [1, 4]) {
+      const r = fightClip(seed, { max: 260 });
+      expect(r.won).toBe(true);
+      expect(r.acts.length).toBe(4);
+      for (const w of ['caught', 'deleted', 'tear', 'gift', 'wallThrough', 'unlock', 'run', 'paste', 'corner', 'breach']) expect(r.cues[w], w).toBeGreaterThan(0);
+      expect(r.sim.tools.has('clipDash')).toBe(true);
+      expect(r.t).toBeGreaterThan(75);
+      expect(r.taken).toBeGreaterThan(5);
     }
-    b.invuln = 0;
-    b.hp = 0.1;
-    expect(damageBoss(b, 1, 'buster', clipCentre(b))).toBe('killed');
-  });
+  }, 120_000);
 
-  it('its echo: markers down the path you just ran, going off oldest first; stand on one and it hurts', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    const c = b.clip!;
-    still(b);
-    const path = Array.from({ length: 12 }, (_, i) => v3(TILES[13].x - 3 + i * 0.5, TILES[13].y, TILES[13].z));
-    const go = () => {
-      run(sim, CLIP.trailEvery * 2); // (it keeps sampling: the path's laid fresh each time)
-      c.trail = path.map((p) => ({ ...p }));
-      c.trailT = 100;
-      b.mode = 'echo';
-      b.t = 0;
-      const ev = run(sim, CLIP.echoWind + CLIP.echoWarn + CLIP.echoGap * 12 + 0.5);
-      return ev;
-    };
-    sim.player.pos = v3(TILES[28].x, TILES[28].y, TILES[28].z); // well off it
-    let hp = sim.hp + sim.shell;
-    let ev = go();
-    const pops = ev.filter((e) => e.type === 'echoPop');
-    expect(pops.length).toBe(12);
-    expect(pops[0]).toMatchObject({ at: path[0], hit: false });
-    expect(sim.hp + sim.shell).toBe(hp);
-    expect(ev.some((e) => e.type === 'clipEcho')).toBe(true);
-    // On the path: caught
-    sim.player.pos = { ...path[6] };
-    hp = sim.hp + sim.shell;
-    ev = go();
-    expect(ev.some((e) => e.type === 'echoPop' && e.hit)).toBe(true);
-    expect(sim.hp + sim.shell).toBeLessThan(hp);
-  });
+  it("one that only shoots at CLIP doesn't", () => {
+    const r = fightClip(1, { plain: true, max: 200 });
+    expect(r.won).toBe(false);
+    expect(r.act).toBe(1);
+  }, 60_000);
 
-  it('the grid: half the island, a checkerboard, lights up and blinks out; the other half holds you', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    const c = b.clip!;
-    still(b);
-    c.splits = 2;
-    b.hp = CLIP.splits[1];
-    // You on one half, the other half going
-    const safe = c.tiles[16], doomed = c.tiles[17]; // (row 2: no walls on them)
-    expect(safe.parity).not.toBe(doomed.parity);
-    sim.player.pos = { ...safe.centre };
-    b.mode = 'grid';
-    b.t = 0;
-    c.gridLeft = 1;
-    c.fired = doomed.parity;
-    let ev = run(sim, 0.05);
-    const lit = ev.find((e) => e.type === 'gridLit');
-    expect(lit && 'groups' in lit && lit.groups).toContain(doomed.group);
-    expect(lit && 'groups' in lit && lit.groups).not.toContain(safe.group);
-    run(sim, CLIP.gridWarn);
-    expect(sim.culled.has(doomed.group)).toBe(true);
-    expect(sim.culled.has(safe.group)).toBe(false);
-    expect(sim.player.pos.y).toBeCloseTo(safe.centre.y, 1);
-    ev = run(sim, CLIP.gridOut + 0.1);
-    expect(ev.some((e) => e.type === 'restored' && e.group === doomed.group)).toBe(true);
-    expect(sim.culled.has(doomed.group)).toBe(false);
-  });
-
-  it("the grid, standing on the wrong half: down you go", () => {
-    const sim = fight();
-    const b = sim.boss!;
-    const c = b.clip!;
-    still(b);
-    const doomed = c.tiles[16];
-    sim.player.pos = { ...doomed.centre };
-    b.mode = 'grid';
-    b.t = 0;
-    c.gridLeft = 1;
-    c.fired = doomed.parity;
-    run(sim, CLIP.gridWarn + 0.5);
-    expect(sim.player.pos.y).toBeLessThan(doomed.centre.y - 1);
-  });
-
-  it('low down, the grid goes twice: one half, then the other, never both out at once', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    const c = b.clip!;
-    still(b);
-    c.splits = 3;
-    b.hp = 5;
-    b.mode = 'grid';
-    b.t = 0;
-    c.gridLeft = 2;
-    c.fired = 0;
-    const out = new Set<number>();
-    for (let i = 0; i < Math.round((CLIP.gridWarn + CLIP.gridOut) * 2.5 / DT); i++) {
-      run(sim, DT);
-      const parities = new Set(c.tiles.filter((t) => t.out > 0).map((t) => t.parity));
-      expect(parities.size).toBeLessThan(2);
-      for (const p of parities) out.add(p);
-    }
-    expect([...out].sort()).toEqual([0, 1]);
-    expect(b.mode).not.toBe('grid');
-  });
-
-  it('the island crumbles from the outside in, a tile at a time, never under you, never below its core', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    sim.hp = 1e6; // (it's busy out there)
-    const ev = run(sim, 260);
-    const fell = ev.filter((e) => e.type === 'culled' && e.group.startsWith('tile'));
-    expect(fell.length).toBe(TILES.length - CLIP.keep);
-    expect(ev.filter((e) => e.type === 'tileShake').length).toBe(fell.length);
-    const left = b.clip!.tiles.filter((t) => t.state === 'here');
-    expect(left.length).toBe(CLIP.keep);
-    // The core's what's left: the middle tiles
-    const mid = ISLAND_MID;
-    for (const t of left) expect(Math.hypot(t.centre.x - mid.x, t.centre.z - mid.z)).toBeLessThan(11);
-  });
-
-  it('a wide island (8 by 8 tiles, walls about it) and three islets off it, a running double jump away, an anchor over each gap', () => {
-    expect(TILES.length).toBe(64 + 12);
-    const walls = MISSION7.blocks.filter((k) => k.kind === 'block' && k.group?.startsWith('tile'));
-    expect(walls.length).toBeGreaterThanOrEqual(12);
-    for (const [i, m] of ISLETS.entries()) {
-      const a = ISLET_ANCHORS[i];
-      // The anchor's over the gap, between the island and the islet
-      expect(Math.min(Math.abs(a.x - m.x), Math.abs(a.z - m.z))).toBeLessThan(0.01);
-      expect(Math.hypot(a.x - m.x, a.z - m.z)).toBeCloseTo(3 + ISLET_GAP / 2);
-    }
-    expect(MISSION7.anchors).toEqual(expect.arrayContaining(ISLET_ANCHORS));
-    // Run west off the island's edge, jump, double jump: you land on the west islet
-    const sim = fight();
-    still(sim.boss!);
-    sim.player.pos = v3(-6, TILES[0].y, ISLAND_MID.z);
-    sim.player.yaw = Math.PI / 2; // facing west
-    for (let i = 0; i < 240 && sim.player.pos.x > -11.4; i++) run(sim, DT, { moveZ: 1 });
-    run(sim, DT, { moveZ: 1, jumpPressed: true, jumpHeld: true });
-    run(sim, 0.32, { moveZ: 1, jumpHeld: true });
-    run(sim, DT, { moveZ: 1, jumpPressed: true, jumpHeld: true });
-    run(sim, 0.9, { moveZ: 1, jumpHeld: true });
-    expect(sim.player.pos.x).toBeLessThan(-17);
-    expect(sim.player.pos.y).toBeCloseTo(TILES[0].y, 1);
-  });
-
-  it('it stays over what is left of the island: a dash toward a gap stops at the edge', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    const c = b.clip!;
-    b.pos = { x: -10.5, y: c.floorY, z: ISLAND_MID.z };
-    sim.player.pos = v3(10, c.floorY, ISLAND_MID.z + 9);
-    b.mode = 'dash';
-    b.t = 0;
-    c.dashDir = { x: -1, z: 0 };
-    b.t = CLIP.dashWind[0] + 0.01;
-    run(sim, CLIP.dashTime * 0.4);
-    // Over a tile, not the gap
-    expect(c.tiles.some((t) => t.state !== 'gone' && Math.abs(b.pos.x - t.centre.x) <= CLIP.tileHalf && Math.abs(b.pos.z - t.centre.z) <= CLIP.tileHalf)).toBe(true);
-  });
-
-  it('a fresh go gives the island back', () => {
-    const sim = fight();
-    run(sim, 30);
-    expect([...sim.culled].some((g) => g.startsWith('tile'))).toBe(true);
-    sim.hurt(100, null, true);
-    const ev = run(sim, 2.5);
-    expect(ev.some((e) => e.type === 'restored' && e.group.startsWith('tile'))).toBe(true);
-    expect([...sim.culled].some((g) => g.startsWith('tile'))).toBe(false);
-  });
-
-  it('beaten, it gives the Clip Dash', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    b.mode = 'idle';
-    b.clip!.splits = CLIP.splits.length;
-    b.hp = 0.1;
-    b.invuln = 0;
-    damageBoss(b, 1, 'buster', clipCentre(b));
-    const ev = run(sim, CLIP.dyingTime + 0.5);
-    expect(ev.find((e) => e.type === 'toolGot')).toMatchObject({ id: 'clipDash' });
-  });
-});
-
-describe('the edge of the world', () => {
-  it('has CLIP, lines for every trigger, a note, and a place in the story', () => {
-    expect(MISSION7.boss?.kind).toBe('clip');
-    for (const t of MISSION7.triggers!) expect(LINES[t.id]).toBeDefined();
-    for (const k of ['start', 'intro', 'plan', 'retry', 'split', 'recopy', 'merged', 'echo', 'grid', 'half', 'last', 'won', 'caught']) expect(LINES[k]).toBeDefined();
-    expect(NOTES[MISSION7.notes![0].id]).toBeDefined();
-    expect(CHAPTERS.mission7.level.blocks).toBe(MISSION7.blocks); // (the chapter's is a copy, with its miniboss)
-    expect(HAULER.table7 && FIT.clipDash.before.length && HAULER.wall7).toBeTruthy();
-  });
-
-  it('every checkpoint is on solid ground', () => {
-    const solids = MISSION7.blocks;
-    for (const cp of MISSION7.checkpoints) expect(solidAt(solids, v3(cp.spawn.x, cp.spawn.y - 0.5, cp.spawn.z))).toBe(true);
-  });
-});
-
-describe('the way through', () => {
-  const top = (b: Box) => b.max.y;
-  it('over the rooftops: no gap more than 3 m, no roof more than a jump up', () => {
-    // The houses standing up out of nothing, south to north
-    const roofs = MISSION7.blocks.filter((b) => b.kind === 'block' && b.min.y < -20 && b.min.z !== PILLAR.min.z).sort((a, b) => b.max.z - a.max.z);
-    expect(roofs.length).toBe(4);
-    const fallen = MISSION7.blocks.find((b) => b.kind === 'block' && b.min.z === 104 && b.max.z === 110)!;
-    let last = fallen;
-    for (const r of roofs) {
-      expect(last.min.z - r.max.z).toBeLessThanOrEqual(3);
-      expect(top(r) - top(last)).toBeLessThan(1.5);
-      last = r;
-    }
-  });
-
-  it("the ravine's too wide to jump, but the anchor over the pillar is in the Ray Line's reach from the last roof", () => {
-    const roof = MISSION7.blocks.filter((b) => b.kind === 'block' && b.min.y < -20 && b.min.z !== PILLAR.min.z).sort((a, b) => a.min.z - b.min.z)[0];
-    expect(roof.min.z - PILLAR.max.z).toBeGreaterThan(12);
-    const eye = v3(0, top(roof) + 1.55, roof.min.z + 1);
-    expect(Math.hypot(RAVINE_ANCHOR.x - eye.x, RAVINE_ANCHOR.y - eye.y, RAVINE_ANCHOR.z - eye.z)).toBeLessThan(LINE.range);
-    expect(clearLine(eye, RAVINE_ANCHOR, MISSION7.blocks)).toBe(true);
-    expect(RAVINE_ANCHOR.z).toBeGreaterThan(PILLAR.min.z);
-    expect(RAVINE_ANCHOR.z).toBeLessThan(PILLAR.max.z);
-  });
-
-  it('fired at it from the last roof, the Ray Line puts you down on the pillar', () => {
-    const sim = mission();
-    const eye = v3(0, 5.5 + 1.55, 63);
-    sim.player.pos = v3(0, 5.5, 63);
-    sim.player.yaw = 0;
-    sim.player.pitch = Math.atan2(RAVINE_ANCHOR.y - eye.y, eye.z - RAVINE_ANCHOR.z);
-    run(sim, 0.1);
-    expect(run(sim, DT, { linePressed: true } as Partial<SimInput>).some((e) => e.type === 'lineFired' && !('miss' in e && e.miss))).toBe(true);
-    run(sim, 3);
-    expect(sim.player.pos.y).toBeCloseTo(PILLAR.max.y, 1);
-    expect(sim.player.pos.z).toBeGreaterThan(PILLAR.min.z);
-    expect(sim.player.pos.z).toBeLessThan(PILLAR.max.z);
-  });
-
-  it('the hanging crossing: too wide to jump, and hand over hand under the ceiling gets you over', () => {
-    const before = MISSION7.blocks.find((b) => b.max.z === -136)!, after = MISSION7.blocks.find((b) => b.max.z === -160)!;
-    expect(before.min.z - after.max.z).toBeGreaterThan(10);
-    expect(CEILING.max.z).toBeGreaterThan(before.min.z);
-    expect(CEILING.min.z).toBeLessThan(after.max.z);
-    const sim = mission();
-    sim.player.pos = v3(0, before.max.y, before.min.z + 1);
-    sim.player.yaw = 0;
-    run(sim, 0.1);
-    run(sim, 0.05, { jumpPressed: true, jumpHeld: true });
-    run(sim, 0.6, { jumpHeld: true });
-    run(sim, 5, { jumpHeld: true, moveZ: 1 });
-    run(sim, 0.5, { moveZ: 1 });
-    expect(sim.player.pos.z).toBeLessThan(after.max.z - 1);
-    expect(sim.player.pos.y).toBeCloseTo(after.max.y, 1);
-  });
-});
-
-describe('the longer way', () => {
-  /** Fire the Ray Line from where you stand at an anchor straight ahead (north), then let it put you down. */
-  const swing = (sim: Sim, anchor: Vec3) => {
-    const p = sim.player.pos;
-    const eye = v3(p.x, p.y + 1.55, p.z);
-    expect(Math.hypot(anchor.x - eye.x, anchor.y - eye.y, anchor.z - eye.z)).toBeLessThan(LINE.range);
-    expect(clearLine(eye, anchor, MISSION7.blocks)).toBe(true);
-    sim.player.yaw = 0;
-    sim.player.pitch = Math.atan2(anchor.y - eye.y, eye.z - anchor.z);
-    run(sim, 0.05);
-    expect(run(sim, DT, { linePressed: true } as Partial<SimInput>).some((e) => e.type === 'lineFired' && !('miss' in e && e.miss))).toBe(true);
-    run(sim, 3);
-  };
-
-  it('the clock tower: walk into its striped face on the Boots and you climb it; over the top, down its roof, onto the ledge', () => {
-    const sim = mission();
-    sim.player.pos = v3(0, HIGH, TOWER.z0 + 2.5);
-    sim.player.yaw = 0;
-    run(sim, 0.1);
-    run(sim, 4, { moveZ: 1 });
-    run(sim, 0.4);
-    expect(sim.player.pos.y).toBeCloseTo(TOWER.top, 1);
-    expect(sim.player.pos.z).toBeLessThan(TOWER.z0);
-    // On over the belfry's floor, off the far side onto the roof, off that onto the ledge
-    for (let t = 0; t < 5 && !(sim.player.grounded && sim.player.pos.z < TOWER.ledge.z0 - 1); t += DT) run(sim, DT, { moveZ: 1 });
-    run(sim, 0.4);
-    expect(sim.player.pos.y).toBeCloseTo(HIGH, 1);
-    expect(sim.player.pos.z).toBeLessThan(TOWER.ledge.z0);
-    expect(sim.player.pos.z).toBeGreaterThan(TOWER.ledge.z1);
-    // Without the Boots, its face is only a wall
-    const s2 = mission(ALL_TOOLS.filter((t) => t !== 'clipDash' && t !== 'gravityBoots'));
-    s2.player.pos = v3(0, HIGH, TOWER.z0 + 2.5);
-    s2.player.yaw = 0;
-    run(s2, 0.1);
-    run(s2, 3, { moveZ: 1 });
-    expect(s2.player.pos.y).toBeLessThan(HIGH + 3);
-  });
-
-  it("the pylons: each gap's too wide to jump; the Ray Line takes you pylon to pylon, and onto the pad past them", () => {
-    const edges = [PYLONS.start.z1, ...PYLONS.tops.flatMap((t) => [t.z + 1.5, t.z - 1.5]), PYLONS.pad];
-    for (let i = 0; i < edges.length; i += 2) expect(edges[i] - edges[i + 1]).toBeGreaterThanOrEqual(8.5);
-    const sim = mission();
-    sim.player.pos = v3(0, HIGH, PYLONS.start.z1 + 0.5);
-    run(sim, 0.1);
-    for (const [k, t] of PYLONS.tops.entries()) {
-      swing(sim, PYLON_ANCHORS[k]);
-      expect(sim.player.pos.y).toBeCloseTo(t.top, 1);
-      expect(Math.abs(sim.player.pos.z - t.z)).toBeLessThan(1.5);
-    }
-    swing(sim, PYLON_ANCHORS[2]);
-    expect(sim.player.pos.y).toBeCloseTo(HIGH, 1);
-    expect(sim.player.pos.z).toBeLessThan(PYLONS.pad);
-  });
-
-  it('the tunnel: roofed all through; the lorry across it, you slide under, and walking only stops you', () => {
-    for (let z = TUNNEL.z1 + 0.5; z < TUNNEL.z0; z += 2) expect(solidAt(MISSION7.blocks, v3(0, TUNNEL.roof + 1, z))).toBe(true);
-    const walk = mission();
-    walk.player.pos = v3(2, HIGH, TUNNEL.lorry.max.z + 3);
-    walk.player.yaw = 0;
-    run(walk, 0.1);
-    run(walk, 1.5, { moveZ: 1 });
-    expect(walk.player.pos.z).toBeGreaterThan(TUNNEL.lorry.max.z);
-    const slide = mission();
-    slide.player.pos = v3(2, HIGH, TUNNEL.lorry.max.z + 1.5);
-    slide.player.yaw = 0;
-    run(slide, 0.1);
-    run(slide, DT, { moveZ: 1, slidePressed: true });
-    run(slide, 0.6, { moveZ: 1 });
-    expect(slide.player.pos.z).toBeLessThan(TUNNEL.lorry.min.z);
-  });
-
-  it('is longer: about 490 m from the town square to the island, nine checkpoints, lines for each new stretch', () => {
-    expect(EDGE_START - EDGE_END).toBeGreaterThan(485);
-    expect(MISSION7.checkpoints.length).toBe(9);
-    for (const id of ['tower', 'pylons', 'tunnel']) {
-      expect(LINES[id]?.length).toBeGreaterThan(0);
-      expect(MISSION7.triggers!.some((t) => t.id === id)).toBe(true);
-    }
-  });
+  it('a fresh go: back to act one, its scraps and its edge gone', () => {
+    const r = fightClip(1, { max: 260 }), sim = r.sim;
+    expect(r.won).toBe(true);
+    const s2 = fight(), b = s2.boss!;
+    b.clip!.act = 4;
+    s2.hp = 1;
+    s2.hurt(100, null, true);
+    run(s2, 3);
+    expect(s2.boss!.clip!.act).toBeLessThanOrEqual(1);
+    expect(s2.collapse!.spec).toBe(s2.level.collapse);
+    expect(sim.boss!.mode === 'dying' || sim.boss!.mode === 'dead').toBe(true);
+  }, 60_000);
 });

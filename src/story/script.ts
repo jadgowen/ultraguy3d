@@ -382,34 +382,37 @@ export const MISSION5: Record<string, Line[]> = {
     R("But listen. Hear that beeping? That's Pip! It's in there somewhere, and it's calling."),
     J('Follow the beep, man. Like a smoke alarm. A good smoke alarm.'),
   ],
-  marsh: [R("Can't see a thing. Go by the beeps: louder is closer. And watch for its light blinking through the fog.")],
-  sluice: [
-    R("Water's moving here. It's a sluice: there's a channel, and it runs hard. It'll carry you into the mill race, and there's mines in that."),
-    R("Or go through the pump house. Something's in there, though. And on the roof."),
+  marsh: [
+    R("Can't see a thing. There's a path here, I think, it just... isn't drawn. See that spark? That's a lantern. SHOOT it!"),
+    R("Stay where it's lit. Whatever that is out there, it doesn't like the light."),
   ],
-  peat: [
-    R("Peat diggings. Somebody cut channels all through here. They wind back and forth, and things are down in them."),
-    J("Or jump up on the banks, man. High ground. Can't burrow up at you if you're on top. Probably."),
-  ],
-  ghost: [
-    R("A boardwalk, out over deep water. Hang on... the planks aren't all there. Some of them only show up while you're looking at them."),
-    R("So look where you're going. And in this fog, that means really LOOK."),
-  ],
+  lit: [R("Look at that! The boards came in! They're only there while there's light on them. And it won't burn for ever, so go!")],
+  low: [R("That one's going out! Get to the next!")],
+  dark: [R("You're in the dark! It's closing in on you! Get to a light!")],
+  ember: [R("An ember! You can carry that. It's your own bit of light, so the path comes with you. Not for long, though!")],
+  bite: [R("That was NOT a lantern! The green ones on the strings, those are ITS lights. Shoot them, don't stand under them!")],
+  causeway: [R("It's an old causeway. The lanterns go all the way along it. Light one, cross, light the next.")],
   village: [
-    R("Huts. On stilts. Somebody lived out here, before the fog. Before there was nothing past it."),
-    R("Stay on the boardwalks if you can. And look up: CULL likes a rooftop."),
+    R("Roofs. There's a whole village under there. It went under when the fog came in."),
+    J("Drowned village, haunted fog. Yeah, no, I'm good up here in the truck, man."),
   ],
-  reeds: [
-    R("Reeds, taller than you. It's a maze in there, and you can't see over it."),
-    J("Left hand on the wall, man. Works for mazes. Works for most things, honestly."),
+  ferry: [R("There's a ferry! Hop on, it runs by itself. Its lamp's out, so keep shooting that, and mind the snags.")],
+  tower: [R("A bell tower. It goes up... and up. I think it goes up out of the TOP of this. Pip could hear a bell from anywhere!")],
+  climb: [R("The steps aren't drawn either. Lanterns, on the way up. You know what to do.")],
+  above: [
+    R("Oh. Oh, WOW. That's the sun. That's an actual sunset. You're standing on top of it!"),
+    R("Something's moving down there. Under the cloud. It's... it's BIG. Get that bell clear and ring it!"),
   ],
-  lanterns: [
-    R("Open water. Wide, and deep. There are old posts sticking up out of it, if you can find them in this."),
-    R("And that light out over the middle? That's something to hang a Ray Line on."),
+  bell: [
+    P('BWEEE? BWEEEEE!'),
+    R("That's Pip! It heard you! It's... coming this way? No. It's IN that thing. And now that thing knows where you are."),
+    J("There's water down there. Dive, man. DIVE!"),
   ],
-  deep: [R("More deep water. There's an old boardwalk out across it somewhere, and more of those lights. Ray Line!")],
-  close: [R("The beeps are loud now. It's close. Really close.")],
-  pond: [R("The fog's thickest over that pond. Pip's in there. And something else is too.")],
+  bank: [R("You're down. Grab that ember, and when I say run...")],
+  run: [R("That noise. That's not wind. Stay in your light, and keep moving.")],
+  chase: [R("It's behind you! RUN! Don't look back! There's another ember on the island!")],
+  away: [R("You're through. It's gone on ahead. Pip's beeping, right in front of you.")],
+  pond: [R("Lanterns, in a ring. Standing stones. This is where it lives. Pip's in there with it.")],
   intro: [
     G('YOU CAME A LONG WAY TO SEE NOTHING.'),
     G('PAST HERE, THERE IS NOTHING TO DRAW. THERE IS ONLY ME.'),
@@ -419,27 +422,23 @@ export const MISSION5: Record<string, Line[]> = {
   // A retry (no cinematic): FOG, from somewhere in the mist
   retry: [G('BACK AGAIN. THE MIST REMEMBERS YOU. IT DOES NOT REMEMBER ANYONE ELSE.')],
   // After the cinematic: the lanterns
-  relight: [R("It put the lanterns out! Shoot them and they'll light again. The mist burns off round a lit one, and if FOG goes near it, you'll SEE it.")],
-  snuff: [R("It's going for that lantern! It has to hold still to put one out. Get it while it's busy!")],
-  whiteout: [
-    G('BREATHE IN.'),
-    R("The mist's closing in! I can't see a thing! Watch for Pip's light, it's coming for you!"),
+  relight: [R("In the dark, you can't touch it. It's fog! But light a lantern, and whatever's in the light is REAL. Get one between you and it, and let it come!")],
+  rush: [R("When its eyes light up, it's coming at you! Step aside, and get it as it crosses the light!")],
+  snuff: [R("It's going to put that lantern out! It has to hold still to do it, and it's in the light. GET IT!")],
+  act2: [
+    G('YOU LIKE THE LIGHT. THEN SEE ME. SEE ALL OF ME.'),
+    R("It's breathing it in. All of it. The whole marsh. That's... that's the fog. ALL of the fog. Standing up."),
   ],
-  pipFights: [
+  hands: [R("Its hand's right over you! Get it to come down by a lit lantern and it'll be solid. Break BOTH its hands!")],
+  gale: [R("It's breathing in! It'll blow you clean off! Get behind one of those stones!")],
+  slump: [R("It's down! It's DOWN! Pip's right there in its chest! Hit it with everything!")],
+  act3: [
+    G('NO MORE LANTERNS. NO MORE ANYTHING. WHICH ONE IS ME?'),
     P('BWEE! BWEE! BWEEEEE!'),
-    R("That's Pip, fighting it from the inside! Its light's staying on, so you can always see where FOG is. It's desperate now: it'll lunge twice!"),
+    R("That's Pip! It's holding its light on! They all look the same, but only ONE of them has a red light in it. Shoot THAT one!"),
   ],
-  hint: [R("It's gone under! Watch the water for ripples, and listen for Pip. Shoot where it is, and keep shooting: a few close ones and you'll flush it out!")],
-  // A shot found it in the mist, but not enough of them (yet)
-  stirred: [R("That stirred it! Keep it up and it'll come out. Or catch it near a lit lantern: in the light, one shot does it.")],
-  // Sunk back in: gone elsewhere, on guard (shots pass through it), Pip's light dim
-  wary: [
-    R("It's moved! Somewhere else in the pond. And Pip's light's gone dim: it's on guard, shots go straight through it."),
-    R("Wait for Pip's light to come back bright, then find it again."),
-  ],
-  flushed: [R("There it is! Hit it before it sinks back in!")],
-  lunge: [R('Bubbles! It\'s coming up! Get out of the way, then let it have it!')],
-  half: [G('STOP LOOKING FOR ME. NOBODY LOOKS THIS FAR.')],
+  shape: [R("That one was just mist. Look for Pip's light!")],
+  last: [G('NO. NO. IT IS MINE. IT IS THE ONLY LIGHT I HAVE.'), R("It's running! It's got Pip! Don't shoot, CATCH it! Get right up to it and grab that little guy!")],
   won: [
     G('...THE FOG... IS... LIFTING...'),
     P('BWEEEEEEE!'),
@@ -463,81 +462,86 @@ export const MACHINES: Partial<Record<string, Line[]>> = {
 export const MISSION6: Record<string, Line[]> = {
   start: [
     R("That's NORMAL's fortress. Rooms, hanging in the sky, on nothing. Don't ask me how. I think CULL stopped asking."),
-    R("Word is, NORMAL decides which way is up in there. Pip's scans say every room's door is in the wrong place."),
+    R("Word is, NORMAL decides which way is down in there. And whatever it decides, everything FALLS that way. You included."),
     P('bwee? (it tilts sideways to look at it)'),
   ],
-  fortress: [R("Gun posts on those ledges. CULL's new toys. They fire in threes: count them, then move.")],
-  roomA: [
-    R("That wall's too tall to jump. But see the gold panel on the side wall? Pip says walk right into it."),
-    R("I'm told the wall becomes the floor. I'm told a lot of things. Go on, I'll watch."),
-  ],
-  outA: [
-    R("You walked up a WALL. And the room just... went with you. My stomach went with it, and I'm not even there."),
-    R("Now the walkway's broken off. Too far to jump, even twice. But there's a violet strip across the gap: when it's lit, it throws you."),
-    P('bwee! (it flashes dark, then lit: run and jump while it is lit)'),
-  ],
-  span: [
-    R("More of those strips across the walkway, and no rails. These ones shove you sideways, right off it."),
-    P('bwee! (it flashes dark, then lit, then dark: wait for dark, then run)'),
-  ],
-  rammers: [R("Big bot on the wide bit! It charges in a straight line: step aside and let it hit the rail. Then it's open.")],
-  roomB: [R("Half that side wall's gone. Up it, then onto the ceiling. The wall in the middle hangs down from up there: walk under it.")],
-  outB: [
-    R("The walkway just... stops. But see that column, the arrows going up? That's down, the wrong way up."),
-    R("Step off into it. It'll take you up. Pip, stop making that noise."),
-  ],
-  high: [R("Gun post on the span, and another of those strips across it. Count its three shots, and cross while the strip's dark.")],
-  roomC: [R("No way across this floor. Go round it end over end: the wall behind you, the ceiling, the far wall, and down. Mind the holes.")],
   islands: [
     R("The drop ship couldn't get any closer than this. You'll have to hop it: those islands, one to the next."),
     R("Double jump for the far ones. And there's a gun post on the second. Of course there is."),
   ],
   gap: [R("That gap's too wide. But see the light over that little buoy? Ray Line to it, then on to the landing pad.")],
-  outC: [
-    R("A gallery. Windows down both sides, and gun towers out past them. They'll shoot in. Use the crates."),
-    R("Hole in the floor halfway, with a strip over it. Lit, it shoves you back. Jump it while it's dark."),
+  fortress: [R("Gun posts on those ledges. They fire in threes: count them, then move.")],
+  roomA: [
+    R("See the gold panel on the side wall? Walk right into it, and that wall's the floor."),
+    R("And that iron cube's not bolted down. There's a plate on the wall across from it. If that wall were DOWN..."),
   ],
-  cubes: [
-    R("NORMAL's cubes, hanging there. Hop them. That strip across the middle ones carries you sideways in the air: jump while it's dark."),
+  outA: [
+    R("Ha! Two tonnes, and you never laid a finger on it. Remember that. Everything loose falls when the room does."),
+    R("Now the walkway's broken off. When that violet strip's lit, it throws you. Run, and jump while it's LIT."),
   ],
-  cubeGap: [R("Too far to jump. The light over that little platform: Ray Line. Then there's a big bot on the deck, with a shield. Get round it.")],
-  roomD: [
-    R("A whole floor, and the door's in the west wall, over nothing. That's just rude."),
-    R("Pip thinks: east wall, north wall, back down. Walk round the corner, and the corner turns the room round under you."),
+  bridge: [
+    R("Is that floor GLASS? And what's that hanging over it? More of those cubes. Clamped. For now."),
+    J("Glass floor, heavy things, all over your head. Man. Don't stop. Whatever you do, do NOT stop."),
   ],
-  outD: [
-    R("Two lifts, one over the other. They pulse: lit, they take you up; dark, you sink. Ride it, and step off on top."),
-    J("Elevator music, man. I can hear it. In my mind."),
+  roomB: [
+    R("No door out. But that's a glass patch in the floor, and there's a cube. It just isn't over the glass. Yet."),
+    R("Go round it: side wall, ceiling, other wall, back down. The cube goes round too. Mind it doesn't land on YOU."),
   ],
+  outB: [R("Straight through! After you. Mind the edges.")],
+  tipping: [
+    R("Long hall. Nice pillars. Why's the door shut behind you? Oh no. Oh, I don't like the way it's leaning."),
+    N('THAT END IS DOWN.'),
+  ],
+  outFall: [
+    R("You're alive! You fell down a CORRIDOR. Sixty metres of it! There's a lift strip: step off into it, it'll take you back up."),
+    J("Going up, man. Second floor: violence."),
+  ],
+  deck: [R("Shield on that one. Get round it.")],
+  house: [
+    R("Stairs on the walls. Doors on the ceiling. Somebody lives here. Somebody AWFUL."),
+    R("Two cubes this time, and two plates, high on the far wall. The way out's behind there too. Go round it and let them fall."),
+  ],
+  outHouse: [R("Both plates! You're getting good at this. That should worry somebody.")],
   court: [
     R("NORMAL's front yard. Those strips push you back the way you came, and there's a gun tower each side. Use the pillars."),
-    R("And the floating ones are mines. They come to you. Shoot them before they get close."),
+    R("Then it's just the big hall. That's where it lives."),
   ],
-  /** Its cinematic, a line to a beat: the lights; pointing at each wall in turn; at you. (A retry: `retry`.) */
+  /** Its cinematic, a line to a beat: the lights; it points, and the hall goes over, and back; at you. (A retry: `retry`.) */
   intro: [
     N('YOU HAVE BEEN STANDING THE WRONG WAY UP.'),
-    N('THAT WAY IS DOWN. AND THAT WAY. AND THAT WAY. WHICHEVER WAY I POINT.'),
-    N('I AM HERE TO CORRECT YOU.'),
+    N('THAT WAY IS DOWN.'),
+    N('AND NOW IT IS NOT.'),
+    N('I DECIDE WHICH WAY YOU FALL.'),
   ],
   plan: [
-    R("Shots bounce right off it. Watch its head: wherever it points, that strip of floor goes sideways. Get out of the light!"),
-    R("And when its base glows, it's going to slam. Jump the ripple, then shoot the core in its base while it's cracked open."),
+    R("Shots bounce right off it! But those cubes won't. It's got gold pads on every wall, and three of those cubes lying about."),
+    R("Get it BETWEEN a cube and a wall. The pad lights up white. Walk into THAT wall, and drop a cube on it!"),
   ],
-  retry: [R("Same as before: out of the strips it points along, jump its slam, then shoot the core in its base.")],
-  band: [R("It's pointing! That strip's about to fall sideways. Get out of it!")],
+  retry: [R("Same as before: get it between a cube and a wall, and walk into the white pad.")],
+  hint: [R("Nothing gets through that armour! Don't shoot it, DROP something on it. Find a white pad, and walk into it.")],
   slam: [R("Its base is glowing. It's going to slam! Jump the ripple!")],
-  stuck: [R("Its base cracked open! Shoot the core, quick, before it shuts!")],
-  toppled: [R("Knocked clean off its base! Everything you've got, now!")],
-  closed: [R("Too slow, it's shut again. Next slam, hit that core straight away.")],
-  hint: [R("Nothing gets through that armour. Wait for it to slam, then shoot the glowing core in its base.")],
-  half: [
-    N('ENOUGH. I WILL DECIDE WHICH WAY IS UP.'),
-    R("It's going up the wall! And something fell out of it. Those are its BOOTS. Grab them!"),
+  crushed: [R("Right on the head! It's down, and it's wide open! Everything you've got!")],
+  act2: [
+    N('ENOUGH. THIS IS MY HALL. I WILL DO THE TURNING.'),
+    R("When it points at a wall, that wall's about to be DOWN. Watch the cubes! You can still use the pads, if you're quick."),
   ],
-  boots: [R("Gravity Boots! Push into anything striped and you walk straight up it. The pillars! Up to the balconies, above it.")],
-  below: [R("Its front's all armour. Get above it! Its back's opening up, I can see it from here.")],
-  open: [R("There, its back's open! Pour it on!")],
+  half: [
+    N('NO MORE WALLS FOR YOU. YOU WILL STAY WHERE YOU ARE PUT.'),
+    R("The pads are out, and the cubes are gone! But something fell out of it. Those are its BOOTS! Grab them!"),
+  ],
+  boots: [
+    R("Gravity Boots! Push into anything striped and you walk straight up it. Get up those pillars!"),
+    R("And look UP. That's the biggest plumb bob I ever saw, right over its head. Four locks, one on each balcony. Shoot them off!"),
+  ],
+  lockShut: [R("You can't get at that lock from down there. Up a striped pillar, onto the balcony!")],
   pulled: [R("It's pointing along your balcony! Move, or it'll pull you off!")],
+  lock: [R("One gone! The plumb dropped a notch, right on its head. It's down: get some shots in! Three to go!")],
+  plumb: [R("One lock left. One! That whole thing's hanging by a thread!")],
+  crash: [
+    N('NO. NOT THAT WAY. NOT DOWN. NOT DOWN!'),
+    R("You're falling! So is IT! There's nothing under it to keep that armour shut! Shoot! Keep off those rings, there's rubble coming up!"),
+  ],
+  lunge: [R("It's coming up at you! Get out from over it!")],
   won: [
     N('...WHICH WAY... IS... UP...?'),
     R("Whichever way YOU say, now. And you keep the boots. I want to see you walk up a lot more walls."),
@@ -795,76 +799,99 @@ export const VANTAGE: Record<string, Line[]> = {
 
 export const MISSION7: Record<string, Line[]> = {
   start: [
-    R("This is it: the last town before the edge of the world. Past the end of it, and one island, there's nothing. Not dark, not empty. NOTHING."),
+    R("This is it: the last town before the edge of the world. Past it there's an island, and past THAT there's nothing. Not dark, not empty. NOTHING."),
     R("And Pip's picking up something in the static out there. Something that flickers."),
     P('bweep... bweep-bweep... (its light stutters)'),
   ],
+  town: [
+    R("What is THAT? There's a sheet of something going up and down the high street. This side of it, a town. That side... just the lines."),
+    J("Like somebody stopped colouring in, man."),
+    R("And the bridge over that hole is only THERE when it isn't drawn! Wait for the sheet to come past you, then go!"),
+  ],
+  across: [
+    K("oh. you c-can walk on that? that's not for w-walking on."),
+    R("Who's that? Pip! That's your flicker!"),
+  ],
+  climb: [R("The street's blocked! That house came down right across it. Its front's striped: up it, boots on!")],
+  roofs: [R("Another sheet, and this one swings side to side. That roof's drawn, the next one's not. Jump ACROSS the sheet, every time!")],
+  ravine: [R("End of the town. Way too far to jump! See the anchor over that pillar? Ray Line!")],
+  road: [
+    R("There's no road! There's... hang on. That sheet's got a HANDLE on it. Like you'd get on a thing you're meant to move."),
+    R("Shoot the handle! Shove it! The road'll draw itself in behind! And don't stop, it's creeping back!"),
+  ],
+  tower: [
+    R("The clock tower's lying down on the job! No, the SHEET is. It's flat. Shove it up, and climb what it draws!"),
+    J("Check the time on your way past. Oh. No hands. That's bleak, man."),
+  ],
+  ride: [R("Ha! What a view! There's a power line off the north side: jump on it and slide. All the way down!")],
   edge: [
-    R("Uh. The world behind you is... going. It's being cut away, a slice at a time. It's coming this way!"),
+    R("Uh. The world behind you is... going. Not a sheet this time. The EDGE. It's cutting everything away, and it's coming this way!"),
     R("RUN! Don't stop for anything!"),
   ],
   clipwall0: [
-    K('h-hi. sorry. you c-can\'t come through here.'),
+    K("h-hi. sorry. you c-can't come through here."),
     R("It came through the WALL! And left one behind! There's a gap under it: get low and slide!"),
   ],
-  roofs: [
-    R("The street's blocked! That house came down right across it. Its front's striped: up it, boots on!"),
-    R("Then over the roofs. And don't look down. There IS no down anymore."),
-  ],
-  ravine: [R("End of the town. Way too far to jump! See the anchor over that pillar? Ray Line! Then down to the bridge!")],
-  climb: [R("Cliff ahead! Striped! Boots on, straight up, don't stop!")],
+  weave: [R("Swinging sheet! Drawn, not drawn, drawn! Same as the roofs, only QUICKER!")],
   clipwall1: [
-    K('still here? that\'s a b-bug.'),
-    R("Too high to jump! Is that an anchor up there? Back up a bit and swing over it on the Ray Line!"),
+    K("still here? that's a b-bug."),
+    R("Too high to jump! There's an anchor up there: over it on the Ray Line!"),
   ],
-  tower: [
-    R("A clock tower! Its front's striped all the way up. Boots on, climb it, and over the top!"),
-    J("Check the time on your way past, man. Oh. No hands. That's... bleak."),
+  tunnel: [R("A tunnel, through a bit of hill that came off with the road. Something's jammed across it. Get low!")],
+  far: [
+    K("n-near plane. f-far plane. and you in the m-middle. s-squish."),
+    R("Another handle! Shoot your way out! Draw us a road, NOW!"),
   ],
-  pylons: [
-    R("Power lines. The pylons are still standing, but there's nothing between them. Ray Line, pylon to pylon: there's a light over each one."),
-  ],
-  tunnel: [
-    R("A tunnel, through a bit of hill that came off with the road. It's dark in there, and something's jammed across it. Get low!"),
-  ],
-  stones: [R("Stepping stones over nothing. Don't look down. Actually, do look down. Just don't fall.")],
-  clipwall2: [
-    K('let me just... c-c-clip that.'),
-    R("Round it! There's a ledge on the right! Up, along, and back down!"),
-  ],
-  hang: [R("That gap's too wide to jump! But look up: striped ceiling. Jump, grab on, hold jump, and go hand over hand. FAST!")],
-  island: [
-    R("That island's the last bit of anything. The edge has stopped, but the island's crumbling. Don't be on a bit when it goes."),
-    R("There are little islets off it, too. A running double jump gets you over, or the Ray Line: there's a light over each gap. They'll go first, mind."),
-  ],
+  island: [R("That island's the last bit of anything. The edge has stopped. I don't like that it's stopped. Something's told it to.")],
   caught: [R("The edge caught you! I've got you back at the last checkpoint. Go, go, go!")],
   /** Its cinematic, a line to a beat: rendered in; split; snapped back together. (A retry: `retry`.) */
   intro: [
-    K('you\'re still INSIDE the world? that\'s c-cute.'),
-    K('i\'m not. i\'m a little bit outside everything. and there\'s m-more of me than there is of you.'),
-    K('ok. let\'s c-c-crash.'),
+    K("you're still INSIDE the world? that's c-cute."),
+    K("i'm not. i'm a little bit outside everything. and there's m-more of me than there is of you."),
+    K("ok. let me just... c-c-cut that."),
   ],
-  plan: [R("Shots go straight through it while it flickers! Wait till it's solid, then let it have it! And whatever it does to this island, keep moving!")],
-  retry: [R("Back on the island. Wait till it's solid. And when it copies itself: pop the copies, all of them, and it falls back together.")],
-  through: [R("Its shots go through the walls! Cover's no good here. Keep moving!")],
-  stalled: [R("It's stuck glitching after that streak! Now! Hit it now!")],
-  split: [
-    K('c-copy. paste. paste. paste.'),
-    R("There's more of it! The real one's up in that box, and nothing gets through. Pop the copies, one shot each! Their shots are only copies: walls stop those."),
+  plan: [
+    R("Shots go straight through it! It's on the far side: nothing's drawn there, so there's nothing to HIT!"),
+    R("So bring the world to IT! Shoot that handle! Shove the sheet right over it! And don't let it reach you first!"),
   ],
-  split3: [K('ALL of me. all at once.')],
-  recopy: [R("It's copying them back! Faster!")],
-  merged: [R("They've slammed back together! Jump the shockwave! Then it's dazed: everything you've got!")],
+  retry: [R("Back on the island. Shoot the handle, shove the sheet over it, and when it's drawn, let it have it!")],
+  caught1: [
+    K("w-wait. why am i s-solid."),
+    R("It's IN! It's in the world! Everything you've got!"),
+  ],
+  wiped: [R("It got the sheet all the way to you! You were nowhere for a second there! Keep on that handle!")],
+  heave: [R("It's hauling on the sheet! Hammer the handle and it'll lose its grip!")],
+  streak: [R("It came THROUGH! When it's this side, it's real: hit it!")],
   echo: [
-    K('let me just... undo you.'),
+    K("let me just... undo you."),
     R("It's playing back where you've BEEN! Don't double back. Keep going forward!"),
   ],
-  grid: [R("The island's flickering! The lit tiles are going: get on a dark one!")],
-  half: [K('ok. NOW i\'m annoyed. that\'s also a b-b-bug.')],
-  last: [K('r-r-r-render THIS.')],
+  copies: [
+    K("c-copy. paste. paste. paste."),
+    R("Two sheets! And it's copied itself all along the back of both! Shove the world over the lot of them. The mint one's the real one!"),
+  ],
+  half: [K("ok. NOW i'm annoyed. everything. on you. all at once.")],
+  gift: [
+    R("Are you... you've got a bit of it! In your HAND! That flicker's how it goes through things!"),
+    R("Jump, then slide in the air! You'll go right THROUGH! Try it on whatever it throws next!"),
+  ],
+  cage: [
+    K("that's m-mine. give it b-back. give it back."),
+    R("It's locked itself in! And those walls are coming off its own cage! Go through them, and it'll come open!"),
+  ],
+  wallHit: [R("Not over it, THROUGH it! Jump, then slide in mid-air!")],
+  unlock: [R("It's open! Dash in there with it!")],
+  run: [
+    K("n-no. no no no. ctrl z. ctrl z."),
+    R("It's RUNNING! It's pasting bits of the world down to run on! And the edge is coming again! After it, GO!"),
+  ],
+  corner: [
+    K("there's no m-more. there's no more w-world."),
+    R("That's the last piece there is! Finish it! Through the cage!"),
+  ],
   won: [
-    K('...out of... b-bounds...'),
-    R("It's coming apart! Grab what's left of it: that flicker's how it went through walls. It's yours now."),
+    K("...out of... b-bounds..."),
+    R("It's coming apart! And that flicker's yours for good now. Through walls! You can go through WALLS!"),
   ],
 };
 

@@ -13,16 +13,19 @@ import { RAY, type RayCue, lastSunNear, popReflection, raySunned, sendLastSun } 
 import { type MoverSpec, type Sight, WATCH, type SeenState, createSeen, hitWatcher, moverAt, stepSeen, turnMirror, watcherEye } from './watch';
 import { LINE, type LinePull, SWING, clearLine, hookLock, lineTarget } from './line';
 import { type Boss, VOLT, bossCentre, bossDef, bossRadius, bossTouches, boltHits, createBoss, damageBoss, startIntro, stepBoss, tangible } from './boss';
-import { FOG, fogFound, fogHidden, lightLantern } from './fog';
-import { NORMAL, coreOpen, inBand, knockOver, normalCentre, normalCore } from './normal';
+import { FOG, type FogCue, handSolid, hitHand, lightLantern, popShape } from './fog';
+import { GLOW, type GlowCue, type GlowState, createGlow, drawnAt, lightLamp, popLure, resetGlow, stepGlow } from './glow';
+import { HALL_FACE, HALL_HOUSE, HALL_NET, LEDGE, NORMAL, type NormalOut, type NormalWhat, breakLock, crushNormal, fallHeight, hallFloor, inBand, linedUp, locksLeft, turnNormal } from './normal';
+import { type PlateState, type TipSpec, WEIGHT, type Weight, createPlate, createWeight, onPlate as pressing, resetWeight, stepWeight, turnPlate, turnWeight, weightSolid } from './weights';
 import { type Grip, gripStep } from './boots';
 import { COLLAPSE, type CollapseState, clipBox, createCollapse, pastFront, resetCollapse, stepCollapse } from './collapse';
 import { type ClipDashState, createClipDash, ghosted, phasing, stepClipDash, tryClipDash } from './clipdash';
-import { CLIP, TILE, copiesLeft, copyCentre, onIsland, popCopy } from './clip';
+import { CLIP, type ClipOut, type ClipWhat, LAST, LAST_EDGE, RUN as SCRAPS, cageBox, clipReturn, handleLive, onIsland, shoveClip } from './clip';
+import { SHEET, type Sheet, createSheet, cutBlock, resetSheet, shoveSheet, stepSheet } from './sheets';
 import { MESH, type MeshForm, type MeshShape, meshRip, meshRowHits, meshShard, meshSpikeHits, meshTorn } from './meshboss';
 import { CULL, cullRidden, strikeReaches } from './cull';
 import { FIELD_MIDDLE, VOID, type VoidOut, type VoidPhase, type VoidState, type VoidTile, breakAtOnce, createVoid, emptyVoidOut, inVoid, isVoidLevel, resetHall, stepBreak, stepVoid, tileSolid, tileUnder, zapHits } from './cullArena';
-import { type PadState, type RoomState, SEAL, TURN, type Turn, applyTurn, createRoom, insideRoom, padPivot, padTurn, quarterPoint, resetRoom, rotatePoint, startTurn, turnEase } from './turn';
+import { type PadState, type RoomState, SEAL, TURN, type Turn, applyTurn, createRoom, inRoomNow, padPivot, padTurn, quarterPoint, resetRoom, rotatePoint, startTurn, turnEase } from './turn';
 import { type Box, type Vec3, bodyBox, boxesOverlap, moveAndCollide, rayVsBox, v3 } from './collision';
 import { type Door, createDoor, doorSolid, stepDoor } from './doors';
 import { type Enemy, type EnemyShot, COLLECTOR, DRONE, EYE, HEAVY, MINE, TURNS, eyeOpen, heavyBeamFrom, heavyBeamHits, ringHits as heavyRingHits, contactDamage, splitPieces, WARP_IN, createEnemy, damageEnemy, rammed, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
@@ -52,6 +55,8 @@ const USE_REACH = 3.6;
 const USE_ANGLE = 0.9;
 /** Groups starting with this are cover on RAY's roof: its shots break them, and a retry brings them back. */
 export const COVER = 'cover';
+/** A room NORMAL tips over takes this long to go. */
+const TIP_TIME = 0.9;
 /** Groups starting with this are CLIP's walls (Mission 7): hidden until the trigger of the same name. */
 export const CLIP_WALL = 'clipwall';
 /** Far from anything: what enemy shots aim at while they go through you (the Clip Dash). */
@@ -309,24 +314,11 @@ export type SimEvent =
   /** RAY did something (src/game/ray.ts). */
   | { type: 'ray'; what: RayCue; at: Vec3 }
   | { type: 'pipBeep'; at: Vec3; urgent: boolean; dim: boolean }
-  | { type: 'fogRise'; at: Vec3 }
-  | { type: 'fogLunge'; at: Vec3 }
-  | { type: 'fogSink'; at: Vec3 }
-  | { type: 'fogFlushed'; at: Vec3 }
-  /** FOG: a shot found it in the mist but didn't flush it (yet); it went on guard (sunk, gone elsewhere); it's off guard. */
-  | { type: 'fogStirred'; at: Vec3 }
-  | { type: 'fogWary'; at: Vec3 }
-  | { type: 'fogReady'; at: Vec3 }
-  /** FOG: a lantern lit (how many are now); it started snuffing one; one went out; a whiteout (it breathed
-   *  in; the mist closed in; it lifted); Pip started fighting back; the cinematic: it rose in front of you. */
+  | { type: 'fog'; what: FogCue; at: Vec3 }
+  /** FOG's marsh: lanterns, embers, lures, the dark, the chase (src/game/glow.ts). */
+  | { type: 'glow'; what: GlowCue; at: Vec3 }
+  /** FOG: a lantern lit (how many are now). */
   | { type: 'lanternLit'; at: Vec3; lit: number }
-  | { type: 'lanternSnuffing'; at: Vec3 }
-  | { type: 'lanternOut'; at: Vec3 }
-  | { type: 'fogBreath'; at: Vec3 }
-  | { type: 'fogWhiteout'; at: Vec3 }
-  | { type: 'fogClear' }
-  | { type: 'pipFights'; at: Vec3 }
-  | { type: 'fogRisen'; at: Vec3 }
   /** The Ray Line: fired at an anchor (pulling you) or a machine (yanking it); let go. */
   | { type: 'lineFired'; from: Vec3; to: Vec3; yank: boolean; miss?: boolean }
   | { type: 'lineEnd' }
@@ -432,15 +424,9 @@ export type SimEvent =
    *  Half beaten: up the wall (the Boots fall out of it, at `boots`); clamped on. You picked up the Boots. */
   | { type: 'spikeMarked'; at: Vec3 }
   | { type: 'spikes'; at: Vec3 }
-  | { type: 'normalBand'; at: Vec3; dir: Vec3; up: boolean }
-  | { type: 'normalPull'; at: Vec3; dir: Vec3 }
-  | { type: 'normalVolley'; at: Vec3 }
-  | { type: 'normalSlam'; at: Vec3 }
-  | { type: 'normalToppled'; at: Vec3 }
-  | { type: 'normalRighted'; at: Vec3 }
-  | { type: 'normalClosed'; at: Vec3 }
-  | { type: 'normalPhase'; at: Vec3; boots: Vec3 }
-  | { type: 'normalPerched'; at: Vec3 }
+  | { type: 'normal'; what: NormalWhat | 'crushed' | 'lock' | 'lockHit' | 'lockShut' | 'rock' | 'gone'; at: Vec3; dir?: Vec3; left?: number }
+  | { type: 'weight'; what: 'warn' | 'let' | 'thud' | 'smash' | 'hit' | 'plate' | 'gate'; at: Vec3; speed?: number; boxes?: Box[] }
+  | { type: 'tipping'; room: string; now: boolean }
   | { type: 'bootsGot'; at: Vec3 }
   /** A seeker mine blew up. */
   | { type: 'mineBoom'; at: Vec3 }
@@ -452,20 +438,11 @@ export type SimEvent =
   | { type: 'collapseStart' }
   | { type: 'caught' }
   | { type: 'clipWall'; group: string; at: Vec3 }
-  /** CLIP: an island tile started shaking; it flickered out, came back; it streaked at you. */
-  | { type: 'tileShake'; group: string; at: Vec3 }
+  /** CLIP: it flickered out, came back (and MESH, as it); what else it did (src/game/clip.ts). */
   | { type: 'clipFlicker'; at: Vec3; out: boolean }
-  | { type: 'clipStreak'; at: Vec3 }
-  /** CLIP: it split (its copies off to there); you popped a copy; it copied one back; they slammed back
-   *  together (the shockwave goes out); its echo laid down along your path, a marker going off; the grid's
-   *  tiles lit up. */
-  | { type: 'clipSplit'; from: Vec3; to: Vec3[] }
-  | { type: 'copyPopped'; at: Vec3; left: number }
-  | { type: 'clipRecopy'; from: Vec3; to: Vec3 }
-  | { type: 'clipMerged'; at: Vec3 }
-  | { type: 'clipEcho'; points: Vec3[] }
-  | { type: 'echoPop'; at: Vec3; hit: boolean }
-  | { type: 'gridLit'; groups: string[] }
+  | { type: 'clip'; what: ClipWhat | 'pop'; at: Vec3 }
+  /** One of its sheets, shoved by its handle; or gone as far as it goes. */
+  | { type: 'sheet'; what: 'shove' | 'end'; at: Vec3 }
   /** MESH: it changed into another lieutenant; landed from a hop (a shockwave); RAY's beam fired. */
   | { type: 'meshShift'; at: Vec3; form: MeshShape }
   /** A boss fight started: the machines still about left (so nothing wanders into the arena). */
@@ -663,7 +640,7 @@ export class Sim {
   private waveIn = 0;
   /** The Ray Line, while it's pulling you. */
   line: LinePull | null = null;
-  private lineCooldown = 0;
+  lineCooldown = 0;
   /**
    * Mission 3's shield cores: still lying there, shot to pieces (FACE can't have it), or taken by FACE. Breaking
    * them is up to you: any left can be taken, and each one taken thickens its shell. (Kept through a retry.)
@@ -677,13 +654,19 @@ export class Sim {
   /** Turning rooms (Mission 6): their boxes, switches and turns so far. */
   readonly rooms: RoomState[] = [];
   /** A room turning now with you (and NORMAL) inside: where you were when it started. */
-  private carry: { room: RoomState; chest: Vec3 | null; byYou: boolean; pad?: { from: Vec3; to: Vec3 } } | null = null;
+  private carry: { room: RoomState; chest: Vec3 | null; byYou: boolean; pad?: { from: Vec3; to: Vec3; tip?: boolean } } | null = null;
+  /** NORMAL's weights, their plates, and the rooms it tips (src/game/weights.ts). */
+  readonly weights: Weight[] = [];
+  readonly plates: PlateState[] = [];
+  private readonly tips: { spec: TipSpec; t: number; done: boolean }[] = [];
   /** NORMAL's hall: the Gravity Boots, dropped on the floor (half beaten), till you pick them up. */
   boots: Vec3 | null = null;
   /** What the Gravity Boots are doing (null: nothing). */
   grip: Grip = null;
   /** The world's edge, on a level where it collapses (Mission 7). */
   collapse: CollapseState | null = null;
+  /** CLIP's sheets across the stage (its own two, on its island, are its). */
+  sheets: Sheet[] = [];
   /** The Clip Dash. */
   readonly clipDash: ClipDashState = createClipDash();
   /** Glitch barriers standing now (the Clip Dash goes through them). */
@@ -722,6 +705,9 @@ export class Sim {
       const own = level.blocks.filter((b) => b.room === spec.id).map((b) => ({ ...b, min: { ...b.min }, max: { ...b.max } }));
       this.rooms.push(createRoom(spec, own, level.switches ?? [], level.pads ?? []));
     }
+    this.weights.push(...(level.weights ?? []).map(createWeight));
+    this.plates.push(...(level.weightPlates ?? []).map(createPlate));
+    this.tips.push(...(level.tips ?? []).map((spec) => ({ spec, t: -1, done: false })));
     // VANTAGE's bridges aren't there till you see them from the right place
     this.vantageT = (level.vantages ?? []).map(() => -1);
     for (const v of level.vantages ?? []) this.cullGroup(v.group, 'hidden');
@@ -730,10 +716,13 @@ export class Sim {
     this.gazeWrong = (level.gazes ?? []).map((g) => g.stones.map(() => 0));
     (level.gazes ?? []).forEach((g) => { if (!g.shy) g.stones.forEach((_, i) => this.cullGroup(`${g.group}${i}`, 'hidden')); });
     this.collapse = level.collapse ? createCollapse(level.collapse) : null;
+    this.sheets = (level.sheets ?? []).map((q) => createSheet(q));
     this.sweep = level.sweep ? createSweep(level.sweep) : null;
     if (level.viewports) this.viewports = createViewports();
     this.watching = level.watch ? createSeen(level.watch) : null;
-    this.movers = (level.movers ?? []).map((spec) => ({ spec, at: moverAt(spec, 0), boxes: spec.boxes.map((b) => ({ min: { ...b.min }, max: { ...b.max } })) }));
+    this.glow = level.glow ? createGlow(level.glow) : null;
+    this.drawnBlocks = level.blocks.filter((b) => b.drawn);
+    this.movers = (level.movers ?? []).map((spec) => ({ spec, at: spec.ferry ? 0 : moverAt(spec, 0), boxes: spec.boxes.map((b) => ({ min: { ...b.min }, max: { ...b.max } })) }));
     if (isVoidLevel(level.blocks)) {
       this.arena = createVoid(level.blocks);
       for (const t of this.arena.tiles) this.arenaTiles.set(t.block, t);
@@ -748,9 +737,203 @@ export class Sim {
       if (this.solved(r) || (!all && r.spec.id === bossRoom)) continue;
       if (this.carry?.room === r) this.carry = null;
       resetRoom(r);
+      this.resetWeights((w) => w.spec.room === r.spec.id);
+      for (const k of this.plates) if (k.spec.room === r.spec.id) {
+        Object.assign(k, createPlate(k.spec));
+        this.restoreGroup(k.spec.gate);
+      }
+      for (const k of this.tips) if (k.spec.room === r.spec.id) {
+        k.t = -1;
+        k.done = false;
+        if (k.spec.shut) this.cullGroup(k.spec.shut, 'hidden');
+      }
     }
+    // Out in the open: back up in their clamps, and the glass they broke whole again
+    this.resetWeights((w) => !w.spec.room && !(w.spec.until && this.fired.has(w.spec.until)));
     if (all) this.carry = null;
     this.updateSolids();
+  }
+  private resetWeights(which: (w: Weight) => boolean): void {
+    for (const w of this.weights) {
+      if (!which(w)) continue;
+      for (const g of w.broke) this.restoreGroup(g);
+      resetWeight(w);
+    }
+  }
+
+  /** NORMAL's hall as you first find it: its floor whole, no balconies, nothing under it. */
+  private resetHall(): void {
+    for (const g of new Set(this.level.blocks.map((b) => b.group))) {
+      if (g?.startsWith(HALL_FACE)) this.restoreGroup(g);
+      else if (g === HALL_HOUSE || g === HALL_NET) this.cullGroup(g, 'hidden');
+    }
+  }
+
+  /** Everything loose in a room, and NORMAL, goes round with it. */
+  private settleTurn(r: RoomState, t: Turn): void {
+    applyTurn(r, t);
+    const c = r.spec.centre;
+    for (const w of this.weights) if (w.spec.room === r.spec.id) turnWeight(w, c, t);
+    for (const k of this.plates) if (k.spec.room === r.spec.id) turnPlate(k, c, t);
+    const b = this.boss;
+    if (b?.normal?.room.id === r.spec.id) turnNormal(b, t);
+  }
+
+  /** NORMAL tips a room over with you in it: it goes round you (`time` seconds), and then you fall. */
+  tipRoom(r: RoomState, turn: Turn, time: number): boolean {
+    const p = this.player;
+    if (!this.turnable(r) || !startTurn(r, turn.axis, turn.dir, time, { ...this.chest() })) return false;
+    this.carry = { room: r, chest: null, byYou: false, pad: { from: { ...p.pos }, to: { ...p.pos }, tip: true } };
+    p.vel = v3();
+    this.line = null;
+    this.grip = null;
+    this.updateSolids();
+    this.emit({ type: 'turnStart', room: r.spec.id, byYou: false, pad: false });
+    return true;
+  }
+
+  /** Are a room's pads lit? (NORMAL puts its hall's out, half beaten.) */
+  padsLive(r: RoomState): boolean {
+    const b = this.boss;
+    return this.turnable(r) && !(b?.normal?.room.id === r.spec.id && (b.normal.act >= 3 || b.mode === 'dormant' || b.mode === 'dying' || b.mode === 'dead'));
+  }
+  /** Which way to go to bring one of its weights down on NORMAL, as they lie. */
+  get lined(): { dir: Vec3; i: number }[] {
+    const b = this.boss;
+    return b?.normal && !b.normal.turning ? linedUp(b, this.weights.map((w) => (w.spec.room === b.normal!.room.id && w.state === 'rest' ? w : { pos: { x: 1e6, y: 0, z: 1e6 }, half: 1 }))) : [];
+  }
+
+  /** What NORMAL's done this step. */
+  private normalDoes(b: Boss, n: NonNullable<Boss['normal']>, no: NormalOut, dt: number): void {
+    const p = this.player, room = this.rooms.find((r) => r.spec.id === n.room.id);
+    for (const e of no.events) this.emit({ type: 'normal', what: e.what, at: e.at, ...(e.dir ? { dir: e.dir } : {}) });
+    if (no.tip && room) {
+      const turn = padTurn({ x: -no.tip.x || 0, y: -no.tip.y || 0, z: -no.tip.z || 0 });
+      if (n.cinematic) this.turnRoom(room, turn, false);
+      else this.tipRoom(room, turn, NORMAL.tip);
+    }
+    if (no.boots) {
+      // Act 3: its weights go; the balconies come out of the walls (you're not left in one)
+      this.boots = this.tools.has('gravityBoots') ? null : { ...no.boots };
+      for (const w of this.weights) if (w.spec.room === n.room.id && w.state !== 'gone') {
+        this.emit({ type: 'normal', what: 'gone', at: { ...w.pos } });
+        w.state = 'gone';
+      }
+      this.restoreGroup(HALL_HOUSE);
+      this.updateSolids();
+      const c = n.room.centre, in1 = n.room.half - LEDGE.depth - 0.6;
+      if (p.pos.y < hallFloor(n.room) + LEDGE.top) p.pos = { x: Math.max(c.x - in1, Math.min(c.x + in1, p.pos.x)), y: p.pos.y, z: Math.max(c.z - in1, Math.min(c.z + in1, p.pos.z)) };
+    }
+    if (no.crash) {
+      // Through the floor: whichever face that is by now
+      const f = hallFloor(n.room);
+      for (const g of new Set(((room?.boxes ?? []) as Block[]).filter((k) => k.max.y < f + 0.1).map((k) => k.group))) if (g) this.cullGroup(g, 'broken', { x: b.pos.x, y: f, z: b.pos.z });
+      this.cullGroup(HALL_HOUSE, 'broken', { x: b.pos.x, y: f, z: b.pos.z });
+      this.boots = null;
+    }
+    if (no.ground) this.restoreGroup(HALL_NET);
+    if (no.rock) {
+      this.hurtBy = 'rock';
+      this.hurt(NORMAL.fall.rock.damage, { x: no.rock.x, y: no.rock.y, z: no.rock.z });
+      this.emit({ type: 'normal', what: 'rock', at: { x: no.rock.x, y: no.rock.y, z: no.rock.z } });
+    }
+    // A band pulling: whatever's in its strip is dragged along it
+    for (const k of n.bands) if (k.warn <= 0 && k.pull > 0 && inBand(k, n.room, p.pos)) moveAndCollide(p.pos, bodyOf(p), { x: k.dir.x * NORMAL.bandSpeed * dt, y: 0, z: k.dir.z * NORMAL.bandSpeed * dt }, this.solids);
+  }
+  /** Falling, with NORMAL under you: held in the air at one height (it's everything else that's going up). */
+  get plunging(): boolean {
+    const b = this.boss;
+    return b?.normal?.act === 4 && this.culled.has(HALL_NET);
+  }
+  private holdFall(dt: number): void {
+    const n = this.boss!.normal!, p = this.player, c = n.room.centre, hold = fallHeight(n.room), up = p.pos.y - hold;
+    if (up < 7) {
+      const to = Math.max(-26, Math.min(8, -up * 3.2));
+      p.vel.y += (to - p.vel.y) * Math.min(1, dt * 9) + TUNING.gravity * dt;
+    }
+    p.airJumps = p.maxAirJumps;
+    const dx = p.pos.x - c.x, dz = p.pos.z - c.z, d = Math.hypot(dx, dz), F = NORMAL.fall.reach;
+    if (d > F && p.pos.y < hallFloor(n.room) - 2) p.pos = { x: c.x + (dx / d) * F, y: p.pos.y, z: c.z + (dz / d) * F };
+  }
+
+  /** NORMAL's weights: let go by their clamps, falling, coming down on things; and the rooms it's about to tip. */
+  private updateWeights(dt: number): void {
+    const p = this.player, b = this.boss, n = b?.normal;
+    for (const k of this.tips) {
+      if (k.done) continue;
+      const w = k.spec.when;
+      if (k.t < 0) {
+        if (p.pos.x < w.min.x || p.pos.x > w.max.x || p.pos.y < w.min.y || p.pos.y > w.max.y || p.pos.z < w.min.z || p.pos.z > w.max.z) continue;
+        k.t = 0;
+        if (k.spec.shut) this.restoreGroup(k.spec.shut);
+        this.emit({ type: 'tipping', room: k.spec.room, now: false });
+      }
+      k.t += dt;
+      const r = this.rooms.find((q) => q.spec.id === k.spec.room);
+      if (k.t >= k.spec.delay && r && this.tipRoom(r, k.spec.turn, TIP_TIME)) {
+        k.done = true;
+        this.emit({ type: 'tipping', room: k.spec.room, now: true });
+      }
+    }
+    if (!this.weights.length) return;
+    let moved = false;
+    const busy = new Set(this.rooms.filter((r) => r.turning).map((r) => r.spec.id));
+    for (const w of [...this.weights].sort((a, z) => a.pos.y - z.pos.y)) {
+      if (w.state === 'rest' || w.state === 'gone' || (w.spec.room && busy.has(w.spec.room))) continue;
+      const was = w.state, out = stepWeight(w, dt, p.pos, this.solids as readonly Block[], this.level.killY);
+      const at = { ...w.pos };
+      if (was === 'held' && w.state === 'warn') this.emit({ type: 'weight', what: 'warn', at });
+      if (out.let) this.emit({ type: 'weight', what: 'let', at });
+      if (w.state !== was) moved = true;
+      for (const g of out.smashed) {
+        const boxes = (this.solids as readonly Block[]).filter((k) => k.group === g.group).map((k) => ({ min: { ...k.min }, max: { ...k.max } }));
+        this.cullGroup(g.group!, 'hidden');
+        this.emit({ type: 'weight', what: 'smash', at: { ...at, y: at.y - w.half }, boxes });
+      }
+      if (w.state !== 'fall' && !out.landed) continue;
+      const speed = out.landed || w.speed;
+      // On NORMAL
+      if (b && n && speed > 6 && !this.cinema && w.spec.room === n.room.id && crushNormal(b, w.box)) {
+        w.speed *= 0.4;
+        this.emit({ type: 'normal', what: 'crushed', at });
+      }
+      // On you: it hurts, and shoves you out from under
+      const body = bodyBox(p.pos, bodyOf(p));
+      if (speed > 4 && !this.carry && boxesOverlap(body, w.box)) {
+        if (!w.hit && !this.cinema) {
+          w.hit = true;
+          this.hurtBy = 'weight';
+          this.hurt(WEIGHT.damage, at);
+          this.emit({ type: 'weight', what: 'hit', at });
+        }
+        const c = w.spec.room ? this.rooms.find((r) => r.spec.id === w.spec.room)?.spec.centre : null;
+        const ways = [[w.box.max.x - body.min.x, 0], [w.box.min.x - body.max.x, 0], [0, w.box.max.z - body.min.z], [0, w.box.min.z - body.max.z]]
+          .filter(([x, z]) => !c || Math.abs(p.pos.x + x - c.x) < this.halfOf(w.spec.room!).x - 0.4 && Math.abs(p.pos.z + z - c.z) < this.halfOf(w.spec.room!).z - 0.4)
+          .sort((q, z) => Math.hypot(q[0], q[1]) - Math.hypot(z[0], z[1]));
+        const way = ways[0];
+        if (way) p.pos = { x: p.pos.x + way[0] * 1.02, y: p.pos.y, z: p.pos.z + way[1] * 1.02 };
+      }
+      for (const e of this.enemies) if (e.alive && speed > 4 && e.pos.x > w.box.min.x && e.pos.x < w.box.max.x && e.pos.z > w.box.min.z && e.pos.z < w.box.max.z && e.pos.y > w.box.min.y - 0.6 && e.pos.y < w.box.max.y) this.hitEnemy(e, 99, { ...e.pos });
+      if (out.landed) {
+        moved = true;
+        if (out.landed > 3) this.emit({ type: 'weight', what: 'thud', at: { ...at, y: at.y - w.half }, speed: out.landed });
+        for (const k of this.plates) {
+          if (k.down || k.spec.room !== w.spec.room || !pressing(w, k)) continue;
+          k.down = true;
+          const left = this.plates.filter((q) => q.spec.gate === k.spec.gate && !q.down).length;
+          this.emit({ type: 'weight', what: 'plate', at });
+          if (left) continue;
+          const gate = (this.solids as readonly Block[]).filter((q) => q.group === k.spec.gate);
+          const g = gate[0];
+          this.cullGroup(k.spec.gate, 'hidden');
+          this.emit({ type: 'weight', what: 'gate', at: g ? { x: (g.min.x + g.max.x) / 2, y: (g.min.y + g.max.y) / 2, z: (g.min.z + g.max.z) / 2 } : at });
+        }
+      }
+    }
+    if (moved) this.updateSolids();
+  }
+  private halfOf(room: string): Vec3 {
+    return this.rooms.find((r) => r.spec.id === room)!.size;
   }
 
   /** Has this room been got through (it stays as it is from then on)? */
@@ -777,7 +960,7 @@ export class Sim {
   turnRoom(r: RoomState, t: Turn, byYou: boolean): boolean {
     if (!this.turnable(r) || !startTurn(r, t.axis, t.dir)) return false;
     const chest = this.chest();
-    this.carry = { room: r, chest: insideRoom(r.spec, chest, 1) ? chest : null, byYou };
+    this.carry = { room: r, chest: inRoomNow(r, chest, 1) ? chest : null, byYou };
     if (this.carry.chest) {
       this.player.vel = v3();
       this.line = null;
@@ -800,7 +983,7 @@ export class Sim {
     if (Math.hypot(wish.x, wish.z) < 0.3) return;
     const chest = this.chest();
     for (const r of this.rooms) {
-      if (!r.pads.length || !insideRoom(r.spec, chest) || !this.turnable(r)) continue;
+      if (!r.pads.length || !inRoomNow(r, chest) || !this.padsLive(r)) continue;
       const body = bodyBox(p.pos, bodyOf(p));
       const pad = r.pads.find((k) => this.pushingInto(k, body, wish));
       if (pad) {
@@ -830,7 +1013,7 @@ export class Sim {
     const from = { ...p.pos };
     // Where you'll stand, in the room as it is now: against the pad's face, as far off the floor as you are
     // (and a little more, so the floor that's a wall next isn't in you)
-    const c = r.spec.centre, h = r.spec.half;
+    const c = r.spec.centre, h = Math.abs(k.normal.x) > 0.5 ? r.size.x : r.size.z;
     const to = { ...from, y: from.y + TURN.padClear };
     if (Math.abs(k.normal.x) > 0.5) to.x = c.x - Math.sign(k.normal.x) * h;
     else to.z = c.z - Math.sign(k.normal.z) * h;
@@ -857,13 +1040,22 @@ export class Sim {
         if (t.t < t.time) continue;
         r.turning = null;
         r.cool = TURN.padCool;
-        applyTurn(r, t);
+        this.settleTurn(r, t);
         this.updateSolids();
-        this.player.pos = quarterPoint(c.pad.to, r.spec.centre, t.axis, t.dir);
-        this.player.grounded = false;
-        this.lift();
+        if (c.pad.tip) {
+          // (Your middle's where it was, in the room; you're the right way up, and falling)
+          const up = this.chest().y - this.player.pos.y, m = r.spec.centre, h = r.size;
+          const q = quarterPoint({ ...c.pad.to, y: c.pad.to.y + up }, m, t.axis, t.dir), in1 = (v: number, a: number, w: number) => Math.max(a - w + 0.45, Math.min(a + w - 0.45, v));
+          this.player.pos = { x: in1(q.x, m.x, h.x), y: Math.max(m.y - h.y + 0.02, Math.min(m.y + h.y - 1.9, q.y - up)), z: in1(q.z, m.z, h.z) };
+          this.player.grounded = false;
+          this.unstick(r);
+        } else {
+          this.player.pos = quarterPoint(c.pad.to, r.spec.centre, t.axis, t.dir);
+          this.player.grounded = false;
+          this.lift();
+        }
         this.carry = null;
-        this.emit({ type: 'turnEnd', room: r.spec.id, pad: true });
+        this.emit({ type: 'turnEnd', room: r.spec.id, pad: !c.pad.tip });
         continue;
       }
       const k = turnEase(t.t / TURN.time);
@@ -877,7 +1069,7 @@ export class Sim {
       // Done: the boxes where the turn leaves them
       r.turning = null;
       r.cool = TURN.cool;
-      applyTurn(r, t);
+      this.settleTurn(r, t);
       this.updateSolids();
       if (c?.chest) {
         const q = quarterPoint(c.chest, r.spec.centre, t.axis, t.dir);
@@ -990,9 +1182,11 @@ export class Sim {
       if (b.crash) return false; // (a barrier on a rail: you crash through it, it doesn't stop you: crashes())
       if (b.group && this.culled.has(b.group)) return false;
       if (b.watched && !this.watch.get(b)!.solid) return false;
+      if (b.drawn && !this.drawnNow.has(b)) return false;
       const t = this.arenaTiles.get(b);
       return !t || tileSolid(t);
     };
+    const sheets = this.sheetsNow(), body = sheets.size ? bodyBox(this.player.pos, bodyOf(this.player)) : null;
     this.solidsNow = this.level.blocks.filter((b) => !b.room && keep(b));
     // A turning room's walls aren't there while it turns (you go round with it)
     for (const r of this.rooms) if (!r.turning) for (const b of r.boxes as Block[]) if (keep(b)) this.solidsNow.push(b);
@@ -1000,12 +1194,20 @@ export class Sim {
       const b = doorSolid(d);
       if (b) this.solidsNow.push(b);
     }
+    // NORMAL's weights, at rest (or held up)
+    for (const w of this.weights) if (weightSolid(w) && !this.rooms.some((r) => r.turning && r.spec.id === w.spec.room)) this.solidsNow.push(w.box);
     // What moves (its boxes are moved in place: stepMovers)
     for (const m of this.movers) this.solidsNow.push(...m.boxes);
     // A miniboss's field, while it's up
     if (this.mini?.state === 'on') this.solidsNow.push(...this.mini.posts);
     // Its wall, till it's beaten
     if (this.mini?.wall && this.mini.state !== 'done') this.solidsNow.push(this.mini.wall.slab);
+    // CLIP's sheets: what they cut, as it is now (nothing's ever drawn where you're standing: it waits till you're out)
+    if (body) {
+      this.solidsNow = this.solidsNow.map((b) => ((b as Block).sheets ? cutBlock(sheets, b as Block) : b)).filter((b): b is Box => !!b && !((b as Block).sheets && boxesOverlap(body, b)));
+      const cage = this.boss?.clip ? cageBox(this.boss) : null;
+      if (cage) this.solidsNow.push(cage);
+    }
     // The world's edge: nothing south of it
     const c = this.collapse;
     if (c?.on) this.solidsNow = this.solidsNow.map((b) => clipBox(c, b)).filter((b): b is Box => !!b);
@@ -1081,8 +1283,13 @@ export class Sim {
   private raySeen = false;
   /** RAY's tower: what's lit, and how seen you are (null elsewhere). */
   watching: SeenState | null = null;
-  /** Things on tracks: where each is along its own (0..1), and its boxes now. */
-  movers: { spec: MoverSpec; at: number; boxes: Box[] }[] = [];
+  /** FOG's marsh: its lanterns, and how far the dark has you (null elsewhere). */
+  glow: GlowState | null = null;
+  /** What's drawn just now (Block.drawn). */
+  readonly drawnNow = new Set<Block>();
+  private drawnBlocks: Block[] = [];
+  /** Things on tracks: where each is along its own (0..1), and its boxes now. (A ferry: how long it's been waiting to go.) */
+  movers: { spec: MoverSpec; at: number; boxes: Box[]; held?: number }[] = [];
   /** EDGE's cinematic has played. */
   private edgeSeen = false;
   /** How many times EDGE has been shorted. */
@@ -1208,12 +1415,9 @@ export class Sim {
       this.culled.delete(g);
       this.emit({ type: 'restored', group: g });
     }
-    // ...and CLIP's island its tiles
-    for (const g of [...this.culled]) {
-      if (!g.startsWith(TILE)) continue;
-      this.culled.delete(g);
-      this.emit({ type: 'restored', group: g });
-    }
+    // ...and CLIP's last run isn't there till it runs (nor the edge past where it stopped)
+    for (const g of new Set(this.level.blocks.map((b) => b.group).filter((g): g is string => !!g?.startsWith(LAST)))) if (!this.culled.has(g)) this.cullGroup(g, 'hidden');
+    if (this.collapse && this.level.collapse && this.level.boss?.kind === 'clip') this.collapse.spec = this.level.collapse;
     // ...Mission 2's vending machines (but not where the cut's been), and EDGE's square
     for (const g of [...this.culled]) {
       const cutAway = this.sweep && this.sweep.spec.sections.findIndex((k) => k.groups.includes(g)) >= 0 && this.sweep.spec.sections.findIndex((k) => k.groups.includes(g)) < this.sweep.i;
@@ -1234,6 +1438,7 @@ export class Sim {
     for (const e of this.enemies) if (over(e.pos)) e.alive = false;
     this.pickups = this.pickups.filter((k) => !over(k.pos));
     // Rooms not got through yet are as they were; NORMAL's door is open again
+    this.resetHall();
     this.resetRooms(true);
     // CULL's arena: once it's broken it stays broken (you don't sit through it twice); the fight starts over
     if (this.arena?.broken) breakAtOnce(this.arena);
@@ -1280,12 +1485,12 @@ export class Sim {
    * What player shots and the ring can hit: enemies, then the boss (last). `aiming`: for aim assist, which
    * leaves out FOG hidden in its mist (finding it is the point).
    */
-  private hittables(aiming = false): Hittable[] {
+  private hittables(): Hittable[] {
     // A burrower under the floor isn't there to hit (its place in the list is kept)
     const list: Hittable[] = this.enemies.map((e) => (e.under ? { pos: e.pos, radius: 0, alive: false } : e));
     const b = this.boss;
     // The boss's place is kept even without one: the switches come after it
-    if (b) list.push({ pos: bossCentre(b), radius: bossRadius(b), alive: tangible(b) && !(aiming && b.fog && fogHidden(b) && !fogFound(b)) });
+    if (b) list.push({ pos: bossCentre(b), radius: bossRadius(b), alive: tangible(b) });
     else list.push({ pos: v3(0, -1e4, 0), radius: 0, alive: false });
     for (const { room, sw } of this.switchList()) list.push({ pos: sw.pos, radius: TURN.switchRadius, alive: this.turnable(room) });
     // The range's targets come last
@@ -1402,19 +1607,27 @@ export class Sim {
         } });
       }
     }
-    for (const k of b?.clip?.copies ?? []) {
-      out.push({ pos: copyCentre(k), radius: CLIP.copy.radius, alive: k.alive && k.act !== 'fly', key: k, hit: () => {
-        if (!popCopy(b!, k)) return false;
-        this.emit({ type: 'copyPopped', at: copyCentre(k), left: copiesLeft(b!) });
-        return true;
+    // CLIP's sheets, by their handles: the stage's, and in the fight, its own
+    for (const q of this.sheets) if (q.spec.push) out.push({ pos: q.handle, radius: SHEET.handle, alive: q.on && Math.hypot(q.handle.x - this.player.pos.x, q.handle.z - this.player.pos.z) < 40, key: q, hit: (damage) => {
+      shoveSheet(q, damage);
+      this.emit({ type: 'sheet', what: 'shove', at: { ...q.handle } });
+      return false;
+    } });
+    if (b?.clip) for (const i of [0, 1] as const) {
+      const q = b.clip.sheets[i];
+      out.push({ pos: q.handle, radius: SHEET.handle, alive: handleLive(b, i), key: q, hit: (damage) => {
+        if (!shoveClip(b, i, damage)) return false;
+        this.chargeUltra(damage * OVERDRIVE.perDamage * 0.5);
+        this.emit({ type: 'sheet', what: 'shove', at: { ...q.handle } });
+        return false;
       } });
     }
-    // NORMAL's base's core, cracked open by its slam: shoot it and it topples
-    if (b?.normal) {
-      out.push({ pos: normalCore(b), radius: NORMAL.coreRadius, alive: coreOpen(b) && !this.cinema, key: b.normal, hit: () => {
-        if (!knockOver(b)) return false;
-        this.emit({ type: 'normalToppled', at: normalCore(b) });
-        return true;
+    // The plumb's locks, up on NORMAL's balconies
+    if (b?.normal) for (const l of b.normal.locks) {
+      out.push({ pos: l.pos, radius: NORMAL.lock.radius, alive: b.normal.act === 3 && b.mode !== 'phase' && b.mode !== 'dying' && l.hp > 0, key: l, hit: (damage) => {
+        const r = breakLock(b, l, damage, this.chest());
+        this.emit({ type: 'normal', what: r === 'gone' ? 'lock' : r === 'hit' ? 'lockHit' : 'lockShut', at: { ...l.pos }, left: locksLeft(b) });
+        return r === 'gone';
       } });
     }
     const ed = b?.edge;
@@ -1458,7 +1671,40 @@ export class Sim {
       return true;
     } });
     for (const pod of b?.face?.pods ?? []) out.push({ pos: pod.pos, radius: pod.anchor ? FACE.anchorRadius : FACE.pods.radius, alive: pod.alive, key: pod, hit: () => this.hitPod(pod) });
+    // FOG's marsh: its lanterns, its lures, the bell
+    const g = this.glow;
+    if (g && (!b || b.mode === 'dormant')) {
+      for (const l of g.lamps) out.push({ pos: l.at, radius: GLOW.hit, alive: !l.lit || l.left < GLOW.fade + 3, key: l, hit: () => {
+        if (lightLamp(l)) this.emit({ type: 'glow', what: 'lit', at: { ...l.at } });
+        return false;
+      } });
+      g.spec.lures.forEach((at, i) => out.push({ pos: at, radius: GLOW.lure.radius, alive: g.lures[i].back <= 0, key: at, hit: () => {
+        if (popLure(g, i)) this.emit({ type: 'glow', what: 'pop', at: { ...at } });
+        return true;
+      } }));
+      if (g.spec.bell) out.push({ pos: g.spec.bell, radius: 1.3, alive: true, key: g.spec.bell, hit: () => {
+        if (g.rung < 0 && (!this.mini || this.mini.state === 'done')) {
+          g.rung = 0;
+          this.emit({ type: 'glow', what: 'bell', at: { ...g.spec.bell! } });
+          this.cullGroup('bellgate', 'broken', { ...g.spec.bell! });
+        }
+        return false;
+      } });
+    }
     const f = b?.fog;
+    if (f && b) {
+      for (const i of [0, 1] as const) out.push({ pos: f.hands[i].pos, radius: FOG.hand.radius, alive: handSolid(b, i), key: f.hands[i], hit: (dmg) => {
+        const broke = hitHand(b, i, dmg);
+        this.chargeUltra(dmg * OVERDRIVE.perDamage);
+        this.emit({ type: 'bossHit', at: { ...f.hands[i].pos }, weak: broke, dmg });
+        if (broke) this.emit({ type: 'fog', what: 'handBroke', at: { ...f.hands[i].pos } });
+        return broke;
+      } });
+      for (const k of f.shapes) out.push({ pos: { x: k.pos.x, y: k.pos.y + FOG.centreY, z: k.pos.z }, radius: FOG.white.radius, alive: k.alive, key: k, hit: () => {
+        if (popShape(k)) this.emit({ type: 'fog', what: 'shapePop', at: { x: k.pos.x, y: k.pos.y + FOG.centreY, z: k.pos.z } });
+        return true;
+      } });
+    }
     // (Before the fight they're just lanterns: no lighting them till it's woken)
     if (f && b.mode !== 'dormant' && b.mode !== 'dying' && b.mode !== 'dead') {
       f.lanterns.forEach((l, i) => out.push({ pos: l.pos, radius: FOG.lantern.radius, alive: !l.lit && !this.cinema, key: l, hit: () => {
@@ -1494,8 +1740,6 @@ export class Sim {
       this.emit({ type: 'guarded', at, dir, power: damage });
     }
     if (r === 'deflected') this.emit({ type: 'deflected', at, dir, power: damage });
-    if (r === 'stirred') this.emit({ type: 'fogStirred', at: { ...at } });
-    if (r === 'flushed') this.emit({ type: 'fogFlushed', at: bossCentre(b) });
     if (r === 'ripped' && b.mesh) this.emit({ type: 'meshRipped', at: meshShard(b), form: b.mesh.ripped.at(-1)!, left: b.mesh.shards.length, line: false });
     if (r === 'hit' || r === 'weak' || r === 'killed') this.chargeUltra(damage * OVERDRIVE.perDamage);
     if (r === 'hit' || r === 'weak') this.emit({ type: 'bossHit', at, weak: r === 'weak', dmg: damage });
@@ -1881,9 +2125,14 @@ export class Sim {
     p.yaw = cp.yaw;
     p.pitch = 0;
     p.stun = 0;
+    if (this.glow) resetGlow(this.glow);
     for (const c of this.cubes) c.held = false;
     if (this.collapse?.on) {
       resetCollapse(this.collapse, cp.spawn.z);
+      this.updateSolids();
+    }
+    if (this.sheets.length) {
+      for (const q of this.sheets) resetSheet(q);
       this.updateSolids();
     }
   }
@@ -2133,11 +2382,52 @@ export class Sim {
     this.emit({ type: 'ray', what: 'lastSent', at: { ...s.pos } });
   }
 
+  /** A ferry: off when you've stepped on it, there and it waits; you're off it and a way away, it comes back to your end. */
+  private ferryAt(m: Sim['movers'][number], dt: number): number {
+    const p = this.player.pos, s = m.spec, deck = m.boxes[0], mid = { x: (deck.min.x + deck.max.x) / 2, z: (deck.min.z + deck.max.z) / 2 };
+    const on = p.x > deck.min.x - 0.3 && p.x < deck.max.x + 0.3 && p.z > deck.min.z - 0.3 && p.z < deck.max.z + 0.3 && p.y > deck.max.y - 0.5 && p.y < deck.max.y + 4;
+    if (on) {
+      m.held = Math.min(s.wait, (m.held ?? 0) + dt);
+      return m.held >= s.wait ? Math.min(1, m.at + dt / s.time) : m.at;
+    }
+    m.held = 0;
+    // (Back for you: to whichever end's nearer you)
+    const a = { x: mid.x - s.by.x * m.at, z: mid.z - s.by.z * m.at }, b = { x: a.x + s.by.x, z: a.z + s.by.z };
+    const end = Math.hypot(p.x - a.x, p.z - a.z) < Math.hypot(p.x - b.x, p.z - b.z) ? 0 : 1;
+    return end < m.at ? Math.max(0, m.at - (dt * 4) / s.time) : m.at;
+  }
+
+  /** FOG's marsh, each step: its lights, what they draw, the dark, what comes out of it. */
+  private updateGlow(dt: number): boolean {
+    const g = this.glow;
+    if (!g || this.dying > 0) return false;
+    const b = this.boss, p = this.player;
+    const o = stepGlow(g, dt, { feet: p.pos, chest: this.chest(), movers: this.movers.map((m) => ({ by: m.spec.by, at: m.at })), safe: this.mini?.state === 'on' || (!!b && b.mode !== 'dormant') });
+    for (const c of o.cues) this.emit({ type: 'glow', what: c.what, at: c.at });
+    let changed = false;
+    const you = this.chest();
+    for (const k of this.drawnBlocks) {
+      const on = drawnAt(g, { x: (k.min.x + k.max.x) / 2, y: k.max.y, z: (k.min.z + k.max.z) / 2 }, you);
+      if (on === this.drawnNow.has(k)) continue;
+      // (Nothing's drawn round you: it waits till you're out of its way)
+      if (on && boxesOverlap(k, bodyBox(p.pos, bodyOf(p)))) continue;
+      if (on) this.drawnNow.add(k);
+      else this.drawnNow.delete(k);
+      changed = true;
+    }
+    if (changed) this.updateSolids();
+    if (o.hurt) {
+      this.hurt(o.hurt.amount, o.hurt.back ? null : o.hurt.from, true);
+      if (o.hurt.back && this.dying <= 0) { this.placeAtCheckpoint(); return true; }
+    }
+    return false;
+  }
+
   /** What moves, moves (and takes you with it, if you're on it; or shoves you along, if you're in its way). */
   private stepMovers(dt: number): void {
     const p = this.player;
     for (const m of this.movers) {
-      const at = moverAt(m.spec, this.time + dt), k = at - m.at;
+      const at = m.spec.ferry ? this.ferryAt(m, dt) : moverAt(m.spec, this.time + dt), k = at - m.at;
       m.at = at;
       if (k === 0) continue;
       const d = { x: m.spec.by.x * k, y: m.spec.by.y * k, z: m.spec.by.z * k }, r = PLAYER_BODY.hi.x;
@@ -2263,6 +2553,74 @@ export class Sim {
     }
   }
 
+  /** The sheets there are, by name: the stage's, and CLIP's own two. */
+  sheetsNow(): Map<string, Sheet> {
+    const all = [...this.sheets, ...(this.boss?.clip?.sheets ?? [])];
+    return new Map(all.map((s) => [s.spec.id, s]));
+  }
+
+  /** The sheets sweep, or creep back; what they cut goes with them. */
+  private updateSheets(dt: number): void {
+    const p = this.player.pos;
+    let moved = !!this.boss?.clip && this.boss.mode !== 'dormant';
+    for (const s of this.sheets) {
+      const near = Math.abs((s.spec.area.min.z + s.spec.area.max.z) / 2 - p.z) < 110;
+      if (!near) continue;
+      if (stepSheet(s, dt, this.time, p)) moved = true;
+      if (!s.spec.push) continue;
+      if (s.at === s.spec.to && !s.ends) { s.ends = 1; this.emit({ type: 'sheet', what: 'end', at: { ...s.handle } }); }
+      else if (Math.abs(s.at - s.spec.to) > 2) s.ends = 0;
+    }
+    if (moved) this.updateSolids();
+  }
+
+  /** What CLIP did this step. */
+  private clipDoes(b: Boss, o: ClipOut): void {
+    for (const e of o.events) {
+      this.emit({ type: 'clip', what: e.what, at: e.at });
+      if (e.what === 'breach' && b.mode === 'dying') {
+        // (its last cage: that's the end of it)
+        this.enemyShots = [];
+        this.emit({ type: 'bossDefeated', at: bossCentre(b), name: bossDef(b).name, boss: b.kind });
+      }
+      if (e.what === 'flicker') this.emit({ type: 'clipFlicker', at: e.at, out: b.mode === 'phase' });
+    }
+    for (const at of o.pops) this.emit({ type: 'clip', what: 'pop', at });
+    for (const h of o.hurt) this.hurt(h.damage, h.from);
+    if (o.gift) {
+      this.tools.add('clipDash');
+      this.pickups.push(placedPickup({ x: b.clip!.centre.x, y: b.clip!.floorY + 0.5, z: b.clip!.centre.z }, true));
+    }
+    for (const i of o.paste) this.restoreGroup(`${LAST}${i}`);
+    if (o.run && this.collapse) {
+      // The edge comes on again, over the island and out after it
+      const c = this.collapse, z = b.clip!.centre.z;
+      c.on = true;
+      c.spec = { ...c.spec, end: z + LAST_EDGE, speed: CLIP.run.edge };
+      c.z = z + CLIP.half + CLIP.run.lead;
+      c.wait = CLIP.run.wait;
+      // Something to pick up on the way: on the first scrap it pastes
+      const s = SCRAPS[0];
+      this.pickups.push(placedPickup({ x: b.clip!.centre.x + s.x, y: b.clip!.floorY + 0.5, z: z + (s.z0 + s.z1) / 2 }, true));
+      this.emit({ type: 'collapseStart' });
+    }
+  }
+
+  /** Off CLIP's island, or its last run, or caught by the edge on it: back on, where it's still there (the fight goes on). */
+  private backOnIsland(b: Boss): void {
+    const p = this.player;
+    p.pos = clipReturn(b);
+    p.vel = v3();
+    p.stun = 0;
+    this.line = null;
+    this.invuln = Math.max(this.invuln, INVULN_TIME);
+    if (b.clip!.act === 4) {
+      p.yaw = 0;
+      if (this.collapse?.on) { this.collapse.z = Math.max(this.collapse.z, p.pos.z + 12); this.collapse.wait = CLIP.run.grace; }
+    }
+    this.updateSolids();
+  }
+
   /** The world's edge comes on. Returns true if it caught you (and you've died of it). */
   private updateCollapse(dt: number): boolean {
     const c = this.collapse;
@@ -2285,7 +2643,8 @@ export class Sim {
     this.emit({ type: 'caught' });
     this.hurt(COLLAPSE.damage, null, true);
     this.line = null;
-    this.placeAtCheckpoint();
+    if (this.boss?.clip?.act === 4 && this.dying === 0) this.backOnIsland(this.boss);
+    else this.placeAtCheckpoint();
     return this.dying > 0;
   }
 
@@ -2355,6 +2714,7 @@ export class Sim {
     this.invuln = 0;
     this.collapse = this.level.collapse ? createCollapse(this.level.collapse) : null;
     this.sweep = this.level.sweep ? createSweep(this.level.sweep) : null;
+    this.glow = this.level.glow ? createGlow(this.level.glow) : null;
     this.looseAt.clear();
     // (From the start again: the miniboss is there to beat again too)
     if (this.mini?.state === 'done') this.mini.state = 'waiting';
@@ -2431,12 +2791,12 @@ export class Sim {
   aim(): Vec3 {
     const look = lookDir(this.player.yaw, this.player.pitch);
     if (this.aimAssist <= 0) return look;
-    return assistTarget(this.aimFrom(), look, this.aimAssist, this.solids, this.hittables(true)) ?? look;
+    return assistTarget(this.aimFrom(), look, this.aimAssist, this.solids, this.hittables()) ?? look;
   }
 
   /** Is a target near the crosshair? (Phones slow looking over one, so it's easier to stay on.) */
   onTarget(maxAngle: number): boolean {
-    return assistTarget(this.aimFrom(), lookDir(this.player.yaw, this.player.pitch), maxAngle, this.solids, this.hittables(true)) !== null;
+    return assistTarget(this.aimFrom(), lookDir(this.player.yaw, this.player.pitch), maxAngle, this.solids, this.hittables()) !== null;
   }
 
   private fire(level: ChargeLevel = 0): void {
@@ -2448,7 +2808,7 @@ export class Sim {
     const look = this.aim();
     // In overdrive: straight at what it's locked on to (and the shots home in on it)
     const lock = this.overdrive > 0 ? this.lock : null;
-    const aimAt = (m: Vec3) => (lock ? toward(m, lock.pos) : aimFromMuzzle(from, look, m, this.solids, this.hittables(true)));
+    const aimAt = (m: Vec3) => (lock ? toward(m, lock.pos) : aimFromMuzzle(from, look, m, this.solids, this.hittables()));
     // (The walker's shell: out of the railgun on its spine)
     let m = this.walker && level === 2 ? this.railMuzzle() : this.muzzle();
     // Hugging a wall? The muzzle may be inside it: fire from the head instead.
@@ -2499,7 +2859,7 @@ export class Sim {
     const out: Lockable[] = [];
     for (const e of this.enemies) if (e.alive && !e.under) out.push({ key: e, pos: e.pos, radius: e.radius, alive: true });
     const b = this.boss;
-    if (b && tangible(b) && !(b.fog && fogHidden(b) && !fogFound(b))) out.push({ key: b, pos: bossCentre(b), radius: bossRadius(b), alive: true });
+    if (b && tangible(b) ) out.push({ key: b, pos: bossCentre(b), radius: bossRadius(b), alive: true });
     for (const x of this.bossExtras()) if (x.alive) out.push({ key: x.key, pos: x.pos, radius: x.radius, alive: true });
     for (const c of this.cores) if (c.state === 'here') out.push({ key: c, pos: c.pos, radius: CORE.radius, alive: true });
     for (const d of this.dropships) if (shipUp(d)) out.push({ key: d, pos: d.pos, radius: DROPSHIP.radius, alive: true });
@@ -3553,7 +3913,7 @@ export class Sim {
   private rocketLock(): number {
     const eye = this.eye(), look = lookDir(this.player.yaw, this.player.pitch);
     let best = -1, bestA = WALKER.rockets.lock;
-    this.hittables(true).forEach((h, i) => {
+    this.hittables().forEach((h, i) => {
       if (!h.alive || h.radius <= 0) return;
       const to = { x: h.pos.x - eye.x, y: h.pos.y - eye.y, z: h.pos.z - eye.z };
       const d = Math.hypot(to.x, to.y, to.z);
@@ -4088,6 +4448,7 @@ export class Sim {
       }
     }
     stepClipDash(this.clipDash, p, dt, this.glitchNow);
+    if (this.plunging) this.holdFall(dt);
     // A current (Mission 3) carries you along while you're in it, in the water
     if (!carried && !this.line && p.inWater && this.level.currents) {
       const c = this.level.currents.find((k) => { const b = k.box; return p.pos.x > b.min.x && p.pos.x < b.max.x && p.pos.z > b.min.z && p.pos.z < b.max.z && p.pos.y + 0.9 > b.min.y && p.pos.y < b.max.y && currentOn(k, this.time); });
@@ -4161,7 +4522,7 @@ export class Sim {
     }
 
     const spiked = (this.level.spikes ?? []).some((k) => p.pos.x > k.min.x && p.pos.x < k.max.x && p.pos.z > k.min.z && p.pos.z < k.max.z && p.pos.y < k.max.y && p.pos.y > k.min.y - 1);
-    this.fallTop = p.grounded || this.carry ? p.pos.y : Math.max(this.fallTop, p.pos.y);
+    this.fallTop = p.grounded || this.carry || this.boss?.normal?.act === 4 ? p.pos.y : Math.max(this.fallTop, p.pos.y);
     const fell = this.level.fallFar !== undefined && this.fallTop - p.pos.y > this.level.fallFar;
     if (p.pos.y < this.level.killY || spiked || fell) {
       this.fallTop = -Infinity;
@@ -4174,6 +4535,7 @@ export class Sim {
       const sb = this.boss;
       if (sb?.spline && sb.mode !== 'dormant' && sb.spline.act !== 'wait') this.backOnCircuit(sb);
       else if (sb?.edge?.split && sb.mode !== 'dormant') this.backOnSquare(sb);
+      else if (sb?.clip && sb.clip.act > 0) this.backOnIsland(sb);
       else if (sb?.ray && sb.mode !== 'dormant') this.player.pos = { x: sb.spawn.x, y: sb.spawn.y + 0.1, z: sb.spawn.z + 9 };
       else this.placeAtCheckpoint();
       if (this.dying > 0) return;
@@ -4223,6 +4585,7 @@ export class Sim {
     this.updateLoose(dt);
     this.updateSlices();
     this.updateWatch(input, dt);
+    if (this.updateGlow(dt)) return;
     this.updateShell(dt);
     if (this.range) {
       const was = this.range.t;
@@ -4231,6 +4594,8 @@ export class Sim {
     }
     this.updateCores(dt);
     this.updateRooms(dt);
+    this.updateWeights(dt);
+    if (this.sheets.length) this.updateSheets(dt);
 
     // Boss
     const b = this.boss;
@@ -4296,7 +4661,7 @@ export class Sim {
           if (b.normal.cinematic) {
             // In from the door, facing it
             const c = b.normal.room.centre;
-            p.pos = { x: c.x, y: c.y - b.normal.room.half, z: c.z + 8 };
+            p.pos = { x: c.x, y: c.y - b.normal.room.half, z: c.z + 9 };
             p.vel = { x: 0, y: 0, z: 0 };
             p.yaw = 0;
           }
@@ -4361,9 +4726,13 @@ export class Sim {
         this.emit({ type: 'bossIntro', name: bossDef(b).name });
         this.closeArena(b);
       }
+      if (b.normal) {
+        b.normal.turning = this.rooms.some((r) => r.turning && r.spec.id === b.normal!.room.id);
+        b.normal.blocks = this.weights.filter((w) => w.spec.room === b.normal!.room.id && w.state !== 'gone').map((w) => w.pos);
+      }
       const wasDying = b.mode === 'dying';
       if (b.spline) b.spline.on = !this.grind ? null : this.grind.rail === b.spline.rail ? 'line' : 'lane';
-      const out = stepBoss(b, dt, { feet: p.pos, chest: this.chest(), rng: this.rng, sight: (x, y) => this.sight(x, y), eye: this.eye(), look: lookDir(p.yaw, p.pitch), riding: !!this.grind && isEdge(b.cull?.full, this.grind.rail), body: bodyBox(p.pos, bodyOf(p)), grounded: p.grounded, hollows: this.enemies.filter((e) => e.alive && e.kind === 'hollow').length });
+      const out = stepBoss(b, dt, { feet: p.pos, chest: this.chest(), rng: this.rng, sight: (x, y) => this.sight(x, y), eye: this.eye(), look: lookDir(p.yaw, p.pitch), riding: !!this.grind && isEdge(b.cull?.full, this.grind.rail), body: bodyBox(p.pos, bodyOf(p)), grounded: p.grounded, hollows: this.enemies.filter((e) => e.alive && e.kind === 'hollow').length, ghost: ghosted(this.clipDash) });
       for (const s of out.shots) {
         this.enemyShots.push(s);
         this.emit({ type: 'enemyFire', at: { ...s.pos } });
@@ -4484,48 +4853,18 @@ export class Sim {
       const fo = out.fog;
       if (fo) {
         if (fo.beep) this.emit({ type: 'pipBeep', at: fo.beep.at, urgent: fo.beep.urgent, dim: fo.beep.dim });
-        if (fo.rose) this.emit({ type: 'fogRise', at: { ...b.pos } });
-        if (fo.lunged) this.emit({ type: 'fogLunge', at: { ...b.pos } });
-        if (fo.sank) this.emit({ type: 'fogSink', at: fo.vanished ?? { ...b.pos } });
-        if (fo.vanished) this.emit({ type: 'fogWary', at: { ...b.pos } });
-        if (fo.ready) this.emit({ type: 'fogReady', at: bossCentre(b) });
-        if (fo.snuffing) this.emit({ type: 'lanternSnuffing', at: fo.snuffing });
-        if (fo.snuffed) this.emit({ type: 'lanternOut', at: fo.snuffed });
-        if (fo.breath) this.emit({ type: 'fogBreath', at: bossCentre(b) });
-        if (fo.whiteout) this.emit({ type: 'fogWhiteout', at: bossCentre(b) });
-        if (fo.cleared) this.emit({ type: 'fogClear' });
-        if (fo.pipFights) this.emit({ type: 'pipFights', at: bossCentre(b) });
-        if (fo.risen) this.emit({ type: 'fogRisen', at: bossCentre(b) });
+        for (const c of fo.cues) this.emit({ type: 'fog', what: c.what, at: c.at });
+        for (const h of fo.hurts) { this.hurtBy = h.by; this.hurt(h.amount, h.from); }
+        if (fo.push && this.dying <= 0) moveAndCollide(p.pos, bodyOf(p), { x: fo.push.x * dt, y: fo.push.y * dt, z: fo.push.z * dt }, solids);
+        if (fo.freed) {
+          // You've got Pip
+          this.enemyShots = [];
+          this.emit({ type: 'bossDefeated', at: bossCentre(b), name: bossDef(b).name, boss: b.kind });
+          if (this.boltDrops) this.emit({ type: 'boltsGot', n: BOLTS.boss, at: bossCentre(b) });
+        }
       }
       const no = out.normal;
-      if (no && b.normal) {
-        const n = b.normal;
-        const mid = (k: { dir: Vec3; across: number; lo: number }) =>
-          Math.abs(k.dir.x) > 0.5 ? { x: p.pos.x, y: k.lo, z: k.across } : { x: k.across, y: k.lo, z: p.pos.z };
-        if (no.band) this.emit({ type: 'normalBand', at: mid(no.band), dir: { ...no.band.dir }, up: no.band.lo > n.room.centre.y - n.room.half + 1 });
-        if (no.pulling) this.emit({ type: 'normalPull', at: mid(no.pulling), dir: { ...no.pulling.dir } });
-        if (no.volley) this.emit({ type: 'normalVolley', at: no.volley });
-        if (no.slammed) this.emit({ type: 'normalSlam', at: no.slammed });
-        if (no.righted) this.emit({ type: 'normalRighted', at: no.righted });
-        if (no.closed) this.emit({ type: 'normalClosed', at: normalCore(b) });
-        if (no.phased && no.boots) {
-          this.boots = { ...no.boots };
-          this.emit({ type: 'normalPhase', at: normalCentre(b), boots: { ...no.boots } });
-        }
-        if (no.perched) this.emit({ type: 'normalPerched', at: no.perched });
-        // A band pulling: whatever's in its strip is dragged along it; into the wall, it hurts
-        for (const k of n.bands) {
-          if (k.warn > 0 || k.pull <= 0 || this.carry || !inBand(k, n.room, p.pos)) continue;
-          const want = { x: k.dir.x * NORMAL.bandSpeed * dt, y: 0, z: k.dir.z * NORMAL.bandSpeed * dt };
-          const from = { ...p.pos };
-          moveAndCollide(p.pos, bodyOf(p), want, this.solids);
-          const moved = Math.hypot(p.pos.x - from.x, p.pos.z - from.z);
-          if (!k.hit && moved < Math.hypot(want.x, want.z) * 0.3) {
-            k.hit = true;
-            this.hurt(NORMAL.bandDamage, { x: p.pos.x - k.dir.x, y: p.pos.y + 1, z: p.pos.z - k.dir.z });
-          }
-        }
-      }
+      if (no && b.normal) this.normalDoes(b, b.normal, no, dt);
       // The Boots, on the floor: walk over them
       if (this.boots && Math.hypot(p.pos.x - this.boots.x, p.pos.z - this.boots.z) < 1.3 && Math.abs(p.pos.y - this.boots.y) < 2) {
         this.tools.add('gravityBoots');
@@ -4673,29 +5012,7 @@ export class Sim {
           if (hit) this.hurt(CULL.strikeDamage, uo.struck);
         }
       }
-      const co = out.clip;
-      if (co && b.clip) {
-        for (const g of co.shake) {
-          const t = b.clip.tiles.find((k) => k.group === g);
-          this.emit({ type: 'tileShake', group: g, at: t ? { ...t.centre } : { ...b.pos } });
-        }
-        for (const g of co.crumble) this.cullGroup(g);
-        if (co.phased) this.emit({ type: 'clipFlicker', at: bossCentre(b), out: true });
-        if (co.surfaced) this.emit({ type: 'clipFlicker', at: bossCentre(b), out: false });
-        if (co.dashed) this.emit({ type: 'clipStreak', at: bossCentre(b) });
-        if (co.lit.length) this.emit({ type: 'gridLit', groups: co.lit });
-        for (const g of co.vanish) this.cullGroup(g, 'hidden');
-        for (const g of co.back) this.restoreGroup(g);
-        if (co.split) this.emit({ type: 'clipSplit', from: co.split.from, to: co.split.to });
-        if (co.recopy) this.emit({ type: 'clipRecopy', from: co.recopy.from, to: co.recopy.to });
-        if (co.merged) this.emit({ type: 'clipMerged', at: co.merged });
-        if (co.echo) this.emit({ type: 'clipEcho', points: co.echo });
-        for (const pop of co.pops) {
-          this.emit({ type: 'echoPop', at: pop.at, hit: pop.hit });
-          if (pop.hit) this.hurt(CLIP.echoDamage, pop.at);
-        }
-        if (co.shocked) this.hurt(CLIP.shockDamage, b.pos);
-      }
+      if (out.clip) this.clipDoes(b, out.clip);
       for (const w of b.normal?.waves ?? []) {
         if (waveHits(w, p.pos)) {
           w.hit = true;

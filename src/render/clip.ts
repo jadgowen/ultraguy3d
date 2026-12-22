@@ -1,20 +1,20 @@
 // CLIP, drawn: a lanky figure made of slices that don't quite line up (legs that taper to nothing: it
 // hovers; long arms ending in points), mint, with magenta and blue echoes either side of every slice. When
 // it flickers out it's a faint, jumping ghost; stalled it shakes itself apart; beaten, its slices drift off.
-//  - Split, it's up in a selection box (white edges, a handle on each corner) with a line out to each of its
-//    copies: the copies are it with its colours the other way round (magenta, mint echoes). A copy popped
-//    comes apart in a moment.
-//  - Its echo: a ring on the floor and a wireframe of you at each marker, going from mint to red as it
-//    comes due. The merge's shockwave: a ring across the floor.
+//  - Behind its sheet, where nothing's drawn, it's only its own wireframe, and so are its copies (magenta); in the
+//    world, it's solid, with a selection box round it.
+//  - Its echo: a ring on the floor and a wireframe of you at each marker, going from mint to red as it comes due.
+//  - Its walls of glitch, and its cage: honeycomb, magenta and locked, or mint (and you can dash through it).
 //  - Its cinematic: it renders in a slice at a time from the head down, its selection box flickering
 //    round it; copies itself out in a ring; snaps back.
 // Also the edge of the world (Mission 7): a wall of glitching grid where the collapse has got to, and CLIP
 // showing up for a moment when it leaves a wall across your way.
 import * as THREE from 'three';
 import type { Boss } from '../game/boss';
-import { CLIP, type ClipCopy } from '../game/clip';
+import { CLIP, clipDrawn } from '../game/clip';
 import type { CollapseState } from '../game/collapse';
 import type { Vec3 } from '../game/collision';
+import { hexMaterial } from './sheets';
 
 export const MINT = '#40ffd0';
 export const MAGENTA = '#ff40c0';
@@ -65,6 +65,8 @@ class Figure {
   private readonly cage = new THREE.Group();
   private readonly cageMat = new THREE.LineDashedMaterial({ color: '#ffffff', dashSize: 0.18, gapSize: 0.1, transparent: true });
   private readonly handleMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true });
+
+  private wired = false;
 
   constructor(scene: THREE.Object3D, copy: boolean) {
     this.core = new THREE.MeshBasicMaterial({ color: copy ? MAGENTA : MINT, transparent: true });
@@ -138,6 +140,11 @@ class Figure {
     this.root.visible = false;
   }
 
+  /** Only the frame of it (it's not in the drawn world). */
+  wire(on: boolean): void {
+    this.core.wireframe = this.echoA.wireframe = this.echoB.wireframe = this.wired = on;
+  }
+
   /**
    * `jitter`: how far its slices slide about; `spread`: coming apart (0 to 1+); `build`: how much of it's
    * rendered in (0 to 1, from the top of its head down); `raise`: its arms up and out (0 to 1); `cage`: its
@@ -175,8 +182,9 @@ class Figure {
       a.rotation.x = -raise * 0.5;
     });
     this.core.opacity = alpha;
-    this.echoA.opacity = alpha * 0.7;
-    this.echoB.opacity = alpha * 0.5;
+    // (as lines, its other colours washed it out to white: the real one's mint, a copy's magenta, and you should see which)
+    this.echoA.opacity = alpha * (this.wired ? 0.08 : 0.7);
+    this.echoB.opacity = alpha * (this.wired ? 0.08 : 0.5);
     this.eyes.opacity = alpha;
     this.cage.visible = cage > 0.01;
     if (this.cage.visible) {
@@ -189,9 +197,11 @@ class Figure {
 }
 
 /** Its copies (and the cinematic's) at most. */
-const COPIES = 5;
+const COPIES = 8;
 /** Echo markers at most. */
 const ECHOES = 20;
+/** Walls of glitch crossing at once, at most. */
+const WALLS = 3;
 
 interface Marker {
   g: THREE.Group;
@@ -202,14 +212,15 @@ interface Marker {
 export class ClipMesh {
   private readonly me: Figure;
   private readonly copies: Figure[] = [];
-  /** How far each copy's come apart since it was popped (or -1). */
-  private readonly popped: number[] = [];
-  private readonly last: (ClipCopy | null)[] = [];
   private readonly light = new THREE.PointLight(MINT, 0, 9);
   private readonly markers: Marker[] = [];
-  private readonly shocks: { m: THREE.Mesh; mat: THREE.MeshBasicMaterial }[] = [];
-  private readonly tethers: THREE.LineSegments;
-  private readonly tetherMat = new THREE.LineDashedMaterial({ color: '#ffffff', dashSize: 0.3, gapSize: 0.2, transparent: true, opacity: 0.5, depthWrite: false });
+  private readonly walls: { g: THREE.Group; mat: THREE.ShaderMaterial; edge: THREE.LineBasicMaterial }[] = [];
+  private readonly cell = new THREE.Group();
+  private readonly cellMat = hexMaterial();
+  private readonly cellEdge = new THREE.LineBasicMaterial({ color: MINT, transparent: true, toneMapped: false });
+  private readonly locks: THREE.Mesh[] = [];
+  /** Its cage, just broken (it flies apart). */
+  private burst = 0;
   /** Showing up during the run (by a wall it left): where, and since when. */
   private cameoAt: Vec3 | null = null;
   private cameoT = 0;
@@ -218,8 +229,6 @@ export class ClipMesh {
     this.me = new Figure(scene, false);
     for (let i = 0; i < COPIES; i++) {
       this.copies.push(new Figure(scene, true));
-      this.popped.push(-1);
-      this.last.push(null);
     }
     // (The light stays in the scene: dark when there's nothing to light)
     scene.add(this.light);
@@ -239,19 +248,53 @@ export class ClipMesh {
       scene.add(g);
       this.markers.push({ g, ring, ghost });
     }
-    const shockGeo = new THREE.RingGeometry(0.9, 1, 64);
-    shockGeo.rotateX(-Math.PI / 2);
-    for (let i = 0; i < 2; i++) {
-      const mat = new THREE.MeshBasicMaterial({ color: MAGENTA, transparent: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
-      const m = new THREE.Mesh(shockGeo, mat);
-      m.visible = false;
-      scene.add(m);
-      this.shocks.push({ m, mat });
+    // Its walls: a pane of honeycomb right across the island, edged
+    const W = CLIP.half * 2 + 1, T = CLIP.wall.high, pane = new THREE.PlaneGeometry(W, T), edge = new THREE.EdgesGeometry(new THREE.BoxGeometry(W, T, CLIP.wall.thick));
+    for (let i = 0; i < WALLS; i++) {
+      const mat = hexMaterial(), g = new THREE.Group(), e = new THREE.LineBasicMaterial({ color: MAGENTA, transparent: true, toneMapped: false });
+      mat.uniforms.uHalf.value.set(W / 2, T / 2);
+      mat.uniforms.uColour.value.set(MAGENTA);
+      mat.uniforms.uOther.value.set('#ffffff');
+      for (const z of [-0.5, 0.5]) { const m = new THREE.Mesh(pane, mat); m.position.set(0, T / 2, z * CLIP.wall.thick); m.renderOrder = 4; g.add(m); }
+      const l = new THREE.LineSegments(edge, e);
+      l.position.y = T / 2;
+      g.add(l);
+      g.visible = false;
+      scene.add(g);
+      this.walls.push({ g, mat, edge: e });
     }
-    this.tethers = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(COPIES * 6), 3)), this.tetherMat);
-    this.tethers.frustumCulled = false;
-    this.tethers.visible = false;
-    scene.add(this.tethers);
+    // Its cage, and the locks on it
+    const H = CLIP.cage.half * 2, Y = CLIP.cage.high;
+    this.cellMat.uniforms.uHalf.value.set(H / 2, Y / 2);
+    for (let i = 0; i < 4; i++) {
+      const side = new THREE.Mesh(new THREE.PlaneGeometry(H, Y), this.cellMat), a = (i * Math.PI) / 2;
+      side.position.set(Math.sin(a) * H / 2, Y / 2, Math.cos(a) * H / 2);
+      side.rotation.y = a;
+      side.renderOrder = 4;
+      this.cell.add(side);
+    }
+    const cage = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(H, Y, H)), this.cellEdge);
+    cage.position.y = Y / 2;
+    this.cell.add(cage);
+    for (let i = 0; i < 2; i++) {
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(CLIP.cage.half * 1.62, 0.09, 6, 4).rotateX(Math.PI / 2).rotateY(0), new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false }));
+      ring.position.y = 1.2 + i * 1.6;
+      this.locks.push(ring);
+      this.cell.add(ring);
+    }
+    this.cell.visible = false;
+    scene.add(this.cell);
+  }
+
+  /** For its radio card: itself, whole. */
+  portrait(): THREE.Object3D {
+    this.me.set({ pos: { x: 0, y: 0, z: 0 }, yaw: 0, alpha: 1, jitter: 0, raise: 0.2, time: 0, bob: false });
+    return this.me.root;
+  }
+
+  /** Its cage was broken into. */
+  broken(): void {
+    this.burst = 1;
   }
 
   /** CLIP comes through here for a moment (it's left a wall across your way). */
@@ -266,9 +309,10 @@ export class ClipMesh {
     const since = time - this.cameoT;
     const cameo = !fighting && this.cameoAt && since < 1.8;
     this.light.intensity = 0;
-    this.tethers.visible = false;
     for (const m of this.markers) m.g.visible = false;
-    for (const s of this.shocks) s.m.visible = false;
+    for (const w of this.walls) w.g.visible = false;
+    this.burst = Math.max(0, this.burst - 1 / 40);
+    if (!this.burst) this.cell.visible = false;
     if (!fighting) {
       for (const f of this.copies) f.hide();
       if (!cameo) {
@@ -297,34 +341,39 @@ export class ClipMesh {
       if (t >= C.splitAt - 0.4 && t < C.mergeAt) raise = Math.min(1, (t - C.splitAt + 0.4) / 0.4);
       if (t >= C.mergeAt - 0.35 && t < C.mergeAt + 0.3) jitter = 0.3;
     }
+    const here = cine || k.act === 0 || clipDrawn(boss, boss.pos);
     if (boss.mode === 'phase') {
       jitter = 0.3;
       alpha = Math.random() < 0.25 ? 0 : 0.3; // a ghost that won't hold still
+    } else if (!here) {
+      alpha *= 0.8;
+      jitter = 0.05;
     }
-    if (boss.mode === 'dazed') jitter = 0.35;
-    if (boss.mode === 'burst' || boss.mode === 'dash' || boss.mode === 'echo' || boss.mode === 'grid') {
-      jitter = 0.04 + boss.charge * 0.12;
-      raise = boss.mode === 'grid' || boss.mode === 'echo' ? 0.8 : boss.charge * 0.4;
-    }
-    if (boss.mode === 'split') {
+    if (boss.mode === 'dazed') {
+      jitter = 0.3;
       cage = 1;
-      raise = 0.6;
-      jitter = 0.06;
     }
-    if (boss.mode === 'merge') {
-      jitter = 0.4;
-      raise = 1 - Math.min(1, boss.t / CLIP.mergeTime);
+    if (boss.mode === 'fumble') jitter = 0.4;
+    if (boss.mode === 'heave' || boss.mode === 'burst' || boss.mode === 'dash' || boss.mode === 'echo') {
+      jitter = 0.04 + boss.charge * 0.14;
+      raise = boss.mode === 'heave' ? 0.4 + boss.charge * 0.7 : boss.mode === 'echo' ? 0.8 : boss.charge * 0.4;
     }
+    if (boss.mode === 'tear') {
+      jitter = 0.16;
+      raise = 1.1;
+    }
+    if (k.cage) raise = Math.max(raise, 0.5);
     if (boss.mode === 'dying') {
       const d = Math.min(1, boss.t / CLIP.dyingTime);
-      spread = d;
-      alpha = 1 - d;
-      jitter = 0.2;
+      spread = d * 1.6;
+      alpha = 1 - d * d;
+      jitter = 0.2 + d * 0.3;
     }
     if (boss.flash > 0) alpha = 1;
+    this.me.wire(!here);
     this.me.set({ pos: boss.pos, yaw: boss.yaw, alpha, jitter, spread, build, raise, cage, time });
     this.light.position.set(boss.pos.x, boss.pos.y + 1.4, boss.pos.z);
-    this.light.intensity = 6 * alpha + boss.charge * 8;
+    this.light.intensity = (here ? 7 : 2) * alpha + boss.charge * 8;
 
     // Its copies: the cinematic's ring of them, or the fight's
     if (cine) {
@@ -338,64 +387,63 @@ export class ClipMesh {
         if (!on || i >= 4) return f.hide();
         const a = toYou + ((i + 0.5) / 4) * Math.PI * 2;
         const p = { x: boss.pos.x + Math.sin(a) * r, y: boss.pos.y, z: boss.pos.z + Math.cos(a) * r };
+        f.wire(false);
         f.set({ pos: p, yaw: Math.atan2(-(look.x - p.x), -(look.z - p.z)), alpha: 0.85, jitter: out < 1 || back > 0 ? 0.3 : 0.06, raise: 0.5, time });
       });
       return;
     }
-    const centre = { x: boss.pos.x, y: boss.pos.y + CLIP.centreY, z: boss.pos.z };
-    const pos = this.tethers.geometry.getAttribute('position') as THREE.BufferAttribute;
-    let lines = 0;
+    // Behind the sheets: only frames of it
     this.copies.forEach((f, i) => {
-      const q = k.copies[i] ?? null;
-      if (q !== this.last[i]) {
-        this.last[i] = q;
-        this.popped[i] = -1;
-      }
-      if (!q) return f.hide();
-      if (!q.alive) {
-        // Popped: it comes apart in a moment
-        if (this.popped[i] < 0) this.popped[i] = 0;
-        this.popped[i] += 1 / 60;
-        const d = this.popped[i] / 0.35;
-        if (d >= 1 || boss.mode !== 'split') return f.hide();
-        return f.set({ pos: q.pos, yaw: q.yaw, alpha: 1 - d, jitter: 0.3, spread: d * 0.5, time });
-      }
-      this.popped[i] = -1;
-      const flying = q.act === 'fly';
-      f.set({ pos: q.pos, yaw: q.yaw, alpha: flying ? 0.55 : 0.9, jitter: flying ? 0.35 : 0.05 + q.charge * 0.12, raise: q.act === 'aim' ? q.charge * 0.6 : q.act === 'dash' ? 0.3 : 0, time });
-      pos.setXYZ(lines * 2, centre.x, centre.y, centre.z);
-      pos.setXYZ(lines * 2 + 1, q.pos.x, q.pos.y + CLIP.centreY, q.pos.z);
-      lines++;
+      const q = k.copies[i];
+      if (!q?.alive) return f.hide();
+      f.wire(true);
+      f.set({ pos: q.pos, yaw: q.yaw, alpha: 0.75, jitter: 0.05 + q.charge * 0.14, raise: q.charge * 0.7, time });
     });
-    if (lines && boss.mode === 'split') {
-      for (let i = lines * 2; i < COPIES * 2; i++) pos.setXYZ(i, centre.x, centre.y, centre.z);
-      pos.needsUpdate = true;
-      this.tethers.computeLineDistances();
-      this.tethers.visible = true;
-      this.tetherMat.opacity = 0.3 + Math.random() * 0.25;
+    // Its walls, coming
+    k.walls.forEach((w, i) => {
+      const r = this.walls[i];
+      if (!r) return;
+      const wait = Math.max(0, 1 - w.t / CLIP.wall.warn);
+      r.g.visible = true;
+      r.g.position.set(w.axis === 'x' ? w.at : k.centre.x, k.floorY + 0.02, w.axis === 'z' ? w.at : k.centre.z);
+      r.g.rotation.y = w.axis === 'x' ? Math.PI / 2 : 0;
+      r.g.scale.y = 1 - wait * wait;
+      r.mat.uniforms.uTime.value = time;
+      r.mat.uniforms.uAlpha.value = w.passed ? 0.3 : w.hit ? 0.25 : 0.95;
+      r.edge.opacity = w.passed || w.hit ? 0.3 : 1;
+    });
+    // Its cage: locked, it's magenta, with a band round it a lock; open to the dash, mint
+    const at = k.cage;
+    if (at || this.burst > 0) {
+      if (at) { this.cell.position.set(at.x, at.y + 0.02, at.z); this.burst = 0; }
+      const shut = !!at && k.locks > 0, out = this.burst > 0 ? 1 - this.burst : 0;
+      this.cell.visible = true;
+      this.cell.scale.set(1 + out * 1.6, 1 + out * 0.4, 1 + out * 1.6);
+      this.cellMat.uniforms.uTime.value = time;
+      this.cellMat.uniforms.uAlpha.value = (1 - out) * (shut ? 1 : 0.75 + Math.sin(time * 9) * 0.25);
+      this.cellMat.uniforms.uColour.value.set(shut ? MAGENTA : MINT);
+      this.cellMat.uniforms.uOther.value.set(shut ? '#ffffff' : MAGENTA);
+      this.cellEdge.color.set(shut ? MAGENTA : '#c0fff0');
+      this.cellEdge.opacity = 1 - out;
+      this.locks.forEach((l, i) => {
+        l.visible = !!at && i < k.locks;
+        l.rotation.y = Math.PI / 4;
+        l.scale.setScalar(1 + Math.sin(time * 6 + i) * 0.02);
+      });
     }
     // Its echo's markers
     k.echoes.forEach((e, i) => {
       const m = this.markers[i];
-      if (!m || e.popped) return;
+      if (!m) return;
       m.g.visible = true;
       m.g.position.set(e.pos.x, e.pos.y, e.pos.z);
-      const due = Math.max(0, Math.min(1, 1 - e.t / CLIP.echoWarn));
+      const due = Math.max(0, Math.min(1, 1 - e.t / CLIP.echo.warn));
       const blink = e.t < 0.3 && Math.floor(time * 20) % 2 === 0;
       m.ring.color.set(due > 0.6 ? '#ff3050' : MINT);
       m.ghost.color.set(due > 0.6 ? '#ff3050' : MINT);
       m.ring.opacity = 0.25 + due * 0.6 + (blink ? 0.3 : 0);
       m.ghost.opacity = 0.15 + due * 0.4;
-      m.g.scale.setScalar((CLIP.echoRadius / 1.25) * (0.7 + due * 0.3));
-    });
-    // The merge's shockwave
-    k.shocks.forEach((s, i) => {
-      const r = this.shocks[i];
-      if (!r) return;
-      r.m.visible = true;
-      r.m.position.set(s.centre.x, s.centre.y + 0.08, s.centre.z);
-      r.m.scale.set(s.r, 1, s.r);
-      r.mat.opacity = Math.max(0, 1 - s.r / CLIP.shockReach);
+      m.g.scale.setScalar((CLIP.echo.radius / 1.25) * (0.7 + due * 0.3));
     });
   }
 }

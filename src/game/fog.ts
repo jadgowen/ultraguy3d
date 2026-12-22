@@ -1,594 +1,636 @@
-// FOG, CULL's fifth lieutenant (docs/story.md): a creature that hides in its own mist. It has Pip.
-// You can't see it, so you find it the other ways:
-//  - Pip's beeps come from inside it (faster when it's about to strike), and its light blinks out
-//    through the fog with each one.
-//  - It disturbs what it moves through: rings on the water where it is.
-//  - It spits mist at you from where it hides: see where the shot came from.
-// Shoot where it is and keep shooting: a few bolts close to it stir it, and stirred enough it's flushed out
-// (a blast does it at once; in a lantern's light, or with Pip fighting, one bolt does). It surfaces, dazed,
-// and can be hurt for a while. When it sinks back in, it's gone somewhere else in the pond, and for a while
-// it's on guard: Pip's light goes dim and shots pass straight through it. When Pip's light comes back bright
-// (a beep), find it again. Leave it alone and it rises on its own (bubbles where it is, Pip beeping
-// fast), lunges out of the mist at you, and stays up a moment after: dodge, then hit it.
-// Its grove has lanterns on posts round the pond:
-//  - shoot one and it lights, and burns the mist off round it: FOG, in the light, shows as a dark shape,
-//    and a shot needn't be as close to flush it;
-//  - it hates them: it goes to a lit one and snuffs it, holding still while the flame gutters (flush it!).
-// At half health it's quicker, spits fans, strikes sooner, and now and then breathes a whiteout: the mist
-// closes in till you can see nothing but Pip's light (and the lanterns), and it comes for you.
-// Down to a third, Pip fights back: its light stays on, steady, so you always know where FOG is; FOG,
-// desperate, lunges twice.
-// Its intro, the first time, is a cinematic: the lanterns are lit; a line of rings comes across the pond
-// at you, snuffing them one by one; it rises out of the water in front of you, Pip in its chest; speaks;
-// and sinks back into the mist.
+// FOG, CULL's fifth lieutenant (docs/story.md). It isn't drawn until there's light on it, and it has Pip. The rule's
+// the marsh's own (src/game/glow.ts): only what's in the light is real.
+//  - Act 1, SOMETHING IN THE MIST. It goes round you out past the lanterns: two pale eyes, Pip's red light blinking.
+//    In the dark your shots go straight through it. In a lantern's light it's solid.
+//     rush:  its eyes blaze, and it comes straight through where you're standing. Have a lit lantern on its way, and
+//            shoot it as it crosses the light; hurt it enough there and it goes down.
+//     snuff: it comes to a lantern to put it out. That's it standing in the light, holding still.
+//     mist:  bolts of it, out of the dark.
+//  - Act 2, THE WHOLE OF IT (at 66%). It breathes in all the mist there is and stands up over the grove, forty feet of
+//    it. Its hands come down: one over you, following, then flat (a ring runs out along the ground: jump). A hand
+//    planted in a lantern's light is solid: break both and it falls on its face, heart and all.
+//     sweep: an arm across the whole grove, low: jump it. It puts out the lanterns it passes.
+//     gale:  it breathes in (it drags you), then out. Get behind a standing stone.
+//  - Act 3, WHITEOUT (at 30%). It can't hold itself up. Everything's white, the lanterns drown, and Pip fights back:
+//    its light stays on, and that light makes FOG real wherever it is. Three shapes with no light in them come with it.
+//    Pip bites, now and then: it stops, wide open.
+//  - The last of it: with nothing left it runs, Pip in its chest. Catch it. Reach in.
 // Pure logic; boss.ts calls in here (types only from there, so no import loop).
 import type { Boss, BossContext, BossMode, BossSpawn } from './boss';
 import type { Box, Vec3 } from './collision';
-import { ENEMY_SHOT, type EnemyShot } from './enemies';
+import type { EnemyShot } from './enemies';
 
 export const FOG = {
-  hp: 24,
-  /** Its body, when it's up: from the water's surface. */
-  centreY: 1.5,
-  radius: 1.1,
-  height: 3.2,
-  /** Hidden, a shot this close to where it is stirs it (in a lantern's light, this close). */
-  flushRadius: 1.5,
-  litFlushRadius: 3,
-  introTime: 2.6,
-  /** How fast it drifts while hidden, [normal, half health]. */
-  drift: [3.2, 4.4],
-  /** It keeps about this far from you while it stalks. */
-  near: 6,
-  far: 11,
-  /** Seconds hidden before it rises to strike. */
-  stalk: [5, 3.4],
-  /** Hidden, it spits mist this often, this many at once. */
-  spitEvery: [2.4, 1.7],
-  spitCount: [1, 3],
-  spitSpread: 0.22,
-  spitSpeed: 9,
-  spitDamage: 3,
-  /** Rising: bubbles where it is, before it lunges. */
-  riseTime: [1.0, 0.75],
-  lungeSpeed: 15,
-  lungeTime: 0.6,
-  /** Up after a lunge (it can be hurt), and longer after being flushed out. */
-  dazed: 2,
-  flushed: 3.4,
-  /** Stirring it: this much shot damage (three bolts) flushes it; it settles at this much a second. */
-  stir: { need: 1.5, decay: 0.6 },
-  /** Sunk back in, it's on guard this long [normal, half health]: shots pass through it (Pip's light dim). */
-  wary: [4.5, 3.5],
-  /** And it's gone somewhere else: at least this far from where it sank. */
-  hop: 7,
-  sinkTime: 0.5,
-  /** Seconds between Pip's beeps: asleep, stalking, and about to strike. */
-  beep: [2.0, 1.3, 0.35],
-  /** A ring on the water this often while it moves. */
-  rippleEvery: 0.22,
-  rippleLife: 1.6,
+  hp: 150,
+  /** Its body, when it's your size: from the ground. */
+  centreY: 1.7, radius: 1.25, height: 3.4,
   contactDamage: 4,
-  dyingTime: 2.6,
-  /** The lanterns: how far a lit one burns the mist off, how long one takes to snuff (it holds still). */
-  lantern: { light: 5.5, snuff: 1.6, radius: 0.55, reach: 1.6, chance: 0.6 },
-  /** How much of it shows in a lantern's light (a dark shape). */
-  silhouette: 0.32,
-  /** The whiteout (from half health): seconds between, the warning (it breathes in), how long it lasts. */
-  whiteout: { every: 15, first: 6, warn: 1.2, time: 5.5, near: 4 },
-  /** Down to this, Pip fights back: its light stays on; FOG lunges twice. */
-  desperate: 8,
-  /** Between the two lunges: it turns. */
-  relunge: 0.35,
-  /** The cinematic (seconds in): its rings come across the pond (snuffing the lanterns), it rises in front of you, it sinks. */
-  cine: { end: 11.5, trailFrom: 2.4, trailTo: 5.4, riseAt: 5.6, sinkAt: 9.7, ahead: 4.5 },
+  introTime: 1.8, dyingTime: 3.4,
+  /** The acts start at these shares of its health. */
+  acts: [0.66, 0.3],
+  /** The grove's radius (it stays inside; you get thorns at the edge of it). */
+  round: 19,
+  idle: [1.5, 1.1, 0.7],
+  stalk: { near: 9.5, speed: 6.5, turn: 0.55 },
+  rush: { warn: 0.95, lock: 0.25, speed: 19, past: 8, damage: 5, twice: 0.4 },
+  /** Hurt this much in the light in one go, it goes down for so long. */
+  stagger: 5, dazed: { light: 3.4, slump: 6.5, pip: 2.8 },
+  snuff: { speed: 9, time: 1.9, reach: 1.9 },
+  mist: { waves: 3, every: 0.65, count: [3, 3, 5], spread: 0.24, speed: 10, damage: 3, warn: 0.6 },
+  lantern: { light: 7, burn: 26, radius: 0.6 },
+  rise: 4.2,
+  /** Act 2: it stands this far back of the grove's middle; how high its head is; where its head lies when it's down. */
+  giant: { back: 25, head: 13, down: 13.5, downY: 2.1, headRadius: 2.7 },
+  hand: { hp: 9, follow: 6.6, over: 1.25, hang: 0.38, fall: 0.14, down: 2.9, radius: 1.7, hit: 2.7, damage: 6, height: 8, share: 0.4 },
+  wave: { speed: 10, reach: 17, high: 0.7, damage: 4, thick: 0.55 },
+  sweep: { warn: 1.05, time: 1.9, from: 0.92, high: 1.05, damage: 5, thick: 0.75 },
+  gale: { in: 1.7, out: 3.1, pull: 2.6, push: 10.5, shelter: 4.5, wide: 1.25, damage: 4 },
+  /** Act 3: how many shapes with it, how far round you, a rush each this often. */
+  white: { shapes: 3, ring: 9, every: 1.35, warn: 0.7, speed: 16, damage: 3, radius: 1.1, bite: 9 },
+  last: { speed: 6.4, tire: 0.14, reach: 2.1, shape: 1.6 },
+  /** The first time: lanterns lit; it comes at you putting them out, stands up in front of you, talks, goes. */
+  cine: { end: 12, trailFrom: 2.2, trailTo: 5.2, riseAt: 5.4, sinkAt: 10.2, ahead: 5 },
 };
 
-export interface Ripple {
-  pos: Vec3;
-  age: number;
-}
-
-export interface Lantern {
-  pos: Vec3;
-  lit: boolean;
-  /** Seconds left of being snuffed (0: it isn't). */
-  snuff: number;
-}
+export type FogCue = 'warn' | 'rush' | 'snuffing' | 'snuffed' | 'mist' | 'solid' | 'down' | 'act2' | 'risen' | 'over' | 'slam' | 'handUp' | 'handBroke' | 'slump' | 'sweepWarn' | 'sweep' | 'in' | 'gale' | 'galeEnd' | 'act3' | 'shape' | 'shapePop' | 'bite' | 'last' | 'freed' | 'rise' | 'gone' | 'lampOut';
+export interface Lantern { pos: Vec3; lit: boolean; /** Seconds of burning left. */ left: number; /** Seconds left of being snuffed (0: it isn't). */ snuff: number }
+export interface FogHand { pos: Vec3; hp: number; state: 'up' | 'over' | 'hang' | 'down' | 'broken'; t: number }
+export interface FogShape { pos: Vec3; a: number; act: 'ring' | 'warn' | 'rush' | 'gone'; t: number; dir: { x: number; z: number }; alive: boolean }
 
 export interface FogState {
-  /** The water's surface where it lives. */
-  surfaceY: number;
-  /** Where it's drifting to while hidden. */
-  waypoint: Vec3;
-  /** Seconds to Pip's next beep. */
-  beepT: number;
-  spitT: number;
-  rippleT: number;
-  ripples: Ripple[];
-  /** 0 hidden .. 1 fully up (how much of it you can see). */
-  shown: number;
-  lunge: { x: number; z: number };
-  /** The last time it was up, it was flushed out (not up to strike). */
-  wasFlushed: boolean;
+  act: 1 | 2 | 3;
+  floorY: number;
+  mid: Vec3;
   lanterns: Lantern[];
-  /** The lantern it's going to snuff (-1: none). */
+  /** Standing stones: shelter from its breath. */
+  stones: Vec3[];
+  /** 0 not to be seen .. 1 all of it; how big it's standing (0: your size, 1: over the grove). */
+  shown: number;
+  big: number;
+  /** In a light (it's solid). */
+  solid: boolean;
+  ang: number;
+  dirn: 1 | -1;
+  bag: BossMode[];
+  stage: number;
+  dir: { x: number; z: number };
+  left: number;
+  rushes: number;
+  hurt: number;
+  why: keyof typeof FOG.dazed;
   target: number;
-  /** In a lit lantern's light. */
-  inLight: boolean;
-  /** The whiteout: seconds to the next, seconds left of this one (0: none), and its warning. */
-  whiteIn: number;
+  waves: { centre: Vec3; r: number }[];
+  hands: [FogHand, FogHand];
+  /** Its arm across the grove: which way it goes (1: east to west), where it is (radians off south), if it's moving. */
+  arm: { a: number; dirn: 1 | -1; on: boolean } | null;
+  /** Its breath: -1 all the way in .. 1 all the way out. */
+  breath: number;
+  sheltered: boolean;
+  shapes: FogShape[];
+  shapeT: number;
+  biteT: number;
+  /** The whiteout (0..1). */
   white: number;
-  breathing: number;
-  /** Lunges still to come in this strike (desperate: two). */
-  lunges: number;
-  /** Pip's fighting back (down to a third). */
   pipFights: boolean;
-  /** Its intro is the cinematic (the first time you walk in). */
+  beepT: number;
   cinematic: boolean;
-  /** The cinematic: where its rings start, and where it comes up. */
   cineFrom: Vec3;
   cineTo: Vec3;
-  /** Seconds left on guard after it sank (shots pass through it). */
-  wary: number;
-  /** How stirred it is (shot damage; FOG.stir.need flushes it). */
-  stir: number;
 }
-
 export interface FogOut {
-  /** Pip beeped from inside it. `urgent`: it's about to strike. `dim`: it's on guard. */
   beep: { at: Vec3; urgent: boolean; dim: boolean } | null;
-  /** It started rising to strike. */
-  rose: boolean;
-  /** It lunged. */
-  lunged: boolean;
-  /** It sank back into the mist. */
-  sank: boolean;
-  /** It sank after being up, and came up again somewhere else (where it went down), on guard. */
-  vanished: Vec3 | null;
-  /** Off guard again: shots reach it. */
-  ready: boolean;
+  cues: { what: FogCue; at: Vec3 }[];
   shots: EnemyShot[];
-  /** It started snuffing a lantern (here); a lantern went out (here). */
-  snuffing: Vec3 | null;
-  snuffed: Vec3 | null;
-  /** A whiteout: it breathed in; the mist closed in; it lifted. */
-  breath: boolean;
-  whiteout: boolean;
-  cleared: boolean;
-  /** Pip started fighting back. */
-  pipFights: boolean;
-  /** The cinematic: it rose in front of you. */
-  risen: boolean;
+  hurts: { amount: number; from: Vec3; by: string }[];
+  /** You're carried along (m/s). */
+  push: Vec3 | null;
+  freed: boolean;
 }
 
-const half = (b: Boss) => b.hp <= FOG.hp / 2;
-const pick = <T,>(b: Boss, pair: readonly T[]) => pair[half(b) ? 1 : 0];
-
-function setMode(b: Boss, mode: BossMode): void {
-  if (mode !== 'idle') b.last = mode;
-  b.mode = mode;
-  b.t = 0;
-}
+const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
+const setMode = (b: Boss, m: BossMode) => { b.last = b.mode; b.mode = m; b.t = 0; };
+const fighting = (b: Boss) => b.mode !== 'dormant' && b.mode !== 'intro' && b.mode !== 'dying' && b.mode !== 'dead' && b.mode !== 'transform';
+const byAct = <T,>(b: Boss, v: readonly T[]): T => v[b.fog!.act - 1];
 
 export function createFog(spawn: BossSpawn): FogState {
+  const hand = (): FogHand => ({ pos: { ...spawn.pos, y: spawn.pos.y + FOG.hand.height }, hp: FOG.hand.hp, state: 'up', t: 0 });
   return {
-    surfaceY: spawn.pos.y,
-    waypoint: { ...spawn.pos },
-    beepT: 0.5,
-    spitT: FOG.spitEvery[0],
-    rippleT: 0,
-    ripples: [],
-    shown: 0,
-    lunge: { x: 0, z: -1 },
-    wasFlushed: false,
-    lanterns: (spawn.lanterns ?? []).map((pos) => ({ pos: { ...pos }, lit: false, snuff: 0 })),
-    target: -1,
-    inLight: false,
-    whiteIn: FOG.whiteout.first,
-    white: 0,
-    breathing: 0,
-    lunges: 0,
-    pipFights: false,
-    cinematic: false,
-    cineFrom: { ...spawn.pos },
-    cineTo: { ...spawn.pos },
-    wary: 0,
-    stir: 0,
+    act: 1, floorY: spawn.pos.y, mid: { ...spawn.pos },
+    lanterns: (spawn.lanterns ?? []).map((pos) => ({ pos: { ...pos }, lit: true, left: Infinity, snuff: 0 })),
+    stones: (spawn.perches ?? []).map((p) => ({ ...p })),
+    shown: 0, big: 0, solid: false, ang: 0, dirn: 1, bag: [], stage: 0, dir: { x: 0, z: 1 }, left: 0, rushes: 0, hurt: 0, why: 'light', target: -1,
+    waves: [], hands: [hand(), hand()], arm: null, breath: 0, sheltered: false, shapes: [], shapeT: 0, biteT: 0, white: 0, pipFights: false, beepT: 1,
+    cinematic: false, cineFrom: { ...spawn.pos }, cineTo: { ...spawn.pos },
   };
 }
 
-export const fogCentre = (b: Boss): Vec3 => ({ x: b.pos.x, y: b.pos.y + FOG.centreY, z: b.pos.z });
-/** In the mist, out of sight (it can still be flushed out). */
-export const fogHidden = (b: Boss) => b.mode === 'idle' || b.mode === 'surface';
-/** Shots reach it: hidden (they stir it; not while it's on guard), or up (they hurt it). */
-export const fogTangible = (b: Boss) => (fogHidden(b) && !(b.fog!.wary > 0)) || b.mode === 'lunge' || b.mode === 'dazed';
-/** Up, and can be hurt. */
-export const fogOpen = (b: Boss) => b.mode === 'lunge' || b.mode === 'dazed';
-export const fogRadius = (b: Boss) => (fogHidden(b) ? (b.fog!.inLight ? FOG.litFlushRadius : FOG.flushRadius) : FOG.radius);
-/** Where you can find it even hidden: in a lantern's light, or with Pip fighting (its light on). */
-export const fogFound = (b: Boss) => !!b.fog && (b.fog.inLight || b.fog.pipFights);
+/** Where its heart is (what you hit). */
+export function fogCentre(b: Boss): Vec3 {
+  const f = b.fog!;
+  if (f.act === 2 && f.big > 0.5) return f.why === 'slump' && b.mode === 'dazed' ? { x: f.mid.x, y: f.floorY + FOG.giant.downY, z: f.mid.z - FOG.giant.down } : { x: f.mid.x, y: f.floorY + FOG.giant.head, z: f.mid.z - FOG.giant.back };
+  return { x: b.pos.x, y: b.pos.y + FOG.centreY, z: b.pos.z };
+}
+export const fogRadius = (b: Boss): number => (b.fog!.act === 2 ? FOG.giant.headRadius : FOG.radius);
+/** There to be hit: in the light, down, or with Pip's light on. */
+export function fogTangible(b: Boss): boolean {
+  const f = b.fog!;
+  if (!fighting(b) || b.mode === 'last') return false;
+  if (f.act === 2) return b.mode === 'dazed' && b.t > 0.5;
+  return f.act === 3 || f.solid || b.mode === 'dazed';
+}
+/** As low as its health goes in this act. */
+export const fogFloor = (b: Boss): number => (b.fog!.act === 3 ? 1 : FOG.hp * FOG.acts[b.fog!.act - 1]);
+/** It's been hit, this hard. */
+export function fogHurt(b: Boss, amount: number): void { b.fog!.hurt += amount; }
 
 export function fogTouches(b: Boss, box: Box): boolean {
-  if (!fogOpen(b)) return false;
-  const cx = Math.max(box.min.x, Math.min(b.pos.x, box.max.x));
-  const cz = Math.max(box.min.z, Math.min(b.pos.z, box.max.z));
-  return box.min.y < b.pos.y + FOG.height && box.max.y > b.pos.y - 0.5 && Math.hypot(cx - b.pos.x, cz - b.pos.z) < FOG.radius;
-}
-
-/** A shot found it in the mist: up it comes, dazed (and whatever it was snuffing stays lit). */
-export function flushFog(b: Boss): void {
   const f = b.fog!;
-  if (f.target >= 0) f.lanterns[f.target].snuff = 0;
-  f.target = -1;
-  setMode(b, 'dazed');
-  f.wasFlushed = true;
-  f.stir = 0;
+  if (f.act === 2 || !(b.mode === 'dash' && f.stage === 1)) return false;
+  const cx = Math.max(box.min.x, Math.min(b.pos.x, box.max.x)), cz = Math.max(box.min.z, Math.min(b.pos.z, box.max.z));
+  return box.min.y < b.pos.y + FOG.height && box.max.y > b.pos.y && Math.hypot(cx - b.pos.x, cz - b.pos.z) < 1.0;
 }
 
-/**
- * A shot found it in the mist. A stray bolt only stirs it: it takes a few close together (or a blast) to flush
- * it out, but in a lantern's light, or with Pip fighting, one does. True if it's flushed.
- */
-export function stirFog(b: Boss, amount: number): boolean {
-  const f = b.fog!;
-  f.stir += Math.max(0, amount);
-  if (fogFound(b) || f.stir >= FOG.stir.need - 1e-6) {
-    flushFog(b);
-    return true;
-  }
-  return false;
-}
-
-/** A shot hit a lantern: it lights (if it isn't). True if it did. */
+/** A shot at a lantern: it lights. Not in the whiteout. */
 export function lightLantern(f: FogState, i: number): boolean {
   const l = f.lanterns[i];
-  if (!l || l.lit) return false;
+  if (!l || f.act === 3 || f.breath > 0.3) return false;
+  if (l.lit && l.left > FOG.lantern.burn - 1) return false;
   l.lit = true;
+  l.left = FOG.lantern.burn;
   l.snuff = 0;
   return true;
 }
-
-const dist = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.z - b.z);
-
-/** The point of its pond nearest a place. */
-function nearestPond(b: Boss, to: Vec3): Vec3 {
-  let best = b.arena[0] ?? b.spawn, d = Infinity;
-  for (const p of b.arena) {
-    const k = dist(p, to);
-    if (k < d) {
-      d = k;
-      best = p;
-    }
-  }
-  return { x: best.x, y: b.fog!.surfaceY, z: best.z };
+const inLight = (f: FogState, p: Vec3, more = 0) => f.lanterns.some((l) => l.lit && dist(l.pos, p) < FOG.lantern.light + more);
+/** A hand that's down, in the light: solid. */
+export const handSolid = (b: Boss, i: number): boolean => b.fog!.act === 2 && b.fog!.hands[i].state === 'down' && inLight(b.fog!, b.fog!.hands[i].pos, 1);
+/** Shoot a hand: true if it breaks. */
+export function hitHand(b: Boss, i: number, damage: number): boolean {
+  const f = b.fog!, h = f.hands[i];
+  if (!handSolid(b, i)) return false;
+  h.hp -= damage;
+  b.flash = 0.12;
+  b.hp = Math.max(fogFloor(b), b.hp - damage * FOG.hand.share);
+  if (h.hp > 0) return false;
+  h.state = 'broken';
+  h.t = 0;
+  return true;
+}
+/** Shoot a shape: one's enough. */
+export function popShape(k: FogShape): boolean {
+  if (!k.alive) return false;
+  k.alive = false;
+  k.act = 'gone';
+  k.t = 0;
+  return true;
 }
 
-/** Somewhere in its pond to drift to: not too near you, not too far (in a whiteout, close). */
-function nextWaypoint(b: Boss, feet: Vec3, rng: () => number): Vec3 {
+function next(b: Boss, ctx: BossContext, out: FogOut): void {
   const f = b.fog!;
-  const [near, far] = f.white > 0 ? [2.5, FOG.whiteout.near + 2] : [FOG.near, FOG.far];
-  const ring = b.arena.filter((p) => dist(p, feet) >= near && dist(p, feet) <= far && dist(p, b.pos) > 2);
-  const pool = ring.length ? ring : b.arena;
-  const p = pool[Math.floor(rng() * pool.length)] ?? b.spawn;
-  return { x: p.x, y: f.surfaceY, z: p.z };
-}
-
-/** Sunk back in after being up: it comes up somewhere else in the pond, well away from where it went down. */
-function hop(b: Boss, feet: Vec3, rng: () => number): void {
-  const from = { ...b.pos };
-  const away = b.arena.filter((p) => dist(p, from) >= FOG.hop);
-  const ring = away.filter((p) => dist(p, feet) >= FOG.near && dist(p, feet) <= FOG.far + 3);
-  const pool = ring.length ? ring : away;
-  const p = pool.length
-    ? pool[Math.floor(rng() * pool.length)]
-    : b.arena.reduce((a, c) => (dist(c, from) > dist(a, from) ? c : a), b.arena[0] ?? b.spawn);
-  b.pos = { x: p.x, y: b.fog!.surfaceY, z: p.z };
-}
-
-/** Where to go next: often a lit lantern, to snuff it; otherwise round you. */
-function plan(b: Boss, feet: Vec3, rng: () => number): void {
-  const f = b.fog!;
-  f.target = -1;
-  const lit = f.lanterns.map((l, i) => (l.lit ? i : -1)).filter((i) => i >= 0);
-  if (lit.length && f.white <= 0 && rng() < FOG.lantern.chance) {
-    // The nearest lit one to it
-    const i = lit.reduce((a, c) => (dist(f.lanterns[c].pos, b.pos) < dist(f.lanterns[a].pos, b.pos) ? c : a));
-    f.target = i;
-    f.waypoint = nearestPond(b, f.lanterns[i].pos);
-    return;
+  if (!f.bag.length) f.bag = f.act === 1 ? ['dash', 'siphon', 'dash', 'volley'] : f.act === 2 ? ['slam', 'slam', 'sweep', 'slam', 'gale'] : ['ring'];
+  let i = Math.floor(ctx.rng() * f.bag.length);
+  // (Act 2 opens with its hands; the same thing never comes round twice running but for those)
+  if (f.act === 2 && b.last === 'transform') i = f.bag.indexOf('slam');
+  else if (f.bag[i] === b.last && b.last !== 'slam') i = (i + 1) % f.bag.length;
+  let m = f.bag.splice(i, 1)[0];
+  if (m === 'siphon' && !f.lanterns.some((l) => l.lit)) m = 'dash';
+  setMode(b, m);
+  f.stage = 0;
+  f.hurt = 0;
+  if (m === 'dash') f.rushes = f.act === 1 && b.hp < FOG.hp * 0.83 ? 2 : 1;
+  if (m === 'siphon') {
+    f.target = f.lanterns.map((l, k) => ({ l, k })).filter((q) => q.l.lit).sort((p, q) => dist(p.l.pos, ctx.feet) - dist(q.l.pos, ctx.feet))[0].k;
   }
-  f.waypoint = nextWaypoint(b, feet, rng);
-}
-
-function spit(b: Boss, chest: Vec3): EnemyShot[] {
-  const from = fogCentre(b);
-  const dx = chest.x - from.x, dy = chest.y - from.y, dz = chest.z - from.z;
-  const base = Math.atan2(dx, dz);
-  const pitch = Math.atan2(dy, Math.hypot(dx, dz) || 1);
-  const n = pick(b, FOG.spitCount);
-  const shots: EnemyShot[] = [];
-  for (let i = 0; i < n; i++) {
-    const a = base + (i - (n - 1) / 2) * FOG.spitSpread;
-    const s = FOG.spitSpeed;
-    shots.push({
-      pos: { ...from },
-      vel: { x: Math.sin(a) * Math.cos(pitch) * s, y: Math.sin(pitch) * s, z: Math.cos(a) * Math.cos(pitch) * s },
-      life: ENEMY_SHOT.life * 1.5,
-      look: 'mist',
-      damage: FOG.spitDamage,
-    });
+  if (m === 'slam') {
+    // The hand on your side of it; if that one's broken, the other
+    const want = ctx.feet.x > f.mid.x ? 1 : 0, k = f.hands[want].state === 'up' ? want : 1 - want;
+    f.target = k;
+    const h = f.hands[k];
+    if (h.state !== 'up') return void setMode(b, 'idle');
+    h.state = 'over';
+    h.t = 0;
+    out.cues.push({ what: 'over', at: { ...h.pos } });
   }
-  return shots;
+  if (m === 'sweep') {
+    const d = (ctx.rng() < 0.5 ? 1 : -1) as 1 | -1;
+    f.arm = { a: -d * FOG.sweep.from, dirn: d, on: false };
+    out.cues.push({ what: 'sweepWarn', at: ctx.feet });
+  }
+  if (m === 'gale') out.cues.push({ what: 'in', at: fogCentre(b) });
 }
 
-/** Into the strike: it stops, bubbles boil up, Pip beeps fast. */
-function rise(b: Boss, out: FogOut): void {
-  const f = b.fog!;
-  if (f.target >= 0) f.lanterns[f.target].snuff = 0;
-  f.target = -1;
-  f.wary = 0;
-  f.lunges = f.pipFights ? 2 : 1;
-  setMode(b, 'surface');
-  f.beepT = 0;
-  out.rose = true;
+const face = (b: Boss, p: Vec3) => { b.yaw = Math.atan2(-(p.x - b.pos.x), -(p.z - b.pos.z)); };
+/** Inside the grove. */
+function keepIn(f: FogState, p: Vec3, r = FOG.round - 1.5): void {
+  const d = dist(p, f.mid);
+  if (d > r) { p.x = f.mid.x + ((p.x - f.mid.x) / d) * r; p.z = f.mid.z + ((p.z - f.mid.z) / d) * r; }
 }
-
-/** The cinematic: lit lanterns; its rings come across the pond, snuffing them; it rises before you; it sinks. */
+function daze(b: Boss, why: keyof typeof FOG.dazed): void {
+  b.fog!.why = why;
+  b.fog!.hurt = 0;
+  setMode(b, 'dazed');
+}
 function cinematic(b: Boss, f: FogState, dt: number, ctx: BossContext, out: FogOut): void {
-  const c = FOG.cine;
-  const t = b.t;
-  if (b.t - dt <= 0 || t < c.trailFrom) {
-    // The far side of the pond from you, and where it'll come up: just in front of you
-    if (b.t - dt <= 0) {
-      for (const l of f.lanterns) l.lit = true;
-      const far = b.arena.reduce((a, p) => (dist(p, ctx.feet) > dist(a, ctx.feet) ? p : a), b.arena[0] ?? b.spawn);
-      f.cineFrom = { x: far.x, y: f.surfaceY, z: far.z };
-      const dx = far.x - ctx.feet.x, dz = far.z - ctx.feet.z, l = Math.hypot(dx, dz) || 1;
-      f.cineTo = nearestPond(b, { x: ctx.feet.x + (dx / l) * c.ahead, y: 0, z: ctx.feet.z + (dz / l) * c.ahead });
-    }
-    b.pos = { ...f.cineFrom };
-    f.shown = 0;
-  } else if (t < c.trailTo) {
-    // Across the pond at you, under the mist; the lanterns go out as it passes, one after another
-    const k = (t - c.trailFrom) / (c.trailTo - c.trailFrom);
-    const e = k * k * (3 - 2 * k);
-    b.pos = { x: f.cineFrom.x + (f.cineTo.x - f.cineFrom.x) * e, y: f.surfaceY, z: f.cineFrom.z + (f.cineTo.z - f.cineFrom.z) * e };
-    const n = f.lanterns.length;
-    // Out in order of how far they are from you, the far ones first
-    const order = f.lanterns.map((_, i) => i).sort((a, z) => dist(f.lanterns[z].pos, ctx.feet) - dist(f.lanterns[a].pos, ctx.feet));
+  const c = FOG.cine, t = b.t;
+  if (t - dt <= 0) {
+    for (const l of f.lanterns) { l.lit = true; l.left = Infinity; }
+    const dx = f.mid.x - ctx.feet.x, dz = f.mid.z - ctx.feet.z, l = Math.hypot(dx, dz) || 1, u = { x: dx / l, z: dz / l };
+    f.cineFrom = { x: f.mid.x + u.x * 15, y: f.floorY, z: f.mid.z + u.z * 15 };
+    f.cineTo = { x: ctx.feet.x + u.x * c.ahead, y: f.floorY, z: ctx.feet.z + u.z * c.ahead };
+  }
+  if (t < c.trailTo) {
+    const k = Math.max(0, (t - c.trailFrom) / (c.trailTo - c.trailFrom)), e = k * k * (3 - 2 * k);
+    b.pos = { x: f.cineFrom.x + (f.cineTo.x - f.cineFrom.x) * e, y: f.floorY, z: f.cineFrom.z + (f.cineTo.z - f.cineFrom.z) * e };
+    f.shown = 0.35;
+    // Out they go, the far ones first
+    const order = f.lanterns.map((_, i) => i).sort((p, q) => dist(f.lanterns[q].pos, ctx.feet) - dist(f.lanterns[p].pos, ctx.feet));
     order.forEach((i, j) => {
-      const at = c.trailFrom + ((j + 0.5) / n) * (c.trailTo - c.trailFrom);
-      if (f.lanterns[i].lit && t >= at) {
-        f.lanterns[i].lit = false;
-        out.snuffed = { ...f.lanterns[i].pos };
-      }
+      const l = f.lanterns[i];
+      if (l.lit && t >= c.trailFrom + ((j + 0.5) / order.length) * (c.trailTo - c.trailFrom)) { l.lit = false; out.cues.push({ what: 'snuffed', at: { ...l.pos } }); }
     });
-    f.shown = 0;
   } else if (t < c.sinkAt) {
-    // Up out of the water in front of you, towering, Pip in its chest
     b.pos = { ...f.cineTo };
-    if (t - dt < c.riseAt && t >= c.riseAt) out.risen = true;
-    f.shown = t < c.riseAt ? 0 : Math.min(1, (t - c.riseAt) / 1.1);
-    b.yaw = Math.atan2(-(ctx.feet.x - b.pos.x), -(ctx.feet.z - b.pos.z));
+    if (t - dt < c.riseAt && t >= c.riseAt) out.cues.push({ what: 'rise', at: { ...b.pos } });
+    f.shown = t < c.riseAt ? 0.3 : Math.min(1, (t - c.riseAt) / 1.2);
   } else {
-    // And back down into the mist
+    if (t - dt < c.sinkAt) out.cues.push({ what: 'gone', at: { ...b.pos } });
     f.shown = Math.max(0, 1 - (t - c.sinkAt) / 0.9);
   }
+  face(b, ctx.feet);
   b.introFill = Math.max(0, Math.min(1, (t - c.riseAt) / (c.sinkAt - c.riseAt)));
-  if (t >= c.end) {
-    f.cinematic = false;
-    setMode(b, 'idle');
-    plan(b, ctx.feet, ctx.rng);
-    f.spitT = pick(b, FOG.spitEvery);
-    out.sank = true;
-  }
+  if (t >= c.end) begin(b, f);
+}
+function begin(b: Boss, f: FogState): void {
+  f.cinematic = false;
+  b.introFill = 1;
+  // (One left burning, the furthest from the way in: something to start from)
+  f.lanterns.forEach((l, i) => { l.lit = i === 0; l.left = FOG.lantern.burn; l.snuff = 0; });
+  f.shown = 0;
+  f.ang = Math.PI;
+  setMode(b, 'idle');
+}
+
+function mistFan(b: Boss, ctx: BossContext): EnemyShot[] {
+  const m = FOG.mist, from = { x: b.pos.x, y: b.pos.y + 1.8, z: b.pos.z };
+  const dx = ctx.chest.x - from.x, dy = ctx.chest.y - from.y, dz = ctx.chest.z - from.z, l = Math.hypot(dx, dz) || 1, n = byAct(b, m.count);
+  return Array.from({ length: n }, (_, i) => {
+    const a = Math.atan2(dx, dz) + (i - (n - 1) / 2) * m.spread;
+    return { pos: { ...from }, vel: { x: Math.sin(a) * m.speed, y: (dy / l) * m.speed, z: Math.cos(a) * m.speed }, life: 4, look: 'mist' as const, damage: m.damage };
+  });
 }
 
 export function stepFog(b: Boss, dt: number, ctx: BossContext): FogOut {
-  const f = b.fog!;
-  const out: FogOut = { beep: null, rose: false, lunged: false, sank: false, vanished: null, ready: false, shots: [], snuffing: null, snuffed: null, breath: false, whiteout: false, cleared: false, pipFights: false, risen: false };
-  const faceYou = () => {
-    b.yaw = Math.atan2(-(ctx.feet.x - b.pos.x), -(ctx.feet.z - b.pos.z));
-  };
-  const moved = { x: b.pos.x, z: b.pos.z };
-  const fighting = b.mode !== 'dormant' && b.mode !== 'intro' && b.mode !== 'dying' && b.mode !== 'dead';
-
-  // Pip, beeping from inside it: faster the closer it is to striking
-  const urgent = b.mode === 'surface';
+  const f = b.fog!, out: FogOut = { beep: null, cues: [], shots: [], hurts: [], push: null, freed: false }, F = FOG;
+  const cue = (what: FogCue, at: Vec3 = b.pos) => void out.cues.push({ what, at: { ...at } });
+  const hurt = (amount: number, from: Vec3, by: string) => void out.hurts.push({ amount, from: { ...from }, by });
+  const on = fighting(b);
+  // Pip, from inside it: faster the closer it is to coming at you
+  const urgent = (b.mode === 'dash' && f.stage === 0) || b.mode === 'last';
   f.beepT -= dt;
   if (b.mode !== 'dying' && b.mode !== 'dead' && f.beepT <= 0) {
-    f.beepT = FOG.beep[b.mode === 'dormant' ? 0 : urgent ? 2 : 1] * (f.pipFights && !urgent ? 0.6 : 1);
-    out.beep = { at: fogCentre(b), urgent, dim: f.wary > 0 };
+    f.beepT = b.mode === 'dormant' ? 2 : urgent ? 0.3 : f.pipFights ? 0.7 : 1.2;
+    out.beep = { at: fogCentre(b), urgent, dim: false };
   }
-  // Settling, if it was stirred and left alone
-  f.stir = Math.max(0, f.stir - FOG.stir.decay * dt);
-  // On guard after sinking: then Pip's light comes back bright (a beep) and shots reach it again
-  if (f.wary > 0) {
-    f.wary -= dt;
-    if (f.wary <= 0) {
-      f.wary = 0;
-      f.beepT = 0;
-      out.ready = true;
-    }
+  // The lanterns burn down
+  if (on) for (const l of f.lanterns) {
+    if (!l.lit) continue;
+    l.left -= dt;
+    if (l.left <= 0) { l.lit = false; l.snuff = 0; cue('lampOut', l.pos); }
   }
-  // Down to a third: Pip fights back
-  if (fighting && !f.pipFights && b.hp <= FOG.desperate) {
-    f.pipFights = true;
-    out.pipFights = true;
+  // Its shockwaves
+  for (const w of f.waves) {
+    const was = w.r;
+    w.r += F.wave.speed * dt;
+    const d = dist(w.centre, ctx.feet);
+    if (d > was - F.wave.thick && d < w.r + F.wave.thick && ctx.feet.y < f.floorY + F.wave.high) hurt(F.wave.damage, w.centre, 'wave');
   }
+  f.waves = f.waves.filter((w) => w.r < F.wave.reach);
+  f.white += ((f.act === 3 && b.mode !== 'dying' && b.mode !== 'dead' ? 1 : 0) - f.white) * Math.min(1, dt * 1.4);
+  f.big += ((f.act === 2 && b.mode !== 'dying' ? 1 : 0) - f.big) * Math.min(1, dt * 1.6);
+  if (b.mode !== 'gale') f.breath += (0 - f.breath) * Math.min(1, dt * 4);
 
-  // The whiteout (from half health): it breathes in, the mist closes in, then it lifts
-  if (fighting && half(b)) {
-    if (f.white > 0) {
-      f.white -= dt;
-      if (f.white <= 0) {
-        f.white = 0;
-        out.cleared = true;
-        // ...and it comes for you out of it
-        if (b.mode === 'idle') rise(b, out);
-      }
-    } else if (f.breathing > 0) {
-      f.breathing -= dt;
-      if (f.breathing <= 0) {
-        f.breathing = 0;
-        f.white = FOG.whiteout.time;
-        out.whiteout = true;
-        if (b.mode === 'idle') plan(b, ctx.feet, ctx.rng);
-      }
-    } else if (b.mode === 'idle') {
-      f.whiteIn -= dt;
-      if (f.whiteIn <= 0) {
-        f.whiteIn = FOG.whiteout.every;
-        f.breathing = FOG.whiteout.warn;
-        out.breath = true;
-      }
+  // Down to the end of an act: it changes
+  if (on && b.mode !== 'last' && b.hp <= fogFloor(b)) {
+    f.waves = [];
+    f.arm = null;
+    f.bag = [];
+    if (f.act < 3) {
+      f.act = (f.act + 1) as 2 | 3;
+      for (const l of f.lanterns) { l.lit = false; l.snuff = 0; }
+      cue(f.act === 2 ? 'act2' : 'act3', fogCentre(b));
+      setMode(b, 'transform');
+      if (f.act === 3) { f.pipFights = true; f.biteT = F.white.bite; }
+      f.why = 'light';
+    } else {
+      // Nothing left: it runs, with Pip
+      setMode(b, 'last');
+      f.stage = 0;
+      f.shapeT = 0.8;
+      cue('last');
     }
-  } else if (!fighting && f.white > 0) {
-    f.white = 0;
-    out.cleared = true;
   }
 
   switch (b.mode) {
-    case 'dormant':
-    case 'dead':
-      f.shown = 0;
-      break;
+    case 'dormant': case 'dead': f.shown = 0; break;
     case 'intro':
-      if (f.cinematic) {
-        cinematic(b, f, dt, ctx, out);
+      if (f.cinematic) { cinematic(b, f, dt, ctx, out); break; }
+      b.pos = { x: f.mid.x, y: f.floorY, z: f.mid.z - 5 };
+      face(b, ctx.feet);
+      f.shown = Math.min(1, b.t / 0.5, (F.introTime - b.t) / 0.4);
+      b.introFill = Math.min(1, b.t / (F.introTime - 0.4));
+      if (b.t >= F.introTime) { cue('gone'); begin(b, f); }
+      break;
+    case 'transform':
+      if (f.act === 2) {
+        // Breathing it all in, and up it goes
+        f.shown = Math.min(1, b.t / 1.2);
+        if (b.t - dt < 1.6 && b.t >= 1.6) cue('risen', { x: f.mid.x, y: f.floorY, z: f.mid.z - F.giant.back });
+        b.yaw = Math.PI;
+        for (const [i, h] of f.hands.entries()) { h.hp = F.hand.hp; h.state = 'up'; rest(f, h, i, 1); }
+        if (b.t > 2.6 && b.t - dt <= 2.6) for (const i of [0, 3]) if (f.lanterns[i]) lightLantern(f, i);
+      } else {
+        // It comes apart; it's your size again, and everything's white
+        f.shown = Math.min(1, 0.2 + b.t / F.rise);
+        b.pos = { x: f.mid.x, y: f.floorY, z: f.mid.z - Math.max(5, F.giant.down - b.t * 4) };
+        if (b.t - dt < 2.2 && b.t >= 2.2) f.shapes = Array.from({ length: F.white.shapes }, (_, i) => ({ pos: { ...b.pos }, a: ((i + 1) / (F.white.shapes + 1)) * Math.PI * 2, act: 'ring' as const, t: 0, dir: { x: 0, z: 1 }, alive: true }));
+      }
+      if (b.t >= (f.act === 2 ? F.rise : 3)) setMode(b, 'idle');
+      break;
+    case 'idle':
+      if (f.act === 1) stalk(b, f, dt, ctx);
+      if (f.act === 3) { setMode(b, 'ring'); f.stage = 0; break; }
+      if (b.t >= byAct(b, F.idle)) next(b, ctx, out);
+      break;
+    case 'dash': {
+      // Its eyes blaze; it's coming
+      if (f.stage === 0) {
+        face(b, ctx.feet);
+        f.shown = 0.45;
+        if (b.t - dt <= 0) cue('warn');
+        if (b.t < F.rush.warn - F.rush.lock) { const dx = ctx.feet.x - b.pos.x, dz = ctx.feet.z - b.pos.z, l = Math.hypot(dx, dz) || 1; f.dir = { x: dx / l, z: dz / l }; f.left = l + F.rush.past; }
+        if (b.t >= F.rush.warn) { f.stage = 1; b.t = 0; cue('rush'); }
         break;
       }
-      // It rises out of the pond for a look at you, then sinks back in
-      faceYou();
-      f.shown = b.t < FOG.introTime - FOG.sinkTime ? Math.min(1, b.t / 0.8) : Math.max(0, (FOG.introTime - b.t) / FOG.sinkTime);
-      b.introFill = Math.max(0, Math.min(1, (b.t - 0.4) / (FOG.introTime - 0.4 - FOG.sinkTime)));
-      if (b.t >= FOG.introTime) {
-        setMode(b, 'idle');
-        plan(b, ctx.feet, ctx.rng);
-        f.spitT = pick(b, FOG.spitEvery);
-        out.sank = true;
-      }
-      break;
-    case 'idle': {
-      // Hidden: drifting round you (or to a lantern), spitting now and then
-      f.shown = 0;
-      const l = f.target >= 0 ? f.lanterns[f.target] : null;
-      if (l && !l.lit) f.target = -1; // (someone else's problem now)
-      if (l && l.snuff > 0) {
-        // Snuffing it: holding still while the flame gutters
-        l.snuff -= dt;
-        if (l.snuff <= 0) {
-          l.snuff = 0;
-          l.lit = false;
-          out.snuffed = { ...l.pos };
-          plan(b, ctx.feet, ctx.rng);
-        }
-      } else if (f.wary > 0) {
-        // On guard where it came up: lurking, so you have to find it again over there
-      } else {
-        const dx = f.waypoint.x - b.pos.x, dz = f.waypoint.z - b.pos.z;
-        const d = Math.hypot(dx, dz);
-        const step = pick(b, FOG.drift) * dt;
-        if (d <= step) {
-          b.pos.x = f.waypoint.x;
-          b.pos.z = f.waypoint.z;
-          if (f.target >= 0 && f.lanterns[f.target].lit && dist(b.pos, f.lanterns[f.target].pos) < FOG.lantern.reach + 1.5) {
-            f.lanterns[f.target].snuff = FOG.lantern.snuff;
-            out.snuffing = { ...f.lanterns[f.target].pos };
-          } else plan(b, ctx.feet, ctx.rng);
-        } else {
-          b.pos.x += (dx / d) * step;
-          b.pos.z += (dz / d) * step;
-        }
-      }
-      b.pos.y = f.surfaceY;
-      // No spitting in a whiteout: it's coming for you
-      f.spitT -= dt;
-      if (f.spitT <= 0 && f.white <= 0 && f.breathing <= 0) {
-        f.spitT = pick(b, FOG.spitEvery);
-        out.shots = spit(b, ctx.chest);
-      }
-      const snuffing = f.target >= 0 && f.lanterns[f.target].snuff > 0;
-      if (f.wary > 0) b.t = 0; // (its stalk starts once it's off guard)
-      if (b.t >= pick(b, FOG.stalk) && !snuffing && f.white <= 0 && f.breathing <= 0) rise(b, out);
-      break;
-    }
-    case 'surface':
-      // Rising: it stops, bubbles boil up, Pip beeps fast. Then it comes for you.
-      faceYou();
-      f.shown = Math.min(0.35, (b.t / pick(b, FOG.riseTime)) * 0.35);
-      if (b.t >= pick(b, FOG.riseTime)) {
-        const dx = ctx.feet.x - b.pos.x, dz = ctx.feet.z - b.pos.z;
-        const d = Math.hypot(dx, dz) || 1;
-        f.lunge = { x: dx / d, z: dz / d };
-        f.wasFlushed = false;
-        f.lunges--;
-        setMode(b, 'lunge');
-        out.lunged = true;
-      }
-      break;
-    case 'lunge': {
-      f.shown = 1;
-      b.yaw = Math.atan2(-f.lunge.x, -f.lunge.z);
-      const k = 1 - b.t / FOG.lungeTime; // slowing as it goes
-      const step = FOG.lungeSpeed * Math.max(0.2, k) * dt;
-      const nx = b.pos.x + f.lunge.x * step, nz = b.pos.z + f.lunge.z * step;
-      // It stays over its pond
-      if (b.arena.some((p) => Math.abs(p.x - nx) < 1.2 && Math.abs(p.z - nz) < 1.2)) {
-        b.pos.x = nx;
-        b.pos.z = nz;
-      }
-      if (b.t >= FOG.lungeTime) {
-        if (f.lunges > 0) {
-          // Desperate: it turns, and comes again
-          setMode(b, 'surface');
-          b.t = pick(b, FOG.riseTime) - FOG.relunge;
-        } else setMode(b, 'dazed');
+      f.shown = f.solid ? 1 : 0.6;
+      b.yaw = Math.atan2(-f.dir.x, -f.dir.z);
+      const step = Math.min(f.left, F.rush.speed * dt);
+      b.pos.x += f.dir.x * step;
+      b.pos.z += f.dir.z * step;
+      f.left -= step;
+      keepIn(f, b.pos);
+      if (f.hurt >= F.stagger) { cue('down'); daze(b, 'light'); break; }
+      if (f.left <= 0 || (dist(b.pos, f.mid) > F.round - 1.7 && f.dir.x * (b.pos.x - f.mid.x) + f.dir.z * (b.pos.z - f.mid.z) > 0)) {
+        f.rushes--;
+        if (f.rushes > 0) { f.stage = 0; b.t = F.rush.warn - F.rush.twice - F.rush.lock; cue('warn'); }
+        else { f.ang = Math.atan2(b.pos.x - ctx.feet.x, b.pos.z - ctx.feet.z); f.dirn = f.dirn === 1 ? -1 : 1; setMode(b, 'idle'); }
       }
       break;
     }
-    case 'dazed':
-      // Up and reeling: now it can be hurt
-      f.shown = 1;
-      b.yaw += dt * 1.5;
-      if (b.t >= (f.wasFlushed ? FOG.flushed : FOG.dazed)) setMode(b, 'sink');
+    case 'siphon': {
+      // At a lantern, to put it out
+      const l = f.lanterns[f.target];
+      if (f.hurt >= F.stagger) { l.snuff = 0; cue('down'); daze(b, 'light'); break; }
+      if (!l?.lit) { setMode(b, 'idle'); break; }
+      const dx = l.pos.x - b.pos.x, dz = l.pos.z - b.pos.z, d = Math.hypot(dx, dz);
+      f.shown = f.solid ? 0.95 : 0.3;
+      if (d > F.snuff.reach) {
+        const s = Math.min(d - F.snuff.reach + 0.01, F.snuff.speed * dt);
+        b.pos.x += (dx / d) * s;
+        b.pos.z += (dz / d) * s;
+        face(b, l.pos);
+        break;
+      }
+      if (l.snuff <= 0) { l.snuff = F.snuff.time; cue('snuffing', l.pos); }
+      l.snuff -= dt;
+      if (l.snuff <= 0) { l.snuff = 0; l.lit = false; cue('snuffed', l.pos); setMode(b, 'idle'); }
       break;
-    case 'sink':
-      f.shown = Math.max(0, 1 - b.t / FOG.sinkTime);
-      if (b.t >= FOG.sinkTime) {
-        // Gone, and somewhere else when it next shows: on guard for a while
-        out.vanished = { ...b.pos };
-        hop(b, ctx.feet, ctx.rng);
-        f.wary = pick(b, FOG.wary);
-        f.stir = 0;
-        f.ripples = [];
-        setMode(b, 'idle');
-        plan(b, ctx.feet, ctx.rng);
-        f.spitT = pick(b, FOG.spitEvery) * 0.6 + f.wary * 0.5;
-        out.sank = true;
+    }
+    case 'volley':
+      if (f.stage === 0 && b.t - dt <= 0) cue('mist');
+      stalk(b, f, dt, ctx);
+      f.shown = 0.4;
+      if (b.t >= F.mist.warn + f.stage * F.mist.every) { out.shots = mistFan(b, ctx); f.stage++; }
+      if (f.stage >= F.mist.waves) setMode(b, 'idle');
+      break;
+    case 'dazed': {
+      f.shown = 1;
+      if (f.why === 'slump') {
+        if (b.t >= F.dazed.slump) {
+          f.why = 'light';
+          for (const [i, h] of f.hands.entries()) { h.hp = F.hand.hp; h.state = 'up'; rest(f, h, i, 1); }
+          cue('handUp', fogCentre(b));
+          setMode(b, 'idle');
+        }
+      } else if (b.t >= F.dazed[f.why]) { cue('gone'); f.ang += Math.PI * (0.6 + ctx.rng() * 0.8); setMode(b, 'idle'); }
+      break;
+    }
+    case 'slam': {
+      const h = f.hands[f.target];
+      h.t += dt;
+      if (h.state === 'over') {
+        const dx = ctx.feet.x - h.pos.x, dz = ctx.feet.z - h.pos.z, d = Math.hypot(dx, dz), s = Math.min(d, F.hand.follow * dt * (d > 5 ? 2.4 : 1));
+        if (d > 0.01) { h.pos.x += (dx / d) * s; h.pos.z += (dz / d) * s; }
+        h.pos.y += (f.floorY + F.hand.height - 2 - h.pos.y) * Math.min(1, dt * 5);
+        if (h.t >= F.hand.over && d < 6) { h.state = 'hang'; h.t = 0; }
+      } else if (h.state === 'hang') {
+        if (h.t > F.hand.hang) h.pos.y = Math.max(f.floorY + 0.7, h.pos.y - ((F.hand.height - 2) / F.hand.fall) * dt);
+        else h.pos.y += dt * 2;
+        if (h.pos.y <= f.floorY + 0.71) {
+          h.state = 'down';
+          h.t = 0;
+          f.waves.push({ centre: { x: h.pos.x, y: f.floorY, z: h.pos.z }, r: 1.2 });
+          cue('slam', h.pos);
+          if (dist(h.pos, ctx.feet) < F.hand.hit && ctx.feet.y < f.floorY + 2.6) hurt(F.hand.damage, h.pos, 'hand');
+        }
+      } else if (h.state === 'broken' || h.t >= F.hand.down) {
+        if (h.state !== 'broken') { h.state = 'up'; h.hp = Math.min(F.hand.hp, h.hp + 2); cue('handUp', h.pos); }
+        if (f.hands.every((k) => k.state === 'broken')) { cue('slump', fogCentre(b)); daze(b, 'slump'); }
+        else setMode(b, 'idle');
       }
       break;
+    }
+    case 'sweep': {
+      const a = f.arm!;
+      if (!a.on) {
+        if (b.t >= F.sweep.warn) { a.on = true; b.t = 0; cue('sweep'); }
+        break;
+      }
+      const was = a.a;
+      a.a = a.dirn * F.sweep.from * (-1 + (2 * b.t) / F.sweep.time);
+      const pivot = { x: f.mid.x, z: f.mid.z - F.giant.back };
+      const mine = Math.atan2(ctx.feet.x - pivot.x, ctx.feet.z - pivot.z), away = dist(ctx.feet, pivot), wide = F.sweep.thick / away;
+      if (Math.min(was, a.a) - wide < mine && mine < Math.max(was, a.a) + wide && ctx.feet.y < f.floorY + F.sweep.high) hurt(F.sweep.damage, { x: ctx.feet.x - a.dirn, y: ctx.feet.y, z: ctx.feet.z }, 'sweep');
+      for (const l of f.lanterns) {
+        const la = Math.atan2(l.pos.x - pivot.x, l.pos.z - pivot.z);
+        if (l.lit && (la - was) * (la - a.a) <= 0) { l.lit = false; l.snuff = 0; cue('snuffed', l.pos); }
+      }
+      if (b.t >= F.sweep.time) { f.arm = null; setMode(b, 'idle'); }
+      break;
+    }
+    case 'gale': {
+      const g = F.gale;
+      // In: it drags you; out: it throws you, but not behind a stone
+      f.sheltered = f.stones.some((s) => ctx.feet.z > s.z && ctx.feet.z - s.z < g.shelter && Math.abs(ctx.feet.x - s.x) < g.wide);
+      if (b.t < g.in) {
+        f.breath = -Math.min(1, b.t / 0.5);
+        out.push = { x: 0, y: 0, z: -g.pull };
+        break;
+      }
+      if (b.t - dt < g.in) {
+        cue('gale', fogCentre(b));
+        for (const l of f.lanterns) if (l.lit) { l.lit = false; l.snuff = 0; cue('snuffed', l.pos); }
+      }
+      f.breath = 1;
+      if (!f.sheltered) {
+        out.push = { x: 0, y: 0, z: g.push };
+        if (dist(ctx.feet, f.mid) > F.round - 1.7 && ctx.feet.z > f.mid.z) hurt(g.damage, { x: ctx.feet.x, y: ctx.feet.y, z: ctx.feet.z + 1 }, 'thorns');
+      }
+      if (b.t >= g.in + g.out) { cue('galeEnd'); setMode(b, 'idle'); }
+      break;
+    }
+    case 'ring': ring(b, f, dt, ctx, out); break;
+    case 'last': {
+      // Away from you, slower and slower; its shapes get in your way
+      f.shown = 1;
+      const dx = b.pos.x - ctx.feet.x, dz = b.pos.z - ctx.feet.z, d = Math.hypot(dx, dz) || 1, r = dist(b.pos, f.mid);
+      // (Along the edge of the grove, not into it)
+      let ux = dx / d, uz = dz / d;
+      if (r > 11) {
+        const ox = (b.pos.x - f.mid.x) / r, oz = (b.pos.z - f.mid.z) / r, k = Math.min(1, (r - 11) / 4), s = Math.sign(ux * -oz + uz * ox) || 1;
+        ux = ux * (1 - k) + -oz * s * k - ox * k * 0.4;
+        uz = uz * (1 - k) + ox * s * k - oz * k * 0.4;
+        const l = Math.hypot(ux, uz) || 1;
+        ux /= l; uz /= l;
+      }
+      const v = Math.max(1.5, F.last.speed - b.t * F.last.tire * 2) * (d < 12 ? 1 : 0.6);
+      b.pos.x += ux * v * dt;
+      b.pos.z += uz * v * dt;
+      keepIn(f, b.pos);
+      b.yaw = Math.atan2(-ux, -uz);
+      f.shapeT -= dt;
+      const k = f.shapes.find((q) => q.act === 'ring' && q.alive) ?? f.shapes.find((q) => !q.alive && q.t > 0.8);
+      if (f.shapeT <= 0 && k && d > 4) {
+        f.shapeT = F.last.shape;
+        Object.assign(k, { pos: { x: b.pos.x, y: f.floorY, z: b.pos.z }, act: 'warn', t: 0, alive: true });
+        cue('shape', k.pos);
+      }
+      shapes(b, f, dt, ctx, out, false);
+      if (Math.hypot(ctx.feet.x - b.pos.x, ctx.feet.z - b.pos.z) < F.last.reach) {
+        // You reach in
+        f.shapes = [];
+        cue('freed', fogCentre(b));
+        out.freed = true;
+        b.hp = 0;
+        setMode(b, 'dying');
+      }
+      break;
+    }
     case 'dying':
-      f.shown = Math.max(0, 1 - b.t / FOG.dyingTime);
-      if (b.t >= FOG.dyingTime) setMode(b, 'dead');
+      f.shown = Math.max(0, 1 - b.t / (F.dyingTime * 0.8));
+      if (b.t >= F.dyingTime) setMode(b, 'dead');
       break;
   }
-
-  // In a lantern's light: a dark shape you can see (and a shot needn't be so close)
-  f.inLight = fogHidden(b) && f.lanterns.some((l) => l.lit && dist(l.pos, b.pos) < FOG.lantern.light);
-  if (f.inLight && b.mode === 'idle') f.shown = Math.max(f.shown, FOG.silhouette);
-
-  // Rings on the water where it moves (and lots, boiling, while it rises or snuffs)
-  for (const r of f.ripples) r.age += dt;
-  f.ripples = f.ripples.filter((r) => r.age < FOG.rippleLife);
-  const snuffing = f.target >= 0 && f.lanterns[f.target]?.snuff > 0;
-  const went = Math.hypot(b.pos.x - moved.x, b.pos.z - moved.z) > 0 || b.mode === 'surface' || snuffing;
-  f.rippleT -= dt;
-  if (went && b.mode !== 'dormant' && b.mode !== 'dying' && b.mode !== 'dead' && f.rippleT <= 0) {
-    f.rippleT = b.mode === 'surface' ? FOG.rippleEvery / 3 : FOG.rippleEvery;
-    const j = b.mode === 'surface' ? 0.6 : 0;
-    f.ripples.push({ pos: { x: b.pos.x + (ctx.rng() - 0.5) * j, y: f.surfaceY, z: b.pos.z + (ctx.rng() - 0.5) * j }, age: 0 });
-  }
+  const was = f.solid;
+  f.solid = f.act === 3 || (f.act === 1 && inLight(f, b.pos));
+  if (f.solid && !was && f.act === 1 && fighting(b)) cue('solid');
+  if (f.act === 1 && f.solid && (b.mode === 'idle' || b.mode === 'volley')) f.shown = Math.max(f.shown, 0.8);
   return out;
+}
+
+/** Its hands, up out of the way, either side of it. */
+function rest(f: FogState, h: FogHand, i: number, k: number): void {
+  const to = { x: f.mid.x + (i ? 1 : -1) * 10, y: f.floorY + FOG.hand.height, z: f.mid.z - 17 };
+  h.pos = { x: h.pos.x + (to.x - h.pos.x) * k, y: h.pos.y + (to.y - h.pos.y) * k, z: h.pos.z + (to.z - h.pos.z) * k };
+}
+
+/** Round you, out past the light. */
+function stalk(b: Boss, f: FogState, dt: number, ctx: BossContext): void {
+  const s = FOG.stalk;
+  f.ang += f.dirn * s.turn * dt;
+  const want = { x: ctx.feet.x + Math.sin(f.ang) * s.near, y: f.floorY, z: ctx.feet.z + Math.cos(f.ang) * s.near };
+  // (Out of the grove that way: round the other way)
+  if (dist(want, f.mid) > FOG.round - 1.5) f.ang += f.dirn * s.turn * 3 * dt;
+  keepIn(f, want);
+  // It doesn't like the lanterns
+  for (const l of f.lanterns) {
+    const d = dist(want, l.pos), r = FOG.lantern.light + 1;
+    if (l.lit && d < r) { want.x = l.pos.x + ((want.x - l.pos.x) / (d || 1)) * r; want.z = l.pos.z + ((want.z - l.pos.z) / (d || 1)) * r; }
+  }
+  keepIn(f, want);
+  const dx = want.x - b.pos.x, dz = want.z - b.pos.z, d = Math.hypot(dx, dz), step = Math.min(d, s.speed * dt);
+  if (d > 0.01) { b.pos.x += (dx / d) * step; b.pos.z += (dz / d) * step; }
+  b.pos.y = f.floorY;
+  face(b, ctx.feet);
+  f.shown += (0.16 - f.shown) * Math.min(1, dt * 5);
+}
+
+/** The whiteout: FOG and its shapes round you, coming in one at a time. Only one of them has Pip. */
+function ring(b: Boss, f: FogState, dt: number, ctx: BossContext, out: FogOut): void {
+  const w = FOG.white;
+  f.shown = 1;
+  f.biteT -= dt;
+  if (f.biteT <= 0 && f.stage !== 2) {
+    f.biteT = w.bite;
+    out.cues.push({ what: 'bite', at: fogCentre(b) });
+    return daze(b, 'pip');
+  }
+  f.shapeT -= dt;
+  if (f.stage === 0) {
+    // Going round
+    f.ang += f.dirn * 0.8 * dt;
+    const want = { x: ctx.feet.x + Math.sin(f.ang) * w.ring, y: f.floorY, z: ctx.feet.z + Math.cos(f.ang) * w.ring };
+    keepIn(f, want);
+    const dx = want.x - b.pos.x, dz = want.z - b.pos.z, d = Math.hypot(dx, dz), s = Math.min(d, 9 * dt);
+    if (d > 0.01) { b.pos.x += (dx / d) * s; b.pos.z += (dz / d) * s; }
+    face(b, ctx.feet);
+    if (f.shapeT <= 0) {
+      f.shapeT = w.every;
+      const up = f.shapes.filter((k) => k.alive && k.act === 'ring');
+      const pick = Math.floor(ctx.rng() * (up.length + 1));
+      if (pick === up.length || !up.length) {
+        if (ctx.rng() < 0.35) out.shots.push(...mistFan(b, ctx));
+        else { f.stage = 1; b.t = 0; out.cues.push({ what: 'warn', at: { ...b.pos } }); }
+      } else { up[pick].act = 'warn'; up[pick].t = 0; out.cues.push({ what: 'shape', at: { ...up[pick].pos } }); }
+    }
+  } else if (f.stage === 1) {
+    face(b, ctx.feet);
+    if (b.t < w.warn - 0.2) { const dx = ctx.feet.x - b.pos.x, dz = ctx.feet.z - b.pos.z, l = Math.hypot(dx, dz) || 1; f.dir = { x: dx / l, z: dz / l }; f.left = l + 6; }
+    if (b.t >= w.warn) { f.stage = 2; out.cues.push({ what: 'rush', at: { ...b.pos } }); }
+  } else {
+    const s = Math.min(f.left, w.speed * dt);
+    b.pos.x += f.dir.x * s;
+    b.pos.z += f.dir.z * s;
+    f.left -= s;
+    keepIn(f, b.pos);
+    if (Math.hypot(ctx.feet.x - b.pos.x, ctx.feet.z - b.pos.z) < 1.2 && ctx.feet.y < f.floorY + 3) out.hurts.push({ amount: FOG.rush.damage, from: { ...b.pos }, by: 'rush' });
+    if (f.left <= 0) { f.stage = 0; f.ang = Math.atan2(b.pos.x - ctx.feet.x, b.pos.z - ctx.feet.z); }
+  }
+  shapes(b, f, dt, ctx, out, true);
+}
+function shapes(b: Boss, f: FogState, dt: number, ctx: BossContext, out: FogOut, back: boolean): void {
+  const w = FOG.white;
+  f.shapes.forEach((k, i) => {
+    k.t += dt;
+    if (!k.alive) {
+      // Another, from out of the white
+      if (back && k.t > 4) { k.alive = true; k.act = 'ring'; k.t = 0; k.pos = { x: f.mid.x + Math.sin(i * 2.4 + b.t) * 15, y: f.floorY, z: f.mid.z + Math.cos(i * 2.4 + b.t) * 15 }; }
+      return;
+    }
+    const dx = ctx.feet.x - k.pos.x, dz = ctx.feet.z - k.pos.z, d = Math.hypot(dx, dz) || 1;
+    if (k.act === 'ring') {
+      k.a += f.dirn * 0.8 * dt;
+      const want = { x: ctx.feet.x + Math.sin(f.ang + k.a) * w.ring, y: f.floorY, z: ctx.feet.z + Math.cos(f.ang + k.a) * w.ring };
+      keepIn(f, want);
+      const x = want.x - k.pos.x, z = want.z - k.pos.z, l = Math.hypot(x, z), s = Math.min(l, 9 * dt);
+      if (l > 0.01) { k.pos.x += (x / l) * s; k.pos.z += (z / l) * s; }
+    } else if (k.act === 'warn') {
+      if (k.t < w.warn - 0.2) k.dir = { x: dx / d, z: dz / d };
+      if (k.t >= w.warn) { k.act = 'rush'; k.t = 0; }
+    } else if (k.act === 'rush') {
+      k.pos.x += k.dir.x * w.speed * dt;
+      k.pos.z += k.dir.z * w.speed * dt;
+      if (d < 1.15 && ctx.feet.y < f.floorY + 3) { out.hurts.push({ amount: w.damage, from: { ...k.pos }, by: 'shape' }); popShape(k); }
+      else if (k.t > 1.1) k.act = 'ring';
+      keepIn(f, k.pos);
+    }
+  });
 }

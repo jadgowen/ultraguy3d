@@ -2418,7 +2418,7 @@ Most of what you fight is smaller than Ultraguy. This one's a wall.
 - ☑ Tests: `tests/spline.test.ts` (its pieces), `tests/splineFight.test.ts` (a bot beats it unhurt, shooting in about
   2:15, never shooting and seeing things late in about 4:00). The night line's tests no longer write logs to an old
   scratch folder (they'd have failed once it was cleared), and slow tests get 30 s (some went over 5 with all running).
-- **Still to do:** CLIP has no headshot on the radio (`ClipMesh` has no `root`: it fails in `src/render/portraits.ts`).
+- CLIP's missing headshot on the radio: done in round 186.
 - **Still to do:** your hands on it: how hard it is (hits are 6; `SPLINE.spacing`, `beam.warn`, `phrases`), how
   long the kink lasts (`kink.time`), whether the camera's right in the bends (`RUN.followFight`). Its music's still
   the old yard's western synthwave.
@@ -2473,6 +2473,48 @@ could use some polish tbh".
   and switches, the pause menu to the side so you can see past it, screens sliding in, sounds, key hints.
 - ☑ **The arrow keys and Esc work** in the menus, and PLAY AGAIN's grid goes up and down by rows.
 - ☐ **Heard by hand**: whether the menu's two sounds are the right ones, and the right loudness.
+
+## Round 184: DRAW DISTANCE, rebuilt: only what's in the light is real, and FOG forty feet tall
+
+Asked for: "i want you to do revamps for NORMAL, FOG, and CLIP next. power through all three".
+
+- ☑ **A new mission from the start** (`src/levels/mission5.ts`, `src/game/glow.ts`, `src/render/marsh.ts`): shoot a lantern
+  and the ground in its glow is drawn; it burns down, and the ground goes with it. The causeway, the drowned village
+  (with lights that aren't lanterns: they bite), the ferry, the bell tower out of the top of the fog, the dive, and a run
+  with an ember in your hands and FOG behind you. Too long in the dark and it comes for you.
+- ☑ **FOG, three acts and an ending** (`src/game/fog.ts`, `src/render/fog.ts`): in the dark, shots go through it; get it into
+  a lantern's light. Then it stands up, forty feet of it, over the grove. Then a whiteout, with Pip biting it from inside.
+  Then it runs: catch it.
+- ☑ **Bots play it** (`tests/marshBot.ts`, `tests/fogBot.ts`), and it's been looked at in the browser.
+- ☐ **Played by hand**: how long lanterns burn (`src/game/glow.ts`), and how dark it is.
+
+## Round 185: WHICH WAY IS UP, rebuilt: everything falls with you, and THE PLUMB
+
+- ☑ **A new mission from the start** (`src/levels/mission6.ts`, `src/game/weights.ts`, `src/render/weights.ts`): NORMAL's
+  weights lie loose, and when you turn a room they fall too: onto plates, through armoured glass, onto machines (and you).
+  THE PLATE, the glass bridge, THE LAP, the long fall down a hall on its end, the lift, and THE HOUSE.
+- ☑ **NORMAL, four acts** (`src/game/normal.ts`, `src/render/normal.ts`, `chamber.ts`, `plunge.ts`): turn its hall and drop
+  its own weights on it; it turns it on you; climb out and shoot THE PLUMB off its four locks; then the floor goes, and
+  you fight it falling.
+- ☑ **Bots play it** (`tests/roomBot.ts`, `tests/normalBot.ts`): the fight won 12 of 12.
+- ☐ **Played by hand**: whether the turns sit right with your stomach, and how clear it is what'll fall where.
+
+## Round 186: NEAR PLANE, rebuilt: which side of the sheet you're on, and CLIP brought into the world
+
+- ☑ **A new mission from the start** (`src/levels/mission7.ts`, `src/game/sheets.ts`, `src/render/sheets.ts`): sheets that cut
+  the world: solid this side (filled in magenta where it's cut), only lines that side, and some of the lines you can stand
+  on. Some sweep to and fro; some have a handle: shoot it, and the road (or the tower) draws itself out. Then the edge
+  comes on behind you, all the way to the island.
+- ☑ **CLIP, four acts** (`src/game/clip.ts`, `src/render/clip.ts`, `island.ts`): a tug of war over one sheet; two sheets and its
+  copies (magenta; it's the mint one); it slams the lot in on you and you come out with the CLIP DASH, there and then;
+  walls and a cage to dash through; and a last run north over scraps it pastes down as it goes, the edge behind you.
+  A big health pickup when the dash comes, and another on the first scrap.
+- ☑ **Its cinematic** ends with the sheet coming down between you. **Its headshot** on the radio's there at last.
+- ☑ **Bots play it** (`tests/planeBot.ts`, `tests/clipBot.ts`): the level in about 2 min 30 s, no deaths, the edge
+  about 20 m behind at its closest; the fight won 6 of 6 in about two minutes. One that won't shoot a handle
+  never gets past the road, and one that only shoots at CLIP never gets out of act 1.
+- ☐ **Played by hand**: how hard the tug of war pulls (`CLIP.creep`, `CLIP.shove`), how close the edge runs
+  (`CLIP.run.edge`; `speed` in the level's `collapse`), and whether the dash explains itself.
 
 ## Next
 

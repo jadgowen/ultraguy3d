@@ -1,613 +1,264 @@
-// Mission 5: FOG's marsh. Pip beeping from inside FOG; FOG hidden in its pond (rings on the water, stirred by
-// shots near it and flushed out by enough of them), on guard somewhere else after it sinks, rising and lunging
-// on its own, and Pip back (FOG has nothing else to give).
+// Mission 5: DRAW DISTANCE, FOG's marsh. What isn't in a light isn't drawn: lanterns you shoot to light, boards that are
+// there while they burn, embers you carry, lures that bite, a dark that takes you, a bell, a run. And FOG: only there to
+// be hit in the light; stood up over the grove with all of the fog in it; one of four with Pip's light in it; caught.
 import { describe, expect, it } from 'vitest';
-import { BOSS_TOUGHNESS, damageBoss, tangible } from '../src/game/boss';
-import { BLAST, SHOT } from '../src/game/shots';
-import { v3 } from '../src/game/collision';
-import { FOG, fogCentre, fogFound, fogHidden } from '../src/game/fog';
-import { type SimInput, Sim } from '../src/game/sim';
-import { GROVE_SEAL, HUT_TOP, MARSH_SURFACE, MISSION5, MISSION5_SOURCE, DEEP_FLOOR, PEAT_TOP, POST_TOP, PUMP_FLOOR, PUMP_TOP, SLUICE } from '../src/levels/mission5';
-import { LINE, clearLine } from '../src/game/line';
+import { type Boss, type BossContext, bossTouches, createBoss, damageBoss, stepBoss, tangible } from '../src/game/boss';
+import { bodyBox, v3 } from '../src/game/collision';
+import { FOG, fogCentre, fogFloor, handSolid, hitHand, lightLantern, popShape } from '../src/game/fog';
+import { GLOW, createGlow, drawnAt, emberReach, inGlow, lightLamp, popLure, stepGlow } from '../src/game/glow';
+import { PLAYER_BODY } from '../src/game/player';
+import { Sim } from '../src/game/sim';
+import { CHASE, GROVE, LANTERNS, MISSION5, STONES } from '../src/levels/mission5';
 import { MISSION5 as LINES, NOTES } from '../src/story/script';
-import { TOOLS } from '../src/game/tools';
+import { DT, idle } from './cityBot';
+import { fightFog, groveSim } from './fogBot';
+import { cross, marshSim } from './marshBot';
 
-const DT = 1 / 120;
-const idle: SimInput = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, firePressed: false, fireHeld: false, slidePressed: false };
+const ctx = (feet = v3(0, 0, 0)) => ({ feet, chest: { ...feet, y: feet.y + 1.1 }, movers: [], safe: false });
+const marsh = () => createGlow({ lamps: [{ at: v3(0, 2, 0), radius: 10 }, { at: v3(0, 2, -60), radius: 10, keeps: true }], embers: [v3(30, 1, 0)], lures: [v3(-30, 2, 0)], top: 19, chase: [v3(0, 0, -100), v3(0, 0, -200)] });
+const go = (g: ReturnType<typeof marsh>, s: number, c = ctx()) => { const cues: string[] = []; let hurt = 0; for (let t = 0; t < s; t += DT) { const o = stepGlow(g, DT, c); cues.push(...o.cues.map((q) => q.what)); hurt += o.hurt?.amount ?? 0; } return { cues, hurt }; };
 
-function mission(tools: string[] = []) {
-  const sim = new Sim(MISSION5, () => 0.5, [], { tools: tools as never });
-  for (const e of sim.enemies) e.alive = false; // just FOG
-  return sim;
-}
-
-function run(sim: Sim, seconds: number, input: Partial<SimInput> = {}) {
-  const events = [];
-  for (let i = 0; i < Math.round(seconds / DT); i++) {
-    sim.step({ ...idle, ...input }, DT);
-    events.push(...sim.drain());
-  }
-  return events;
-}
-
-/** Standing in FOG's pond, a few metres from it, past its intro (its cinematic): it's hidden in the mist. */
-function fight() {
-  const sim = mission();
-  const b = sim.boss!;
-  sim.player.pos = v3(b.pos.x, -1.2, b.pos.z + 6);
-  run(sim, FOG.cine.end + 0.1);
-  expect(b.mode).toBe('idle');
-  b.fog!.waypoint = { ...b.pos };
-  return sim;
-}
+describe('what is drawn', () => {
+  it('a lantern: lit, it opens a light; it burns down, shrinking, and goes out', () => {
+    const g = marsh(), l = g.lamps[0];
+    expect(drawnAt(g, v3(5, 0, 0), v3(0, 0, 50))).toBe(false);
+    expect(lightLamp(l)).toBe(true);
+    go(g, 1);
+    expect(drawnAt(g, v3(5, 0, 0), v3(0, 0, 50))).toBe(true);
+    expect(drawnAt(g, v3(14, 0, 0), v3(0, 0, 50))).toBe(false);
+    const { cues } = go(g, GLOW.burn);
+    expect(cues).toContain('low');
+    expect(cues).toContain('out');
+    expect(l.lit).toBe(false);
+    expect(drawnAt(g, v3(5, 0, 0), v3(0, 0, 50))).toBe(false);
+  });
+  it('some, once lit, stay lit', () => {
+    const g = marsh();
+    lightLamp(g.lamps[1]);
+    go(g, GLOW.burn * 2);
+    expect(g.lamps[1].lit).toBe(true);
+  });
+  it('an ember is a light you take with you, for a while', () => {
+    const g = marsh();
+    expect(go(g, 0.1, ctx(v3(30, 0, 0))).cues).toContain('ember');
+    expect(emberReach(g)).toBeGreaterThan(6);
+    expect(inGlow(g, v3(3, 0, -500), v3(0, 0, -500))).toBe(true);
+    expect(go(g, GLOW.ember.time + 0.2, ctx(v3(200, 0, 0))).cues).toContain('emberOut');
+    expect(g.carry).toBe(0);
+  });
+  it('out of the light the dark fills up, and has you; in it, it drains', () => {
+    const g = marsh();
+    const { cues, hurt } = go(g, GLOW.hold + 1 / GLOW.fill + 0.3, ctx(v3(0, 0, 40)));
+    expect(cues).toEqual(expect.arrayContaining(['half', 'taken']));
+    expect(hurt).toBe(GLOW.damage);
+    lightLamp(g.lamps[0]);
+    go(g, 2);
+    expect(g.dark).toBe(0);
+  });
+  it('over the top of the fog there is no dark', () => {
+    const g = marsh();
+    expect(go(g, 12, ctx(v3(0, 26, 40))).hurt).toBe(0);
+  });
+  it('a lure bites whoever stands under it; shot, it pops', () => {
+    const g = marsh();
+    const r = go(g, GLOW.lure.time + 0.1, ctx(v3(-30, 0, 0)));
+    expect(r.cues).toContain('bite');
+    expect(r.hurt).toBe(GLOW.lure.damage);
+    const h = marsh();
+    expect(popLure(h, 0)).toBe(true);
+    expect(go(h, 2, ctx(v3(-30, 0, 0))).cues).not.toContain('bite');
+  });
+  it('the run: stand about and it catches you; keep going and it does not', () => {
+    for (const speed of [0, 7]) {
+      const g = marsh();
+      const cues: string[] = [];
+      for (let t = 0, z = -105; t < 16; t += DT) { g.carry = 5; z -= speed * DT; cues.push(...stepGlow(g, DT, ctx(v3(0, 0, Math.max(-199, z)))).cues.map((q) => q.what)); }
+      expect(cues).toContain('chase');
+      expect(cues.includes('caught'), `at ${speed}`).toBe(speed === 0);
+      expect(cues.includes('away'), `at ${speed}`).toBe(speed > 0);
+    }
+  });
+  it('in the sim, a board is there in the light and not in the dark', () => {
+    const sim = marshSim(1), b = MISSION5.blocks.find((q) => q.drawn && q.max.z < -26 && q.min.z > -44)!;
+    const has = () => sim.solids.some((s) => s === b || (s.min.x === b.min.x && s.min.z === b.min.z && s.max.y === b.max.y));
+    sim.step(idle, DT);
+    expect(has()).toBe(false);
+    for (const l of sim.glow!.lamps) lightLamp(l);
+    for (let i = 0; i < 90; i++) sim.step(idle, DT);
+    expect(has()).toBe(true);
+  });
+});
 
 describe('the marsh', () => {
-  it("walking in, the grove's mouth closes behind you, and the marsh's machines leave; tried again, it's open", () => {
-    const sim = mission();
-    const b = sim.boss!;
-    const mid = v3((GROVE_SEAL.min.x + GROVE_SEAL.max.x) / 2, 1, (GROVE_SEAL.min.z + GROVE_SEAL.max.z) / 2);
-    const shut = () => sim.solids.some((k) => mid.x > k.min.x && mid.x < k.max.x && mid.z > k.min.z && mid.z < k.max.z && mid.y > k.min.y && mid.y < k.max.y);
-    expect(shut()).toBe(false);
-    // A sentry just outside the grove, still about
-    const near = sim.enemies.find((e) => e.kind === 'sentry')!;
-    near.alive = true;
-    sim.player.pos = v3(b.pos.x, -1.2, GROVE_SEAL.min.z - 0.1); // (standing in its way: it shuts with you inside)
-    run(sim, 0.2);
-    expect(b.mode).toBe('intro');
-    expect(shut()).toBe(true);
-    expect(sim.player.pos.z).toBeLessThan(GROVE_SEAL.min.z);
-    expect(sim.enemies.some((e) => e.alive)).toBe(false);
-    expect(sim.enemyShots).toHaveLength(0);
-    // Beaten here: back at the checkpoint (outside), it's open again
-    sim.shell = 0;
-    sim.hp = 1;
-    sim.invuln = 0;
-    sim.hurt(50, null, true);
-    run(sim, 4);
-    expect(sim.player.pos.z).toBeGreaterThan(GROVE_SEAL.max.z);
-    expect(shut()).toBe(false);
+  it('has a line for every trigger, a note, and FOG at the end of it', () => {
+    for (const t of MISSION5.triggers!) expect(LINES[t.id], t.id).toBeDefined();
+    for (const n of MISSION5.notes!) expect(NOTES[n.id]).toBeDefined();
+    expect(MISSION5.boss).toMatchObject({ kind: 'fog', lanterns: LANTERNS, perches: STONES });
+    expect(CHASE.length).toBeGreaterThan(10);
   });
-
-  it('has FOG in its pond, thick fog, and lines for every trigger', () => {
-    expect(MISSION5.boss?.kind).toBe('fog');
-    expect(MISSION5.boss!.arena.length).toBeGreaterThan(40);
-    expect(MISSION5.theme!.fogFar).toBeLessThan(40);
-    for (const t of MISSION5.triggers!) expect(LINES[t.id]).toBeDefined();
-    expect(NOTES[MISSION5.notes![0].id]).toBeDefined();
-    expect(MISSION5.checkpoints.length).toBe(7);
-    expect(Object.keys(TOOLS)).not.toContain('scanVisor');
+  it('every checkpoint stands you on something that is always there, clear, and in a light or near one', () => {
+    const sim = marshSim(1);
+    sim.step(idle, DT);
+    for (const c of MISSION5.checkpoints) {
+      const body = bodyBox({ ...c.spawn, y: c.spawn.y + 0.05 }, PLAYER_BODY);
+      expect(sim.solids.some((b) => b.min.x < body.max.x && b.max.x > body.min.x && b.min.y < body.max.y && b.max.y > body.min.y && b.min.z < body.max.z && b.max.z > body.min.z), JSON.stringify(c.spawn)).toBe(false);
+      expect(sim.sight({ ...c.spawn, y: c.spawn.y + 0.3 }, { ...c.spawn, y: c.spawn.y - 0.6 }).clear, JSON.stringify(c.spawn)).toBe(false);
+    }
   });
-
-  it("Pip beeps from inside FOG, across the marsh, before the fight", () => {
-    const sim = mission();
-    const ev = run(sim, 4.5);
-    const beeps = ev.filter((e) => e.type === 'pipBeep');
-    expect(beeps.length).toBe(2);
-    expect(beeps[0]).toMatchObject({ urgent: false, at: fogCentre(sim.boss!) });
-  });
+  it('lighting your way, you get from the Hauler to the grove; never lighting a thing, you do not', () => {
+    for (const seed of [1, 2]) {
+      const r = cross(seed);
+      expect(r.done, r.log.join('\n')).toBe(true);
+      expect(r.deaths).toBe(0);
+    }
+    expect(cross(1, { dark: true, max: 150 }).done).toBe(false);
+  }, 60000);
 });
 
-describe('the way through', () => {
-  const rows = MISSION5_SOURCE.rows;
-  const cell = MISSION5_SOURCE.cell;
-  /** The terrain under a cell (a thing stands on its own terrain). */
-  const ground = (r: number, c: number) => {
-    const ch = rows[r][c];
-    const t = MISSION5_SOURCE.things[ch];
-    return t ? t.on : ch;
+/** FOG, on its own, with you at `feet`. */
+function alone(act: 1 | 2 | 3 = 1) {
+  const b = createBoss({ kind: 'fog', pos: v3(0, 0, 0), arena: [v3(0, 0, 0)], lanterns: LANTERNS.map((l) => v3(l.x, l.y, l.z - GROVE.z)), perches: STONES.map((s) => v3(s.x, 0, s.z - GROVE.z)) });
+  const f = b.fog!;
+  b.mode = 'idle';
+  b.last = 'intro';
+  f.act = act;
+  if (act === 2) f.big = 1;
+  for (const l of f.lanterns) { l.lit = false; l.left = 0; }
+  const c: BossContext = { feet: v3(0, 0, 9), chest: v3(0, 1.1, 9), rng: () => 0.5, sight: () => ({ clear: true }) };
+  const run = (s: number, move?: (t: number) => void) => {
+    const cues: string[] = [], hurts: string[] = [], out = [];
+    for (let t = 0; t < s; t += DT) { move?.(t); c.chest = v3(c.feet.x, c.feet.y + 1.1, c.feet.z); c.body = bodyBox(c.feet, PLAYER_BODY); const o = stepBoss(b, DT, c).fog!; out.push(o); cues.push(...o.cues.map((q) => q.what)); hurts.push(...o.hurts.map((h) => h.by)); }
+    return { cues, hurts, out };
   };
-  const find = (ch: string) => {
-    for (let r = 0; r < rows.length; r++) {
-      const c = rows[r].indexOf(ch);
-      if (c >= 0) return { r, c };
-    }
-    throw new Error(ch);
-  };
-  /** Can you wade or walk from one to the other, without swimming? */
-  const wade = (a: { r: number; c: number }, b: { r: number; c: number }) => {
-    const ok = (r: number, c: number) => ['.', ',', '=', 'j', '_', '-', 'g'].includes(ground(r, c));
-    const seen = new Set([`${a.r},${a.c}`]);
-    const todo = [a];
-    while (todo.length) {
-      const { r, c } = todo.shift()!;
-      if (r === b.r && c === b.c) return true;
-      for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const k = `${r + dr},${c + dc}`;
-        if (rows[r + dr]?.[c + dc] && ok(r + dr, c + dc) && !seen.has(k)) {
-          seen.add(k);
-          todo.push({ r: r + dr, c: c + dc });
-        }
-      }
-    }
-    return false;
-  };
-
-  it('every row is as wide as the rest', () => {
-    for (const r of rows) expect(r.length).toBe(rows[0].length);
-  });
-
-  it('from the Hauler through the village and the reed maze to the lantern water, on foot', () => {
-    expect(wade(find('S'), find('N'))).toBe(true); // the village's boardwalk
-    expect(wade(find('N'), find('e'))).toBe(true); // into the reeds
-    expect(wade(find('e'), find('Ξ'))).toBe(true); // through them
-    expect(wade(find('Ξ'), find('c'))).toBe(false); // (the ghost boardwalk's out over deep water)
-    expect(wade(find('c'), find('O'))).toBe(true); // the shore of the lantern water
-    // ...but the lantern water itself is too wide to wade
-    expect(wade(find('O'), find('l'))).toBe(false);
-  });
-
-  it("there's a gunner on a hut's roof", () => {
-    const k = find('K');
-    const x = (k.c + 0.5) * cell, z = (k.r + 0.5) * cell;
-    expect(MISSION5.enemies.some((e) => e.kind === 'sentry' && Math.abs(e.pos.x - x) < 0.1 && Math.abs(e.pos.z - z) < 0.1 && e.pos.y > HUT_TOP)).toBe(true);
-  });
-
-  it("the Ray Line's anchors all hang over the water, not in it", () => {
-    expect(MISSION5.anchors!.length).toBeGreaterThanOrEqual(3);
-    for (const a of MISSION5.anchors!) expect(a.y).toBeGreaterThan(MARSH_SURFACE + 2);
-  });
-
-  it('the lantern water: off the first post, the Ray Line puts you down on the jetty head, and a jump takes you on', () => {
-    const sim = mission(['springBoots', 'rayLine']);
-    const a = find('a');
-    const anchor = MISSION5.anchors!.find((p) => Math.abs(p.x - (a.c + 0.5) * cell) < 0.1 && Math.abs(p.z - (a.r + 0.5) * cell) < 0.1)!;
-    expect(anchor).toBeDefined();
-    // The first post, out from the shore
-    const o = find('O');
-    const post = { x: (o.c + 0.5) * cell, z: (o.r - 1 + 0.5) * cell };
-    expect(ground(o.r - 1, o.c)).toBe('p');
-    sim.player.pos = v3(post.x, POST_TOP, post.z);
-    const eye = v3(post.x, POST_TOP + 1.55, post.z);
-    expect(Math.hypot(anchor.x - eye.x, anchor.y - eye.y, anchor.z - eye.z)).toBeLessThan(LINE.range);
-    expect(clearLine(eye, anchor, MISSION5.blocks)).toBe(true);
-    sim.player.yaw = Math.atan2(-(anchor.x - eye.x), -(anchor.z - eye.z));
-    sim.player.pitch = Math.atan2(anchor.y - eye.y, Math.hypot(anchor.x - eye.x, anchor.z - eye.z));
-    run(sim, 0.1);
-    expect(run(sim, DT, { linePressed: true } as Partial<SimInput>).some((e) => e.type === 'lineFired' && !('miss' in e && e.miss))).toBe(true);
-    run(sim, 3);
-    expect(sim.player.pos.y).toBeCloseTo(POST_TOP, 1);
-    // On the jetty head (2 x 2 cells)
-    expect(Math.abs(sim.player.pos.z - anchor.z)).toBeLessThan(3);
-  });
-});
+  return { b, f, c, run };
+}
+const to = (b: Boss, mode: Boss['mode'], more: object = {}) => { b.mode = mode; b.t = 0; Object.assign(b.fog!, { stage: 0, hurt: 0 }, more); };
 
 describe('FOG', () => {
-  it('the first time in, its cinematic: the lanterns lit, then snuffed one by one as it comes across the pond; it rises in front of you; it sinks', () => {
-    const sim = mission();
-    const b = sim.boss!;
-    const f = b.fog!;
-    sim.player.pos = v3(b.pos.x, -1.2, b.pos.z + 8);
-    let ev = run(sim, 0.1);
-    expect(ev.find((e) => e.type === 'bossIntro')).toMatchObject({ name: 'FOG' });
-    expect(sim.cinema).toBe(true);
-    expect(f.lanterns.length).toBe(6);
-    expect(f.lanterns.every((l) => l.lit)).toBe(true);
-    ev = run(sim, FOG.cine.trailTo);
-    expect(ev.filter((e) => e.type === 'lanternOut').length).toBe(6);
-    expect(f.lanterns.some((l) => l.lit)).toBe(false);
-    ev = run(sim, FOG.cine.riseAt + 1.2 - FOG.cine.trailTo - 0.1);
-    expect(ev.some((e) => e.type === 'fogRisen')).toBe(true);
-    expect(f.shown).toBe(1);
-    // Up in front of you, close
-    expect(Math.hypot(b.pos.x - sim.player.pos.x, b.pos.z - sim.player.pos.z)).toBeLessThan(7);
-    const hp = sim.hp;
-    ev = run(sim, FOG.cine.end - FOG.cine.riseAt - 1.2 + 0.2);
-    expect(ev.some((e) => e.type === 'fogSink')).toBe(true);
-    expect(sim.cinema).toBe(false);
-    expect(fogHidden(b)).toBe(true);
-    expect(f.shown).toBe(0);
-    expect(sim.hp).toBe(hp);
-  });
-
-  it('tried again: no cinematic, just a look at you', () => {
-    const sim = fight();
-    sim.shell = 0;
-    sim.hp = 1;
-    sim.invuln = 0;
-    sim.hurt(50, null, true);
-    run(sim, 4);
-    const b = sim.boss!;
-    sim.player.pos = v3(b.spawn.x, -1.2, b.spawn.z + 6);
-    let ev = run(sim, 0.1);
-    expect(ev.some((e) => e.type === 'bossIntro')).toBe(true);
-    expect(sim.cinema).toBe(false);
-    ev = run(sim, FOG.introTime);
-    expect(ev.some((e) => e.type === 'fogSink')).toBe(true);
-  });
-
-  it('hidden, it drifts, leaves rings on the water, and spits mist', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    const from = { ...b.pos };
-    const ev = run(sim, FOG.spitEvery[0] + 0.1);
-    expect(Math.hypot(b.pos.x - from.x, b.pos.z - from.z)).toBeGreaterThan(1);
-    expect(b.fog!.ripples.length).toBeGreaterThan(3);
-    expect(sim.enemyShots.some((s) => s.look === 'mist') || ev.some((e) => e.type === 'enemyFire')).toBe(true);
-  });
-
-  it('a shot near it in the mist does no damage but flushes it out, and then it can be hurt', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    expect(tangible(b)).toBe(true);
-    expect(damageBoss(b, 3, 'buster', fogCentre(b))).toBe('flushed');
-    expect(b.hp).toBe(FOG.hp);
-    expect(b.mode).toBe('dazed');
-    expect(damageBoss(b, 3, 'buster', fogCentre(b))).toBe('hit');
-    expect(b.hp).toBeCloseTo(FOG.hp - 3 * BOSS_TOUGHNESS);
-    // It sinks back in after a while
-    run(sim, FOG.flushed + FOG.sinkTime + 0.1);
-    expect(fogHidden(b)).toBe(true);
-  });
-
-  it('a stray bolt only stirs it: it takes a few close together (it settles if you stop), or one blast', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    const c = fogCentre(b);
-    expect(damageBoss(b, SHOT.damage, 'buster', c)).toBe('stirred');
-    expect(damageBoss(b, SHOT.damage, 'buster', c)).toBe('stirred');
-    expect(b.mode).toBe('idle');
-    expect(damageBoss(b, SHOT.damage, 'buster', c)).toBe('flushed');
-    expect(b.mode).toBe('dazed');
-    expect(b.hp).toBe(FOG.hp);
-    // Two bolts, a pause, a third: it settled in between
-    const sim2 = fight();
-    const b2 = sim2.boss!;
-    damageBoss(b2, SHOT.damage, 'buster', fogCentre(b2));
-    damageBoss(b2, SHOT.damage, 'buster', fogCentre(b2));
-    run(sim2, 1.5);
-    expect(damageBoss(b2, SHOT.damage, 'buster', fogCentre(b2))).toBe('stirred');
-    // A blast does it at once
-    const sim3 = fight();
-    const b3 = sim3.boss!;
-    expect(damageBoss(b3, BLAST.damage, 'buster', fogCentre(b3))).toBe('flushed');
-  });
-
-  it("sunk back in, it's gone somewhere else, and on guard a while (shots pass through it, Pip's light dim)", () => {
-    const sim = fight();
-    const b = sim.boss!;
-    const f = b.fog!;
-    damageBoss(b, BLAST.damage, 'buster', fogCentre(b));
-    const was = { ...b.pos };
-    let ev = run(sim, FOG.flushed + FOG.sinkTime + 0.05);
-    expect(fogHidden(b)).toBe(true);
-    expect(ev.some((e) => e.type === 'fogWary')).toBe(true);
-    expect(Math.hypot(b.pos.x - was.x, b.pos.z - was.z)).toBeGreaterThanOrEqual(FOG.hop - 0.01);
-    expect(f.wary).toBeGreaterThan(0);
+  it('in the dark it is fog: nothing to hit; in the light of a lantern, it is there', () => {
+    const { b, f, run } = alone();
+    b.pos = { ...f.lanterns[0].pos, y: 0 };
+    run(DT);
     expect(tangible(b)).toBe(false);
-    expect(damageBoss(b, BLAST.damage, 'buster', fogCentre(b))).toBe('ignored');
-    // It lurks there while it is (no drifting back); its beeps are dim; and it doesn't rise to strike
-    const at = { ...b.pos };
-    ev = run(sim, FOG.wary[0] - 0.2);
-    expect(b.pos).toEqual(at);
-    expect(ev.filter((e) => e.type === 'pipBeep').every((e) => e.type === 'pipBeep' && e.dim)).toBe(true);
-    expect(ev.some((e) => e.type === 'fogRise')).toBe(false);
-    ev = run(sim, 0.3);
-    expect(ev.some((e) => e.type === 'fogReady')).toBe(true);
-    expect(ev.some((e) => e.type === 'pipBeep' && !e.dim)).toBe(true);
+    lightLantern(f, 0);
+    b.pos = { x: f.lanterns[0].pos.x, y: 0, z: f.lanterns[0].pos.z };
+    to(b, 'volley');
+    b.pos = { x: f.lanterns[0].pos.x, y: 0, z: f.lanterns[0].pos.z };
+    f.solid = false;
+    let was = false;
+    run(0.3, () => { was ||= tangible(b); });
+    expect(was).toBe(true);
+  });
+  it('it rushes: stood still it has you, a step aside and it does not', () => {
+    for (const step of [0, 4]) {
+      const { b, f, c, run } = alone();
+      b.pos = v3(0, 0, -3);
+      to(b, 'dash', { rushes: 1 });
+      let hit = false;
+      const r = run(FOG.rush.warn + 1.2, (t) => { hit ||= t > FOG.rush.warn && bossTouches(b, bodyBox(c.feet, PLAYER_BODY)); if (t > FOG.rush.warn) c.feet = v3(Math.min(step, (t - FOG.rush.warn) * 9), 0, 9); });
+      expect(r.cues).toContain('rush');
+      expect(hit, `step ${step}`).toBe(step === 0);
+      expect(f.act).toBe(1);
+    }
+  });
+  it('it goes and puts a lantern out; hurt while it does, it is down and the lantern stays lit', () => {
+    const a = alone();
+    lightLantern(a.f, 2);
+    to(a.b, 'siphon', { target: 2 });
+    expect(a.run(6).cues).toContain('snuffed');
+    const d = alone();
+    lightLantern(d.f, 2);
+    to(d.b, 'siphon', { target: 2 });
+    let down = false;
+    d.run(3, () => { if (d.f.lanterns[2].snuff > 0) d.f.hurt = FOG.stagger; down ||= d.b.mode === 'dazed'; });
+    expect(d.f.lanterns[2].lit).toBe(true);
+    expect(down).toBe(true);
+  });
+  it('each act ends where it should, however hard you hit it', () => {
+    const { b, f, run } = alone();
+    to(b, 'dazed', { why: 'light' });
+    damageBoss(b, 99999, 'buster');
+    expect(b.hp).toBeCloseTo(fogFloor(b));
+    expect(run(FOG.rise + 0.2).cues).toEqual(expect.arrayContaining(['act2', 'risen']));
+    expect(f.act).toBe(2);
+    expect(fogCentre(b).y).toBeGreaterThan(10);
+  });
+  it('a hand by a lit lantern can be broken; in the dark it cannot. Both, and it comes down', () => {
+    const { b, f, run } = alone(2);
+    for (const h of f.hands) { h.state = 'down'; h.t = 0; h.pos = { ...f.lanterns[0].pos, y: 0.7 }; }
+    expect(handSolid(b, 0)).toBe(false);
+    lightLantern(f, 0);
+    to(b, 'slam', { target: 0 });
+    run(DT);
+    expect(handSolid(b, 0)).toBe(true);
+    expect(tangible(b)).toBe(false);
+    for (const i of [0, 1]) while (!hitHand(b, i, 1));
+    expect(run(0.6).cues).toContain('slump');
     expect(tangible(b)).toBe(true);
-    // ...and its stalk starts from there
-    ev = run(sim, FOG.stalk[0] - 0.3);
-    expect(ev.some((e) => e.type === 'fogRise')).toBe(false);
   });
-
-  it('flushing it with a real shot: the sim says so', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    b.fog!.waypoint = { ...b.pos }; // hold still
-    // Face it and fire
-    const c = fogCentre(b);
-    const e = sim.eye();
-    sim.player.yaw = Math.atan2(-(c.x - e.x), -(c.z - e.z));
-    sim.player.pitch = Math.atan2(c.y - e.y, Math.hypot(c.x - e.x, c.z - e.z));
-    const ev = run(sim, 0.6, { firePressed: true, fireHeld: true });
-    expect(ev.some((x) => x.type === 'fogStirred')).toBe(true);
-    expect(ev.some((x) => x.type === 'fogFlushed')).toBe(true);
-  });
-
-  it('left alone, it rises (Pip beeping fast), lunges at you, and is open after', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    b.t = FOG.stalk[0] - 0.01;
-    let ev = run(sim, 0.05);
-    expect(ev.some((e) => e.type === 'fogRise')).toBe(true);
-    ev = run(sim, FOG.riseTime[0]);
-    expect(ev.some((e) => e.type === 'pipBeep' && e.urgent)).toBe(true);
-    expect(ev.some((e) => e.type === 'fogLunge')).toBe(true);
-    run(sim, FOG.lungeTime);
-    expect(b.mode).toBe('dazed');
-    expect(damageBoss(b, 1, 'buster', fogCentre(b))).toBe('hit');
-  });
-
-  it('its lunge hurts if it reaches you', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    b.pos = { x: sim.player.pos.x, y: b.fog!.surfaceY, z: sim.player.pos.z - 3 };
-    b.t = FOG.stalk[0];
-    const hp = sim.hp;
-    run(sim, FOG.riseTime[0] + FOG.lungeTime);
-    expect(sim.hp).toBeLessThan(hp);
-  });
-
-  it('aim assist does not give away where it hides', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    sim.aimAssist = 0.2;
-    const c = fogCentre(b);
-    const e = sim.eye();
-    sim.player.yaw = Math.atan2(-(c.x - e.x), -(c.z - e.z)) + 0.1;
-    sim.player.pitch = Math.atan2(c.y - e.y, Math.hypot(c.x - e.x, c.z - e.z));
-    expect(sim.onTarget(0.2)).toBe(false);
-    damageBoss(b, BLAST.damage, 'buster', c); // flushed: now it's fair game
-    expect(sim.onTarget(0.2)).toBe(true);
-  });
-
-  it('a shot lights a lantern; in its light, FOG shows (a dark shape) and is easier to flush', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    const f = b.fog!;
-    const l = f.lanterns[0];
-    // Shoot it from below
-    sim.player.pos = v3(l.pos.x, 0, l.pos.z + 3);
-    const e = sim.eye();
-    sim.player.yaw = Math.atan2(-(l.pos.x - e.x), -(l.pos.z - e.z));
-    sim.player.pitch = Math.atan2(l.pos.y - e.y, Math.hypot(l.pos.x - e.x, l.pos.z - e.z));
-    const ev = run(sim, 0.5, { firePressed: true });
-    expect(ev.find((x) => x.type === 'lanternLit')).toMatchObject({ lit: 1 });
-    expect(l.lit).toBe(true);
-    // FOG, in its light
-    sim.shots.length = 0;
-    b.mode = 'idle';
-    b.t = 0;
-    b.pos = { x: l.pos.x + 2, y: f.surfaceY, z: l.pos.z + 2 };
-    f.waypoint = { ...b.pos };
-    run(sim, 0.05);
-    expect(f.inLight).toBe(true);
-    expect(f.shown).toBeCloseTo(FOG.silhouette);
-    expect(fogFound(b)).toBe(true);
-    // One bolt 2.5 m off flushes it (in the light, it needn't be stirred)
-    expect(damageBoss(b, SHOT.damage, 'buster', { ...fogCentre(b), x: fogCentre(b).x + 2.5 })).toBe('flushed');
-  });
-
-  it('it goes and snuffs a lit lantern, holding still while it does: flush it then and the lantern stays lit', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    const f = b.fog!;
-    const l = f.lanterns[0];
-    l.lit = true;
-    b.t = 0;
-    f.target = 0;
-    b.pos = { ...f.waypoint }; // (it's got where it's going)
-    f.waypoint = { ...b.pos };
-    const near = b.arena.reduce((a, p) => (Math.hypot(p.x - l.pos.x, p.z - l.pos.z) < Math.hypot(a.x - l.pos.x, a.z - l.pos.z) ? p : a));
-    b.pos = { x: near.x, y: f.surfaceY, z: near.z };
-    f.waypoint = { ...b.pos };
-    let ev = run(sim, 0.05);
-    expect(ev.some((e) => e.type === 'lanternSnuffing')).toBe(true);
-    const at = { ...b.pos };
-    run(sim, FOG.lantern.snuff / 2);
-    expect(b.pos).toEqual(at); // holding still
-    expect(l.lit).toBe(true);
-    // Left alone, it goes out
-    ev = run(sim, FOG.lantern.snuff / 2 + 0.1);
-    expect(ev.some((e) => e.type === 'lanternOut')).toBe(true);
-    expect(l.lit).toBe(false);
-    // Again, but flushed mid-snuff: the lantern stays lit
-    l.lit = true;
-    b.pos = { x: near.x, y: f.surfaceY, z: near.z };
-    b.mode = 'idle';
-    f.target = 0;
-    f.waypoint = { ...b.pos };
-    run(sim, 0.3);
-    expect(l.snuff).toBeGreaterThan(0);
-    damageBoss(b, 1, 'buster', fogCentre(b));
-    run(sim, FOG.lantern.snuff);
-    expect(l.lit).toBe(true);
-  });
-
-  it('from half health, a whiteout: it breathes in, the mist closes in, then it comes for you out of it', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    const f = b.fog!;
-    b.hp = FOG.hp / 2;
-    f.whiteIn = 0.05;
-    let ev = run(sim, 0.2);
-    expect(ev.some((e) => e.type === 'fogBreath')).toBe(true);
-    ev = run(sim, FOG.whiteout.warn);
-    expect(ev.some((e) => e.type === 'fogWhiteout')).toBe(true);
-    expect(f.white).toBeGreaterThan(0);
-    // No spitting in it
-    sim.enemyShots.length = 0;
-    ev = run(sim, FOG.whiteout.time - 0.2);
-    expect(sim.enemyShots.length).toBe(0);
-    ev = run(sim, 0.4);
-    expect(ev.some((e) => e.type === 'fogClear')).toBe(true);
-    expect(ev.some((e) => e.type === 'fogRise')).toBe(true);
-  });
-
-  it('down to a third, Pip fights back (its light on: FOG is found), and FOG lunges twice', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    const f = b.fog!;
-    b.hp = FOG.desperate;
-    let ev = run(sim, 0.05);
-    expect(ev.some((e) => e.type === 'pipFights')).toBe(true);
-    expect(fogFound(b)).toBe(true);
-    f.whiteIn = 99;
-    b.t = FOG.stalk[1];
-    ev = run(sim, FOG.riseTime[1] + FOG.lungeTime * 2 + FOG.relunge + 0.3);
-    expect(ev.filter((e) => e.type === 'fogLunge').length).toBe(2);
-    expect(b.mode).toBe('dazed');
-  });
-
-  it('beaten, it gives Pip back, and no tool', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    damageBoss(b, BLAST.damage, 'buster', fogCentre(b));
-    b.hp = 0.1;
-    b.invuln = 0;
-    damageBoss(b, 1, 'buster', fogCentre(b));
-    const ev = run(sim, FOG.dyingTime + 0.5);
-    expect(ev.some((e) => e.type === 'toolGot')).toBe(false);
-    expect(ev.some((e) => e.type === 'stageClear')).toBe(true);
-    expect(ev.some((e) => e.type === 'pipBeep')).toBe(false);
-  });
-});
-
-describe('the longer way', () => {
-  const rows = MISSION5_SOURCE.rows;
-  const cell = MISSION5_SOURCE.cell;
-  const ground = (r: number, c: number) => MISSION5_SOURCE.things[rows[r][c]]?.on ?? rows[r][c];
-  const find = (ch: string) => {
-    for (let r = 0; r < rows.length; r++) {
-      const c = rows[r].indexOf(ch);
-      if (c >= 0) return { r, c };
-    }
-    throw new Error(ch);
-  };
-  const centre = (r: number, c: number) => ({ x: (c + 0.5) * cell, z: (r + 0.5) * cell });
-  /** The shortest way on foot (these cells), in cells; -1 if there's none. */
-  const steps = (a: { r: number; c: number }, b: { r: number; c: number }, ok: string[]) => {
-    const seen = new Map([[`${a.r},${a.c}`, 0]]);
-    const todo = [a];
-    while (todo.length) {
-      const { r, c } = todo.shift()!;
-      const d = seen.get(`${r},${c}`)!;
-      if (r === b.r && c === b.c) return d;
-      for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const k = `${r + dr},${c + dc}`;
-        if (rows[r + dr]?.[c + dc] && ok.includes(ground(r + dr, c + dc)) && !seen.has(k)) {
-          seen.set(k, d + 1);
-          todo.push({ r: r + dr, c: c + dc });
-        }
-      }
-    }
-    return -1;
-  };
-  /** Head for a spot, looking at the ground a few metres ahead. */
-  const go = (sim: Sim, r: number, c: number, max = 8) => {
-    const to = centre(r, c);
-    const ev: ReturnType<Sim['drain']> = [];
-    for (let t = 0; t < max; t += DT) {
-      const p = sim.player.pos;
-      const dx = to.x - p.x, dz = to.z - p.z;
-      if (Math.hypot(dx, dz) < 0.4) break;
-      sim.player.yaw = Math.atan2(-dx, -dz);
-      sim.player.pitch = -0.35;
-      ev.push(...run(sim, DT, { moveZ: 1 }));
-    }
-    return ev;
-  };
-
-  it('is longer: about 220 m, seven checkpoints, a line for each new stretch', () => {
-    expect(rows.length * cell).toBeGreaterThanOrEqual(215);
-    for (const id of ['sluice', 'peat', 'ghost']) {
-      expect(LINES[id]?.length).toBeGreaterThan(0);
-      expect(MISSION5.triggers!.some((t) => t.id === id)).toBe(true);
+  it('its hand sends out a ring: jump it', () => {
+    for (const y of [0, 1.4]) {
+      const { b, f, c, run } = alone(2);
+      to(b, 'slam', { target: 0 });
+      f.waves = [{ centre: v3(0, 0, 0), r: 5 }];
+      c.feet = v3(0, y, 9);
+      const r = run(0.8);
+      expect(r.hurts.includes('wave'), `at ${y}`).toBe(y === 0);
     }
   });
-
-  it('the sluice: its current carries you west into the mill race; the pump house is the dry way over, a gun on its roof', () => {
-    expect(MISSION5.currents!.length).toBe(6); // (three rows, each either side of the pump house)
-    const sim = mission();
-    const j = rows.findIndex((r) => r.includes('jjjjj'));
-    const start = centre(j + 1, 13);
-    sim.player.pos = v3(start.x, -2, start.z);
-    run(sim, 1);
-    expect(sim.player.pos.x).toBeLessThan(start.x + SLUICE.x * 0.8);
-    // Through the pump house, dry: in at its south door, over the grating, out of the north door
-    const out = rows.map((_, r) => r).filter((r) => rows[r].includes('Ø--Ø'));
-    const c = rows[out[0]].indexOf('-');
-    const south = Math.max(...out), north = Math.min(...out);
-    const s2 = mission();
-    s2.player.pos = v3(centre(south + 1, c).x, MARSH_SURFACE, centre(south + 1, c).z);
-    run(s2, 0.2);
-    go(s2, south, c);
-    go(s2, north - 1, c, 10);
-    expect(s2.player.pos.z).toBeLessThan(centre(north, c).z);
-    expect(s2.player.pos.y).toBeGreaterThan(PUMP_FLOOR - 0.5); // (on its step, not in the channel)
-    expect(MISSION5.enemies.some((e) => e.kind === 'sentry' && e.pos.y > PUMP_TOP)).toBe(true);
-    expect(MISSION5.enemies.filter((e) => e.kind === 'mine' && e.pos.x < 3 * cell).length).toBeGreaterThanOrEqual(2);
+  it('its breath: behind a stone you are out of it, in the open it carries you off', () => {
+    const { b, c, run } = alone(2), s = STONES[0];
+    to(b, 'gale');
+    c.feet = v3(s.x, 0, s.z - GROVE.z + 1.7);
+    expect(run(FOG.gale.in + 0.6).out.some((o) => o.push && o.push.z > 0)).toBe(false); // (breathing in, it drags you; out, it can not)
+    c.feet = v3(1, 0, 12);
+    expect(run(0.3).out.some((o) => o.push && o.push.z > 0)).toBe(true);
   });
-
-  it('the peat diggings: the channels wind back and forth; the banks are a double jump up, not one', () => {
-    expect(PEAT_TOP - -1).toBeGreaterThan(1.8); // (a jump out of the water is about 1.7)
-    expect(PEAT_TOP - -1).toBeLessThan(2.9); // (a double about 3)
-    const a = find('ω'), b = find('ρ');
-    const n = steps(a, { r: b.r - 2, c: 7 }, [',']);
-    expect(n).toBeGreaterThan(60); // (back and forth: much more than the 12 rows straight up)
-    // Up a bank with a double jump
-    const sim = mission(['springBoots']);
-    const bank = rows.findIndex((r, i) => i > a.r - 6 && r.includes('ΠΠΠΠΠΠΠΠΠΠΠΠΠ,,'));
-    const under = centre(bank + 1, 5);
-    sim.player.pos = v3(under.x, -1, under.z);
-    sim.player.yaw = 0; // north, at the bank
-    run(sim, 0.3);
-    run(sim, DT, { jumpPressed: true, jumpHeld: true, moveZ: 1 });
-    run(sim, 0.25, { jumpHeld: true, moveZ: 1 }); // (near the top of it)
-    run(sim, DT, { jumpPressed: true, jumpHeld: true, moveZ: 1 });
-    for (let t = 0; t < 1.5 && !sim.player.grounded; t += DT) run(sim, DT, { jumpHeld: true, moveZ: 1 });
-    expect(sim.player.pos.y).toBeCloseTo(PEAT_TOP, 1); // (on top: it's one cell across, so stop there)
-    // One jump isn't enough
-    const s1 = mission();
-    s1.player.pos = v3(under.x, -1, under.z);
-    s1.player.yaw = 0;
-    run(s1, 0.3);
-    run(s1, DT, { jumpPressed: true, jumpHeld: true, moveZ: 1 });
-    run(s1, 1.2, { jumpHeld: true, moveZ: 1 });
-    expect(s1.player.pos.y).toBeLessThan(0);
+  it('in the white, one of them has Pip in it: that one can be hurt; the rest pop', () => {
+    const { b, f, run } = alone(3);
+    f.shapes = [{ pos: v3(5, 0, 0), a: 0, act: 'ring', t: 0, dir: { x: 0, z: 1 }, alive: true }];
+    f.pipFights = true;
+    run(DT);
+    expect(tangible(b)).toBe(true);
+    expect(popShape(f.shapes[0])).toBe(true);
+    expect(popShape(f.shapes[0])).toBe(false);
   });
-
-  it("fall in the deep water and you can get out: a double jump off its floor onto the shore (and nobody walks out under the shallows)", () => {
-    for (const ch of ['δ', 'O']) {
-      const r = find(ch).r;
-      const sim = mission(['springBoots']);
-      sim.player.pos = v3(5, DEEP_FLOOR, (r - 2 + 0.5) * cell); // (two rows out, in the deep water)
-      sim.player.yaw = Math.PI; // south, at the shore
-      run(sim, 0.6, { moveZ: 1 });
-      expect(sim.player.pos.y).toBeCloseTo(DEEP_FLOOR, 1); // (against it, not under it)
-      run(sim, DT, { jumpPressed: true, jumpHeld: true, moveZ: 1 });
-      run(sim, 0.5, { jumpHeld: true, moveZ: 1 });
-      run(sim, DT, { jumpPressed: true, jumpHeld: true, moveZ: 1 });
-      run(sim, 1.5, { jumpHeld: true, moveZ: 1 });
-      expect(sim.player.pos.y).toBeCloseTo(-1, 1); // up in the shallows
-      expect(sim.player.pos.z).toBeGreaterThan(r * cell - 2);
+  it('with nothing left it runs; you cannot shoot it, you catch it', () => {
+    const { b, c, run } = alone(3);
+    b.fog!.pipFights = true;
+    b.hp = 0.0001;
+    damageBoss(b, 5, 'buster');
+    run(0.2);
+    expect(b.mode).toBe('last');
+    expect(tangible(b)).toBe(false);
+    const r = run(8, () => { c.feet = v3(c.feet.x + (b.pos.x - c.feet.x) * 0.06, 0, c.feet.z + (b.pos.z - c.feet.z) * 0.06); });
+    expect(r.cues).toContain('freed');
+    expect(r.out.some((o) => o.freed)).toBe(true);
+  });
+  it('the first time, its cinematic: the lanterns lit, then out one by one; it stands up in front of you; one left burning', () => {
+    const sim = groveSim(1, false), f = sim.boss!.fog!;
+    for (let t = 0; t < 1; t += DT) sim.step(idle, DT);
+    expect(sim.boss!.mode).toBe('intro');
+    expect(f.lanterns.every((l) => l.lit)).toBe(true);
+    const cues: string[] = [];
+    for (let t = 0; t < FOG.cine.end; t += DT) { sim.step(idle, DT); for (const e of sim.drain()) if (e.type === 'fog') cues.push(e.what); }
+    expect(cues.filter((q) => q === 'snuffed')).toHaveLength(LANTERNS.length);
+    expect(cues).toContain('rise');
+    expect(f.lanterns.filter((l) => l.lit)).toHaveLength(1);
+  });
+  it('using the light, it is a fair fight, and a couple of minutes of it; only ever shooting, you do not get past its hands', () => {
+    for (const seed of [1, 2, 3]) {
+      const r = fightFog(seed);
+      expect(r.won, `seed ${seed}`).toBe(true);
+      expect(r.t).toBeGreaterThan(90);
+      expect(r.t).toBeLessThan(260);
+      for (const q of ['down', 'slam', 'handBroke', 'slump', 'gale', 'shapePop', 'last', 'freed']) expect(r.cues[q], q).toBeGreaterThan(0);
     }
-  });
-
-  it("the ghost boardwalk: keep your eyes on it and it's there all the way; look away on it and you're in the water", () => {
-    expect(MISSION5.blocks.filter((k) => k.watched).length).toBeGreaterThan(4);
-    const start = find('δ');
-    const sim = mission();
-    sim.player.pos = v3(centre(start.r - 1, start.c).x, 0.4, centre(start.r - 1, start.c).z); // (up on its first plank)
-    sim.player.pitch = -0.35;
-    run(sim, 0.2);
-    // Up it: the solid end, the ghost planks (round each corner), the solid middle, more, the far end
-    const way: [number, number][] = [];
-    const on = (r: number, c: number) => '¬°'.includes(ground(r, c));
-    // Follow the boardwalk from its south end (a walk along it, cell to cell)
-    let r = start.r - 1, c = start.c, prev = '';
-    while (on(r, c)) {
-      way.push([r, c]);
-      const next = [[r - 1, c], [r, c - 1], [r, c + 1]].find(([rr, cc]) => on(rr, cc) && `${rr},${cc}` !== prev)!;
-      if (!next) break;
-      prev = `${r},${c}`;
-      [r, c] = next;
-    }
-    expect(way.length).toBeGreaterThan(15);
-    const ev: ReturnType<Sim['drain']> = [];
-    for (const [rr, cc] of way) ev.push(...go(sim, rr, cc));
-    expect(sim.player.pos.y).toBeGreaterThan(0.3); // up on the planks all the way
-    expect(rows[Math.floor(sim.player.pos.z / cell)][Math.floor(sim.player.pos.x / cell)]).toBe('¬');
-    // On a ghost plank, looking back the way you came (away from it): it goes, and in you go
-    const g = way.find(([rr, cc]) => ground(rr, cc) === '°' && way.some(([r2, c2]) => r2 === rr + 1 && c2 === cc && ground(r2, c2) === '°'))!;
-    const s2 = mission();
-    s2.player.pos = v3(centre(g[0], g[1]).x, 0.4, centre(g[0], g[1]).z);
-    s2.player.yaw = 0;
-    s2.player.pitch = -0.35;
-    run(s2, 0.5);
-    expect(s2.player.pos.y).toBeGreaterThan(0.3);
-    s2.player.pitch = 0.6; // (up into the fog: not at the planks)
-    run(s2, 2);
-    expect(s2.player.pos.y).toBeLessThan(-1);
-  });
+    expect(fightFog(1, { plain: true, max: 200 }).won).toBe(false);
+  }, 60000);
+  it('beaten, there is no tool in it: only Pip', () => {
+    const r = fightFog(1);
+    expect(r.won).toBe(true);
+    expect((r.sim as Sim).boss!.mode).toBe('dying');
+  }, 30000);
 });

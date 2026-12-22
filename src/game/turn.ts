@@ -26,11 +26,13 @@ export const TURN = {
   switchRadius: 0.7,
 };
 
-/** A turning room: a cube, `half` metres from its middle to the inside of each face. */
+/** A turning room: a cube, `half` metres from its middle to the inside of each face (or a long one: `size`). */
 export interface RoomSpec {
   id: string;
   centre: Vec3;
   half: number;
+  /** Not a cube: this far from its middle to the inside of each face, as it's built. */
+  size?: Vec3;
   /** Once this story trigger has fired (you've gone out of its exit), it stays as it is. */
   solvedBy?: string;
 }
@@ -122,6 +124,19 @@ export function insideRoom(r: RoomSpec, p: Vec3, margin = 0): boolean {
   return Math.abs(p.x - r.centre.x) < h && Math.abs(p.y - r.centre.y) < h && Math.abs(p.z - r.centre.z) < h;
 }
 
+/** ...as it is now, whichever way it's turned, whatever its shape. */
+export function inRoomNow(r: RoomState, p: Vec3, margin = 0): boolean {
+  const c = r.spec.centre, h = r.size;
+  return Math.abs(p.x - c.x) < h.x + margin && Math.abs(p.y - c.y) < h.y + margin && Math.abs(p.z - c.z) < h.z + margin;
+}
+
+/** The turns that make each of these faces the floor, one after another (each face named as the room's built). */
+export function turnsTo(normals: Vec3[]): Turn[] {
+  const out: Turn[] = [];
+  for (const n of normals) out.push(padTurn(out.reduce((v, t) => quarterDir(v, t.axis, t.dir), n)));
+  return out;
+}
+
 /** Eased progress through a turn (0..1): slow off, slow in. */
 export const turnEase = (k: number) => {
   const t = Math.max(0, Math.min(1, k));
@@ -148,6 +163,8 @@ export interface SwitchState {
 /** A room as the sim keeps it: its boxes (turned in place), its switches, the turns so far. */
 export interface RoomState {
   spec: RoomSpec;
+  /** From its middle to the inside of each face, as it's turned now. */
+  size: Vec3;
   /** The room's own boxes (the level's, which this room owns and turns). */
   boxes: Box[];
   /** How they started (for a fresh go after a death). */
@@ -164,11 +181,13 @@ export interface RoomState {
   cool: number;
 }
 
+const sizeOf = (s: RoomSpec): Vec3 => ({ ...(s.size ?? { x: s.half, y: s.half, z: s.half }) });
 const copyBox = (b: Box): Box => ({ min: { ...b.min }, max: { ...b.max } });
 
 export function createRoom(spec: RoomSpec, boxes: Box[], switches: SwitchSpec[], pads: PadSpec[] = []): RoomState {
   return {
     spec,
+    size: sizeOf(spec),
     boxes,
     start: boxes.map((b) => ({ min: { ...b.min }, max: { ...b.max } })),
     switches: switches.filter((s) => s.room === spec.id).map((s) => ({ spec: s, pos: { ...s.pos }, normal: { ...s.normal } })),
@@ -202,6 +221,8 @@ export function applyTurn(r: RoomState, t: Turn): void {
     p.box = quarterBox(p.box, c, t.axis, t.dir);
     p.normal = quarterDir(p.normal, t.axis, t.dir);
   }
+  const z = r.size;
+  r.size = t.axis === 'x' ? { x: z.x, y: z.z, z: z.y } : { x: z.y, y: z.x, z: z.z };
   r.turns.push({ axis: t.axis, dir: t.dir });
 }
 
@@ -219,6 +240,7 @@ export function resetRoom(r: RoomState): void {
     p.box = copyBox(p.spec.box);
     p.normal = { ...p.spec.normal };
   }
+  r.size = sizeOf(r.spec);
   r.turns = [];
   r.turning = null;
   r.cool = 0;
@@ -229,15 +251,15 @@ export function resetRoom(r: RoomState): void {
  * out of whichever face it overlaps; a face can have one hole. Floor and ceiling span the whole cube; the
  * walls fit between them, east and west across the full depth, north and south between those.
  */
-export function shellBoxes(c: Vec3, half: number, t: number, holes: Box[] = []): Box[] {
-  const h = half, o = half + t;
+export function shellBoxes(c: Vec3, half: number | Vec3, t: number, holes: Box[] = []): Box[] {
+  const h = typeof half === 'number' ? { x: half, y: half, z: half } : half, o = { x: h.x + t, y: h.y + t, z: h.z + t };
   const faces: Box[] = [
-    box(c.x - o, c.y - o, c.z - o, c.x + o, c.y - h, c.z + o), // floor
-    box(c.x - o, c.y + h, c.z - o, c.x + o, c.y + o, c.z + o), // ceiling
-    box(c.x - o, c.y - h, c.z - o, c.x - h, c.y + h, c.z + o), // west
-    box(c.x + h, c.y - h, c.z - o, c.x + o, c.y + h, c.z + o), // east
-    box(c.x - h, c.y - h, c.z - o, c.x + h, c.y + h, c.z - h), // north
-    box(c.x - h, c.y - h, c.z + h, c.x + h, c.y + h, c.z + o), // south
+    box(c.x - o.x, c.y - o.y, c.z - o.z, c.x + o.x, c.y - h.y, c.z + o.z), // floor
+    box(c.x - o.x, c.y + h.y, c.z - o.z, c.x + o.x, c.y + o.y, c.z + o.z), // ceiling
+    box(c.x - o.x, c.y - h.y, c.z - o.z, c.x - h.x, c.y + h.y, c.z + o.z), // west
+    box(c.x + h.x, c.y - h.y, c.z - o.z, c.x + o.x, c.y + h.y, c.z + o.z), // east
+    box(c.x - h.x, c.y - h.y, c.z - o.z, c.x + h.x, c.y + h.y, c.z - h.z), // north
+    box(c.x - h.x, c.y - h.y, c.z + h.z, c.x + h.x, c.y + h.y, c.z + o.z), // south
   ];
   const out: Box[] = [];
   for (const f of faces) {

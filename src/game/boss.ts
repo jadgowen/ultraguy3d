@@ -20,7 +20,7 @@ import { VERTEX, type VertexOut, type VertexState, createVertex, stepVertex, ver
 import type { WeaponId } from './weapons';
 import { RAY, type RayOut, type RayState, createRay, rayCentre, rayFloor, rayHurt, rayOpen, rayTangible, rayTouches, stepRay } from './ray';
 import type { Sight } from './watch';
-import { NORMAL, type NormalOut, type NormalState, createNormal, normalCentre, normalOpen, normalTangible, normalTouches, stepNormal } from './normal';
+import { NORMAL, type NormalOut, type NormalState, createNormal, normalCentre, normalFloor, normalOpen, normalTangible, normalTouches, stepNormal } from './normal';
 import type { RoomSpec } from './turn';
 import { MESH, type MeshOut, type MeshState, createMesh, meshCentre, meshHurt, meshTakes, meshTangible, meshTouches, stepMesh } from './meshboss';
 import { CULL, type CullOut, type CullState, createCull, cullCentre, cullHit, cullRise, cullTangible, cullTouches, stepCull } from './cull';
@@ -30,7 +30,7 @@ import { DEPTH, type DepthOut, type DepthState, createDepth, depthCentre, depthT
 import { SPLINE, type SplineOut, type SplineState, createSpline, splineCentre, splineFloor, splineOpen, splineTangible, splineTouches, stepSpline } from './spline';
 import { PENROSE, type PenroseOut, type PenroseState, createPenrose, penroseCentre, penroseHurt, penroseOpen, penroseTangible, penroseTouches, stepPenrose } from './penrose';
 import { SCALE, type ScaleOut, type ScaleState, createScale, scaleCentre, scaleOpen, scaleRadius, scaleTangible, scaleTouches, stepScale } from './scale';
-import { FOG, type FogOut, type FogState, createFog, stirFog, fogCentre, fogHidden, fogRadius, fogTangible, fogTouches, stepFog } from './fog';
+import { FOG, type FogOut, type FogState, createFog, fogCentre, fogFloor, fogHurt, fogRadius, fogTangible, fogTouches, stepFog } from './fog';
 
 export type BossKind = 'volt' | 'tide' | 'vertex' | 'edge' | 'face' | 'ray' | 'fog' | 'normal' | 'clip' | 'depth' | 'mesh' | 'cull' | 'scale' | 'vantage' | 'spline';
 
@@ -44,7 +44,7 @@ export interface BossSpawn {
   room?: RoomSpec;
   /** FACE: where its pods can latch (walls, pylons). */
   sites?: PodSite[];
-  /** FOG: its grove's lanterns (on their posts, where the flame is). */
+  /** FOG: its grove's lanterns (where the flame is). (Its standing stones are its `perches`.) */
   lanterns?: Vec3[];
   /** MESH: the trophy wall's hooks, one per lieutenant (its shards start there, in the cinematic). */
   trophies?: Vec3[];
@@ -128,7 +128,7 @@ export const VOLT = {
   dyingTime: 2.6,
 };
 
-export type BossMode = 'dormant' | 'intro' | 'idle' | 'warpOut' | 'warpIn' | 'orbs' | 'strike' | 'surface' | 'lunge' | 'bounce' | 'slam' | 'bank' | 'crack' | 'slash' | 'wave' | 'dash' | 'volley' | 'pulse' | 'hop' | 'dazed' | 'sink' | 'phase' | 'burst' | 'dive' | 'stuck' | 'reorient' | 'rain' | 'netted' | 'deploy' | 'scan' | 'fortify' | 'split' | 'merge' | 'echo' | 'grid' | 'pulled' | 'pinned' | 'focus' | 'caught' | 'counter' | 'siphon' | 'bits' | 'gaze' | 'arms' | 'flash' | 'suns' | 'hunt' | 'fade' | 'last' | 'transform' | 'dying' | 'dead';
+export type BossMode = 'dormant' | 'intro' | 'idle' | 'warpOut' | 'warpIn' | 'orbs' | 'strike' | 'surface' | 'lunge' | 'bounce' | 'slam' | 'bank' | 'crack' | 'slash' | 'wave' | 'dash' | 'volley' | 'pulse' | 'hop' | 'dazed' | 'sink' | 'phase' | 'burst' | 'dive' | 'stuck' | 'reorient' | 'rain' | 'netted' | 'deploy' | 'scan' | 'fortify' | 'split' | 'merge' | 'echo' | 'grid' | 'pulled' | 'pinned' | 'focus' | 'caught' | 'counter' | 'siphon' | 'bits' | 'gaze' | 'arms' | 'flash' | 'suns' | 'hunt' | 'fade' | 'last' | 'gale' | 'sweep' | 'ring' | 'transform' | 'point' | 'heave' | 'fumble' | 'tear' | 'bolt' | 'hang' | 'drop' | 'plumb' | 'dying' | 'dead';
 
 export interface Strike {
   pos: Vec3; // on the floor
@@ -205,6 +205,8 @@ export interface BossContext {
   riding?: boolean;
   grounded?: boolean;
   hollows?: number;
+  /** Clip: you're mid Clip Dash (not quite there). */
+  ghost?: boolean;
 }
 
 export const bossDef = (b: Boss): BossDef => BOSS_DEFS[b.kind];
@@ -335,7 +337,7 @@ export function damageBoss(
   dir?: Vec3,
   /** RAY: where you are (it matters if it can see you). */
   from?: Vec3,
-): 'hit' | 'weak' | 'deflected' | 'guarded' | 'panel' | 'broke' | 'stirred' | 'flushed' | 'ripped' | 'killed' | 'risen' | 'ignored' {
+): 'hit' | 'weak' | 'deflected' | 'guarded' | 'panel' | 'broke' | 'ripped' | 'killed' | 'risen' | 'ignored' {
   if (!tangible(b)) return 'ignored';
   if (b.cull?.full) return 'deflected'; // (its lens: only a ride up its edge gets to it)
   if (b.depth) return 'deflected'; // (nothing you have hurts it: only a cube dropped on its hatch, depthImpact)
@@ -343,10 +345,6 @@ export function damageBoss(
     // Shut but where its lieutenant was open; torn open, a full charge rips its shard out
     const r = meshTakes(b, amount, at);
     if (r !== 'take') return r;
-  }
-  if (b.fog && fogHidden(b)) {
-    // Found it in the mist: no damage, but it's stirred, and stirred enough, up it comes
-    return stirFog(b, amount) ? 'flushed' : 'stirred';
   }
   if (b.edge && at && edgeGuards(b, at) && !edgeBreak(b, amount)) return 'guarded'; // (a full charge knocks his guard aside)
   if (b.ray && !rayOpen(b)) return 'guarded'; // its lid's shut
@@ -363,14 +361,15 @@ export function damageBoss(
   // VERTEX's shell: shut, shots glance off; a full charge knocks it out of the air (and lands)
   if (b.vertex && !vertexOpen(b) && (b.invuln > 0 || !vertexKnock(b, amount))) return 'deflected';
   if (b.invuln > 0 || amount <= 0) return 'deflected';
-  if (b.clip && b.hp <= clipFloor(b)) return 'deflected'; // down to its next split: it's about to
+  if (b.clip && b.hp <= clipFloor(b)) return 'deflected'; // down as far as this act goes: it's about to do something about it
   const weak = weapon === bossDef(b).weakness;
   const dmg0 = weak ? WEAKNESS_DAMAGE : weapon === 'buster' ? amount : 1;
   const dmg1 = dmg0 * BOSS_TOUGHNESS;
   const dmg = b.mesh ? meshHurt(b, dmg1) : b.clip ? clipHurt(b, dmg1) : b.ray ? rayHurt(b, amount, dmg1, from ?? null).dmg : dmg1;
-  b.hp = Math.max(b.spline ? splineFloor(b) : b.ray ? rayFloor(b) : 0, Math.round((b.hp - dmg) * 1000) / 1000); // (a fraction a bolt: kept tidy; SPLINE, no further than its phase goes; RAY, its act)
+  b.hp = Math.max(b.spline ? splineFloor(b) : b.ray ? rayFloor(b) : b.fog ? fogFloor(b) : b.normal ? normalFloor(b) : 0, Math.round((b.hp - dmg) * 1000) / 1000); // (a fraction a bolt: kept tidy; SPLINE, no further than its phase goes; RAY, its act)
   b.flash = weak ? 0.25 : 0.12;
   if (b.cull) cullHit(b); // caught mid-strike
+  if (b.fog) fogHurt(b, dmg); // hurt enough in the light, it goes down
   if (b.penrose) penroseHurt(b, dmg); // hurt enough, it turns away
   if (b.hp > 0) return weak ? 'weak' : 'hit';
   if (b.cull && !b.cull.risen) {

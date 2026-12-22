@@ -20,7 +20,7 @@ export function buildFortress(root: THREE.Object3D, lo: THREE.Vector3, hi: THREE
   const STONE = ['#5a4c88', '#4a3e78', '#3a3858', '#6a5a98', '#443c66'];
   const GOLD = '#d8c070';
   const pick = (a: string[]) => a[Math.floor(rand() * a.length)];
-  const BASE = -90; // (down in the cloud: it hides where they stand)
+  const BASE = -125; // (down in the cloud: it hides where they stand)
   const put = (x: number, y0: number, z: number, w: number, y1: number, d: number, colour: string, ry = 0) => {
     o.position.set(x, (y0 + y1) / 2, z);
     o.rotation.set(0, ry, 0);
@@ -32,12 +32,12 @@ export function buildFortress(root: THREE.Object3D, lo: THREE.Vector3, hi: THREE
   const tower = (x: number, z: number, w: number, d: number, top: number) => {
     const colour = pick(STONE);
     put(x, BASE, z, w, top, d, colour);
-    for (let y = top - 6 - rand() * 4; y > -30; y -= 14 + rand() * 10) put(x, y, z, w + 0.6, y + 0.8, d + 0.6, GOLD);
+    for (let y = top - 6 - rand() * 4; y > -80; y -= 14 + rand() * 10) put(x, y, z, w + 0.6, y + 0.8, d + 0.6, GOLD);
     put(x, top, z, w * 0.7, top + 2 + rand() * 3, d * 0.7, colour);
     if (rand() < 0.3) put(x, top + 2, z, 0.4, top + 9 + rand() * 6, 0.4, GOLD); // a spire
     // Windows, down the face toward the way through
     const face = x < 0 ? 1 : -1;
-    for (let y = top - 4; y > top - 40 && y > -40; y -= 3.5) {
+    for (let y = top - 4; y > top - 70 && y > -60; y -= 3.5) {
       if (rand() < 0.55) continue;
       o.position.set(x + face * (w / 2 + 0.05), y, z + (rand() - 0.5) * d * 0.5);
       o.rotation.set(0, 0, 0);

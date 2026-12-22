@@ -8,14 +8,17 @@
 //  - a volley: its head's tip and eye heat up from violet to gold, and it leans back; it kicks as it fires;
 //  - a band: its head swings round to point along the strip, the eye's slit gold;
 //  - a slam: its base glows hot, plate by plate, and it crouches; it hops and comes down on it;
-//  - stuck after a slam: its base's plates are thrown open and the core blazes (shoot it);
-//  - knocked off its base: it lies along the floor, its joints flickering, open to anything;
-//  - on the wall (half beaten): the armour down its back (its +x, the ceiling's side up there) splits and
-//    folds open, glowing, while you're above it; shut and dull from below.
+//  - pointing at a wall: its whole arrow leans that way, gold from tip to base (that's down, next);
+//  - its hall turning: round it goes with it, stuck to what was the floor; then it hangs off the wall, straining;
+//  - off its feet (a weight, or its own plumb): it lies along the floor, its base's plates thrown open, its core
+//    blazing, the armour down its back split and glowing;
+//  - falling: under you, its head up at you, all of it lit and open.
 // Also its shockwave, the floor rippling out from a slam.
 import * as THREE from 'three';
 import type { Boss } from '../game/boss';
 import { NORMAL, normalOpen } from '../game/normal';
+import type { RoomState } from '../game/turn';
+import { turnNow } from './turn';
 
 const VIOLET = '#b080ff';
 const YELLOW = '#ffe060';
@@ -74,6 +77,8 @@ export class NormalMesh {
   private slam = 0;
   private flash = 0;
   private yaw = 0;
+  private going = false;
+  private readonly held = new THREE.Quaternion();
 
   constructor(scene: THREE.Object3D) {
     this.hull = new THREE.MeshStandardMaterial({ color: '#8a68d8', metalness: 0.55, roughness: 0.3, emissive: '#000000', flatShading: true });
@@ -233,13 +238,14 @@ export class NormalMesh {
     this.flash = 1;
   }
 
-  sync(b: Boss | null, time: number): void {
+  /** `hall`: its room, and how far through a turn it is (0..1): it goes round with it. */
+  sync(b: Boss | null, time: number, hall?: RoomState, k = 0): void {
     const dt = Math.min(0.1, Math.max(0, time - this.last));
     this.last = time;
     const n = b?.normal ?? null;
     for (const w of this.waves) w.visible = false;
     if (!b || !n || b.mode === 'dormant' || (b.mode === 'dead' && b.t > 1.5)) {
-      this.root.visible = false;
+      this.root.visible = this.root.userData.seen = false;
       this.light.intensity = 0;
       return;
     }
@@ -247,29 +253,41 @@ export class NormalMesh {
     const m = b.mode;
     const p = this.pose;
     const dazed = m === 'dazed';
-    const stuck = m === 'stuck';
+    const stuck = dazed || (n.act === 4 && normalOpen(b)), falling = n.act === 4;
     // Its pose
     p.squash = damp(p.squash, m === 'slam' && b.t < NORMAL.slamWind ? 0.86 : 1, 10, dt);
-    p.lean = damp(p.lean, m === 'volley' && b.charge < 1 ? -0.18 * b.charge : 0, 10, dt);
+    p.lean = damp(p.lean, m === 'volley' && b.charge < 1 ? -0.18 * b.charge : m === 'lunge' ? -0.1 : 0, 10, dt);
     p.open = damp(p.open, stuck ? 1 : 0, stuck ? 14 : 5, dt);
-    p.back = damp(p.back, normalOpen(b) && !dazed ? 1 : 0, 6, dt);
-    const heat = m === 'volley' || m === 'wave' ? b.charge : m === 'slam' ? 0.4 : 0;
+    p.back = damp(p.back, stuck ? 1 : 0, 9, dt);
+    const pointing = m === 'point' || (m === 'intro' && !!n.point);
+    const heat = pointing ? 1 : m === 'volley' || m === 'wave' || m === 'lunge' ? b.charge : m === 'slam' ? 0.4 : 0;
     p.heat = damp(p.heat, heat, 12, dt);
-    p.lift = damp(p.lift, dazed ? NORMAL.lying : 0, 8, dt);
+    p.lift = damp(p.lift, dazed && Math.abs(n.up.y) < 0.5 ? NORMAL.lying : 0, 8, dt);
     this.kick = Math.max(0, this.kick - dt * 4);
     this.slam = Math.max(0, this.slam - dt * 2.5);
     this.flash = Math.max(0, this.flash - dt * 1.5);
 
-    // Where, and which way up: up its `up`, turned to its yaw (straight out from the wall, no yaw)
-    this.yaw = n.phase === 2 ? damp(this.yaw, 0, 4, dt) : b.yaw;
+    // Where, and which way up: up its `up`, turned to its yaw; round with its hall as that turns
+    this.yaw = n.act === 3 || falling ? damp(this.yaw, 0, 4, dt) : b.yaw;
     const up = new THREE.Vector3(n.up.x, n.up.y, n.up.z).normalize();
     this.turn.setFromUnitVectors(Y, up).multiply(new THREE.Quaternion().setFromAxisAngle(Y, this.yaw));
-    this.body.quaternion.copy(this.turn);
     this.root.position.set(b.pos.x, b.pos.y + p.lift, b.pos.z);
+    const going = hall && turnNow(hall, k);
+    if (going) {
+      if (!this.going) this.held.copy(this.body.quaternion);
+      this.root.position.applyMatrix4(going);
+      const q = new THREE.Quaternion().setFromRotationMatrix(going);
+      this.body.quaternion.copy(q).multiply(this.held);
+      up.applyQuaternion(q);
+    } else if (!this.root.userData.seen) this.body.quaternion.copy(this.turn);
+    else this.body.quaternion.slerp(this.turn, 1 - Math.exp(-(dazed ? 9 : 16) * dt));
+    this.going = !!going;
+    this.root.userData.seen = true;
+    // Left hanging: straining to stay on, more as it goes
+    if (m === 'hang') this.root.position.x += Math.sin(time * 60) * 0.06 * Math.min(1, b.t);
     if (m === 'dying') {
-      // Shuddering, sinking over
+      // Shuddering, tumbling away (its up goes round: src/game/normal.ts)
       this.root.position.x += (Math.random() - 0.5) * 0.1;
-      this.body.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.min(1.4, b.t * 0.8)));
     }
     const S = NORMAL.scale;
     this.body.scale.set(S * (1 + (1 - p.squash) * 0.6), S * p.squash * (1 - this.slam * 0.12), S * (1 + (1 - p.squash) * 0.6));
@@ -284,8 +302,8 @@ export class NormalMesh {
     if (want.y < -0.2) want.y = -0.2;
     want.normalize();
     const target = new THREE.Quaternion().setFromUnitVectors(Y, want);
-    if (dazed || m === 'dying') target.identity();
-    this.aim.slerp(target, 1 - Math.exp(-(m === 'wave' ? 14 : 7) * dt));
+    if (dazed || m === 'dying' || going) target.identity();
+    this.aim.slerp(target, 1 - Math.exp(-(m === 'wave' || pointing ? 14 : 7) * dt));
     this.head.quaternion.copy(this.aim);
 
     // Its base's plates: thrown open when it's stuck, the core blazing; glowing hot before a slam
@@ -295,25 +313,26 @@ export class NormalMesh {
     this.baseGlow.color.set(VIOLET).lerp(new THREE.Color(HOT), slamHeat);
     if (slamHeat > 0.6 && Math.floor(time * 16) % 2) this.baseGlow.color.set('#ffffff');
     this.core.visible = true;
-    this.coreMat.color.set(stuck ? (Math.floor(time * 10) % 2 ? '#ffffff' : YELLOW) : dazed ? '#5a4080' : VIOLET);
+    this.coreMat.color.set(stuck ? (Math.floor(time * 10) % 2 ? '#ffffff' : YELLOW) : VIOLET);
     this.core.scale.setScalar(stuck ? 1.2 + Math.sin(time * 14) * 0.12 : 0.8);
     this.core.position.y = 0.55 + p.open * 0.35; // (up out of its well)
     this.core.rotation.set(time * 1.3, time * 2, 0);
-    // Its back: split open on the wall while you're above it
+    // Its back: split open while it's off its feet
     for (const h of this.backs) h.rotation.x = 0, h.rotation.y = (h.userData.side as number) * p.back * 1.2;
     this.backMat.color.set('#3a2a60').lerp(new THREE.Color(Math.floor(time * 6) % 2 ? YELLOW : '#ffffff'), p.back);
     // Fins: out when it's ready to fire, spread when it's open
     this.fins.forEach((f, i) => (f.rotation.z = 0.15 + p.heat * 0.4 + p.back * 0.3 + Math.sin(time * 2 + i) * 0.04));
     // Its eye and tip: violet, heating to gold as it winds up
-    this.eyeMat.color.set(VIOLET).lerp(new THREE.Color(YELLOW), Math.max(p.heat, m === 'wave' ? 1 : 0));
+    this.eyeMat.color.set(VIOLET).lerp(new THREE.Color(YELLOW), Math.max(p.heat, m === 'wave' || pointing ? 1 : 0));
     this.tip.scale.setScalar(1 + p.heat * 0.9 + Math.sin(time * 9) * 0.06 * p.heat);
     this.joints.forEach((j, i) => (j.visible = !dazed || Math.floor(time * 8 + i) % 2 === 0));
+    this.glow.color.set(pointing ? YELLOW : VIOLET);
     const hit = b.flash > 0;
     this.hull.emissive.set(hit ? '#ffffff' : this.flash > 0 ? YELLOW : '#000000');
     this.hull.emissiveIntensity = hit ? 0.8 : this.flash * 0.8;
     this.light.position.copy(this.root.position).addScaledVector(up, 2.4 * S);
     this.light.color.set(stuck || p.back > 0.5 ? YELLOW : VIOLET);
-    this.light.intensity = m === 'dead' ? 0 : 14 + p.heat * 20 + (stuck ? 28 : 0) + this.flash * 40;
+    this.light.intensity = m === 'dead' ? 0 : 14 + p.heat * 20 + (stuck ? 28 : 0) + (pointing ? 24 : 0) + this.flash * 40;
 
     // Its shockwaves
     n.waves.forEach((w, i) => {

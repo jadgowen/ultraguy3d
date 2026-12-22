@@ -23,6 +23,8 @@ export interface CollapseSpec {
   start: number;
   end: number;
   trigger: string;
+  /** Metres a second, if not the usual. */
+  speed?: number;
 }
 
 export interface CollapseState {
@@ -45,7 +47,7 @@ export function stepCollapse(c: CollapseState, dt: number, playerZ: number): voi
     c.wait = Math.max(0, c.wait - dt);
     return;
   }
-  const speed = c.z - playerZ > COLLAPSE.catchUp ? COLLAPSE.speed * COLLAPSE.fast : COLLAPSE.speed;
+  const speed = c.z - playerZ > COLLAPSE.catchUp ? COLLAPSE.speed * COLLAPSE.fast : c.spec.speed ?? COLLAPSE.speed;
   c.z = Math.max(c.spec.end, c.z - speed * dt);
 }
 

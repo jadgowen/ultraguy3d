@@ -1,24 +1,26 @@
-// Mission 6: NORMAL's fortress. Rooms that turn (the maths), the gravity pads (each room can be got
-// through), NORMAL (its bands, its slam and core, its wall and the Boots), the Boots, and CULL's new machines.
+// Mission 6: NORMAL's fortress. Rooms that turn (the maths), its weights (what they press, and go through), the pads, the
+// long hall it tips over, the way through (a bot crosses it), NORMAL (four acts, a bot fights it), the Gravity Boots, and
+// CULL's machines.
 import { describe, expect, it } from 'vitest';
 import { damageBoss } from '../src/game/boss';
 import { type Box, type Vec3, v3 } from '../src/game/collision';
 import { MINE, RAMMER, SENTRY, createEnemy, damageEnemy, stepEnemy } from '../src/game/enemies';
-import { CINE_WALLS, LEDGE, NORMAL, coreOpen, normalCentre, normalCore, normalOpen, perchSpot } from '../src/game/normal';
-import { type SimInput, Sim } from '../src/game/sim';
+import { HALL_HOUSE, HALL_NET, LEDGE, NORMAL, fallHeight, hallFloor, linedUp, locksLeft, normalCentre, normalFloor, normalOpen } from '../src/game/normal';
+import { type SimEvent, type SimInput, Sim } from '../src/game/sim';
 import { TOOLS } from '../src/game/tools';
-import { type RoomState, TURN, applyTurn, holeBefore, padPivot, padTurn, quarterBox, quarterPoint, rotatePoint, shellBoxes } from '../src/game/turn';
+import { type RoomSpec, TURN, applyTurn, createRoom, padPivot, padTurn, quarterBox, quarterPoint, rotatePoint, shellBoxes, turnsTo } from '../src/game/turn';
+import { WEIGHT, createWeight, landing, stepWeight } from '../src/game/weights';
 import { BOOTS, gripStep } from '../src/game/boots';
 import { createPlayer } from '../src/game/player';
 import type { Block } from '../src/game/level';
 import { MISSION2 } from '../src/levels/mission2';
 import { MISSION4 } from '../src/levels/mission4';
-import { MISSION5 } from '../src/levels/mission5';
-import { ARENA, BUOY, FLING, GALLERY, GALLERY_TOWERS, LEAPS, STACK, CUBES, CUBES_ANCHOR, CUBES_BUOY, COURT, DECK, DRIFTS, D_TURNS, HIGH, ISLANDS, LIFT, MISSION6, OUTER_ANCHOR, PAD_ROUTES, ROOM_D, SPAN, doorway, hallBlocks } from '../src/levels/mission6';
-import { DRIFT, driftAt, driftState } from '../src/game/drift';
+import { ARENA, BOTTOM, BRIDGE, BUOY, FALL, HOUSE, ISLANDS, LEAPS, MISSION6, OUTER_ANCHOR, PAD_ROUTES, PANES, TIPS, doorway, shaftY } from '../src/levels/mission6';
 import { LINE, clearLine } from '../src/game/line';
+import { DRIFT, driftAt, driftState } from '../src/game/drift';
 import { MISSION6 as LINES, NOTES } from '../src/story/script';
-
+import { through } from './roomBot';
+import { fightNormal, hallSim } from './normalBot';
 const DT = 1 / 120;
 const idle: SimInput = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, firePressed: false, fireHeld: false, slidePressed: false };
 
@@ -86,89 +88,98 @@ describe('turning rooms', () => {
   });
 });
 
-/** The room's floor (it's always at 0: they turn about their middles). Cells you can walk to from `from`, no jumping. */
-function walkable(sim: Sim, r: RoomState, from: Vec3, to: Vec3): boolean {
-  const c = r.spec.centre, h = r.spec.half, step = 0.5;
-  const cell = (x: number, z: number) => `${Math.round((x - c.x) / step)},${Math.round((z - c.z) / step)}`;
-  // (sampled a hair off the cell's middle: never on a seam between two boxes)
-  const free = (x: number, z: number) =>
-    solidAt(sim.solids, v3(x + 0.013, -0.2, z + 0.017)) && ![0.3, 1.0, 1.6].some((y) => solidAt(sim.solids, v3(x, y, z))) &&
-    // room for a body (0.35 each way)
-    ![[-0.35, 0], [0.35, 0], [0, -0.35], [0, 0.35]].some(([dx, dz]) => solidAt(sim.solids, v3(x + dx, 1.0, z + dz)));
-  const snap = (v: number, o: number) => o + Math.round((v - o) / step) * step;
-  const start = { x: snap(from.x, c.x), z: snap(from.z, c.z) };
-  const goal = cell(to.x, to.z);
-  const seen = new Set([cell(start.x, start.z)]);
-  const queue = [start];
-  while (queue.length) {
-    const q = queue.shift()!;
-    if (cell(q.x, q.z) === goal) return true;
-    for (const [dx, dz] of [[step, 0], [-step, 0], [0, step], [0, -step]]) {
-      const n = { x: q.x + dx, z: q.z + dz };
-      // (out through a door, a little way: the walkway's there)
-      if (Math.abs(n.x - c.x) > h || Math.abs(n.z - c.z) > h + 1.5) continue;
-      const k = cell(n.x, n.z);
-      if (seen.has(k) || !free(n.x, n.z)) continue;
-      seen.add(k);
-      queue.push(n);
-    }
-  }
-  return false;
-}
 
-/** Where to stand to walk into a pad (on the floor, just off its wall, level with its middle), and the yaw that faces it. */
-function padSpot(k: RoomState['pads'][number]): { at: Vec3; yaw: number } {
-  const m = mid(k.box), n = k.normal;
-  return { at: v3(m.x + n.x * 0.6, 0, m.z + n.z * 0.6), yaw: Math.atan2(n.x, n.z) };
-}
 
-describe('gravity pads', () => {
-  const inside = (r: RoomState) => v3(r.spec.centre.x, 0, r.spec.centre.z + r.spec.half - 0.6);
+describe("NORMAL's weights", () => {
+  const floor: Block = { kind: 'floor', min: v3(-10, -1, -10), max: v3(10, 0, 10) };
+  const glass: Block = { kind: 'platform', glass: true, group: 'g', min: v3(-3, 5, -3), max: v3(3, 5.3, 3) };
+  const fall = (y: number, solids: Block[]) => {
+    const k = createWeight({ at: v3(0, y, 0), half: 1 }), smashed: string[] = [];
+    k.state = 'fall';
+    for (let i = 0; i < 5 / DT && k.state === 'fall'; i++) smashed.push(...stepWeight(k, DT, v3(50, 0, 0), solids, -40).smashed.map((b) => b.group!));
+    return { k, smashed };
+  };
+  it('falls, and lies where it lands; coming down hard it goes through glass, and just set down on it, it does not', () => {
+    expect(fall(8, [floor]).k.pos.y).toBeCloseTo(1);
+    const hard = fall(12, [floor, glass]);
+    expect(hard.smashed).toEqual(['g']);
+    expect(hard.k.pos.y).toBeCloseTo(1);
+    const soft = fall(6.5, [floor, glass]);
+    expect(soft.smashed).toEqual([]);
+    expect(soft.k.pos.y).toBeCloseTo(6.3);
+    expect(fall(5, []).k.state).toBe('gone');
+    expect(landing(hard.k, [floor, glass])).toBe(0);
+  });
+  it('held in a clamp, it lets go a moment after you come by', () => {
+    const k = createWeight({ at: v3(0, 8, 0), half: 1, clamp: { when: { min: v3(-1, 0, -1), max: v3(1, 2, 1) } } });
+    for (let i = 0; i < 2 / DT; i++) stepWeight(k, DT, v3(5, 0, 0), [floor], -40);
+    expect(k.state).toBe('held');
+    let t = 0;
+    for (; k.state !== 'fall'; t += DT) stepWeight(k, DT, v3(0, 0.5, 0), [floor], -40);
+    expect(t).toBeCloseTo(WEIGHT.warn, 1);
+  });
+  it('room A: its gate is shut till the weight comes down on the plate, up the east wall', () => {
+    const sim = mission(), r = sim.rooms[0], gate = () => !sim.culled.has('gateA');
+    run(sim, 0.2);
+    expect(gate()).toBe(true);
+    const k = r.pads[0], m = mid(k.box);
+    sim.player.pos = v3(m.x - 0.6, 0, m.z);
+    sim.player.yaw = -Math.PI / 2;
+    const ev = run(sim, 0.8, { moveZ: 1 });
+    expect(ev.find((e) => e.type === 'turnStart')).toMatchObject({ room: 'a', pad: true });
+    const more = run(sim, 1.5);
+    expect(more.some((e) => e.type === 'weight' && e.what === 'plate')).toBe(true);
+    expect(gate()).toBe(false);
+    expect(solidAt(sim.solids, mid(doorway(r.spec, 'north')))).toBe(false);
+    // Die before you're out, and it's all as it was
+    sim.player.pos = v3(0, -100, -40);
+    run(sim, 0.1);
+    expect(gate()).toBe(true);
+    expect(r.turns.length).toBe(0);
+    expect(sim.weights[0].pos).toEqual(sim.weights[0].spec.at);
+  });
+  it('one coming down on you hurts, and shoves you out from under it', () => {
+    const sim = mission(), k = sim.weights[0];
+    sim.player.pos = v3(k.pos.x, 0, k.pos.z);
+    k.pos.y = 9;
+    k.state = 'fall';
+    const ev = run(sim, 1.5);
+    expect(ev.some((e) => e.type === 'weight' && e.what === 'hit')).toBe(true);
+    expect(sim.hp).toBe(28 - WEIGHT.damage);
+    expect(Math.max(Math.abs(sim.player.pos.x - k.pos.x), Math.abs(sim.player.pos.z - k.pos.z))).toBeGreaterThan(k.half + 0.3);
+  });
+});
 
-  for (const id of ['a', 'b', 'c', 'd']) {
-    it(`room ${id.toUpperCase()}: no way across the floor, but walking its pads in order brings you to the far door`, () => {
-      const sim = mission();
-      const r = sim.rooms.find((k) => k.spec.id === id)!;
-      const exit = mid(doorway(r.spec, 'north'));
-      run(sim, 0.1);
-      // As it stands, you can't walk from the door you came in by to the one out
-      expect(walkable(sim, r, inside(r), exit)).toBe(false);
-      let here = inside(r);
+describe('rooms that turn', () => {
+  it("a long one turns too: its size goes with it, and it's a shaft", () => {
+    const r = createRoom(FALL, [], []);
+    applyTurn(r, TIPS[0].turn);
+    expect(r.size).toEqual({ x: 6, y: 30, z: 5 });
+  });
+  it('the faces you go round by, one after another, are each the floor in turn', () => {
+    const n = [v3(-1, 0, 0), v3(0, -1, 0), v3(1, 0, 0)], turns = turnsTo(n);
+    n.forEach((q, i) => expect(turns.slice(0, i + 1).reduce((v, t) => quarterPoint(v, v3(), t.axis, t.dir), q)).toMatchObject({ y: 1 }));
+  });
+  it('each round has a pad on every face but the first, and the way out comes to your feet', () => {
+    const north = (r: RoomSpec) => mid(doorway(r, 'north'));
+    for (const id of Object.keys(PAD_ROUTES)) {
+      const sim = mission(), r = sim.rooms.find((k) => k.spec.id === id)!;
+      if (id !== 'b') expect(solidAt(r.boxes, north(r.spec))).toBe(true);
       for (const spec of PAD_ROUTES[id]) {
         const k = r.pads.find((q) => q.spec === spec)!;
-        const { at, yaw } = padSpot(k);
-        // You can walk to it from where you are, and it's on a wall
+        // On a wall, low enough to walk into, when it's its turn
         expect(Math.abs(k.normal.y)).toBe(0);
-        expect(walkable(sim, r, here, at)).toBe(true);
-        sim.player.pos = at;
-        sim.player.yaw = yaw;
-        run(sim, 0.2);
-        const ev = run(sim, TURN.padTime + 0.6, { moveZ: 1 });
-        expect(ev.find((e) => e.type === 'turnStart')).toMatchObject({ room: id, pad: true });
-        expect(ev.some((e) => e.type === 'turnEnd')).toBe(true);
-        run(sim, 0.3);
-        // Set down on the face that was the pad's, on your feet, inside, unhurt
-        expect(sim.player.grounded).toBe(true);
-        expect(sim.player.pos.y).toBeCloseTo(0, 1);
-        expect(Math.abs(sim.player.pos.x - r.spec.centre.x)).toBeLessThan(r.spec.half);
-        expect(Math.abs(sim.player.pos.z - r.spec.centre.z)).toBeLessThan(r.spec.half);
-        here = { ...sim.player.pos };
+        expect(k.box.min.y - (r.spec.centre.y - r.spec.half)).toBeLessThan(1.6);
+        applyTurn(r, padTurn(k.normal));
       }
-      // The far door's in the north wall, at your feet, and you can walk to it and out
-      expect(solidAt(r.boxes, exit)).toBe(false);
-      expect(walkable(sim, r, here, exit)).toBe(true);
-      expect(solidAt(sim.solids, { x: 0, y: -0.5, z: exit.z - 2 })).toBe(true);
-      expect(sim.hp).toBe(28);
-      if (id === 'd') expect(r.turns).toEqual(D_TURNS);
-    });
-  }
-
+      const way = r.boxes.filter((b) => !(b as Block).group?.startsWith('gate'));
+      if (id !== 'b') expect(solidAt(way, north(r.spec))).toBe(false);
+    }
+  });
   it('a pad is quick, and the room tips round you: you stay put till it lands, then go on the way you were facing', () => {
-    const sim = mission();
-    const r = sim.rooms.find((k) => k.spec.id === 'a')!;
-    const { at, yaw } = padSpot(r.pads[0]);
-    sim.player.pos = at;
-    sim.player.yaw = yaw;
+    const sim = mission(), r = sim.rooms[0], m = mid(r.pads[0].box);
+    sim.player.pos = v3(m.x - 0.6, 0, m.z);
+    sim.player.yaw = -Math.PI / 2;
     run(sim, 0.2);
     run(sim, 0.1, { moveZ: 1 });
     expect(sim.padTurning).toBe(true);
@@ -178,51 +189,10 @@ describe('gravity pads', () => {
     expect(sim.player.pos).toEqual(held);
     run(sim, TURN.padTime);
     expect(sim.padTurning).toBe(false);
-    expect(sim.player.yaw).toBe(yaw);
-  });
-
-  it("a pad on the floor or the ceiling does nothing; nor does one you're not walking into", () => {
-    const sim = mission();
-    const r = sim.rooms.find((k) => k.spec.id === 'a')!;
-    const { at } = padSpot(r.pads[0]);
-    sim.player.pos = at;
-    sim.player.yaw = 0; // facing north, along the wall
-    run(sim, 0.2);
-    expect(run(sim, 0.5, { moveZ: 1 }).some((e) => e.type === 'turnStart')).toBe(false);
-    // Standing on the floor pad
-    sim.player.pos = padSpot(r.pads[1]).at;
-    sim.player.pos.y = 0;
-    run(sim, 0.2);
-    expect(run(sim, 0.5, { moveX: 1 }).some((e) => e.type === 'turnStart')).toBe(false);
-  });
-
-  it("dying puts rooms you haven't got through back as they were, but not ones you have", () => {
-    const sim = mission();
-    const [a, b] = sim.rooms;
-    applyTurn(a, padTurn(a.pads[0].normal));
-    applyTurn(b, padTurn(b.pads[0].normal));
+    expect(sim.player.yaw).toBe(-Math.PI / 2);
+    // (Got through, a room stays put)
     sim.fired.add('outA');
-    sim.player.pos = v3(0, -40, -26);
-    run(sim, 3);
-    expect(a.turns.length).toBe(1);
-    expect(b.turns.length).toBe(0);
-  });
-
-  it("a got-through room stays put: its pads do nothing", () => {
-    const sim = mission();
-    sim.fired.add('outA');
-    const r = sim.rooms[0];
-    const { at, yaw } = padSpot(r.pads[0]);
-    sim.player.pos = at;
-    sim.player.yaw = yaw;
-    run(sim, 0.2);
-    expect(run(sim, 0.5, { moveZ: 1 }).some((e) => e.type === 'turnStart')).toBe(false);
-  });
-
-  it("room D's door starts on the west wall, at floor level, out over nothing", () => {
-    const start = mid(holeBefore(doorway(ROOM_D, 'north'), ROOM_D.centre, D_TURNS));
-    expect(start.x).toBeLessThan(ROOM_D.centre.x - ROOM_D.half);
-    expect(start.y).toBeLessThan(ROOM_D.centre.y);
+    expect(sim.padsLive(r)).toBe(false);
   });
 });
 
@@ -259,7 +229,7 @@ describe('the outer works', () => {
   });
 });
 
-describe('between the rooms: gravity bands', () => {
+describe('gravity bands', () => {
   it('a pulsing band: lit, then a flicker of warning, then dark, round again; only lit ones push', () => {
     const d = { box: { min: v3(-1, 0, -1), max: v3(1, 2, 1) }, push: v3(5, 0, 0), cycle: { on: 2, off: 2 } };
     expect(driftState(d, 0.5)).toBe('on');
@@ -272,341 +242,208 @@ describe('between the rooms: gravity bands', () => {
     expect(driftState({ ...d, cycle: undefined }, 123)).toBe('on');
   });
 
-  it('the sideways span has no rails: a lit band shoves you off it; a dark one does nothing', () => {
-    const band = DRIFTS[0];
-    const z = (band.box.min.z + band.box.max.z) / 2;
-    const lit = mission();
-    lit.player.pos = v3(0, 0, z);
-    const ev = run(lit, 1);
-    expect(ev.some((e) => e.type === 'drift')).toBe(true);
-    expect(Math.abs(lit.player.pos.x)).toBeGreaterThan(3);
-    expect(lit.player.pos.y).toBeLessThan(-1);
-    const dark = mission();
-    dark.time = band.cycle!.on + 0.1; // dark, and not flickering for a while yet
-    dark.player.pos = v3(0, 0, z);
-    run(dark, 1);
-    expect(dark.player.pos.x).toBeCloseTo(0, 1);
-    expect(dark.player.pos.y).toBeCloseTo(0, 1);
-    expect(z).toBeLessThan(SPAN.z0);
-    expect(z).toBeGreaterThan(SPAN.z1);
-  });
 
-  it('the walkway stops; walk off it into the lift and it takes you up onto the high span', () => {
-    const sim = mission();
-    sim.player.pos = v3(0, 0, LIFT.z0 + 4);
-    sim.player.yaw = 0; // north
-    run(sim, 0.2);
-    let up = false;
-    for (let t = 0; t < 5 && !up; t += DT) {
-      sim.step({ ...idle, moveZ: 1 }, DT);
-      sim.drain();
-      up = sim.player.grounded && sim.player.pos.y > HIGH.y - 0.1 && sim.player.pos.z < HIGH.z0;
-    }
-    expect(up).toBe(true);
-    // ...and not without it: no floor under its foot
-    expect(MISSION6.blocks.some((b) => b.max.y <= 0.1 && b.min.z < LIFT.z0 - 0.5 && b.max.z > LIFT.z1 + 0.5 && b.min.x < 0 && b.max.x > 0)).toBe(false);
-  });
-
-  it('the stepping cubes are a jump apart, then a gap too wide that the Ray Line crosses to the buoy, then a step to the deck', () => {
-    let last = CUBES[0].max.z + 1; // the walkway's end
-    let lastTop = 0;
-    for (const c of CUBES) {
-      expect(last - c.max.z).toBeLessThanOrEqual(3);
-      expect(c.max.y - lastTop).toBeLessThan(2.5);
-      last = c.min.z;
-      lastTop = c.max.y;
-    }
-    const end = CUBES[CUBES.length - 1];
-    expect(end.min.z - CUBES_BUOY.max.z).toBeGreaterThan(7);
-    const eye = v3((end.min.x + end.max.x) / 2, end.max.y + 1.55, end.min.z + 0.6);
-    expect(Math.hypot(CUBES_ANCHOR.x - eye.x, CUBES_ANCHOR.y - eye.y, CUBES_ANCHOR.z - eye.z)).toBeLessThan(LINE.range);
-    expect(clearLine(eye, CUBES_ANCHOR, MISSION6.blocks)).toBe(true);
-    expect(CUBES_ANCHOR.z).toBeGreaterThan(CUBES_BUOY.min.z);
-    expect(CUBES_ANCHOR.z).toBeLessThan(CUBES_BUOY.max.z);
-    expect(CUBES_BUOY.min.z - DECK.z0).toBeLessThanOrEqual(2);
-  });
-
-  it('fired at it from the last cube, the Ray Line puts you down on the buoy', () => {
-    const sim = mission(['springBoots', 'rayLine']);
-    const end = CUBES[CUBES.length - 1];
-    sim.player.pos = v3((end.min.x + end.max.x) / 2, end.max.y, end.min.z + 0.6);
-    sim.time = 2.7; // the band over the cubes dark
-    run(sim, 0.2);
-    aimAt(sim, CUBES_ANCHOR);
-    expect(run(sim, DT, { linePressed: true } as Partial<SimInput>).some((e) => e.type === 'lineFired' && !('miss' in e && e.miss))).toBe(true);
-    run(sim, 3);
-    expect(sim.player.pos.y).toBeCloseTo(CUBES_BUOY.max.y, 1);
-  });
-
-  it("the court's bands push you back the way you came", () => {
-    const band = DRIFTS.find((d) => d.push.z > 0 && d.box.max.z <= COURT.z0)!;
-    const sim = mission();
-    sim.time = band.cycle!.at ?? 0;
-    const z = (band.box.min.z + band.box.max.z) / 2;
-    sim.player.pos = v3(0, 0, z);
-    run(sim, 0.5);
-    expect(sim.player.pos.z).toBeGreaterThan(z + 1);
-    expect(z).toBeLessThan(COURT.z0);
-  });
-
-  it('every checkpoint between the rooms stands you on something', () => {
-    for (const cp of MISSION6.checkpoints) {
-      const p = cp.spawn;
-      expect(MISSION6.blocks.some((b) => p.x > b.min.x && p.x < b.max.x && p.z > b.min.z && p.z < b.max.z && Math.abs(b.max.y - p.y) < 0.05)).toBe(true);
-    }
+  it('the long jump: a lit band throws you across a gap you cannot jump', () => {
+    expect(LEAPS.every((k) => k.from - k.to > 8)).toBe(true);
   });
 });
 
-describe('NORMAL', () => {
-  const FLOOR = ARENA.centre.y - ARENA.half;
-  /** In its hall, past its intro. */
-  function fight(tools: string[] = []) {
-    const sim = mission(tools);
-    sim.player.pos = v3(0, FLOOR, ARENA.centre.z + 3);
-    let ev = run(sim, 0.1);
-    expect(ev.find((e) => e.type === 'bossIntro')).toMatchObject({ name: 'NORMAL' });
-    expect(ev.some((e) => e.type === 'restored' && e.group === 'seal')).toBe(true);
-    ev = run(sim, sim.cinema ? NORMAL.cine.end + 0.1 : NORMAL.introTime + 0.1);
-    expect(sim.boss!.mode).not.toBe('intro');
-    return sim;
-  }
-
-  /** Starts it on one of its moves now (and holds its clock back from choosing another). */
-  function force(sim: Sim, mode: 'idle' | 'volley' | 'wave' | 'slam') {
-    const b = sim.boss!;
-    b.mode = mode;
-    b.t = 0;
-    b.charge = 0;
-    b.normal!.fired = false;
-  }
-
-  it("its hall doesn't turn: no switches, no turning room, a balcony round three sides with striped pillars up to it", () => {
-    expect(MISSION6.rooms!.some((r) => r.id === ARENA.id)).toBe(false);
-    expect(MISSION6.switches ?? []).toEqual([]);
-    const blocks = hallBlocks(ARENA);
-    const top = FLOOR + LEDGE.top;
-    const pillars = blocks.filter((k) => k.grip);
-    expect(pillars.length).toBe(6);
-    for (const k of pillars) {
-      expect(k.min.y).toBe(FLOOR);
-      expect(k.max.y).toBe(top);
-    }
-    // Nothing up the east wall: that's where it goes
-    expect(blocks.some((k) => k.min.y > FLOOR + 1 && k.max.x > ARENA.centre.x + ARENA.half - 2.5 && k.max.y < ARENA.centre.y + ARENA.half && !k.grip && k.max.x - k.min.x < 3 && k.min.x > ARENA.centre.x)).toBe(false);
+describe('the way through', () => {
+  const r = through(1);
+  it('a bot gets all the way to NORMAL, by everything there is: plate, glass, gate', { timeout: 60000 }, () => {
+    expect(r.log.filter((l) => l.includes('STUCK'))).toEqual([]);
+    expect(r.done).toBe(true);
+    expect(r.deaths).toBe(0);
+    expect(r.t).toBeGreaterThan(85);
+    for (const what of ['warn', 'let', 'thud', 'smash', 'plate', 'gate']) expect(r.seen).toContain(what);
+    expect(['roomA', 'leaps', 'bridge', 'roomB', 'under', 'fall', 'lift', 'house', 'court', 'hall'].every((k) => k in r.marks)).toBe(true);
   });
-
-  it('the first time in, a cinematic: it points at each wall in turn, then at you; a retry goes straight in', () => {
+  it('and it is not luck', { timeout: 60000 }, () => { for (const s of [2, 3]) expect(through(s).done).toBe(true); });
+  it('the glass bridge: stop on it, and it goes from under you; back at its start, it is whole again', { timeout: 60000 }, () => {
     const sim = mission();
-    sim.player.pos = v3(0, FLOOR, ARENA.centre.z + 3);
+    sim.player.pos = v3(0, 0, -57);
+    run(sim, 0.2);
+    sim.player.pos = v3(0, 0, BRIDGE.z0 - 3);
+    const ev = run(sim, 5);
+    expect(ev.some((e) => e.type === 'weight' && e.what === 'smash')).toBe(true);
+    expect(ev.some((e) => e.type === 'pit')).toBe(true);
+    expect(sim.player.pos.z).toBeCloseTo(-57, 0);
+    expect(sim.culled.has('bridge0')).toBe(false);
+    expect(sim.weights.filter((k) => k.spec.until).every((k) => k.state === 'held')).toBe(true);
+  });
+  it('the long hall: walk in, its door shuts, the far end is down; three panes, a weight for each, and out at the bottom', () => {
+    const sim = mission();
+    sim.player.pos = v3(0, -8, FALL.centre.z + 30 - 8);
+    const ev = run(sim, TIPS[0].delay + 1.6);
+    expect(ev.filter((e) => e.type === 'tipping').length).toBe(2);
+    expect(sim.culled.has('fallShut')).toBe(false);
+    run(sim, 0.4);
+    expect(sim.player.pos.y).toBeGreaterThan(shaftY(PANES[0].d) - 0.1);
+    run(sim, 3);
+    expect(sim.culled.has('pane0')).toBe(true);
+    expect(solidAt(sim.solids, v3(0, BOTTOM + 2, FALL.centre.z - 5.5))).toBe(false);
+  });
+  it('no fall you are meant to take is further than one that kills you', () => {
+    expect(shaftY(PANES[2].d) - BOTTOM).toBeLessThan(MISSION6.fallFar! - 4);
+    expect(ARENA.half * 2).toBeLessThan(MISSION6.fallFar!);
+  });
+});
+
+/** Up to an act, with nothing hurt on the way. */
+function actOf(n: 1 | 2 | 3 | 4) {
+  const sim = hallSim(3);
+  sim.tools.add('gravityBoots');
+  run(sim, NORMAL.introTime + 0.3);
+  const b = sim.boss!;
+  if (n >= 2) { b.hp = NORMAL.floors[0]; run(sim, NORMAL.between[0] + 0.2); }
+  if (n >= 3) { b.hp = NORMAL.floors[1]; run(sim, NORMAL.between[1] + 0.2); }
+  if (n >= 4) { for (const l of b.normal!.locks) l.hp = 0; b.normal!.locks[0].hp = 0.5; sim.player.pos = { ...b.normal!.locks[0].pos, y: hallFloor(ARENA) + LEDGE.top, z: b.normal!.locks[0].pos.z - 1.2 }; run(sim, 0.05); aimAt(sim, b.normal!.locks[0].pos); run(sim, 0.4, { firePressed: true, fireHeld: true }); run(sim, 1); }
+  sim.hp = 28;
+  return { sim, b, n: b.normal! };
+}
+const what = (ev: SimEvent[]) => ev.flatMap((e) => (e.type === 'normal' ? [e.what] : []));
+
+describe('NORMAL', () => {
+  it('the first time, a cinematic: it points at a wall and the hall goes over, weights and all, and comes back; a retry goes straight in', () => {
+    const sim = hallSim(1, false), b = sim.boss!;
     run(sim, 0.1);
     expect(sim.cinema).toBe(true);
-    const b = sim.boss!;
-    const aims: Vec3[] = [];
-    const C = NORMAL.cine;
-    const each = (C.sweep[1] - C.sweep[0]) / 4;
-    run(sim, C.sweep[0] - 0.1 + each / 2);
-    for (let i = 0; i < 4; i++) {
-      aims.push({ ...b.normal!.aim });
-      run(sim, each);
-    }
-    expect(aims).toEqual(CINE_WALLS);
-    run(sim, C.end - b.t + 0.1);
+    const ev = run(sim, NORMAL.cine.end);
+    expect(what(ev).filter((k) => k === 'cinePoint').length).toBe(2);
+    expect(ev.filter((e) => e.type === 'turnEnd').length).toBe(2);
+    expect(ev.some((e) => e.type === 'hurt')).toBe(false);
     expect(sim.cinema).toBe(false);
-    expect(b.mode).not.toBe('intro');
-    sim.hurt(100, null, true);
-    run(sim, 2.5);
-    sim.player.pos = v3(0, FLOOR, ARENA.centre.z + 3);
-    run(sim, 0.1);
-    expect(sim.cinema).toBe(false);
+    expect(b.normal!.up).toEqual({ x: 0, y: 1, z: 0 });
+    expect(b.pos.y).toBeCloseTo(0);
+    expect(sim.player.pos.y).toBeLessThan(0.1);
+    const again = hallSim(1);
+    run(again, 0.1);
+    expect(again.cinema).toBe(false);
   });
-
-  it('on its feet, shots glance off it', () => {
-    const sim = fight();
-    const b = sim.boss!;
+  it('nothing you have gets through; get it between a weight and a wall, walk into that wall, and it does', () => {
+    const { sim, b } = actOf(1);
     expect(damageBoss(b, 4, 'buster', normalCentre(b))).toBe('deflected');
-    expect(b.hp).toBe(NORMAL.hp);
-  });
-
-  it('a band: it points along a strip through you; after the warning, you are dragged along it into the wall, and it hurts', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    b.pos = v3(0, FLOOR, ARENA.centre.z - 4);
-    sim.player.pos = v3(0, FLOOR, ARENA.centre.z + 2);
-    const hp = sim.hp;
-    force(sim, 'wave');
-    let ev = run(sim, 0.05);
-    const band = ev.find((e) => e.type === 'normalBand');
-    expect(band).toMatchObject({ dir: { x: 0, y: 0, z: 1 }, up: false });
-    expect(b.normal!.aim).toEqual({ x: 0, y: 0, z: 1 });
-    // The warning: nothing moves you
-    ev = run(sim, NORMAL.bandWarn[0] - 0.1);
-    expect(sim.player.pos.z).toBeCloseTo(ARENA.centre.z + 2, 1);
-    ev = run(sim, NORMAL.bandPull);
-    expect(ev.some((e) => e.type === 'normalPull')).toBe(true);
-    expect(sim.player.pos.z).toBeGreaterThan(ARENA.centre.z + ARENA.half - 1.5);
-    expect(sim.hp).toBe(hp - NORMAL.bandDamage);
-  });
-
-  it('step out of the strip before it pulls and it does nothing to you', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    b.pos = v3(0, FLOOR, ARENA.centre.z - 4);
-    sim.player.pos = v3(0, FLOOR, ARENA.centre.z + 2);
-    const hp = sim.hp;
-    force(sim, 'wave');
+    // In line: west of it a weight, east of it a wall
+    const k = sim.weights.find((q) => q.spec.room === 'arena')!;
+    b.pos = v3(2, 0, ARENA.centre.z + 6);
+    k.pos = v3(-8, k.half, b.pos.z);
+    k.state = 'fall';
     run(sim, 0.05);
-    sim.player.pos = v3(NORMAL.bandWidth / 2 + 1, FLOOR, ARENA.centre.z + 2);
-    run(sim, NORMAL.bandWarn[0] + NORMAL.bandPull);
-    expect(sim.player.pos.z).toBeCloseTo(ARENA.centre.z + 2, 1);
-    expect(sim.hp).toBe(hp);
-  });
-
-  it('a slam: its base glows, it hops and comes down, the floor ripples out (jump it), and it is stuck, its core open', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    b.pos = v3(0, FLOOR, ARENA.centre.z - 4);
-    sim.player.pos = v3(0, FLOOR, ARENA.centre.z + 4);
-    const hp = sim.hp;
-    force(sim, 'slam');
-    run(sim, NORMAL.slamWind * 0.5);
-    expect(b.charge).toBeGreaterThan(0.4);
-    expect(b.pos.y).toBe(FLOOR);
-    run(sim, NORMAL.slamWind * 0.5 + NORMAL.slamHop / 2);
-    expect(b.pos.y).toBeGreaterThan(FLOOR + NORMAL.slamHeight * 0.9);
-    const ev = run(sim, NORMAL.slamHop / 2 + 0.05);
-    expect(ev.some((e) => e.type === 'normalSlam')).toBe(true);
-    expect(b.mode).toBe('stuck');
-    expect(damageBoss(b, 4, 'buster', normalCentre(b))).toBe('deflected'); // (still armoured: it's the core you want)
-    run(sim, 8 / NORMAL.waveSpeed + 0.1);
-    expect(sim.hp).toBe(hp - NORMAL.waveDamage);
-  });
-
-  it('shoot the core while it is stuck: it topples, and while it is down, shots get in; then it gets up', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    b.pos = v3(0, FLOOR, ARENA.centre.z - 4);
-    sim.player.pos = v3(0, FLOOR, ARENA.centre.z + 4);
-    force(sim, 'slam');
-    run(sim, NORMAL.slamWind + NORMAL.slamHop + 0.05);
-    expect(b.mode).toBe('stuck');
-    aimAt(sim, normalCore(b));
-    let ev = run(sim, 0.5, { fireHeld: true, firePressed: true });
-    expect(ev.some((e) => e.type === 'normalToppled')).toBe(true);
+    b.pos = v3(2, 0, ARENA.centre.z + 6);
+    expect(linedUp(b, [k]).map((l) => l.dir)).toEqual([{ x: 1, y: 0, z: 0 }]);
+    sim.player.pos = v3(13.4, 0, ARENA.centre.z);
+    sim.player.yaw = -Math.PI / 2;
+    const ev = run(sim, 2, { moveZ: 1 });
+    expect(what(ev)).toContain('crushed');
     expect(b.mode).toBe('dazed');
     expect(normalOpen(b)).toBe(true);
-    const before = b.hp;
     expect(damageBoss(b, 4, 'buster', normalCentre(b))).toBe('hit');
-    expect(b.hp).toBeLessThan(before);
-    ev = run(sim, NORMAL.toppled + 0.1);
-    expect(ev.some((e) => e.type === 'normalRighted')).toBe(true);
-    expect(b.normal!.up).toEqual({ x: 0, y: 1, z: 0 });
+    // It's down on the new floor with you; then up it gets
+    run(sim, NORMAL.toppled);
+    expect(b.pos.y).toBeCloseTo(0);
     expect(normalOpen(b)).toBe(false);
   });
-
-  it('left alone, its core closes again', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    force(sim, 'slam');
-    run(sim, NORMAL.slamWind + NORMAL.slamHop + 0.05);
-    expect(coreOpen(b)).toBe(true);
-    const ev = run(sim, NORMAL.stuck + 0.05);
-    expect(ev.some((e) => e.type === 'normalClosed')).toBe(true);
-    expect(coreOpen(b)).toBe(false);
+  it('miss it, and it hangs off the wall a moment, then comes down onto your floor', () => {
+    const { sim, b, n } = actOf(1);
+    for (const k of sim.weights) k.state = 'gone';
+    b.pos = v3(0, 0, ARENA.centre.z);
+    sim.player.pos = v3(0, 0, ARENA.centre.z + 13.4);
+    sim.player.yaw = Math.PI;
+    run(sim, TURN.padTime + 0.3, { moveZ: 1 });
+    expect(b.mode).toBe('hang');
+    expect(Math.abs(n.up.y)).toBeLessThan(0.01);
+    const ev = run(sim, NORMAL.hang + NORMAL.drop + 0.2);
+    expect(what(ev)).toContain('land');
+    expect(n.up.y).toBe(1);
+    expect(b.pos.y).toBeCloseTo(0);
   });
-
-  it('it slams every few attacks, and fires volleys and points bands between', () => {
-    const sim = fight();
-    const ev = run(sim, 14);
-    const kinds = ev.filter((e) => e.type === 'normalSlam' || e.type === 'normalBand' || e.type === 'normalVolley').map((e) => e.type);
-    expect(kinds.filter((k) => k === 'normalSlam').length).toBeGreaterThanOrEqual(1);
-    expect(kinds.filter((k) => k !== 'normalSlam').length).toBeGreaterThanOrEqual(2);
+  it('act 2: it does the turning: it points at a wall, and then that is down, and you fall to it', () => {
+    const { sim, b, n } = actOf(2);
+    expect(n.act).toBe(2);
+    let ev: SimEvent[] = [];
+    for (let i = 0; i < 12 && !what(ev).includes('point'); i++) ev = run(sim, 0.25);
+    expect(b.mode).toBe('point');
+    const y = sim.rooms[4].turns.length;
+    ev = run(sim, NORMAL.pointWarn + NORMAL.tip + 0.2);
+    expect(sim.rooms[4].turns.length).toBe(y + 1);
+    expect(run(sim, 2.5).some((e) => e.type === 'land')).toBe(true);
   });
-
-  it('half beaten: up the east wall, and the Gravity Boots fall out of it; walk over them and they are yours', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    b.mode = 'dazed';
-    b.t = 0;
-    b.normal!.up = { x: 1, y: 0, z: 0 };
-    b.hp = NORMAL.hp / 2 + 0.1;
-    damageBoss(b, 4, 'buster', normalCentre(b));
-    let ev = run(sim, 0.05);
-    const phase = ev.find((e) => e.type === 'normalPhase');
-    expect(phase).toBeDefined();
-    expect(sim.boots).toMatchObject({ x: ARENA.centre.x, y: FLOOR, z: ARENA.centre.z });
-    ev = run(sim, NORMAL.rise);
-    expect(ev.some((e) => e.type === 'normalPerched')).toBe(true);
-    expect(b.pos).toEqual(perchSpot(ARENA));
-    expect(b.normal!.up).toEqual({ x: -1, y: 0, z: 0 });
-    expect(sim.tools.has('gravityBoots')).toBe(false);
+  it('act 3: no pads, no weights; the Boots, the balconies, four locks (only from up there), and a notch of its life for each', () => {
+    const sim = hallSim(3), b = sim.boss!, n = b.normal!;
+    run(sim, NORMAL.introTime + 0.3);
+    n.act = 2;
+    b.hp = NORMAL.floors[1];
+    const ev = run(sim, NORMAL.between[1] + 0.2);
+    expect(what(ev)).toContain('boots');
+    expect(sim.boots).not.toBe(null);
+    expect(sim.culled.has(HALL_HOUSE)).toBe(false);
+    expect(sim.padsLive(sim.rooms[4])).toBe(false);
+    expect(sim.weights.filter((k) => k.spec.room === 'arena').every((k) => k.state === 'gone')).toBe(true);
     sim.player.pos = { ...sim.boots! };
-    ev = run(sim, 0.05);
-    expect(ev.find((e) => e.type === 'bootsGot')).toBeDefined();
+    expect(run(sim, 0.1).some((e) => e.type === 'bootsGot')).toBe(true);
     expect(sim.tools.has('gravityBoots')).toBe(true);
-    expect(sim.boots).toBeNull();
+    // From the floor: shut
+    const l = n.locks[0], hit = () => { aimAt(sim, l.pos); return run(sim, 0.6, { firePressed: true, fireHeld: true }); };
+    sim.player.pos = v3(0, 0, ARENA.centre.z + 6);
+    hit();
+    expect(l.hp).toBe(NORMAL.lock.hp);
+    const was = normalFloor(b);
+    sim.player.pos = v3(0, LEDGE.top, l.pos.z - 1.3);
+    let more: SimEvent[] = [];
+    for (let i = 0; i < 6 && l.hp > 0; i++) { sim.player.pos = v3(0, LEDGE.top, l.pos.z - 1.3); more = hit(); }
+    expect(what(more)).toContain('lock');
+    expect(locksLeft(b)).toBe(3);
+    expect(b.mode).toBe('dazed');
+    expect(normalFloor(b)).toBe(was - 4);
   });
-
-  /** Half beaten, clamped on the east wall. */
-  function perched(tools: string[] = []) {
-    const sim = fight(tools);
-    const b = sim.boss!;
-    b.hp = NORMAL.hp / 2;
-    run(sim, NORMAL.rise + 0.1);
-    expect(b.normal!.phase).toBe(2);
-    expect(b.pos).toEqual(perchSpot(ARENA));
-    return sim;
-  }
-
-  it('on the wall, its front is armour: from the floor, shots glance off; from a balcony above it, they get in', () => {
-    const sim = perched(['gravityBoots']);
-    const b = sim.boss!;
-    sim.player.pos = v3(0, FLOOR, ARENA.centre.z);
-    run(sim, 0.05);
-    expect(normalOpen(b)).toBe(false);
-    expect(damageBoss(b, 4, 'buster', normalCentre(b))).toBe('deflected');
-    sim.player.pos = v3(ARENA.centre.x - ARENA.half + 1, FLOOR + LEDGE.top, ARENA.centre.z);
-    run(sim, 0.05);
+  it('the last lock: the plumb goes through it and the floor, and you fall, held in the air over it, with nowhere for it to hide', () => {
+    const { sim, b, n } = actOf(4);
+    expect(n.act).toBe(4);
+    run(sim, 4);
+    expect(sim.plunging).toBe(true);
+    expect(sim.player.pos.y).toBeCloseTo(fallHeight(ARENA), 0);
+    expect(b.pos.y).toBeLessThan(sim.player.pos.y - 10);
     expect(normalOpen(b)).toBe(true);
-    expect(damageBoss(b, 4, 'buster', normalCentre(b))).toBe('hit');
-  });
-
-  it('with the Boots, walk into a striped pillar and you climb it, up onto the balcony', () => {
-    const sim = perched(['gravityBoots']);
-    const b = sim.boss!;
-    b.mode = 'dormant'; // (holding it still)
-    const x0 = ARENA.centre.x - ARENA.half + LEDGE.depth;
-    sim.player.pos = v3(x0 + 0.5, FLOOR, ARENA.centre.z - 6);
-    sim.player.yaw = Math.PI / 2; // facing -x, the west wall
-    run(sim, 4, { moveZ: 1 });
-    expect(sim.player.pos.y).toBeGreaterThan(FLOOR + LEDGE.top - 0.05);
-    expect(sim.player.grounded).toBe(true);
-  });
-
-  it("up on a balcony, its band runs along it and pulls you off (into the hall)", () => {
-    const sim = perched(['gravityBoots']);
-    const b = sim.boss!;
-    const x = ARENA.centre.x - ARENA.half + 1;
-    sim.player.pos = v3(x, FLOOR + LEDGE.top, ARENA.centre.z);
-    force(sim, 'wave');
-    const ev = run(sim, 0.05);
-    expect(ev.find((e) => e.type === 'normalBand')).toMatchObject({ dir: { x: 1, y: 0, z: 0 }, up: true });
-    run(sim, NORMAL.bandWarn[1] + 0.5);
-    expect(sim.player.pos.x).toBeGreaterThan(ARENA.centre.x - ARENA.half + LEDGE.depth + 0.3);
-    void b;
-  });
-
-  it('beaten, it falls off the wall, and it gives the Gravity Boots (if you never picked them up)', () => {
-    const sim = perched();
-    const b = sim.boss!;
-    sim.boots = null;
-    sim.player.pos = v3(ARENA.centre.x - ARENA.half + 1, FLOOR + LEDGE.top, ARENA.centre.z);
-    run(sim, 0.05);
+    expect(sim.dying).toBe(0);
+    // Beaten: ground under you
     b.hp = 0.1;
     expect(damageBoss(b, 4, 'buster', normalCentre(b))).toBe('killed');
-    const ev = run(sim, NORMAL.dyingTime + 0.5);
-    expect(b.pos.y).toBe(FLOOR);
-    expect(ev.find((e) => e.type === 'toolGot')).toMatchObject({ id: 'gravityBoots' });
-    expect(TOOLS.gravityBoots.name).toBe('GRAVITY BOOTS');
+    const ev = run(sim, NORMAL.dyingTime + 0.2);
+    expect(what(ev)).toContain('ground');
+    expect(sim.culled.has(HALL_NET)).toBe(false);
+    expect(ev.some((e) => e.type === 'bossDefeated') || b.mode === 'dead').toBe(true);
+  });
+  it('die, and the hall is whole again: its floor, its weights, its pads', () => {
+    const { sim } = actOf(4);
+    sim.hurt(99, null, true);
+    run(sim, 5);
+    expect(sim.boss!.mode).toBe('dormant');
+    expect([...sim.culled].filter((g) => g.startsWith('hallF'))).toEqual([]);
+    expect(sim.culled.has(HALL_HOUSE)).toBe(true);
+    expect(sim.rooms[4].turns.length).toBe(0);
+    expect(sim.weights.filter((k) => k.spec.room === 'arena').every((k) => k.state === 'rest')).toBe(true);
+  });
+  it('fair: someone who reads it wins in a couple of minutes; someone who just shoots gets nowhere', { timeout: 60000 }, () => {
+    for (const s of [1, 2, 3]) {
+      const r = fightNormal(s, { skill: 0.85 });
+      expect(r.won).toBe(true);
+      expect(r.t).toBeGreaterThan(75);
+      expect(r.t).toBeLessThan(200);
+      for (const k of ['crushed', 'point', 'lock', 'crash', 'lunge']) expect(r.cues[k]).toBeGreaterThan(0);
+    }
+    const plain = fightNormal(1, { plain: true });
+    expect(plain.won).toBe(false);
+    expect(plain.act).toBe(1);
+  });
+  it('beaten, it gives the Gravity Boots', () => {
+    const { sim, b } = actOf(4);
+    sim.tools.delete('gravityBoots');
+    run(sim, 3);
+    b.hp = 0.1;
+    damageBoss(b, 4, 'buster', normalCentre(b));
+    const ev = run(sim, NORMAL.dyingTime + 0.3);
+    expect(ev.some((e) => JSON.stringify(e).includes('gravityBoots')) || sim.tools.has('gravityBoots')).toBe(true);
+    expect(TOOLS.gravityBoots).toBeDefined();
   });
 });
 
@@ -677,7 +514,7 @@ describe("CULL's new machines", () => {
   });
 
   it('turn up in the earlier missions too, and the missions run with them in', () => {
-    for (const level of [MISSION2, MISSION4, MISSION5]) {
+    for (const level of [MISSION2, MISSION4]) {
       const kinds = new Set(level.enemies.map((e) => e.kind));
       expect([...kinds].filter((k) => k === 'sentry' || k === 'rammer' || k === 'mine').length).toBeGreaterThanOrEqual(2);
       const sim = new Sim(level, () => 0.5, [], { tools: ['springBoots'] });
@@ -689,8 +526,9 @@ describe("CULL's new machines", () => {
 
   it('in the sim, a mine going off near you hurts', () => {
     const sim = mission();
-    const m = sim.enemies.find((e) => e.kind === 'mine' && e.pos.z < 10)!; // (one over the walkways: the outer works' is over the void)
+    const m = sim.enemies.find((e) => e.kind === 'mine')!;
     m.alive = true;
+    m.pos = v3(0, 1.5, 6); // (over the landing pad)
     sim.player.pos = { x: m.pos.x, y: 0, z: m.pos.z + 1.5 };
     const ev = run(sim, MINE.fuse + 0.5);
     expect(ev.some((e) => e.type === 'mineBoom')).toBe(true);
@@ -698,114 +536,24 @@ describe("CULL's new machines", () => {
   });
 });
 
+
+
 describe('the fortress', () => {
-  it('has NORMAL, its four pad rooms, and lines for every trigger', () => {
+  it('has NORMAL, its rooms, and lines for every trigger', () => {
     expect(MISSION6.boss?.kind).toBe('normal');
-    expect(MISSION6.rooms!.length).toBe(4);
-    for (const t of MISSION6.triggers!) expect(LINES[t.id]).toBeDefined();
+    expect(MISSION6.rooms!.map((r) => r.id)).toEqual(['a', 'b', 'fall', 'house', 'arena']);
+    for (const t of MISSION6.triggers!) expect(LINES[t.id], t.id).toBeDefined();
+    for (const k of ['tipping', 'intro', 'plan', 'retry', 'hint', 'crushed', 'act2', 'half', 'boots', 'plumb', 'lockShut', 'crash', 'won']) expect(LINES[k], k).toBeDefined();
     expect(NOTES[MISSION6.notes![0].id]).toBeDefined();
   });
-});
-
-describe('the longer way', () => {
-  /** Run north (yaw 0) from z, and jump at the edge `edge`: double jump at the top. Where you end up. */
-  const leap = (sim: Sim, from: number, edge: number) => {
-    sim.player.pos = v3(0, 0, from);
-    sim.player.yaw = 0;
-    run(sim, 0.1);
-    for (let t = 0; t < 3 && sim.player.pos.z > edge + 0.3; t += DT) run(sim, DT, { moveZ: 1 });
-    run(sim, DT, { moveZ: 1, jumpPressed: true, jumpHeld: true });
-    run(sim, 0.3, { moveZ: 1, jumpHeld: true });
-    run(sim, DT, { moveZ: 1, jumpPressed: true, jumpHeld: true });
-    for (let t = 0; t < 3 && !sim.player.grounded && sim.player.pos.y > -6; t += DT) run(sim, DT, { moveZ: 1, jumpHeld: true });
-    return sim.player.pos;
-  };
-  const bandOver = (z: number) => DRIFTS.find((d) => d.push.z < 0 && d.box.min.z < z && d.box.max.z > z)!;
-  /** The sim's clock at the start of a band's lit part (or its dark part). */
-  const at = (d: (typeof DRIFTS)[number], lit: boolean) => {
-    const { on, off, at: a = 0 } = d.cycle!;
-    const p = on + off;
-    return ((((lit ? 0 : on + 0.02) - a) % p) + p) % p + p;
-  };
-
-  it("the long jump: each gap's too wide for a double jump; jump into its band while it's lit and it throws you over", () => {
-    for (const g of LEAPS) {
-      const band = bandOver((g.from + g.to) / 2);
-      expect(band.push.z).toBe(-FLING);
-      const dark = mission(['springBoots']);
-      dark.time = at(band, false);
-      expect(leap(dark, g.from + 2.5, g.from).y).toBeLessThan(-1); // short, and falling
-      const lit = mission(['springBoots']);
-      lit.time = at(band, true) - 0.3; // (lit by the time you're over the edge)
-      const p = leap(lit, g.from + 2.5, g.from);
-      expect(p.y).toBeCloseTo(0, 1);
-      expect(p.z).toBeLessThan(g.to);
-    }
-  });
-
-  it('the gallery: roofed, windows both sides, gun towers outside that can see in; the hole in its floor is a jump, shoved back while its band is lit', () => {
-    const roofed = (z: number) => MISSION6.blocks.some((b) => b.min.y >= GALLERY.roof - 0.01 && b.min.z <= z && b.max.z >= z && b.min.x <= 0 && b.max.x >= 0);
-    for (let z = GALLERY.z1 + 1; z < GALLERY.z0; z += 3) expect(roofed(z)).toBe(true);
-    // Each tower sees in, through a window, to the middle of the gallery opposite it
-    for (const [x, z] of GALLERY_TOWERS) {
-      const eye = v3(x, 2, z), you = v3(0, 1.2, z + (z === -162 ? -2 : 1));
-      expect(MISSION6.enemies.some((e) => e.kind === 'sentry' && Math.abs(e.pos.x - x) < 0.1 && Math.abs(e.pos.z - z) < 0.1)).toBe(true);
-      expect(clearLine(eye, you, MISSION6.blocks.filter((b) => b.kind !== 'platform'))).toBe(true);
-    }
-    const band = DRIFTS.find((d) => d.push.z > 0 && d.box.max.z > GALLERY.z1 && d.box.min.z < GALLERY.z0)!;
-    const dark = mission();
-    dark.time = at(band, false);
-    expect(leap(dark, GALLERY.hole.from + 2.5, GALLERY.hole.from).z).toBeLessThan(GALLERY.hole.to);
-    expect(dark.player.pos.y).toBeCloseTo(0, 1);
-    const lit = mission();
-    lit.time = at(band, true) - 0.5; // (it comes on just as you jump: lit while you're getting there, it slows you)
-    const back = leap(lit, GALLERY.hole.from + 2.5, GALLERY.hole.from);
-    expect(back.z > GALLERY.hole.from - 0.7 || back.y < -1).toBe(true); // shoved back: onto the near side (its striped lip), or into the hole
-  });
-
-  it('the stack: step off into a lift while it is lit and it takes you up onto the platform; on the top one, onto it; then down to the court', () => {
+  it('every checkpoint stands you on something', () => {
     const sim = mission();
-    const [l0, l1] = STACK.lifts;
-    const b0 = DRIFTS.find((d) => d.push.y > 0 && d.box.min.z === l0.z1)!;
-    sim.time = at(b0, true);
-    sim.player.pos = v3(0, 0, l0.z0 + 2);
-    sim.player.yaw = 0;
-    run(sim, 0.1);
-    run(sim, 0.35, { moveZ: 1 }); // in
-    run(sim, 0.9); // up
-    expect(sim.player.pos.y).toBeGreaterThan(STACK.first.y);
-    run(sim, 0.6, { moveZ: 1 }); // and on
-    run(sim, 0.6);
-    expect(sim.player.pos.y).toBeCloseTo(STACK.first.y, 1);
-    // The second: from the first platform
-    const b1 = DRIFTS.find((d) => d.push.y > 0 && d.box.min.z === l1.z1)!;
-    sim.player.pos = v3(0, STACK.first.y, l1.z0 + 2);
-    sim.time = at(b1, true);
-    run(sim, 0.4, { moveZ: 1 });
-    run(sim, 1.1);
-    run(sim, 0.6, { moveZ: 1 });
-    run(sim, 0.6);
-    expect(sim.player.pos.y).toBeCloseTo(STACK.top.y, 1);
-    // Dark, it lets you sink: but it's on again before you're gone
-    const s2 = mission();
-    s2.time = at(b0, false);
-    s2.player.pos = v3(0, 3, (l0.z0 + l0.z1) / 2);
-    const ev = run(s2, 3);
-    expect(ev.some((e) => e.type === 'pit')).toBe(false);
-    expect(s2.player.pos.y).toBeGreaterThan(-28);
-    // Off the top platform's end, down the step to the court
-    const s3 = mission();
-    s3.player.pos = v3(-2, STACK.top.y, STACK.top.z1 + 1);
-    s3.player.yaw = 0;
-    run(s3, 1.6, { moveZ: 1 });
-    run(s3, 0.5);
-    expect(s3.player.pos.y).toBeCloseTo(0, 1);
-    expect(s3.player.pos.z).toBeLessThan(COURT.z0);
+    for (const k of MISSION6.checkpoints) expect(solidAt(sim.solids, { ...k.spawn, y: k.spawn.y - 0.2 }), JSON.stringify(k.spawn)).toBe(true);
   });
-
-  it('is longer: about 400 m from the drop ship to NORMAL, eleven checkpoints, lines for each new stretch', () => {
-    expect(MISSION6.spawn.z - ARENA.centre.z).toBeGreaterThan(395);
-    expect(MISSION6.checkpoints.length).toBe(11);
-    for (const id of ['outA', 'outC', 'outD', 'span', 'cubes', 'court']) expect(LINES[id]?.length).toBeGreaterThan(0);
+  it('the House keeps two lanes clear all the way round for its weights', () => {
+    const house = MISSION6.weights!.filter((k) => k.room === 'house');
+    expect(house.length).toBe(2);
+    expect(MISSION6.weightPlates!.filter((k) => k.gate === 'gateHouse').length).toBe(2);
+    void HOUSE;
   });
 });

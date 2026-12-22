@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { type Block, type BlockKind, DEFAULT_THEME, type DoorSpec, type Level, type Theme } from '../game/level';
 import { animateWalls, barricadeDetail, barricadeMaterial, gripDetail, gripMaterial, hexWall, resetWalls } from './walls';
+import { cutPlanes, houseTexture } from './sheets';
 
 /** Chunky 16px tiles, one per metre, nearest-filtered for a retro look. */
 function tileTexture(base: string, line: string, light: string, style: 'grid' | 'brick' | 'hazard' | 'panel'): THREE.Texture {
@@ -649,9 +650,24 @@ export function buildWorld(root: THREE.Object3D, scene: THREE.Scene, level: Leve
     ? new THREE.MeshStandardMaterial({ color: '#a8e0ff', transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0.3, depthWrite: false, side: THREE.DoubleSide })
     : null;
   const glassEdge = new THREE.LineBasicMaterial({ color: '#cfefff', transparent: true, opacity: 0.55 });
+  // What CLIP's sheets cut (Mission 7): its material again, cut by them too (src/render/sheets.ts draws the rest of it)
+  const cutMats = new Map<string, THREE.Material>();
+  const cutMat = (b: Block, own: THREE.Material): THREE.Material => {
+    const plain = !b.look && b.kind === 'block' && b.max.y - b.min.y > 3, key = `${own.uuid}|${b.sheets!.join()}|${plain}`;
+    let m = cutMats.get(key);
+    if (!m) {
+      m = own.clone();
+      if (plain) Object.assign(m, { map: houseTexture(), color: new THREE.Color('#ffffff') });
+      m.clippingPlanes = cutPlanes(b);
+      m.clipShadows = true;
+      cutMats.set(key, m);
+    }
+    return m;
+  };
   for (const block of level.blocks) {
-    if (block.unseen) continue;
+    if (block.unseen || block.undrawn) continue;
     const mesh = blockMesh(block, block.glass && glassMat ? glassMat : block.screen && screenMat ? screenMat : block.glitch ? glitchMat : block.grip ? grip : block.breakable ? barricadeMaterial(block, clip) : block.look ? lookMat(block) : mats[block.kind]);
+    if (block.sheets) mesh.material = cutMat(block, mesh.material as THREE.Material);
     if (block.glass) {
       mesh.castShadow = false;
       mesh.renderOrder = 2;

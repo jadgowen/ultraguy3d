@@ -17,6 +17,9 @@ import type { DropshipSpec } from './dropship';
 import type { GazeSpec, LoopSpec, VantageSpec } from './vantage';
 import type { Rail } from './grind';
 import type { MoverSpec, WatchSpec } from './watch';
+import type { GlowSpec } from './glow';
+import type { SheetSpec } from './sheets';
+import type { TipSpec, WeightPlate, WeightSpec } from './weights';
 
 export type BlockKind = 'floor' | 'wall' | 'platform' | 'block';
 
@@ -24,6 +27,8 @@ export interface Block extends Box {
   kind: BlockKind;
   /** Culled ground: there only while UltraGuy is looking at it (CULL's doing). */
   watched?: boolean;
+  /** Only there while there's light on it (Mission 5: src/game/glow.ts). */
+  drawn?: boolean;
   /** A named group the story can delete on cue (a street culled out of the world). */
   group?: string;
   /** Breakable (a barricade): shots knock this much off it, and at 0 its group is gone. */
@@ -32,6 +37,10 @@ export interface Block extends Box {
   grip?: boolean;
   /** Part of a turning room (its id): it turns with the room (src/game/turn.ts). */
   room?: string;
+  /** Cut by these of CLIP's sheets (src/game/sheets.ts): there only on their drawn side; or, `undrawn`, only on the
+   *  other (a piece of the wireframe under the world). */
+  sheets?: string[];
+  undrawn?: boolean;
   /** A glitch barrier (CLIP's walls): solid, but the Clip Dash goes through it. */
   glitch?: boolean;
   /** A screen panel (Mission 8): the Viewport Gun's viewports go on it (src/game/viewport.ts). */
@@ -239,6 +248,8 @@ export interface Level {
   cores?: { pos: Vec3; base: Vec3 }[];
   /** RAY's tower (Mission 4): its lights, what patrols it, its great eye, its burning beam (src/game/watch.ts). */
   watch?: WatchSpec;
+  /** FOG's marsh (Mission 5): lanterns, embers, lures, the dark, the chase (src/game/glow.ts). */
+  glow?: GlowSpec;
   /** Things on tracks: lifts, cradles (src/game/watch.ts). */
   movers?: MoverSpec[];
   /** What the Ray Line can pull you to. */
@@ -256,8 +267,14 @@ export interface Level {
   switches?: SwitchSpec[];
   /** Gravity pads on turning rooms' faces (Mission 6). */
   pads?: PadSpec[];
+  /** NORMAL's weights, the plates they press, and the rooms it tips over with you in them (Mission 6: src/game/weights.ts). */
+  weights?: WeightSpec[];
+  weightPlates?: WeightPlate[];
+  tips?: TipSpec[];
   /** The world's edge, collapsing toward you (Mission 7). */
   collapse?: CollapseSpec;
+  /** CLIP's sheets, and what they cut (Mission 7). */
+  sheets?: SheetSpec[];
   /** The cut: the city sliced away behind you, a section at a time (Mission 2: src/game/sweep.ts). */
   sweep?: SweepSpec;
   /** EDGE's cuts across the way (Mission 2: src/game/slices.ts). */

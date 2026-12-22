@@ -102,7 +102,7 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
   // The tall walls, and their faces that look onto the stage, a column (2 m) at a time
   const tall = blocks.filter((b) => b.kind === 'wall' && b.max.y >= (plan.wallsFrom ?? 18));
   // ...and the houses in the street (the tower too), if this stage has them
-  const houses = plan.housesFrom === undefined ? [] : blocks.filter((b) => b.kind === 'block' && !b.group && b.max.y >= plan.housesFrom! && b.max.y <= (plan.housesTo ?? Infinity));
+  const houses = plan.housesFrom === undefined ? [] : blocks.filter((b) => b.kind === 'block' && !b.group && !b.sheets && b.max.y >= plan.housesFrom! && b.max.y <= (plan.housesTo ?? Infinity));
   // ...and the buildings whose roofs the stage is (Mission 1)
   const roofs = plan.roofsFrom === undefined ? [] : blocks.filter((b) => b.kind === 'floor' && b.max.y - b.min.y >= plan.roofsFrom!);
   const faces: Face[] = [];

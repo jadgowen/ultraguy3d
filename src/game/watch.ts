@@ -335,7 +335,11 @@ export function stepSeen(w: SeenState, dt: number, ctx: SeenContext): SeenOut {
 // --- Things that move, that you stand on or hide behind ---
 
 /** A few boxes on a track: there, a wait, back, a wait. */
-export interface MoverSpec { boxes: Box[]; by: Vec3; time: number; wait: number; phase?: number }
+export interface MoverSpec {
+  boxes: Box[]; by: Vec3; time: number; wait: number; phase?: number;
+  /** A ferry: it goes when you step on it (after `wait`), and comes back for you when you're off it and away. */
+  ferry?: boolean;
+}
 /** How far along its track a mover is (0..1) at this time. */
 export function moverAt(m: MoverSpec, t: number): number {
   const all = 2 * (m.time + m.wait), k = (((t + (m.phase ?? 0)) % all) + all) % all;

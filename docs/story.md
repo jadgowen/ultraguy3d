@@ -89,9 +89,9 @@ with **rays**, **fog**, **normals** (which way a surface faces) and **clipping**
 | 2 | **EDGE** | A sword robot: a duellist whose blade is a sharpened edge of the world | A duel among live pylons: get him to put his blade in one and he shorts out; at half health he cuts the square into four islands | **EDGE BLADE**: melee. A combo, a charged lunge, and a parry that sends shots back |
 | 3 | **FACE** | A force-field fortress: a robot inside a shell of glowing hexagonal panels | Break panels to make gaps, shoot through them before they regrow | **AEGIS SHELL**: rechargeable armour. A bar over your health that soaks hits and refills after a few seconds without being hit |
 | 4 | **RAY** | The great eye in the top of a lighthouse: everything its light touches, it sees | Line of sight: climb in the dark, stay out of the light, then stare it down in the lantern room | **RAY LINE**: a grapple. Pull yourself to anchor points; yank shields and small enemies to you |
-| 5 | **FOG** | A creature that hides in its own mist | Find it by the sound and by what it disturbs; then it surfaces | Nothing but Pip back: the rescue is the reward |
-| 6 | **NORMAL** | Master of "which way is up": its fortress turns | A rotating arena; walls become floors mid-fight | **GRAVITY BOOTS**: walk on marked walls and ceilings |
-| 7 | **CLIP** | A glitch at the edge of the world: it passes through walls | It phases through cover; you learn to as well | **CLIP DASH**: an air dash that passes through thin barriers and enemy shots |
+| 5 | **FOG** | A creature that hides in its own mist | Only what's in the light is real: so get it into the light | Nothing but Pip back: the rescue is the reward |
+| 6 | **NORMAL** | Master of "which way is up": its fortress turns | You turn its room, and its own weights fall on it; then it turns it on you | **GRAVITY BOOTS**: walk on marked walls and ceilings |
+| 7 | **CLIP** | A glitch at the edge of the world: it passes through walls | It keeps to the side of a sheet where nothing's drawn; shove the world over it. Then you learn to go through things too | **CLIP DASH**: an air dash that passes through thin barriers and enemy shots |
 | 8 | **CULL** | The villain | Exists only where you aren't looking (below) | The ending |
 
 You start with the **Ultra Gun** (the charge shot) and the **slide**. Everything else is earned.
@@ -241,46 +241,37 @@ times.
 **6. DRAW DISTANCE** (FOG's marsh). **Search and rescue.** CULL's fog has swallowed Pip. Find it by its distress
 beeps in a marsh where you can barely see, and fight what's in the fog without Pip's light.
 *Boss: FOG. You get: Pip back (no tool: getting Pip home is the point).*
-*As built:* the dead trees in the shallows; a drowned village on stilts (a gunner up on a roof); a maze of reeds
-taller than you; the lantern water (deep and wide: posts, a jetty with a Ray Line anchor over it, or swim it past
-the mines); the old boardwalk over the deep water; FOG's grove: a hollow of dead trees round a wide pond, with
-tussocks, six standing stones and six lanterns on posts. FOG is invisible in the mist; Pip, caged in its chest,
-beeps and blinks to give it away. A few shots close together flush it out (one blast does it, and one bolt in a
-lantern's light); when it sinks again it comes up somewhere else in the pond, on guard for a few seconds (Pip's
-light dim, shots passing through it). Lit lanterns burn the mist off and show it as a dark shape,
-and it comes to snuff them (holding still while it does). From half health it breathes whiteouts, and at a third
-Pip fights back from inside it, its light staying on.
+*As built (rebuilt, round 184):* past the light, the world hasn't been drawn. Shoot a lantern and what's in its glow is
+there to stand on, till it burns down. A causeway of them; the roofs of a drowned village, among lights that aren't
+lanterns; a raft with a lamp, over the black water; up a bell tower, out of the top of the fog into the evening, and
+ring it. Then you see how big it is. Off the top into the pool, and a run with an ember in your hands and FOG behind you.
+*The fight:* in the dark shots go through FOG; in a lantern's light it's solid. Then it breathes in all the mist there is
+and stands up over the grove, forty feet of it: break its hands in the light. Then a whiteout, with Pip fighting back
+from inside it. Beaten, it runs: catch it, and reach in.
 
 **7. WHICH WAY IS UP** (NORMAL's turning fortress). **A puzzle fortress.** Gravity pads on the rooms' faces: walk
 into one on a wall and that wall's the floor. Get to the centre.
 *Boss: NORMAL, in a room that keeps turning. You get: GRAVITY BOOTS.*
-*As built:* the drop ship can't get close, so first the outer works: islands in the sky a double jump apart, gun
-posts, a Ray Line gap. Then four rooms, each turned a different way, the last with a switch that turns it the wrong
-way. Then NORMAL's. Below, a sea of cloud; out in the dusk, more of its rooms, turning.
-*Reworked (round 102):* the switches were too much motion for too little payoff. Now each room has gravity pads:
-walk into one on a wall and the room tips round you, quickly, and you walk on across what was the wall. Four rooms:
-a wall too tall to jump (walk round it on the side wall), the same with half that wall gone (round over the ceiling,
-under the wall hanging from it), end over end the other way past holes, and a door on the wrong wall that comes round
-to you when you walk round a corner.
-*Between the rooms (round 106):* the walkways were short and samey, so each stretch (40 m and more) is its own, and
-NORMAL's pull leaks out onto them as gravity bands (violet chevrons; some always lit, some pulsing, with a flicker
-before they come on). A to B, the sideways span: a deck with no rails, bands that shove you off it, then rammers. B to
-C, the lift: the walkway stops; step off into a band that lifts you to a high span with a gun post and its own band.
-C to D, NORMAL's cubes, a jump apart, a band carrying you sideways in the air over the middle ones, then a Ray Line gap
-and a warden's deck. D to NORMAL, the court: bands that push you back, gun towers both sides, pillars for cover.
-*The fight (reworked, round 102):* its gimbal hall is a 24 m cube that doesn't turn, with balconies round three
-sides on striped pillars. NORMAL points its head along a strip of floor and, a second later, down is that way in
-the strip: step out or be dragged into the wall. It fires fans of arrows, and slams down on its base (jump the
-ripple); the slam cracks its base open, and a shot to the core knocks it over, open. Half beaten it climbs the east
-wall and the Gravity Boots fall out of it: put them on, climb the pillars, and shoot its back from above.
+*As built (rebuilt, round 185):* down is whichever wall you walk into, and NORMAL's weights, great iron cubes, fall with
+you: onto plates, and through glass nothing else will break. The outer works; THE PLATE; bands that throw you over the
+gaps; a glass bridge with weights let go over it; THE LAP, right round a room to drop one the whole height of it; the
+long fall, a hall that's a shaft all of a sudden; a lift up the outside; THE HOUSE, four floors with a house on every
+side; the court. Below, a sea of cloud; out in the dusk, more of its rooms, turning.
+*The fight:* its hall turns when you walk into a wall, and three weights with it: drop one on NORMAL. Then it does it
+back. Then it stands in the middle with the boots fallen out of it and THE PLUMB over its head on four locks: climb, and
+shoot them off. Then the plumb goes through NORMAL and the floor, and you fall, both of you, fighting all the way down.
 
-**8. NEAR PLANE** (the edge of the world). **An escape.** The world's edge is collapsing toward you, and CLIP
-keeps phasing through walls to cut you off. Run, climb, grapple; don't stop.
-*Boss: CLIP, on a crumbling island at the edge. You get: CLIP DASH.*
-*As built:* it starts in the last town before the edge: out of the square as the edge sets off up the street
-behind you, up a fallen house's front, over the rooftops, Ray Line over a ravine; then the causeway, the cliff,
-the swing, a hanging crossing under a striped ceiling, CLIP's walls, and its island.
-*The fight:* on a wide island (8 by 8 tiles, walls about it) with three islets off it, a running double jump or a Ray Line swing away. CLIP flickers through walls and fires through them. It plays back the path you just ran as markers that go off behind you. From half health it blinks a checkerboard of the island out of the world. At three quarters, half and a quarter health it splits: it waits in a selection box while its copies fight. Pop them all and they slam back together, leaving it dazed. The first time, it renders in a slice at a time, copies itself all round you, and snaps back.
+**8. NEAR PLANE** (the edge of the world). **Which side are you on?** The world's edge has come apart into sheets, thin
+as glass. This side of one, the world; that side, only its lines. And past them CLIP, a little bit outside everything.
+*Boss: CLIP, on an island at the edge. You get: CLIP DASH.*
+*As built (rebuilt, round 186):* the last town, a sheet going up and down its high street (a bridge that's only there when
+it isn't drawn); roofs that are drawn and not, turn about; a road that isn't there till you shoot a sheet's handle and
+shove it along; a clock tower the same, lying flat; a power line down. Then THE GLITCH, and then the edge itself comes
+on behind you, and you run for the island.
+*The fight:* CLIP keeps to the undrawn side of a sheet, where nothing touches it. Shove the sheet over it, and it's in the
+world: solid, stuck, open. Then two sheets, closing in, and copies of it to delete. Then it slams the lot in on you, and
+you come out with a piece of it in your hand: the CLIP DASH. Dash through the walls it throws to unlock its cage, and
+through the cage. Then the edge comes on again and it runs, pasting scraps of world to run on, till there are no more.
 
 ### Act 4: THE BACKFACE
 
