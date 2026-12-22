@@ -14,12 +14,14 @@
 //  - Its lieutenants' echoes: every so often it plays one of them back, a glitching ghost of VOLT, EDGE or
 //    VERTEX over the ring doing its signature move: VOLT's lightning marks round you (move off them), EDGE's
 //    blade sweeping the ring (jump it), VERTEX slamming down on you and its shockwave rolling out (jump that).
-//  - Two rides, and it's down to its last: no more edges. It tries to look away, jinking about over the ring,
-//    and the finish is a stare: keep your eyes on its lens (look away and it slips back), and it's seen, all
-//    of it. That's the end of it.
+//  - Two rides, and it's down to its last third. Ride one up again, and this time you go through: into the lens. In
+//    there's a round floor of glass, its iris all round the edge of it, closing in and opening out again (be in the
+//    middle of it when it closes), its panels coming across, and its heart, that's only a light, with nothing round it
+//    at all. Put it out.
 // Pure logic: cull.ts steps it (once it has risen), the sim rides its rails.
 import type { Vec3 } from './collision';
 import { FIELD_MIDDLE, VOID } from './cullArena';
+import { type Cut, type Panel, stepPanel, throwPanel } from './panels';
 import { ENEMY_SHOT, type EnemyShot } from './enemies';
 import { type Rail, railLength } from './grind';
 
@@ -46,6 +48,7 @@ export const FULL = {
   reach: 0.8,
   /** Ride into the lens: this much (a third of it, and a hair), and it's dazed this long (its edges out). */
   ride: 13.4,
+  lastThird: 13.2,
   dazed: 2.8,
   /** It fires down from the lens: every so often (then from half health), a few shots, this fast. */
   volleyEvery: [3.4, 2.5],
@@ -80,21 +83,45 @@ export const ECHO = {
   ghostUp: 7,
 };
 
-/** Its finish: the stare. */
-export const STARE = {
-  /** A ride that leaves it at or under this, and it's down to its last. */
-  at: 14,
-  /** Seconds of your eyes on its lens to see it, all of it; look away and it slips back this many times slower. */
-  time: 6,
-  slip: 0.5,
-  /** On its lens: within its size (as you see it) and this much more (radians). */
-  slack: 0.08,
-  /** It jinks: to somewhere new over the ring every so often, this quickly; this far out, this high (+-). */
-  jinkEvery: [1.4, 2.2],
-  jinkTime: 0.45,
-  out: 9,
-  up: 3,
+/** In through its lens. */
+export const INSIDE = {
+  /** How far over the arena it is, how big its floor (half across). */
+  up: 150,
+  half: 15,
+  /** Its iris: how far out it opens, how far in it closes; how long open, closing, closed, opening; the warning. */
+  open: 12.5,
+  shut: 4.6,
+  cycle: { open: 3.2, closing: 1.5, shut: 0.7, opening: 1.1 },
+  irisDamage: 5,
+  irisEvery: 0.9,
+  /** Its panels, across the floor: how often, how fast. */
+  panelEvery: 3.4,
+  panelSpeed: 10,
+  cuts: ['door', 'hurdle', 'door', 'window', 'hurdle'] as Cut['kind'][],
+  /** Its heart: how high, how big, how far it wanders; a ring of shots off it, so often. */
+  heartY: 3.2,
+  heartRadius: 1.25,
+  wander: 2.4,
+  ringEvery: 2.8,
+  ring: 9,
+  /** It's a moment before anything starts. */
+  grace: 1.6,
 };
+export interface InsideState {
+  t: number;
+  floor: number;
+  /** Its iris: how far out it is now; where in its cycle; seconds till it can catch you again. */
+  iris: number;
+  burn: number;
+  heart: Vec3;
+  charge: number;
+  ringIn: number;
+  panelIn: number;
+  thrown: number;
+  panels: Panel[];
+}
+/** The floor in there. */
+export const insideFloor = (floorY: number) => floorY + INSIDE.up;
 
 export type EchoKind = (typeof ECHO.kinds)[number];
 
@@ -116,7 +143,7 @@ export interface Echo {
 }
 
 export interface FullState {
-  /** The lens; where it is till the stare (over the middle). */
+  /** The lens, over the middle. */
   lens: Vec3;
   home: Vec3;
   /** The floor you were last on (for its echoes: what's low). */
@@ -141,14 +168,9 @@ export interface FullState {
   echo: Echo | null;
   echoIn: number;
   echoes: number;
-  /** Down to its last: the stare. 0..1: how much of it you've seen; its health when the stare began; your eyes
-   *  on it now. */
-  stage: 'rails' | 'stare';
-  stare: number;
-  stareHp: number;
-  held: boolean;
-  /** Its jink: from, to, how far through, and seconds to the next. */
-  jink: { from: Vec3; to: Vec3; t: number; next: number };
+  /** Riding its edges; or in through its lens. */
+  stage: 'rails' | 'inside';
+  inside: InsideState | null;
 }
 
 export interface FullOut {
@@ -163,11 +185,10 @@ export interface FullOut {
   echo: EchoKind | null;
   strikes: Vec3[];
   hurt: { damage: number; at: Vec3 } | null;
-  /** The stare: your eyes came onto its lens; went off it; it jinked; it's seen, all of it (it's beaten). */
-  held: boolean;
-  lost: boolean;
-  jinked: boolean;
-  seen: boolean;
+  /** In its lens: a panel caught you; its iris did; it's starting to close. */
+  panelHit: Panel | null;
+  iris: boolean;
+  irisWarn: boolean;
 }
 
 /** What it needs to know each step. */
@@ -185,9 +206,10 @@ export interface FullContext {
   hollows: number;
   /** At half health or under. */
   half: boolean;
-  /** Where you look from, and which way (a unit vector): for the stare. */
-  eye?: Vec3;
-  look?: Vec3;
+  /** You: how tall, clip dashing, can't be hurt just now. */
+  tall: number;
+  ghost: boolean;
+  safe: boolean;
 }
 
 const pickP = <T,>(half: boolean, pair: readonly T[]) => pair[half ? 1 : 0];
@@ -214,10 +236,7 @@ export function createFull(floorY: number, feet: Vec3): FullState {
     echoIn: ECHO.first,
     echoes: 0,
     stage: 'rails',
-    stare: 0,
-    stareHp: 0,
-    held: false,
-    jink: { from: lensAt(floorY), to: lensAt(floorY), t: 1, next: 0 },
+    inside: null,
   };
   // It starts looking across the ring from you
   let dx = feet.x - FIELD_MIDDLE.x, dz = feet.z - FIELD_MIDDLE.z, d = Math.hypot(dx, dz);
@@ -266,21 +285,26 @@ export const atLens = (r: Rail, s: number, dir: 1 | -1): boolean => dir > 0 && s
 /** Its edges are lit (rideable): not while it's dazed. */
 export const edgesLit = (f: FullState): boolean => f.dazed <= 0 && f.stage === 'rails';
 
-/** Is your look on its lens (from `eye`, along unit `look`)? */
-export function onLens(f: FullState, eye: Vec3, look: Vec3): boolean {
-  const dx = f.lens.x - eye.x, dy = f.lens.y - eye.y, dz = f.lens.z - eye.z, d = Math.hypot(dx, dy, dz) || 1;
-  const cos = (dx * look.x + dy * look.y + dz * look.z) / d;
-  return Math.acos(Math.max(-1, Math.min(1, cos))) < Math.atan(FULL.lensRadius / d) + STARE.slack;
-}
-
-/** Down to its last: the stare starts (once it's over being dazed). */
-export function startStare(f: FullState, hp: number): void {
-  f.stage = 'stare';
-  f.stareHp = hp;
-  f.stare = 0;
+/** In you go. */
+export function enterLens(f: FullState): void {
+  const floor = f.home.y - FULL.lensY + INSIDE.up;
+  f.stage = 'inside';
   f.echo = null;
   f.capture = 0;
-  f.jink = { from: { ...f.lens }, to: { ...f.lens }, t: 1, next: FULL.dazed + 0.6 };
+  f.dazed = 0;
+  f.inside = { t: 0, floor, iris: INSIDE.open + 3, burn: 0, heart: { x: FIELD_MIDDLE.x, y: floor + INSIDE.heartY, z: FIELD_MIDDLE.z }, charge: 0, ringIn: INSIDE.grace + 1.4, panelIn: INSIDE.grace, thrown: 0, panels: [] };
+}
+/** Its heart can be hit (once you're in, and on your feet). */
+export const heartTangible = (f: FullState): boolean => !!f.inside && f.inside.t > INSIDE.grace * 0.6;
+
+/** How far out its iris is, `t` seconds in; and whether it's closing. */
+export function irisAt(t: number): { r: number; closing: boolean } {
+  const C = INSIDE.cycle, all = C.open + C.closing + C.shut + C.opening;
+  const k = Math.max(0, t - INSIDE.grace) % all, e = (x: number) => x * x * (3 - 2 * x), d = INSIDE.open - INSIDE.shut;
+  if (t < INSIDE.grace || k < C.open) return { r: INSIDE.open, closing: false };
+  if (k < C.open + C.closing) return { r: INSIDE.open - d * e((k - C.open) / C.closing), closing: true };
+  if (k < C.open + C.closing + C.shut) return { r: INSIDE.shut, closing: false };
+  return { r: INSIDE.shut + d * e((k - C.open - C.closing - C.shut) / C.opening), closing: false };
 }
 
 /** The angle of a point round the arena's middle (as atan2(x, z)). */
@@ -362,31 +386,41 @@ function stepEcho(f: FullState, e: Echo, dt: number, ctx: FullContext, out: Full
   }
 }
 
-/** The stare: it jinks about; your eyes on its lens see it. */
-function stepStare(f: FullState, dt: number, ctx: FullContext, out: FullOut): void {
-  const j = f.jink;
-  j.next -= dt;
-  if (j.next <= 0) {
-    const a = ctx.rng() * Math.PI * 2, r = STARE.out * (0.4 + 0.6 * ctx.rng());
-    const base = f.home;
-    j.from = { ...f.lens };
-    j.to = { x: FIELD_MIDDLE.x + Math.sin(a) * r, y: base.y + (ctx.rng() - 0.5) * 2 * STARE.up, z: FIELD_MIDDLE.z + Math.cos(a) * r };
-    j.t = 0;
-    j.next = STARE.jinkEvery[0] + ctx.rng() * (STARE.jinkEvery[1] - STARE.jinkEvery[0]);
-    out.jinked = true;
+/** In its lens: its iris in and out, its panels across, its heart. */
+function stepInside(i: InsideState, dt: number, ctx: FullContext, out: FullOut): void {
+  i.t += dt;
+  const was = irisAt(i.t - dt), now = irisAt(i.t), M = FIELD_MIDDLE;
+  i.iris = now.r;
+  if (now.closing && !was.closing) out.irisWarn = true;
+  i.burn = Math.max(0, i.burn - dt);
+  if (Math.hypot(ctx.feet.x - M.x, ctx.feet.z - M.z) > i.iris && ctx.feet.y - i.floor < 5 && i.burn <= 0 && !ctx.safe && i.t > INSIDE.grace) {
+    i.burn = INSIDE.irisEvery;
+    out.iris = true;
   }
-  if (j.t < 1) {
-    j.t = Math.min(1, j.t + dt / STARE.jinkTime);
-    const e = j.t * j.t * (3 - 2 * j.t);
-    f.lens = { x: j.from.x + (j.to.x - j.from.x) * e, y: j.from.y + (j.to.y - j.from.y) * e, z: j.from.z + (j.to.z - j.from.z) * e };
+  i.heart = { x: M.x + Math.sin(i.t * 0.7) * INSIDE.wander, y: i.floor + INSIDE.heartY + Math.sin(i.t * 1.9) * 0.6, z: M.z + Math.sin(i.t * 1.1) * INSIDE.wander };
+  // Its panels: whichever side, the way through where there's floor to be on
+  if ((i.panelIn -= dt) <= 0) {
+    i.panelIn = INSIDE.panelEvery;
+    const axis = i.thrown % 2 ? 'x' : 'z', dir = ctx.rng() < 0.5 ? 1 : -1, kind = INSIDE.cuts[i.thrown++ % INSIDE.cuts.length];
+    const mid = axis === 'x' ? M.x : M.z, cross = axis === 'x' ? M.z : M.x;
+    i.panels.push(throwPanel({ axis, dir, from: mid - dir * (INSIDE.half + 2), to: mid + dir * (INSIDE.half + 2), speed: INSIDE.panelSpeed, u0: cross - INSIDE.half, u1: cross + INSIDE.half, floor: i.floor, cut: { kind, u: cross + (ctx.rng() - 0.5) * 6 }, wait: 0.9 }));
   }
-  if (f.dazed > 0) return;
-  const on = !!ctx.eye && !!ctx.look && onLens(f, ctx.eye, ctx.look) && ctx.clear(ctx.eye, f.lens);
-  if (on && !f.held) out.held = true;
-  if (!on && f.held) out.lost = true;
-  f.held = on;
-  f.stare = on ? Math.min(1, f.stare + dt / STARE.time) : Math.max(0, f.stare - (dt / STARE.time) * STARE.slip);
-  if (f.stare >= 1) out.seen = true;
+  i.panels = i.panels.filter((p) => {
+    const r = stepPanel(p, dt, { feet: ctx.feet, tall: ctx.tall, ghost: ctx.ghost, safe: ctx.safe });
+    if (r === 'hit') out.panelHit = p;
+    return r !== 'gone';
+  });
+  // A ring off its heart, flat and high: every other one along your line, jump or slip between
+  i.ringIn -= dt;
+  i.charge = Math.max(0, Math.min(1, 1 - i.ringIn / 0.7));
+  if (i.ringIn <= 0) {
+    i.ringIn = INSIDE.ringEvery;
+    const a0 = Math.atan2(ctx.chest.x - i.heart.x, ctx.chest.z - i.heart.z), d = Math.max(2, Math.hypot(ctx.chest.x - i.heart.x, ctx.chest.z - i.heart.z)), s = FULL.shotSpeed * 0.75;
+    for (let k = 0; k < INSIDE.ring; k++) {
+      const a = a0 + (k / INSIDE.ring) * Math.PI * 2, dy = (ctx.chest.y - i.heart.y) / d, l = Math.hypot(1, dy);
+      out.shots.push({ pos: { ...i.heart }, vel: { x: (Math.sin(a) / l) * s, y: (dy / l) * s, z: (Math.cos(a) / l) * s }, life: ENEMY_SHOT.life, look: 'void', damage: FULL.shotDamage });
+    }
+  }
 }
 
 function lensShot(f: FullState, chest: Vec3, rng: () => number): EnemyShot {
@@ -404,13 +438,13 @@ function hollowSpot(feet: Vec3, rng: () => number): Vec3 {
 }
 
 export function stepFull(f: FullState, dt: number, ctx: FullContext): FullOut {
-  const out: FullOut = { shots: [], captured: false, framed: false, summon: [], echo: null, strikes: [], hurt: null, held: false, lost: false, jinked: false, seen: false };
+  const out: FullOut = { shots: [], captured: false, framed: false, summon: [], echo: null, strikes: [], hurt: null, panelHit: null, iris: false, irisWarn: false };
   f.time += dt;
   f.dazed = Math.max(0, f.dazed - dt);
   f.away = Math.max(0, f.away - dt);
-  if (f.stage === 'stare') {
-    stepStare(f, dt, ctx, out);
-    if (out.seen) return out;
+  if (f.stage === 'inside') {
+    stepInside(f.inside!, dt, ctx, out);
+    return out;
   }
   // Its lieutenants' echoes (not while it's dazed; not once it's down to its last)
   if (f.stage === 'rails') {

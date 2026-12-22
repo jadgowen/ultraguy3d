@@ -23,8 +23,8 @@ import type { Sight } from './watch';
 import { NORMAL, type NormalOut, type NormalState, createNormal, normalCentre, normalFloor, normalOpen, normalTangible, normalTouches, stepNormal } from './normal';
 import type { RoomSpec } from './turn';
 import { MESH, type MeshOut, type MeshState, createMesh, meshCentre, meshHurt, meshOpen, meshRadius, meshTangible, meshTouches, stepMesh } from './meshboss';
-import { CULL, type CullOut, type CullState, createCull, cullCentre, cullHit, cullRise, cullTangible, cullTouches, stepCull } from './cull';
-import { FULL } from './cullFull';
+import { CULL, type CullOut, type CullState, createCull, cullCentre, cullFloor, cullHit, cullRise, cullTakes, cullTangible, cullTouches, stepCull } from './cull';
+import { FULL, INSIDE } from './cullFull';
 import { CLIP, type ClipOut, type ClipState, clipCentre, clipFloor, clipHurt, clipTangible, clipTouches, createClip, stepClip } from './clip';
 import { DEPTH, type DepthOut, type DepthState, createDepth, depthCentre, depthTangible, stepDepth } from './depth';
 import { SPLINE, type SplineOut, type SplineState, createSpline, splineCentre, splineFloor, splineOpen, splineTangible, splineTouches, stepSpline } from './spline';
@@ -129,7 +129,7 @@ export const VOLT = {
   dyingTime: 2.6,
 };
 
-export type BossMode = 'dormant' | 'intro' | 'idle' | 'warpOut' | 'warpIn' | 'orbs' | 'strike' | 'surface' | 'lunge' | 'bounce' | 'slam' | 'bank' | 'crack' | 'slash' | 'wave' | 'dash' | 'volley' | 'pulse' | 'hop' | 'dazed' | 'sink' | 'phase' | 'burst' | 'dive' | 'stuck' | 'reorient' | 'rain' | 'netted' | 'deploy' | 'scan' | 'fortify' | 'split' | 'merge' | 'echo' | 'grid' | 'pulled' | 'pinned' | 'focus' | 'caught' | 'counter' | 'siphon' | 'bits' | 'gaze' | 'arms' | 'flash' | 'suns' | 'hunt' | 'fade' | 'last' | 'gale' | 'sweep' | 'ring' | 'transform' | 'point' | 'heave' | 'fumble' | 'tear' | 'bolt' | 'hang' | 'roll' | 'mask' | 'press' | 'shout' | 'drop' | 'plumb' | 'away' | 'dying' | 'dead';
+export type BossMode = 'dormant' | 'intro' | 'idle' | 'warpOut' | 'warpIn' | 'orbs' | 'strike' | 'surface' | 'lunge' | 'bounce' | 'slam' | 'bank' | 'crack' | 'slash' | 'wave' | 'dash' | 'volley' | 'pulse' | 'hop' | 'dazed' | 'sink' | 'phase' | 'burst' | 'dive' | 'stuck' | 'reorient' | 'rain' | 'netted' | 'panels' | 'pictures' | 'deploy' | 'scan' | 'fortify' | 'split' | 'merge' | 'echo' | 'grid' | 'pulled' | 'pinned' | 'focus' | 'caught' | 'counter' | 'siphon' | 'bits' | 'gaze' | 'arms' | 'flash' | 'suns' | 'hunt' | 'fade' | 'last' | 'gale' | 'sweep' | 'ring' | 'transform' | 'point' | 'heave' | 'fumble' | 'tear' | 'bolt' | 'hang' | 'roll' | 'mask' | 'press' | 'shout' | 'drop' | 'plumb' | 'away' | 'dying' | 'dead';
 
 export interface Strike {
   pos: Vec3; // on the floor
@@ -206,6 +206,9 @@ export interface BossContext {
   riding?: boolean;
   grounded?: boolean;
   hollows?: number;
+  /** Cull: the tiles you could stand on now, their tops; nothing can hurt you just now. */
+  spots?: Vec3[];
+  safe?: boolean;
   /** Clip: you're mid Clip Dash (not quite there). */
   ghost?: boolean;
 }
@@ -290,7 +293,7 @@ export const bossCentre = (b: Boss): Vec3 =>
   b.tide ? tideCentre(b) : b.vertex ? vertexCentre(b) : b.edge ? edgeCentre(b) : b.face ? faceCentre(b) : b.ray ? rayCentre(b) : b.fog ? fogCentre(b) : b.normal ? normalCentre(b) : b.clip ? clipCentre(b) : b.mesh ? meshCentre(b) : b.depth ? depthCentre(b) : b.cull ? cullCentre(b) : b.scale ? scaleCentre(b) : b.penrose ? penroseCentre(b) : b.spline ? splineCentre(b) : { x: b.pos.x, y: b.pos.y + VOLT.centreY, z: b.pos.z };
 
 /** Size of the part you shoot: Volt's middle, Tide's head. */
-export const bossRadius = (b: Boss): number => (b.tide ? TIDE.headRadius : b.vertex ? VERTEX.radius : b.edge ? EDGE.radius : b.face ? faceRadius(b) : b.ray ? RAY.radius : b.fog ? fogRadius(b) : b.normal ? NORMAL.radius : b.clip ? CLIP.radius : b.mesh ? meshRadius(b) : b.depth ? DEPTH.half : b.cull ? (b.cull.full ? FULL.lensRadius : CULL.radius) : b.scale ? scaleRadius(b) : b.penrose ? PENROSE.radius : b.spline ? SPLINE.headRadius : VOLT.radius);
+export const bossRadius = (b: Boss): number => (b.tide ? TIDE.headRadius : b.vertex ? VERTEX.radius : b.edge ? EDGE.radius : b.face ? faceRadius(b) : b.ray ? RAY.radius : b.fog ? fogRadius(b) : b.normal ? NORMAL.radius : b.clip ? CLIP.radius : b.mesh ? meshRadius(b) : b.depth ? DEPTH.half : b.cull ? (b.cull.full ? (b.cull.full.stage === 'inside' ? INSIDE.heartRadius : FULL.lensRadius) : CULL.radius) : b.scale ? scaleRadius(b) : b.penrose ? PENROSE.radius : b.spline ? SPLINE.headRadius : VOLT.radius);
 
 /** Can be touched and shot (not warping or under water, not in the intro, not dead). */
 export function tangible(b: Boss): boolean {
@@ -340,7 +343,7 @@ export function damageBoss(
   from?: Vec3,
 ): 'hit' | 'weak' | 'deflected' | 'guarded' | 'panel' | 'broke' | 'ripped' | 'killed' | 'risen' | 'ignored' {
   if (!tangible(b)) return 'ignored';
-  if (b.cull?.full) return 'deflected'; // (its lens: only a ride up its edge gets to it)
+  if (b.cull && !cullTakes(b)) return 'deflected'; // (its armour; its great lens: only a ride up its edge gets to that)
   if (b.depth) return 'deflected'; // (nothing you have hurts it: only a cube dropped on its hatch, depthImpact)
   if (b.mesh && !meshOpen(b)) return 'deflected'; // (as you: only while it's getting its breath)
   if (b.edge && at && edgeGuards(b, at) && !edgeBreak(b, amount)) return 'guarded'; // (a full charge knocks his guard aside)
@@ -363,9 +366,9 @@ export function damageBoss(
   const dmg0 = weak ? WEAKNESS_DAMAGE : weapon === 'buster' ? amount : 1;
   const dmg1 = dmg0 * BOSS_TOUGHNESS;
   const dmg = b.mesh ? meshHurt(b, dmg1) : b.clip ? clipHurt(b, dmg1) : b.ray ? rayHurt(b, amount, dmg1, from ?? null).dmg : b.scale ? scaleHurt(b, dmg1) : b.penrose ? penroseTakes(b, dmg1) : dmg1;
-  b.hp = Math.max(b.spline ? splineFloor(b) : b.ray ? rayFloor(b) : b.fog ? fogFloor(b) : b.normal ? normalFloor(b) : b.scale ? scaleFloor(b) : b.penrose ? penroseFloor(b) : 0, Math.round((b.hp - dmg) * 1000) / 1000); // (a fraction a bolt: kept tidy; SPLINE, no further than its phase goes; RAY, its act)
+  b.hp = Math.max(b.spline ? splineFloor(b) : b.ray ? rayFloor(b) : b.fog ? fogFloor(b) : b.normal ? normalFloor(b) : b.scale ? scaleFloor(b) : b.penrose ? penroseFloor(b) : b.cull ? cullFloor(b) : 0, Math.round((b.hp - dmg) * 1000) / 1000); // (a fraction a bolt: kept tidy; SPLINE, no further than its phase goes; RAY, its act)
   b.flash = weak ? 0.25 : 0.12;
-  if (b.cull) cullHit(b); // caught mid-strike
+  if (b.cull) cullHit(b); // found, among its pictures
   if (b.fog) fogHurt(b, dmg); // hurt enough in the light, it goes down
   if (b.penrose) penroseHurt(b, dmg); // hurt enough, it turns away
   if (b.hp > 0) return weak ? 'weak' : 'hit';

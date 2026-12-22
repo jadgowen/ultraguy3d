@@ -4,20 +4,20 @@
 // keeps sweeping out along it to the far one. Viewfinder brackets hang round it, a red REC lamp blinks on
 // top, bits of the world it's culled orbit it as little cubes, and under it hangs a shroud of black slats
 // that sway: it hovers, it doesn't stand.
-// Glimpsed at the edge of your view it's faint and jittery; doing something, it's solid; netted (Pip's net:
-// a cage of light, rings pulled tight round it, tethers to the floor) it fills in grey (real, seen) and
-// struggles; beaten, it fills in warm, all of it, and settles.
-// Also: its shine on the polished floor (always there, even when it isn't), Pip's lock closing in on it
-// round its feet, and Pip itself, over your shoulder, watching your back.
+// Round it goes its armour: six panels of dark glass, one gone for every one it's thrown. Open, it flickers, grey.
+// Its pictures of itself are just that, flat; its great form is itself, many times the size; and in through that
+// one's lens there's a round floor of glass, its iris closing in over it, and its heart, a light with nothing round it.
+// Beaten, it fills in warm, all of it, and settles. Also: its shine on the floor, and Pip, over your shoulder.
 import * as THREE from 'three';
 import type { Boss } from '../game/boss';
 import type { Vec3 } from '../game/collision';
-import { CULL, cullCommitted, cullShown } from '../game/cull';
-import { ECHO, type EchoKind, FULL, type FullState, frameCorners } from '../game/cullFull';
+import { CULL, cullShown } from '../game/cull';
+import { ECHO, type EchoKind, FULL, type FullState, INSIDE, frameCorners } from '../game/cullFull';
 import { FIELD_MIDDLE } from '../game/cullArena';
 import { VoltMesh } from './boss';
 import { EdgeMesh } from './edge';
 import { VertexMesh } from './vertex';
+import { PanelMeshes } from './panels';
 import { type PipRig, animatePip, pip } from './characters';
 
 const WARM = new THREE.Color('#ffd8a0');
@@ -83,8 +83,6 @@ export class CullMesh {
   private readonly viewFill: THREE.MeshBasicMaterial;
   private readonly lensMat: THREE.MeshBasicMaterial;
   private readonly recMat: THREE.MeshBasicMaterial;
-  private readonly netMat: THREE.MeshBasicMaterial;
-  private readonly netLines: THREE.LineBasicMaterial;
   private readonly lens: THREE.Mesh;
   private readonly blades: THREE.Group[] = [];
   private readonly slats: THREE.Group[] = [];
@@ -92,15 +90,10 @@ export class CullMesh {
   private readonly brackets = new THREE.Group();
   private readonly sweep: THREE.Group;
   private readonly frustum = new THREE.Group();
-  private readonly net = new THREE.Group();
-  private readonly netRings: THREE.Mesh[] = [];
   private readonly light = new THREE.PointLight('#ffffff', 0, 12);
   private readonly shine: THREE.Group;
   /** Its reflection in the polished floor: dark, where the floor's light. */
   private readonly shineMat = new THREE.MeshBasicMaterial({ color: '#0c0c14', transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
-  /** Pip's lock, closing in round its feet. */
-  private readonly lockRing = new THREE.Group();
-  private readonly lockMat = new THREE.MeshBasicMaterial({ color: TEAL, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending });
   /** Its final form, in the world: its four edges (rails), its frame on the floor, its capture filling it;
    *  and, as it rises, its lieutenants' cores flying in. */
   private readonly fullRoot = new THREE.Group();
@@ -126,6 +119,16 @@ export class CullMesh {
   private readonly slamMark: THREE.Mesh;
   private readonly wave: THREE.Mesh;
   private readonly waveMat = new THREE.MeshBasicMaterial({ color: '#ff5a1f', transparent: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false });
+  /** Its armour, its pictures, its panels, and what's in through its lens. */
+  private readonly armour = new THREE.Group();
+  private readonly plates: THREE.Group[] = [];
+  private readonly out = [0, 0, 0, 0, 0, 0];
+  private readonly plateMat = new THREE.MeshStandardMaterial({ color: '#141a34', emissive: '#1a2a70', emissiveIntensity: 0.5, metalness: 0.6, roughness: 0.25, transparent: true, opacity: 0.85 });
+  private readonly plateLine = new THREE.LineBasicMaterial({ color: '#9ab8ff' });
+  private readonly pictures: THREE.Mesh[] = [];
+  private readonly pictureMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, alphaTest: 0.05, side: THREE.DoubleSide });
+  private readonly panels: PanelMeshes;
+  private readonly lensRoom: LensRoom;
   // Animation
   private last = -1;
   private aperture = 1;
@@ -133,7 +136,6 @@ export class CullMesh {
   private aim = 0;
   private recoil = 0;
   private fired = 0;
-  private tight = 0;
 
   constructor(scene: THREE.Object3D) {
     const fade = <T extends THREE.Material>(m: T): T => {
@@ -149,8 +151,6 @@ export class CullMesh {
     this.viewFill = fade(new THREE.MeshBasicMaterial({ color: WHITE, opacity: 0.035, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
     this.lensMat = fade(new THREE.MeshBasicMaterial({ color: WHITE }));
     this.recMat = fade(new THREE.MeshBasicMaterial({ color: RED }));
-    this.netMat = new THREE.MeshBasicMaterial({ color: TEAL, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
-    this.netLines = new THREE.LineBasicMaterial({ color: TEAL, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
 
     // The housing: dark and glossy, traced along every edge in light
     const W = 1.3, H = 0.95, D = 1.0, ZH = 0.3;
@@ -291,30 +291,9 @@ export class CullMesh {
       this.body.add(g);
     }
 
-    // Pip's net: a cage of light, rings pulled tight round it, tethers to the floor
-    const cage = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(1.5, 1)), this.netLines);
-    cage.position.y = CY - 0.15;
-    this.net.add(cage);
-    for (const [rx, ry] of [[Math.PI / 2, 0], [0.5, 0.9], [-0.5, -0.9]]) {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(1.3, 0.03, 6, 48), this.netMat);
-      ring.position.y = CY - 0.15;
-      ring.rotation.set(rx, ry, 0);
-      this.netRings.push(ring);
-      this.net.add(ring);
-    }
-    for (let i = 0; i < 4; i++) {
-      const a = Math.PI / 4 + (i / 4) * Math.PI * 2;
-      this.net.add(strut(new THREE.Vector3(Math.sin(a) * 1.0, CY - 0.9, Math.cos(a) * 1.0), new THREE.Vector3(Math.sin(a) * 2.0, 0.02, Math.cos(a) * 2.0), 0.02, this.netMat));
-      const peg = new THREE.Mesh(new THREE.RingGeometry(0.08, 0.16, 12), this.netMat);
-      peg.rotation.x = -Math.PI / 2;
-      peg.position.set(Math.sin(a) * 2.0, 0.03, Math.cos(a) * 2.0);
-      this.net.add(peg);
-    }
-    this.net.visible = false;
-
     this.body.add(this.head, this.brackets);
     this.light.position.set(0, CY, -0.8);
-    this.root.add(this.body, this.net, this.light);
+    this.root.add(this.body, this.light);
     this.root.visible = false;
     scene.add(this.root);
 
@@ -414,18 +393,63 @@ export class CullMesh {
     this.shine.visible = false;
     scene.add(this.shine);
 
-    // Pip's lock: a ring and four ticks, closing in as it fills
-    this.lockRing.add(new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 48), this.lockMat));
-    for (let i = 0; i < 4; i++) {
-      const t = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.3), this.lockMat);
-      const a = (i / 4) * Math.PI * 2;
-      t.position.set(Math.cos(a) * 1.12, Math.sin(a) * 1.12, 0);
-      t.rotation.z = a + Math.PI / 2;
-      this.lockRing.add(t);
+    // Its armour: six panels, round it
+    const plateGeo = new THREE.BoxGeometry(1.35, 2.9, 0.1);
+    for (let i = 0; i < 6; i++) {
+      const q = new THREE.Mesh(plateGeo, this.plateMat);
+      q.add(new THREE.LineSegments(new THREE.EdgesGeometry(plateGeo), this.plateLine));
+      const g = new THREE.Group();
+      g.add(q);
+      this.plates.push(g);
+      this.armour.add(g);
     }
-    this.lockRing.rotation.x = -Math.PI / 2;
-    this.lockRing.visible = false;
-    scene.add(this.lockRing);
+    this.armour.visible = false;
+    scene.add(this.armour);
+    // Its pictures: a flat of it each (the picture's taken the first time it needs one: snap)
+    for (let i = 0; i < 7; i++) {
+      const q = new THREE.Mesh(new THREE.PlaneGeometry(CULL.picture.half * 2.4, CULL.picture.tall + 0.7), this.pictureMat);
+      q.visible = false;
+      this.pictures.push(q);
+      scene.add(q);
+    }
+    this.panels = new PanelMeshes(scene);
+    this.lensRoom = new LensRoom(scene);
+  }
+
+  /** Takes its picture: what its flats have on them (`renderer`: the game's own). */
+  snap(renderer: THREE.WebGLRenderer): void {
+    if (this.pictureMat.map) return;
+    const rt = new THREE.WebGLRenderTarget(384, 576, { samples: 4 });
+    const w = CULL.picture.half * 1.2, h = (CULL.picture.tall + 0.7) / 2, cam = new THREE.OrthographicCamera(-w, w, h, -h, 0.1, 20);
+    const scene = new THREE.Scene(), parent = this.root.parent, on = this.root.visible;
+    const keep = { p: this.root.position.clone(), r: this.root.rotation.clone(), s: this.root.scale.clone(), f: this.frustum.visible };
+    scene.add(this.root, new THREE.HemisphereLight('#cfe0ff', '#4a3a6a', 2.4));
+    const key = new THREE.DirectionalLight('#ffffff', 2);
+    key.position.set(-2, 4, -5);
+    scene.add(key);
+    this.root.visible = true;
+    this.root.position.set(0, 0, 0);
+    this.root.rotation.set(0, 0, 0);
+    this.root.scale.setScalar(1);
+    for (const f of this.fades) f.m.opacity = f.base;
+    this.frustum.visible = false;
+    cam.position.set(0, h - 0.1, -8);
+    cam.lookAt(0, h - 0.1, 0);
+    const was = renderer.getRenderTarget(), clear = renderer.getClearAlpha(), col = renderer.getClearColor(new THREE.Color());
+    renderer.setRenderTarget(rt);
+    renderer.setClearColor('#000000', 0);
+    renderer.clear();
+    renderer.render(scene, cam);
+    renderer.setRenderTarget(was);
+    renderer.setClearColor(col, clear);
+    parent?.add(this.root);
+    this.root.position.copy(keep.p);
+    this.root.rotation.copy(keep.r);
+    this.root.scale.copy(keep.s);
+    this.root.visible = on;
+    this.frustum.visible = keep.f;
+    this.pictureMat.map = rt.texture;
+    this.pictureMat.needsUpdate = true;
   }
 
   /** `you`: the player's feet (it tips its lens down at you, from up high). */
@@ -434,8 +458,7 @@ export class CullMesh {
    * (0..1) there, `charge` (0..1) winding up red. Hidden with `shown` 0.
    */
   stage(at: Vec3, to: Vec3, size: number, shown: number, charge: number, time: number): void {
-    this.shine.visible = this.lockRing.visible = false;
-    this.net.visible = false;
+    this.shine.visible = false;
     this.root.visible = shown > 0.01;
     if (!this.root.visible) {
       this.light.intensity = 0;
@@ -504,11 +527,6 @@ export class CullMesh {
     const railing = !!f && f.stage === 'rails';
     for (const m of [...this.edgeBeams, ...this.edgeGlows, ...this.frameBars, this.frameFill]) m.visible = railing;
     this.syncEcho(f, time);
-    if (f?.stage === 'stare') {
-      // Being seen: it burns brighter the more of it you've seen
-      this.bigLight.intensity = 14 + f.stare * 60;
-      this.bigLight.color.copy(WHITE).lerp(WARM, f.stare);
-    }
     if (!f || !railing) return;
     // Its edges: bright rails, frame to lens; out (flickering) while it's dazed
     const lit = f.dazed <= 0;
@@ -599,12 +617,48 @@ export class CullMesh {
     }
   }
 
+  /** Its armour round it; its pictures; its panels; in through its lens. */
+  private syncOwn(b: Boss, time: number, dt: number): void {
+    const c = b.cull!, full = c.full;
+    this.panels.sync(full?.inside ? full.inside.panels : c.panels, time);
+    this.lensRoom.sync(full?.inside ? full : null, b.mode === 'dying' ? b.t : 0, time, b.flash > 0);
+    const on = !c.risen && c.act === 1 && b.mode !== 'intro' && b.mode !== 'dying';
+    this.armour.visible = on;
+    if (on) {
+      this.armour.position.set(b.pos.x, b.pos.y + CY, b.pos.z);
+      this.plates.forEach((g, i) => {
+        // (thrown: out and away; back: in from out there)
+        this.out[i] = damp(this.out[i], i < c.plates ? 0 : 1, 6, dt);
+        const a = time * 1.1 + (i / 6) * Math.PI * 2, r = 1.95 + this.out[i] * 14;
+        g.position.set(Math.sin(a) * r, Math.sin(time * 2 + i) * 0.12 + this.out[i] * 5, Math.cos(a) * r);
+        g.rotation.y = a;
+        g.visible = this.out[i] < 0.97;
+        g.scale.setScalar(1 - this.out[i] * 0.3);
+      });
+      this.plateMat.emissiveIntensity = b.flash > 0 ? 2 : 0.4 + 0.2 * Math.sin(time * 4);
+    }
+    const flats = c.pictures.filter((q) => !q.real && !q.gone);
+    this.pictures.forEach((m, i) => {
+      const q = flats[i];
+      m.visible = !!q;
+      if (!q) return;
+      m.position.set(q.at.x, q.at.y + CULL.picture.tall / 2 + 0.15, q.at.z);
+      // (its picture was taken from in front: its front's the way it faces)
+      m.rotation.y = q.yaw + Math.PI;
+    });
+    // ...going red with it, as it's about to take yours
+    this.pictureMat.color.set('#ffffff').lerp(RED, b.mode === 'flash' ? b.charge * 0.6 : 0);
+  }
+
   sync(b: Boss | null, time: number, you?: { x: number; y: number; z: number }): void {
     const dt = this.last < 0 ? 1 / 60 : Math.min(0.1, Math.max(0, time - this.last));
     this.last = time;
     const c = b?.cull;
     if (!b || !c || b.mode === 'dormant' || b.mode === 'dead') {
-      this.root.visible = this.shine.visible = this.lockRing.visible = this.fullRoot.visible = false;
+      this.root.visible = this.shine.visible = this.armour.visible = this.fullRoot.visible = false;
+      for (const p of this.pictures) p.visible = false;
+      this.panels.sync([], time);
+      this.lensRoom.sync(null, 0, time);
       this.bigLight.intensity = 0;
       return;
     }
@@ -614,13 +668,13 @@ export class CullMesh {
     this.shine.position.set(b.pos.x, Math.min(b.pos.y, c.floorY) + 0.03, b.pos.z);
     this.shine.rotation.z = time * 0.6;
     this.shineMat.opacity = 0.32 + 0.08 * Math.sin(time * 3) + b.charge * 0.25;
-    // Pip's lock, round its feet
-    this.lockRing.visible = c.lock > 0.02 && b.mode !== 'netted' && b.fade > 0.05;
-    if (this.lockRing.visible) {
-      this.lockRing.position.set(b.pos.x, b.pos.y + 0.05, b.pos.z);
-      this.lockRing.scale.setScalar(3.2 - 1.8 * c.lock);
-      this.lockRing.rotation.z = -time * (1 + c.lock * 4);
-      this.lockMat.opacity = (0.25 + 0.55 * c.lock) * b.fade * (c.lock > 0.85 && Math.floor(time * 12) % 2 ? 0.4 : 1);
+    this.syncOwn(b, time, dt);
+    if (c.act === 1 && b.mode !== 'dazed' && b.mode !== 'intro') this.shine.visible = false; // (out over nothing)
+    // In through its lens: only its heart
+    if (c.full?.stage === 'inside') {
+      this.root.visible = this.shine.visible = this.fullRoot.visible = false;
+      this.light.intensity = this.bigLight.intensity = 0;
+      return;
     }
 
     this.syncFull(b, time);
@@ -638,73 +692,60 @@ export class CullMesh {
     const big = 1 + grow * grow * (3 - 2 * grow) * 2.6;
     this.root.scale.setScalar(big);
     this.root.position.y += CY - CY * big;
-    const committed = cullCommitted(b);
     const dying = b.mode === 'dying';
-    const netted = b.mode === 'netted';
-    // Glimpsed: faint and jittery. Doing something (or beaten): there
-    const glimpse = !committed && !dying && b.mode !== 'intro';
-    const alpha = (glimpse ? 0.55 : 1) * b.fade;
+    const alpha = b.fade;
     for (const f of this.fades) f.m.opacity = f.base * alpha;
-    if (glimpse && Math.random() < 0.12) this.edge.opacity = this.view.opacity = 0.15 * alpha;
 
     // Pose: hovering; leaning in to strike; kicking back as it fires; struggling in the net; settling as it goes
-    if (b.mode === 'volley' && c.fired > this.fired) this.recoil = 1;
+    if (b.mode === 'idle' && c.fired > this.fired) this.recoil = 1;
     this.fired = c.fired;
     this.recoil = damp(this.recoil, 0, 9, dt);
-    const strike = b.mode === 'strike';
-    const leanTo = strike ? 0.25 - b.charge * 0.6 : b.mode === 'lunge' ? -0.35 : b.mode === 'volley' ? 0.1 * b.charge + this.recoil * 0.25 : dying ? 0.4 : 0;
+    const strike = b.mode === 'flash';
+    const leanTo = strike ? -0.2 * b.charge : b.mode === 'idle' ? 0.1 * b.charge + this.recoil * 0.25 : b.mode === 'dazed' || dying ? 0.4 : 0;
     this.lean = damp(this.lean, leanTo, 8, dt);
     const hover = dying ? Math.max(-0.5, -b.t * 0.15) : Math.sin(time * 2) * 0.1 + 0.05;
-    const shake = netted ? 0.06 + b.charge * 0.06 : 0;
+    const shake = strike ? b.charge * 0.05 : 0;
     this.body.position.set(
-      (glimpse ? (Math.random() - 0.5) * 0.12 : 0) + Math.sin(time * 37) * shake,
+      Math.sin(time * 37) * shake,
       hover + Math.sin(time * 29) * shake * 0.5,
       this.recoil * 0.25 + Math.cos(time * 31) * shake,
     );
     // Up over you, it tips its lens down at you
     const fv = c.full;
-    if (fv && fv.stage === 'rails') this.root.rotation.y = Math.atan2(-(fv.aim.x - b.pos.x), -(fv.aim.z - b.pos.z));
-    // The stare: it turns its lens away from you, glancing back (less and less able to, the more it's seen)
-    else if (fv && you) this.root.rotation.y = Math.atan2(-(you.x - b.pos.x), -(you.z - b.pos.z)) + Math.PI * (0.55 + 0.25 * Math.sin(time * 1.7)) * (1 - fv.stare * 0.8);
+    if (fv) this.root.rotation.y = Math.atan2(-(fv.aim.x - b.pos.x), -(fv.aim.z - b.pos.z));
     const aimTo = fv && !dying ? -Math.min(1.45, Math.atan2(b.pos.y + CULL.centreY - fv.aim.y, Math.hypot(fv.aim.x - b.pos.x, fv.aim.z - b.pos.z))) : you && !dying ? Math.max(-1.25, Math.min(0.3, Math.atan2(you.y + 1.4 - (b.pos.y + CULL.centreY), Math.hypot(you.x - b.pos.x, you.z - b.pos.z)))) : 0;
     this.aim = damp(this.aim, aimTo, 6, dt);
     this.body.rotation.x = this.lean + this.aim * 0.85;
-    this.body.rotation.z = netted ? Math.sin(time * 9) * 0.12 : b.mode === 'dazed' ? Math.sin(time * 3) * 0.2 : 0;
-    this.head.rotation.y = netted ? Math.sin(time * 6.3) * 0.35 : 0; // looking for a way out
+    this.body.rotation.z = b.mode === 'dazed' ? Math.sin(time * 3) * 0.2 : 0;
 
-    // The iris: shut down to a pinhole as it winds up; thrown wide netted, dazed or beaten
-    const open = netted || b.mode === 'dazed' || dying ? 1.25 : 1 - b.charge * 0.75;
+    // The iris: shut down to a pinhole as it winds up; thrown wide open, or beaten
+    const open = b.mode === 'dazed' || dying ? 1.25 : 1 - b.charge * 0.75;
     this.aperture = damp(this.aperture, open, 10, dt);
     for (const p of this.blades) {
       const blade = p.children[0];
       blade.position.set(0.12 + this.aperture * 0.2, 0.1 + this.aperture * 0.06, 0);
     }
     // The lens: white, going red as it winds up; it pulses fast before a strike
-    const lens = netted && b.charge === 0 ? (Math.floor(time * 10) % 2 ? WHITE : TEAL) : WHITE;
-    this.lensMat.color.copy(lens).lerp(RED, b.charge);
+    this.lensMat.color.copy(WHITE).lerp(RED, b.charge);
     const pulse = strike ? 1 + Math.sin(time * 40) * 0.2 : 1;
     this.lens.scale.setScalar((1 + b.charge * 0.9) * pulse);
     this.light.color.copy(this.lensMat.color);
     this.light.intensity = (2 + b.charge * 10) * alpha;
     this.recMat.opacity = (Math.floor(time * 2) % 2 ? 1 : 0.15) * alpha;
 
-    // Its view: the near plane sweeping out; red as it winds up; gone, netted (it can't see past the net)
-    this.frustum.visible = !netted && !dying && b.mode !== 'dazed' && !c.full && b.mode !== 'transform';
+    // Its view: the near plane sweeping out; red as it winds up
+    this.frustum.visible = !dying && b.mode !== 'dazed' && !c.full && b.mode !== 'transform';
     const s = (time * (b.charge > 0 ? 1.6 : 0.6)) % 1;
     this.sweep.position.z = -0.64 + s * (-2.2 + 0.64);
     this.sweep.scale.set(0.68 + s * 1.42, 0.48 + s * 0.96, 1);
     this.view.color.copy(WHITE).lerp(RED, b.charge);
 
-    // Its faces: dark; grey (real, seen) when netted; flickering grey when caught; warm when beaten
+    // Its faces: dark; flickering grey when it's open; warm when beaten
     if (dying) {
       const k = Math.min(1, b.t / (CULL.dyingTime * 0.7));
       this.hull.color.copy(BLACK).lerp(WARM, k);
       this.hull.emissive.copy(WARM).multiplyScalar(0.35 * k);
       this.edge.color.copy(WHITE).lerp(WARM, k);
-    } else if (netted) {
-      this.hull.color.copy(GREY);
-      this.hull.emissive.set(b.flash > 0 ? '#ffffff' : '#000000');
-      this.edge.color.copy(TEAL);
     } else if (b.mode === 'transform' || (c.full && c.full.dazed > 0)) {
       // Glitching as it rises; flickering, struck
       const on = Math.random() < (b.mode === 'transform' ? 0.3 : 0.5);
@@ -722,44 +763,113 @@ export class CullMesh {
       this.edge.color.copy(WHITE);
     }
 
-    // The shroud sways (flung out, netted; stilled, beaten)
+    // The shroud sways (stilled, beaten)
     for (const [i, p] of this.slats.entries()) {
-      const sway = dying ? 0.02 : glimpse ? 0.22 : 0.12;
+      const sway = dying ? 0.02 : 0.16;
       // (negative: the hem out from its middle)
-      p.rotation.x = -0.22 - (netted ? 0.45 : 0) + Math.sin(time * (netted ? 13 : 1.7) + i * 0.9) * sway;
+      p.rotation.x = -0.22 + Math.sin(time * 1.7 + i * 0.9) * sway;
       p.rotation.z = Math.sin(time * 1.3 + i * 1.7) * sway * 0.6;
     }
-    // Brackets: breathing; pulled in tight, netted; out wide and gone, beaten
-    const br = netted ? 0.85 : dying ? 1 + Math.min(1, b.t / CULL.dyingTime) * 0.6 : 1 + Math.sin(time * 2.2) * 0.04 + b.charge * 0.1;
+    // Brackets: breathing; out wide and gone, beaten
+    const br = dying ? 1 + Math.min(1, b.t / CULL.dyingTime) * 0.6 : 1 + Math.sin(time * 2.2) * 0.04 + b.charge * 0.1;
     this.brackets.scale.setScalar(br);
-    // The orbiting bits: round and round; thrown about, netted; settling round its feet, beaten
+    // The orbiting bits: round and round; settling round its feet, beaten
     for (const [i, g] of this.bits.entries()) {
-      const a = time * (netted ? 2.4 : 0.7) + (i / BITS) * Math.PI * 2;
+      const a = time * 0.7 + (i / BITS) * Math.PI * 2;
       const r = 1.6 + Math.sin(time * 1.1 + i) * 0.15;
       const settle = dying ? Math.min(1, b.t / CULL.dyingTime) : 0;
       const y = CY + Math.sin(a * 2 + i) * 0.5;
       g.position.set(Math.cos(a) * r, y * (1 - settle) + (0.1 + (i % 3) * 0.15) * settle, Math.sin(a) * r * 0.8);
       g.rotation.set(time * 0.9 + i, time * 0.7 + i * 2, 0);
     }
+  }
+}
 
-    // Pip's net
-    this.net.visible = netted;
-    if (netted) {
-      this.tight = b.t < 0.05 ? 0 : damp(this.tight, 1, 7, dt);
-      const k = 1.6 - this.tight * 0.6 + Math.sin(time * 20) * 0.02;
-      this.net.scale.set(k, 1 + (k - 1) * 0.5, k);
-      this.net.rotation.y = time * 0.5;
-      for (const [i, r] of this.netRings.entries()) r.rotation.z = time * (1 + i * 0.4);
-      const flick = Math.random() < 0.08 ? 0.4 : 1;
-      this.netMat.opacity = 0.85 * flick;
-      this.netLines.opacity = 0.65 * flick;
+/** In through its lens: a round glass floor, the stars under it; its iris, nine blades, in over it and out; rings of
+ *  it going up into the dark; and its heart: a light, and what's left of it turning round it. */
+class LensRoom {
+  private readonly root = new THREE.Group();
+  private readonly blades: THREE.Mesh[] = [];
+  private readonly edge = new THREE.MeshBasicMaterial({ color: '#ff3a4a', transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  private readonly rim: THREE.Mesh;
+  private readonly heart = new THREE.Group();
+  private readonly core = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+  private readonly shells: THREE.Mesh[] = [];
+  private readonly light = new THREE.PointLight('#ffffff', 0, 50, 1.4);
+  private readonly hoops: THREE.Mesh[] = [];
+  constructor(scene: THREE.Object3D) {
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(INSIDE.half + 1.5, 72), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: true, side: THREE.DoubleSide,
+      vertexShader: /* glsl */ `varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+      fragmentShader: /* glsl */ `varying vec2 vP; void main(){ float r = length(vP), a = atan(vP.y, vP.x);
+        float ring = smoothstep(0.06, 0.0, abs(fract(r * 0.5) - 0.5) * 2.0 - 0.0) ; float tick = step(0.97, fract(a * 11.46)) * step(0.8, fract(r * 0.25));
+        float axis = smoothstep(0.04, 0.0, min(abs(vP.x), abs(vP.y)));
+        vec3 c = mix(vec3(0.05,0.06,0.16), vec3(0.10,0.05,0.18), r / 16.0) + vec3(0.25,0.35,0.8) * (ring * 0.35 + tick * 0.5 + axis * 0.25);
+        gl_FragColor = vec4(c, 0.82);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    }));
+    floor.rotation.x = -Math.PI / 2;
+    this.root.add(floor);
+    // Its iris: blades lying over the floor, each a big plate whose straight edge comes in to the middle
+    const shape = new THREE.Shape([new THREE.Vector2(0, -8), new THREE.Vector2(14, -10), new THREE.Vector2(14, 12), new THREE.Vector2(0, 8)]);
+    const bladeMat = new THREE.MeshStandardMaterial({ color: '#1a1420', metalness: 0.85, roughness: 0.3, side: THREE.DoubleSide, emissive: '#3a0410', emissiveIntensity: 0.6 });
+    for (let i = 0; i < 10; i++) {
+      const b = new THREE.Mesh(new THREE.ShapeGeometry(shape), bladeMat);
+      b.rotation.order = 'YXZ';
+      b.rotation.x = -Math.PI / 2;
+      this.blades.push(b);
+      this.root.add(b);
     }
+    this.rim = new THREE.Mesh(new THREE.RingGeometry(0.985, 1, 72), this.edge);
+    this.rim.rotation.x = -Math.PI / 2;
+    this.root.add(this.rim);
+    for (let i = 0; i < 9; i++) {
+      const h = new THREE.Mesh(new THREE.TorusGeometry(17 + i * 2.2, 0.16, 6, 90), new THREE.MeshBasicMaterial({ color: new THREE.Color('#6a7aff').lerp(new THREE.Color('#ff3a5a'), i / 8), transparent: true, opacity: 0.55 - i * 0.045, blending: THREE.AdditiveBlending, depthWrite: false }));
+      h.rotation.x = Math.PI / 2;
+      h.position.y = 2 + i * 4.5;
+      this.hoops.push(h);
+      this.root.add(h);
+    }
+    this.heart.add(new THREE.Mesh(new THREE.IcosahedronGeometry(INSIDE.heartRadius * 0.62, 3), this.core));
+    for (let i = 0; i < 3; i++) {
+      const q = new THREE.Mesh(new THREE.TorusGeometry(INSIDE.heartRadius * (1.05 + i * 0.28), 0.05, 6, 56), new THREE.MeshStandardMaterial({ color: '#c8d0e8', metalness: 0.9, roughness: 0.2 }));
+      this.shells.push(q);
+      this.heart.add(q);
+    }
+    this.heart.add(this.light);
+    this.root.add(this.heart);
+    this.root.visible = false;
+    scene.add(this.root);
+  }
+  sync(f: FullState | null, dying: number, time: number, hit = false): void {
+    const i = f?.inside;
+    this.root.visible = !!i;
+    if (!i) { this.light.intensity = 0; return; }
+    this.root.position.set(FIELD_MIDDLE.x, i.floor, FIELD_MIDDLE.z);
+    const r = dying > 0 ? INSIDE.open + dying * 3 : i.iris;
+    this.blades.forEach((b, k) => {
+      const a = (k / this.blades.length) * Math.PI * 2 + (INSIDE.open - r) * 0.09;
+      b.position.set(Math.cos(a) * r, 0.05 + k * 0.012, -Math.sin(a) * r);
+      b.rotation.y = a;
+    });
+    this.rim.scale.set(r, r, 1);
+    this.rim.position.y = 0.22;
+    this.edge.opacity = 0.5 + 0.4 * Math.sin(time * (r < INSIDE.open - 0.05 ? 24 : 4));
+    this.hoops.forEach((h, k) => { h.position.y = 2 + ((k * 4.5 + time * 1.5) % 40); });
+    this.heart.position.set(i.heart.x - FIELD_MIDDLE.x, i.heart.y - i.floor, i.heart.z - FIELD_MIDDLE.z);
+    this.heart.scale.setScalar(dying > 0 ? 1 + dying * 0.5 : 1 + i.charge * 0.25 + (hit ? 0.15 : 0));
+    this.core.color.copy(WHITE).lerp(dying > 0 ? WARM : RED, dying > 0 ? 1 : i.charge * 0.8 + (hit ? 0.2 : 0));
+    this.shells.forEach((q, k) => q.rotation.set(time * (0.7 + k * 0.4), time * (1.1 - k * 0.3), k));
+    this.light.intensity = 60 + i.charge * 60;
+    this.light.color.copy(this.core.color);
   }
 }
 
 /**
- * Pip, over your shoulder for the last mission, watching your back: it faces CULL whenever it can see
- * it, a beam on it that brightens as its lock fills; netted, the beam is a tether, taut and bright.
+ * Pip, over your shoulder for the last mission, watching your back: it turns to face CULL, wherever it's got to,
+ * with a faint beam on it.
  */
 export class PipBuddy {
   private readonly root = new THREE.Group();
@@ -791,17 +901,16 @@ export class PipBuddy {
 
   /**
    * `on`: Pip's with you. `feet`, `yaw`: where you are and look. `target`: CULL, if Pip's on it (null: it
-   * faces the other way from you, watching your back). `net`: its lock, whether it's netted, whether its
-   * net is ready.
+   * faces the other way from you, watching your back).
    */
-  sync(on: boolean, feet: Vec3, yaw: number, target: Vec3 | null, time: number, dt: number, net = { lock: 0, netted: false, ready: true }): void {
+  sync(on: boolean, feet: Vec3, yaw: number, target: Vec3 | null, time: number, dt: number): void {
     this.root.visible = on;
     if (!on) {
       this.placed = false;
       return;
     }
-    // Over your left shoulder, a little behind, bobbing (and braced, holding the net)
-    const bob = net.netted ? Math.sin(time * 18) * 0.03 : Math.sin(time * 2.4) * 0.08;
+    // Over your left shoulder, a little behind, bobbing 
+    const bob = Math.sin(time * 2.4) * 0.08;
     const want = new THREE.Vector3(feet.x - Math.cos(yaw) * 0.7 + Math.sin(yaw) * 0.5, feet.y + 2.1 + bob, feet.z + Math.sin(yaw) * 0.7 + Math.cos(yaw) * 0.5);
     if (!this.placed) this.pos.copy(want);
     this.pos.lerp(want, Math.min(1, dt * 8));
@@ -814,19 +923,16 @@ export class PipBuddy {
     this.face.slerp(q, Math.min(1, dt * 10));
     this.root.quaternion.copy(this.face);
     this.placed = true;
-    // Its beam: faint, brighter as the lock fills; a taut tether, netted; none while its net's reloading
-    this.beam.visible = !!target && (net.netted || net.ready);
-    if (this.beam.visible) {
-      const d = this.pos.distanceTo(look);
-      const w = net.netted ? 2.2 + Math.sin(time * 30) * 0.4 : 0.6 + net.lock * 1.4;
-      this.beam.scale.set(w, w, d);
-      this.beamMat.color.copy(TEAL).lerp(WHITE, net.netted ? 0.5 : net.lock * 0.6);
-      this.beamMat.opacity = net.netted ? 0.75 : 0.15 + net.lock * 0.45 + Math.sin(time * 12) * 0.08;
+    // Its beam: faint
+    this.beam.visible = !!target;
+    if (target) {
+      this.beam.scale.set(0.7, 0.7, this.pos.distanceTo(look));
+      this.beamMat.opacity = 0.2 + Math.sin(time * 12) * 0.06;
     }
-    // Pip itself: blinks, fins flutter (fast, holding the net), eyes blip with each beep
+    // Pip itself: blinks, fins flutter, eyes blip with each beep
     this.blip = Math.max(0, this.blip - dt);
-    animatePip(this.rig, time, dt, { talking: this.blip > 0 || net.netted });
-    for (const [i, f] of this.rig.fins.entries()) f.parent!.rotation.z = (i ? -1 : 1) * Math.sin(time * (net.netted ? 40 : 14)) * 0.25;
-    this.rig.spark.scale.y = 0.8 + Math.random() * 0.4 + (net.netted ? 0.6 : 0);
+    animatePip(this.rig, time, dt, { talking: this.blip > 0 });
+    for (const [i, f] of this.rig.fins.entries()) f.parent!.rotation.z = (i ? -1 : 1) * Math.sin(time * 14) * 0.25;
+    this.rig.spark.scale.y = 0.8 + Math.random() * 0.4;
   }
 }

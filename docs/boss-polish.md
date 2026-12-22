@@ -2624,6 +2624,30 @@ and the court (src/levels/vantage2.ts; rules: src/game/illusion.ts; drawn: src/r
 
 To watch for in play: whether the tile act is too hard (`PENROSE.tiles`), and the fold too fast (`FOLD.speed`).
 
+## Round 192: STRUCK: CULL's level and CULL, rebuilt among the stars
+
+Asked for: the moving panels and the deleted walls, made into a fight out in space that wants spatial awareness, in three
+engaging phases; the stare gone; and the level redone. (src/levels/mission9.ts, src/game/cosmos.ts, src/game/panels.ts,
+src/game/cull.ts, src/game/cullFull.ts; drawn: src/render/cosmos.ts, src/render/panels.ts, src/render/cull.ts.)
+
+- **The set.** A living room. Walk into the middle of it, and the walls, the ceiling and the sofa are deleted round you.
+  There's a ringed planet out there.
+- **The panels.** Mint: be in the gap (its strip's on the floor). Amber: jump. Violet: slide. Then a court, from two sides.
+- **The picture.** CULL's viewfinder goes on ahead, and the road's only there inside it.
+- **The shutter.** An eye the size of a house. It warns, it opens, it burns what it sees. Get behind what's sliding about.
+- **The drift.** A street, a belfry, a roof, a boxcar, a jetty, a stair and a bit of reef, with hardly any gravity.
+- **CULL, 1: THE PANELS.** It wears six. Nothing gets through them. It throws them: one, then two, then three at once, from
+  different sides. When they're all gone it's open.
+- **CULL, 2: THE PICTURES.** A ring of it, all round you, and only one's real: the rest are flat. Shoot the right one and
+  it's caught. Shoot a wrong one and it goes off. Take too long and it flashes: get behind one of its own pictures.
+- **CULL, 3: FULL VIEW.** Its frame hunts you, its edges are rails up to its lens, and the third ride goes in: a glass
+  floor over the stars, its iris closing (be in the middle), its panels crossing, and its heart.
+- Die, and you're back at the act you'd got to. The stare, Pip's lock and Pip's net are all gone.
+- A bot walks the level end to end; another gets CULL to rise; another finishes it in there.
+
+To watch for in play: whether two panels at once read clearly (`CULL.gap`), and how long you get to find it
+(`CULL.look`).
+
 ## Next
 
 <!-- Add notes here as you play. -->

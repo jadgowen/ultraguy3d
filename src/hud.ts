@@ -172,10 +172,6 @@ export class Hud {
   private readonly bossName: HTMLDivElement;
   private readonly bossFill: HTMLDivElement;
   private readonly bossLost: HTMLDivElement;
-  /** Pip's lock on CULL: a label and a little meter by the boss's name. */
-  private readonly pipEl: HTMLDivElement;
-  private readonly pipText: HTMLSpanElement;
-  private readonly pipFill: HTMLDivElement;
   private readonly bossGhost = new Ghost(0, 0.7, 0.35);
   private bossHp = 0;
   private bossMax = 1;
@@ -249,10 +245,7 @@ export class Hud {
     this.weapon.show(false);
     this.setUltra(false, 0, null, '');
 
-    this.bossEl.innerHTML = '<div class="name"></div><div class="pip"><span>PIP</span><div class="meter"><div></div></div></div><div class="track"><div class="lost"></div><div class="fill"></div></div>';
-    this.pipEl = this.bossEl.querySelector('.pip')!;
-    this.pipText = this.pipEl.querySelector('span')!;
-    this.pipFill = this.pipEl.querySelector('.meter div')!;
+    this.bossEl.innerHTML = '<div class="name"></div><div class="track"><div class="lost"></div><div class="fill"></div></div>';
     this.bossName = this.bossEl.querySelector('.name')!;
     this.bossFill = this.bossEl.querySelector('.fill')!;
     this.bossLost = this.bossEl.querySelector('.lost')!;
@@ -386,18 +379,6 @@ export class Hud {
     if (boss.hp < this.bossHp) this.bossGhost.hit();
     this.bossHp = Math.max(0, boss.hp);
     this.bossMax = Math.max(1, boss.max);
-  }
-
-  /** Pip's lock on CULL (null: not that fight). */
-  setPipLock(pip: { lock: number; netted: boolean; ready: boolean } | null): void {
-    this.pipEl.classList.toggle('on', pip !== null);
-    if (!pip) return;
-    const text = pip.netted ? 'NETTED' : !pip.ready ? 'PIP · NET RELOADING' : pip.lock > 0.02 ? 'PIP · LOCKING' : 'PIP · WATCHING';
-    if (this.pipText.textContent !== text) this.pipText.textContent = text;
-    this.pipFill.style.width = `${(pip.netted ? 1 : pip.ready ? pip.lock : 0) * 100}%`;
-    this.pipEl.classList.toggle('netted', pip.netted);
-    this.pipEl.classList.toggle('full', pip.netted || pip.lock > 0.85);
-    this.pipEl.classList.toggle('wait', !pip.ready && !pip.netted);
   }
 
   /**

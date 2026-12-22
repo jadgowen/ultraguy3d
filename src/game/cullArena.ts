@@ -12,7 +12,7 @@
 //              blinking across to the other end, and more of them go at once.
 //      ring    (its last phase): everything is culled but a ring of tiles round the middle one, which turns,
 //              carrying you round, and the two tiles in from the deck (so you can get back on).
-//  - And through all of it, CULL selects tiles round you (yours first) and zaps them: a selection box drawn
+//  - And in its final form, CULL selects tiles round you (yours first) and zaps them: a selection box drawn
 //    round the tile that fills over a second or so, then a column of light that hurts whoever's on it. They
 //    don't go anywhere; you just mustn't be on them. More at once, more often, phase by phase; it always
 //    leaves a tile within reach that's safe to get to.
@@ -29,7 +29,7 @@ export const VOID = {
   /** Tile centres this far apart, edge to edge, in the hall. */
   pitch: 4.4,
   /** The near row's centre (by the lens deck), the middle column's x. */
-  nearZ: -255.2, // (-143.2 before Mission 9 grew: the blind spot, the occluders and the mip chain before it)
+  nearZ: -366.2,
   /** Broken: how much further apart they spread, how wide each is then, how far up or down they settle. */
   spread: 1.35,
   size: 3.4,
@@ -60,7 +60,7 @@ export const VOID = {
   /** Zaps: how often and how many at once (by phase), the first one's wait, the selection's fill (the
    *  warning), the burn (what hurts), the damage; it picks from tiles this near you, and always leaves at
    *  least one safe tile (here, not marked, not about to go) within `safeReach` of you. */
-  zap: { every: [5.5, 4.2, 3.4], count: [1, 2, 3], first: 3, warn: 1.25, burn: 0.35, damage: 4, reach: 12, safeReach: 9 },
+  zap: { every: [5.5, 4.2, 3.4], count: [0, 0, 2], first: 3, warn: 1.25, burn: 0.35, damage: 4, reach: 12, safeReach: 9 },
 } as const;
 
 export const TILE_GROUP = 'voidTile:';
@@ -387,7 +387,7 @@ export function zapHits(t: VoidTile, feet: Vec3): boolean {
 const RING = 8;
 
 /** The fight: the floor keeps changing. `look`: where you look (flat), for the culls you don't see coming. */
-export function stepVoid(v: VoidState, dt: number, phase: VoidPhase, ctx: { feet: Vec3; look: { x: number; z: number }; rng: () => number; standing: VoidTile | null }, out: VoidOut): void {
+export function stepVoid(v: VoidState, dt: number, phase: VoidPhase, ctx: { feet: Vec3; look: { x: number; z: number }; rng: () => number; standing: VoidTile | null; keep?: Vec3 | null }, out: VoidOut): void {
   v.time += dt;
   const p = PHASES.indexOf(phase);
   if (phase !== v.phase) {
@@ -438,7 +438,7 @@ export function stepVoid(v: VoidState, dt: number, phase: VoidPhase, ctx: { feet
   // Culls: a few at a time, mostly behind you; now and then the one you're on
   if ((v.cullIn -= dt) <= 0) {
     v.cullIn = VOID.cullEvery[p];
-    const can = here.filter((t) => t.state === 'here' && t.zap < 0 && !t.slide && !(v.shift?.tiles.includes(t)) && !(phase === 'ring' && t.ringAt < 0));
+    const can = here.filter((t) => t.state === 'here' && t.zap < 0 && !t.slide && !(v.shift?.tiles.includes(t)) && !(phase === 'ring' && t.ringAt < 0) && !(ctx.keep && Math.hypot(t.at.x - ctx.keep.x, t.at.z - ctx.keep.z) < 1.5));
     const unseen = (t: VoidTile) => (t.at.x - ctx.feet.x) * ctx.look.x + (t.at.z - ctx.feet.z) * ctx.look.z < 0;
     const near = (t: VoidTile) => Math.hypot(t.at.x - ctx.feet.x, t.at.z - ctx.feet.z) < 14;
     const pool = can.filter((t) => unseen(t) && near(t) && t !== ctx.standing);

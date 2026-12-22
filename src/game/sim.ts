@@ -24,7 +24,9 @@ import { CLIP, type ClipOut, type ClipWhat, LAST, LAST_EDGE, RUN as SCRAPS, cage
 import { SHEET, type Sheet, createSheet, cutBlock, resetSheet, shoveSheet, stepSheet } from './sheets';
 import { type MeshCue, meshCentre, meshFloor, meshLoose } from './meshboss';
 import { type ClothSpec, WEB, type WebCue, type WebState, clothHeight, createWeb, looseThreads, stepWeb, webPoints, webSurface, webWalls } from './web';
-import { CULL, cullRidden, strikeReaches } from './cull';
+import { CULL, type CullCue, burstPicture, cullRidden, pictureAt } from './cull';
+import { COSMOS, type CosmosState, createCosmos, rewindCosmos, stepCosmos } from './cosmos';
+import { PANEL } from './panels';
 import { FIELD_MIDDLE, VOID, type VoidOut, type VoidPhase, type VoidState, type VoidTile, breakAtOnce, createVoid, emptyVoidOut, inVoid, isVoidLevel, resetHall, stepBreak, stepVoid, tileSolid, tileUnder, zapHits } from './cullArena';
 import { type PadState, type RoomState, SEAL, TURN, type Turn, applyTurn, createRoom, inRoomNow, padPivot, padTurn, quarterPoint, resetRoom, rotatePoint, startTurn, turnEase } from './turn';
 import { type Box, type Vec3, bodyBox, boxesOverlap, moveAndCollide, rayVsBox, v3 } from './collision';
@@ -32,7 +34,7 @@ import { type Door, createDoor, doorSolid, stepDoor } from './doors';
 import { type Enemy, type EnemyShot, COLLECTOR, DRONE, EYE, HEAVY, MINE, TURNS, eyeOpen, heavyBeamFrom, heavyBeamHits, ringHits as heavyRingHits, contactDamage, splitPieces, WARP_IN, createEnemy, damageEnemy, rammed, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
 import type { Block, Checkpoint, Level } from './level';
 import { currentOn } from './level';
-import { FULL, atLens, edgesLit, isEdge } from './cullFull';
+import { FULL, INSIDE, atLens, edgesLit, insideFloor, isEdge } from './cullFull';
 import { type Pickup, healAmount, placedPickup, rollDrop, stepPickup, touchesPlayer } from './pickups';
 import { type DriftSpec, driftAt } from './drift';
 import { DEEP, type DeepCue, type DeepState, createDeep, resetDeep, stepDeep } from './deep';
@@ -532,15 +534,7 @@ export type SimEvent =
   | { type: 'tileZapped'; at: Vec3 }
   | { type: 'tileZapHit'; at: Vec3 }
   /** CULL: looked at and gone; back (behind you); winding up a volley or a strike; caught mid-strike; Pip's beep; its strike. */
-  | { type: 'cullGone'; at: Vec3 }
-  | { type: 'cullBack'; at: Vec3 }
-  | { type: 'cullWindup'; at: Vec3; what: 'volley' | 'strike' }
-  | { type: 'cullCaught'; at: Vec3 }
-  | { type: 'cullBeep'; at: Vec3; urgent: boolean; lock: number }
   /** CULL: Pip's net caught it; it tore free; netted, it lashes out (the warning, then the shots). */
-  | { type: 'cullNetted'; at: Vec3 }
-  | { type: 'cullFree'; at: Vec3 }
-  | { type: 'cullLash'; at: Vec3; fire: boolean }
   /** CULL's arena: a tile flickering (about to go), gone, back; dropped for good as the floor broke; a line
    *  of tiles starting to slide; the floor cracking apart (the cinematic); the last ring forming. */
   | { type: 'tileWarn'; at: Vec3 }
@@ -550,7 +544,6 @@ export type SimEvent =
   | { type: 'tileShift'; at: Vec3 }
   | { type: 'floorCracked'; at: Vec3 }
   | { type: 'ringFormed'; at: Vec3 }
-  | { type: 'cullStrike'; at: Vec3; hit: boolean }
   /** CULL, beaten the first time, rises (its transformation starts); its beats; its final form is on. */
   | { type: 'cullRises'; at: Vec3 }
   | { type: 'cullBeat'; at: Vec3; beat: 'cores' | 'unfold' | 'open' }
@@ -565,10 +558,10 @@ export type SimEvent =
   | { type: 'cullEcho'; at: Vec3; kind: 'volt' | 'edge' | 'vertex' }
   | { type: 'echoStrike'; at: Vec3; kind: 'volt' | 'edge' | 'vertex' }
   /** Down to its last: the stare. Your eyes came onto its lens, went off it; it jinked. */
-  | { type: 'cullStare'; at: Vec3 }
-  | { type: 'stareHeld'; at: Vec3 }
-  | { type: 'stareLost'; at: Vec3 }
-  | { type: 'cullJink'; at: Vec3 };
+  /** CULL's fight, a thing at a time (src/game/cull.ts CullCue); one of its panels caught you; its iris. */
+  | { type: 'cull'; what: CullCue | 'panelHit' | 'iris' | 'irisWarn' | 'inside'; at: Vec3 }
+  /** The set being struck (src/game/cosmos.ts). */
+  | { type: 'cosmos'; what: 'panel' | 'by' | 'hit' | 'rolling' | 'arrived' | 'warn' | 'open' | 'out' | 'burnt' | 'light' | 'heavy' | 'span'; at: Vec3 };
 
 export class Sim {
   player: PlayerState;
@@ -757,6 +750,7 @@ export class Sim {
       for (const t of this.arena.tiles) this.arenaTiles.set(t.block, t);
     }
     this.startProportion();
+    this.startCosmos();
     this.resetActors();
   }
 
@@ -1213,6 +1207,7 @@ export class Sim {
       if (b.group && this.culled.has(b.group)) return false;
       if (b.watched && !this.watch.get(b)!.solid) return false;
       if (b.drawn && !this.drawnNow.has(b)) return false;
+      if (this.cosmos && b.group && this.cosmosRoad.has(b.group) && !this.cosmos.road.has(b.group)) return false;
       const t = this.arenaTiles.get(b);
       return !t || tileSolid(t);
     };
@@ -1233,6 +1228,8 @@ export class Sim {
     for (const m of this.movers) this.solidsNow.push(...m.boxes);
     // What's been stretched (moved in place: updateProportion)
     for (const s of this.stretches) this.solidsNow.push(s.box);
+    // CULL's pictures of itself
+    for (const q of this.boss?.cull?.pictures ?? []) if (!q.gone && !q.real) this.solidsNow.push(q.box);
     // A miniboss's field, while it's up
     if (this.mini?.state === 'on') this.solidsNow.push(...this.mini.posts);
     // Its wall, till it's beaten
@@ -1259,8 +1256,9 @@ export class Sim {
   }
   /** Rivet's walker, if you're in it (null otherwise). */
   walker: WalkerState | null = null;
-  /** CULL's risen once (it's its final form you're fighting now). */
-  cullRisen = false;
+  /** How far you've got in CULL's fight (you come back to that); in through its lens. */
+  cullAct: 1 | 2 | 3 = 1;
+  cullIn = false;
   /** Its shoulder rockets in the air. */
   rockets: Rocket[] = [];
   /** SCALE's cinematic has played. */
@@ -1343,10 +1341,11 @@ export class Sim {
     const out: VoidOut = emptyVoidOut();
     if (b.cull && b.mode === 'intro' && b.cull.cinematic) stepBreak(v, b.t + dt, dt, out);
     else if (v.broken && b.mode !== 'dormant' && b.mode !== 'intro' && b.mode !== 'dying' && b.mode !== 'dead') {
-      const phase: VoidPhase = b.cull?.risen ? 'ring' : b.hp > CULL.hp * 0.65 ? 'drift' : b.hp > CULL.lastPhase ? 'shuffle' : 'ring'; // (its final form: the ring)
+      if (b.cull?.full?.stage === 'inside') return; // (you're not there)
+      const phase: VoidPhase = b.cull?.risen ? 'ring' : b.cull?.act === 2 ? 'shuffle' : 'drift'; // (its final form: the ring)
       const look = lookDir(p.yaw, p.pitch);
       const l = Math.hypot(look.x, look.z) || 1;
-      stepVoid(v, dt, phase, { feet: p.pos, look: { x: look.x / l, z: look.z / l }, rng: this.rng, standing }, out);
+      stepVoid(v, dt, phase, { feet: p.pos, look: { x: look.x / l, z: look.z / l }, rng: this.rng, standing, keep: b.cull?.refuge ?? null }, out);
     } else return;
     // Whatever you're standing on carries you
     if (standing && was && tileSolid(standing)) {
@@ -1484,7 +1483,7 @@ export class Sim {
     this.boss = this.level.boss ? createBoss(this.level.boss, this.coresStanding + this.coresLost) : null;
     // CULL's hollows go with it; beaten once, it's straight back to its final form
     this.enemies = this.enemies.filter((e) => e.kind !== 'hollow');
-    if (this.boss?.cull && this.cullRisen) this.boss.cull.skipToFull = true;
+    if (this.boss?.cull) Object.assign(this.boss.cull, { resume: this.cullAct, inLens: this.cullIn });
     this.boots = null;
     this.updateSolids();
     this.line = null;
@@ -1823,7 +1822,7 @@ export class Sim {
       this.enemyShots = [];
       for (const e of this.enemies) if (e.kind === 'hollow') e.alive = false;
       if (this.grind) this.leaveRail(false);
-      this.cullRisen = true;
+      this.cullAct = 3;
       this.emit({ type: 'cullRises', at: bossCentre(b) });
     }
     if (r === 'killed') {
@@ -1917,20 +1916,28 @@ export class Sim {
       const lens = { ...b.cull.full.lens };
       const res = cullRidden(b);
       this.leaveRail(false);
+      this.chargeUltra(FULL.ride * OVERDRIVE.perDamage);
+      if (res === 'inside') {
+        // Through it, and in
+        this.cullIn = true;
+        this.enemyShots = [];
+        for (const e of this.enemies) if (e.kind === 'hollow') e.alive = false;
+        p.pos = { x: FIELD_MIDDLE.x, y: insideFloor(b.cull.floorY) + 0.05, z: FIELD_MIDDLE.z + 7 };
+        p.vel = { x: 0, y: 0, z: 0 };
+        p.yaw = 0;
+        p.pitch = 0.1;
+        p.flung = false;
+        this.fallTop = p.pos.y;
+        this.invuln = Math.max(this.invuln, 1.5);
+        this.emit({ type: 'cull', what: 'inside', at: { ...p.pos } });
+        return none;
+      }
       // ...and down you go, onto the middle of the ring
       p.pos = { x: FIELD_MIDDLE.x, y: lens.y - FULL.lensRadius - 1.5, z: FIELD_MIDDLE.z };
       p.vel = { x: 0, y: 0, z: 0 };
       p.flung = false;
       this.fallTop = p.pos.y;
-      this.chargeUltra(FULL.ride * OVERDRIVE.perDamage);
       this.emit({ type: 'lensHit', at: lens, left: b.hp });
-      if (res === 'stare') this.emit({ type: 'cullStare', at: lens });
-      if (res === 'killed') {
-        this.enemyShots = [];
-        for (const e of this.enemies) if (e.kind === 'hollow') e.alive = false;
-        this.emit({ type: 'bossDefeated', at: lens, name: bossDef(b).name, boss: b.kind });
-        if (this.boltDrops) this.emit({ type: 'boltsGot', n: BOLTS.boss, at: lens });
-      }
       return none;
     }
     if (r.end) {
@@ -2152,6 +2159,57 @@ export class Sim {
 
   /** VANTAGE's world, as it's found: its bridges in bits, its watched stones gone (nobody's looking yet) and its shy
    *  ones there; its toys, its mannequins, its glass, its fold. */
+  /** The set being struck (Mission 9), if this is it. */
+  cosmos: CosmosState | null = null;
+  private cosmosRoad = new Map<string, Vec3>();
+  private startCosmos(): void {
+    const q = this.level.cosmos;
+    if (!q) return;
+    this.cosmos = createCosmos(q);
+    this.cosmosRoad = new Map(this.level.blocks.filter((b) => b.group?.startsWith(q.frame.tiles)).map((b) => [b.group!, { x: (b.min.x + b.max.x) / 2, y: b.max.y, z: (b.min.z + b.max.z) / 2 }]));
+    this.cullAct = 1;
+    this.cullIn = false;
+    for (const d of q.deletes) for (const g of d.come) this.cullGroup(g, 'hidden');
+  }
+  private updateCosmos(dt: number): void {
+    const c = this.cosmos, p = this.player;
+    if (!c || this.dying > 0 || (this.boss && this.boss.mode !== 'dormant')) return;
+    const was = c.light, at = { ...p.pos };
+    const o = stepCosmos(c, dt, {
+      feet: p.pos, chest: this.chest(), tall: bodyOf(p).hi.y, ghost: ghosted(this.clipDash), safe: this.invuln > 0,
+      road: [...this.cosmosRoad].map(([group, q]) => ({ group, at: q })), sees: (from) => this.sight(from, this.chest()).clear,
+    });
+    for (const g of o.gone) this.cullGroup(g);
+    for (const g of o.come) { this.restoreGroup(g); this.emit({ type: 'cosmos', what: 'span', at }); }
+    if (o.changed) this.updateSolids();
+    if (o.thrown) this.emit({ type: 'cosmos', what: 'panel', at: o.thrown.axis === 'x' ? { x: o.thrown.at, y: at.y, z: at.z } : { x: at.x, y: at.y, z: o.thrown.at } });
+    if (o.by) this.emit({ type: 'cosmos', what: 'by', at });
+    if (o.rolling) this.emit({ type: 'cosmos', what: 'rolling', at });
+    if (o.arrived) this.emit({ type: 'cosmos', what: 'arrived', at });
+    if (o.shutter) this.emit({ type: 'cosmos', what: o.shutter, at: { ...c.spec.shutter.eye } });
+    if (o.hit) {
+      this.emit({ type: 'cosmos', what: 'hit', at });
+      this.hurt(PANEL.damage, null);
+    }
+    if (o.burnt) {
+      this.emit({ type: 'cosmos', what: 'burnt', at });
+      this.hurt(COSMOS.shutter.damage, c.spec.shutter.eye);
+    }
+    if (c.light !== was) {
+      this.retune();
+      this.emit({ type: 'cosmos', what: c.light ? 'light' : 'heavy', at });
+    }
+  }
+  /** You've hit one of CULL's pictures of itself: it goes off. */
+  private hitPicture(at: Vec3): boolean {
+    const b = this.boss, q = b?.cull ? pictureAt(b, at) : null;
+    if (!b || !q) return false;
+    this.enemyShots.push(...burstPicture(q, this.chest()));
+    this.updateSolids();
+    this.emit({ type: 'cull', what: 'wrong', at: { x: q.at.x, y: q.at.y + CULL.centreY, z: q.at.z } });
+    return true;
+  }
+
   private startVantage(): void {
     const level = this.level, q = level.illusions;
     this.vantageT = (level.vantages ?? []).map(() => -1);
@@ -2551,6 +2609,7 @@ export class Sim {
 
   /** Back to a checkpoint: the way's put back from a little behind it, and the cut waits a moment. */
   private rewindSweep(): void {
+    if (this.cosmos) { rewindCosmos(this.cosmos); this.updateSolids(); }
     const w = this.sweep;
     if (!w?.on) return;
     // (The vending machines and the loose slabs still ahead are whole again)
@@ -3129,6 +3188,7 @@ export class Sim {
     this.vantageAct = 1;
     this.startVantage();
     this.startProportion();
+    this.startCosmos();
     this.resetActors();
     this.placeAtCheckpoint();
     this.emit({ type: 'respawned' });
@@ -3648,6 +3708,7 @@ export class Sim {
   private retune(): void {
     this.tuning = this.upgrades.has('springCoils') && this.tools.has('springBoots') ? { ...TUNING, airJumpSpeed: UPGRADE.airJumpSpeed } : TUNING;
     if (this.level.viewports || this.level.rails) this.tuning = { ...this.tuning, airKeep: true }; // (the Viewport Gun's flings, flying off rails)
+    if (this.cosmos?.light) this.tuning = { ...this.tuning, gravity: this.tuning.gravity * COSMOS.pull, maxFall: this.tuning.maxFall * 0.6, airKeep: true };
     if (this.level.deep) this.tuning = { ...this.tuning, swim: true, airKeep: true };
     if (this.level.walker) {
       // Rivet's walker: heavy (slow to get going, slow to stop), a short hop, steps up kerbs
@@ -5193,7 +5254,8 @@ export class Sim {
     const spiked = (this.level.spikes ?? []).some((k) => p.pos.x > k.min.x && p.pos.x < k.max.x && p.pos.z > k.min.z && p.pos.z < k.max.z && p.pos.y < k.max.y && p.pos.y > k.min.y - 1);
     this.fallTop = p.grounded || this.carry || this.boss?.normal?.act === 4 ? p.pos.y : Math.max(this.fallTop, p.pos.y);
     const fell = this.level.fallFar !== undefined && this.fallTop - p.pos.y > this.level.fallFar;
-    if (p.pos.y < this.level.killY || spiked || fell) {
+    const lens = this.boss?.cull?.full?.inside, outOfLens = !!lens && p.pos.y < lens.floor - 5;
+    if (p.pos.y < this.level.killY || spiked || fell || outOfLens) {
       this.fallTop = -Infinity;
       this.emit(spiked ? { type: 'spiked', at: { ...p.pos } } : { type: 'pit' });
       this.hurt(this.boss?.penrose?.act === 3 && this.boss.mode !== 'dormant' ? PENROSE.tiles.fall : PIT_DAMAGE, null, true);
@@ -5213,6 +5275,11 @@ export class Sim {
         q.yaw = Math.atan2(q.pos.x - sb.pos.x, q.pos.z - sb.pos.z);
         q.pitch = -0.5;
         this.line = null;
+        this.invuln = INVULN_TIME * 1.5;
+      }
+      else if (outOfLens) {
+        p.pos = { x: FIELD_MIDDLE.x, y: lens!.floor + 0.05, z: FIELD_MIDDLE.z + 3 };
+        p.vel = v3();
         this.invuln = INVULN_TIME * 1.5;
       }
       else if (sb?.clip && sb.clip.act > 0) this.backOnIsland(sb);
@@ -5252,6 +5319,7 @@ export class Sim {
         continue;
       }
       let pierce = false;
+      if (hit.kind === 'wall' && this.hitPicture(hit.point)) { this.shots.splice(i, 1); continue; }
       if (hit.kind === 'wall' && !this.chipBarricade(hit.point, damage)) this.emit({ type: 'shotWall', at: hit.point });
       // A full charge blasts straight through anything it destroys.
       if (hit.kind === 'target') pierce = this.hitTarget(hit.index, damage, 'buster', hit.point, shot.vel, crit) === 'killed' && shot.level === 2;
@@ -5261,6 +5329,7 @@ export class Sim {
     this.updateBubbles(dt);
     if (this.walker) this.updateWalker(input, dt);
     else this.updateBlade(input, dt);
+    this.updateCosmos(dt);
     this.updateSweep(dt);
     this.updateSprings(dt);
     this.updateLoose(dt);
@@ -5417,7 +5486,7 @@ export class Sim {
       }
       const wasDying = b.mode === 'dying';
       if (b.spline) b.spline.on = !this.grind ? null : this.grind.rail === b.spline.rail ? 'line' : 'lane';
-      const out = stepBoss(b, dt, { feet: p.pos, chest: this.chest(), rng: this.rng, sight: (x, y) => this.sight(x, y), eye: this.eye(), look: lookDir(p.yaw, p.pitch), riding: !!this.grind && isEdge(b.cull?.full, this.grind.rail), body: bodyBox(p.pos, bodyOf(p)), grounded: p.grounded, hollows: this.enemies.filter((e) => e.alive && e.kind === 'hollow').length, ghost: ghosted(this.clipDash) });
+      const out = stepBoss(b, dt, { feet: p.pos, chest: this.chest(), rng: this.rng, sight: (x, y) => this.sight(x, y), eye: this.eye(), look: lookDir(p.yaw, p.pitch), riding: !!this.grind && isEdge(b.cull?.full, this.grind.rail), body: bodyBox(p.pos, bodyOf(p)), grounded: p.grounded, hollows: this.enemies.filter((e) => e.alive && e.kind === 'hollow').length, ghost: ghosted(this.clipDash), safe: this.invuln > 0 || this.dying > 0, ...(b.cull && this.arena ? { spots: this.arena.tiles.filter((t) => t.state === 'here' && !t.dropped && !t.ringed && t.zap < 0 && !t.slide).map((t) => ({ ...t.at })) } : {}) });
       for (const s of out.shots) {
         this.enemyShots.push(s);
         this.emit({ type: 'enemyFire', at: { ...s.pos } });
@@ -5658,14 +5727,19 @@ export class Sim {
       }
       const uo = out.cull;
       if (uo && b.cull) {
-        if (uo.gone) this.emit({ type: 'cullGone', at: bossCentre(b) });
-        if (uo.back) this.emit({ type: 'cullBack', at: bossCentre(b) });
-        if (uo.windup) this.emit({ type: 'cullWindup', at: bossCentre(b), what: uo.windup });
-        if (uo.caught) this.emit({ type: 'cullCaught', at: bossCentre(b) });
-        if (uo.beep) this.emit({ type: 'cullBeep', at: uo.beep.at, urgent: uo.beep.urgent, lock: uo.beep.lock });
-        if (uo.netted) this.emit({ type: 'cullNetted', at: uo.netted });
-        if (uo.free) this.emit({ type: 'cullFree', at: uo.free });
-        if (uo.lash) this.emit({ type: 'cullLash', at: bossCentre(b), fire: uo.lash === 'fire' });
+        for (const c of uo.cues) this.emit({ type: 'cull', what: c.what, at: c.at });
+        if (uo.changed) this.updateSolids();
+        if (b.cull.act > this.cullAct) this.cullAct = b.cull.act;
+        if (uo.panelHit) {
+          this.emit({ type: 'cull', what: 'panelHit', at: { ...p.pos } });
+          this.hurt(PANEL.damage, null);
+        }
+        if (uo.burnt) this.hurt(CULL.flashDamage, bossCentre(b));
+        if (uo.irisWarn) this.emit({ type: 'cull', what: 'irisWarn', at: { ...p.pos } });
+        if (uo.iris) {
+          this.emit({ type: 'cull', what: 'iris', at: { ...p.pos } });
+          this.hurt(INSIDE.irisDamage, null);
+        }
         for (const at of uo.summon) {
           const e = createEnemy({ kind: 'hollow', pos: { ...at } });
           e.spawned = true;
@@ -5679,23 +5753,9 @@ export class Sim {
         if (uo.echo) this.emit({ type: 'cullEcho', at: { ...b.cull.full!.echo!.ghost }, kind: uo.echo });
         for (const at of uo.strikes) this.emit({ type: 'echoStrike', at, kind: b.cull.full?.echo?.kind ?? 'volt' });
         if (uo.echoHurt) this.hurt(uo.echoHurt.damage, uo.echoHurt.at);
-        if (uo.held) this.emit({ type: 'stareHeld', at: bossCentre(b) });
-        if (uo.lost) this.emit({ type: 'stareLost', at: bossCentre(b) });
-        if (uo.jinked) this.emit({ type: 'cullJink', at: bossCentre(b) });
-        if (uo.seen) {
-          this.enemyShots = [];
-          for (const e of this.enemies) if (e.kind === 'hollow') e.alive = false;
-          this.emit({ type: 'bossDefeated', at: bossCentre(b), name: bossDef(b).name, boss: b.kind });
-          if (this.boltDrops) this.emit({ type: 'boltsGot', n: BOLTS.boss, at: bossCentre(b) });
-        }
         if (uo.captured) {
           this.emit({ type: 'cullCaptured', at: { ...p.pos } });
           this.hurt(FULL.captureDamage, bossCentre(b));
-        }
-        if (uo.struck) {
-          const hit = strikeReaches(uo.struck, p.pos);
-          this.emit({ type: 'cullStrike', at: uo.struck, hit });
-          if (hit) this.hurt(CULL.strikeDamage, uo.struck);
         }
       }
       if (out.clip) this.clipDoes(b, out.clip);

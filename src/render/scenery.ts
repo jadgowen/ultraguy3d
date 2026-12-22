@@ -13,7 +13,6 @@ import { buildCoast } from './coast';
 import { buildBog } from './bog';
 import { buildFortress } from './fortress';
 import { buildEdge } from './worldedge';
-import { buildViewFrame } from './viewframe';
 import { buildViaduct } from './viaduct';
 import { buildCountryside } from './countryside';
 import { buildEscher } from './escher';
@@ -456,7 +455,6 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
   if (plan.bog) buildBog(root, lo, hi, plan.bog, rand);
   if (plan.fortress) buildFortress(root, lo, hi, plan.fortress, rand);
   if (plan.edge) buildEdge(root, lo, hi, plan.edge, rand);
-  if (plan.view) buildViewFrame(root, lo, hi, plan.view, rand);
   if (plan.viaduct) buildViaduct(root, lo, hi, plan.viaduct, rand, level.blocks);
   if (plan.countryside) buildCountryside(root, plan.countryside, rand);
   if (plan.escher) buildEscher(root, plan.escher, rand, level.blocks, level.vantages ?? []);

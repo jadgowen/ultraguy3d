@@ -39,6 +39,4 @@ export const MINIBOSSES: Record<string, MinibossSpec> = {
   // The last of the yard before SPLINE
   // MESH's hall
   mission8: { name: 'LOOSE ENDS', at: v3(0, 12, -263), radius: 9, waves: [['splitter', 'drone', 'hopper'], ['burrower', 'mine', 'mine', 'bomber'], ['heavy', 'drone']] },
-  // CULL's last line
-  mission9: { name: 'THE LAST LINE', at: v3(0, 0, -155), radius: 7, waves: [['drone', 'drone', 'drone', 'hopper', 'hopper', 'hopper'], ['warden', 'warden', 'bomber', 'mine', 'mine'], ['heavy', 'heavy', 'splitter']] },
 };

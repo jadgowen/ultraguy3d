@@ -24,6 +24,7 @@ import type { SheetSpec } from './sheets';
 import type { SpringSpec } from './springs';
 import type { DeepSpec } from './deep';
 import type { WebSpec } from './web';
+import type { CosmosSpec } from './cosmos';
 import type { TipSpec, WeightPlate, WeightSpec } from './weights';
 
 export type BlockKind = 'floor' | 'wall' | 'platform' | 'block';
@@ -335,6 +336,8 @@ export interface Level {
   gazes?: GazeSpec[];
   /** ...and its second half: toys, models, the endless stair, the glass, the fold (src/game/illusion.ts). */
   illusions?: IllusionSpec;
+  /** The set being struck, out among the stars (Mission 9: src/game/cosmos.ts). */
+  cosmos?: CosmosSpec;
   /** Rails to grind (the rail yard): land on one from the air (src/game/grind.ts). */
   rails?: Rail[];
   /** Cubes to carry about (their middles), and plates that open gates (src/game/viewport.ts). */

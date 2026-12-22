@@ -30,6 +30,8 @@ export class Finishing {
   private readonly fogTo = new THREE.Color(MORNING.fog);
   private readonly light = new THREE.HemisphereLight('#fff0d8', '#6a5a48', 0);
   private t = 0;
+  /** The stars (src/render/cosmos.ts), going out as it gets light. */
+  private stars: THREE.ShaderMaterial | null = null;
   /** The camera's own field of view, to zoom from (and for main to put back). */
   private baseFov = 0;
   private readonly to: Vec3;
@@ -51,6 +53,7 @@ export class Finishing {
     this.to = { x: focus.x, y: focus.y + 12, z: focus.z + 11 }; // over the arena's walls
     const to = this.to;
     const span = Math.max(1, from.z - to.z);
+    this.stars = ((root.getObjectByName('stars') as THREE.Mesh | undefined)?.material as THREE.ShaderMaterial | undefined) ?? null;
     root.traverse((o) => {
       const block = o.userData.block as Block | undefined;
       if (!block || block.glitch || !(o as THREE.Mesh).isMesh) return;
@@ -83,6 +86,10 @@ export class Finishing {
     for (const p of this.pieces) {
       if (!p.done && k >= p.at) {
         p.done = true;
+        p.mesh.visible = true; // (what was deleted is back)
+        p.mesh.scale.setScalar(1);
+        p.mesh.rotation.set(0, 0, 0);
+        p.mesh.position.set((p.block.min.x + p.block.max.x) / 2, (p.block.min.y + p.block.max.y) / 2, (p.block.min.z + p.block.max.z) / 2);
         this.old.add(p.mesh.material as THREE.Material);
         p.mesh.material = this.mats[p.block.grip ? 'wall' : p.block.kind];
         for (const c of p.mesh.children) if ((c as THREE.LineSegments).isLineSegments) c.visible = false;
@@ -97,6 +104,7 @@ export class Finishing {
     }
     const day = Math.min(1, Math.max(0, (k - 0.15) / 0.7));
     this.skyMat.opacity = day;
+    if (this.stars) this.stars.uniforms.k.value = 1 - day;
     this.light.intensity = day * 1.2;
     const fog = this.scene.fog as THREE.Fog | null;
     if (fog) {

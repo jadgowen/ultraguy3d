@@ -1,9 +1,9 @@
 // CULL's arena, drawn (src/game/cullArena.ts). Its tiles are level blocks, drawn by world.ts like any other;
 // this moves those meshes with them, gives each a keel underneath (a dark spike with a light at its tip: a
 // platform adrift), flickers them red before they go, dissolves them when they're culled (or tumbles them
-// into the dark, the ones that drop for good), and raises them when they come back. Plus the void itself,
-// once the walls are gone: a grid far below, a great ring of light round everything, pillars of light in the
-// distance, all turning slowly. CULL's zaps: an amber selection box drawn round a tile, filling in from the
+// into the dark, the ones that drop for good), and raises them when they come back. Plus, once the walls are gone,
+// a great ring of light round everything, marked like a lens's focus scale, turning slowly (the stars out past it:
+// src/render/cosmos.ts). CULL's zaps: an amber selection box drawn round a tile, filling in from the
 // middle, its corners ticking in; then a column of light up off it.
 import * as THREE from 'three';
 import type { Block } from '../game/level';
@@ -74,18 +74,13 @@ export class VoidMeshes {
       this.views.push({ tile: t, mesh: m, warn, tip, zap, zapFill, zapBeam, was: true, going: -1, fall: new THREE.Vector3(), spin: new THREE.Vector3() });
     });
 
-    // The void: a grid far below, a great ring of light round it all, pillars in the distance
+    // The void: a great ring of light round it all
     const fade = <T extends THREE.Material & { opacity: number }>(m: T): T => {
       m.transparent = true;
       this.voidMats.push({ m, base: m.opacity });
       m.opacity = 0;
       return m;
     };
-    const grid = new THREE.GridHelper(600, 120, '#6a6a90', '#2a2a40');
-    fade(grid.material as THREE.LineBasicMaterial).opacity = 0;
-    this.voidMats[this.voidMats.length - 1].base = 0.5;
-    grid.position.set(FIELD_MIDDLE.x, VOID.top - 34, FIELD_MIDDLE.z);
-    this.void.add(grid);
     this.ring = new THREE.Group();
     const ringMat = fade(new THREE.MeshBasicMaterial({ color: '#e8ecff', opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
     const big = new THREE.Mesh(new THREE.TorusGeometry(70, 0.25, 6, 160), ringMat);
@@ -103,14 +98,6 @@ export class VoidMeshes {
     }
     this.ring.position.set(FIELD_MIDDLE.x, VOID.top - 6, FIELD_MIDDLE.z);
     this.void.add(this.ring);
-    const pillarMat = fade(new THREE.MeshBasicMaterial({ color: '#c8ccff', opacity: 0.18, blending: THREE.AdditiveBlending, depthWrite: false }));
-    for (let i = 0; i < 14; i++) {
-      const a = (i / 14) * Math.PI * 2 + 0.2;
-      const r = 110 + (i % 3) * 25;
-      const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.2, 260, 1.2), pillarMat);
-      pillar.position.set(FIELD_MIDDLE.x + Math.cos(a) * r, VOID.top, FIELD_MIDDLE.z + Math.sin(a) * r);
-      this.void.add(pillar);
-    }
     this.void.visible = false;
     root.add(this.void);
   }

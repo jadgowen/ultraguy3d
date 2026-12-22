@@ -1,19 +1,20 @@
-// Mission 9: CULL. The way to the middle of everything, and CULL itself: only ever where you aren't
-// looking; solid only while it's doing something (shooting, striking, caught) or held in Pip's net, which
-// Pip throws once it's locked on while you kept your eyes off CULL; beaten, it's the end.
+// Mission 9: CULL. The set struck round you, panels, the picture you've to stay in, the shutter, the drift; and CULL:
+// its armour thrown at you, its pictures, its full view, and in through its lens.
 import { describe, expect, it } from 'vitest';
-import { BOSS_TOUGHNESS, damageBoss } from '../src/game/boss';
+import type { Boss } from '../src/game/boss';
 import { type Box, type Vec3, v3 } from '../src/game/collision';
-import { CULL, HOLLOWS, cullCentre, cullShown, cullTangible } from '../src/game/cull';
-import { ECHO, FULL, STARE } from '../src/game/cullFull';
-import { HOLLOW, createEnemy } from '../src/game/enemies';
+import { frameAt, shutterNow } from '../src/game/cosmos';
+import { CULL, cullCentre } from '../src/game/cull';
+import { ECHO, FULL, INSIDE } from '../src/game/cullFull';
 import { DROPPED, FIELD_MIDDLE, TILE_GROUP, VOID, WALL_GROUP, tileSolid } from '../src/game/cullArena';
+import { PANEL, solidAt as panelAt } from '../src/game/panels';
 import { type SimInput, Sim } from '../src/game/sim';
 import { ALL_TOOLS } from '../src/game/tools';
-import { ARENA, BLIND, BLIND_DECK, COVER, DEPTH_WALL, GUN_POSTS, HANG, HIGH, LAYER_ANCHOR, LAYER_WALL, LEDGE, MIP_GAP, MIP_LANDING, MIP_START, MIPS, MISSION9, OCCLUDERS } from '../src/levels/mission9';
-import { LINE, clearLine } from '../src/game/line';
+import { ARENA, COURT, DESK, EYE_HALL, HIGH, LANE, MISSION9, PAD, PIECES, PORCH, ROAD } from '../src/levels/mission9';
 import { CHAPTERS, MISSIONS } from '../src/levels/index';
 import { ENDING_CRAWL, HAULER, MISSION9 as LINES, NOTES } from '../src/story/script';
+import { seeded } from './cityBot';
+import { cullFighter } from './cullBot';
 
 const DT = 1 / 120;
 const idle: SimInput = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, firePressed: false, fireHeld: false, slidePressed: false };
@@ -34,25 +35,20 @@ function run(sim: Sim, seconds: number, input: Partial<SimInput> = {}, each?: ()
   return events;
 }
 
-/** Turns the player to look at a point (flat). */
-function face(sim: Sim, at: Vec3) {
-  const p = sim.player.pos;
-  sim.player.yaw = Math.atan2(-(at.x - p.x), -(at.z - p.z));
-  sim.player.pitch = 0;
-}
-/** Turns the player to look straight away from a point. */
-function faceAway(sim: Sim, at: Vec3) {
-  const p = sim.player.pos;
-  sim.player.yaw = Math.atan2(at.x - p.x, at.z - p.z);
-  sim.player.pitch = 0;
-}
-
 /** Stands you on a tile of the broken field (by its slot). */
 function onTile(sim: Sim, col: number, row: number) {
   const t = sim.arena!.tiles.find((k) => k.col === col && k.row === row && !k.dropped)!;
   sim.player.pos = v3(t.at.x, t.at.y, t.at.z);
   sim.player.vel = v3();
   return t;
+}
+
+/** Holds CULL where it is, doing nothing. */
+function still(b: Boss) {
+  b.mode = 'idle';
+  b.t = 0;
+  b.cull!.panels = [];
+  b.cull!.refuge = null;
 }
 
 const solidAt = (boxes: readonly Box[], p: Vec3) => boxes.some((b) => p.x > b.min.x && p.x < b.max.x && p.y > b.min.y && p.y < b.max.y && p.z > b.min.z && p.z < b.max.z);
@@ -63,319 +59,133 @@ describe('the way to the middle', () => {
     expect(ARENA.x1 - ARENA.x0).toBeGreaterThanOrEqual(30);
   });
 
-  it('the depth buffer: a glitch wall only the Clip Dash gets through', () => {
-    for (const has of [true, false]) {
-      const sim = mission(has ? undefined : ALL_TOOLS.filter((t) => t !== 'clipDash'));
-      sim.player.pos = v3(0, 0, DEPTH_WALL.max.z + 2.5);
-      sim.player.yaw = 0;
-      run(sim, 0.3);
-      run(sim, 0.08, { jumpPressed: true, jumpHeld: true });
-      run(sim, DT, { slidePressed: true, jumpHeld: true });
-      run(sim, 0.8, { moveZ: 1 });
-      if (has) expect(sim.player.pos.z).toBeLessThan(DEPTH_WALL.min.z);
-      else expect(sim.player.pos.z).toBeGreaterThan(DEPTH_WALL.max.z);
-    }
+  it('a panel is solid but for its way through', () => {
+    expect(panelAt({ kind: 'door', u: 2 }, 2.5, 1)).toBe(false);
+    expect(panelAt({ kind: 'door', u: 2 }, 2 + PANEL.door + 0.2, 1)).toBe(true);
+    expect(panelAt({ kind: 'hurdle', u: 0 }, 9, PANEL.hurdle + 0.1)).toBe(false);
+    expect(panelAt({ kind: 'beam', u: 0 }, 9, PANEL.beam + 0.1)).toBe(true);
+    expect(panelAt({ kind: 'window', u: 0 }, 0, 0.5)).toBe(true);
+    expect(panelAt({ kind: 'window', u: 0 }, 0, 2)).toBe(false);
   });
 
-  it('the striped wall up to the next layer can be climbed', () => {
+  it("the road's only there in the picture", () => {
     const sim = mission();
-    sim.player.pos = v3(0, 0, LAYER_WALL.max.z + 2);
-    sim.player.yaw = 0;
-    run(sim, 2.5, { moveZ: 1 });
-    expect(sim.player.pos.y).toBeCloseTo(HIGH, 1);
-    expect(sim.player.pos.z).toBeLessThan(LAYER_WALL.min.z);
-  });
-
-  it("the gap: too wide to jump, but its anchor's in the Ray Line's reach from the layer", () => {
-    const eye = v3(0, HIGH + 1.55, -59);
-    expect(Math.hypot(LAYER_ANCHOR.x - eye.x, LAYER_ANCHOR.y - eye.y, LAYER_ANCHOR.z - eye.z)).toBeLessThan(LINE.range);
-    expect(clearLine(eye, LAYER_ANCHOR, MISSION9.blocks)).toBe(true);
-    // Ground under where it lets go
-    expect(solidAt(MISSION9.blocks, v3(LAYER_ANCHOR.x, HIGH - 0.5, LAYER_ANCHOR.z + 1))).toBe(true);
-  });
-
-  it('the hang: jump up to the striped ceiling, hold on, and go hand over hand to the ledge', () => {
-    const sim = mission();
-    sim.player.pos = v3(0, HIGH, -72);
-    sim.player.yaw = 0;
+    sim.player.pos = v3(0, 0, -120);
     run(sim, 0.2);
-    run(sim, DT, { jumpPressed: true, jumpHeld: true });
-    run(sim, 0.6, { jumpHeld: true });
-    // Hand over hand till over the ledge, then let go
-    for (let i = 0; i < 600 && sim.player.pos.z > (LEDGE.min.z + LEDGE.max.z) / 2; i++) sim.step({ ...idle, jumpHeld: true, moveZ: 1 }, DT);
-    expect(sim.player.pos.y).toBeGreaterThan(HIGH + 1); // (still up there: hanging)
-    run(sim, 1);
-    expect(sim.player.pos.y).toBeCloseTo(LEDGE.max.y, 1);
-    expect(sim.player.pos.z).toBeLessThan(LEDGE.max.z);
-    expect(HANG.max.z).toBeGreaterThan(-73);
+    const near = ROAD[0], far = ROAD[ROAD.length - 1];
+    expect(sim.solids.includes(near)).toBe(true);
+    expect(sim.solids.includes(far)).toBe(false);
   });
 
-  it('the lens wall can be climbed (Gravity Boots) to the door', () => {
-    const sim = mission();
-    sim.player.pos = v3(0, 0, MIP_START + 13 + 2 + 4);
-    sim.player.yaw = 0;
-    run(sim, 3, { moveZ: 1 });
-    expect(sim.player.pos.y).toBeGreaterThanOrEqual(HIGH - 0.01);
-    expect(sim.player.pos.z).toBeLessThan(MIP_START + 13);
-  });
-});
-
-describe('CULL', () => {
-  /** Into its hall, through the cinematic (the hall broken), CULL gone into hiding. */
-  function fight(rng?: () => number) {
-    const sim = mission(undefined, rng);
-    sim.player.pos = v3(0, 6, ARENA.z1 + 2);
-    sim.player.yaw = 0;
-    let ev = run(sim, 0.8, { moveZ: 1 });
-    ev = [...ev, ...run(sim, 0.4)];
-    expect(ev.find((e) => e.type === 'bossIntro')).toMatchObject({ name: 'CULL' });
-    expect(sim.cinema).toBe(true);
-    ev = run(sim, VOID.cine.end + 0.1);
-    expect(ev.some((e) => e.type === 'cullGone')).toBe(true); // it shows itself once, then it isn't there
-    expect(sim.arena!.broken).toBe(true);
-    onTile(sim, 3, 3);
-    return sim;
-  }
-
-
-  it('comes back behind you; a glance past it is not enough, but look at it and it is gone', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    sim.player.yaw = 0;
-    const hold = () => {
-      sim.invuln = 10;
-      b.cull!.cooldown = 10; // (no net: just its hiding)
-    };
-    for (let i = 0; i < 480 && b.mode !== 'idle'; i++) run(sim, DT, {}, hold);
-    run(sim, 0.4, {}, hold);
-    // Behind: the far side of you from where you look (-Z)
-    expect(b.pos.z).toBeGreaterThan(sim.player.pos.z);
-    expect(b.mode).toBe('idle');
-    expect(cullShown(b)).toBe(true);
-    expect(cullTangible(b)).toBe(false); // stalking: not quite there
-    // A sweep of the view past it: still there
-    const yaw = sim.player.yaw;
-    face(sim, cullCentre(b));
-    let ev = run(sim, DT * 3);
-    expect(ev.some((e) => e.type === 'cullGone')).toBe(false);
-    sim.player.yaw = yaw;
-    run(sim, 0.1);
-    // A proper look: gone
-    face(sim, cullCentre(b));
-    ev = run(sim, CULL.seenTime + 0.05);
-    expect(ev.some((e) => e.type === 'cullGone')).toBe(true);
-    expect(b.mode).toBe('warpOut');
-  });
-
-  it("Pip locks on while you don't look; full, its net holds CULL: solid, seen, open, till it tears free", () => {
-    const sim = fight();
-    const b = sim.boss!;
-    sim.player.yaw = 0;
-    const ev = [];
-    let lockBeeps = 0;
-    for (let i = 0; i < 1200 && (b.mode as string) !== 'netted'; i++) {
-      const e = run(sim, DT, {}, () => { sim.invuln = 10; });
-      lockBeeps += e.filter((x) => x.type === 'cullBeep' && (x as { lock: number }).lock > 0).length;
-      ev.push(...e);
-    }
-    expect(b.mode).toBe('netted');
-    expect(ev.some((e) => e.type === 'cullNetted')).toBe(true);
-    expect(lockBeeps).toBeGreaterThan(2); // Pip's beeps, quickening
-    expect(cullTangible(b)).toBe(true);
-    // Turn round and look: it stays, and it can be hit
-    face(sim, cullCentre(b));
-    run(sim, 0.3, {}, () => { sim.invuln = 10; });
-    expect(b.mode).toBe('netted');
-    b.invuln = 0;
-    const hp = b.hp;
-    expect(damageBoss(b, 2, 'buster', cullCentre(b))).toBe('hit');
-    expect(b.hp).toBeCloseTo(hp - 2 * BOSS_TOUGHNESS);
-    // Then it tears free, and Pip's net needs a moment
-    const after = run(sim, CULL.netTime[0], {}, () => { sim.invuln = 10; });
-    expect(after.some((e) => e.type === 'cullFree')).toBe(true);
-    expect(b.cull!.cooldown).toBeGreaterThan(0);
-    expect(b.cull!.lock).toBe(0);
-  });
-
-  it('looking at it spoils the lock: it goes, and Pip loses some of its lock', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    b.mode = 'idle';
-    b.t = 0;
-    b.fade = 1;
-    b.cull!.lock = 0.6;
-    b.pos = v3(sim.player.pos.x, 6, sim.player.pos.z - 6);
-    face(sim, cullCentre(b));
-    run(sim, CULL.seenTime + 0.05, {}, () => { sim.invuln = 10; });
-    expect(b.mode).toBe('warpOut');
-    expect(b.cull!.lock).toBeLessThan(0.4);
-  });
-
-  it('while it shoots it has to be somewhere: solid, looked at or not, and the shots come', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    b.mode = 'volley';
-    b.t = 0;
-    b.cull!.fired = 0;
-    b.pos = v3(sim.player.pos.x, 6, sim.player.pos.z - 8);
-    face(sim, cullCentre(b));
-    run(sim, CULL.volleyWind[0] + 0.1, {}, () => { sim.invuln = 10; });
-    expect(b.mode).toBe('volley'); // looked at, and still there
-    expect(cullTangible(b)).toBe(true);
-    expect(sim.enemyShots.some((s) => s.look === 'void')).toBe(true);
-    expect(damageBoss(b, 2, 'buster', cullCentre(b))).toBe('hit');
-  });
-
-  /** From half health, coming for you from behind (you looking the other way). */
-  function lunge(hp: number, netReady: boolean) {
-    const sim = fight();
-    const b = sim.boss!;
-    b.hp = hp;
-    b.mode = 'lunge';
-    b.t = 0;
-    b.fade = 1;
-    b.cull!.cooldown = netReady ? 0 : 10;
-    b.cull!.lock = 0;
-    const t = onTile(sim, 3, 3);
-    b.pos = v3(t.at.x, 6, t.at.z + 12);
-    faceAway(sim, b.pos);
-    return { sim, b };
-  }
-
-  it('from half health it comes for you from behind; with the net ready, Pip catches it right there', () => {
-    const { sim, b } = lunge(CULL.hp / 2, true);
-    const ev = run(sim, 1.5, {}, () => { sim.invuln = 10; });
-    expect(ev.some((e) => e.type === 'cullNetted')).toBe(true);
-    expect(ev.some((e) => e.type === 'cullStrike')).toBe(false);
-    expect(Math.hypot(b.pos.x - sim.player.pos.x, b.pos.z - sim.player.pos.z)).toBeLessThan(CULL.reach);
-  });
-
-  it("with Pip's net reloading it winds up instead: Pip screams; turn and hit it, and it's caught", () => {
-    const { sim, b } = lunge(CULL.hp / 2, false);
-    const ev = [];
-    for (let i = 0; i < 240 && (b.mode as string) !== 'strike'; i++) ev.push(...run(sim, DT, {}, () => { sim.invuln = 10; b.cull!.cooldown = 10; }));
-    expect(ev.some((e) => e.type === 'cullWindup' && (e as { what: string }).what === 'strike')).toBe(true);
-    ev.push(...run(sim, 0.3, {}, () => { sim.invuln = 10; }));
-    expect(ev.some((e) => e.type === 'cullBeep' && (e as { urgent: boolean }).urgent)).toBe(true);
-    b.invuln = 0;
-    expect(damageBoss(b, 2, 'buster', cullCentre(b))).toBe('hit');
-    expect(b.mode).toBe('dazed');
-    expect(run(sim, DT).some((e) => e.type === 'cullCaught')).toBe(true);
-  });
-
-  it("net reloading and left alone, the strike lands; looked at on the way in, it's gone instead", () => {
-    for (const look of [false, true]) {
-      const { sim, b } = lunge(CULL.lastPhase, false);
-      if (look) face(sim, cullCentre(b));
-      sim.invuln = 0;
-      const hp = sim.hp + sim.shell;
-      const ev = run(sim, 2.2, {}, () => { b.cull!.cooldown = 10; });
-      if (look) {
-        expect(ev.some((e) => e.type === 'cullGone')).toBe(true);
-        expect(ev.some((e) => e.type === 'cullStrike')).toBe(false);
-      } else {
-        expect(ev.find((e) => e.type === 'cullStrike')).toMatchObject({ hit: true });
-        expect(sim.hp + sim.shell).toBeLessThan(hp);
-      }
+  it('the shutter burns you in the open, and not behind something; its foot puts it out', () => {
+    for (const hide of [false, true]) {
+      const sim = mission();
+      const c = sim.cosmos!;
+      let burnt = false;
+      run(sim, 7, {}, () => {
+        const b = sim.movers[2].boxes[0], x = hide ? (b.min.x + b.max.x) / 2 : 8.4;
+        sim.player.pos = v3(x, HIGH, hide ? b.max.z + 0.6 : -190);
+        sim.player.vel = v3();
+      }).forEach((e) => (burnt ||= e.type === 'cosmos' && e.what === 'burnt'));
+      expect(burnt).toBe(!hide);
+      sim.player.pos = v3(0, HIGH, EYE_HALL.z1 + 1.5);
+      run(sim, 0.2);
+      expect(shutterNow(c).state).toBe('out');
+      expect(sim.culled.has('eyewall')).toBe(true);
     }
   });
 
-  it('netted from half health, it lashes out once: a warning, then a ring of shots', () => {
-    const { sim, b } = lunge(CULL.hp / 2, true);
-    const ev = run(sim, 1.2 + CULL.lashAt + 0.2, {}, () => { sim.invuln = 10; });
-    expect(ev.some((e) => e.type === 'cullNetted')).toBe(true);
-    const warn = ev.findIndex((e) => e.type === 'cullLash' && !(e as { fire: boolean }).fire);
-    const fire = ev.findIndex((e) => e.type === 'cullLash' && (e as { fire: boolean }).fire);
-    expect(warn).toBeGreaterThanOrEqual(0);
-    expect(fire).toBeGreaterThan(warn);
-    expect(ev.filter((e) => e.type === 'cullLash').length).toBe(2);
-    expect(sim.enemyShots.filter((s) => s.look === 'void').length).toBeGreaterThanOrEqual(CULL.lashCount - 2);
-    expect(b.mode).toBe('netted');
-  });
-
-  it('it comes back up over you too; Pip locks on and nets it up there, and you look up to hit it', () => {
-    let r = 0.5;
-    const sim = fight(() => r);
-    const b = sim.boss!;
-    sim.player.yaw = 0;
-    r = 0.05; // (it comes back high)
-    for (let i = 0; i < 480 && b.mode !== 'idle'; i++) run(sim, DT, {}, () => { sim.invuln = 10; b.cull!.cooldown = 10; });
-    run(sim, 0.6, {}, () => { sim.invuln = 10; b.cull!.cooldown = 10; });
-    const eye = sim.player.pos.y + 1.6;
-    expect(b.cull!.elev).toBeGreaterThan(0.5);
-    expect(cullCentre(b).y).toBeGreaterThan(eye + 4); // up over you...
-    expect(b.pos.z).toBeGreaterThan(sim.player.pos.z); // ...and behind
-    expect(b.cull!.looked).toBe(false);
-    // Eyes ahead: Pip locks on and nets it, up there
-    b.cull!.cooldown = 0;
-    for (let i = 0; i < 1200 && (b.mode as string) !== 'netted'; i++) run(sim, DT, {}, () => { sim.invuln = 10; });
-    expect(b.mode).toBe('netted');
-    expect(cullCentre(b).y).toBeGreaterThan(eye + 3);
-    // Look up at it: it's held, and the hit lands
-    const c = cullCentre(b), p = sim.player.pos;
-    sim.player.yaw = Math.atan2(-(c.x - p.x), -(c.z - p.z));
-    sim.player.pitch = Math.atan2(c.y - eye, Math.hypot(c.x - p.x, c.z - p.z));
-    run(sim, 0.2, {}, () => { sim.invuln = 10; });
-    expect(b.cull!.looked).toBe(true);
-    expect(b.mode).toBe('netted');
-    b.invuln = 0;
-    expect(damageBoss(b, 2, 'buster', cullCentre(b))).toBe('hit');
-  });
-
-  it('from up over you, its lunge is a dive down to your level; netted up there, its lash rains down', () => {
-    const { sim, b } = lunge(CULL.lastPhase, false);
-    b.pos.y = sim.player.pos.y + 9;
-    sim.invuln = 0;
-    const ev = run(sim, 2.2, {}, () => { b.cull!.cooldown = 10; });
-    expect(ev.find((e) => e.type === 'cullStrike')).toMatchObject({ hit: true });
-    // Netted high, from half health: the ring of shots comes down
-    const n = lunge(CULL.hp / 2, true);
-    n.b.mode = 'netted';
-    n.b.t = 0;
-    n.b.pos = v3(n.sim.player.pos.x + 2, n.sim.player.pos.y + 8, n.sim.player.pos.z + 2);
-    n.sim.enemyShots.length = 0;
-    run(n.sim, CULL.lashAt + 0.05, {}, () => { n.sim.invuln = 10; });
-    const rain = n.sim.enemyShots.filter((s) => s.look === 'void');
-    expect(rain.length).toBeGreaterThanOrEqual(CULL.lashCount - 2);
-    for (const s of rain) expect(s.vel.y).toBeLessThan(-2);
-  });
-
-  it("can't be hurt while it's hiding", () => {
-    const sim = fight();
-    const b = sim.boss!;
-    b.mode = 'idle';
-    expect(damageBoss(b, 4, 'buster', cullCentre(b))).toBe('ignored');
-  });
-
-  it("beaten, it doesn't fall: it rises into its final form (a cinematic), all its health back", () => {
-    const sim = fight();
-    const b = sim.boss!;
-    b.mode = 'dazed';
-    b.t = 0;
-    b.hp = 0.1;
-    b.invuln = 0;
-    hit(sim, 1);
-    expect(b.mode).toBe('transform');
-    expect(sim.cinema).toBe(true);
-    const ev = run(sim, FULL.rise.time + 0.2);
-    expect(ev.some((e) => e.type === 'bossDefeated' || e.type === 'stageClear')).toBe(false);
-    expect(ev.filter((e) => e.type === 'cullBeat').map((e) => (e as { beat: string }).beat)).toEqual(['cores', 'unfold', 'open']);
-    expect(ev.some((e) => e.type === 'fullView')).toBe(true);
-    expect(sim.cinema).toBe(false);
-    expect(b.mode).toBe('idle');
-    expect(b.hp).toBe(CULL.hp);
-    expect(b.cull!.full).not.toBeNull();
-    // Over the middle, high up: shots glance off its lens
-    expect(b.pos.y).toBeGreaterThan(VOID.top + 10);
-    expect(Math.hypot(b.pos.x - FIELD_MIDDLE.x, b.pos.z - FIELD_MIDDLE.z)).toBeLessThan(0.1);
-    expect(damageBoss(b, 4, 'buster', cullCentre(b))).toBe('deflected');
-    expect(b.hp).toBe(CULL.hp);
-  });
+  it('end to end: the set goes, the panels, the picture, the shutter, the drift, the porch', () => {
+  const sim = mission(undefined, seeded(3));
+  sim.level.minis?.splice(0);
+  const p = sim.player;
+  let t = 0; const ev: Record<string, number> = {};
+  const step = (i: object) => { sim.step({ ...idle, ...i }, DT); t += DT; for (const e of sim.drain()) ev[e.type] = (ev[e.type] ?? 0) + 1; };
+  const to = (x: number, z: number) => { p.yaw = Math.atan2(-(x - p.pos.x), -(z - p.pos.z)); };
+  while (p.pos.z > -15 && t < 5) { to(0, -20); step({ moveZ: 1 }); }
+  for (let i = 0; i < 120 * 10; i++) step({});
+  expect(MISSION9.cosmos!.deletes[0].gone.every((g) => sim.culled.has(g))).toBe(true);
+  // The lane, by reading the panel that's nearest
+  let jump = 0, slideWait = 0;
+  while (p.pos.z > COURT.z1 + 3 && t < 90 && sim.dying <= 0) {
+    const c = sim.cosmos!;
+    const mine = (q: (typeof c.panels)[number]) => q.axis === 'z' ? (q.at < p.pos.z ? p.pos.z - q.at : 99) : ((p.pos.x - q.at) * q.dir > 0 ? Math.abs(p.pos.x - q.at) : 99);
+    const next = c.panels.filter((q) => q.wait <= 0.2 && !q.passed).sort((a, b) => mine(a) - mine(b))[0];
+    let x = 0, z = p.pos.z - 4, go = 1; const d = next ? mine(next) : 99;
+    let press = false, slide = false;
+    if (next && next.axis === 'z') { if (next.cut.kind === 'door' || next.cut.kind === 'window') x = next.cut.u; if (d < 6 && Math.abs(x - p.pos.x) > 1.2) { z = p.pos.z - 0.5; } }
+    else if (next && d < 14 && (next.cut.kind !== 'hurdle' && next.cut.kind !== 'beam')) { x = p.pos.x; z = next.cut.u; if (Math.abs(z - p.pos.z) < 0.5) go = 0; }
+    const rel = (next?.speed ?? 9) + (next?.axis === 'z' ? 7 : 0);
+    if (next && next.cut.kind !== 'door' && next.cut.kind !== 'beam' && d < rel * 0.28 && p.grounded) press = true;
+    if (next && next.cut.kind === 'beam' && d < rel * 0.17 && p.grounded && slideWait <= 0) { slide = true; slideWait = 0.5; }
+    slideWait -= DT;
+    for (const [a] of LANE.gaps) if (p.pos.z > a && p.pos.z - a < 0.8 && p.grounded) press = true;
+    if (!p.grounded && p.vel.y < 0 && LANE.gaps.some(([a, b]) => p.pos.z < a && p.pos.z > b) && jump === 1) { press = true; jump = 2; }
+    if (press && p.grounded) jump = 1;
+    to(x, z);
+    step({ moveZ: go, jumpPressed: press, jumpHeld: true, slidePressed: slide });
+  }
+  expect(p.pos.z).toBeLessThan(COURT.z1 + 4);
+  // The picture
+  while (p.pos.z > PAD.z1 + 2 && t < 100) { to(0, PAD.z1); step({ moveZ: 1 }); }
+  const c = sim.cosmos!;
+  while (c.frame.state === 'waiting' && t < 110) step({});
+  let falls = 0; let last = -1; let air = 0;
+  while (c.frame.state !== 'there' && t < 180) {
+    const f = frameAt(c);
+    // the next slab on, that's there
+    const here = ROAD.filter((b) => c.road.has(b.group!));
+    const k0 = ROAD.findIndex((b) => Math.abs((b.min.x + b.max.x) / 2 - p.pos.x) < (b.max.x - b.min.x) / 2 + 0.3 && Math.abs((b.min.z + b.max.z) / 2 - p.pos.z) < (b.max.z - b.min.z) / 2 + 0.3);
+    last = k0 < 0 && p.grounded ? -1 : Math.max(last, k0); const k = last;
+    const on = [...ROAD.keys()].filter((i) => here.includes(ROAD[i]) && i > k);
+    const n = on.length ? ROAD[on[0]] : null;
+    const mid = n ? { x: (n.min.x + n.max.x) / 2, z: (n.min.z + n.max.z) / 2 } : f;
+    const d = Math.hypot(mid.x - p.pos.x, mid.z - p.pos.z);
+    to(mid.x, mid.z);
+    const ahead = { x: p.pos.x - Math.sin(p.yaw) * 0.5, z: p.pos.z - Math.cos(p.yaw) * 0.5 };
+    const g = sim.solids.some((b) => ahead.x > b.min.x && ahead.x < b.max.x && ahead.z > b.min.z && ahead.z < b.max.z && Math.abs(b.max.y - p.pos.y) < 0.6);
+    const ahead2 = Math.hypot(mid.x - f.x, mid.z - f.z) < 5 ? 1 : 0;
+    let press = false;
+    if (!g && p.grounded) { press = true; air = 0; }
+    if (!p.grounded) { air += DT; if (p.vel.y < -1 && air > 0.3 && !g) { press = true; air = -9; } }
+    if (ev.pit) { falls++; delete ev.pit; }
+    step({ moveZ: d > 0.4 ? ahead2 : 0, jumpPressed: press, jumpHeld: true });
+  }
+  expect(falls).toBeLessThan(3);
+  while (p.pos.z > EYE_HALL.z0 + 1 && t < 200) { to(0, p.pos.z - 5); step({ moveZ: 1, jumpHeld: true }); }
+  // From behind one thing to behind the next
+  while (p.pos.z > EYE_HALL.z1 + 3 && t < 260 && sim.dying <= 0) {
+    const s = shutterNow(c);
+    const row = sim.movers.slice(0, 5).flatMap((m) => m.boxes).map((b) => ({ x: (b.min.x + b.max.x) / 2, z: b.max.z + 0.8 }));
+    const best = row.filter((r) => r.z < p.pos.z + 9).sort((a, b) => Math.hypot(a.x - p.pos.x, a.z - p.pos.z) - Math.hypot(b.x - p.pos.x, b.z - p.pos.z));
+    if (s.state === 'shut' || s.state === 'out') { to(p.pos.x * 0.9, p.pos.z - 5); step({ moveZ: 1 }); }
+    else { const q = best[0]; to(q.x, q.z); step({ moveZ: Math.hypot(q.x - p.pos.x, q.z - p.pos.z) > 0.3 ? 1 : 0 }); }
+  }
+  while (p.pos.z > DESK.z1 + 1.5 && t < 280) { to(0, p.pos.z - 5); step({ moveZ: 1 }); }
+  // The drift
+  for (let i = 0; i <= PIECES.length && t < 400; i++) {
+    const m = i < PIECES.length ? sim.movers[5 + i].boxes[0] : { min: { x: -5, y: 5, z: PORCH.z1 }, max: { x: 5, y: HIGH, z: PORCH.z0 } };
+    let n = 0; let a = 0;
+    while (n++ < 120 * 12) {
+      const mx = (m.min.x + m.max.x) / 2, mz = i < PIECES.length ? (m.min.z + m.max.z) / 2 : PORCH.z0 - 4;
+      const d = Math.hypot(mx - p.pos.x, mz - p.pos.z);
+      if (p.grounded && Math.abs(p.pos.y - m.max.y) < 0.2 && d < 3) break;
+      to(mx, mz);
+      const s = { x: p.pos.x - Math.sin(p.yaw) * 0.7, z: p.pos.z - Math.cos(p.yaw) * 0.7 };
+      const g = sim.solids.some((b) => s.x > b.min.x && s.x < b.max.x && s.z > b.min.z && s.z < b.max.z && Math.abs(b.max.y - p.pos.y) < 0.6);
+      let press = false;
+      if (p.grounded && !g) { press = true; a = 0; }
+      if (!p.grounded) { a += DT; if (p.vel.y < 0 && a > 0.2) { press = true; a = -99; } }
+      step({ moveZ: d > 0.5 ? 1 : 0, jumpPressed: press, jumpHeld: true });
+    }
+  }
+  expect(p.pos.z).toBeLessThan(PORCH.z0);
+  expect(sim.dying).toBe(0);
+  }, 60000);
 });
 
-/** Into CULL's fight (its cinematic over), on the middle tile. */
-function intoFight() {
-  const sim = mission();
+/** Into the fight, past its cinematic: armour on. */
+function intoFight(sim = mission()) {
   sim.player.pos = v3(0, 6, ARENA.z1 + 2);
   sim.player.yaw = 0;
   run(sim, 0.8, { moveZ: 1 });
@@ -391,47 +201,102 @@ function hit(sim: Sim, damage: number) {
   (sim as unknown as { hitBoss(d: number, w: string, at: Vec3): void }).hitBoss(damage, 'buster', cullCentre(b));
 }
 
-describe('CULL, from half health: its hollows', () => {
-  it('calls them up; one you look at stops dead, one you look away from comes straight at you, and it hurts', () => {
-    const sim = mission();
-    const b = sim.boss!;
-    b.cull!.floorY = VOID.top;
-    const h = createEnemy({ kind: 'hollow', pos: v3(0, 7.2, -260) });
-    sim.enemies.push(h);
-    sim.player.pos = v3(0, 6, -250);
-    face(sim, h.pos);
-    run(sim, 1);
-    expect(h.pos.z).toBeCloseTo(-260, 3); // (looked at: still)
-    sim.player.yaw += Math.PI; // (looking away)
-    run(sim, 1);
-    expect(h.pos.z).toBeGreaterThan(-256);
-    const hp = sim.hp + sim.shell;
-    run(sim, 2);
-    expect(sim.hp + sim.shell).toBe(hp - HOLLOW.contactDamage);
+describe('CULL', () => {
+  it('in its armour nothing gets through; six panels thrown, it is open, and only so much comes off it at a go', () => {
+    const sim = intoFight();
+    const b = sim.boss!, m = b.cull!;
+    run(sim, 3, {}, () => (sim.invuln = 5));
+    expect(m.act).toBe(1);
+    hit(sim, 5);
+    expect(b.hp).toBe(CULL.hp);
+    const bot = cullFighter(sim, { shoots: false });
+    let n = 0;
+    while (b.mode !== 'dazed' && n++ < 120 * 60) { sim.invuln = 5; sim.hp = 28; sim.step(bot(), DT); sim.drain(); }
+    expect(b.mode).toBe('dazed');
+    expect(m.plates).toBe(0);
+    hit(sim, 100);
+    expect(b.hp).toBeGreaterThanOrEqual(CULL.hp - CULL.most - 0.01);
+    expect(b.hp).toBeLessThan(CULL.hp);
   });
 
-  it("CULL calls them up only from half health, no more than a couple at once; they're gone when it rises", () => {
+  /** On to its pictures. */
+  function pictures(rng = 0.4) {
+    const sim = intoFight();
+    void rng;
+    const b = sim.boss!, m = b.cull!;
+    m.act = 2;
+    b.hp = CULL.second;
+    m.panels = [];
+    m.refuge = null;
+    b.mode = 'warpOut';
+    b.t = 0;
+    run(sim, 1.2, {}, () => (sim.invuln = 5));
+    expect(b.mode).toBe('pictures');
+    return sim;
+  }
+
+  it('its pictures: one of them is really there; hit it, and it is caught', () => {
+    const sim = pictures();
+    const b = sim.boss!, m = b.cull!;
+    expect(m.pictures.length).toBe(CULL.pictures[0] + 1);
+    expect(m.pictures.filter((p) => p.real).length).toBe(1);
+    // (the pictures are solid: things to hide behind)
+    expect(sim.solids.filter((s) => m.pictures.some((p) => p.box === s)).length).toBeGreaterThan(0);
+    hit(sim, 1);
+    run(sim, 0.1, {}, () => (sim.invuln = 5));
+    expect(b.mode).toBe('dazed');
+    expect(m.pictures.length).toBe(0);
+  });
+
+  it("too slow, and it takes yours: it burns in the open, not with one of its pictures between you", () => {
+    for (const hide of [false, true]) {
+      const sim = pictures();
+      const b = sim.boss!, m = b.cull!;
+      const flat = m.pictures.find((p) => !p.real)!, real = m.pictures.find((p) => p.real)!;
+      let flashed = false;
+      const ev = run(sim, 11, {}, () => {
+        if (flashed) return;
+        const dx = flat.at.x - real.at.x, dz = flat.at.z - real.at.z, l = Math.hypot(dx, dz);
+        const k = hide ? 1 + 1 / l : 0.5;
+        const pic = { x: real.at.x + dx * k, z: real.at.z + dz * k };
+        if (hide) { sim.player.pos = v3(pic.x, flat.at.y, pic.z); }
+        else { m.pictures.filter((p) => !p.real).forEach((p) => (p.gone = true)); sim.player.pos = v3(FIELD_MIDDLE.x, HIGH + 1, FIELD_MIDDLE.z); }
+        sim.player.vel = v3();
+        if (b.mode === 'pictures' && b.t < 5) b.t = 5;
+        sim.invuln = 0;
+        flashed = b.mode === 'dazed';
+      });
+      const cues = ev.filter((e) => e.type === 'cull').map((e) => (e.type === 'cull' ? e.what : ''));
+      expect(cues).toContain('flash');
+      expect(cues.includes('burnt')).toBe(!hide);
+    }
+  });
+
+  it('beaten, it does not fall: it rises (a cinematic), all its health back', () => {
     const sim = intoFight();
     const b = sim.boss!;
-    const hold = () => {
-      sim.invuln = 10;
-      b.cull!.cooldown = 10;
-    };
-    const hollows = () => sim.enemies.filter((e) => e.alive && e.kind === 'hollow').length;
-    run(sim, 20, {}, hold);
-    expect(hollows()).toBe(0);
-    b.hp = CULL.hp / 2;
-    const ev = run(sim, HOLLOWS.every * 4, {}, hold);
-    expect(ev.some((e) => e.type === 'hollowCalled')).toBe(true);
-    expect(hollows()).toBeGreaterThan(0);
-    expect(hollows()).toBeLessThanOrEqual(HOLLOWS.max);
+    b.cull!.act = 2;
     b.mode = 'dazed';
     b.t = 0;
     b.hp = 0.1;
-    b.invuln = 0;
+    b.cull!.openHp = 0.1;
     hit(sim, 1);
-    expect(hollows()).toBe(0);
+    expect(b.mode).toBe('transform');
+    run(sim, FULL.rise.time + 0.2, {}, () => (sim.invuln = 5));
+    expect(b.cull!.full).not.toBeNull();
+    expect(b.hp).toBe(CULL.hp);
   });
+
+  it('a fighter who finds its way through can get it to rise, from the start', () => {
+    for (const seed of [1, 2, 3]) {
+      const sim = mission(undefined, seeded(seed));
+      intoFight(sim);
+      const bot = cullFighter(sim, { finds: 4 });
+      let n = 0;
+      while (!sim.boss!.cull!.risen && n++ < 120 * 260) { sim.hp = Math.max(sim.hp, 10); sim.step(bot(), DT); sim.drain(); }
+      expect(sim.boss!.cull!.risen).toBe(true);
+    }
+  }, 60000);
 });
 
 describe('CULL, FULL VIEW (its final form)', () => {
@@ -439,9 +304,11 @@ describe('CULL, FULL VIEW (its final form)', () => {
   function full() {
     const sim = intoFight();
     const b = sim.boss!;
+    b.cull!.act = 2;
     b.mode = 'dazed';
     b.t = 0;
     b.hp = 0.1;
+    b.cull!.openHp = 0.1;
     b.invuln = 0;
     hit(sim, 1);
     run(sim, FULL.rise.time + 0.2, {}, () => (sim.invuln = 5));
@@ -511,49 +378,31 @@ describe('CULL, FULL VIEW (its final form)', () => {
     }
     return ev;
   }
-  /** Turns you to look straight at its lens. */
-  const stareAt = (sim: Sim) => {
-    const e = sim.eye(), l = sim.boss!.cull!.full!.lens;
-    sim.player.yaw = Math.atan2(-(l.x - e.x), -(l.z - e.z));
-    sim.player.pitch = Math.atan2(l.y - e.y, Math.hypot(l.x - e.x, l.z - e.z));
-  };
-
-  it('two rides, and it is down to its last: no more edges, it jinks about, and the finish is a stare', () => {
+  it('the third ride goes in through the lens: its iris, its panels, and its heart, that shots put out', () => {
     const sim = full();
-    const b = sim.boss!;
+    const b = sim.boss!, f = b.cull!.full!;
     const ev = twoRides(sim);
     expect(ev.filter((e) => e.type === 'lensHit').length).toBe(2);
-    expect(ev.some((e) => e.type === 'cullStare')).toBe(true);
-    expect(ev.some((e) => e.type === 'bossDefeated')).toBe(false);
-    const f = b.cull!.full!;
-    expect(f.stage).toBe('stare');
-    expect(f.edges.some((r) => sim.rails().includes(r))).toBe(false);
-    // Looking away: nothing; it jinks about over the ring
-    const hp = b.hp;
-    const away = run(sim, 4, {}, () => {
-      sim.invuln = 5;
-      sim.player.pitch = -0.5;
-    });
-    expect(b.hp).toBe(hp);
-    expect(away.some((e) => e.type === 'cullJink')).toBe(true);
-    expect(Math.hypot(f.lens.x - f.home.x, f.lens.z - f.home.z)).toBeGreaterThan(0.5);
-    // Eyes on its lens: it drains; look away, and it slips back
-    run(sim, STARE.time / 2, {}, () => {
-      sim.invuln = 5;
-      stareAt(sim);
-    });
-    expect(b.hp).toBeLessThan(hp * 0.6);
-    const seen = f.stare;
-    run(sim, 1, {}, () => {
-      sim.invuln = 5;
-      sim.player.pitch = -0.5;
-    });
-    expect(f.stare).toBeLessThan(seen);
-    // ...and held, all the way: seen, all of it. The mission is won, no tool, only the ending
-    const end = run(sim, STARE.time + 1, {}, () => {
-      sim.invuln = 5;
-      if (b.mode !== 'dying' && b.mode !== 'dead') stareAt(sim);
-    });
+    run(sim, FULL.dazed + 0.2, {}, () => (sim.invuln = 5));
+    onEdge(sim, 2);
+    run(sim, 5, {}, () => (sim.invuln = 5));
+    expect(f.stage).toBe('inside');
+    expect(sim.player.pos.y).toBeGreaterThan(HIGH + INSIDE.up - 2);
+    // Out at the edge when it closes: it catches you
+    let caught = false, panels = 0;
+    run(sim, 9, {}, () => {
+      sim.hp = 28;
+      sim.invuln = 0;
+      sim.player.pos = v3(FIELD_MIDDLE.x + INSIDE.open - 2, sim.player.pos.y, FIELD_MIDDLE.z);
+      panels = Math.max(panels, f.inside!.panels.length);
+    }).forEach((e) => (caught ||= e.type === 'cull' && e.what === 'iris'));
+    expect(caught).toBe(true);
+    expect(panels).toBeGreaterThan(0);
+    // ...and a fighter in there finishes it: the mission is won, no tool, only the ending
+    const bot = cullFighter(sim);
+    const end: ReturnType<typeof run> = [];
+    let n = 0;
+    while (!end.some((e) => e.type === 'bossDefeated') && n++ < 120 * 60) { sim.hp = 28; sim.step(bot(), DT); end.push(...sim.drain()); }
     expect(end.some((e) => e.type === 'bossDefeated')).toBe(true);
     end.push(...run(sim, CULL.dyingTime + 0.5));
     expect(end.some((e) => e.type === 'stageClear')).toBe(true);
@@ -642,7 +491,7 @@ describe('CULL, FULL VIEW (its final form)', () => {
   });
 
   it('has its lines: the hollows, the rise a line to a beat, its final form', () => {
-    for (const k of ['hollows', 'rise', 'cores', 'unfold', 'open', 'fullView', 'fullAgain', 'framed', 'captured', 'glance', 'lens1', 'echoVolt', 'echoEdge', 'echoVertex', 'stare', 'stareLost', 'stareHalf']) expect(LINES[k]?.length, k).toBeGreaterThan(0);
+    for (const k of ['hollows', 'rise', 'cores', 'unfold', 'open', 'fullView', 'fullAgain', 'framed', 'captured', 'glance', 'lens1', 'lens2', 'inside', 'insideHalf', 'echoVolt', 'echoEdge', 'echoVertex']) expect(LINES[k]?.length, k).toBeGreaterThan(0);
     expect(LINES.open.map((l) => l.text).join(' ')).toContain('FULL VIEW');
   });
 
@@ -741,60 +590,38 @@ describe("CULL's arena", () => {
     const sim = broken(() => 0.1); // (so CULL picks yours)
     const b = sim.boss!;
     const t = onTile(sim, 2, 2);
-    const ev = run(sim, VOID.cullEvery[0] + VOID.warn[0] + 0.3, {}, () => { sim.invuln = 10; b.cull!.cooldown = 10; sim.arena!.zapIn = 1000; });
+    const ev = run(sim, VOID.cullEvery[0] + VOID.warn[0] + 0.3, {}, () => { sim.invuln = 10; still(b); sim.arena!.zapIn = 1000; });
     expect(ev.some((e) => e.type === 'tileWarn')).toBe(true);
     expect(ev.some((e) => e.type === 'tileGone')).toBe(true);
     expect(t.state === 'gone' || ev.some((e) => e.type === 'pit')).toBe(true);
-    const back = run(sim, VOID.goneFor[0] + 1, {}, () => { sim.invuln = 10; b.cull!.cooldown = 10; });
+    const back = run(sim, VOID.goneFor[0] + 1, {}, () => { sim.invuln = 10; still(b); });
     expect(back.some((e) => e.type === 'tileBack')).toBe(true);
   });
 
-  it("it selects your tile and zaps it: a selection box that fills, then a burn that hurts you if you're still on it", () => {
+  it("in its final form it selects your tile and zaps it: a selection box that fills, then a burn, if you're still on it", () => {
     for (const stay of [true, false]) {
       const sim = broken();
-      const b = sim.boss!;
-      const t = onTile(sim, 3, 3);
-      const hold = () => { b.cull!.cooldown = 10; sim.arena!.cullIn = 1000; sim.enemyShots = []; };
-      sim.arena!.zapIn = VOID.zap.first;
-      const ev = run(sim, VOID.zap.first + 0.05, {}, () => { sim.invuln = 10; hold(); });
+      const b = sim.boss!, v = sim.arena!;
+      b.cull!.risen = true;
+      v.zapIn = 1000;
+      const hold = () => { still(b); v.cullIn = 1000; sim.enemyShots = []; };
+      run(sim, VOID.ringForm + 0.4, {}, () => { sim.invuln = 10; v.zapIn = 1000; hold(); });
+      const ring = v.tiles.filter((t) => t.ringAt >= 0), t = ring[0];
+      const stand = (k: typeof t) => { sim.player.pos = v3(k.at.x, k.at.y, k.at.z); sim.player.vel = v3(); };
+      stand(t);
+      v.zapIn = 0.02;
+      const ev = run(sim, 0.06, {}, () => { sim.invuln = 10; hold(); });
       expect(ev.some((e) => e.type === 'tileZapMarked')).toBe(true);
       expect(t.zap).toBeGreaterThanOrEqual(0); // (yours, first)
-      if (!stay) onTile(sim, 3, 4); // step off, onto one it didn't pick
-      const other = sim.arena!.tiles.find((k) => k.col === 3 && k.row === 4)!;
-      if (!stay) expect(other.zap).toBeLessThan(0);
+      // ...and always somewhere safe near you
+      const safe = v.tiles.filter((k) => !k.dropped && !k.ringed && k.state === 'here' && k.zap < 0 && Math.hypot(k.at.x - t.at.x, k.at.z - t.at.z) < VOID.zap.safeReach);
+      expect(safe.length).toBeGreaterThan(0);
+      if (!stay) stand(safe[0]);
       sim.invuln = 0;
-      const hp = sim.hp + sim.shell;
-      const burn = run(sim, VOID.zap.warn + VOID.zap.burn, {}, hold);
+      const burn = run(sim, VOID.zap.warn + VOID.zap.burn, {}, () => { v.zapIn = 1000; hold(); });
       expect(burn.some((e) => e.type === 'tileZapped')).toBe(true);
       expect(burn.some((e) => e.type === 'tileZapHit')).toBe(stay);
-      expect(sim.hp + sim.shell < hp).toBe(stay);
-      expect(t.state).toBe('here'); // (it doesn't go anywhere)
     }
-  });
-
-  it('more zaps at once as it weakens, but always a safe tile near you', () => {
-    const counts: number[] = [];
-    for (const hp of [CULL.hp, 25]) {
-      const sim = broken();
-      const b = sim.boss!;
-      b.hp = hp;
-      onTile(sim, 3, 3);
-      let most = 0;
-      for (let i = 0; i < 30 * 12; i++) {
-        run(sim, 1 / 12, {}, () => { sim.invuln = 10; b.cull!.cooldown = 10; });
-        const v = sim.arena!;
-        const p = sim.player.pos;
-        const marked = v.tiles.filter((k) => k.zap >= 0 && k.zap < 0.1).length;
-        most = Math.max(most, marked);
-        // Somewhere safe within reach, whatever's marked or going
-        const safe = v.tiles.filter((k) => !k.dropped && !k.ringed && k.state === 'here' && k.zap < 0 && Math.hypot(k.at.x - p.x, k.at.z - p.z) < VOID.zap.safeReach);
-        if (v.tiles.some((k) => k.zap >= 0)) expect(safe.length).toBeGreaterThan(0);
-        // Keep on solid ground for the test (put back on the middle if it dropped you)
-        if (p.y < VOID.top - 3) onTile(sim, 3, 3);
-      }
-      counts.push(most);
-    }
-    expect(counts[1]).toBeGreaterThan(counts[0]);
   });
 
   it('your tile carries you as it bobs', () => {
@@ -803,27 +630,27 @@ describe("CULL's arena", () => {
     const t = onTile(sim, 4, 2);
     run(sim, 0.1);
     for (let i = 0; i < 200; i++) {
-      run(sim, DT, {}, () => { sim.invuln = 10; b.cull!.cooldown = 10; });
+      run(sim, DT, {}, () => { sim.invuln = 10; still(b); });
       if (t.state === 'here') expect(Math.abs(sim.player.pos.y - t.at.y)).toBeLessThan(0.05);
     }
   });
 
-  it('shuffle: from a third down, whole lines of tiles slide along', () => {
+  it('shuffle: in its second act, whole lines of tiles slide along', () => {
     const sim = broken();
     const b = sim.boss!;
-    b.hp = 25;
+    b.cull!.act = 2;
     onTile(sim, 3, VOID.rows - 1);
-    const ev = run(sim, VOID.shiftEvery * 3, {}, () => { sim.invuln = 10; b.cull!.cooldown = 10; });
+    const ev = run(sim, VOID.shiftEvery * 3, {}, () => { sim.invuln = 10; still(b); });
     expect(ev.some((e) => e.type === 'tileShift')).toBe(true);
     expect(sim.arena!.tiles.some((t) => `${t.col},${t.row}` !== t.group.slice(TILE_GROUP.length))).toBe(true);
   });
 
-  it('its last phase: all but a turning ring and the way in are culled; the ring carries you round', () => {
+  it('its final form: all but a turning ring and the way in are culled; the ring carries you round', () => {
     const sim = broken();
     const b = sim.boss!;
-    b.hp = CULL.lastPhase;
+    b.cull!.risen = true;
     onTile(sim, 3, VOID.rows - 1);
-    const ev = run(sim, VOID.ringForm + 1.5, {}, () => { sim.invuln = 10; b.cull!.cooldown = 10; });
+    const ev = run(sim, VOID.ringForm + 1.5, {}, () => { sim.invuln = 10; still(b); });
     expect(ev.some((e) => e.type === 'ringFormed')).toBe(true);
     const ring = sim.arena!.tiles.filter((t) => t.ringAt >= 0);
     expect(ring.length).toBe(8);
@@ -836,7 +663,7 @@ describe("CULL's arena", () => {
     sim.player.vel = v3();
     run(sim, DT);
     const a0 = Math.atan2(sim.player.pos.x - FIELD_MIDDLE.x, sim.player.pos.z - FIELD_MIDDLE.z);
-    run(sim, 1, {}, () => { sim.invuln = 10; b.cull!.cooldown = 10; if (r.state !== 'here') r.state = 'here'; });
+    run(sim, 1, {}, () => { sim.invuln = 10; still(b); if (r.state !== 'here') r.state = 'here'; });
     const a1 = Math.atan2(sim.player.pos.x - FIELD_MIDDLE.x, sim.player.pos.z - FIELD_MIDDLE.z);
     expect(Math.abs(a1 - a0)).toBeGreaterThan(VOID.ringSpin * 0.7);
     expect(Math.hypot(sim.player.pos.x - FIELD_MIDDLE.x, sim.player.pos.z - FIELD_MIDDLE.z)).toBeCloseTo(VOID.ringRadius, 0);
@@ -871,7 +698,7 @@ describe('the end', () => {
   it('has CULL, lines for every trigger and beat, a note, the ending, and a place in the story', () => {
     expect(MISSION9.boss?.kind).toBe('cull');
     for (const t of MISSION9.triggers!) expect(LINES[t.id]).toBeDefined();
-    for (const k of ['start', 'door', 'intro', 'gone', 'volley', 'netted', 'free', 'half', 'lash', 'caught', 'last', 'won']) expect(LINES[k]).toBeDefined();
+    for (const k of ['start', 'cross', 'bare', 'armour', 'second', 'split', 'wrong', 'caught', 'flashWarn', 'sheltered', 'burnt', 'won']) expect(LINES[k]).toBeDefined();
     expect(NOTES[MISSION9.notes![0].id]).toBeDefined();
     expect(ENDING_CRAWL.length).toBeGreaterThan(4);
     expect(CHAPTERS.mission9.level.blocks).toBe(MISSION9.blocks); // (the chapter's is a copy, with its miniboss)
@@ -882,81 +709,5 @@ describe('the end', () => {
     expect(MISSIONS.map((m) => m.id)).toEqual(['mission1', 'mission2', 'mission3', 'depthworks', 'mission4', 'railyard', 'mission5', 'mission6', 'walker', 'mission7', 'vantage', 'mission8', 'sortie', 'mission9']);
     // (The flight's boss is SKYBOX, in the flight sim: src/flight/skybox.ts)
     for (const m of MISSIONS) if (m.id !== 'sortie') expect(CHAPTERS[m.id].level.boss).toBeTruthy();
-  });
-});
-
-describe('the longer way', () => {
-  it('the blind spot: look at the stones and they go; look back the way you came, walk backwards, and you cross', () => {
-    // Looking at them: the first stone goes, and you fall
-    const look = mission();
-    look.player.pos = v3(0, HIGH, LEDGE.min.z + 0.5);
-    look.player.yaw = 0;
-    look.player.pitch = -0.5;
-    run(look, 0.5);
-    expect(look.gazeOn[0][0]).toBe(false);
-    run(look, 2, { moveZ: 1 });
-    expect(look.player.pos.y).toBeLessThan(HIGH - 3);
-    // Looking back: they stay, and you get over
-    const back = mission();
-    back.player.pos = v3(0, HIGH, LEDGE.min.z + 0.5);
-    back.player.yaw = Math.PI;
-    run(back, 0.3);
-    for (let t = 0; t < 8 && back.player.pos.z > BLIND_DECK.z0 - 2; t += DT) {
-      // (steer onto the stones as they weave: keep over the one under you or the next)
-      const next = BLIND.stones.find((b) => b.min.z < back.player.pos.z - 0.5 && b.max.z > back.player.pos.z - 3) ?? BLIND.stones.at(-1)!;
-      const dx = (next.min.x + next.max.x) / 2 - back.player.pos.x;
-      run(back, DT, { moveZ: -1, moveX: Math.max(-1, Math.min(1, -dx * 2)) });
-    }
-    run(back, 0.3);
-    expect(back.player.pos.y).toBeCloseTo(HIGH, 1);
-    expect(back.player.pos.z).toBeLessThan(BLIND_DECK.z0 - 1);
-    // Too far to jump without them
-    expect(LEDGE.min.z - BLIND_DECK.z0).toBeGreaterThan(15);
-  });
-
-  it('the occluders: a gun on each post can see the walkway, and every pillar hides you from some of them', () => {
-    for (const [x] of GUN_POSTS) expect(Math.abs(x)).toBeGreaterThan(OCCLUDERS.half);
-    expect(MISSION9.enemies.filter((e) => e.kind === 'sentry' && e.pos.z < OCCLUDERS.z0 && e.pos.z > OCCLUDERS.z1).length).toBe(GUN_POSTS.length);
-    for (const [cx, cz] of COVER) {
-      const behind = GUN_POSTS.filter(([gx, gz]) => {
-        // You, crouched behind the pillar on the side away from this gun
-        const sx = cx - Math.sign(gx) * 1.4, sz = cz - Math.sign(gz - cz) * 0.4;
-        return !clearLine(v3(sx, HIGH + 1, sz), v3(gx, HIGH + 3.6, gz), MISSION9.blocks);
-      });
-      expect(behind.length).toBeGreaterThan(0);
-    }
-  });
-
-  it('the mip chain: each a jump from the last, smaller to the middle and bigger again, to the hall', () => {
-    let edge = MIP_START;
-    let top = HIGH;
-    const sizes = MIPS.map(([w]) => w);
-    expect(Math.min(...sizes)).toBe(sizes[Math.floor(sizes.length / 2)]);
-    for (const [w, t] of MIPS) {
-      expect(MIP_GAP).toBeLessThan(3.6);
-      expect(t - top).toBeLessThan(1);
-      edge -= MIP_GAP + w;
-      top = t;
-    }
-    expect(edge - MIP_GAP).toBeCloseTo(MIP_LANDING.z0, 5);
-    expect(MIP_LANDING.z1).toBeCloseTo(ARENA.z1, 5);
-    // From the lens deck's edge, a running jump lands you on the first
-    const sim = mission();
-    sim.player.pos = v3(0, HIGH, MIP_START + 2);
-    sim.player.yaw = 0;
-    run(sim, 0.25, { moveZ: 1 });
-    run(sim, DT, { moveZ: 1, jumpPressed: true, jumpHeld: true });
-    run(sim, 0.35, { moveZ: 1, jumpHeld: true });
-    run(sim, 0.6);
-    expect(sim.player.pos.y).toBeCloseTo(MIPS[0][1], 1);
-  });
-
-  it('is longer: about 255 m to the hall instead of 140, six checkpoints instead of three, lines for each new stretch', () => {
-    expect(-ARENA.z1).toBeGreaterThan(250);
-    expect(MISSION9.checkpoints.length).toBe(6);
-    for (const id of ['blind', 'occluders', 'mips']) {
-      expect(LINES[id]?.length).toBeGreaterThan(0);
-      expect(MISSION9.triggers!.some((t) => t.id === id)).toBe(true);
-    }
   });
 });

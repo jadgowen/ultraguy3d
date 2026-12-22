@@ -92,7 +92,7 @@ with **rays**, **fog**, **normals** (which way a surface faces) and **clipping**
 | 5 | **FOG** | A creature that hides in its own mist | Only what's in the light is real: so get it into the light | Nothing but Pip back: the rescue is the reward |
 | 6 | **NORMAL** | Master of "which way is up": its fortress turns | You turn its room, and its own weights fall on it; then it turns it on you | **GRAVITY BOOTS**: walk on marked walls and ceilings |
 | 7 | **CLIP** | A glitch at the edge of the world: it passes through walls | It keeps to the side of a sheet where nothing's drawn; shove the world over it. Then you learn to go through things too | **CLIP DASH**: an air dash that passes through thin barriers and enemy shots |
-| 8 | **CULL** | The villain | Exists only where you aren't looking (below) | The ending |
+| 8 | **CULL** | The villain | Takes the world down round you, and what's looking (below) | The ending |
 
 You start with the **Ultra Gun** (the charge shot) and the **slide**. Everything else is earned.
 
@@ -314,21 +314,17 @@ shooters the way the first UltraGuy game nodded to the old games:
   answers. A long way down, Pip's light: it finds him and holds on, and Rivet's beacon brings them home. On the
   Hauler's floor Rivet reboots the suit, and then they go in after CULL together.
 
-**11. CULL.** At the centre of the backface, inside the camera's own view.
-- CULL **exists only where you aren't looking**. Look straight at it and it's gone; it attacks from the edges of
-  the screen and from behind.
-- You fight it with what you've learned: third person to see past yourself, Pip watching your back, the Scan
-  Visor, and reflections in the backface's polished floors.
-- **The last phase:** you stop looking for it and let it come.
-- *As built:* the first time you walk into its hall, CULL culls it around you in a cinematic. The walls go, and
-  the floor breaks into platforms over the void that drift, slide and vanish, ending as a turning ring.
-  Through it all CULL selects tiles round you, yours first: an amber box that fills in, then a burn off the tile.
-  More at once as it weakens, but always a safe tile within reach.
-- *As built:* Pip watches your back. Keep your eyes off CULL and Pip locks on, then throws a net that pulls it into
-  the world: held, solid, seen. That's when you turn round and hit it.
-- *As built:* the near plane's planks; the depth buffer (every tool once more: dash through a glitch wall, climb to
-  the next layer, Ray Line a gap, hang from a striped ceiling over a drop); the frustum, widening, full of machines;
-  the lens wall up to CULL's door.
+**11. CULL. STRUCK.** What's behind everything is a set, and CULL is striking it: putting the world away.
+- *As built:* a living room, till you're in the middle of it. Then its walls are deleted one after another, and there was
+  never anything out there but stars. Panels come down a walkway at you, each with one way through. A road that's only
+  there inside CULL's viewfinder. A great eye that burns whatever it sees when it opens. And pieces of everywhere you've
+  been, adrift, with hardly any pull between them.
+- *As built:* CULL culls its hall round you in a cinematic, and fights you out among the stars on what's left of the
+  floor. First it throws its armour at you, panel by panel, from every side, till it's got nothing on. Then there are six
+  of it, five of them only pictures; too slow finding it, and it takes yours. Beaten, it doesn't fall: it takes back
+  everything it gave its lieutenants and it's the whole camera, over everything. Ride the edges of its view up into its
+  lens; and the last time, go in through it. All there is in there is a light. Put it out.
+- Pip's there, watching your back. The fight's about looking round you: everything comes from somewhere.
 
 **The ending.** Beaten, CULL doesn't explode. It's *seen*, fully, for the first time, and finds it still exists.
 The backs of things don't need to be deleted; they need finishing. The last developer note is the Creator's: he

@@ -1160,43 +1160,38 @@ export const MISSION8: Record<string, Line[]> = {
 /** Mission 9: CULL, at the centre of the backface (src/levels/mission9.ts). */
 export const MISSION9: Record<string, Line[]> = {
   start: [
-    R("This is it. The middle of everything. Pip's coming with you this time: it'll keep an eye on your back."),
+    R("This is it. The middle of everything. And it's... somebody's living room?"),
     P('BWEE. (it settles over your shoulder, facing the other way)'),
+    J("Nice lamp, man."),
   ],
-  planks: [R("CULL's planks again. Look at them, all the way across. Don't let your eyes wander.")],
-  depth: [
-    R("Pip says this bit's the depth buffer: where the world keeps track of what's in front of what. It's all layers."),
-    R("And a glitch wall first. Jump, dash, through. Then everything you've got, one after another."),
+  set: [
+    C('A SET. THEY ARE ALL SETS.'),
+    R("The walls! It's taking the WALLS! There's nothing behind them, there never was, it's just... stars."),
+    C('I ONLY EVER BUILT WHAT SOMEBODY WAS LOOKING AT.'),
   ],
-  layers: [
-    R("Stripes up, a gap with a light over it, stripes overhead. Boots, Ray Line, boots. You've done all of these."),
-    J("He's done all of them, man. He's like a greatest hits."),
+  panels: [
+    R("It's throwing the walls at you! Every one's got a way through. Look for the lit strip on the floor: that's where the hole's going to be."),
+    R("Blue-green, be in it. Amber, jump it. Violet, slide!"),
   ],
-  blind: [
-    C('WHAT YOU LOOK AT, I TAKE.'),
-    R("Those pink stones are only there when you're NOT looking at them. So don't! Turn round, look back at me, and walk backwards across."),
-    P('bwee? (it turns round to watch the stones for you)'),
+  court: [R("From both sides now! Look left, look right, like I taught you. I did teach you that.")],
+  picture: [
+    R("Pip says that's its viewfinder. And look: the road's only there INSIDE it."),
+    C('OUT OF FRAME IS OUT OF EXISTENCE.'),
+    R("Then get in the picture, and stay in it!"),
   ],
-  occluders: [
-    R("Gun posts down both sides, and pillars in the middle. Pip says they're occluders: they block the view. So get behind them!"),
+  arrived: [J("That's a wrap, man.")],
+  shutter: [
+    R("That eye. When it opens, whatever it sees gets burned right off. Get behind something before it does!"),
+    R("It blinks, though. Red and quick means it's about to. Get to its foot, and Pip can put it out."),
   ],
-  mips: [
-    R("Little platforms, then littler, then little again, then bigger. Pip says it's a mip chain. I say it's stepping stones. Mind the drones."),
-    J("Small, smaller, smallest... man, it's like my apartment."),
+  shutterOut: [P('BWEE-bwee. (something goes click)'), R("Lights out! Ha! On you go.")],
+  drift: [
+    R("Oh. Oh, that's... that's Maple Street. That's the belfry. It's everywhere you've been. It never put any of it back."),
+    R("There's hardly any pull out there. Jump and you'll go for miles. So look where you're jumping!"),
   ],
-  frustum: [
-    R("Pip says this is the camera's view. What CULL can see. Everything in here is... aimed. At you."),
-    C('YOU ARE IN VIEW.'),
-  ],
-  lens: [R('Stripes! Up the wall. Past the top, and over to the door: that light behind it is where CULL is.')],
   door: [
-    R("Listen. CULL's only ever where you're NOT looking. You can't hit it there. But Pip can see it."),
-    R("Pip's built a net. Keep your eyes OFF it, and Pip locks on: the beeps get faster. When it's locked, Pip throws the net, and CULL has to be somewhere. Then turn round and let it have it!"),
-  ],
-  intro: [
-    C('YOU CAME ALL THIS WAY TO LOOK AT ME.'),
-    C('I AM WHAT IS NOT LOOKED AT. I AM THE BACK OF EVERYTHING.'),
-    C('IF IT IS NOT SEEN, IT IS NOT NEEDED.'),
+    R("That's it, through there. No tricks left from me. Look round you, all the time. It'll come from everywhere."),
+    P('Bwee. (it means it)'),
   ],
   /** Its cinematic (the first time you walk into its hall), one line to a beat (src/main.ts times them). */
   cine: [
@@ -1207,41 +1202,36 @@ export const MISSION9: Record<string, Line[]> = {
     C('NOW I CULL THE LAST THING THAT IS STILL LOOKING.'),
   ],
   /** Straight after it. */
-  afterCine: [R("The floor's coming apart! Keep jumping, keep your eyes ahead, and let Pip watch your back. Red means it's going!")],
+  afterCine: [R("It's wearing its panels! Nothing's getting through that. But every one it throws at you is one it's not wearing!")],
   /** Trying again: no speech this time. */
   again: [C('STILL LOOKING.')],
-  /** The floor, as it gets worse. */
+  cross: [R("Two at once, from two sides! Stand where the strips CROSS!")],
+  bare: [R("It's thrown the lot! It's got nothing on! Hit it, hit it!")],
+  armour: [R("It's called them all back. Round it goes again.")],
+  /** Half of it gone: THE PICTURES. */
+  second: [C('ENOUGH. FIND ME, THEN.')],
+  split: [
+    R("There's a whole ring of it! But they're flat: they're just PICTURES of it. Step to one side, they go thin as paper. One doesn't."),
+  ],
+  wrong: [C('A PICTURE.'), R("Not that one! And don't shoot the wrong one, they go off!")],
+  caught: [R("THAT'S the one! It's caught! Let it have it!")],
+  flashWarn: [
+    C('HOLD STILL.'),
+    R("It's taking yours! Get something between you and it! Its own pictures'll do!"),
+  ],
+  sheltered: [R("Ha! It took a picture of itself! It's spent, go on!")],
+  burnt: [R("Ow. Next time get BEHIND one of them!")],
   shuffle: [R("The rows are moving! Watch where you land!")],
-  /** The first zap: a selection box round your tile. */
   zap: [C('SELECTED.'), R("That box round your tile: that's CULL selecting it! Get off before it fills in!")],
-  /** The first time a zap catches you. */
   zapHit: [R("Don't stand in its selection! When the box comes up round you, MOVE: there's always a tile near you it hasn't picked.")],
   ring: [
     C('ENOUGH. THERE IS ONLY THIS LEFT.'),
     R("It's culled everything but a ring! Get on it and ride it round. Pip, stay with him!"),
   ],
-  gone: [R("It's gone! It's behind you somewhere. Don't look for it: let Pip lock on. Listen to the beeps.")],
-  above: [R("It's up over you now! Same as before: let Pip lock on, and when the net's on it, look UP and let it have it.")],
-  volley: [R("It's shooting from back there! It has to be solid to do that: turn and hit it, or hold your nerve and let Pip finish its lock!")],
-  netted: [
-    P('BWEE-EEP! (a net of light, round something that was never quite there)'),
-    R("Pip's got it! It's caught, it's REAL! Turn round and hit it before it tears loose!"),
-  ],
-  free: [R("It tore loose. Pip needs a second to fold the net back up. Keep moving!")],
-  half: [
-    C('YOU KEEP TURNING ROUND. STOP TURNING ROUND.'),
-    R("It's coming for you now, from behind! Let it come: if Pip's net is ready, it'll catch it right there. If not, when Pip screams, turn and hit it!"),
-  ],
-  lash: [R("It's fighting the net! It's going to lash out: back off, or jump it!")],
-  caught: [R('Got it! It got caught being somewhere! Hit it while it can\'t hide!')],
-  last: [
-    C('WHY ARE YOU STILL HERE.'),
-    R("Nearly! Stop looking for it. Trust Pip, and let it come."),
-  ],
-  /** From half health: the first of its hollows. */
+  /** The first of its hollows. */
   hollows: [
     C('WHAT I DELETE DOES NOT STAY DELETED. NOT FOR YOU.'),
-    R("Something's coming out of the dark: things it deleted, back as wireframes! They only move while you're NOT looking at them. Keep an eye on them... and let Pip watch CULL."),
+    R("Things it's deleted, back as wireframes! They only move while you're NOT looking at them. Look round you!"),
   ],
   /** Beaten the first time: it doesn't fall. (Its transformation, src/game/cullFull.ts, a line to a beat.) */
   rise: [C('NO.'), C('NOT LIKE THIS. NOT SEEN.')],
@@ -1254,35 +1244,31 @@ export const MISSION9: Record<string, Line[]> = {
     C('I WAS NEVER THE BACK OF EVERYTHING.'),
     C('I AM THE CAMERA. I AM FULL VIEW.'),
   ],
-  /** Its final form, on. */
   fullView: [
     R("Its view's on the floor: that frame! Don't let it settle on you!"),
     P('BWEEP! (pointing, hard, at the lines of light from the frame\'s corners up to the lens)'),
     R("Pip's right: its EDGES! They go straight up into its lens. Jump on one and grind it all the way up!"),
   ],
-  /** Trying again, straight back to its final form. */
   fullAgain: [C('STILL. IN. VIEW.')],
   framed: [R("You're in its frame! Get out before it fills, or get on an edge!")],
   captured: [C('CAPTURED.'), R("Keep out of that frame! Off it, or up its edge: on its edge it can't see you!")],
   glance: [R("Shots just glance off that lens! Ride its edges up into it!")],
   lens1: [C('MY LENS.'), R("That's it! Again! Ride it up again!")],
-  /** Its lieutenants' echoes, the first time each plays. */
   echoVolt: [C('PLAYBACK. VOLT.'), R("That's VOLT, a copy of him! The bolts come down where you're standing: keep moving!")],
   echoEdge: [C('PLAYBACK. EDGE.'), R("EDGE's blade, right round the ring! Jump it!")],
   echoVertex: [C('PLAYBACK. VERTEX.'), R("VERTEX! It's coming down where you were: get clear, then jump the shockwave!")],
-  /** Two rides, and it's down to its last: the stare. */
-  stare: [
-    C('NO MORE. DO NOT LOOK AT ME.'),
-    R("Its edges are gone, it's trying to look away... so DON'T. Look at it! Keep your eyes on that lens!"),
-    P('bweeee! (staring too, as hard as it can)'),
+  /** Two rides, and the third one goes in. */
+  lens2: [C('THERE IS NOTHING IN HERE.'), R("That lens is cracked right through. Once more, and you're not hitting it, you're going IN.")],
+  inside: [
+    C('GET OUT. GET OUT OF MY EYE.'),
+    R("You're INSIDE it! That light, that's all it is, that's all it ever was! Put it out! And when that iris shuts, be in the middle!"),
   ],
-  stareLost: [R("Don't look away! Find it again, quick!")],
-  stareHalf: [C('STOP. STOP LOOKING.'), C('I AM NOT FOR LOOKING AT.')],
+  insideHalf: [C('IF YOU PUT ME OUT, WHO WILL LOOK AT YOU.'), R("Me. I will. Go on.")],
   won: [
     C('...'),
-    C('YOU ARE LOOKING AT ME.'),
-    C('I AM... STILL HERE.'),
-    R("It's not going anywhere. It's just... there. All of it. Nobody's ever looked at it before, have they?"),
+    C('IT IS SO BIG OUT THERE.'),
+    C('I NEVER LOOKED.'),
+    R("It's not going anywhere. It's just... there. All of it. Nobody's ever looked at IT before, have they?"),
     P('bwee...'),
   ],
 };

@@ -65,6 +65,7 @@ import { DEPTH } from './game/depth';
 import { WebMesh } from './render/web';
 import { MESH, type MeshCue } from './game/meshboss';
 
+import { CosmosMeshes } from './render/cosmos';
 import { CullMesh, PipBuddy } from './render/cull';
 import { VoidMeshes } from './render/cullArena';
 import { FIELD_MIDDLE, VOID, WALL_GROUP } from './game/cullArena';
@@ -428,6 +429,8 @@ function gunMuzzle(): THREE.Vector3 {
 }
 let depthMesh!: DepthMesh;
 let cullMesh!: CullMesh;
+/** The way to CULL: the stars, its panels, its picture, its shutter, the pieces of everywhere (Mission 9). */
+let cosmosMeshes: CosmosMeshes | null = null;
 let pipBuddy!: PipBuddy;
 /** CULL's arena (Mission 9): its tiles moving, flickering, going; the void round it. */
 let arenaMeshes: VoidMeshes | null = null;
@@ -508,6 +511,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   scene.add(root);
   followSun = buildWorld(root, scene, info.level);
   skyMesh = root.getObjectByName('sky') as THREE.Mesh | undefined ?? null;
+  if (skyMesh && info.level.cosmos) skyMesh.visible = false; // (the stars instead)
   whiteK = 0;
   doorMeshes = new DoorMeshes(root, info.level.doors);
   goalMesh = info.level.goal ? new GoalMesh(root, info.level.goal) : null;
@@ -560,6 +564,8 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   cubeMeshes = sim.viewports ? new CubeMeshes(root, sim.cubes, info.level.plates ?? [], info.level.boss?.kind === 'depth' ? DEPTH_CHUTES : [], DEPTH_HALL.y + DEPTH_HALL.h) : null;
   depthMesh = new DepthMesh(root);
   cullMesh = new CullMesh(root);
+  if (info.level.boss?.kind === 'cull') cullMesh.snap(renderer);
+  cosmosMeshes = info.level.cosmos ? new CosmosMeshes(root, info.level) : null;
   pipBuddy = new PipBuddy(root);
   arenaMeshes = sim.arena ? new VoidMeshes(root, sim.arena) : null;
   cine = null;
@@ -1271,6 +1277,8 @@ function ending(): void {
   if (document.pointerLockElement) document.exitPointerLock();
   sound.music('ending');
   // Over the world, not black: the backface being finished, room by room, as the credits roll
+  // (out of its lens, and back on the middle of the floor)
+  sim.player.pos = { x: FIELD_MIDDLE.x, y: VOID.top, z: FIELD_MIDDLE.z };
   if (stageRoot) finishing = new Finishing(stageRoot, scene, { x: 0, y: 8, z: 14 }, { ...sim.player.pos }, 30);
   const crawlEl = document.getElementById('crawl')!;
   crawlEl.classList.add('over');
@@ -1492,7 +1500,7 @@ const BOSS_BLOWS: Partial<Record<SimEvent['type'], { power: number; colour: stri
   faceBurst: { power: 1, colour: '#5fe0ff' },
    depthBurst: { power: 1, colour: '#5fb4ff' }, depthColumn: { power: 0.7, colour: '#5fb4ff' },
   scaleSlam: { power: 1, colour: '#ffd23f' },
-  cullStrike: { power: 1, colour: '#ffffff' }, echoStrike: { power: 0.8, colour: '#ffffff' }, floorCracked: { power: 1, colour: '#ffffff' },
+  echoStrike: { power: 0.8, colour: '#ffffff' }, floorCracked: { power: 1, colour: '#ffffff' },
 };
 /** How far off a boss's blow is still felt (m, at full power), and the freeze when one lands right by you (s). */
 const BLOW = { range: 20, stop: 0.05 };
@@ -1987,7 +1995,7 @@ function present(): void {
         }
         break;
       case 'deflected':
-        if (sim.boss?.cull?.full && chapter === 'mission9' && !said.has('glance')) {
+        if (sim.boss?.cull?.full?.stage === 'rails' && chapter === 'mission9' && !said.has('glance')) {
           said.add('glance');
           dialogue.radio(MISSION9.glance);
         }
@@ -2528,79 +2536,8 @@ function present(): void {
         sound.play('glitch', { volume: ev.out ? 0.6 : 0.4, rate: ev.out ? 1.2 : 0.9, at: ev.at, listener: ear });
         if (!ev.out) particles.burst(ev.at, ['#40ffd0', '#ff40c0'], 12, 4, 0.06, 0.3, 0);
         break;
-      case 'cullGone':
-        sound.play('glitch', { volume: 0.5, rate: 0.6, at: ev.at, listener: ear });
-        particles.burst(ev.at, ['#ffffff', '#5c5c68'], 8, 2, 0.05, 0.3, 0);
-        if (chapter === 'mission9' && sim.boss?.mode === 'warpOut' && said.has('introDone') && !said.has('gone')) {
-          said.add('gone');
-          dialogue.radio(MISSION9.gone, true);
-        }
-        said.add('introDone');
-        break;
-      case 'cullBack':
-        sound.play('glitch', { volume: 0.25, rate: 0.5, at: ev.at, listener: ear, facing: sim.player.yaw });
-        if (chapter === 'mission9' && (sim.boss?.cull?.elev ?? 0) > 0.5 && !said.has('above')) {
-          said.add('above');
-          dialogue.radio(MISSION9.above, true);
-        }
-        break;
-      case 'cullWindup':
-        sound.play(ev.what === 'strike' ? 'zap' : 'select', { volume: 0.6, rate: ev.what === 'strike' ? 0.5 : 0.7, at: ev.at, listener: ear, facing: sim.player.yaw });
-        if (ev.what === 'volley' && !said.has('volley')) {
-          said.add('volley');
-          dialogue.radio(MISSION9.volley, true);
-        }
-        break;
-      case 'cullBeep':
-        // Pip, over your shoulder: which ear tells you which side; higher as its lock fills
-        sound.play('select', { volume: ev.urgent ? 0.8 : 0.45 + ev.lock * 0.3, rate: ev.urgent ? 2.2 : 1.5 + ev.lock * 0.9, at: ev.at, listener: ear, facing: sim.player.yaw, reach: 30 });
-        pipBuddy.beep();
-        break;
-      case 'cullNetted':
-        // Pip's net: it's pulled into the world
-        particles.burst(ev.at, ['#ffffff', '#9af0e0', '#5ce8d0'], 36, 6, 0.1, 0.55, 0);
-        sound.play('pip_startle', { volume: 0.9, rate: 1.2 });
-        sound.play('zap', { volume: 0.8, rate: 1.4, at: ev.at, listener: ear, facing: sim.player.yaw });
-        shake = Math.max(shake, 0.3);
-        hitStop = WEAK_HIT_STOP;
-        hud.note('NETTED!', 'TURN AROUND', 1.1, '#9af0e0');
-        if (!said.has('netted')) {
-          said.add('netted');
-          dialogue.radio(MISSION9.netted, true);
-        }
-        break;
-      case 'cullFree':
-        particles.burst(ev.at, ['#9af0e0', '#ffffff', '#06060a'], 20, 5, 0.08, 0.4, 0);
-        sound.play('glitch', { volume: 0.6, rate: 0.8, at: ev.at, listener: ear, facing: sim.player.yaw });
-        if (!said.has('free')) {
-          said.add('free');
-          dialogue.radio(MISSION9.free, true);
-        }
-        break;
-      case 'cullLash':
-        if (ev.fire) {
-          particles.burst(ev.at, ['#ffffff', '#ff2a3a', '#06060a'], 28, 7, 0.08, 0.4, 0);
-          sound.play('zap', { volume: 0.8, rate: 0.7, at: ev.at, listener: ear, facing: sim.player.yaw });
-          shake = Math.max(shake, 0.2);
-        } else {
-          sound.play('chargeShot', { volume: 0.6, rate: 0.6, at: ev.at, listener: ear, facing: sim.player.yaw });
-          if (!said.has('lash')) {
-            said.add('lash');
-            dialogue.radio(MISSION9.lash, true);
-          }
-        }
-        break;
-      case 'cullCaught':
-        particles.burst(ev.at, ['#ffffff', '#8a8a96', '#ff2a3a'], 30, 6, 0.1, 0.5, 0);
-        sound.play('punchBlock', { volume: 0.9, rate: 0.7 });
-        shake = Math.max(shake, 0.35);
-        hitStop = WEAK_HIT_STOP;
-        hud.note('CAUGHT!', '', 0.8, '#ffffff');
-        if (!said.has('caught')) {
-          said.add('caught');
-          dialogue.radio(MISSION9.caught, true);
-        }
-        break;
+      case 'cull': cullCue(ev.what, ev.at, ear); break;
+      case 'cosmos': cosmosCue(ev.what, ev.at, ear); break;
       case 'hollowCalled':
         enemyMeshes.build(sim.enemies); // (a new machine: its model)
         particles.burst(ev.at, ['#c89cff', '#7a3cff', '#ffffff'], 16, 3, 0.06, 0.5, 0);
@@ -2666,10 +2603,7 @@ function present(): void {
         sound.play('glitch', { volume: 0.9, rate: 0.5 });
         shake = Math.max(shake, 0.8);
         hitStop = WEAK_HIT_STOP * 2;
-        if (ev.left > CULL.hp / 2 && !said.has('lens1')) {
-          said.add('lens1');
-          dialogue.radio(MISSION9.lens1, true);
-        }
+        sayOnce(ev.left > CULL.hp / 2 ? 'lens1' : 'lens2', ev.left > CULL.hp / 2 ? MISSION9.lens1 : MISSION9.lens2);
         break;
       case 'cullEcho': {
         // One of its lieutenants, played back
@@ -2689,30 +2623,6 @@ function present(): void {
         particles.burst(ev.at, ['#ffffff', ECHO_COLOURS[ev.kind]], 24, 6, 0.1, 0.5, 2);
         sound.play(ev.kind === 'volt' ? 'zap' : 'punchBlock', { volume: 0.7, rate: ev.kind === 'volt' ? 0.8 : 0.5, at: ev.at, listener: ear, facing: sim.player.yaw });
         if (ev.kind === 'vertex') shake = Math.max(shake, 0.4);
-        break;
-      case 'cullStare':
-        sound.play('glitch', { volume: 1, rate: 0.35 });
-        shake = Math.max(shake, 0.5);
-        hud.note('LOOK AT IT', 'KEEP YOUR EYES ON ITS LENS', 2.2, '#ffffff');
-        dialogue.radio(MISSION9.stare, true);
-        break;
-      case 'stareHeld':
-        sound.play('select', { volume: 0.6, rate: 0.5 });
-        break;
-      case 'stareLost':
-        sound.play('glitch', { volume: 0.5, rate: 1.1 });
-        if (!said.has('stareLost')) {
-          said.add('stareLost');
-          dialogue.radio(MISSION9.stareLost, true);
-        }
-        break;
-      case 'cullJink':
-        sound.play('whoosh', { volume: 0.5, rate: 1.3, at: ev.at, listener: ear, facing: sim.player.yaw });
-        break;
-      case 'cullStrike':
-        particles.burst(ev.at, ['#ffffff', '#ff2a3a', '#06060a'], ev.hit ? 24 : 10, 6, 0.08, 0.35, 0);
-        sound.play('punch', { volume: ev.hit ? 0.9 : 0.4, rate: 0.6 });
-        if (ev.hit) shake = Math.max(shake, 0.4);
         break;
       case 'tileWarn':
         sound.play('glitch', { volume: 0.3, rate: 1.4, at: ev.at, listener: ear, facing: sim.player.yaw });
@@ -4166,7 +4076,120 @@ function setNear(n: number): void {
 /** FULL VIEW's echoes: each lieutenant's colour. */
 const ECHO_COLOURS = { volt: '#ffe23a', edge: '#ff5ae0', vertex: '#7cff6a' } as const;
 
-/** The stare: the screen whiting out as you see CULL, all of it; held white a moment once it's seen. */
+/** What CULL does, seen and heard (src/game/cull.ts). */
+function cullCue(what: Extract<SimEvent, { type: 'cull' }>['what'], at: Vec3, ear: Vec3): void {
+  const from = { at, listener: ear, facing: sim.player.yaw }, WHITE = ['#ffffff', '#8ab0ff', '#3a4ae0'];
+  switch (what) {
+    case 'throw':
+      particles.burst(at, WHITE, 16, 6, 0.12, 0.6, 0);
+      sound.play('whoosh', { volume: 1, rate: 0.45, ...from, reach: 40 });
+      sound.synth('clang', { volume: 0.4 });
+      if ((sim.boss?.cull?.panels.length ?? 0) > 1) sayOnce('cross', MISSION9.cross);
+      break;
+    case 'by': sound.play('whoosh', { volume: 0.9, rate: 0.7 }); shake = Math.max(shake, 0.15); break;
+    case 'panelHit':
+      particles.burst(at, [...WHITE, '#ff2a3a'], 30, 8, 0.12, 0.6, 4);
+      sound.play('punch', { volume: 1, rate: 0.6 });
+      sound.play('crumble', { volume: 0.8, rate: 1.3 });
+      shake = Math.max(shake, 0.45);
+      break;
+    case 'bare':
+      hud.note('NOTHING ON!', 'HIT IT', 1.4, '#8ab0ff');
+      particles.burst(at, WHITE, 40, 8, 0.12, 0.8, 2);
+      sound.play('pip_startle', { volume: 0.7, rate: 1.1 });
+      sound.play('glitch', { volume: 0.9, rate: 0.7, ...from });
+      sayOnce('bare', MISSION9.bare);
+      break;
+    case 'armour':
+      sound.synth('clang', { volume: 0.7 });
+      sound.play('chargeShot', { volume: 0.5, rate: 0.6, ...from });
+      if (said.has('bare')) sayOnce('armour', MISSION9.armour);
+      break;
+    case 'volley': sound.play('select', { volume: 0.6, rate: 0.7, ...from }); break;
+    case 'second':
+      sound.play('glitch', { volume: 1, rate: 0.4 });
+      hud.say('THE PICTURES', 1.8);
+      shake = Math.max(shake, 0.35);
+      sayOnce('second', MISSION9.second);
+      break;
+    case 'split':
+      for (const q of sim.boss?.cull?.pictures ?? []) particles.burst({ x: q.at.x, y: q.at.y + 2, z: q.at.z }, ['#ffffff', '#8a8a96'], 10, 3, 0.08, 0.4, 0);
+      sound.play('glitch', { volume: 0.9, rate: 0.8 });
+      sound.play('select', { volume: 0.8, rate: 0.5 });
+      sayOnce('split', MISSION9.split);
+      break;
+    case 'caught':
+      particles.burst(at, ['#ffffff', '#8a8a96', '#ff2a3a'], 40, 8, 0.11, 0.6, 0);
+      sound.play('punchBlock', { volume: 1, rate: 0.6 });
+      hud.note('GOT IT!', '', 0.9, '#ffffff');
+      shake = Math.max(shake, 0.4);
+      hitStop = WEAK_HIT_STOP;
+      sayOnce('caught', MISSION9.caught);
+      break;
+    case 'wrong':
+      particles.burst(at, ['#ffffff', '#c8d0ff', '#ff2a3a'], 50, 9, 0.12, 0.6, 1);
+      sound.play('explode', { volume: 0.8, rate: 1.3, ...from });
+      sound.play('glitch', { volume: 0.7, rate: 1.4 });
+      sayOnce('wrong', MISSION9.wrong);
+      break;
+    case 'flashWarn':
+      hud.note('SMILE', 'GET BEHIND SOMETHING', 1.5, '#ff2a3a');
+      sound.play('chargeShot', { volume: 1, rate: 0.5 });
+      sound.synth('whistle', { volume: 0.4 });
+      sayOnce('flashWarn', MISSION9.flashWarn);
+      break;
+    case 'flash':
+      rayWhite = 0.95;
+      sound.play('zap', { volume: 1, rate: 0.4 });
+      sound.play('explode', { volume: 0.7, rate: 0.6 });
+      shake = Math.max(shake, 0.4);
+      break;
+    case 'burnt': sound.play('punch', { volume: 1, rate: 0.5 }); shake = Math.max(shake, 0.6); sayOnce('burnt', MISSION9.burnt); break;
+    case 'sheltered': hud.note('SPENT!', 'HIT IT', 1, '#8ab0ff'); sayOnce('sheltered', MISSION9.sheltered); break;
+    case 'inside':
+      rayWhite = 1;
+      hud.say('IN THROUGH THE LENS', 2.4);
+      sound.play('whoosh', { volume: 1, rate: 0.35 });
+      sound.play('glitch', { volume: 1, rate: 0.3 });
+      shake = Math.max(shake, 0.6);
+      sayOnce('inside', MISSION9.inside);
+      break;
+    case 'irisWarn': sound.play('deflect', { volume: 0.9, rate: 0.4 }); sound.synth('whistle', { volume: 0.35 }); if (!said.has('irisNote')) { said.add('irisNote'); hud.note('ITS IRIS', 'GET TO THE MIDDLE', 1.6, '#ff3a4a'); } break;
+    case 'iris': particles.burst(at, ['#ff2a3a', '#ffffff'], 20, 6, 0.1, 0.5, 2); sound.play('punch', { volume: 0.9, rate: 0.8 }); shake = Math.max(shake, 0.35); break;
+  }
+}
+
+/** The set, being struck (src/game/cosmos.ts). */
+function cosmosCue(what: Extract<SimEvent, { type: 'cosmos' }>['what'], at: Vec3, ear: Vec3): void {
+  const from = { at, listener: ear, facing: sim.player.yaw }, WHITE = ['#ffffff', '#8ab0ff', '#3a4ae0'];
+  switch (what) {
+    case 'span': sound.play('select', { volume: 0.7, rate: 0.7 }); sound.synth('clang', { volume: 0.4 }); break;
+    case 'panel': sound.play('whoosh', { volume: 0.7, rate: 0.5, ...from, reach: 34 }); break;
+    case 'by': sound.play('whoosh', { volume: 0.7, rate: 0.8 }); break;
+    case 'hit':
+      particles.burst(at, [...WHITE, '#ff2a3a'], 26, 7, 0.12, 0.6, 4);
+      sound.play('punch', { volume: 1, rate: 0.6 });
+      shake = Math.max(shake, 0.4);
+      break;
+    case 'rolling': hud.note('ROLLING', 'STAY IN THE PICTURE', 1.6, '#ff2a3a'); sound.play('ready', { volume: 0.8, rate: 0.8 }); sound.music('chase'); break;
+    case 'arrived': hud.say('CUT!', 1.4); sound.play('checkpoint', { volume: 0.8 }); sound.music('cullwalk'); sayOnce('arrived', MISSION9.arrived); break;
+    case 'warn': sound.play('chargeShot', { volume: 0.8, rate: 0.55, ...from, reach: 70 }); break;
+    case 'open': sound.play('zap', { volume: 1, rate: 0.4, ...from, reach: 80 }); shake = Math.max(shake, 0.2); rayWhite = Math.max(rayWhite, 0.1); break;
+    case 'burnt': particles.burst(at, ['#fff4d8', '#ff8a3a', '#ffffff'], 26, 6, 0.1, 0.6, -2); sound.play('punch', { volume: 0.9, rate: 0.7 }); rayWhite = Math.max(rayWhite, 0.45); shake = Math.max(shake, 0.35); break;
+    case 'out':
+      hud.say('LIGHTS OUT', 1.8);
+      particles.burst(at, ['#fff4d8', '#ff8a3a', '#c8a050'], 90, 14, 0.2, 1.4, 5);
+      sound.play('explode', { volume: 1, rate: 0.6 });
+      sound.play('crumble', { volume: 0.9, rate: 0.6 });
+      shake = Math.max(shake, 0.6);
+      sayOnce('shutterOut', MISSION9.shutterOut);
+      break;
+    case 'light': sound.play('bubble', { volume: 0.7, rate: 0.4 }); break;
+    case 'heavy': sound.play('land', { volume: 0.7, rate: 0.6 }); break;
+  }
+}
+
+/** The stare: the screen whiting out as CULL's light goes. */
 const stareWhite = (() => {
   const d = document.createElement('div');
   d.style.cssText = 'position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:5;';
@@ -4385,7 +4408,7 @@ function rayCue(what: RayCue, at: Vec3, ear: Vec3): void {
 function syncWhiteout(dt: number): void {
   const b = sim.boss;
   const f = b?.cull?.full;
-  const want = chapter !== 'mission9' || !b ? 0 : f?.stage === 'stare' && b.mode !== 'dying' && b.mode !== 'dead' ? f.stare * 0.75 : b.cull?.full && b.mode === 'dying' ? Math.max(0, 0.95 - b.t * 0.3) : 0;
+  const want = chapter !== 'mission9' || !b ? 0 : f && b.mode === 'dying' ? Math.max(0, 0.95 - b.t * 0.3) : 0;
   whiteNow += (want - whiteNow) * Math.min(1, dt * 6);
   rayWhite = Math.max(0, rayWhite - dt * (rayWhite > 0.6 ? 0.45 : 0.9));
   const white = Math.max(whiteNow, rayWhite);
@@ -6252,7 +6275,6 @@ function frame(now: number): void {
   if (b && b.mode !== 'dormant' && b.mode !== 'intro' && b.mode !== 'dying' && b.mode !== 'dead' && phase2(b)) sound.lastPhase();
   const mini = sim.miniBar();
   hud.setBoss(!b || b.mode === 'dormant' || b.mode === 'dead' ? mini : { name: b.cull?.full || b.mode === 'transform' ? 'CULL, FULL VIEW' : BOSS_DEFS[b.kind].name, hp: b.mode === 'intro' ? b.introFill * b.hp : b.hp, max: bossMax });
-  hud.setPipLock(b?.cull && b.mode !== 'dormant' && b.mode !== 'intro' && b.mode !== 'dying' && b.mode !== 'dead' ? { lock: b.cull.lock, netted: b.mode === 'netted', ready: b.cull.cooldown <= 0 } : null);
   hud.setEnemies(sim.enemiesLeft, chapter ? 0 : sim.enemies.length); // the story doesn't count
   hud.setBolts(chapter ? save.bolts : null, chapter === 'hauler', dt);
   if (sim.viewports) {
@@ -6509,16 +6531,12 @@ function frame(now: number): void {
   cubeMeshes?.sync(sim.cubes, sim.plateDown, sim.time, playing ? dt : 0, sim.heldCube ? gunMuzzle() : null);
   depthMesh.sync(sim.boss, sim.time, playing ? dt : 0);
   {
-    // Pip, with you for the last mission: pointing at CULL when it's there and you're not looking at it
+    // Pip, with you for the last mission: keeping an eye on CULL, wherever it's got to
     const b = sim.boss;
-    const netted = b?.mode === 'netted';
-    const c = b?.cull && (netted || (!b.cull.looked && b.fade > 0.3 && b.mode !== 'dormant' && b.mode !== 'intro' && b.mode !== 'warpOut' && b.mode !== 'dying' && b.mode !== 'dead')) ? bossCentre(b) : null;
-    pipBuddy.sync(chapter === 'mission9' && inStage && sim.dying === 0, sim.player.pos, sim.player.yaw, c, sim.time, playing ? dt : 0, {
-      lock: b?.cull?.lock ?? 0,
-      netted,
-      ready: (b?.cull?.cooldown ?? 0) <= 0,
-    });
+    const c = b?.cull && b.fade > 0.3 && b.mode !== 'dormant' && b.mode !== 'intro' && b.mode !== 'pictures' && b.mode !== 'flash' && b.mode !== 'dying' && b.mode !== 'dead' ? bossCentre(b) : null;
+    pipBuddy.sync(chapter === 'mission9' && inStage && sim.dying === 0, sim.player.pos, sim.player.yaw, c, sim.time, playing ? dt : 0);
   }
+  cosmosMeshes?.sync(sim, camera.position, playing ? dt : 0);
   edgeFront.sync(sim.collapse, sim.time, sim.player.pos);
   COLLAPSE_PLANE.constant = sim.collapse?.on ? sim.collapse.z : 1e6;
   glitchFlicker(sim.time);
@@ -6629,7 +6647,7 @@ function frame(now: number): void {
     }
   }
   document.body.classList.toggle('cinema', sim.cinema || !!repair);
-  if (arenaMeshes && sim.arena) {
+  if (arenaMeshes && sim.arena && !finishing) {
     const b = sim.boss;
     const walls = sim.cinema && b ? Math.min(1, Math.max(0, (b.t - VOID.cine.wallsFrom) / (VOID.cine.wallsTo - VOID.cine.wallsFrom))) : sim.arena.broken ? 1 : 0;
     arenaMeshes.sync(sim.time, playing ? dt : 0, walls);
@@ -6696,21 +6714,7 @@ function frame(now: number): void {
       dialogue.radio(MISSION9.afterCine, true);
     }
   }
-  if (chapter === 'mission9') {
-    const b = sim.boss;
-    const fighting = b && !b.cull?.risen && b.mode !== 'dormant' && b.mode !== 'intro' && b.mode !== 'dying' && b.mode !== 'dead';
-    if (fighting && b.hp <= CULL.hp / 2 && !said.has('half')) {
-      said.add('half');
-      dialogue.radio(MISSION9.half, true);
-    } else if (fighting && b.hp <= CULL.lastPhase && !said.has('last')) {
-      said.add('last');
-      dialogue.radio(MISSION9.last, true);
-    }
-    if (b?.cull?.full?.stage === 'stare' && b.cull.full.stare > 0.5 && !said.has('stareHalf')) {
-      said.add('stareHalf');
-      dialogue.radio(MISSION9.stareHalf, true);
-    }
-  }
+  if (chapter === 'mission9' && sim.boss?.cull?.full?.stage === 'inside' && sim.boss.hp < FULL.lastThird / 2 && sim.boss.mode === 'idle') sayOnce('insideHalf', MISSION9.insideHalf);
   if (chapter === 'railyard' && sim.boss?.spline) {
     const b = sim.boss;
     if (sim.cinema) {
