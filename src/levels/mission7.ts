@@ -8,7 +8,7 @@
 //  - THE ROAD THAT ISN'T: there's no road. There's a sheet with a handle on it. Shoot the handle, and the sheet's
 //    shoved along and the road draws itself out behind it. Stop, and it creeps back.
 //  - THE CLOCK TOWER: the same, lying flat: shove it up the tower, and climb what it draws. A power line down from the top.
-//  - THE GLITCH: a car park, and a fight in it.
+//  - Z-FIGHT: a car park, and two things after the same bit of it.
 //  - THE EDGE ITSELF: it comes on, from behind, cutting the world away (src/game/collapse.ts). Run: under CLIP's wall,
 //    over the stones, through a swinging sheet, over another wall, through a tunnel; and then, with the edge at your back,
 //    another road that isn't: shoot your way out between the near plane and the far.
@@ -69,7 +69,7 @@ export const WIRE_DOWN: Vec3[] = [
   { x: 0, y: TOWER.top + 0.5, z: -92 }, { x: 0, y: TOWER.top - 0.2, z: -97 }, { x: 2.5, y: TOWER.top - 3, z: -105 }, { x: 4.5, y: 19, z: -113 },
   { x: 3, y: 15.5, z: -121 }, { x: -1.5, y: 12.8, z: -129 }, { x: -3, y: 10.6, z: -137 }, { x: -1, y: 8.8, z: -144 }, { x: 0, y: 7.7, z: -150 },
 ];
-/** The car park, where THE GLITCH is. */
+/** The car park, where Z-FIGHT is. */
 export const PARK: Vec3 = { x: 0, y: HIGH, z: -164 };
 /** Where the edge starts, and where it stops: the south side of the landing before the island. */
 export const EDGE_START = -158;
@@ -270,7 +270,7 @@ const enemies: EnemySpawn[] = [
   { kind: 'sentry', pos: { x: -7, y: HIGH + 0.6, z: -82 } },
   { kind: 'drone', pos: { x: 9.5, y: HIGH + 9, z: -92 } },
   { kind: 'drone', pos: { x: -9.5, y: HIGH + 15, z: -84 } },
-  // The car park (THE GLITCH brings the rest)
+  // The car park (Z-FIGHT has it to itself)
   { kind: 'sentry', pos: { x: -11.5, y: HIGH + 2.6, z: -164 } },
   { kind: 'sentry', pos: { x: 11.5, y: HIGH + 2.6, z: -164 } },
   // The run

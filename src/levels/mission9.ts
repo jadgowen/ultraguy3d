@@ -8,7 +8,7 @@
 //  - THE PICTURE. CULL's own frame, going round out there; the road's only there inside it. Stay in the picture.
 //  - THE SHUTTER. A hall with an eye at its end, that opens every few seconds and burns what it sees. Hide behind
 //    what's sliding about, get to its foot, put it out.
-//  - THE DESKTOP. An island (its miniboss: src/levels/minibosses.ts).
+//  - THE DESKTOP. An island, and THE CURSOR on it (src/levels/champions.ts).
 //  - THE DRIFT. Pieces of everywhere you've been, going round, and hardly any pull: a street, a belfry, a roof, a
 //    boxcar, a jetty, a stair, a reef. Jump, and you go.
 //  - and the middle of everything: a hall, that CULL takes apart round you (src/game/cullArena.ts, src/game/cull.ts).

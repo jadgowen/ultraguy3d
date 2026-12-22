@@ -9,6 +9,7 @@ import { BOOM, firstHit, placeBoom } from './game/camera';
 import { railHeading } from './game/grind';
 import { rotatePoint } from './game/turn';
 import { applyLook, eyeHeight, inWater, lookDir } from './game/player';
+import type { ChampKind } from './game/champion';
 import { CLEAR_TIME, CORE, DEATH_TIME, SHELL, Sim, type SimEvent, VICTORY_TIME } from './game/sim';
 import { WEAPONS, type WeaponId } from './game/weapons';
 import { DEFAULT_THEME, type Level } from './game/level';
@@ -35,6 +36,7 @@ import { EnemyMeshes, ImpactFlashes, Particles, SHOT_COLOURS, PickupMeshes, Ring
 import { BombMeshes } from './render/enemyModels';
 import { HeavyFx } from './render/heavy';
 import { MinibossField, WallFx } from './render/miniboss';
+import { ChampionMeshes } from './render/champion';
 import { Debris } from './render/debris';
 import { CoreMeshes, FaceMesh } from './render/face';
 import { AnchorMeshes, RayMesh } from './render/ray';
@@ -108,7 +110,7 @@ import { StoryMeshes } from './render/story';
 import { type Scenery, buildScenery } from './render/scenery';
 import { COLLAPSE_PLANE, DoorMeshes, GoalMesh, buildWorld, disposeTree, mistSky, glitchFlicker, waterSeenFrom } from './render/world';
 import { chipWall } from './render/walls';
-import { ACT2_CRAWL, ACT3_CRAWL, ACT4_CRAWL, CORE_BROKEN, CRAWL, FIT, HAULER, HINTS, HOMECOMING, HUB, type Line, DEPTHWORKS, MISSION1, MISSION2, MISSION3, MISSION4, MISSION5, MISSION6, MISSION7, MISSION8, MISSION9, SORTIE, WALKER, VANTAGE, RAILYARD, ENDING_CRAWL, MACHINES, NOTES, OVERDRIVE_LINES, PROLOGUE } from './story/script';
+import { ACT2_CRAWL, ACT3_CRAWL, ACT4_CRAWL, CORE_BROKEN, CRAWL, FIT, HAULER, HINTS, HOMECOMING, HUB, type Line, DEPTHWORKS, CHAMPS, MISSION1, MISSION2, MISSION3, MISSION4, MISSION5, MISSION6, MISSION7, MISSION8, MISSION9, SORTIE, WALKER, VANTAGE, RAILYARD, ENDING_CRAWL, MACHINES, NOTES, OVERDRIVE_LINES, PROLOGUE } from './story/script';
 import { RAMP_GROUP, WORKSHOP_GROUP } from './levels/homecoming';
 import { Lighthouse } from './render/lighthouse';
 import { SeenHud } from './seenHud';
@@ -361,6 +363,7 @@ let scenery: Scenery | null = null;
 let enemyMeshes!: EnemyMeshes;
 let heavyFx!: HeavyFx;
 let miniField: MinibossField | null = null;
+let champMeshes: ChampionMeshes | null = null;
 let wallFx: WallFx | null = null;
 let pickupMeshes!: PickupMeshes;
 let voltMesh!: VoltMesh;
@@ -518,6 +521,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   scenery = info.level.scenery ? buildScenery(root, info.level, info.level.scenery) : null;
   enemyMeshes = new EnemyMeshes(root);
   heavyFx = new HeavyFx(root);
+  champMeshes = sim.champ ? new ChampionMeshes(root, sim.champ) : null;
   miniField = info.level.miniboss ? new MinibossField(root, info.level.miniboss) : null;
   wallFx = info.level.miniboss?.wall ? new WallFx(root, info.level.miniboss) : null;
   enemyMeshes.build(sim.enemies);
@@ -3856,8 +3860,8 @@ function present(): void {
         hud.say(`${ev.name}: CLEARED`, 2.4);
         sound.play('checkpoint', { volume: 0.9 });
         sound.play('door', { volume: 0.6, rate: 0.8 });
-        if (chapter === 'mission1') dialogue.radio(MISSION1.up);
         break;
+      case 'champ': champCue(ev, ear); break;
       // A wall machine: an eye opening (its lane warns), burning its lane, shutting; beaten, coming down
       case 'wallEye':
         if (ev.what === 'open') {
@@ -4160,6 +4164,79 @@ function cullCue(what: Extract<SimEvent, { type: 'cull' }>['what'], at: Vec3, ea
 }
 
 /** The set, being struck (src/game/cosmos.ts). */
+/** What each champion's colours are, for its bits. */
+const CHAMP_BITS: Record<ChampKind, string[]> = {
+  wrecker: ['#ffb020', '#4a4e56', '#ff6a20'], snips: ['#c8d0da', '#d02838', '#ffffff'], index: ['#f2e4c4', '#5a1c22', '#e0b040'], ringer: ['#a8783a', '#ffd890', '#a8e0ea'], zfight: ['#30e8ff', '#ff40d0', '#ffffff'],
+  windup: ['#2f9aa0', '#d8402c', '#f0b830'], tessellate: ['#f4ecdc', '#2a2838', '#ffc030'], bobbin: ['#8a90ff', '#e0e4ff', '#ff4a6a'], cursor: ['#ffffff', '#4a90ff', '#0a0a10'],
+};
+/** A champion: it starts, what it's doing (heard, mostly), its soft part showing, the end of it. */
+function champCue(ev: Extract<SimEvent, { type: 'champ' }>, ear: Vec3): void {
+  const c = sim.champ!, at = ev.at, from = { at, listener: ear, facing: sim.player.yaw, reach: 45 }, bits = CHAMP_BITS[ev.kind], lines = CHAMPS[ev.kind];
+  const thump = (power: number, ring = false) => bossBlow(at, { power, colour: bits[0], ring });
+  switch (ev.what) {
+    case 'start':
+      hud.say(c.spec.name, 2.4);
+      hud.note('MINIBOSS', c.spec.hint, 4.2, '#ff8a3a');
+      sound.synth('horn', { volume: 0.8, rate: 0.8 });
+      sound.synth('rumble', { volume: 1, ...from });
+      shake = Math.max(shake, 0.25);
+      rumble(input.padDevice, 300, 0.7, 0.5);
+      dialogue.radio(lines.start, true);
+      break;
+    case 'open':
+      sound.play('ready', { volume: 0.9, rate: 1.3 });
+      hud.note('NOW!', '', 0.9, '#ffd23f');
+      sayOnce(`champ-${ev.kind}`, lines.open);
+      break;
+    case 'dead':
+      sound.play('explode', { volume: 1, rate: 0.6 });
+      sound.synth('clang', { volume: 0.9 });
+      particles.burst(at, bits, 60, 9, 0.2, 1.2, 6);
+      hitStop = Math.max(hitStop, WEAK_HIT_STOP * 1.5);
+      shake = Math.max(shake, 0.5);
+      rumble(input.padDevice, 900, 0.9, 0.8);
+      break;
+    case 'done':
+      hud.say(`${c.spec.name}: DONE FOR`, 2.4);
+      thump(1, true);
+      particles.burst(at, [...bits, '#ffffff'], 160, 13, 0.26, 1.8, 7);
+      sound.play('explode', { volume: 1, rate: 0.45 });
+      sound.play('checkpoint', { volume: 0.9 });
+      shake = Math.max(shake, 0.6);
+      dialogue.radio(lines.done, true);
+      break;
+    // Heavy things landing
+    case 'wall': case 'floor': thump(1); sound.play('explode', { volume: 0.8, rate: 0.5, ...from }); sound.synth(ev.kind === 'ringer' ? 'bash' : 'clang', { volume: 0.9, ...from }); break;
+    case 'stab': case 'stomp': case 'click': thump(0.7); sound.play('punch', { volume: 1, rate: 0.5, ...from }); break;
+    case 'step': thump(ev.kind === 'windup' ? 0.35 : 0.15); sound.synth('clang', { volume: 0.45, rate: 0.7, ...from }); break;
+    case 'clash': sound.synth('clang', { volume: 1, rate: 1.6, ...from }); sound.play('deflect', { volume: 0.9, rate: 0.6, ...from }); thump(0.4); break;
+    case 'clap': thump(0.8); sound.play('door', { volume: 1, rate: 0.5, ...from }); particles.burst(at, ['#f2e4c4', '#e8d8b0'], 30, 6, 0.2, 1.4, 2); break;
+    case 'punch': thump(0.5); sound.play('punchBlock', { volume: 1, rate: 0.6, ...from }); break;
+    case 'delete': particles.burst(at, ['#4a90ff', '#ffffff'], 50, 8, 0.2, 0.7, -2); sound.play('glitch', { volume: 1, rate: 0.5, ...from }); break;
+    case 'met': particles.burst(at, bits, 40, 8, 0.14, 0.7, 2); sound.synth('cullzap', { volume: 0.8, ...from }); hitStop = Math.max(hitStop, 0.08); shake = Math.max(shake, 0.3); break;
+    case 'trip': particles.burst(at, bits, 40, 8, 0.12, 0.9, 5); sound.synth('bash', { volume: 0.9, ...from }); shake = Math.max(shake, 0.25); break;
+    // Its tolling
+    case 'toll': sound.synth('clang', { volume: 0.9, rate: 0.35, ...from }); sound.synth('horn', { volume: 0.35, rate: 0.5, ...from }); break;
+    // About to
+    case 'wind': case 'wide': case 'over': case 'aim': case 'poise': case 'off': case 'gape': case 'guns': sound.play('chargeShot', { volume: 0.6, rate: 0.8, ...from }); break;
+    case 'swing': case 'leap': case 'snip': case 'spin': case 'fall': case 'roll': case 'dive': case 'dash': case 'window': sound.play('whoosh', { volume: 1, rate: 0.6, ...from }); break;
+    case 'page': sound.play('whoosh', { volume: 0.6, rate: 1.8, ...from }); break;
+    case 'read-ripples': hud.note('RIPPLES', 'jump', 1.3, '#f2e4c4'); sound.play('select', { volume: 0.6, rate: 0.7 }); break;
+    case 'read-columns': hud.note('COLUMNS', 'keep moving', 1.3, '#f2e4c4'); sound.play('select', { volume: 0.6, rate: 0.7 }); break;
+    case 'read-type': hud.note('TYPE', 'stand in the gap', 1.3, '#f2e4c4'); sound.play('select', { volume: 0.6, rate: 0.7 }); break;
+    case 'ripple': case 'type': sound.play('shoot', { volume: 0.7, rate: 0.5, ...from }); break;
+    case 'columns': sound.play('crumble', { volume: 0.7, rate: 0.7, ...from }); break;
+    case 'throw': case 'shot': sound.play('enemyShot', { volume: 0.7, rate: ev.kind === 'zfight' ? 1.4 : 0.8, ...from }); break;
+    case 'zap': sound.play('zap', { volume: 0.8, rate: 1.3 }); break;
+    case 'drag': case 'grab': sound.play('select', { volume: 0.8, rate: 1.2 }); break;
+    case 'selected': hud.note('SELECTED', 'get out of the box', 1, '#4a90ff'); sound.play('hurt', { volume: 0.4, rate: 2 }); break;
+    case 'busy': hud.note('NOT RESPONDING', '', 1.2, '#ffcf70'); sound.play('glitch', { volume: 0.8, rate: 0.5, ...from }); break;
+    case 'stop': if (ev.kind === 'windup') sound.synth('whistle', { volume: 0.5, rate: 0.5, ...from }); else sound.play('land', { volume: 0.8, rate: 0.7, ...from }); break;
+    case 'free': case 'wake': case 'rise': case 'down': case 'settle': case 'split': sound.play('door', { volume: 0.7, rate: 0.7, ...from }); break;
+    case 'left': hud.note(c.spec.name, 'settles back down', 1.6, '#9aa6b4'); break;
+  }
+}
+
 function cosmosCue(what: Extract<SimEvent, { type: 'cosmos' }>['what'], at: Vec3, ear: Vec3): void {
   const from = { at, listener: ear, facing: sim.player.yaw }, WHITE = ['#ffffff', '#8ab0ff', '#3a4ae0'];
   switch (what) {
@@ -6609,6 +6686,7 @@ function frame(now: number): void {
   strikeMeshes.sync(sim.boss, sim.time);
   enemyMeshes.sync(sim.enemies, camera.position, sim.time, scene.fog instanceof THREE.Fog ? scene.fog.far : Infinity); // (past the fog: not drawn)
   heavyFx.sync(sim.enemies, sim.time);
+  champMeshes?.update(dt, sim.time, camera.position);
   miniField?.update(sim.mini?.state === 'on', dt, sim.time);
   if (wallFx && sim.mini) wallFx.update(sim.mini.state, sim.mini.wall, sim.wallLane(), dt, sim.time);
   setRumble(settings.vibration);

@@ -1,6 +1,7 @@
 // A bot that crosses FOG's marsh (the real sim, everything on): along the way, lighting each lantern it needs before it
 // sets off, jumping from board to board, riding the ferry, up the tower and off it, and the run with the ember.
 // `dark`: it never lights a thing.
+import { champInput } from './champBot';
 import { boxesOverlap, bodyBox } from '../src/game/collision';
 import type { Vec3 } from '../src/game/collision';
 import { PLAYER_BODY } from '../src/game/player';
@@ -32,7 +33,7 @@ export const ROUTE: Way[] = [
   w(6, 0, -253, { name: 'tower' }), w(6, 0, -259), w(TOWER.x - 4, 0, -262), w(TOWER.x - 4, 0, -271), w(STEPS[0].at.x, STEPS[0].at.y, STEPS[0].at.z, { ...j, light: [lampAt(TOWER.x, TOWER.z, 4.8)] }),
   ...STEPS.slice(1).map((s, i): Way => w(s.at.x, s.at.y, s.at.z, { ...j, ...(i + 1 === 7 ? { light: [lampAt(TOWER.x, TOWER.z, 13.2)] } : i + 1 === 14 ? { light: [lampAt(TOWER.x, TOWER.z, 21.4)] } : {}) })),
   w((STEPS[20].at.x + TOWER.x) / 2 + 1, TOWER.roof, HATCH.z0 - 1, j),
-  w(LOFT.x, LOFT.y, LOFT.z, { name: 'loft' }), w(TOWER.x, TOWER.roof, TOWER.z - 9.4, { when: (s) => s.mini!.state === 'done' }), w(TOWER.x, -2.6, -285, { ...j, when: (s) => s.glow!.rung >= 0 }), w(TOWER.x, -2.6, -294), w(TOWER.x, 0, -299, j),
+  w(LOFT.x, LOFT.y, LOFT.z, { name: 'loft' }), w(TOWER.x, TOWER.roof, TOWER.z - 9.4, { when: (s) => s.midOver }), w(TOWER.x, -2.6, -285, { ...j, when: (s) => s.glow!.rung >= 0 }), w(TOWER.x, -2.6, -294), w(TOWER.x, 0, -299, j),
   w(6, 0, -306.5, { name: 'run' }), w(6, 0, -309.4), ...RUN.map((p) => w(p.x, p.y, p.z, j)), w(2, 0, -352.6, j), w(2, 0, -354.5), w(2.4, 0, -357.8), ...boards(-360, -402).map((p) => w(p.x, p.y, p.z, j)), w(0, 0, -404.4, j), w(0, 0, -412, { name: 'grove' }), w(0, 0, -423),
 ];
 
@@ -46,6 +47,8 @@ export class MarshBot {
     this.since = this.sim.time;
   }
   input(): SimInput {
+    const champ = champInput(this.sim);
+    if (champ) return champ;
     const s = this.sim, p = s.player, out: SimInput = { ...idle }, q = ROUTE[Math.min(this.i, ROUTE.length - 1)], from = ROUTE[this.i - 1], g = s.glow!;
     this.press = Math.max(0, this.press - DT);
     this.rapid = (this.rapid + 1) % 12;
@@ -113,7 +116,8 @@ export function cross(seed: number, o: { dark?: boolean; max?: number; from?: st
     sim.step(bot.input(), DT);
     if (bot.i !== seenI) { seenI = bot.i; seenT = t; const n = ROUTE[bot.i].name; if (n && !(n in marks)) marks[n] = Math.round(t); }
     const p = sim.player.pos, here = `${p.x.toFixed(1)},${p.y.toFixed(1)},${p.z.toFixed(1)}`;
-    if (t - seenT > 45 && sim.mini?.state !== 'on') { log.push(`${t.toFixed(0)}s STUCK at ${at} (${here}) for ${JSON.stringify(ROUTE[at])}`); break; }
+    if (sim.midOn) seenT = t;
+    if (t - seenT > 45 && !sim.midOn) { log.push(`${t.toFixed(0)}s STUCK at ${at} (${here}) for ${JSON.stringify(ROUTE[at])}`); break; }
     for (const e of sim.drain() as SimEvent[]) {
       if (e.type === 'glow') { seen.add(e.what); if (e.what !== 'lit' && e.what !== 'low' && e.what !== 'out') log.push(`${t.toFixed(0)}s ${e.what} at ${at}`); }
       if (e.type === 'hurt' || e.type === 'shellHit') { hurt += e.amount; log.push(`${t.toFixed(0)}s ${e.type} ${e.amount} at ${at} (${here})`); }

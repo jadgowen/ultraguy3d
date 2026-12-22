@@ -2648,6 +2648,24 @@ src/game/cull.ts, src/game/cullFull.ts; drawn: src/render/cosmos.ts, src/render/
 To watch for in play: whether two panels at once read clearly (`CULL.gap`), and how long you get to find it
 (`CULL.look`).
 
+## Round 193: champions: a miniboss of its own for every stage
+
+Asked for: the ringed waves were tedious; keep THE BULWARK, and rethink the rest so each is unique to its level, and
+isn't a small circle. (src/game/champion.ts and src/game/champs/, src/levels/champions.ts, src/render/champion.ts;
+tests/champions.test.ts, tests/champBot.ts.) No ring, no waves. Each has the whole of its ground, bars the way on (not
+you in), and settles down again if you walk off. Each has one soft part, and one way of getting it to show.
+
+- **THE WRECKER** (SPRING LOADED, under the skylight): a wrecking ball. Get off its line; it buries itself in the wall.
+- **SNIPS** (CUTTING EDGE): scissors as tall as a house, on their points. Jump the blades; its screw works loose.
+- **THE INDEX** (VANISHING POINT): what's drawn on its page is what happens next. It claps shut on you, and its clasp's undone.
+- **THE RINGER** (DRAW DISTANCE): a bell, tolling rings to jump. Shoot up into its mouth when it swings your way.
+- **Z-FIGHT** (the edge): two things after one place. Stand half way between them, and then don't.
+- **WINDUP** (OUT OF PROPORTION): a tin robot. Tin in front, a key in its back, and it runs down.
+- **TESSELLATE** (POINT OF VIEW): the floor's birds. Half of it flies off; stand on the half that's asleep; hit the gold one.
+- **BOBBIN** (BEHIND EVERYTHING): a ball of live wire that can't roll over its own. Lead it across.
+- **THE CURSOR** (STRUCK): it clicks, it selects, it deletes, it throws windows; then it isn't responding.
+- SURFACE TENSION has none now: LURE's the one. (The Dry Well's waves are gone.)
+
 ## Next
 
 <!-- Add notes here as you play. -->

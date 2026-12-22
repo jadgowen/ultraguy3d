@@ -6,7 +6,7 @@
 //   the big sign (it takes out the one bolt, and down it comes: a bridge) →
 //   the long roof (VERTEX at the far end, stomping: shockwaves down the length of it to jump) →
 //   the skylight (a dead end, glass underfoot. It comes down through it, and so do you: the atrium, 18 m below,
-//   the ambush, and up again by its balconies and coils) →
+//   THE WRECKER, and up again by its balconies and coils) →
 //   the site (a tower going up: girders, a load on a crane's hook, planks that give) →
 //   the beam (a girder over a pivot. You on the low end; VERTEX on the high one: over half of downtown) →
 //   the water tower, and the fight.

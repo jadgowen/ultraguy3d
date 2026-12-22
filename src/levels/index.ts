@@ -21,6 +21,7 @@ import { PROLOGUE } from './prologue';
 import { WORKSHOP } from './workshop';
 import { MINIBOSSES } from './minibosses';
 import { eyeSpawns } from '../game/miniboss';
+import { withChampion } from './champions';
 
 /** The story, in order (docs/story.md). */
 export type Chapter = 'prologue' | 'hub' | 'mission1' | 'mission2' | 'homecoming' | 'hauler' | 'mission3' | 'mission4' | 'mission5' | 'mission6' | 'mission7' | 'depthworks' | 'mission8' | 'sortie' | 'mission9' | 'walker' | 'vantage' | 'railyard';
@@ -31,11 +32,11 @@ export interface StoryStage {
   music: 'prologue' | 'hub' | 'chase' | 'foundry' | 'memories' | 'reef' | 'climb' | 'marsh' | 'fortress' | 'edge' | 'backface' | 'walker' | 'railyard' | 'vantage' | 'depthworks' | 'sortie' | 'cullwalk';
 }
 
-/** A stage with its miniboss (src/levels/minibosses.ts). (A copy: the stage itself, as tests load it, has none.) */
+/** A stage with its miniboss (src/levels/minibosses.ts) or its champion (src/levels/champions.ts). (A copy: the stage itself, as tests load it, has none.) */
 function withMini(level: Level, id: string): Level {
   const m = MINIBOSSES[id];
   // (A wall's eyes are the stage's own machines: placed, so they're back when you go down)
-  return m ? { ...level, miniboss: m, enemies: [...level.enemies, ...eyeSpawns(m)] } : level;
+  return m ? { ...level, miniboss: m, enemies: [...level.enemies, ...eyeSpawns(m)] } : withChampion(level, id);
 }
 
 export const CHAPTERS: Record<Chapter, StoryStage> = {

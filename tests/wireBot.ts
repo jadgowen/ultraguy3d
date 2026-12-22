@@ -1,4 +1,5 @@
 // Bots for Mission 8: one gets from the crack to THE LOOM (WireBot, through), one fights MESH there (fightMesh).
+import { champInput } from './champBot';
 import type { Vec3 } from '../src/game/collision';
 import { MESH, meshCentre, meshLoose, meshOpen } from '../src/game/meshboss';
 import { type SimEvent, type SimInput, Sim } from '../src/game/sim';
@@ -19,6 +20,8 @@ export class WireBot {
   get at() { return STEPS[this.i] ?? 'done'; }
   get done() { return this.i >= STEPS.length; }
   input(sim: Sim): SimInput {
+    const champ = champInput(sim);
+    if (champ) return champ;
     const p = sim.player, out: SimInput = { ...idle }, at = this.at, w = sim.web!;
     let goal: { x: number; z: number } = { x: 0, z: p.pos.z - 5 }, shoot: Vec3 | null = null, jump = false, hold = true;
     // (back where it died: wherever that is, that's where it's up to)
@@ -58,14 +61,8 @@ export class WireBot {
       goal = { x: KNIT.thread.x, z: p.pos.z > -246 ? -247 : p.pos.z };
       if (w.knits[0].pulled < 0) { if (p.pos.z < -245) { shoot = KNIT.thread; out.linePressed = !this.fire; } } else { goal = { x: 0, z: -255 }; past(-253); }
     } else if (at === 'ring') {
-      const m = sim.mini!;
+      const m = sim.champ!;
       goal = { x: 0, z: -263 };
-      if (m.state === 'on') {
-        const near = sim.enemies.filter((e) => e.alive).sort((a, b) => Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) - Math.hypot(b.pos.x - p.pos.x, b.pos.z - p.pos.z))[0];
-        const a = Math.atan2(p.pos.z + 263, p.pos.x), e = near ? Math.atan2(near.pos.z + 263, near.pos.x) : a - 1, t = a + (Math.sin(a - e) >= 0 ? 0.5 : -0.5);
-        goal = { x: Math.cos(t) * 7, z: -263 + Math.sin(t) * 7 };
-        if (sim.time % 1.4 < 0.05) jump = true;
-      }
       if (m.state === 'done') { goal = { x: 0, z: -274 }; past(-272); }
     } else if (at === 'hunt') {
       // Scrap to scrap; at a pin, shoot it out; all out: down on the sheet
@@ -142,7 +139,7 @@ export function through(seed: number, max = 420, onStep?: (s: Sim, b: WireBot, e
 export function loomSim(seed: number, seen = true) {
   const sim = wireSim(seed);
   sim.enemies.length = 0;
-  if (sim.mini) sim.mini.state = 'done';
+  if (sim.champ) sim.champ.state = 'done';
   (sim as unknown as { meshSeen: boolean }).meshSeen = seen;
   sim.player.pos = { x: 0, y: LOW + 0.1, z: -484 };
   for (let i = 0; i < 480 && sim.boss!.mode === 'dormant'; i++) { sim.step({ ...idle, moveZ: 1 }, DT); }

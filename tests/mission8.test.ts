@@ -25,7 +25,7 @@ const run = (sim: Sim, secs: number, input: Partial<SimInput> = {}, done?: () =>
 /** Without the Aegis Shell, which would take the hits. */
 const bare = (sim: Sim) => { sim.tools.delete('aegisShell'); return sim; };
 /** A quiet stage: nobody about. */
-const quiet = (seed = 1) => { const s = bare(wireSim(seed)); s.enemies.length = 0; if (s.mini) s.mini.state = 'done'; return s; };
+const quiet = (seed = 1) => { const s = bare(wireSim(seed)); s.enemies.length = 0; if (s.champ) s.champ.state = 'done'; return s; };
 const shootAt = (sim: Sim, at: Vec3) => {
   const p = sim.player, eye = { x: p.pos.x, y: p.pos.y + 1.55, z: p.pos.z }, dx = at.x - eye.x, dz = at.z - eye.z;
   p.yaw = Math.atan2(-dx, -dz);
@@ -308,6 +308,6 @@ describe('the story of it', () => {
     for (const id of ['start', 'awake', 'loose', 'down', 'undone', 'caught', 'won', 'retry', 'plan', 'gather', 'net', 'last', 'tired', 'buster', 'boots', 'blade', 'under', 'vertex', 'edge', 'ray', 'drain']) expect(LINES[id], id).toBeDefined();
     expect(LINES.intro).toHaveLength(4);
     for (const n of MISSION8.notes ?? []) expect(NOTES[n.id]).toBeDefined();
-    expect(CHAPTERS.mission8.level.miniboss?.name).toBe('LOOSE ENDS');
+    expect(CHAPTERS.mission8.level.champion?.name).toBe('BOBBIN');
   });
 });

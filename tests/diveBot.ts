@@ -10,7 +10,7 @@ const to = (x: number, y: number, z: number, near = 1.6): Step => ({ at: { x, y,
 export const DIVE: Step[] = [
   to(15, -2, 458), to(15, -30, 447, 6), { core: 0, from: { x: 20, y: -21, z: 447 } }, to(15, -38, 440, 3), to(15, -38, 424, 3),
   to(18, -26, 402, 3), { core: 1, from: { x: 19, y: -25, z: 398 } }, to(15, -30, 378, 2), to(15, -31, 368, 2), ...SLIP.slice(1, -1).map((p) => to(p.x, p.y, p.z, 5)),
-  { wait: (s) => s.player.pos.y < -38 }, { wait: (s) => s.mini!.state === 'done', at: { x: 15, y: -40, z: 292 } },
+  { wait: (s) => s.player.pos.y < -38 }, { wait: (s) => s.midOver, at: { x: 15, y: -40, z: 292 } },
   to(8, -40, 296), to(3, -40, 296, 0.9), to(3, -27.4, 296, 0.9), to(-3, -28, 296), to(-4, -28, 288), to(-4, -28, 283, 0.7), to(-4, -17.6, 283, 0.7), to(-2, -18, 277), to(14, -18, 277), to(20, -18, 275, 0.7), to(20, -9.4, 275, 0.7), to(24, -10, 277),
   { core: 4, from: { x: 25, y: -10, z: 278 } }, { wait: (s) => (s.deep!.flood ?? -99) > -12 }, to(14, -9, 275, 2), to(14, -9, 264, 2), to(14, -26, 257, 3), to(4, -36, 248, 4),
   { wait: (s) => s.deep!.lure!.mode !== 'sleep' }, ...RUN.map((p) => to(p.x, p.y, p.z, 4)), to(15, -14, 100, 4), { gate: true },
@@ -38,7 +38,7 @@ export class DiveBot {
       if (c.state === 'broken') this.i++;
     } else if ('wait' in step) {
       if (step.wait(sim)) this.i++;
-      else if (step.at && sim.mini!.state === 'on') {
+      else if (step.at && sim.midOn) {
         // Round the ring's edge, away from whatever's nearest, hopping
         const near = sim.enemies.filter((e) => e.alive).sort((a, b) => Math.hypot(a.pos.x - p.pos.x, a.pos.z - p.pos.z) - Math.hypot(b.pos.x - p.pos.x, b.pos.z - p.pos.z))[0];
         const a = Math.atan2(p.pos.z - step.at.z, p.pos.x - step.at.x), e = near ? Math.atan2(near.pos.z - step.at.z, near.pos.x - step.at.x) : a - 1;

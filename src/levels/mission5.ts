@@ -188,7 +188,7 @@ export const HATCH = { x0: Math.min(...lasts.map((s) => s.x)) - 1.6, x1: Math.ma
   box('block', [T.x - 4, T.x + 4], [T.roof + 6.6, T.roof + 7.2], [z0 + 0.9, z0 + 1.9], { look: 'bark' });
 }
 export const BELL = v(T.x, T.roof + 4.7, T.z - T.half + 0.4);
-/** The loft's fight (src/levels/minibosses.ts). */
+/** The loft's fight, THE RINGER (src/levels/champions.ts). */
 export const LOFT = v(T.x + 1, T.roof, T.z - 1.6);
 health(T.x + 9.8, T.roof, T.z + 9.8, true);
 say('above', [T.x - 12, T.x + 12], [T.roof - 1, T.roof + 5], [T.z - 12, T.z + 12]);

@@ -276,14 +276,14 @@ describe('the way through', () => {
     expect(Object.keys(r.marks)).not.toContain('tower');
   }, 60_000);
 
-  it('has CLIP, THE GLITCH, lines for every trigger and cue, a note, and a place in the story', () => {
+  it('has CLIP, Z-FIGHT, lines for every trigger and cue, a note, and a place in the story', () => {
     expect(MISSION7.boss?.kind).toBe('clip');
     for (const t of MISSION7.triggers!) expect(LINES[t.id], t.id).toBeDefined();
     for (const k of ['start', 'intro', 'plan', 'retry', 'caught', 'caught1', 'wiped', 'heave', 'streak', 'echo', 'copies', 'half', 'gift', 'cage', 'wallHit', 'unlock', 'run', 'corner', 'won']) expect(LINES[k], k).toBeDefined();
     expect(LINES.intro.length).toBe(3);
     expect(NOTES[MISSION7.notes![0].id]).toBeDefined();
     expect(HAULER.table7 && FIT.clipDash.before.length && HAULER.wall7).toBeTruthy();
-    const mini = CHAPTERS.mission7.level.miniboss!;
+    const mini = CHAPTERS.mission7.level.champion!;
     expect(Math.hypot(mini.at.x - PARK.x, mini.at.z - PARK.z)).toBeLessThan(8);
   });
 

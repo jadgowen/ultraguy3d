@@ -2,6 +2,7 @@
 // at where the lights will be, and goes when the way to the next is darkest; shoots watchers in the back, and
 // whatever it wakes; turns the mirrors; rides the cradles; gets in a box when the great eye ticks. `blind`: it never
 // thinks about the lights at all, just goes.
+import { champInput } from './champBot';
 import { boxesOverlap, bodyBox } from '../src/game/collision';
 import type { Vec3 } from '../src/game/collision';
 import { PLAYER_BODY } from '../src/game/player';
@@ -24,7 +25,7 @@ export const ROUTE: Way[] = [
   w(5.7, 0, 11.7, stop), w(11.2, 0, 5.3, stop), w(9.9, 0, -4.2, stop), w(12.2, 0, -10.6, stop), w(15, 0, -12.4), w(15, 0, -14.7), w(0.4, 8, -14.7),
   w(-5.2, 8, -12.4, stop), w(-12.4, 8, -12.8), w(-12.6, 8, -8.2, stop), w(-12.6, 8, -2.4, stop), w(-12.8, 8, 3, jump), w(-12.6, 8, 4.8, stop), w(-12.6, 8, 12.4, stop), w(-4.7, 8, 12.7, stop), w(-2.8, 8, 13.2), w(2.2, 8, 13.2, jump), w(4, 8, 12.7, stop), w(9.7, 8, 12.8, stop), w(14.7, 8, 11.4), w(14.7, 16, -3),
   w(14.6, 16, -4.6, stop), w(11.4, 16, -4.4), w(5.6, 16, -4, stop), w(5.4, 16, 4, stop), w(3.4, 16, 7), w(-1.4, 16, 6.9, stop), w(-1.6, 16, 2.2, stop), w(-10.4, 16, 2.2, stop), w(-10.6, 16, -2.6, stop), w(-1.2, 16, -2.8, stop), w(-1.2, 16, -7.6, stop), w(-11.4, 16, -7.8, stop), w(-11.6, 16, -12.4), w(-14.7, 16, -13), w(-14.7, 24, 3),
-  w(-14.4, 24, 4), w(-10, 24, 5), w(0.5, 24, 5), w(9.5, 24, 5, { when: (s) => s.mini?.state !== 'on' }), w(12.3, 24, 2.6), w(12.6, 24, -1.6),
+  w(-14.4, 24, 4), w(-10, 24, 5), w(0.5, 24, 5), w(9.5, 24, 5, { when: (s) => s.midOver }), w(12.3, 24, 2.6), w(12.6, 24, -1.6),
   w(13.6, 24, -2.6, { stop: true, turn: true }), w(13.8, 24, -9.2, { when: (s) => !!s.watching!.beam!.open }), w(19.2, 24, -9.2), w(18.6, 24, -11.4),
   w(18.6, 25.4, -16.2, jump), w(18.4, 25.4, -18.6, stop), w(13.6, 27, -19, jump), w(12, 27, -18.4, stop), w(9.2, 27, -19),
   w(4.4, 27.4, -19, { jump: true, when: (s) => s.movers[0].at < 0.02, ride: 0 }), w(-8.6, 28.6, -19, { jump: true, when: (s) => s.movers[0].at > 0.98 }), w(-10.8, 28.6, -18.6, stop), w(-12.2, 28.6, -19),
@@ -84,6 +85,8 @@ export class TowerBot {
   }
 
   input(): SimInput {
+    const champ = champInput(this.sim);
+    if (champ) return champ;
     if (this.sim.player.grounded && this.i > 0 && this.sim.player.pos.y < Math.min(ROUTE[this.i].y, ROUTE[this.i - 1].y) - 1.2) this.lost(); // (fell)
     const sim = this.sim, p = sim.player, out: SimInput = { ...idle }, W = sim.watching!;
     this.press = Math.max(0, this.press - DT);
@@ -201,7 +204,8 @@ export function climb(seed: number, o: { blind?: boolean; max?: number; from?: n
     const at = bot.i;
     sim.step(bot.input(), DT);
     if (bot.i !== seenI) { seenI = bot.i; seenT = t; }
-    if (t - seenT > 45 && sim.mini?.state !== 'on') { const p = sim.player.pos; log.push({ i: at, t, what: `STUCK (${p.x.toFixed(1)},${p.y.toFixed(1)},${p.z.toFixed(1)})` }); stuck++; break; }
+    if (sim.midOn) seenT = t;
+    if (t - seenT > 45 && !sim.midOn) { const p = sim.player.pos; log.push({ i: at, t, what: `STUCK (${p.x.toFixed(1)},${p.y.toFixed(1)},${p.z.toFixed(1)})` }); stuck++; break; }
     for (const e of sim.drain() as SimEvent[]) {
       if (e.type === 'hurt') { hurt += e.amount; log.push({ i: at, t, what: `hurt ${e.amount}` }); }
       if (e.type === 'snipe') { caught++; const f = e.from, W = sim.watching!, k = W.lamps.findIndex((l) => l.cone.lens.x === f.x && l.cone.lens.z === f.z); log.push({ i: at, t, what: `caught by ${k >= 0 ? `lamp ${k}` : f.y > 76.3 ? 'eye' : `watcher ${W.watchers.findIndex((q) => Math.hypot(q.pos.x - f.x, q.pos.z - f.z) < 0.6)}`} (${sim.player.pos.x.toFixed(1)},${sim.player.pos.y.toFixed(1)},${sim.player.pos.z.toFixed(1)}) planned ${bot.guess.toFixed(1)} ${sim.enemies.some((q) => q.alive) ? 'foes' : ''}` }); }

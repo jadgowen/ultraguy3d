@@ -5,7 +5,7 @@
 //    closed with one of FACE's skins, fed by the pylon up on the broken column. An air pocket in its side.
 //  - THE SLIPSTREAM: the sea rushing down a winding tunnel, and you with it, out through a wall of standing water into
 //  - THE DRY WELL: a hall FACE has pushed the sea out of. The water stands up round it, and in columns: swim up one, out
-//    of the side of it, onto a ledge. THE DRY WELL's ambush on its floor. The pylon at the top holds the sea back; shoot
+//    of the side of it, onto a ledge. (No miniboss: LURE's the one that's after you, all the way down.) The pylon at the top holds the sea back; shoot
 //    it, and in it all comes, and carries you up to the way out.
 //  - THE BLACK: no light but one, and it isn't a pylon. It's LURE's. All the way down the tunnels it comes after you.
 //  - THE GATE: FACE's front door, too thick to shoot. But LURE can't stop.

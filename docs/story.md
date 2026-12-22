@@ -152,7 +152,7 @@ Keep up with it, over what it knocks down on the way, and corner it in a water t
 *As built:* he has no tools yet, so the city throws him: the coils VERTEX sheds. Two roofs, then a coil over the
 avenue; a great FIZZ sign, whose one bolt VERTEX takes out, so it falls for a bridge; a long roof with VERTEX stomping
 at the end of it (jump the red shockwaves); a dead end on a skylight, which it comes down through with you on it;
-the atrium, its ambush, and up the balconies by coil; a tower going up (girders, a crane's load, loose planks); and
+the atrium, THE WRECKER let down after you, and up the balconies by coil; a tower going up (girders, a crane's load, loose planks); and
 a girder over a pivot: you on one end, VERTEX down on the other, and over downtown to the water tower.
 *The fight:* the water tower is a big one (its floor 24 m across, a ledge round it with crates), roofed, with a skylight hatch VERTEX drops in through, windows round it, and steel-plated walls inside. VERTEX's shell
 of plates is shut while it hops, ricochets and slams, and plain shots glance off it. It opens when VERTEX is stuck
@@ -169,7 +169,7 @@ clean slanting lines and slides off into nothing.
 *Boss: EDGE, a duel on Grid Square. You get: EDGE BLADE.*
 *As built:* one way through, 540 m of it, a section at a time (each a stretch of street with its buildings, gone
 whole when the cut reaches its end): the avenue, Market Street, up scaffolding and over the rooftops, along the side
-of a forty-floor tower lying across the gap, down through the underpass, Meridian Plaza (the miniboss: the cut waits
+of a forty-floor tower lying across the gap, down through the underpass, Meridian Plaza (SNIPS: the cut waits
 for you to finish it), then a last avenue with the cut at a rush. On the way: bits missing from the road, slabs he's
 already cut through (they hold a second), and his cuts coming down ahead of you as well, across the road (cross
 between them) or down it at you (jump the low, slide under the high). No shield yet, so life's the budget: small
@@ -265,7 +265,7 @@ as glass. This side of one, the world; that side, only its lines. And past them 
 *Boss: CLIP, on an island at the edge. You get: CLIP DASH.*
 *As built (rebuilt, round 186):* the last town, a sheet going up and down its high street (a bridge that's only there when
 it isn't drawn); roofs that are drawn and not, turn about; a road that isn't there till you shoot a sheet's handle and
-shove it along; a clock tower the same, lying flat; a power line down. Then THE GLITCH, and then the edge itself comes
+shove it along; a clock tower the same, lying flat; a power line down. Then Z-FIGHT, and then the edge itself comes
 on behind you, and you run for the island.
 *The fight:* CLIP keeps to the undrawn side of a sheet, where nothing touches it. Shove the sheet over it, and it's in the
 world: solid, stuck, open. Then two sheets, closing in, and copies of it to delete. Then it slams the lot in on you, and

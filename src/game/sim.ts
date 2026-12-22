@@ -2,6 +2,7 @@
 // draws what it holds, and plays the events it reports.
 import { ALL_TOOLS, type ToolId } from './tools';
 import { VERTEX, waveHits } from './vertex';
+import { CHAMP, type Champ, type ChampKind, champSolids, createChamp, hitPart, onItsGround, resetChamp, stepChamp } from './champion';
 import { MINI, type MinibossSpec, WALL, fieldPosts, inField as inMiniField, inMiniGround, insideField, wallBox, wallLanes, wavePlaces } from './miniboss';
 import { type Blow, REACT, airborne, ebbPoise, reeling, stepStagger, takeBlow } from './react';
 import { BLADE, type BladeState, PARRY, createBlade, inCut, parrying, type SlashWave, stepBlade, trySweep, waveCuts } from './blade';
@@ -387,6 +388,8 @@ export type SimEvent =
   | { type: 'miniStart'; name: string; at: Vec3 }
   | { type: 'miniWave'; n: number; of: number; at: Vec3 }
   | { type: 'miniDone'; name: string; at: Vec3 }
+  /** A champion (src/game/champion.ts): start, dead, done, left, or something it did. */
+  | { type: 'champ'; what: string; kind: ChampKind; at: Vec3 }
   /** A wall machine's eye: opening (its lane warns), its lane burning, shut. */
   | { type: 'wallEye'; what: 'open' | 'beam' | 'shut'; at: Vec3; lane: number }
   /** A wall machine, beaten: it comes down. */
@@ -1208,6 +1211,7 @@ export class Sim {
       if (b.watched && !this.watch.get(b)!.solid) return false;
       if (b.drawn && !this.drawnNow.has(b)) return false;
       if (this.cosmos && b.group && this.cosmosRoad.has(b.group) && !this.cosmos.road.has(b.group)) return false;
+      if (b.group && this.champ?.gone.has(b.group)) return false;
       const t = this.arenaTiles.get(b);
       return !t || tileSolid(t);
     };
@@ -1234,6 +1238,8 @@ export class Sim {
     if (this.mini?.state === 'on') this.solidsNow.push(...this.mini.posts);
     // Its wall, till it's beaten
     if (this.mini?.wall && this.mini.state !== 'done') this.solidsNow.push(this.mini.wall.slab);
+    // A champion: the way on barred till it's down
+    if (this.champ) this.solidsNow.push(...champSolids(this.champ));
     // CLIP's sheets: what they cut, as it is now (nothing's ever drawn where you're standing: it waits till you're out)
     if (body) {
       this.solidsNow = this.solidsNow.map((b) => ((b as Block).sheets ? cutBlock(sheets, b as Block) : b)).filter((b): b is Box => !!b && !((b as Block).sheets && boxesOverlap(body, b)));
@@ -1424,6 +1430,10 @@ export class Sim {
     }
     if (mini && mini.state !== 'done' && mini.wall) mini.wall = this.freshWall(mini.spec);
     if (mini) this.updateSolids();
+    if (this.champ && this.champ.state !== 'done') {
+      resetChamp(this.champ);
+      this.updateSolids();
+    }
     // CULL's ships go, and come again (the town's machines are all back, so are its waves)
     this.dropships = [];
     this.quietProportion();
@@ -1613,6 +1623,18 @@ export class Sim {
       if (what) this.emit({ type: 'web', what, at: { ...q.pos } });
       return !!what;
     } });
+    // A champion's parts: the soft one, open or not; its armour
+    const ch = this.champ;
+    if (ch) for (const q of ch.parts) out.push({ pos: q.pos, radius: q.radius, alive: ch.state === 'on' && q.alive, key: q, hit: (dmg) => {
+      const at = { ...q.pos }, r = hitPart(ch, q, dmg);
+      if (r === 'glanced') { this.emit({ type: 'guarded', at }); return false; }
+      this.emit({ type: 'enemyHit', at, dmg, key: q });
+      if (r !== 'down') return false;
+      this.enemyShots = [];
+      this.updateSolids();
+      this.emit({ type: 'champ', what: 'dead', kind: ch.spec.kind, at: { ...ch.pos } });
+      return true;
+    } });
     // The town's own handles, the express's engine, and the one that grows you back
     for (const s of this.stretches) out.push({ pos: stretchHandle(s), radius: STRETCH.radius, alive: stretchLive(s), key: s, hit: (dmg) => {
       const at = stretchHandle(s), what = hitStretch(s, dmg);
@@ -1757,7 +1779,7 @@ export class Sim {
         return true;
       } }));
       if (g.spec.bell) out.push({ pos: g.spec.bell, radius: 1.3, alive: true, key: g.spec.bell, hit: () => {
-        if (g.rung < 0 && (!this.mini || this.mini.state === 'done')) {
+        if (g.rung < 0 && this.midOver) {
           g.rung = 0;
           this.emit({ type: 'glow', what: 'bell', at: { ...g.spec.bell! } });
           this.cullGroup('bellgate', 'broken', { ...g.spec.bell! });
@@ -2599,7 +2621,7 @@ export class Sim {
     if (!w?.on) return;
     // (Not while a boss is awake: it's done with by then)
     if (this.boss && this.boss.mode !== 'dormant') return;
-    const r = stepSweep(w, dt, along(w.spec, this.player.pos), (id) => (id === 'mini' ? !this.mini || this.mini.state === 'done' : this.fired.has(id)));
+    const r = stepSweep(w, dt, along(w.spec, this.player.pos), (id) => (id === 'mini' ? this.midOver : this.fired.has(id)));
     if (r.warn) this.emit({ type: 'sweepWarn', groups: [...r.warn.groups] });
     for (const gone of r.gone) {
       for (const g of gone.groups) this.cullGroup(g, 'cut');
@@ -2791,7 +2813,7 @@ export class Sim {
     const w = this.watching;
     if (!w || (this.boss && this.boss.mode !== 'dormant') || this.dying > 0) return;
     // (Ringed in by the miniboss: they know where you are, and it's not the light's business)
-    if (this.mini?.state === 'on') w.wait = Math.max(w.wait, 1);
+    if (this.midOn) w.wait = Math.max(w.wait, 1);
     const p = this.player, body = bodyBox(p.pos, bodyOf(p));
     const o = stepSeen(w, dt, { chest: this.chest(), feet: p.pos, body, firing: input.fireHeld || input.firePressed || !!input.blastPressed, sight: (a, c) => this.sight(a, c) });
     if (o.warned) this.emit({ type: 'spotted', at: { ...p.pos } });
@@ -2866,7 +2888,7 @@ export class Sim {
     const g = this.glow;
     if (!g || this.dying > 0) return false;
     const b = this.boss, p = this.player;
-    const o = stepGlow(g, dt, { feet: p.pos, chest: this.chest(), movers: this.movers.map((m) => ({ by: m.spec.by, at: m.at })), safe: this.mini?.state === 'on' || (!!b && b.mode !== 'dormant') });
+    const o = stepGlow(g, dt, { feet: p.pos, chest: this.chest(), movers: this.movers.map((m) => ({ by: m.spec.by, at: m.at })), safe: this.midOn || (!!b && b.mode !== 'dormant') });
     for (const c of o.cues) this.emit({ type: 'glow', what: c.what, at: c.at });
     let changed = false;
     const you = this.chest();
@@ -3117,6 +3139,7 @@ export class Sim {
     const inBox = (a: Box) => p.x > a.min.x && p.x < a.max.x && p.y > a.min.y && p.y < a.max.y && p.z > a.min.z && p.z < a.max.z;
     for (const t of this.level.triggers ?? []) {
       if (this.fired.has(t.id) || !t.areas.some(inBox)) continue;
+      if (this.champ && this.champ.state !== 'done' && this.champ.spec.holds?.includes(t.id)) continue; // (it's got its mind on something else)
       this.fired.add(t.id);
       this.emit({ type: 'trigger', id: t.id });
       if (t.id.startsWith(CLIP_WALL) && this.culled.has(t.id)) {
@@ -3184,6 +3207,7 @@ export class Sim {
     this.startDeep();
     // (From the start again: the miniboss is there to beat again too)
     if (this.mini?.state === 'done') this.mini.state = 'waiting';
+    if (this.champ) resetChamp(this.champ);
     this.scaleAct = 1;
     this.vantageAct = 1;
     this.startVantage();
@@ -4172,7 +4196,7 @@ export class Sim {
         x.t = EXPRESS.gap - 1;
         for (const g of xs.hides) this.cullGroup(g, 'lifted');
       }
-      const quiet = Math.abs(p.pos.z - x.spec.z) > 60 || (!!this.boss && this.boss.mode !== 'dormant');
+      const quiet = !this.midOver || Math.abs(p.pos.z - x.spec.z) > 60 || (!!this.boss && this.boss.mode !== 'dormant');
       if (!quiet) {
         const what = stepExpress(x, dt);
         if (what) this.emit({ type: 'express', what, at: { x: x.dir > 0 ? x.spec.x0 : x.spec.x1, y: x.spec.y + 2, z: x.spec.z } });
@@ -4807,6 +4831,76 @@ export class Sim {
     }
   }
 
+  /** The stage's champion (src/game/champion.ts), if it has one. */
+  private champState?: Champ | null;
+  get champ(): Champ | null {
+    if (this.champState === undefined) this.champState = this.level.champion ? createChamp(this.level.champion) : null;
+    return this.champState;
+  }
+  /** Whatever stands between you and the boss: on now; done with (or there isn't one). */
+  get midOn(): boolean {
+    return this.mini?.state === 'on' || this.champ?.state === 'on' || this.champ?.state === 'dying';
+  }
+  get midOver(): boolean {
+    return (!this.mini || this.mini.state === 'done') && (!this.champ || this.champ.state === 'done');
+  }
+
+  /** The champion: walk onto its ground and it starts; what it does to you; down, and it's done. */
+  private stepChampion(dt: number): void {
+    const c = this.champ, p = this.player;
+    if (!c || c.state === 'done') return;
+    if (c.state === 'waiting') {
+      if (this.dying > 0 || this.cinema || !p.grounded || !onItsGround(c, p.pos)) return;
+      c.state = 'on';
+      // (its ground's its own: whatever of the stage's was about there clears off)
+      const g = c.spec.ground;
+      let gone = 0;
+      for (const e of this.enemies) {
+        if (!e.alive || Math.abs(e.pos.y - c.spec.at.y) > 14 || e.pos.x < g.x0 - 6 || e.pos.x > g.x1 + 6 || e.pos.z < g.z0 - 6 || e.pos.z > g.z1 + 6) continue;
+        e.alive = false;
+        gone++;
+      }
+      if (gone) this.emit({ type: 'arenaCleared', n: gone });
+      this.enemyShots = [];
+      this.updateSolids();
+      this.emit({ type: 'champ', what: 'start', kind: c.spec.kind, at: { ...c.spec.at } });
+      return;
+    }
+    const out = stepChamp(c, dt, { feet: p.pos, chest: this.chest(), grounded: p.grounded, tall: bodyOf(p).hi.y, safe: this.invuln > 0 || this.dying > 0, ghost: ghosted(this.clipDash), rng: this.rng });
+    if (out.changed) this.updateSolids();
+    for (const q of out.cues) this.emit({ type: 'champ', what: q.what, kind: c.spec.kind, at: q.at });
+    this.enemyShots.push(...out.shots);
+    for (const h of out.hurts) this.hurt(h.damage, h.from);
+    if (out.crush) this.crushRound(out.crush.at, out.crush.r);
+    if (c.state === 'dying' && c.t >= CHAMP.dying) {
+      c.state = 'done';
+      this.updateSolids();
+      this.hp = MAX_HP;
+      this.emit({ type: 'champ', what: 'done', kind: c.spec.kind, at: { ...c.pos } });
+      if (this.boltDrops) this.emit({ type: 'boltsGot', n: CHAMP.bolts, at: { x: p.pos.x, y: p.pos.y + 1.5, z: p.pos.z } });
+      return;
+    }
+    if (c.state !== 'on') return;
+    // Walked off and left it: it settles down again
+    const g = c.spec.ground, off = Math.max(g.x0 - p.pos.x, p.pos.x - g.x1, g.z0 - p.pos.z, p.pos.z - g.z1, Math.abs(p.pos.y - c.spec.at.y) - 16);
+    c.away = off > CHAMP.leave ? c.away + dt : 0;
+    if (c.away < CHAMP.leaveFor) return;
+    resetChamp(c);
+    this.updateSolids();
+    this.emit({ type: 'champ', what: 'left', kind: c.spec.kind, at: { ...c.spec.at } });
+  }
+
+  /** Something the size of a block of flats walks through the town's small things. */
+  private crushRound(at: Vec3, r: number): void {
+    const gone = new Map<string, Block>();
+    for (const b of this.level.blocks) {
+      if (!b.breakable || !b.group?.startsWith('mini') || this.culled.has(b.group) || gone.has(b.group)) continue;
+      const dx = Math.max(b.min.x - at.x, 0, at.x - b.max.x), dz = Math.max(b.min.z - at.z, 0, at.z - b.max.z);
+      if (Math.hypot(dx, dz) < r && b.max.y > at.y) gone.set(b.group, b);
+    }
+    for (const [g, b] of gone) this.cullGroup(g, 'broken', { x: (b.min.x + b.max.x) / 2, y: b.max.y, z: (b.min.z + b.max.z) / 2 });
+  }
+
   /** The stage's miniboss, if it has one: waiting for you, on (its field up), done. */
   private miniState?: {
     spec: MinibossSpec; state: 'waiting' | 'on' | 'done'; wave: number; next: number; posts: Box[]; most: number;
@@ -4899,6 +4993,8 @@ export class Sim {
 
   /** The miniboss's bar: its name and wave, and what's left of the wave in there (null: not on). */
   miniBar(): { name: string; hp: number; max: number } | null {
+    const c = this.champ;
+    if (c && (c.state === 'on' || c.state === 'dying')) return { name: c.spec.name, hp: c.hp, max: c.max };
     const m = this.mini;
     if (!m || m.state !== 'on' || (m.wave < 0 && !m.wall)) return null;
     const s = m.spec;
@@ -5070,6 +5166,7 @@ export class Sim {
     this.stepArena(dt);
     this.stepMovers(dt);
     this.stepMini(dt);
+    this.stepChampion(dt);
     const solids = this.solids;
 
     // Player (or the Ray Line pulling him)
@@ -5284,6 +5381,14 @@ export class Sim {
       }
       else if (sb?.clip && sb.clip.act > 0) this.backOnIsland(sb);
       else if (sb?.ray && sb.mode !== 'dormant') this.player.pos = { x: sb.spawn.x, y: sb.spawn.y + 0.1, z: sb.spawn.z + 9 };
+      else if (this.champ?.state === 'on') {
+        // Off a champion's ground: back on it, on the side you came in
+        const c = this.champ.spec;
+        p.pos = { x: c.at.x, y: c.at.y + 0.05, z: c.ground.z1 - 1.6 };
+        p.vel = v3();
+        p.yaw = 0;
+        this.invuln = INVULN_TIME * 1.5;
+      }
       else this.placeAtCheckpoint();
       if (this.dying > 0) return;
     }

@@ -1,5 +1,6 @@
 // A bot that plays Mission 2's city (the real sim, everything on): along the way by its waypoints, jumping what's
 // missing, sliding under what's low, waiting out EDGE's cuts, shooting what's near. Not clever, not lucky.
+import { champInput } from './champBot';
 import { bodyBox, boxesOverlap } from '../src/game/collision';
 import { PLAYER_BODY } from '../src/game/player';
 import type { SimEvent, SimInput } from '../src/game/sim';
@@ -63,6 +64,8 @@ export class CityBot {
 
   input(): SimInput {
     const sim = this.sim, p = sim.player, b = sim.boss;
+    const champ = champInput(sim);
+    if (champ) return champ;
     const out: SimInput = { ...idle };
     this.jump = Math.max(0, this.jump - DT);
     const s = this.s;

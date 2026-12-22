@@ -1701,3 +1701,52 @@ export const FIT: Record<ToolId, { before: Line[]; after: Line[] }> = {
     ],
   },
 };
+
+/** The champions (src/game/champion.ts): one on each stage, on the way to its boss. On walking in; its soft part showing for the first time; done. */
+export const CHAMPS: Record<string, { start: Line[]; open: Line[]; done: Line[] }> = {
+  wrecker: {
+    start: [R("Somebody's lowering something through the hole you made. That's... a wrecking ball. That's a WRECKING BALL. Move!")],
+    open: [R("It's stuck in the wall! There's a hatch on the back of it. Quick, before the crane pulls it out!")],
+    done: [R("Everybody in one piece? Good. It's left coils all the way up the balconies. Follow them out!")],
+  },
+  snips: {
+    start: [J("Dude. Scissors. Those are scissors, and they're WALKING."), R("They lie down before they snip. When they lie down, you jump!")],
+    open: [R("It's jammed! That screw's all that's holding the two halves together. Shoot the screw!")],
+    done: [J("You beat scissors! ...You're rock, man. You're ROCK.")],
+  },
+  index: {
+    start: [R("It's a book. It's a very big, very cross book. Hang on, there's a picture on the page. Is that... is that YOU?")],
+    open: [R("It's shut itself. And its clasp's come undone. Go on, before it finds its place again!")],
+    done: [R("And that's the end of that. The lens room's through the doorway. Mind the beam.")],
+  },
+  ringer: {
+    start: [J("Who's ringing it, man? There's nobody UP there. Who's RINGING it?"), R("Jump the ring every time it tolls. And look up inside it when it swings your way!")],
+    open: [J("There's EYES in there! Shoot the eyes! No, the thing under the eyes!")],
+    done: [R("It's gone quiet. The old bell over the way out should ring for you now. Give it a shot.")],
+  },
+  zfight: {
+    start: [R("There's two of them, and they're... flickering? Oh! They're both trying to be in the same place. There's only room for one!"), R("So put them there. Get right between them, and when they come at you, don't be.")],
+    open: [R("They're stuck in each other! Now! Get both of them!")],
+    done: [R("Now there's none. The road's open. And, um. There's a bit less world behind you than there was. Go on!")],
+  },
+  windup: {
+    start: [R("That's a toy! That's a tin toy, I had that one! It was THIS big. SCALE's got hold of it."), R("It winds up, at the back. It's tin at the front. You're quicker than it is: get round behind it!")],
+    open: [R("It's run down! Look at it, winding itself up again. All that time it can't do a thing!")],
+    done: [R("I'll look for the bits of that later. I always wanted the key.")],
+  },
+  tessellate: {
+    start: [R("It's a lovely floor, that. All birds. No gaps at all. ...Ultraguy, why's it shivering?"), R("The ones that shiver are about to LEAVE. Stand on the others!")],
+    open: [R("They're all following the gold one. So don't shoot at all of them. Shoot at the gold one!")],
+    done: [R("There. Every bird back where it goes. Let's not walk on that floor again, eh?")],
+  },
+  bobbin: {
+    start: [R("That's MESH's wire, all wound up, and it's live. Don't tread on what it leaves!"), R("It's in a straight line every time. It'd never get over its own... oh. OH. Lead it across one!")],
+    open: [R("Ha! It tripped! It's all undone, you can see right in. Go on!")],
+    done: [R("That's the last of the loose ends. ...Well. There's the big one.")],
+  },
+  cursor: {
+    start: [R("That's a mouse pointer. That's a real one. I think that's... I think that's how CULL sees us. From out there."), R("If it draws a box round you, don't be in the box!")],
+    open: [R("It's thinking! Too much open at once. Shoot the little hourglass!")],
+    done: [R("Not responding. Good. Leave it like that. It's only a little way now.")],
+  },
+};

@@ -6,7 +6,7 @@
 //   the well       the tower's hollow foot: a lamp turning on the column in the middle, pillars; up the stairs to a
 //                  ring gallery with two beams going round it, and gaps
 //   the archive    stacks, watchers on their rounds (a cut in the back does it), ceiling lamps and the fuse for them
-//   the reading room  a stand-up fight (the miniboss)
+//   the reading room  THE INDEX: a book with a grudge
 //   the lens room  its own light, loose, burning: turn the mirrors till it's in its cell
 //   the outside    round the tower on ledges, over the clouds, searchlights on you, two cradles to ride
 //   the shaft      up the hollow middle, and the great eye at the top opens every few seconds: be in a box when it does

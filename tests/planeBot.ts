@@ -1,6 +1,7 @@
 // A bot that goes through CLIP's level (the real sim, everything on): over the bridge while it's there, across the
 // swinging sheets jump by jump, shoving the ones with handles and following the road they draw, up the tower, down the
 // power line, through THE GLITCH, and away from the edge. `idler`: it never shoots a handle.
+import { champInput } from './champBot';
 import { PLAYER_BODY } from '../src/game/player';
 import { bodyBox, boxesOverlap } from '../src/game/collision';
 import type { Vec3 } from '../src/game/collision';
@@ -40,6 +41,8 @@ export class PlaneBot {
     this.since = this.sim.time;
   }
   input(): SimInput {
+    const champ = champInput(this.sim);
+    if (champ) return champ;
     const s = this.sim, p = s.player, out: SimInput = { ...idle };
     this.press -= DT;
     this.rapid = (this.rapid + 1) % 14;
@@ -120,7 +123,7 @@ export function through(seed: number, o: { idler?: boolean; max?: number; from?:
     sim.step(bot.input(), DT);
     if (bot.i !== seenI) { seenI = bot.i; seenT = t; const n = ROUTE[bot.i].name; if (n && !(n in marks)) marks[n] = Math.round(t); }
     const p = sim.player.pos, here = `${p.x.toFixed(1)},${p.y.toFixed(1)},${p.z.toFixed(1)}`;
-    if (sim.mini?.state === 'on') seenT = t;
+    if (sim.midOn) seenT = t;
     if (t - seenT > 30) { log.push(`${t.toFixed(0)}s STUCK at ${bot.i} (${here}) for ${JSON.stringify(ROUTE[bot.i])}`); break; }
     const evs = sim.drain() as SimEvent[];
     o.onStep?.(sim, bot, evs);

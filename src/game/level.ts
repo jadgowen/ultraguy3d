@@ -4,6 +4,7 @@ import type { RunHazard } from './runHazards';
 import type { Box, Vec3 } from './collision';
 import type { BossSpawn } from './boss';
 import type { EnemySpawn } from './enemies';
+import type { ChampSpec } from './champion';
 import type { MinibossSpec } from './miniboss';
 import type { RoomSpec, SwitchSpec, PadSpec } from './turn';
 import type { CollapseSpec } from './collapse';
@@ -348,6 +349,8 @@ export interface Level {
   fields?: Box[];
   /** Its miniboss (src/game/miniboss.ts): a ringed fight of waves between you and its boss. */
   miniboss?: MinibossSpec;
+  /** Its champion (src/game/champion.ts): one big thing of its own, between you and its boss. */
+  champion?: ChampSpec;
 }
 
 const b = (kind: BlockKind, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Block => ({

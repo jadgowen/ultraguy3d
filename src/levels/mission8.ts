@@ -6,7 +6,7 @@
 //  3. The swell: big ones, and walls across them far too tall to jump. Off the top of a swell, they aren't.
 //  4. The stair: nothing there but points. Light three and there's a face to stand on: up, a face at a time, round a
 //     tower hung upside down; then a run of them that come undone behind you.
-//  5. The knit wall: one loose thread. Ray Line it. LOOSE ENDS (the miniboss) behind it.
+//  5. The knit wall: one loose thread. Ray Line it. BOBBIN behind it.
 //  6. Hunted: a sheet with a few solid scraps in it, and it's awake, and it's under you. Three pins hold the sheet up:
 //     get to them, shoot them out, and all of it goes down, and you with it.
 //  7. The remake: it's trying to remember the world. Streets of wire throw themselves up as you run, the way under
@@ -115,7 +115,7 @@ const blocks: Block[] = [
   deck(-6, 6, -149, -140, 0),
   block('wall', HUNG_TOWER),
   block('block', box(-5.2, 1.6, -177.2, 0.7, 3, -166.8)),
-  // The top of the stair, the far end of the one that comes undone, and LOOSE ENDS
+  // The top of the stair, the far end of the one that comes undone, and BOBBIN's floor
   deck(-6, 6, -206, -196, HIGH),
   deck(-9.5, 9.5, -250.4, -242, HIGH),
   deck(-13, 13, -275, -250.4, HIGH, 'floor'),
