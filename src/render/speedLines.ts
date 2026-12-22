@@ -50,13 +50,13 @@ export class SpeedLines {
     this.kick = Math.max(0, this.kick - dt * 2.5);
     const want = on ? speedAmount(speed, this.kick) : 0;
     this.amount += (want - this.amount) * Math.min(1, dt * (want > this.amount ? 14 : 6));
-    const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
     if (this.amount < 0.02) {
       if (this.drawn) this.g.clearRect(0, 0, this.canvas.width, this.canvas.height);
       this.drawn = false;
       return;
     }
-    // (half resolution is plenty for streaks)
+    // (Asked only when there's something to draw: it makes the browser lay the page out. Half resolution is plenty for streaks)
+    const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
     const cw = Math.max(1, Math.round(w / 2)), ch = Math.max(1, Math.round(h / 2));
     if (this.canvas.width !== cw || this.canvas.height !== ch) {
       this.canvas.width = cw;

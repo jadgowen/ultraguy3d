@@ -272,9 +272,37 @@ class WarpFx {
   }
 }
 
+/** A part this small for how far off it is (its radius over the distance: about a pixel) isn't drawn. */
+const SPECK = 0.0022;
+/** A machine's parts, the biggest first, and how many of them are being drawn: the rivets go first as it gets farther off. */
+class Specks {
+  private readonly parts: { o: THREE.Object3D; r: number; mask: number }[] = [];
+  private shown: number;
+  constructor(root: THREE.Object3D) {
+    root.updateWorldMatrix(true, true);
+    const size = new THREE.Vector3();
+    root.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh || !m.geometry.attributes.position) return;
+      if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+      m.getWorldScale(size);
+      this.parts.push({ o, r: m.geometry.boundingSphere!.radius * Math.max(size.x, size.y, size.z), mask: o.layers.mask });
+    });
+    this.parts.sort((a, b) => b.r - a.r);
+    this.shown = this.parts.length;
+  }
+  /** From `far` off (0: all of them). */
+  at(far: number): void {
+    const least = far * SPECK, p = this.parts;
+    // (a little slack one way, so none flickers in and out at the edge)
+    while (this.shown > 0 && p[this.shown - 1].r < least) p[--this.shown].o.layers.mask = 0;
+    while (this.shown < p.length && p[this.shown].r > least * 1.1) p[this.shown].o.layers.mask = p[this.shown++].mask;
+  }
+}
+
 export class EnemyMeshes {
   /** Each machine's model (and its warp-in column, if it warped in), by the machine. */
-  private readonly models = new Map<Enemy, { m: EnemyMesh; fx: WarpFx | null }>();
+  private readonly models = new Map<Enemy, { m: EnemyMesh; fx: WarpFx | null; specks: Specks }>();
   private last: readonly Enemy[] = [];
   private lastLength = -1;
 
@@ -301,14 +329,14 @@ export class EnemyMeshes {
     if (gone.length) this.free(gone);
   }
 
-  private add(e: Enemy): { m: EnemyMesh; fx: WarpFx | null } {
+  private add(e: Enemy): { m: EnemyMesh; fx: WarpFx | null; specks: Specks } {
     const m = MESHES[e.kind](e);
     m.root.traverse((o) => { o.castShadow = !m.noShadow?.includes(o); });
     for (const f of m.flashMats) roleRim(f.mat, e.kind); // (its role, in a rim of colour)
     this.scene.add(m.root);
     const fx = e.spawned && (e.warp ?? 0) > 0 ? new WarpFx() : null;
     if (fx) this.scene.add(fx.root);
-    const k = { m, fx };
+    const k = { m, fx, specks: new Specks(m.root) };
     this.models.set(e, k);
     return k;
   }
@@ -331,8 +359,9 @@ export class EnemyMeshes {
   /** The model of the machine that was at `at` (just destroyed), to break up (src/render/debris.ts). */
   shatter(at: Vec3, kind: Enemy['kind'], debris: Debris, floor: number | null, push?: Vec3): void {
     const e = this.last.find((k) => k.kind === kind && Math.hypot(k.pos.x - at.x, k.pos.y - at.y, k.pos.z - at.z) < 0.05);
-    const m = e && this.models.get(e)?.m;
+    const k = e && this.models.get(e), m = k?.m;
     if (!m) return;
+    k!.specks.at(0); // (all of it, to break up)
     const white = new Set<THREE.Material>(m.flashMats.map((f) => f.mat));
     const palette = new Map<THREE.Material, THREE.Color>(m.flashMats.map((f) => [f.mat, f.color]));
     debris.shatter(m.root, floor, white, palette, push);
@@ -346,7 +375,7 @@ export class EnemyMeshes {
       const m = k.m;
       const fx = k.fx;
       // Out past the fog: nothing to see (its radius, and a little, of slack)
-      const out = Math.hypot(e.pos.x - eye.x, e.pos.y - eye.y, e.pos.z - eye.z) > far + 4;
+      const off = Math.hypot(e.pos.x - eye.x, e.pos.y - eye.y, e.pos.z - eye.z), out = off > far + 4;
       const warp = e.warp ?? 0;
       if (fx) fx.root.visible = e.alive && warp > 0;
       m.root.visible = e.alive && !out;
@@ -355,6 +384,7 @@ export class EnemyMeshes {
         if (fx) fx.root.visible = false;
         return;
       }
+      k.specks.at(off / sizeOf(e.kind));
       m.root.position.set(e.pos.x, e.pos.y, e.pos.z);
       for (const f of m.flashMats) {
         f.mat.color.copy(e.flash > 0 ? WHITE : f.color);

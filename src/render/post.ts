@@ -93,6 +93,15 @@ export class PostFx {
     this.quad = new FullScreenQuad(this.lines);
   }
 
+  /** Has every shader the stage could want made ready, now, seen or not (else each is made the moment it's first seen,
+   *  and everything waits for it). They're for drawing into this, which matters to how they come out. */
+  warm(scene: THREE.Scene, camera: THREE.Camera, straight: boolean): void {
+    const r = this.renderer, was = r.getRenderTarget();
+    r.setRenderTarget(straight ? null : this.target);
+    r.compile(scene, camera);
+    r.setRenderTarget(was);
+  }
+
   /** Keeps the targets the size of the canvas (call after renderer.setSize / setPixelRatio). */
   resize(): void {
     this.renderer.getDrawingBufferSize(this.size);

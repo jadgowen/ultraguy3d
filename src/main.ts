@@ -63,6 +63,9 @@ import { CubeMeshes, DepthMesh, ViewportMeshes } from './render/depth';
 import { CHUTES as DEPTH_CHUTES, HALL as DEPTH_HALL, WORKS } from './levels/depthworks';
 import { WorksDressing } from './render/works';
 import { SHARPEN, SIDE, UnfoldMeshes } from './render/unfold';
+import { Sharpness } from './render/sharp';
+import { Stills } from './render/stills';
+import { Lamps, lightAll, quickTree } from './render/quick';
 import { UNFOLD } from './game/unfold';
 import { CULL_GROUPS } from './levels/prologue';
 import { SortHall } from './render/sorthall';
@@ -173,12 +176,15 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 const FINE = Math.min(devicePixelRatio, touchDevice ? 1.5 : 2);
 renderer.setPixelRatio(FINE);
 renderer.shadowMap.enabled = true;
+renderer.shadowMap.autoUpdate = false; // (once a frame: `frame` asks for them; not again for the arm, or each portal's view)
+quickTree();
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.autoClear = false;
 renderer.localClippingEnabled = true; // the world's edge (Mission 7)
 container.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
+new Lamps(scene);
 const camera = new THREE.PerspectiveCamera(settings.fov, 1, 0.05, 500);
 camera.rotation.order = 'YXZ';
 scene.add(camera);
@@ -209,10 +215,14 @@ addEventListener('resize', resize);
 resize();
 /** The page is drawn in big pixels, and sharpens as it folds (the Prologue: src/render/unfold.ts). 0: as fine as it goes. */
 let rowsNow = 0;
-function setRows(rows: number): void {
-  if (rows === rowsNow) return;
+/** And if it can't keep up, fewer pixels than it'd like (AUTO RESOLUTION). */
+const sharpness = new Sharpness();
+let partNow = 1;
+function setRows(rows: number, part = 1): void {
+  if (rows === rowsNow && part === partNow) return;
   rowsNow = rows;
-  renderer.setPixelRatio(rows ? Math.min(FINE, rows / Math.max(1, container.clientHeight)) : FINE);
+  partNow = part;
+  renderer.setPixelRatio(rows ? Math.min(FINE, rows / Math.max(1, container.clientHeight)) : FINE * part);
   renderer.domElement.style.imageRendering = rows ? 'pixelated' : '';
   post.resize();
 }
@@ -430,6 +440,9 @@ let weightMeshes: WeightMeshes | null = null;
 let plunge: Plunge | null = null;
 let works: WorksDressing | null = null;
 let unfoldMeshes: UnfoldMeshes | null = null;
+let stills: Stills | null = null;
+/** Frames till every shader's made ready (its lights have to be on first). */
+let warming = 0;
 let sortHall: SortHall | null = null;
 let lighthouse: Lighthouse | null = null;
 const seenHud = new SeenHud(), darkHud = new SeenHud(['#b8d0c8', '#e8f4ec', '#ff6a5a'], '#dfe8e2');
@@ -552,6 +565,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   dialogue.clear();
   sim.restartAfterClear = false; // a clear takes you home
   const root = (stageRoot = new THREE.Group());
+  stills = new Stills(root);
   scene.add(root);
   followSun = buildWorld(root, scene, info.level);
   reflectSky(info.level.theme ?? DEFAULT_THEME);
@@ -671,6 +685,9 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   beamedOut = false;
   fit = null;
   hud.setReady(false);
+  lightAll(scene);
+  sharpness.fresh();
+  warming = 3;
 }
 
 // --- Title, playing, paused ---
@@ -6481,6 +6498,7 @@ const debug = { input: null as Partial<FrameInput> | null };
 if (import.meta.env.DEV) {
   Object.assign(window, {
     __ug: {
+      get stills() { return stills; },
       get sim() { return sim; }, // the current stage's (it changes when you pick another)
       debug, renderer, scene, sound, settings, save, hero, post, start: play, pause, loadChapter, dialogue, toTitle, titleScene, setMode, get flight() { return flight; },
     },
@@ -6556,11 +6574,13 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
   // The frame-rate cap (OPTIONS): this refresh is skipped unless a frame's due (dt runs from the last one drawn)
   if (!frameDue(settings.frameCap, now, last)) return;
-  const dt = Math.min(0.1, (now - last) / 1000);
+  const dt = Math.min(0.1, (now - last) / 1000), went = (now - last) / 1000;
   last = now;
+  if (mode === 'playing' && !document.hidden) setRows(rowsNow, settings.autoRes ? sharpness.frame(went, 1 / (settings.frameCap || 60)) : 1);
+  renderer.shadowMap.needsUpdate = true;
   hud.tick(dt);
   const page = mode !== 'title' && !flight ? sim.unfold : null;
-  setRows(!page || page.mode === 'open' ? 0 : page.mode === 'flat' ? SHARPEN[0][1] : SHARPEN.filter(([t]) => page.t >= t).pop()![1]);
+  setRows(!page || page.mode === 'open' ? 0 : page.mode === 'flat' ? SHARPEN[0][1] : SHARPEN.filter(([t]) => page.t >= t).pop()![1], partNow);
   document.body.classList.toggle('page', !!page && page.mode !== 'open');
   // A pad plugged in: its options show (and on a phone, the title screen's notice goes: play on with the pad)
   document.body.classList.toggle('pad', !!navigator.getGamepads?.().some((g) => !!g));
@@ -7406,6 +7426,8 @@ function frame(now: number): void {
   underwater(inWater(camera.position.x, camera.position.y, camera.position.z, sim.water), dt);
 
   // World first, then the arm on a cleared depth buffer so it never sinks into walls.
+  if (warming > 0 && --warming === 0) post.warm(scene, camera, !settings.bloom && !settings.outlines && settings.colours === 'off');
+  stills?.update();
   viewportMeshes?.renderViews(renderer, scene, camera, sim.viewports);
   drawFrame(
     () => {
@@ -7413,11 +7435,15 @@ function frame(now: number): void {
       camera.layers.set(0);
       renderer.render(scene, camera);
     },
-    () => {
+    // (Only if there's an arm to see; and everything's where it was a moment ago)
+    arm.shown ? () => {
       camera.layers.set(VIEW_LAYER);
+      scene.matrixWorldAutoUpdate = false;
       renderer.render(scene, camera);
-    },
+      scene.matrixWorldAutoUpdate = true;
+    } : undefined,
   );
+  stills?.rest();
   if (between) {
     Object.assign(here, real);
     sim.player.yaw += back.yaw;

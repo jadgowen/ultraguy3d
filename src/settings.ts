@@ -30,6 +30,8 @@ export interface Settings {
   outlines: boolean;
   /** Streaks round the edge of the view at speed. */
   speedLines: boolean;
+  /** Fewer pixels when it can't keep up (src/render/sharp.ts). */
+  autoRes: boolean;
   /** How much the view shakes, 0 (not at all) to 10 (as made). */
   shake: number;
   /** Nothing blinks fast, and what flashes is dimmer (src/render/calm.ts). */
@@ -62,6 +64,7 @@ export const DEFAULTS: Settings = {
   bloom: true,
   outlines: true,
   speedLines: true,
+  autoRes: true,
   shake: 10,
   calm: false,
   colours: 'off',
@@ -76,7 +79,7 @@ export const FRAME_CAPS = [60, 30, 0] as const;
 export type FrameCap = (typeof FRAME_CAPS)[number];
 
 /** The on/off settings (shown as toggles). */
-export type ToggleKey = 'invertY' | 'aimAssist' | 'thirdPerson' | 'leftShoulder' | 'damageNumbers' | 'vibration' | 'bloom' | 'outlines' | 'speedLines' | 'calm';
+export type ToggleKey = 'invertY' | 'aimAssist' | 'thirdPerson' | 'leftShoulder' | 'damageNumbers' | 'vibration' | 'bloom' | 'outlines' | 'speedLines' | 'calm' | 'autoRes';
 
 /** What each setting's range is, for the menu's sliders. */
 export const RANGES = {
@@ -115,6 +118,7 @@ export function clean(raw: unknown): Settings {
     bloom: bool('bloom'),
     outlines: bool('outlines'),
     speedLines: bool('speedLines'),
+    autoRes: bool('autoRes'),
     shake: num('shake'),
     calm: bool('calm'),
     colours: COLOUR_HELP.includes(r.colours as ColourHelp) ? (r.colours as ColourHelp) : DEFAULTS.colours,

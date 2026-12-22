@@ -556,6 +556,7 @@ export class Menus {
     toggle('bloom', 'BLOOM');
     toggle('outlines', 'OUTLINES');
     toggle('speedLines', 'SPEED LINES');
+    toggle('autoRes', 'AUTO RESOLUTION');
     // The frame-rate cap: each press steps to the next (60, 30, off)
     rows.append(this.choice('FRAME RATE CAP', FRAME_CAPS, () => s.frameCap, (c) => { s.frameCap = c; changed(); }, (c) => (c ? `${c} FPS` : 'OFF'), 0));
 

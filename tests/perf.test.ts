@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { createEnemy } from '../src/game/enemies';
 import { EnemyMeshes } from '../src/render/effects';
+import { Sharpness } from '../src/render/sharp';
 import { DEFAULTS, FRAME_CAPS, clean, frameDue } from '../src/settings';
 
 /** Which of `n` display refreshes at `hz` a cap draws on (their numbers). */
@@ -111,5 +112,54 @@ describe("the machines' models", () => {
     far.pos.z = -400;
     em.sync(list, new THREE.Vector3(), 0.2);
     expect(rf.visible).toBe(true);
+  });
+
+  it('leave off the parts too small to see from there, and have them back close to, and to break up', () => {
+    const scene = new THREE.Group(), em = new EnemyMeshes(scene), foe = createEnemy({ kind: 'warden', pos: { x: 0, y: 0, z: 0 } } as never);
+    const seen = (z: number) => { em.sync([foe], new THREE.Vector3(0, 1, z), 0); return meshesOf(scene).filter((m) => m.layers.mask !== 0).length; };
+    const near = seen(3), mid = seen(40), far = seen(140);
+    expect(near).toBe(meshesOf(scene).length);
+    expect(mid).toBeLessThan(near);
+    expect(far).toBeLessThan(mid);
+    expect(far).toBeGreaterThan(3); // (still a machine)
+    expect(seen(3)).toBe(near);
+  });
+});
+
+describe('auto resolution', () => {
+  /** A machine that takes `cpu` a frame whatever, and `gpu` for every pixel there is; on a 60 Hz screen. */
+  const play = (s: Sharpness, secs: number, cpu: number, gpu: number) => {
+    let changes = 0, was = s.scale;
+    for (let t = 0; t < secs;) {
+      const need = Math.max(cpu, gpu * s.scale ** 2), dt = Math.ceil(need * 60 - 1e-6) / 60;
+      t += dt;
+      s.frame(dt, 1 / 60);
+      if (s.scale !== was) { changes++; was = s.scale; }
+    }
+    return changes;
+  };
+  it("leaves the picture alone when it's keeping up", () => {
+    const s = new Sharpness();
+    expect(play(s, 60, 0.005, 0.012)).toBe(0);
+    expect(s.scale).toBe(1);
+  });
+  it('draws fewer pixels till it keeps up, and settles there', () => {
+    const s = new Sharpness();
+    play(s, 20, 0.005, 0.03);
+    expect(0.03 * s.scale ** 2).toBeLessThanOrEqual(1 / 60);
+    const now = s.scale;
+    expect(play(s, 600, 0.005, 0.03)).toBeLessThan(16); // (a look now and then, less and less often)
+    expect(s.scale).toBeLessThanOrEqual(now + 0.15);
+  });
+  it('comes back when it can', () => {
+    const s = new Sharpness();
+    play(s, 20, 0.005, 0.03);
+    play(s, 120, 0.005, 0.01);
+    expect(s.scale).toBe(1);
+  });
+  it("doesn't blur a picture that isn't what's slow", () => {
+    const s = new Sharpness();
+    play(s, 30, 0.03, 0.002);
+    expect(s.scale).toBe(1);
   });
 });

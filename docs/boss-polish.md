@@ -2817,6 +2817,33 @@ The Prologue, rebuilt (`src/levels/prologue.ts`, `src/game/unfold.ts`, `src/rend
 - `tests/comfort.test.ts`.
 - **Still to do:** your playtest, on NORMAL; then a look at whether EASY's easy enough and HARD's worth it.
 
+## Round 205: every level, quicker
+
+Each level measured at up to eight places (1600x900; the time the machine spends on a frame, not counting the graphics
+chip), before and after:
+
+| | before | after | things drawn, before | after |
+|---|---|---|---|---|
+| The night line | 10.8 ms | 3.6 ms | 2977 | 284 |
+| OUT OF PROPORTION | 10.3 | 7.5 | 2092 | 1589 |
+| SURFACE TENSION | 9.2 | 5.5 | 2125 | 913 |
+| DEPTH OF FIELD | 7.9 | 4.4 | 2040 | 1140 |
+| EDGE's street | 7.4 | 3.7 | 1699 | 920 |
+| SPRING LOADED | 7.3 | 4.0 | 1863 | 907 |
+| The Hauler | 6.8 | 3.4 | 1412 | 880 |
+
+At a quarter of this Mac's speed, all but OUT OF PROPORTION (30 ms at its busiest) and SURFACE TENSION's first cave (19) are
+inside the 16.7 ms that 60 a second needs. What did it:
+
+- **`src/render/stills.ts`:** what stands still is gathered into a few big meshes when a level's settled, and let go again if
+  it ever moves, hides or changes. Checked against the old way, pixel for pixel, at up to four places in every level.
+- **`src/render/quick.ts`:** what's hidden isn't worked out; and there are always eight lamps, whichever matter most, so a
+  light going on doesn't make every shader again (that was a 0.1 to 1 s stall), and a pixel's never lit by 25.
+- Shaders are made ready as a level loads. Shadows are drawn once a frame, not once for each view. In third person the
+  first-person arm's pass isn't drawn at all. Machines leave off the rivets too small to see from there.
+- **AUTO RESOLUTION** (`src/render/sharp.ts`), in OPTIONS, on: fewer pixels if the graphics chip can't keep up, back when it can.
+- **Not measured:** a real weak machine. The numbers are this Mac, slowed down; its graphics chip can't be.
+
 ## Next
 
 <!-- Add notes here as you play. -->
