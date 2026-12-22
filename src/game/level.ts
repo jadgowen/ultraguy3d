@@ -3,7 +3,7 @@
 import type { RunHazard } from './runHazards';
 import type { Box, Vec3 } from './collision';
 import type { BossSpawn } from './boss';
-import type { EnemySpawn } from './enemies';
+import type { EnemyKind, EnemySpawn } from './enemies';
 import type { ChampSpec } from './champion';
 import type { MinibossSpec } from './miniboss';
 import type { RoomSpec, SwitchSpec, PadSpec } from './turn';
@@ -330,6 +330,8 @@ export interface Level {
   proportion?: ProportionSpec;
   /** CULL's drop-ships (SCALE's town): walk into a place and one brings a wave (src/game/dropship.ts). */
   dropships?: DropshipSpec[];
+  /** Machines bigger than they are anywhere else (SCALE's town, where you're a walker): how many times, by kind. */
+  grown?: Partial<Record<EnemyKind, number>>;
   /** VANTAGE's world: bridges that are only there from one spot (forced perspective), and halls that loop. */
   vantages?: VantageSpec[];
   loops?: LoopSpec[];

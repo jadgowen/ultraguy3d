@@ -96,7 +96,7 @@ describe('the cast', () => {
         if (!(e.kind in KIN)) continue;
         const at = `${id} ${e.kind} ${JSON.stringify(e.pos)}`, body = bodyBox({ ...e.pos, y: e.pos.y + 0.01 }, KIN[e.kind as KinKind].body);
         expect(level.blocks.some((b) => boxesOverlap(body, b)), at).toBe(false);
-        if (KIN_WALKS(e.kind)) expect(level.blocks.some((b) => e.pos.x > b.min.x && e.pos.x < b.max.x && e.pos.z > b.min.z && e.pos.z < b.max.z && Math.abs(b.max.y - (e.pos.y - 0.5)) < 0.3), at).toBe(true);
+        if (KIN_WALKS(e.kind)) expect(level.blocks.some((b) => e.pos.x > b.min.x && e.pos.x < b.max.x && e.pos.z > b.min.z && e.pos.z < b.max.z && Math.abs(b.max.y - (e.pos.y + KIN[e.kind as KinKind].body.lo.y)) < 0.3), at).toBe(true);
       }
     }
   });

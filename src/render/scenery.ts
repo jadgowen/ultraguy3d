@@ -456,7 +456,10 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
   if (plan.fortress) buildFortress(root, lo, hi, plan.fortress, rand);
   if (plan.edge) buildEdge(root, lo, hi, plan.edge, rand);
   if (plan.viaduct) buildViaduct(root, lo, hi, plan.viaduct, rand, level.blocks);
-  if (plan.countryside) buildCountryside(root, plan.countryside, rand);
+  // (It goes on over the places SCALE takes you to, off to either side: it isn't there while you're in one)
+  const country = new THREE.Group();
+  root.add(country);
+  if (plan.countryside) buildCountryside(country, plan.countryside, rand);
   if (plan.escher) buildEscher(root, plan.escher, rand, level.blocks, level.vantages ?? []);
 
   // Chunks of the world adrift in the void round the stage, turning slowly, keeping clear of the way through
@@ -738,6 +741,7 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
       }
       reef?.update(time);
       coast?.update(time);
+      country.visible = Math.abs(eye.x) < 300;
       if (kelpMesh) {
         kelp.forEach((k, i) => {
           turn.makeRotationZ(Math.sin(time * 0.9 + k.phase) * 0.18);

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '../src/game/collision';
 import { type SimEvent, type SimInput, Sim } from '../src/game/sim';
-import { SCALE } from '../src/game/scale';
+import { SCALE, moveScale } from '../src/game/scale';
 import { EXPRESS, HAMMER, RATIO, STRETCH, createExpress, createStretch, expressBox, expressEngine, hitExpress, hitStretch, resizeAt, stepExpress, stepStretch, stretchHandle } from '../src/game/proportion';
 import { COUNTRY, MINIS, PROPORTION, RESERVOIR, SCALE_HOME, SMALL_SQUARE, STREET, TIER, WALKER_LEVEL, groundAt } from '../src/levels/walker';
 import { WALKER as LINES } from '../src/story/script';
@@ -150,6 +150,31 @@ describe('small', () => {
       const t = MINIS.find((q) => q.kind === 'house' && Math.hypot(q.pos.x - x, q.pos.z - z) < 0.05);
       expect(t, `${x}, ${z}`).toBeTruthy();
       expect(m.h).toBeCloseTo(t!.h * RATIO);
+    }
+  });
+
+  it("act 2's hammers can be got out from under at a run, no boosts; and a hop clears what comes after", () => {
+    for (const seed of [1, 2, 3]) {
+      const sim = level(seed), b = sim.boss!, q = PROPORTION.small!;
+      put(sim, q.at.x, q.at.y, q.at.z);
+      b.mode = 'idle';
+      moveScale(b, 2, q);
+      run(sim, 0.2);
+      let down = 0, hit = 0;
+      sim.hp = 28;
+      run(sim, 45, () => {
+        const p = sim.player.pos, s = b.scale!, h = s.hammers.find((k) => (k.phase === 'aim' && k.t > HAMMER.aim - HAMMER.lock + 0.2) || k.phase === 'fall');
+        const cx = q.centre.x, cz = q.centre.z;
+        // Round the square; when a shadow stops, straight away from it (a fifth of a second to see it)
+        let go = toward(sim, cx + Math.cos(sim.time * 0.5) * 18 - p.x, cz + Math.sin(sim.time * 0.5) * 18 - p.z);
+        if (h) { const dx = p.x - h.at.x, dz = p.z - h.at.z, l = Math.hypot(dx, dz); if (l < 8) go = l < 0.3 ? toward(sim, cx - p.x, cz - p.z) : toward(sim, dx, dz); }
+        const hop = s.rings.some((r) => { const d = Math.hypot(p.x - r.centre.x, p.z - r.centre.z) - Math.max(r.r, r.from ?? 0); return d > -1 && d < 2.6; });
+        const evs = sim.hp; if (evs < 28) { hit++; sim.hp = 28; }
+        down += s.hammers.filter((k) => k.phase === 'fall' && k.t < DT).length;
+        return { ...go, jumpPressed: hop && sim.player.grounded, jumpHeld: hop || !sim.player.grounded };
+      });
+      expect(down).toBeGreaterThan(8);
+      expect(hit, `seed ${seed}: ${hit} of ${down}`).toBeLessThan(down * 0.12);
     }
   });
 

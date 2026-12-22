@@ -104,7 +104,7 @@ export const MUZZLE_OFFSET = v3(0.2, -0.2, -0.65);
 
 import { FUEL, TOPPLE, type MiniSpec, miniFall, toppleTime } from './minicity';
 import { DROPSHIP, type Dropship, createDropship, dropPoint, hitDropship, shipUp, stepDropship } from './dropship';
-import { type Rocket, WALKER, type WalkerState, createWalker, launchRocket, steerRocket, stepBoost, stepWalker, tryDash, walkerHit } from './walker';
+import { type Rocket, WALKER, type WalkerState, createWalker, launchRocket, steerRocket, stepBoost, stepSkate, stepWalker, tryDash, walkerHit } from './walker';
 import { inGap, GRIND, type GrindState, type Rail, boostGrind, nearestOnRail, planHop, railAt, railHeading, railLength, stepGrind, tryCatch } from './grind';
 import { type RunHazard, cullState, hazardHits } from './runHazards';
 import { SPLINE, type SplineEvent, grindNodes, handleAt, handleUp, hitKnot, hitSplineHandle, knotAt, rodeThrough, splineHurt, splineRails, splineReturn, splineStrikes } from './spline';
@@ -128,6 +128,8 @@ export interface SimInput {
   fireHeld?: boolean;
   /** True only on the step the slide key went down. */
   slidePressed?: boolean;
+  /** ...and it's still down (Rivet's walker skates). */
+  slideHeld?: boolean;
   /** The Edge Blade's button: pressed this step, and held. */
   meleePressed?: boolean;
   meleeHeld?: boolean;
@@ -231,6 +233,8 @@ export type SimEvent =
   // Rivet's walker: its boosters cut in, a dash, a dive (and what it came down on), its rockets
   | { type: 'walkerBoost'; at: Vec3 }
   | { type: 'walkerDash'; at: Vec3 }
+  /** Boosting (or skating) into a machine. */
+  | { type: 'walkerRam'; at: Vec3 }
   | { type: 'walkerDive'; at: Vec3 }
   | { type: 'diveHit'; at: Vec3 }
   | { type: 'rocketLaunch'; at: Vec3; side: number }
@@ -4275,10 +4279,11 @@ export class Sim {
     }
     for (const h of this.hammers) if (stepHammer(h, dt, you) === 'land') {
       this.hammerLands(h);
-      this.hammerRings.push({ centre: { ...h.at }, r: HAMMER.half, hit: false });
+      const R = SCALE.huge.ring;
+      this.hammerRings.push({ centre: { ...h.at }, r: R.from - R.wait * R.speed, from: R.from, hit: false });
     }
     for (const r of this.hammerRings) {
-      r.r += SCALE.slam.ringSpeed * dt;
+      r.r += SCALE.huge.ring.speed * dt;
       if (scaleRingHits(r, p.pos)) {
         r.hit = true;
         this.hurt(SCALE.huge.ring.damage, r.centre);
@@ -4465,7 +4470,7 @@ export class Sim {
         const k = d.dropped - 1, kind = d.spec.kinds[k];
         const at = dropPoint(d, k);
         const flying = kind === 'drone' || kind === 'bomber';
-        const e = createEnemy({ kind, pos: { x: at.x, y: at.y + (flying ? 8 : kind === 'warden' ? 1 : 0.6), z: at.z } });
+        const e = createEnemy({ kind, size: this.level.grown?.[kind], pos: { x: at.x, y: at.y + (flying ? 8 : kind === 'warden' ? 1 : 0.6), z: at.z } });
         e.spawned = true;
         e.warp = WARP_IN;
         e.aware = true;
@@ -4533,6 +4538,7 @@ export class Sim {
         const dir = l > 0 ? { x: wish.x / l, z: wish.z / l } : { x: -Math.sin(p.yaw), z: -Math.cos(p.yaw) };
         const v = tryDash(w, dir);
         if (v) {
+          w.air = Math.max(w.air, WALKER.boost.after); // (the boosters are lit: jump, and they're straight on)
           p.dash = WALKER.dash.time;
           p.dashVel = v;
           if (p.vel.y < 0) p.vel.y = 0;
@@ -4548,8 +4554,44 @@ export class Sim {
     }
     if (w.diving) p.vel.y = -WALKER.dive.speed;
     const was = w.boosting;
-    if (stepBoost(w, p.vel, p.grounded, !!input.jumpHeld && !this.cinema, dt) && !was) this.emit({ type: 'walkerBoost', at: { ...p.pos } });
+    if (stepBoost(w, p.vel, p.grounded, !!input.jumpHeld && !this.cinema, dt, this.walkerCeiling() - p.pos.y) && !was) this.emit({ type: 'walkerBoost', at: { ...p.pos } });
+    // Skating: the same way it boosted, or wherever the stick says; faster than it runs
+    const skated = w.skating, on = stepSkate(w, !!input.slideHeld && !this.cinema && this.dying === 0, dt);
+    if (on !== skated) this.tuning = { ...this.tuning, runSpeed: on ? WALKER.skate.speed : WALKER.runSpeed };
+    // (a quick boost runs on into it, or into a run: no dead stop at the end)
+    if (p.dash > 0 && p.dash <= dt * 1.01) {
+      const l = Math.hypot(p.dashVel.x, p.dashVel.z) || 1, v = (on ? WALKER.skate.speed : WALKER.runSpeed) / 0.35;
+      p.dashVel = { x: (p.dashVel.x / l) * v, z: (p.dashVel.z / l) * v };
+    }
+    if (w.dashing > 0 || on) this.runDown();
+    if (on && !input.moveX && !input.moveZ) return { ...input, moveZ: 1, slidePressed: false };
     return { ...input, slidePressed: false };
+  }
+
+  /** How high its boosters will take it from here: so far over the ground, and lower where there's an edge to see over. */
+  private walkerCeiling(): number {
+    const p = this.player.pos, B = WALKER.boost, q = this.level.proportion;
+    if (q && Math.abs(p.x) > 200) return B.low;
+    let g = -Infinity;
+    for (const b of this.solids) if (p.x > b.min.x && p.x < b.max.x && p.z > b.min.z && p.z < b.max.z && b.max.y <= p.y + 0.5 && b.max.y > g) g = b.max.y;
+    return (g === -Infinity ? p.y - B.ceiling : g) + B.ceiling;
+  }
+
+  /** What it's run down lately, and when. */
+  private ranDown = new Map<Enemy, number>();
+  /** Boosting or skating into machines: it's four metres of scrap going like a train. They get out of the way, in bits. */
+  private runDown(): void {
+    const p = this.player, R = WALKER.ram, me = bodyBox(p.pos, bodyOf(p));
+    this.invuln = Math.max(this.invuln, this.walker!.dashing > 0 ? 0.06 : 0);
+    for (const e of this.enemies) {
+      if (!e.alive || e.under || (e.warp ?? 0) > 0 || this.time - (this.ranDown.get(e) ?? -9) < R.again) continue;
+      const k = e.radius + R.reach;
+      if (e.pos.x + k < me.min.x || e.pos.x - k > me.max.x || e.pos.y + k < me.min.y || e.pos.y - k > me.max.y || e.pos.z + k < me.min.z || e.pos.z - k > me.max.z) continue;
+      this.ranDown.set(e, this.time);
+      this.invuln = Math.max(this.invuln, 0.25);
+      this.emit({ type: 'walkerRam', at: { ...e.pos } });
+      this.hitEnemy(e, R.damage, { ...e.pos }, undefined, false, 'cut');
+    }
   }
 
   /** Rivet's walker, after it's moved: its reloads, the stomp, the dive coming down on something, the rockets. */
@@ -4661,23 +4703,36 @@ export class Sim {
     this.emit({ type: 'diveHit', at: { ...feet } });
   }
 
-  /** What a rocket would home on now: the target nearest the crosshair, within a cone and in sight (an index into hittables()), or -1. */
-  private rocketLock(): number {
-    const eye = this.eye(), look = lookDir(this.player.yaw, this.player.pitch);
-    let best = -1, bestA = WALKER.rockets.lock;
+  /**
+   * What a salvo would go after now: what's nearest the crosshair and in sight, up to so many of them (indices into
+   * hittables()), nearest first. The rockets are dealt out among them.
+   */
+  private rocketLocks(): number[] {
+    const eye = this.eye(), look = lookDir(this.player.yaw, this.player.pitch), R = WALKER.rockets;
+    const near: { i: number; a: number; pos: Vec3 }[] = [];
     this.hittables().forEach((h, i) => {
       if (!h.alive || h.radius <= 0) return;
       const to = { x: h.pos.x - eye.x, y: h.pos.y - eye.y, z: h.pos.z - eye.z };
       const d = Math.hypot(to.x, to.y, to.z);
-      if (d < 2 || d > 110) return;
+      if (d < 2 || d > 90) return;
       const a = Math.acos(Math.max(-1, Math.min(1, (to.x * look.x + to.y * look.y + to.z * look.z) / d)));
-      if (a < bestA && this.sight(eye, h.pos).clear !== false) {
-        bestA = a;
-        best = i;
-      }
+      if (a < R.lock) near.push({ i, a: a + d * 0.002, pos: h.pos });
     });
-    return best;
+    near.sort((a, b) => a.a - b.a);
+    const out: number[] = [];
+    for (const n of near.slice(0, R.marks * 2)) {
+      if (this.sight(eye, n.pos).clear !== false) out.push(n.i);
+      if (out.length >= R.marks) break;
+    }
+    return out;
   }
+  /** The marks to draw: what the next salvo's for (none while they're reloading, or outside the walker). */
+  get rocketMarks(): Vec3[] {
+    if (!this.walker || this.cinema || this.dying > 0 || this.walker.rockets > 0) return [];
+    const h = this.hittables();
+    return this.rocketLocks().map((i) => h[i].pos);
+  }
+  private salvoLocks: number[] = [];
 
   /** The shoulder rockets (the blade button): a salvo, one from each pod in turn, then they home in and burst. */
   private updateRockets(input: SimInput, dt: number): void {
@@ -4685,6 +4740,7 @@ export class Sim {
     if (input.meleePressed && !this.cinema && this.dying === 0) {
       if (w.rockets === 0 && w.salvo === 0) {
         w.salvo = R.count;
+        this.salvoLocks = this.rocketLocks();
         w.salvoGap = 0;
         w.rockets = R.reload;
       } else this.emit({ type: 'blastWait' });
@@ -4703,7 +4759,7 @@ export class Sim {
         const mark = s.clear ? far : s.at;
         const k = R.scatter * (w.salvo / R.count);
         const aim = { x: mark.x + (this.rng() - 0.5) * 2 * k, y: mark.y, z: mark.z + (this.rng() - 0.5) * 2 * k };
-        this.rockets.push(launchRocket(from, look, w.side, p.yaw, this.rocketLock(), aim));
+        this.rockets.push(launchRocket(from, look, w.side, p.yaw, this.salvoLocks.length ? this.salvoLocks[w.salvo % this.salvoLocks.length] : -1, aim));
         this.emit({ type: 'rocketLaunch', at: from, side: w.side });
         w.side = -w.side;
       }
@@ -6001,7 +6057,7 @@ export class Sim {
     // Enemies
     // Only so many shooters wind up at once: those already at it hold turns; the rest wait theirs
     let turns = this.enemies.filter((e) => e.alive && (e.telegraph > 0 || (e.burst ?? 0) > 0 || e.state === 'aim' || e.state === 'sweep')).length;
-    const mayAttack = () => (turns < TURNS ? (turns++, true) : false);
+    const mayAttack = () => (turns < (this.walker ? TURNS * 2 : TURNS) ? (turns++, true) : false);
     const ctx = { target: this.chest(), targetVel: p.vel, firing: input.fireHeld || input.firePressed ? { from: this.aimFrom(), dir: this.aim() } : null, mayAttack, solids, time: this.time, killY: this.level.killY, rng: this.rng, eye: this.eye(), look: lookDir(p.yaw, p.pitch) };
     const pbox = bodyBox(p.pos, bodyOf(p));
     for (const e of this.enemies) {

@@ -11,6 +11,7 @@
 // Also the stomp's shockwave: a ring of amber light across the ground out to exactly what the stomp hits.
 import * as THREE from 'three';
 import { WALKER, type WalkerState } from '../game/walker';
+import { chamfer, hose, paint, parts, plate, rod, turned, wear } from './armour';
 
 const ORANGE = '#f28c28';
 const TEAL = '#2ab8b0';
@@ -291,11 +292,11 @@ export class WalkerModel {
     this.waves = new StompWaves(scene);
     this.root.add(this.base);
     const T = tex();
-    const orange = new THREE.MeshStandardMaterial({ color: ORANGE, map: T.plate, roughness: 0.55, metalness: 0.1, emissive: '#3a1600', emissiveIntensity: 0.35 });
-    const teal = new THREE.MeshStandardMaterial({ color: TEAL, roughness: 0.35, metalness: 0.3, emissive: TEAL, emissiveIntensity: 0.35 });
+const orange = paint(ORANGE, { metal: 0.25, rough: 0.8, worn: 0.6 });
+    const teal = paint('#1d8e88', { metal: 0.4, rough: 0.7, worn: 0.6 });
     const glowTeal = new THREE.MeshBasicMaterial({ color: '#5ff4ea' });
-    const gun = new THREE.MeshStandardMaterial({ color: GUNMETAL, roughness: 0.38, metalness: 0.75 });
-    const dark = new THREE.MeshStandardMaterial({ color: '#1a1d22', roughness: 0.6, metalness: 0.5 });
+    const gun = paint(GUNMETAL, { metal: 0.8, rough: 0.7, worn: 0.6 });
+    const dark = paint('#1a1d22', { metal: 0.6, worn: 0.4 });
     const chrome = new THREE.MeshStandardMaterial({ color: '#d8dce4', roughness: 0.15, metalness: 0.95 });
     const hazard = new THREE.MeshStandardMaterial({ map: T.hazard, roughness: 0.55, metalness: 0.2 });
     const lamp = new THREE.MeshBasicMaterial({ color: '#fff4d8' });
@@ -309,7 +310,7 @@ export class WalkerModel {
       parent.add(k);
       return k;
     };
-    const box = (w: number, h: number, d: number, m: THREE.Material, parent: THREE.Object3D, x = 0, y = 0, z = 0) => mesh(new THREE.BoxGeometry(w, h, d), m, parent, x, y, z);
+    const box = (w: number, h: number, d: number, m: THREE.Material, parent: THREE.Object3D, x = 0, y = 0, z = 0) => mesh(m === hazard || Math.min(w, h, d) < 0.045 ? new THREE.BoxGeometry(w, h, d) : chamfer(w, h, d, Math.min(w, h, d) * 0.18), m, parent, x, y, z);
     /** A cylinder lying along z (a barrel, a tube). */
     const tubeZ = (r0: number, r1: number, len: number, m: THREE.Material, parent: THREE.Object3D, x = 0, y = 0, z = 0, seg = 12) => {
       const k = mesh(new THREE.CylinderGeometry(r0, r1, len, seg), m, parent, x, y, z);
@@ -397,6 +398,18 @@ export class WalkerModel {
     tubeZ(0.2, 0.2, 0.16, gun, C, 0, 0, -2.5);
     this.cannonFlash = mesh(new THREE.ConeGeometry(0.35, 1.2, 10, 1, true), new THREE.MeshBasicMaterial({ color: '#9ff4ff', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }), C, 0, 0, -3.1);
     this.cannonFlash.rotation.x = -Math.PI / 2;
+
+    // What a hand's been over: bolted plates, hoses, handles, a step up to the seat, the Hauler's boosters strapped on
+    wear(P, parts('rvHull', (f) => {
+      f.twice(() => {
+        f.put('orange', plate([[-0.8, -0.42], [0.55, -0.42], [0.8, -0.12], [0.62, 0.2], [-0.62, 0.3]], 0.07, 0.025), 1.2, 0, 0, 0, -Math.PI / 2, 0.1).bolts([[0.3, -0.55], [0.55, -0.55], [0.8, -0.55]], -0.92, 0.026);
+        f.put('steel', hose([[0.7, -0.5, 1.1], [0.95, -0.75, 0.7], [0.9, -0.8, 0.1], [0.7, -0.7, -0.3]], 0.05, 18)).put('dark', hose([[0.35, 0.75, 1.3], [0.75, 0.95, 1.1], [1.0, 0.85, 0.6]], 0.055, 16)).put('steel', hose([[0.92, 0.5, -0.2], [0.98, 0.62, 0], [0.98, 0.62, 0.3], [0.92, 0.5, 0.45]], 0.022, 12));
+        // The boosters: a cowl, a ring, a nozzle, where the pack's flames come from
+        f.at(0.62, -0.2, 1.0, () => f.put('orange', turned([[0.26, 0], [0.33, 0], [0.37, 0.08], [0.37, 0.3], [0.33, 0.36], [0.26, 0.36]], 24)).put('steel', turned([[0.2, 0.34], [0.3, 0.34], [0.34, 0.42], [0.29, 0.66], [0.25, 0.66], [0.22, 0.44]], 24)).round(8, () => f.put('dark', chamfer(0.05, 0.3, 0.05, 0.012), 0, 0.17, -0.37)), Math.PI / 2);
+        f.put('dark', chamfer(0.3, 0.14, 0.34, 0.03), 0.5, 0.95, 0.45).put('steel', rod(0.04, 0.7, 10), 0.45, 0.94, 0.95, 0, 0, Math.PI / 2);
+      });
+      f.at(0, 0.62, 0.7, () => f.grille(0.7, 0.3, 5), -Math.PI / 2).put('steel', chamfer(0.5, 0.05, 0.16, 0.015), 0, -0.86, -0.66).put('orange', chamfer(1.5, 0.1, 0.3, 0.03), 0, 0.7, 1.18, 0.2);
+    }, 0.55), { orange, dark });
 
     // --- The missile pods: one on each shoulder, a grid of tubes in its face, a hazard band, armour lid
     for (const s of [-1, 1]) {

@@ -53,6 +53,10 @@ const WALKS = { has: (k: Enemy['kind']) => ON_FOOT.has(k) || KIN_WALKS(k) };
 const FLIES = { has: (k: Enemy['kind']) => IN_AIR.has(k) || (!!kinOf(k) && !KIN_WALKS(k)) };
 
 function bodyFor(e: Enemy): Body {
+  const b = bodyAsMade(e), z = e.size;
+  return z && z !== 1 ? { lo: v3(b.lo.x * z, b.lo.y * z, b.lo.z * z), hi: v3(b.hi.x * z, b.hi.y * z, b.hi.z * z) } : b;
+}
+function bodyAsMade(e: Enemy): Body {
   if (e.kind === 'hopper') return HOPPER.body;
   if (e.kind === 'rammer') return RAMMER.body;
   if (e.kind === 'warden') return WARDEN.body;
@@ -60,7 +64,7 @@ function bodyFor(e: Enemy): Body {
   if (e.kind === 'bomber') return BOMBER.body;
   const kin = kinOf(e.kind);
   if (kin) return kin.body;
-  const r = e.radius * 0.8;
+  const r = (e.radius / (e.size ?? 1)) * 0.8;
   return { lo: v3(-r, -r, -r), hi: v3(r, r, r) };
 }
 
@@ -81,7 +85,7 @@ export function airborne(e: Enemy): boolean {
 export function takeBlow(e: Enemy, blow: Blow, dir: Vec3, damage: number): { staggered: boolean; launched: boolean; spiked: boolean } {
   const none = { staggered: false, launched: false, spiked: false };
   if (!e.alive || !reacts(e)) return none;
-  const mass = MASS[e.kind] ?? 1;
+  const mass = (MASS[e.kind] ?? 1) * (e.size ?? 1);
   const fixed = mass === Infinity;
   // A warden's too heavy to launch: it's a cut
   if (blow === 'launch' && (e.kind === 'warden' || fixed)) blow = 'cut';
@@ -89,7 +93,7 @@ export function takeBlow(e: Enemy, blow: Blow, dir: Vec3, damage: number): { sta
   const b = REACT.blows[blow];
   e.poise = (e.poise ?? 0) + damage;
   let reel = b.stagger;
-  if (e.poise >= (kinOf(e.kind)?.poise ?? REACT.poise[e.kind] ?? 2)) {
+  if (e.poise >= (kinOf(e.kind)?.poise ?? REACT.poise[e.kind] ?? 2) * (e.size ?? 1) ** 1.5) {
     e.poise = 0;
     reel = Math.max(reel, REACT.stagger);
   }

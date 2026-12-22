@@ -267,10 +267,11 @@ export function hitExpress(e: Express, damage: number): boolean {
 // ---------------------------------------------------------------- hammers
 
 export const HAMMER = {
-  /** The shadow follows you, then stops; then down it comes; how long it's stuck there; and back up. */
-  aim: 1.15,
-  lock: 0.4,
-  fall: 0.17,
+  /** The shadow follows you, then stops; then down it comes; how long it's stuck there; and back up. (From when it stops
+   *  to when it lands is time enough to walk out from under it, never mind boost: tests/proportion.test.ts.) */
+  aim: 1.4,
+  lock: 0.62,
+  fall: 0.2,
   down: 1.1,
   lift: 0.6,
   /** Up out of the way, this high. Its half-width; what it catches (a little more). */
@@ -279,7 +280,7 @@ export const HAMMER = {
   reach: 4.4,
   damage: 19,
   /** It aims this far ahead of you (s). */
-  lead: 0.45,
+  lead: 0.22,
 };
 
 export interface Hammer {

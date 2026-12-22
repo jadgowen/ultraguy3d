@@ -113,16 +113,83 @@ describe("Rivet's walker", () => {
     const sim = quiet(walker());
     run(sim, 0.3);
     const x0 = sim.player.pos.x;
-    const ev = run(sim, 0.35, (t) => ({ slidePressed: t < 0.01, moveX: -1 }));
+    const ev = run(sim, 0.22, (t) => ({ slidePressed: t < 0.01, moveX: -1 }));
     expect(ev.some((x) => x.type === 'walkerDash')).toBe(true);
     expect(x0 - sim.player.pos.x).toBeGreaterThan(4.5);
     expect(sim.walker!.fuel).toBeCloseTo(WALKER.boost.fuel - WALKER.dash.cost, 0);
     // Can't again straight away
     expect(run(sim, 0.05, { slidePressed: true }).some((x) => x.type === 'walkerDash')).toBe(false);
+    // ...and on it goes at a run, not to a dead stop
+    run(sim, 0.03, { moveX: -1 });
+    expect(Math.hypot(sim.player.vel.x, sim.player.vel.z)).toBeGreaterThan(WALKER.runSpeed * 0.8);
     // Out of fuel: no dash
     run(sim, 2);
     sim.walker!.fuel = 5;
     expect(run(sim, 0.05, { slidePressed: true }).some((x) => x.type === 'walkerDash')).toBe(false);
+  });
+
+  it('keep the button held and it skates, on the ground or off it, till the fuel goes; let go and it runs', () => {
+    const sim = quiet(walker());
+    sim.fired.add('shrunk');
+    sim.player.pos = { x: 0, y: groundAt(0, 160), z: 160 };
+    run(sim, 0.3);
+    run(sim, 0.8, (t) => ({ slidePressed: t < 0.01, slideHeld: true }));
+    expect(sim.walker!.skating).toBe(true);
+    expect(-sim.player.vel.z).toBeGreaterThan(WALKER.skate.speed * 0.9);
+    const z = sim.player.pos.z;
+    run(sim, 0.5, { slideHeld: true, jumpHeld: true, jumpPressed: true });
+    expect(z - sim.player.pos.z).toBeGreaterThan(8);
+    run(sim, 0.8, { moveZ: 1 });
+    expect(sim.walker!.skating).toBe(false);
+    expect(-sim.player.vel.z).toBeLessThan(WALKER.runSpeed + 0.1);
+  });
+
+  it('boosted into a machine, it runs it down and takes nothing for it', () => {
+    const sim = quiet(walker());
+    run(sim, 0.3);
+    const e = sim.enemies.find((k) => k.kind === 'hopper')!, p = sim.player.pos;
+    e.alive = true;
+    e.hp = 6;
+    e.pos = { x: p.x, y: p.y + 1.2, z: p.z - 5 };
+    const mine = sim.hp;
+    const ev = run(sim, 0.3, (t) => ({ slidePressed: t < 0.01, moveZ: 1 }));
+    expect(ev.some((x) => x.type === 'walkerRam')).toBe(true);
+    expect(e.hp).toBeLessThan(6);
+    expect(sim.hp).toBe(mine);
+  });
+
+  it("the machines are her size here, and CULL's built walkers too", () => {
+    const sim = walker();
+    const here = sim.enemies.filter((e) => e.pos.x < 200);
+    expect(here.filter((e) => e.radius > 0.9).length).toBeGreaterThan(here.length * 0.8);
+    expect(sim.enemies.filter((e) => e.kind === 'strider').length).toBeGreaterThanOrEqual(5);
+  });
+
+  it('a salvo is shared out: several of them at once, not one ten times over', () => {
+    const sim = quiet(walker());
+    run(sim, 0.3);
+    const p = sim.player.pos, them = sim.enemies.filter((k) => k.kind === 'drone' && k.pos.x < 200).slice(0, 3);
+    them.forEach((e, i) => { e.alive = true; e.hp = 1e3; e.spawn = { x: p.x + (i - 1) * 7, y: p.y + 7, z: p.z - 14 }; e.pos = { ...e.spawn }; });
+    aimAt(sim, them[1].pos);
+    run(sim, 0.02);
+    expect(sim.rocketMarks.length).toBeGreaterThanOrEqual(3);
+    run(sim, 2.5, (t) => ({ meleePressed: t < 0.01 }));
+    for (const e of them) expect(e.hp).toBeLessThan(1e3);
+  });
+
+  it("the boosters thin out at their ceiling, and where you're small it's lower than the walls", () => {
+    for (const [x, z] of [[600, -30], [600, -395], [-600, -395], [0, 90]]) {
+      const sim = quiet(walker());
+      sim.fired.add('shrunk');
+      sim.player.pos = { x, y: groundAt(x, z) + 0.1, z };
+      run(sim, 0.3);
+      const y0 = sim.player.pos.y;
+      let top = 0;
+      run(sim, 0.02, { jumpPressed: true, jumpHeld: true });
+      for (let i = 0; i < 300; i++) { sim.walker!.fuel = 100; run(sim, 0.02, { jumpHeld: true }); top = Math.max(top, sim.player.pos.y - y0); }
+      expect(top).toBeGreaterThan(9);
+      expect(top).toBeLessThan((Math.abs(x) > 200 ? WALKER.boost.low : WALKER.boost.ceiling) + 0.5);
+    }
   });
 
   it("fire: both arms' cannons at once", () => {
@@ -556,7 +623,7 @@ describe('the walker, made for a rampage', () => {
       for (let t = 0; t < 4 && !(sim.player.grounded && sim.player.pos.y > top - 0.2); t += 0.1) run(sim, 0.1, { moveZ: 1, jumpHeld: true, ...(t === 0 ? { jumpPressed: true } : {}) });
       expect(sim.player.pos.y, `up to ${top}`).toBeGreaterThan(top - 0.2);
     }
-    for (let t = 0; t < 2; t += 0.25) run(sim, 0.25, { moveZ: 1 });
+    for (let t = 0; t < 2 && sim.player.pos.z > QUARRY.z1 - 2; t += 0.1) run(sim, 0.1, { moveZ: 1 });
     expect(sim.player.pos.z).toBeLessThan(QUARRY.z1);
     expect(sim.player.pos.y).toBeCloseTo(0, 0);
   });

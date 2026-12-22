@@ -526,4 +526,103 @@ function moon(): EnemyModel {
   };
 }
 
-export const KIN_MODELS: Record<KinKind, () => EnemyModel> = { jack, ripsaw, puffer, moth, wisp, thumper, stutter, tank, crane, needle, moon };
+/**
+ * CULL's copy of Rivet's walker: the same machine with everything friendly left off. A black wedge of a hull with a
+ * viewfinder where the cockpit was, a rack of missiles on each shoulder, a cannon for a right arm and a red-hot blade
+ * for a left, backward knees with rams across them, and four vents in its back that open when it's cooking.
+ */
+function strider(): EnemyModel {
+  const root = new THREE.Group(), shell = painted('#23252d', { metal: 0.5, worn: 0.7 }), trim = paint('#d8dade', { worn: 0.6 }), red = paint('#a01c26', { worn: 0.6 }), eye = glow('#ff2a3a'), hot = glow('#ff7a30');
+  const mats = { shell: shell.mat, trim, red, eye };
+  const hull = group(root, 0, 0.75, 0);
+  wear(hull, parts('striderHull', (f) => {
+    f.put('frame', chamfer(1.0, 0.8, 1.5, 0.16), 0, 0, 0.1).put('shell', chamfer(1.36, 0.6, 1.1, 0.16, { tx: 0.76, tz: 0.8 }), 0, 0.36, 0.22).put('shell', chamfer(1.1, 0.5, 0.9, 0.14, { tx: 0.8, tz: 0.55, sz: 0.1 }), 0, 0.12, -0.72).put('frame', chamfer(0.9, 0.3, 0.7, 0.08), 0, -0.36, -0.5);
+    // Its eye: a viewfinder, in a hood
+    f.put('steel', turned([[0.16, 0], [0.33, 0], [0.35, 0.05], [0.33, 0.34], [0.26, 0.4], [0.24, 0.12], [0.16, 0.1]], 28), 0, 0.16, -1.02, -Q).put('eye', turned([[0, 0], [0.17, 0], [0.12, 0.06], [0, 0.08]], 20), 0, 0.16, -1.1, -Q).put('shell', chamfer(0.86, 0.08, 0.5, 0.03, { tz: 0.6 }), 0, 0.52, -1.1, 0.12);
+    f.put('trim', chamfer(0.5, 0.06, 0.06, 0.015), 0, -0.14, -1.2).mark('eye', 0.24, 0, 0.7, 0.24, -Q, 0);
+    f.twice(() => {
+      f.put('trim', chamfer(0.05, 0.36, 0.05, 0.012), 0.42, 0.16, -1.24).put('trim', chamfer(0.16, 0.05, 0.05, 0.012), 0.36, 0.33, -1.24).put('trim', chamfer(0.16, 0.05, 0.05, 0.012), 0.36, -0.01, -1.24);
+      f.put('shell', plate([[-0.7, -0.28], [0.62, -0.34], [0.8, 0.02], [0.5, 0.34], [-0.5, 0.4], [-0.8, 0.1]], 0.12, 0.04), 0.72, 0.1, 0.0, 0, -Q, 0.08).put('red', chamfer(0.05, 0.07, 1.0, 0.015), 0.82, 0.2, 0.05).put('steel', rod(0.17, 0.4, 18), 0.86, 0.25, 0.0, 0, 0, Q);
+      // Racks: a box of tubes on each shoulder
+      f.at(0.78, 0.86, 0.25, () => {
+        f.put('shell', chamfer(0.62, 0.5, 0.86, 0.08, { tz: 0.9 })).put('red', chamfer(0.64, 0.08, 0.3, 0.02), 0, 0.23, 0.12).put('steel', rod(0.1, 0.36, 12), -0.05, -0.3, 0.0);
+        for (const x of [-0.17, 0, 0.17]) for (const q of [-0.12, 0.1]) f.put('steel', pipe(0.078, 0.12, 0.02, 14), x, q, -0.42, Q).put('red', turned([[0, 0], [0.05, 0], [0.03, 0.07], [0, 0.1]], 12), x, q, -0.43, -Q);
+      }, 0.1);
+      f.put('dark', hose([[0.3, -0.1, 0.8], [0.55, -0.35, 0.7], [0.6, -0.3, 0.1]], 0.05, 14)).put('frame', turned([[0.12, 0], [0.24, 0], [0.27, 0.05], [0.22, 0.34], [0.16, 0.34], [0.18, 0.06]], 18), 0.34, -0.12, 0.82, Q);
+      f.bolts([[0.36, 0.5], [0.2, 0.58]], -0.34, 0.025);
+    });
+    f.put('frame', chamfer(1.0, 0.56, 0.4, 0.1), 0, 0.3, 0.9).put('steel', rod(0.012, 1.2, 6, 0.005), -0.4, 1.2, 0.7, 0.1);
+  }), mats);
+  const vents = [-0.3, -0.1, 0.1, 0.3].map((x) => { const v = group(hull, x, 0.56, 1.06); wear(v, parts('striderVent', (f) => { f.put('red', chamfer(0.17, 0.5, 0.05, 0.015), 0, -0.25, 0.03); }), mats); add(hull, geo('striderGlow', () => new THREE.BoxGeometry(0.15, 0.44, 0.03)), hot, x, 0.3, 1.1); return v; });
+  // The cannon, and the blade
+  const arm = group(hull, 1.12, 0.2, 0), sword = group(hull, -1.12, 0.2, 0);
+  wear(arm, parts('striderGun', (f) => {
+    f.put('steel', ball(0.24, 18)).put('shell', chamfer(0.34, 0.44, 0.9, 0.09), 0, -0.12, -0.35).put('red', chamfer(0.36, 0.07, 0.4, 0.02), 0, 0.1, -0.3).put('frame', turned([[0, 0], [0.15, 0], [0.17, 0.06], [0.17, 0.4], [0.12, 0.46], [0, 0.46]], 18), 0, -0.12, -0.75, -Q);
+    for (let i = 0; i < 3; i++) f.at(0, -0.12, -1.35, () => f.put('steel', pipe(0.045, 1.0, 0.015, 12), 0, 0.085, 0, Q), 0, 0, (i * Math.PI * 2) / 3);
+    f.put('steel', turned([[0.05, 0], [0.16, 0], [0.16, 0.1], [0.05, 0.1]], 18), 0, -0.12, -1.55, -Q).put('dark', chamfer(0.26, 0.4, 0.36, 0.06), 0.24, -0.16, -0.25).put('dark', hose([[0.24, 0, -0.1], [0.14, 0.24, 0.1], [0, 0.16, 0.2]], 0.045, 12));
+  }), mats);
+  wear(sword, parts('striderArm', (f) => {
+    f.put('steel', ball(0.24, 18)).put('shell', chamfer(0.32, 0.4, 0.7, 0.09), 0, -0.1, -0.3).put('shell', plate([[-0.16, -0.5], [0.22, -0.4], [0.3, 0.3], [-0.05, 0.6], [-0.22, 0.3]], 0.1, 0.03), -0.2, -0.1, -0.35, 0, -Q).put('steel', chamfer(0.16, 0.24, 0.3, 0.04), 0, -0.1, -0.72);
+  }), mats);
+  const edge = add(sword, geo('striderBlade', () => new THREE.CylinderGeometry(0.02, 0.09, 2.1, 6).scale(0.5, 1, 1.6).rotateX(-Q).translate(0, -0.1, -1.85)), light('#ff4a30', 0.95)), halo = add(sword, geo('striderHalo', () => new THREE.CylinderGeometry(0.05, 0.22, 2.2, 8).scale(0.5, 1, 1.5).rotateX(-Q).translate(0, -0.1, -1.85)), light('#ff2a10', 0.35));
+  // Legs: thigh back, shin forward, a foot of three toes
+  const pelvis = group(root, 0, 0.1, 0.1);
+  wear(pelvis, parts('striderHip', (f) => { f.put('frame', chamfer(1.1, 0.4, 0.6, 0.1)).put('steel', turned([[0, 0], [0.34, 0], [0.36, 0.05], [0.3, 0.3], [0, 0.3]], 22), 0, 0.12, 0).put('red', chamfer(0.3, 0.42, 0.1, 0.03, { tx: 0.7 }), 0, -0.16, -0.32); }), mats);
+  const legs = [-1, 1].map((q) => {
+    const hip = group(pelvis, q * 0.68, -0.02, 0), knee = group(hip, 0, -0.62, 0.62), foot = group(knee, 0, -0.98, -0.62);
+    wear(hip, parts('striderThigh', (f) => {
+      f.put('steel', rod(0.24, 0.34, 20), 0, 0, 0, 0, 0, Q).at(0, -0.3, 0.3, () => f.put('frame', chamfer(0.24, 0.24, 0.8, 0.06)).put('shell', chamfer(0.36, 0.3, 0.74, 0.08, { tz: 0.85 }), 0, 0.08, 0).put('red', chamfer(0.38, 0.06, 0.2, 0.015), 0, 0.12, 0.1), 0.785);
+      f.bar('steel', [0.1, -0.5, 0.05], [0.1, -0.85, 0.5], 0.05);
+    }), mats);
+    wear(knee, parts('striderShin', (f) => {
+      f.put('steel', rod(0.18, 0.4, 18), 0, 0, 0, 0, 0, Q).put('shell', chamfer(0.34, 0.34, 0.24, 0.08), 0, 0.02, 0.17).at(0, -0.5, -0.32, () => f.put('frame', chamfer(0.2, 1.0, 0.2, 0.05)).put('shell', chamfer(0.34, 0.84, 0.26, 0.08, { tx: 0.8 }), 0, 0.02, -0.06).put('trim', chamfer(0.06, 0.5, 0.05, 0.015), 0, 0.05, -0.2), 0.565);
+    }), mats);
+    wear(foot, parts('striderFoot', (f) => {
+      f.put('steel', rod(0.13, 0.34, 16), 0, 0, 0, 0, 0, Q).put('frame', chamfer(0.36, 0.16, 0.4, 0.05), 0, -0.16, 0);
+      for (const a of [-0.5, 0, 0.5]) f.at(0, -0.24, 0, () => f.put('shell', chamfer(0.17, 0.16, 0.56, 0.04, { tz: 0.6, fy: 0.5 }), 0, 0, -0.38).put('steel', chamfer(0.09, 0.1, 0.2, 0.02, { fy: 0.2 }), 0, -0.03, -0.72), 0, a, 0);
+      f.put('steel', chamfer(0.14, 0.12, 0.34, 0.03), 0, -0.25, 0.3);
+    }), mats);
+    return { hip, knee, foot };
+  });
+  const jets = [-0.34, 0.34].map((x) => { const j = add(hull, geo('striderJet', () => new THREE.ConeGeometry(0.2, 1.5, 12, 1, true).rotateX(Q).translate(0, 0, 0.75)), light('#ff8a50', 0.8), x, -0.12, 1.1); return j; });
+  let stride = 0, open = 0, burn = 0, kick = 0, lean = 0, raised = 0;
+  return {
+    root, flashMats: [shell],
+    animate(e, time) {
+      const k = e.k!, m = k.mode, run = Math.hypot(e.vel.x, e.vel.z), sin = Math.sin(e.yaw), cos = Math.cos(e.yaw), side = e.vel.x * cos - e.vel.z * sin, on = -e.vel.x * sin - e.vel.z * cos;
+      root.rotation.y = e.yaw;
+      if (e.cue === 'shot') kick = 1;
+      const ease = (a: number, b: number, q = 0.16) => a + (b - a) * q;
+      kick *= 0.8;
+      open = ease(open, m === 'vent' ? 1 : 0);
+      burn = ease(burn, m === 'dodge' || m === 'blade' || m === 'leap' ? 1 : 0.1, 0.3);
+      lean = ease(lean, m === 'blade' ? 0.42 : m === 'vent' ? 0.22 : m === 'wind' ? -0.1 : 0.06);
+      raised = ease(raised, m === 'blade' || (m === 'wind' && k.n === 2) ? 1 : 0, 0.25);
+      const fast = m === 'dodge' || m === 'blade';
+      if (!fast && e.grounded) stride += (on >= 0 ? 1 : -1) * run * 0.022;
+      hull.rotation.x = -lean;
+      hull.rotation.z = -Math.max(-0.35, Math.min(0.35, side * 0.02));
+      hull.position.y = 0.75 + (e.grounded && !fast ? Math.abs(Math.sin(stride)) * 0.07 * Math.min(1, run / 4) : 0) - open * 0.16 + Math.sin(time * 1.6) * 0.02;
+      legs.forEach((l, i) => {
+        const a = stride + i * Math.PI, w = e.grounded && !fast ? Math.min(1, run / 4) : 0, tuck = e.grounded ? 0 : 0.5;
+        l.hip.rotation.x = Math.sin(a) * 0.5 * w - tuck * 0.6 + (fast ? (i ? 0.5 : -0.4) : 0);
+        l.knee.rotation.x = Math.max(0, Math.cos(a)) * 0.6 * w * -1 + tuck * 0.9 - open * 0.1;
+        l.foot.rotation.x = -l.hip.rotation.x - l.knee.rotation.x;
+      });
+      arm.rotation.x = -k.dir.y * 0.6 + (m === 'wind' && k.n === 0 ? Math.sin(time * 60) * 0.015 : 0);
+      arm.position.z = kick * 0.22;
+      sword.rotation.x = 1.1 - raised * 1.0;
+      sword.rotation.y = -raised * 0.5;
+      const lit = 0.35 + raised * 0.65 + Math.sin(time * 50) * 0.05;
+      (edge.material as THREE.MeshBasicMaterial).opacity = lit;
+      (halo.material as THREE.MeshBasicMaterial).opacity = lit * 0.4;
+      halo.scale.setScalar(1 + raised * 0.5);
+      for (const v of vents) v.rotation.x = -open * 1.5;
+      hot.color.setRGB(0.25 + open * 2.2, 0.04 + open * 0.75, 0.02 + open * 0.2);
+      for (const j of jets) { j.scale.set(0.6 + burn * 0.6, 0.6 + burn * 0.6, burn * (1 + Math.sin(time * 70) * 0.15)); j.visible = burn > 0.14; }
+      eye.color.set(m === 'wind' && Math.floor(time * 16) % 2 ? '#ffffff' : m === 'vent' ? '#5a1018' : '#ff2a3a');
+    },
+  };
+}
+
+export const KIN_MODELS: Record<KinKind, () => EnemyModel> = { jack, ripsaw, puffer, moth, wisp, thumper, stutter, tank, strider, crane, needle, moon };

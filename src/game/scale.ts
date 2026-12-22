@@ -56,7 +56,7 @@ export const SCALE = {
   /** The blue arm: it lines you up, holds the line, out; stuck there; back in. */
   lance: { aim: 0.7, lock: 0.45, out: 0.12, past: 5, stuck: 1.6, back: 0.35, wide: 1.9, damage: 17 },
   /** Act 2: how big it is, over the rooftops; each hammer's health, and how long one's stuck; between them. */
-  huge: { size: 13, hammerHp: 44, stuck: 2.5, radius: 3.6, every: [1.9, 1.5, 1.2] as const, first: 3.2, ring: { from: 4, max: 17, damage: 12 } },
+  huge: { size: 13, hammerHp: 44, stuck: 2.5, radius: 3.6, every: [1.9, 1.5, 1.2] as const, first: 3.2, ring: { from: 4, max: 15, damage: 12, wait: 0.42, speed: 9.5 } },
   /** Act 3: how much gets through while it isn't stuck, and while it is; between its moves. */
   giant: {
     chip: 0.06, every: 0.7,
@@ -78,6 +78,8 @@ export const AXES: Axis[] = ['x', 'y', 'z'];
 export interface ScaleRing {
   centre: Vec3;
   r: number;
+  /** It isn't there till it's this big (a hammer's, still gathering). */
+  from?: number;
   hit: boolean;
 }
 
@@ -271,7 +273,7 @@ export function scaleTouches(b: Boss, box: Box): boolean {
 
 /** The ring catches you if your feet are on the ground where it is. */
 export function scaleRingHits(w: ScaleRing, feet: Vec3): boolean {
-  if (w.hit || w.r <= 0) return false;
+  if (w.hit || w.r <= (w.from ?? 0)) return false;
   const d = Math.hypot(feet.x - w.centre.x, feet.z - w.centre.z);
   return Math.abs(d - w.r) < 0.9 && feet.y < w.centre.y + 0.9 && feet.y > w.centre.y - 1.5;
 }
@@ -359,7 +361,8 @@ function stepHuge(b: Boss, dt: number, ctx: BossContext, out: ScaleOut): void {
   }
   for (const h of s.hammers) if (stepHammer(h, dt, you, H.stuck) === 'land') {
     out.hammer = h;
-    s.rings.push({ centre: { ...h.at }, r: H.ring.from, hit: false });
+    // (its ring's a moment coming: a beat to get your feet off the ground)
+    s.rings.push({ centre: { ...h.at }, r: H.ring.from - H.ring.wait * H.ring.speed, from: H.ring.from, hit: false });
   }
 }
 
@@ -379,7 +382,7 @@ export function stepScale(b: Boss, dt: number, ctx: BossContext): ScaleOut {
   if (s.act === 3 && b.hp <= 1 && b.mode !== 'transform') { s.rings = []; setMode(b, 'transform'); }
   // Its rings roll on whatever it's doing
   const far = s.act === 2 ? SCALE.huge.ring.max : SCALE.slam.ringMax;
-  for (const w of s.rings) w.r += SCALE.slam.ringSpeed * dt;
+  for (const w of s.rings) w.r += (s.act === 2 ? SCALE.huge.ring.speed : SCALE.slam.ringSpeed) * dt;
   s.rings = s.rings.filter((w) => w.r < far);
   const face = () => {
     b.yaw = Math.atan2(-(ctx.feet.x - b.pos.x), -(ctx.feet.z - b.pos.z));

@@ -2762,6 +2762,18 @@ the words.
 - Every third ring makes the guns better: both wings, then hyper. A crash costs a step.
 - The glider, the machines and SKYBOX rebuilt.
 
+## Round 201: OUT OF PROPORTION, at speed
+
+- It was slow: half a kilometre at 5 m/s, past machines that came up to your ankles. The walker runs at 10.5 now, quick
+  boosts eight metres any way you like (slide), skates while you keep it held, and boosts up faster on fuel that's back
+  almost as soon as you land. Boosting into a machine runs it down.
+- Guns: the cannon reloads quicker; twelve rockets every three seconds, shared out among up to six marks (brackets).
+- The machines are your size (`Level.grown`): two to two and a half times what they were, fewer, tougher. CULL's built
+  walkers too (STRIDER, src/game/kin.ts): it boosts out of your sights, and it's open while its vents are.
+- SCALE's hammers: the shadow stops sooner, the ring waits a beat and rolls slower. A test plays it at a run, no boosts.
+- The green place above the sky: the countryside's ground, going on over the street you're small in. It's gone while
+  you're off in the other places, and the boosters have a ceiling.
+
 ## Next
 
 <!-- Add notes here as you play. -->

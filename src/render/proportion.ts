@@ -301,7 +301,7 @@ export class ProportionMeshes {
     while (this.shocks.length < Math.min(4, rings.length)) this.shocks.push(new ShockRing(this.root));
     this.shocks.forEach((g, i) => {
       const w = rings[i];
-      if (w) g.show(w.centre, w.r, SCALE.huge.ring.max, 0.9, time);
+      if (w) g.show(w.centre, Math.max(w.r, w.from ?? 0), SCALE.huge.ring.max, 0.9, time);
       else g.hide();
     });
   }

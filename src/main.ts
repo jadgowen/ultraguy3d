@@ -747,7 +747,7 @@ function beginChapter(): void {
     hud.note(`MISSION ${missionNumber('mission6')}`, 'walk into a gold pad on a wall: that wall is down, and everything loose falls', 6, '#b080ff');
   } else if (chapter === 'walker') {
     dialogue.radio(WALKER.start);
-    hud.note(`MISSION ${missionNumber('walker')}`, `fire: its guns · ${keysFor(settings.keys, 'blast')}: the cannon · ${keysFor(settings.keys, 'blade')} / R1: ROCKETS · ${keysFor(settings.keys, 'line')} / L1: STOMP (in the air: DIVE) · hold ${keysFor(settings.keys, 'jump')}: BOOST · ${keysFor(settings.keys, 'slide')}: DASH · ${keysFor(settings.keys, 'use')} / Y: GRAB a car, again: THROW it`, 9, '#ff8a3a');
+    hud.note(`MISSION ${missionNumber('walker')}`, `fire: its guns · ${keysFor(settings.keys, 'blast')}: the cannon · ${keysFor(settings.keys, 'blade')} / R1: ROCKETS · ${keysFor(settings.keys, 'line')} / L1: STOMP (in the air: DIVE) · hold ${keysFor(settings.keys, 'jump')}: BOOST · ${keysFor(settings.keys, 'slide')}: DASH (hold: SKATE) · ${keysFor(settings.keys, 'use')} / Y: GRAB a car, again: THROW it`, 9, '#ff8a3a');
   } else if (chapter === 'railyard') {
     dialogue.radio(RAILYARD.start);
     hud.note(`MISSION ${missionNumber('railyard')}`, `jump onto a rail · ${keysFor(settings.keys, 'jump')} + stick left/right: hop rails · ${keysFor(settings.keys, 'jump')}: jump · ${keysFor(settings.keys, 'slide')}: kneel & boost · ${keysFor(settings.keys, 'line')}: swing`, 7, '#7af0ff');
@@ -1706,6 +1706,11 @@ function kinCue(ev: { kind: string; what: string; at: Vec3 }): void {
     case 'thumper slam': bossBlow(at, { power: 0.45, colour: '#b080ff' }); puff(['#6a6478', '#9a94a8', '#e0b040'], 18, 6, 0.1); break;
     case 'stutter mark': sound.play('glitch', { volume: 0.35, rate: 1.4, ...o }); break;
     case 'stutter snap': sound.play('glitch', { volume: 0.7, rate: 0.8, ...o }); particles.burst(at, ['#30ffd0', '#ff40c0'], 12, 5, 0.09, 0.35, 0); break;
+    case 'strider wind': if (!said.has('strider')) { said.add('strider'); dialogue.radio(WALKER.strider); } sound.play('ready', { volume: 0.9, rate: 0.7, ...o }); break;
+    case 'strider dodge': case 'strider blade': sound.play('whoosh', { volume: 0.9, rate: ev.what === 'blade' ? 0.6 : 0.95, ...o }); puff(['#ff8a50', '#ffffff', '#d8c8a8'], 14, 5, 0.14); if (ev.what === 'blade') sound.play('zap', { volume: 0.6, rate: 0.6, ...o }); break;
+    case 'strider leap': sound.play('jump', { volume: 0.8, rate: 0.5, ...o }); break;
+    case 'strider missiles': sound.play('chargeShot', { volume: 0.7, rate: 1.5, ...o }); sound.play('whoosh', { volume: 0.8, rate: 1.4, ...o }); break;
+    case 'strider vent': sound.play('whoosh', { volume: 0.7, rate: 2.1, ...o }); sound.play('door', { volume: 0.5, rate: 0.7, ...o }); particles.burst({ x: at.x, y: at.y + 1.2, z: at.z }, ['#ffffff', '#d8dce4', '#ff9a50'], 22, 4, 0.22, 0.9, -2); break;
     case 'tank fire': sound.play('explode', { volume: 0.35, rate: 1.9, ...o }); particles.burst({ x: at.x, y: at.y + 0.8, z: at.z }, ['#ffffff', '#c8c8c8', '#ffcf3a'], 10, 3, 0.1, 0.5, -1); break;
     case 'needle tight': sound.play('zap', { volume: 0.4, rate: 1.8, ...o }); break;
     case 'moon plates': sound.synth('clang', { volume: 0.4, ...o }); break;
@@ -2354,10 +2359,20 @@ function present(): void {
         sound.play('whoosh', { volume: 0.5, rate: 0.6 });
         break;
       case 'walkerDash':
-        // Boosters sideways: a roar and a kick of dust
+        // Boosters sideways: a roar and a kick of dust, and the view stretches
+        dashKick = Math.max(dashKick, 12);
         sound.play('whoosh', { volume: 0.9, rate: 0.75 });
         particles.burst({ ...ev.at, y: ev.at.y + 0.4 }, ['#d8c8a8', '#7fe8ff', '#ffffff'], 18, 5, 0.12, 0.4, 3);
         rumble(input.padDevice, 160, 0.5, 0.3);
+        break;
+      case 'walkerRam':
+        // Straight through it
+        particles.burst(ev.at, ['#ffffff', '#ffb040', '#8a8e96', '#3a3f47'], 30, 11, 0.16, 0.6, 8);
+        sound.synth('clang', { volume: 0.9 });
+        sound.play('land', { volume: 0.8, rate: 0.6 });
+        shake = Math.max(shake, 0.3);
+        dashKick = Math.max(dashKick, 5);
+        rumble(input.padDevice, 180, 0.9, 0.7);
         break;
       case 'toy': case 'model': case 'stair': case 'glass': case 'fold': case 'tileOut': case 'whooshed': case 'vantageCue': illusionCue(ev, ear); break;
       case 'stretch': case 'express': case 'hammer': case 'resize': case 'growHandle': case 'scaleCue': proportionCue(ev, ear); break;
@@ -6457,7 +6472,7 @@ function frame(now: number): void {
       stepView.pitch = sim.player.pitch;
       if (sim.boss?.spline) Object.assign(stepView, { ps: sim.boss.spline.ps, head: { ...sim.boss.spline.head } });
       sim.step(
-        { moveX: f.moveX, moveZ: f.moveZ, jumpHeld: f.jumpHeld, jumpPressed: pendingJump, firePressed: pendingFire, blastPressed: pendingBlast, fireHeld: (fireHeldNow = f.fireHeld), slidePressed: pendingSlide, usePressed: pendingUse, meleePressed: pendingMelee, meleeHeld: f.meleeHeld, linePressed: pendingLine, ultraPressed: pendingUltra },
+        { moveX: f.moveX, moveZ: f.moveZ, jumpHeld: f.jumpHeld, jumpPressed: pendingJump, firePressed: pendingFire, blastPressed: pendingBlast, fireHeld: (fireHeldNow = f.fireHeld), slidePressed: pendingSlide, slideHeld: f.slideHeld, usePressed: pendingUse, meleePressed: pendingMelee, meleeHeld: f.meleeHeld, linePressed: pendingLine, ultraPressed: pendingUltra },
         STEP,
       );
       stepView.yaw = sim.player.yaw - stepView.yaw;
@@ -6697,6 +6712,7 @@ function frame(now: number): void {
   impacts.update(dt);
   arcs.update(dt);
   if (walkerToys) {
+    walkerToys.marks(playing && !dialogue.talking ? sim.rocketMarks : [], sim.time);
     const c = sim.carried;
     walkerToys.sync(
       playing && !dialogue.talking ? sim.grabTarget() : null,
@@ -6717,7 +6733,7 @@ function frame(now: number): void {
     heroSwirl.root.rotation.set(p.pitch, p.yaw, 0, 'YXZ');
   }
   heroSwirl.update(playing ? dt : 0, 0, 0, sim.time);
-  enemyShotMeshes.sync(sim.enemyShots.filter((s) => !s.look || s.look === 'pellet'));
+  enemyShotMeshes.sync(sim.enemyShots.filter((s) => !s.look || s.look === 'pellet'), (s) => (s as { size?: number }).size ?? 1);
   nightLine?.sync(sim.time, sim.hazardWoke, railMeshes ?? undefined);
   blastMarks?.sync(sim.enemyShots, sim.time);
   orbMeshes.sync(sim.enemyShots.filter((s) => s.look === 'orb'));

@@ -559,7 +559,7 @@ export const WALKER: Record<string, Line[]> = {
     R("Fire's her guns: one on each arm, and they fire together. They never overheat: hold it down as long as you like."),
     R("The blast button's her cannon. It throws a ball of lightning the size of a car, and it bursts where it lands: anything near it gets a jolt."),
     R("Rockets in both shoulders, on the blade button: aim near something and they'll find it. The Ray Line's button: STOMP."),
-    R("Hold jump and her boosters lift her. Slide to dash. The fuel's the same for both, and it only fills back up on the ground, so watch the gauge."),
+    R("Hold jump and her boosters lift her. Tap slide and she's GONE, whichever way you point her. Keep it held and she skates, and anything in the way of two tonnes of her had better not be. It all comes out of the same fuel, and that fills back up in no time once her feet are down."),
   ],
   /** At the bottom of the quarry, where she's set down; out of it, over the causeway, into the football ground. */
   walkerQuarry: [
@@ -585,6 +585,11 @@ export const WALKER: Record<string, Line[]> = {
     R("Road goes over the top. Lanes go round the bottom, either side, and there are stairs between. Your call."),
   ],
   walkerBank: [R("The motorway's up on its bank from here. Stay up top with the traffic, or take the stairs down to the farm or the shops. Big drop either side, mind. Boost back up if you change your mind.")],
+  /** CULL's walkers, the first one you meet. */
+  strider: [
+    R("Hang on. That's a walker. That's MY walker! It's got my knees! CULL's copied my walker and painted it BLACK!"),
+    R("It'll boost out of the way when you've got it lined up. So let it show off. When its vents pop open it's cooking: that's when you let it have everything."),
+  ],
   walkerJam: [
     R("The motorway into town. Everybody left their cars when it started shrinking. Nose to tail, all the way in."),
     R("They're insured. Probably. Walk through."),
@@ -655,7 +660,7 @@ export const WALKER: Record<string, Line[]> = {
     R("THERE she is! Up through the suburbs like a very angry daisy!"),
     P('bwee-ee! (it had been looking for you with a magnifying glass)'),
   ],
-  walkerRail: [R("A train set! It used to be a real train. Careful on the line, then up the steps: the whole town climbs from here, uphill all the way to the square. And mind the rammers coming down the main street: they're the size they always were.")],
+  walkerRail: [R("A train set! It used to be a real train. Careful on the line, then up the steps: the whole town climbs from here, uphill all the way to the square. And mind the rammers coming down the main street: SCALE's been at them, and they come up to her chest.")],
   walkerTown: [R("Downtown. The office blocks come up to her chest: too tall to walk through. STOMP them, shoot them, or take the streets round.")],
   walkerTowers: [R("Skyscrapers, wall to wall across the town, and the square up on the top of the hill behind them. Taller than you! Well. Just. Bring one down with the cannon, or walk up and STOMP till it goes.")],
   walkerPlaza: [R("The square's up these steps, right at the top of the town. Pip's readings are off the scale. Ha. Off the SCALE. Sorry. Go carefully.")],

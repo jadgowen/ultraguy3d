@@ -1,7 +1,8 @@
 // THE WALKER MISSION: OUT OF PROPORTION (docs/story.md). SCALE's town: a whole town it has shrunk, ground and
 // all, to the size of a model railway, sat in the hole it was scooped out of. Everybody got out. CULL's machines
 // stride about in it like giants, and so do you, in Rivet's walker (src/game/walker.ts): four metres of scrap
-// with guns, a cannon and a stomp. Anything lower than her knees she walks straight through. In from the south:
+// with guns, a cannon, a stomp and the Hauler's own boosters. The machines here are her size, not yours (GROWN_BY), and
+// CULL's built walkers of its own (STRIDER, src/game/kin.ts). Anything lower than her knees she walks straight through. In from the south:
 //  - The quarry: Rivet sets you down at the bottom of it, 18 m down. Benches up its far face, each a cliff to
 //    boost up (the fuel fills back up on each), or the haul road's steps up the east side the long way.
 //  - The reservoir: the main street goes across it on a causeway, and the swing bridge in the middle's been
@@ -535,7 +536,7 @@ const blocks: Block[] = [
   // act 2's square, and act 3's country, each with nothing over the edge of it
   ...([[STREET.at.x - MAIN.half * RATIO, STREET.at.x + MAIN.half * RATIO, 'asphalt'], [STREET.at.x - STREET_HALF, STREET.at.x - MAIN.half * RATIO, 'paving'], [STREET.at.x + MAIN.half * RATIO, STREET.at.x + STREET_HALF, 'paving']] as const).map(([x0, x1, look]) => block('floor', box(x0, -1, STREET_END - 20, x1, 0, 24), { look })),
   ...walled(STREET.at.x - STREET_HALF, STREET.at.x + STREET_HALF, STREET_END - 20, 24, 24),
-  block('floor', box(SMALL_SQUARE.x - 60, -1, SMALL_SQUARE.z - 90, SMALL_SQUARE.x + 60, 0, SMALL_SQUARE.z + 60), { look: 'cobbles' }),
+  block('floor', box(SMALL_SQUARE.x - 220, -1, SMALL_SQUARE.z - 220, SMALL_SQUARE.x + 220, 0, SMALL_SQUARE.z + 200), { look: 'cobbles' }),
   // (and unseen, over the rock: no boosting out of it)
   ...ring({ x: STREET.at.x, z: (STREET_END + 4) / 2, half: STREET_HALF - 0.5 }),
   ...ring(SMALL_SQUARE),
@@ -548,7 +549,9 @@ const blocks: Block[] = [
   ...minis.flatMap((m) => miniBoxes(m).map((b) => block('block', b, { unseen: true, ...(m.group ? { group: m.group, breakable: m.hp } : {}) }))),
 ];
 
-const enemies: EnemySpawn[] = [
+/** The town's little; its machines aren't. How many times bigger each is here than anywhere else. */
+export const GROWN_BY: Level['grown'] = { hopper: 2.3, rammer: 2, splitter: 2, warden: 1.9, drone: 2, bomber: 1.9, sentry: 1.7, tank: 2.6 };
+const laid: EnemySpawn[] = [
   // The quarry: hoppers on its floor and up on the benches, drones, a gun post on the ledge looking down
   { kind: 'hopper', pos: { x: -12, y: 0.5, z: 350 } },
   { kind: 'hopper', pos: { x: -6, y: 0.5, z: 329 } },
@@ -589,7 +592,7 @@ const enemies: EnemySpawn[] = [
   { kind: 'drone', pos: { x: 5, y: 8, z: 120 } },
   { kind: 'hopper', pos: { x: -16, y: 0.5, z: 128 } },
   { kind: 'hopper', pos: { x: -24, y: 0.5, z: 116 } },
-  { kind: 'hopper', pos: { x: -14, y: 0.5, z: 100 } },
+  { kind: 'hopper', pos: { x: -23, y: 0.5, z: 100 } },
   { kind: 'rammer', pos: { x: 2, y: 2.6, z: 104 } }, // (on the motorway's deck)
   { kind: 'rammer', pos: { x: -2, y: 2.6, z: 98 } },
   { kind: 'sentry', pos: { x: WATER_TOWER.x, y: WATER_TOWER.h + 0.6, z: WATER_TOWER.z } },
@@ -647,6 +650,16 @@ const enemies: EnemySpawn[] = [
   { kind: 'warden', pos: { x: -8, y: 1, z: -36 } },
 ];
 
+/**
+ * Fewer of them than it was laid out with, each worth more: two of every three (the gun posts up on things, and the
+ * ones in the street you're small in, all stay). And CULL's walkers: one on the pitch, one in the car park, one
+ * downtown, and the pair of them before the towers.
+ */
+const enemies: EnemySpawn[] = [
+  ...laid.filter((e, i) => e.kind === 'sentry' || e.kind === 'warden' || e.pos.x > 200 || i % 3 !== 1).map((e) => ({ ...e, size: e.pos.x > 200 ? 1.6 : GROWN_BY?.[e.kind] })),
+  ...([[4, 242], [10, 112], [-3, 14], [-3, -31], [3.2, -46]] as const).map(([x, z]): EnemySpawn => ({ kind: 'strider', tough: 2.2, pos: { x, y: 2.05, z } })),
+];
+
 // (Up on the ground where each stands)
 for (const e of enemies) e.pos.y += groundAt(e.pos.x, e.pos.z);
 
@@ -687,6 +700,7 @@ export const WALKER_LEVEL: Level = {
   killY: -40,
   checkpoints,
   enemies,
+  grown: GROWN_BY,
   // CULL's drop-ships: one over the football ground's pitch, one over the hill, one over the retail park's car park, one by the works, one as you cross the railway, one
   // downtown, one before the towers. Each beams down a wave; shoot it down first and the rest never come
   dropships: [

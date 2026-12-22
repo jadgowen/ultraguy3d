@@ -8,14 +8,17 @@
 //   THUMPER (WHICH WAY IS UP): hangs over you, and then doesn't. A ring runs out where it lands; it's stuck a while.
 //   STUTTER (NEAR PLANE): it isn't drawn between here and there. Its outline's where it'll be next; don't be there.
 //   TANK (OUT OF PROPORTION): a toy one. Its shells come down where the ring is.
+//   STRIDER (OUT OF PROPORTION): CULL's copy of Rivet's walker. It boosts aside when you've a bead on it, and it has
+//     three tricks: a burst off its cannon, a rack of missiles off the top of a jump, and a blade it comes a long way
+//     behind. After any of them it's cooking, its vents are open, and everything counts double.
 //   CRANE (POINT OF VIEW): paper. It folds itself into a dart, throws itself, and sticks.
 //   NEEDLE (BEHIND EVERYTHING): sews. The thread it leaves is hot: jump it.
 //   MOON (STRUCK): three plates going round it, and shots only get in between them. It throws them; then it has none.
 // They run through src/game/enemies.ts like the rest (stepEnemy, touches, damageEnemy ask here first). Pure logic.
 import { type Body, type Box, type Vec3, boxesOverlap, bodyBox, moveAndCollide, normalize, rayVsBox, v3 } from './collision';
-import { type Enemy, type EnemyContext, type EnemyShot, ENEMY_SHOT, face, groundAt, leadAim, lineOfSight, senses, turnToward, walk } from './enemies';
+import { type Enemy, type EnemyContext, type EnemyShot, ENEMY_SHOT, face, groundAt, inSights, leadAim, lineOfSight, senses, turnToward, walk } from './enemies';
 
-export type KinKind = 'jack' | 'ripsaw' | 'puffer' | 'moth' | 'wisp' | 'thumper' | 'stutter' | 'tank' | 'crane' | 'needle' | 'moon';
+export type KinKind = 'jack' | 'ripsaw' | 'puffer' | 'moth' | 'wisp' | 'thumper' | 'stutter' | 'tank' | 'strider' | 'crane' | 'needle' | 'moon';
 
 /** What one of them is up to. */
 export interface KinState {
@@ -119,6 +122,13 @@ export const WISP = { lit: 2.8, wind: 0.55, fade: 0.35, out: 0.8, speed: 12, dam
 export const THUMPER = { high: 5.5, speed: 5, over: 1.3, wind: 0.5, stuck: 1.6, rise: 4.5, leash: 12, damage: 6, ring: 10, reach: 7 };
 export const STUTTER = { step: 5, mark: 0.6, swipe: 0.16, reach: 1.7, lag: 0.95, damage: 4, range: 20 };
 export const TANK = { near: 9, far: 17, drive: 2.6, wind: 0.7, every: 2.4, flight: 1.2, gravity: 20, blast: 2.4, damage: 4 };
+export const STRIDER = {
+  keep: 17, walk: 7.5, dodge: 26, dodging: 0.26, every: 1.5, wind: 0.62, leash: 26, sees: 42,
+  guns: { n: 5, gap: 0.11, speed: 34, lead: 0.5, damage: 3 },
+  missiles: { n: 5, jump: 15, at: 0.45, flight: 1.35, gravity: 18, blast: 2.6, spread: 3.4, damage: 4 },
+  blade: { speed: 27, time: 0.42, near: 15, damage: 7 },
+  vent: 1.5, rest: 0.9,
+};
 export const CRANE = { ring: 9, high: 4, speed: 6.5, wind: 0.65, dart: 23, time: 1.2, stuck: 1.6, damage: 4, leash: 18 };
 export const NEEDLE = { high: 1.25, drift: 2.4, wind: 0.55, speed: 17, past: 5, most: 15, thread: 3.2, low: 0.75, damage: 3, leash: 15, rest: 0.9 };
 export const MOON = { plates: 3, out: 1.05, cover: 0.62, turn: 1.9, wind: 0.5, every: 1.7, speed: 17, damage: 3, bare: 3, keep: 9, drift: 2.2, leash: 12 };
@@ -405,6 +415,94 @@ export const KIN: Record<KinKind, Kin> = {
       const hit = walk(e, dt, ctx, FEET, GRAVITY);
       if (hit.hitX || hit.hitZ) k.side = -k.side as 1 | -1;
       k.dir = v3(y.x, 0, y.z); // (its turret)
+      return out;
+    },
+  },
+
+  strider: {
+    hp: 34, radius: 1.45, walks: true, body: { lo: v3(-0.95, -1.95, -0.95), hi: v3(0.95, 1.9, 0.95) }, poise: 22, start: 'stalk', winds: [],
+    contact: (_e, k) => (k.mode === 'blade' ? STRIDER.blade.damage : 2),
+    soft: (_e, k) => (k.mode === 'vent' ? 2 : 1),
+    got: (e, k) => { if (k.mode === 'blade') to(e, 'vent', 'vent'); },
+    step(e, k, dt, ctx) {
+      const S = STRIDER, sees = senses(e, ctx, S.sees), y = flatTo(e, ctx.target);
+      if (sees) e.aware = true;
+      let vx = e.grounded ? 0 : e.vel.x, vz = e.grounded ? 0 : e.vel.z, out: EnemyShot | null = null;
+      const gun = () => ({ x: e.pos.x - Math.sin(e.yaw) * 1.3 + Math.cos(e.yaw) * 1.1, y: e.pos.y + 0.75, z: e.pos.z - Math.cos(e.yaw) * 1.3 - Math.sin(e.yaw) * 1.1 });
+      if (e.aware && k.mode !== 'blade' && k.mode !== 'vent') e.yaw = turnToward(e.yaw, Math.atan2(-y.x, -y.z), 4.5 * dt);
+      // You've a bead on it: it's not there any more
+      e.dodgeCool = Math.max(0, (e.dodgeCool ?? 0) - dt);
+      if (k.mode === 'stalk' && e.grounded && e.dodgeCool <= 0 && ctx.firing && inSights(e.pos, ctx.firing.from, ctx.firing.dir, 0.16)) {
+        k.side = ctx.rng() < 0.5 ? 1 : -1;
+        if (ledgeAt(e, -y.z * k.side, y.x * k.side, 5, ctx)) k.side = -k.side as 1 | -1;
+        k.dir = v3(-y.z * k.side, 0, y.x * k.side);
+        to(e, 'dodge', 'dodge');
+        e.dodgeCool = S.every;
+      }
+      switch (k.mode) {
+        case 'stalk': {
+          if (!e.aware) break;
+          // Round you, at arm's length and then some
+          const near = Math.max(-1, Math.min(1, (y.d - S.keep) / 5)), x = y.x * near - y.z * k.side * (1 - Math.abs(near) * 0.5), z = y.z * near + y.x * k.side * (1 - Math.abs(near) * 0.5), l = Math.hypot(x, z) || 1;
+          const home = leash(e, e.pos.x + (x / l) * 2, e.pos.z + (z / l) * 2, S.leash), out = Math.hypot(home.x - e.pos.x - (x / l) * 2, home.z - e.pos.z - (z / l) * 2) > 0.1;
+          if (ledgeAt(e, x / l, z / l, 1.6, ctx) || out) k.side = -k.side as 1 | -1;
+          else { vx = (x / l) * S.walk; vz = (z / l) * S.walk; }
+          if (sees && k.cool <= 0 && e.grounded && mayGo(ctx)) {
+            // Which: in turn, but no blade from across town
+            k.n = (k.n + 1) % 3;
+            if (k.n === 2 && y.d > S.blade.near) k.n = 0;
+            to(e, 'wind', 'wind');
+          }
+          break;
+        }
+        case 'dodge':
+          vx = k.dir.x * S.dodge; vz = k.dir.z * S.dodge;
+          if (ledgeAt(e, k.dir.x, k.dir.z, 1.4, ctx)) vx = vz = 0;
+          if (k.t > S.dodging) to(e, 'stalk');
+          break;
+        case 'wind':
+          if (!wound(e, k, S.wind)) break;
+          k.spin = 0;
+          if (k.n === 0) to(e, 'guns');
+          else if (k.n === 1) { to(e, 'leap', 'leap'); e.vel.y = S.missiles.jump; }
+          else { k.dir = v3(y.x, 0, y.z); to(e, 'blade', 'blade'); }
+          break;
+        case 'guns':
+          if (k.t >= k.spin * S.guns.gap) {
+            k.spin++;
+            const from = gun(), d = leadAim(from, ctx.target, ctx.targetVel, S.guns.speed, S.guns.lead);
+            out = shot(from, d, S.guns.speed, { damage: S.guns.damage });
+            e.cue = 'shot';
+          }
+          if (k.spin >= S.guns.n) to(e, 'vent', 'vent');
+          break;
+        case 'leap':
+          if (!k.spin && k.t >= S.missiles.at) {
+            // Off the top of its jump: a rack of them, coming down where you are and all round it
+            k.spin = 1;
+            const M = S.missiles, T = M.flight, v = ctx.targetVel ?? v3(), foot = floorUnder(ctx.target, ctx.solids, 40) ?? ctx.target.y - 1.5;
+            e.volley = Array.from({ length: M.n }, (_, i) => {
+              const a = (i / (M.n - 1)) * Math.PI * 2 + e.phase, q = i === 0 ? 0 : M.spread, late = T + i * 0.09;
+              const at = { x: ctx.target.x + v.x * T * 0.45 + Math.cos(a) * q, y: foot + 0.1, z: ctx.target.z + v.z * T * 0.45 + Math.sin(a) * q };
+              const from = { x: e.pos.x + (i % 2 ? 0.9 : -0.9), y: e.pos.y + 1.9, z: e.pos.z };
+              return { pos: from, vel: { x: (at.x - from.x) / late, y: (at.y - from.y + 0.5 * M.gravity * late * late) / late, z: (at.z - from.z) / late }, life: late, look: 'bomb' as const, damage: M.damage, gravity: M.gravity, blast: M.blast, fuse: true, mark: at };
+            });
+            e.cue = 'missiles';
+          }
+          if (k.spin && e.grounded && k.t > 0.6) to(e, 'vent', 'vent');
+          break;
+        case 'blade':
+          vx = k.dir.x * S.blade.speed; vz = k.dir.z * S.blade.speed;
+          e.yaw = Math.atan2(-k.dir.x, -k.dir.z);
+          if (k.t > S.blade.time || ledgeAt(e, k.dir.x, k.dir.z, 1.6, ctx)) to(e, 'vent', 'vent');
+          break;
+        case 'vent':
+          if (k.t > S.vent) { to(e, 'stalk'); k.cool = S.rest + ctx.rng() * 0.5; }
+          break;
+      }
+      e.vel.x = vx; e.vel.z = vz;
+      const hit = walk(e, dt, ctx, KIN.strider.body, GRAVITY + 8);
+      if (hit.hitX || hit.hitZ) { if (k.mode === 'blade') to(e, 'vent', 'vent'); else k.side = -k.side as 1 | -1; }
       return out;
     },
   },

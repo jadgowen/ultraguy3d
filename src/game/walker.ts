@@ -1,15 +1,16 @@
 // RIVET'S WALKER (the walker mission, docs/story.md): a two-legged machine Rivet built out of the Hauler's
-// scrap, for a fight too big for a man in a suit. In it, UltraGuy is big (about four metres), slow and heavy,
-// armoured, and hits very hard:
+// scrap, for a fight too big for a man in a suit. In it, UltraGuy is big (about four metres), armoured, hits very
+// hard, and, since Rivet hung two of the Hauler's boosters on its back, goes like a rocket:
 //  - fire (held): a cannon on each arm, firing together (the Ultra Gun's bolts, two at a time; they never overheat);
 //  - the blast button: its shoulder cannon, a heavy shell on a short reload: a big ball of lightning that
 //    bursts where it hits, arcing into everything round it;
-//  - the blade button (pad R1): a salvo of rockets from the pods on its shoulders, homing on what you aim at;
+//  - the blade button (pad R1): a salvo of rockets from the pods on its shoulders, shared out among everything near what you aim at;
 //  - the Ray Line's button (pad L1): a stomp, a ring of shock round its feet that smashes small machines and
 //    staggers big ones. In the air: a dive, straight down; come down on SCALE (a handle, or its cube when it's
 //    small) and it takes the whole weight of you, and you bounce off;
 //  - jump: a hop; hold it and the boosters lift you, as long as their fuel lasts (it refills on the ground);
-//  - the slide button: a boosted dash along the stick (or ahead), out of the way of things (fuel too);
+//  - the slide button: a quick boost along the stick (or ahead): eight metres, gone. Keep it held and it skates, on the
+//    ground or off it, for as long as there's fuel. Anything small in the way of either is run down;
 //  - its armour takes most of every hit.
 // Pure: the sim keeps it (src/game/sim.ts), src/render/walker.ts draws it.
 import { type Body, type Vec3, v3 } from './collision';
@@ -21,17 +22,17 @@ export const WALKER = {
   eye: 3.6,
   /** Where enemies aim (its middle). */
   chest: 2.6,
-  /** How it moves: slow to start, slow to stop, a short hop. */
-  runSpeed: 5.2,
-  groundAccel: 22,
-  groundDecel: 26,
-  airAccel: 8,
+  /** How it moves: long strides, a bit of weight to them, a short hop; and it steers in the air. */
+  runSpeed: 10.5,
+  groundAccel: 62,
+  groundDecel: 52,
+  airAccel: 42,
   jumpSpeed: 9.5,
   stepUp: 1.05,
   /** Its armour: of every hit, you take this share. */
   armour: 0.35,
   /** The cannon: seconds between shells. */
-  reload: 1.1,
+  reload: 0.85,
   /** Its shell: how much bigger than the Ultra Blast it's drawn (and hits), how fast it flies; where it hits it
    *  bursts, an electric explosion: how far that reaches, what it does to everything in it, and how many arcs
    *  it throws (to the nearest things it hits). */
@@ -41,24 +42,30 @@ export const WALKER = {
    *  falls, and the smash where it lands (how far, what it does, and more to what it hits square). */
   grab: { reach: 34, cone: 0.14, pull: 0.35, speed: 46, gravity: 10, splash: 6, damage: 4.5, direct: 4 },
   /** The stomp: reload, how far it reaches, what it does to machines, to a boss. */
-  stomp: { reload: 2.2, radius: 6.5, damage: 6, boss: 3, reachUp: 3 },
+  stomp: { reload: 1.6, radius: 7.5, damage: 12, boss: 3, reachUp: 4.5 },
   /** Anything of SCALE's shrunken town no taller than this (over her feet) she just walks through. */
   crush: 1.5,
   /** The camera, further back to fit it in. */
   boom: 2.6,
   /**
    * The boosters: jump held in the air pushes it up (to `rise` m/s), burning fuel; a moment after it's back on
-   * the ground (and not boosting) the fuel comes back. `after`: seconds into a hop before they cut in.
+   * the ground (and not boosting) the fuel comes back (a little of it in the air, too). `after`: seconds into a hop
+   * before they cut in. `ceiling`: how far over the ground they'll take it (in the big street and the fight's two
+   * other places: lower, so you never see over the edge of what's there), thinning out over the last few metres.
    */
-  boost: { fuel: 100, thrust: 56, rise: 8, drain: 38, regen: 50, regenDelay: 0.45, after: 0.14 },
-  /** The dash: how fast, how long, its fuel, and the wait before another. */
-  dash: { speed: 21, time: 0.3, cost: 26, wait: 0.4 },
+  boost: { fuel: 100, thrust: 84, rise: 13, drain: 27, regen: 95, air: 14, regenDelay: 0.25, after: 0.12, ceiling: 26, low: 15, thin: 4 },
+  /** The quick boost: how fast, how long, its fuel, and the wait before another. */
+  dash: { speed: 36, time: 0.22, cost: 17, wait: 0.1 },
+  /** Skating (the button kept down after one): how fast, and the fuel a second. Running things down (either way): how
+   *  much it does to them, how near counts, and how long before it does it to the same one again. */
+  skate: { speed: 21, drain: 17 },
+  ram: { damage: 5, reach: 0.7, again: 0.6 },
   /** The dive: how fast it comes down; what it does to what it lands on (a handle, SCALE small); the bounce. */
   dive: { speed: 36, handle: 8, boss: 6, reach: 1.6, bounce: 13 },
   /** The shoulder rockets: a salvo (one at a time, a moment apart, from each pod in turn), its reload; each
    *  rocket's launch speed, top speed, how hard it turns, how long it flies, its blast (and how far it's
    *  thrown off the aim point, unlocked, so a salvo carpets the ground). */
-  rockets: { count: 10, gap: 0.055, reload: 5, speed: 18, top: 56, accel: 80, turn: 7, life: 2.8, damage: 1.6, splash: 6.5, lock: 0.3, scatter: 3.5 },
+  rockets: { count: 12, gap: 0.045, reload: 3.2, speed: 20, top: 64, accel: 100, turn: 8, life: 2.8, damage: 1.6, splash: 6, lock: 0.42, scatter: 3.5, marks: 6 },
 };
 
 /** A rocket off its shoulders: where, how fast, how long left, and what it's after (a hittable's index; -1: the point it was aimed at). */
@@ -87,6 +94,8 @@ export interface WalkerState {
   /** Seconds till it can dash again; seconds left of this dash (for the renderer). */
   dashWait: number;
   dashing: number;
+  /** Skating: the boost button's still down. */
+  skating: boolean;
   /** Diving down onto something. */
   diving: boolean;
   /** The rockets: seconds till they're loaded; how many of this salvo are still to go, and the gap till the next. */
@@ -98,7 +107,7 @@ export interface WalkerState {
 }
 
 export function createWalker(): WalkerState {
-  return { reload: 0, stomp: 0, fuel: WALKER.boost.fuel, idle: 0, air: 0, boosting: false, dashWait: 0, dashing: 0, diving: false, rockets: 0, salvo: 0, salvoGap: 0, side: 1 };
+  return { reload: 0, stomp: 0, fuel: WALKER.boost.fuel, idle: 0, air: 0, boosting: false, dashWait: 0, dashing: 0, skating: false, diving: false, rockets: 0, salvo: 0, salvoGap: 0, side: 1 };
 }
 
 export function stepWalker(w: WalkerState, dt: number): void {
@@ -111,20 +120,23 @@ export function stepWalker(w: WalkerState, dt: number): void {
 
 /**
  * The boosters, before the step moves it: in the air with jump held (a moment after the hop), push up while
- * there's fuel. On the ground, a moment after they're let go, they fill back up. True while boosting.
+ * there's fuel. On the ground, a moment after they're let go, they fill back up. True while boosting. `room`:
+ * how far it is up to the ceiling (they thin out on the way to it, and it's held there).
  */
-export function stepBoost(w: WalkerState, vel: Vec3, grounded: boolean, jumpHeld: boolean, dt: number): boolean {
+export function stepBoost(w: WalkerState, vel: Vec3, grounded: boolean, jumpHeld: boolean, dt: number, room = Infinity): boolean {
   const B = WALKER.boost;
   w.air = grounded ? 0 : w.air + dt;
   w.boosting = !grounded && jumpHeld && w.air >= B.after && w.fuel > 0 && !w.diving;
   if (w.boosting) {
     // Up to its climb (gravity's taken off after this, so push past it)
-    if (vel.y < B.rise) vel.y = Math.min(B.rise + 30 * dt, vel.y + B.thrust * dt);
+    const top = B.rise * Math.max(0, Math.min(1, room / B.thin));
+    if (vel.y < top) vel.y = Math.min(top + 30 * dt, vel.y + B.thrust * dt);
+    else if (room < B.thin) vel.y = top;
     w.fuel = Math.max(0, w.fuel - B.drain * dt);
     w.idle = 0;
   } else {
     w.idle += dt;
-    if (grounded && w.idle >= B.regenDelay) w.fuel = Math.min(B.fuel, w.fuel + B.regen * dt);
+    if (w.idle >= B.regenDelay && !w.skating) w.fuel = Math.min(B.fuel, w.fuel + (grounded ? B.regen : B.air) * dt);
   }
   return w.boosting;
 }
@@ -164,3 +176,14 @@ export function steerRocket(r: Rocket, to: Vec3, dt: number): void {
 
 /** What's left of a hit once the armour's had its share. */
 export const walkerHit = (amount: number): number => amount * WALKER.armour;
+
+/** Skating, each step: `held` the button still down (and it began with a boost), while there's fuel. */
+export function stepSkate(w: WalkerState, held: boolean, dt: number): boolean {
+  if (!held || w.diving || w.fuel <= 0) w.skating = false;
+  else if (w.dashing > 0) w.skating = true;
+  if (w.skating && w.dashing <= 0) {
+    w.fuel = Math.max(0, w.fuel - WALKER.skate.drain * dt);
+    w.idle = 0;
+  }
+  return w.skating;
+}

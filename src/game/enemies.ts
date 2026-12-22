@@ -17,6 +17,10 @@ export interface EnemySpawn {
   look?: number;
   /** A splitter's piece (what a big one breaks into). */
   small?: boolean;
+  /** How many times its own size it is (SCALE's town: the size of the walker), and tougher with it. */
+  size?: number;
+  /** ...and tougher still: its health, this many times over. */
+  tough?: number;
   /** A bomber that chases you down a grind run (CHASER): keeps up with you, and lobs bombs onto the rail ahead. */
   chase?: boolean;
 }
@@ -335,6 +339,8 @@ export interface Enemy {
   state?: 'idle' | 'wind' | 'charge' | 'stunned' | 'bash' | 'open' | 'under' | 'rise' | 'up' | 'sink' | 'aim' | 'sweep' | 'lift';
   /** Splitter: a piece of a broken one. */
   small?: boolean;
+  /** Bigger than its kind (1: not). */
+  size?: number;
   /** Burrower: under the floor (it can't be hurt, or hurt you). */
   under?: boolean;
   /** Burrower: seconds it's dug this time. */
@@ -387,6 +393,8 @@ export interface EnemyShot {
   gravity?: number;
   /** Bursts where it lands, hurting you within this. */
   blast?: number;
+  /** Drawn (and hits) this many times the size. */
+  size?: number;
   /** Damage on hit (default: a drone shot's). */
   damage?: number;
   /** CLIP's: it goes straight through walls (cover is no good against it). */
@@ -443,6 +451,10 @@ export function contactDamage(e: Enemy): number {
 /** How long a spawned enemy takes to warp in (src/render/effects.ts draws it). */
 export const WARP_IN = 0.9;
 
+/** How far under its middle its feet are (what flies has none to put down). */
+const FOOT: Partial<Record<EnemyKind, number>> = { rammer: 0.55 * GROWN, warden: 0.75 * GROWN, splitter: 0.6, sentry: 0.6, strider: 1.95 };
+const FLIERS = new Set<EnemyKind>(['drone', 'bomber', 'collector', 'mine', 'wisp', 'moth', 'crane', 'needle', 'moon', 'puffer', 'thumper']);
+
 export function createEnemy(spawn: EnemySpawn, phase = 0): Enemy {
   const kind = spawn.kind, stats = kinOf(kind) ?? STATS[kind as Exclude<EnemyKind, KinKind>];
   const e: Enemy = {
@@ -477,6 +489,17 @@ export function createEnemy(spawn: EnemySpawn, phase = 0): Enemy {
     const half = kind === 'rammer' ? 0.55 : 0.75;
     e.pos.y += half * (GROWN - 1);
     e.spawn.y = e.pos.y;
+  }
+  if (spawn.tough) e.hp *= spawn.tough;
+  if (spawn.size && spawn.size !== 1) {
+    // Bigger: its feet still where they were, and it takes more
+    const z = (e.size = spawn.size);
+    e.radius *= z;
+    e.hp = Math.round(e.hp * z * 1.15);
+    if (!FLIERS.has(kind)) {
+      e.pos.y += (FOOT[kind] ?? 0.5) * (z - 1);
+      e.spawn.y = e.pos.y;
+    }
   }
   if (kind === 'burrower') {
     e.state = 'under';
@@ -716,7 +739,52 @@ function stepHopper(e: Enemy, dt: number, ctx: EnemyContext): void {
   if (e.pos.y < ctx.killY) e.alive = false;
 }
 
+/**
+ * One that's bigger than its kind (`size`): it does just what the rest do, in a world that many times smaller. So its
+ * hops, its reach, its charge and the range of its eye all grow with it. What's round it (`near` metres) is looked up
+ * again every so often. It walks over what's lower than its knees in SCALE's town.
+ */
+const BIG = { near: 46, every: 0.3, shot: 1.25, knee: 0.7 };
+const around = new WeakMap<Enemy, { of: readonly Box[]; n: number; t: number; solids: Box[] }>();
+const over = (v: Vec3, k: number): Vec3 => ({ x: v.x * k, y: v.y * k, z: v.z * k });
+function stepBig(e: Enemy, z: number, dt: number, ctx: EnemyContext): EnemyShot | null {
+  const k = 1 / z, p = e.pos, feet = p.y - (FOOT[e.kind] ?? 0.5) * z;
+  let a = around.get(e);
+  if (!a || a.of !== ctx.solids || a.n !== ctx.solids.length || ctx.time - a.t > BIG.every) {
+    const solids: Box[] = [];
+    for (const s of ctx.solids) {
+      if (s.max.x < p.x - BIG.near || s.min.x > p.x + BIG.near || s.max.z < p.z - BIG.near || s.min.z > p.z + BIG.near) continue;
+      if (s.max.y < feet + BIG.knee * z && (s as { group?: string }).group?.startsWith('mini')) continue;
+      solids.push({ min: over(s.min, k), max: over(s.max, k) });
+    }
+    a = { of: ctx.solids, n: ctx.solids.length, t: ctx.time, solids };
+    around.set(e, a);
+  }
+  const scale = (by: number) => { for (const v of [e.pos, e.spawn, e.vel]) { v.x *= by; v.y *= by; v.z *= by; } e.radius *= by; };
+  scale(k);
+  const shot = stepAny(e, dt, {
+    ...ctx, target: over(ctx.target, k), targetVel: ctx.targetVel && over(ctx.targetVel, k), solids: a.solids, killY: ctx.killY * k,
+    firing: ctx.firing && { from: over(ctx.firing.from, k), dir: ctx.firing.dir }, eye: ctx.eye && over(ctx.eye, k),
+  });
+  scale(z);
+  for (const s of shot ? [shot, ...(e.volley ?? [])] : e.volley ?? []) {
+    // (what's lobbed goes where it was lobbed; what's fired straight isn't that much quicker)
+    s.pos = over(s.pos, z);
+    s.vel = over(s.vel, s.gravity ? z : BIG.shot);
+    if (s.gravity) s.gravity *= z;
+    if (s.mark) s.mark = over(s.mark, z);
+    if (s.blast) s.blast *= 1 + (z - 1) * 0.6;
+    s.size = z * 0.8;
+    s.damage = (s.damage ?? DRONE.shotDamage) * 2.2;
+  }
+  return shot;
+}
+
 export function stepEnemy(e: Enemy, dt: number, ctx: EnemyContext): EnemyShot | null {
+  return e.size && e.size !== 1 && e.alive ? stepBig(e, e.size, dt, ctx) : stepAny(e, dt, ctx);
+}
+
+function stepAny(e: Enemy, dt: number, ctx: EnemyContext): EnemyShot | null {
   if (!e.alive) return null;
   e.flash = Math.max(0, e.flash - dt);
   const kin = kinOf(e.kind);
@@ -953,6 +1021,10 @@ export function recoil(e: Enemy, from: Vec3): void {
 /** Does this enemy's body touch the player's box? */
 export function touches(e: Enemy, playerBox: Box): boolean {
   if (!e.alive || e.under) return false;
+  if (e.size && e.size !== 1) {
+    const k = 1 / e.size;
+    return touches({ ...e, size: 1, pos: over(e.pos, k), radius: e.radius * k }, { min: over(playerBox.min, k), max: over(playerBox.max, k) });
+  }
   const kin = kinOf(e.kind);
   if (kin && (kin.contact(e, e.k!) <= 0 || kin.also?.(e, e.k!, playerBox))) return kin.contact(e, e.k!) > 0;
   if (e.kind === 'hopper') return boxesOverlap(bodyBox(e.pos, HOPPER.body), playerBox);
@@ -971,7 +1043,7 @@ export function touches(e: Enemy, playerBox: Box): boolean {
 export function stepEnemyShot(s: EnemyShot, dt: number, solids: readonly Box[], playerBox: Box): 'wall' | 'player' | 'expired' | null {
   if (s.gravity) s.vel.y -= s.gravity * dt;
   const d = { x: s.vel.x * dt, y: s.vel.y * dt, z: s.vel.z * dt };
-  const r = ENEMY_SHOT.radius;
+  const r = ENEMY_SHOT.radius * (s.size ?? 1);
   const padded: Box = {
     min: { x: playerBox.min.x - r, y: playerBox.min.y - r, z: playerBox.min.z - r },
     max: { x: playerBox.max.x + r, y: playerBox.max.y + r, z: playerBox.max.z + r },
@@ -1316,7 +1388,7 @@ export function splitPieces(e: Enemy): Enemy[] {
   for (let i = 0; i < SPLITTER.pieces; i++) {
     const a = e.yaw + Math.PI / 2 + i * Math.PI;
     const ux = -Math.sin(a), uz = -Math.cos(a);
-    const p = createEnemy({ kind: 'splitter', pos: { x: e.pos.x + ux * 0.4, y: e.pos.y - 0.2, z: e.pos.z + uz * 0.4 }, small: true }, e.phase + i);
+    const p = createEnemy({ kind: 'splitter', pos: { x: e.pos.x + ux * 0.4, y: e.pos.y - 0.2, z: e.pos.z + uz * 0.4 }, small: true, size: e.size }, e.phase + i);
     p.vel = { x: ux * 3.5, y: 5, z: uz * 3.5 };
     p.aware = true;
     p.yaw = e.yaw;

@@ -64,6 +64,29 @@ export class WalkerToys {
     this.root.add(this.beam, this.outline);
   }
 
+  /** What the next salvo of rockets is for: a bracket on each, turning as it takes hold. */
+  private readonly marked: THREE.Sprite[] = [];
+  marks(at: readonly { x: number; y: number; z: number }[], time: number): void {
+    while (this.marked.length < at.length) {
+      const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: bracket(), color: '#ff8a30', transparent: true, depthTest: false, depthWrite: false, fog: false }));
+      m.renderOrder = 7;
+      m.visible = false;
+      this.marked.push(m);
+      this.root.add(m);
+    }
+    this.marked.forEach((m, i) => {
+      const p = at[i];
+      if (!p) { m.visible = false; return; }
+      if (!m.visible) m.userData.since = time;
+      const k = Math.min(1, (time - m.userData.since) / 0.18);
+      m.visible = true;
+      m.position.set(p.x, p.y, p.z);
+      m.scale.setScalar(2.2 + (1 - k) * 3);
+      m.material.rotation = (1 - k) * 1.2;
+      m.material.opacity = 0.35 + k * 0.5;
+    });
+  }
+
   /**
    * Each frame: `target`, what the beam would pick up (outlined); `carried`, what it has (pulled in along the
    * beam from `from` as `k` goes 0 to 1), held at `hold`; `thrown`, in the air; `arm`, where the beam comes from.
@@ -208,4 +231,24 @@ export class WalkerToys {
     if (this.carried) disposeTree(this.carried.mesh);
     disposeTree(this.root);
   }
+}
+
+let bracketTex: THREE.CanvasTexture | null = null;
+/** Four corners of a square, and a dot. */
+function bracket(): THREE.CanvasTexture {
+  if (bracketTex) return bracketTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  g.strokeStyle = g.fillStyle = '#ffffff';
+  g.lineWidth = 7;
+  for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    g.beginPath();
+    g.moveTo(64 + x * 50, 64 + y * 24);
+    g.lineTo(64 + x * 50, 64 + y * 50);
+    g.lineTo(64 + x * 24, 64 + y * 50);
+    g.stroke();
+  }
+  g.fillRect(60, 60, 8, 8);
+  return (bracketTex = new THREE.CanvasTexture(c));
 }
