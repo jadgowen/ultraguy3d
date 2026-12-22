@@ -15,6 +15,8 @@ export const CAST: Record<string, Rule> = {
   mission2: { hopper: ['', 'ripsaw'], rammer: ['ripsaw'] },
   // SURFACE TENSION: what swims
   mission3: { drone: ['puffer', 'puffer', ''], hopper: ['', 'puffer'] },
+  // DEPTH OF FIELD: holes, that somebody's on the other end of
+  depthworks: { hopper: ['', '', '', '', '', 'hatch', ''], drone: ['hatch'] },
   // LINE OF SIGHT: what comes to a light
   mission4: { drone: ['moth'], splitter: ['moth'] },
   // DRAW DISTANCE: lights that aren't lanterns; and what's under the mud

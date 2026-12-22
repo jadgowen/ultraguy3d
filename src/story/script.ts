@@ -1052,6 +1052,7 @@ export const DEPTHWORKS: Record<string, Line[]> = {
     R("But they have! A viewport'll take a shot as well as it takes you. One where they're shooting, one looking back at them."),
     R("And if one walks over one in the floor... there's a pale bit of ceiling right over that hole. I'm just saying."),
   ],
+  hatch: [R("That one's a HOLE. Whatever goes in the front of it doesn't come back, and it's got another one, for its fist! Get out of the way, and while its arm's stuck, hit it. Or get round behind it.")],
   returned: [R("HA! Return to sender! It bends round to find one of them, too. All you've got to do is catch it.")],
   cleared: [R("That's all of them! Door's open. Nobody here but you and a hole.")],
   belt: [

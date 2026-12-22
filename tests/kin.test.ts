@@ -69,6 +69,31 @@ describe("the stages' own machines", () => {
     expect(got.filter((g) => g === 'hit').length).toBeGreaterThan(8);
   });
 
+  it("a hatch swallows what's shot into the front of it, not the back; its fist can be dodged, and does for its friends", () => {
+    const h = createEnemy({ kind: 'hatch', pos: v3() });
+    h.yaw = 0; // (faces -Z: a shot going +Z is into its front)
+    expect(damageEnemy(h, 1, v3(0, 0, 1))).toBe('guarded');
+    expect(damageEnemy(h, 1, v3(0, 0, -1))).toBe('hit');
+    h.k!.mode = 'caught';
+    expect(damageEnemy(h, 1, v3(0, 0, 1))).toBe('hit');
+    // Off as the ring settles, and it's hitting where you were
+    let was = '';
+    const r = stand('hatch', 14, 2, (_t, e, s) => {
+      const k = e.k!, away = k.mode === 'wind' && k.t > 0.4 || k.mode === 'punch';
+      if (k.mode === 'wind' && was !== 'wind') s.player.yaw = Math.atan2(-(s.player.pos.x - k.at.x), -(s.player.pos.z - k.at.z)) + Math.PI / 2;
+      was = k.mode;
+      return { moveZ: away ? 1 : 0 };
+    });
+    expect(r.cues.filter((c) => c === 'punch').length).toBeGreaterThan(1);
+    expect(r.hurt).toBe(0);
+    const sim = new Sim({ ...room('hatch'), enemies: [{ kind: 'hatch', pos: v3(0, 2.2, -9) }, { kind: 'warden', pos: v3(1, 0, 10) }] } as never, () => 0.5, [], { tools: [] }), [a, b] = sim.enemies;
+    Object.assign(a.k!, { mode: 'punch', t: 0.31, n: 4, at: { ...b.pos, x: b.pos.x - 2 }, dir: v3(1, 0, 0) });
+    a.aware = true;
+    const was0 = b.hp;
+    for (let i = 0; i < 6; i++) sim.step(idle, DT);
+    expect(b.hp).toBeLessThan(was0);
+  });
+
   it("a needle's thread is there to be jumped", () => {
     const r = stand('needle', 6);
     const seen = r.e.k!.threads.length || r.cues.includes('tight');

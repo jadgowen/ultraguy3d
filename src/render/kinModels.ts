@@ -2,6 +2,7 @@
 // CULL's (src/render/armour.ts): plate, bolts, worn paint. All face -Z.
 //   JACK: a toy box, stars on it, a crank at its side; the lid flies up and out comes a grin on a spring.
 //   RIPSAW: a toothed steel disc with one eye in its hub, running on its edge, sparks coming off it.
+//   HATCH: a manhole's rim with nothing in it, a drum and a fan on its back, and a boxing glove on a lattice arm.
 //   PUFFER: a round tin fish, spines folded flat; blown up, it's nearly all spine.
 //   MOTH: a lamp for a body, four wings of paper and wire.
 //   WISP: a flame in a wire cage, with no lantern round it, and eyes in it.
@@ -13,7 +14,7 @@
 //   MOON: a little grey moon with a door in it, and plates going round.
 import * as THREE from 'three';
 import { type Enemy } from '../game/enemies';
-import { CRANE, JACK, MOON, NEEDLE, PUFFER, STUTTER, THUMPER, type KinKind, jackHead, moonPlate } from '../game/kin';
+import { CRANE, HATCH, JACK, MOON, NEEDLE, PUFFER, STUTTER, THUMPER, type KinKind, hatchArm, jackHead, moonPlate } from '../game/kin';
 import { type EnemyModel, STEEL, add, box, cyl, flashable, geo, group, sph, spring, std } from './enemyModels';
 import { ball, ballPlate, chamfer, drumPlate, hoop, hose, paint, painted, parts, pipe, plate, rod, turned, wear } from './armour';
 import { beat, throb } from './calm';
@@ -340,6 +341,68 @@ function stutter(): EnemyModel {
   };
 }
 
+/** What's down one of a HATCH's holes: rings of light going away, going round. */
+function hole(r: number): { g: THREE.Group; spin: (t: number, open: number) => void } {
+  const g = new THREE.Group(), rings = [0, 1, 2, 3].map((i) => add(g, geo(`hole${i}`, () => new THREE.RingGeometry(0.86 - i * 0.2, 0.92 - i * 0.2, 28, 1, i * 1.3, 4.6)), light(i ? '#c86a10' : '#ffb030', 0.9 - i * 0.18), 0, 0, -0.012 * (i + 1)));
+  add(g, geo('holeblack', () => new THREE.CircleGeometry(0.96, 28)), new THREE.MeshBasicMaterial({ color: '#04050a', side: THREE.DoubleSide }));
+  // (It's a circle facing +Z; everything of CULL's faces -Z)
+  for (const q of rings) q.rotation.y = Math.PI;
+  return { g, spin: (t, open) => { g.scale.setScalar(Math.max(0.001, r * open)); rings.forEach((q, i) => { q.rotation.z = t * (1.4 + i * 0.9); }); } };
+}
+
+function hatch(): EnemyModel {
+  const root = new THREE.Group(), body = group(root), shell = painted('#c8ccd4', { worn: 0.4 }), dark = paint('#20242e', { worn: 0.45, metal: 0.6 }), amber = paint('#e08a18'), red = painted('#b8242c', { worn: 0.3, metal: 0.05 }), mats = { shell: shell.mat, frame: dark, trim: amber, glove: red.mat };
+  // The rim: eight plates round nothing, clamps on every other one; two eyes on stalks over the top
+  wear(body, parts('hatchRim', (f) => {
+    f.put('frame', hoop(0.6, 0.075, 40), 0, 0, 0.02);
+    for (let i = 0; i < 8; i++) f.at(0, 0, 0, () => {
+      f.put('shell', chamfer(0.42, 0.17, 0.2, 0.04, { tx: 0.86 }), 0, 0.64, 0);
+      if (i % 2) f.put('trim', chamfer(0.16, 0.22, 0.25, 0.03), 0, 0.65, 0).put('steel', ball(0.03, 8), 0, 0.66, -0.13);
+      else f.bolts([[-0.13, 0.64], [0.13, 0.64]], -0.105, 0.02);
+    }, 0, 0, (i / 8) * Math.PI * 2);
+    f.put('frame', rod(0.36, 0.3, 24), 0, 0, 0.26, Q, 0, 0).put('shell', rod(0.42, 0.1, 24), 0, 0, 0.17, Q, 0, 0).put('trim', rod(0.2, 0.12, 18), 0, 0, 0.44, Q, 0, 0);
+    f.twice(() => { f.put('steel', rod(0.022, 0.26, 8), 0.17, 0.82, 0.02, 0, 0, -0.3).put('frame', chamfer(0.15, 0.13, 0.16, 0.04), 0.21, 0.95, 0).put('shell', chamfer(0.17, 0.04, 0.2, 0.015), 0.21, 1.03, -0.02, 0.12, 0, 0.2); });
+  }), mats);
+  const eyes = glow('#ffb030');
+  for (const s of [-1, 1]) add(body, sph(0.045, 10, 8), eyes, s * 0.21, 0.95, -0.075);
+  const front = hole(0.6); body.add(front.g); front.g.position.z = -0.03;
+  const fan = group(body, 0, 0, 0.52);
+  for (let i = 0; i < 4; i++) { const g = group(fan); g.rotation.z = i * Q; add(g, box(0.09, 0.32, 0.02), STEEL(), 0, 0.2, 0).rotation.y = 0.5; }
+  // The other hole, wherever it's opened it, and what comes out
+  const there = group(root), rim = hole(0.62), aim = group(there), arm = group(aim), bars: THREE.Mesh[] = [];
+  there.add(rim.g);
+  add(there, hoop(0.62, 0.045, 32), amber);
+  for (let i = 0; i < 12; i++) bars.push(add(arm, box(0.05, 0.03, 1), STEEL()));
+  const fist = group(aim);
+  wear(fist, parts('hatchFist', (f) => f.put('glove', ball(0.33, 18), 0, 0, -0.14).put('glove', ball(0.24, 14), 0.02, -0.02, 0.1).put('glove', ball(0.13, 12), -0.28, 0.08, 0.0).put('trim', rod(0.2, 0.16, 18), 0, 0, 0.3, Q, 0, 0).mark('nine', 0.2, 0, 0.02, -0.475)), mats);
+  const line = add(aim, geo('hatchline', () => new THREE.PlaneGeometry(0.5, 1).rotateX(-Math.PI / 2).translate(0, 0, -0.5)), light('#ff5a20', 0)), at = new THREE.Vector3();
+  return {
+    root, noShadow: [line], flashMats: [shell],
+    animate(e, time) {
+      const k = e.k!, m = k.mode, w = m === 'wind' ? through(e, HATCH.wind) : 0, out = hatchArm(k), open = m === 'drift' ? 0 : m === 'wind' ? Math.min(1, w * 3) : m === 'back' ? 1 - through(e, HATCH.back) : 1;
+      root.rotation.set(0, 0, 0);
+      body.rotation.set(m === 'caught' ? Math.sin(time * 31) * 0.09 : 0, e.yaw, Math.sin(time * 1.3 + e.phase) * 0.08 + (m === 'caught' ? Math.sin(time * 27) * 0.13 : 0));
+      front.spin(time * (1 + w * 4), m === 'punch' || m === 'caught' ? 0.75 : 1);
+      fan.rotation.z = time * (m === 'caught' ? 40 : 16);
+      eyes.color.set(m === 'caught' ? '#ffffff' : w > 0 && beat(time, 14) % 2 ? '#ff3020' : '#ffb030');
+      there.visible = open > 0;
+      if (!there.visible) return;
+      there.position.set(k.at.x - e.pos.x, k.at.y - e.pos.y, k.at.z - e.pos.z);
+      there.lookAt(at.set(k.at.x - k.dir.x, k.at.y - k.dir.y, k.at.z - k.dir.z).add(root.position).sub(e.pos as THREE.Vector3));
+      there.scale.setScalar(Math.max(0.001, open));
+      rim.spin(-time * 2, 1);
+      // A lazy-tongs arm, out of the hole and back in
+      const n = 6, seg = Math.max(0.02, out / n), lean = Math.min(1.35, Math.acos(Math.min(1, seg / 0.8)));
+      bars.forEach((b, i) => { const s = i % 2 ? 1 : -1; b.position.set(0, 0, -seg * (Math.floor(i / 2) + 0.5)); b.rotation.x = s * lean * 0.6; b.scale.z = Math.min(0.8, seg / Math.max(0.2, Math.cos(lean * 0.6))); b.visible = out > 0.1; });
+      fist.position.z = -out + 0.1;
+      fist.visible = out > 0.05 || w > 0.5;
+      fist.rotation.z = m === 'caught' ? Math.sin(time * 25) * 0.3 : 0;
+      line.scale.z = HATCH.reach;
+      (line.material as THREE.MeshBasicMaterial).opacity = m === 'wind' ? 0.12 + w * 0.4 : 0;
+    },
+  };
+}
+
 function tank(): EnemyModel {
   const root = new THREE.Group(), hull = group(root), shell = painted('#5a6634'), red = paint('#9c2f24'), mats = { shell: shell.mat, trim: red };
   wear(hull, parts('tankHull', (f) => {
@@ -626,4 +689,4 @@ function strider(): EnemyModel {
   };
 }
 
-export const KIN_MODELS: Record<KinKind, () => EnemyModel> = { jack, ripsaw, puffer, moth, wisp, thumper, stutter, tank, strider, crane, needle, moon };
+export const KIN_MODELS: Record<KinKind, () => EnemyModel> = { jack, ripsaw, hatch, puffer, moth, wisp, thumper, stutter, tank, strider, crane, needle, moon };

@@ -455,7 +455,7 @@ export const WARP_IN = 0.9;
 
 /** How far under its middle its feet are (what flies has none to put down). */
 const FOOT: Partial<Record<EnemyKind, number>> = { rammer: 0.55 * GROWN, warden: 0.75 * GROWN, splitter: 0.6, sentry: 0.6, strider: 1.95 };
-const FLIERS = new Set<EnemyKind>(['drone', 'bomber', 'collector', 'mine', 'wisp', 'moth', 'crane', 'needle', 'moon', 'puffer', 'thumper']);
+const FLIERS = new Set<EnemyKind>(['drone', 'bomber', 'collector', 'mine', 'wisp', 'moth', 'crane', 'needle', 'moon', 'puffer', 'thumper', 'hatch']);
 
 export function createEnemy(spawn: EnemySpawn, phase = 0): Enemy {
   const kind = spawn.kind, stats = kinOf(kind) ?? STATS[kind as Exclude<EnemyKind, KinKind>];

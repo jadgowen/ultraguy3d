@@ -2888,6 +2888,15 @@ six lines. Now (`src/game/home.ts`; words in `src/story/home.ts`):
   `scripts/music.mjs` (`new_mission1` to `new_mission8`, `new_ending`); it needs the ElevenLabs key. Each is switched to as it's
   made (`src/newMusic.json`); till then the old ones play.
 
+## Round 209: HATCH, the Depth Works' own machine
+
+- Every stage had a machine of its own but DEPTH OF FIELD. **HATCH** is a hole that flies: whatever goes in the front of it is
+  gone. It opens another hole beside you, its fist comes out of that (its ring and its line show where; it's aiming till just
+  before), and then its arm's stuck through for two seconds: hit it then, from anywhere. Or go round it, or put something of
+  its friends' through its back with your viewports.
+- Its fist hits whatever's there: stand so that's one of the others. One in Returns, one down on the gallery's floor. It comes
+  down to your level: there's no blaster in there, so EDGE's blade has to reach.
+
 ## Next
 
 <!-- Add notes here as you play. -->

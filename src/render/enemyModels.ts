@@ -35,7 +35,7 @@ export const ROLES = {
   /** Comes at you: back off, or meet it. */
   charger: { colour: '#ff9a1f', kinds: ['hopper', 'rammer', 'burrower', 'splitter', 'ripsaw', 'moth', 'stutter', 'crane'] },
   /** Shielded: get round it. */
-  guard: { colour: '#3ad8ff', kinds: ['warden', 'jack', 'moon'] },
+  guard: { colour: '#3ad8ff', kinds: ['warden', 'jack', 'moon', 'hatch'] },
   /** Armoured, and it holds ground: aim for its head or its back; jump its beam and its slam. */
   heavy: { colour: '#ff6a1f', kinds: ['heavy', 'eye'] },
   /** Blows up: keep clear, or shoot it from afar. */

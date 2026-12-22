@@ -35,7 +35,7 @@ import { type Box, type Vec3, bodyBox, boxesOverlap, moveAndCollide, rayVsBox, v
 import { type Door, createDoor, doorSolid, stepDoor } from './doors';
 import { RULES, type Rules, hitTakes } from './difficulty';
 import { type Enemy, type EnemyShot, COLLECTOR, DRONE, EYE, HEAVY, MINE, TURNS, eyeOpen, heavyBeamFrom, heavyBeamHits, ringHits as heavyRingHits, contactDamage, splitPieces, WARP_IN, createEnemy, damageEnemy, rammed, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
-import { KIN_WALKS } from './kin';
+import { HATCH, KIN_WALKS, hatchHits } from './kin';
 import type { Block, Checkpoint, Level } from './level';
 import { currentOn } from './level';
 import { FULL, INSIDE, atLens, edgesLit, insideFloor, isEdge } from './cullFull';
@@ -6365,7 +6365,9 @@ export class Sim {
         this.emit({ type: 'enemyFire', at: { ...shot.pos } });
       }
       if (e.cue) {
-        this.emit({ type: 'kin', kind: e.kind, what: e.cue, at: { ...e.pos } });
+        this.emit({ type: 'kin', kind: e.kind, what: e.cue, at: e.kind === 'hatch' ? { ...e.k!.at } : { ...e.pos } });
+        // A HATCH's fist, all the way out: whatever else was stood there gets it as well
+        if (e.kind === 'hatch' && e.cue === 'caught') for (const o of this.enemies) if (o !== e && o.alive && !o.under && hatchHits(e.k!, { min: { x: o.pos.x - o.radius, y: o.pos.y - o.radius, z: o.pos.z - o.radius }, max: { x: o.pos.x + o.radius, y: o.pos.y + o.radius, z: o.pos.z + o.radius } })) this.hitEnemy(o, HATCH.thump, { ...o.pos }, { ...e.k!.dir }, false, 'blast');
         e.cue = undefined;
       }
       if (e.kind === 'heavy' || e.rings?.length) this.heavyAttacks(e, pbox);

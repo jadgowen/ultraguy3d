@@ -2,6 +2,9 @@
 // Each has one trick, shows it before it does it, and has one good moment to hit it.
 //   JACK (SPRING LOADED): a jack-in-the-box. Shut, shots glance off. It pops, a long way; then it hangs there, open.
 //   RIPSAW (CUTTING EDGE): a saw blade on its edge. It revs at you, comes straight, off the walls, and jams in the floor.
+//   HATCH (DEPTH OF FIELD): a hole that flies. Shots go in the front of it and are never seen again. It opens another one
+//     beside you, and a fist comes out; then its arm's stuck through, and there's no front to it. Or: a viewport of your
+//     own, behind it. (It doesn't look what else is in the way of that fist.)
 //   PUFFER (SURFACE TENSION): swims at you, blows itself up, and spines go everywhere. Blown up, it takes double.
 //   MOTH (LINE OF SIGHT): never still, till it stops: then it swoops at your head.
 //   WISP (DRAW DISTANCE): a light in the fog that isn't a lantern. It throws a flame, goes out, and is lit somewhere else.
@@ -18,7 +21,7 @@
 import { type Body, type Box, type Vec3, boxesOverlap, bodyBox, moveAndCollide, normalize, rayVsBox, v3 } from './collision';
 import { type Enemy, type EnemyContext, type EnemyShot, ENEMY_SHOT, face, groundAt, inSights, leadAim, lineOfSight, senses, turnToward, walk } from './enemies';
 
-export type KinKind = 'jack' | 'ripsaw' | 'puffer' | 'moth' | 'wisp' | 'thumper' | 'stutter' | 'tank' | 'strider' | 'crane' | 'needle' | 'moon';
+export type KinKind = 'jack' | 'ripsaw' | 'hatch' | 'puffer' | 'moth' | 'wisp' | 'thumper' | 'stutter' | 'tank' | 'strider' | 'crane' | 'needle' | 'moon';
 
 /** What one of them is up to. */
 export interface KinState {
@@ -117,6 +120,16 @@ export function jackHead(e: Enemy): Vec3 {
 
 export const RIPSAW = { orbit: 8, roll: 5, wind: 0.75, speed: 18, time: 1.3, bounces: 2, stuck: 1.5, damage: 5 };
 export const PUFFER = { swim: 2.4, near: 7, wind: 0.85, spines: 10, speed: 12, damage: 2, flat: 1.3, big: 0.95 };
+export const HATCH = { keep: 6.5, drift: 2.6, turn: 2.4, wind: 0.85, set: 0.24, off: 2.7, reach: 4.2, out: 0.13, hold: 0.32, fist: 0.36, stuck: 2, back: 0.35, damage: 4, thump: 3, leash: 14, range: 24 };
+/** How far out of the other hole its arm is. */
+export function hatchArm(k: KinState): number {
+  return k.mode === 'punch' ? k.n * Math.min(1, k.t / HATCH.out) : k.mode === 'caught' ? k.n * (1 - 0.35 * Math.min(1, k.t / 0.4)) : k.mode === 'back' ? k.n * 0.65 * Math.max(0, 1 - k.t / HATCH.back) : 0;
+}
+/** Has its fist got to this? */
+export function hatchHits(k: KinState, b: Box): boolean {
+  const l = hatchArm(k), r = HATCH.fist * 0.7;
+  return rayVsBox(k.at, { x: k.dir.x * l, y: k.dir.y * l, z: k.dir.z * l }, { min: { x: b.min.x - r, y: b.min.y - r, z: b.min.z - r }, max: { x: b.max.x + r, y: b.max.y + r, z: b.max.z + r } }, 1) !== null;
+}
 export const MOTH = { ring: 6, high: 3, speed: 6, wind: 0.5, dive: 0.85, damage: 3, leash: 16 };
 export const WISP = { lit: 2.8, wind: 0.55, fade: 0.35, out: 0.8, speed: 12, damage: 3, min: 7, max: 12, leash: 16 };
 export const THUMPER = { high: 5.5, speed: 5, over: 1.3, wind: 0.5, stuck: 1.6, rise: 4.5, leash: 12, damage: 6, ring: 10, reach: 7 };
@@ -247,6 +260,54 @@ export const KIN: Record<KinKind, Kin> = {
         fly(e, dt, ctx, Math.sin(k.t * 14) * w, Math.cos(k.t * 11) * w * 0.4, Math.cos(k.t * 14) * w, 3);
         if (k.t > PUFFER.flat) { to(e, 'swim'); k.cool = 1.2; }
       }
+      return null;
+    },
+  },
+
+  hatch: {
+    hp: 5, radius: 0.62, walks: false, body: ball(0.45), poise: 3, start: 'drift', winds: ['wind'],
+    contact: () => 2,
+    // In the front and gone; unless its arm's in the way
+    guard: (e, k, dir) => (k.mode === 'drift' || k.mode === 'wind') && -(dir.x * -Math.sin(e.yaw) + dir.z * -Math.cos(e.yaw)) > 0.3,
+    soft: (_e, k) => (k.mode === 'caught' ? 1.6 : 1),
+    also: (_e, k, you) => {
+      if (k.mode !== 'punch') return false;
+      return hatchHits(k, you);
+    },
+    step(e, k, dt, ctx) {
+      const sees = senses(e, ctx, HATCH.range), y = flatTo(e, ctx.target), want = Math.atan2(-y.x, -y.z);
+      if (sees) e.aware = true;
+      const bob = Math.sin(ctx.time * 1.8 + e.phase) * 0.35, level = Math.max(-4, Math.min(4, (ctx.target.y + 0.4 - e.pos.y) * 2)); // (down where a blade can get at it)
+      if (k.mode === 'drift') {
+        if (!e.aware) { fly(e, dt, ctx, 0, bob, 0); return null; }
+        e.yaw = turnToward(e.yaw, want, HATCH.turn * dt);
+        const r = Math.max(-1, Math.min(1, (y.d - HATCH.keep) / 2)), g = leash(e, e.pos.x + (y.x * r - y.z * k.side * 0.8) * 2, e.pos.z + (y.z * r + y.x * k.side * 0.8) * 2, HATCH.leash), dx = g.x - e.pos.x, dz = g.z - e.pos.z, d = Math.hypot(dx, dz) || 1, s = Math.min(HATCH.drift, d * 2);
+        const hit = fly(e, dt, ctx, (dx / d) * s, level + bob, (dz / d) * s, 3);
+        if (hit.hitX || hit.hitZ) k.side = -k.side as 1 | -1;
+        if (sees && k.cool <= 0 && y.d < 15 && mayGo(ctx)) {
+          // The other hole: beside you, wherever there's room for it
+          const a0 = Math.atan2(y.z, y.x);
+          for (const o of [1.5, -1.5, 0.8, -0.8, 2.3, -2.3]) {
+            const a = a0 + o * k.side, p = { x: ctx.target.x + Math.cos(a) * HATCH.off, y: ctx.target.y + 0.15, z: ctx.target.z + Math.sin(a) * HATCH.off };
+            if (ctx.solids.some((b) => boxesOverlap(bodyBox(p, ball(0.4)), b)) || !lineOfSight(p, ctx.target, ctx.solids)) continue;
+            k.at = p;
+            k.side = -k.side as 1 | -1;
+            to(e, 'wind', 'wind');
+            break;
+          }
+          if (k.mode === 'drift') k.cool = 0.5;
+        }
+        return null;
+      }
+      fly(e, dt, ctx, 0, k.mode === 'caught' ? Math.sin(k.t * 22) * 0.8 : level, 0, 6);
+      if (k.mode === 'wind') {
+        e.yaw = turnToward(e.yaw, want, HATCH.turn * dt);
+        // It looks where you are till just before (so go just before)
+        if (k.t < HATCH.wind - HATCH.set) k.dir = normalize({ x: ctx.target.x - k.at.x, y: ctx.target.y - k.at.y, z: ctx.target.z - k.at.z });
+        if (wound(e, k, HATCH.wind)) { k.n = clear(k.at, k.dir, HATCH.reach, ctx.solids); to(e, 'punch', 'punch'); }
+      } else if (k.mode === 'punch') { if (k.t > HATCH.hold) to(e, 'caught', 'caught'); }
+      else if (k.mode === 'caught') { if (k.t > HATCH.stuck) to(e, 'back'); }
+      else if (k.t > HATCH.back) { to(e, 'drift', 'shut'); k.cool = 1.3 + ctx.rng() * 0.6; }
       return null;
     },
   },

@@ -1987,6 +1987,10 @@ function kinCue(ev: { kind: string; what: string; at: Vec3 }): void {
     case 'wisp wind': case 'needle wind': case 'moon wind': sound.play('chargeShot', { volume: 0.4, rate: 1.3, ...o }); break;
     case 'thumper wind': case 'tank wind': sound.play('ready', { volume: 0.6, rate: ev.kind === 'tank' ? 1.3 : 0.5, ...o }); break;
     case 'thumper slam': bossBlow(at, { power: 0.45, colour: '#b080ff' }); puff(['#6a6478', '#9a94a8', '#e0b040'], 18, 6, 0.1); break;
+    case 'hatch wind': if (!said.has('hatch')) { said.add('hatch'); dialogue.radio(DEPTHWORKS.hatch); } sound.play('ready', { volume: 0.5, rate: 0.8, ...o }); sound.play('glitch', { volume: 0.3, rate: 0.6, ...o }); break;
+    case 'hatch punch': sound.synth('pop', { volume: 0.8, ...o }); sound.play('whoosh', { volume: 0.9, rate: 0.8, ...o }); break;
+    case 'hatch caught': sound.synth('clang', { volume: 0.6, ...o }); break;
+    case 'hatch shut': sound.play('door', { volume: 0.4, rate: 1.7, ...o }); break;
     case 'stutter mark': sound.play('glitch', { volume: 0.35, rate: 1.4, ...o }); break;
     case 'stutter snap': sound.play('glitch', { volume: 0.7, rate: 0.8, ...o }); particles.burst(at, ['#30ffd0', '#ff40c0'], 12, 5, 0.09, 0.35, 0); break;
     case 'strider wind': if (!said.has('strider')) { said.add('strider'); dialogue.radio(WALKER.strider); } sound.play('ready', { volume: 0.9, rate: 0.7, ...o }); break;
