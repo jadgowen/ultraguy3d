@@ -10,6 +10,7 @@ import { CullMesh } from './cull';
 import { EdgeMesh } from './edge';
 import { FaceMesh } from './face';
 import { FogMesh } from './fog';
+import { neighbour } from './neighbours';
 import { NormalMesh } from './normal';
 import { RayMesh } from './ray';
 import { SkyboxMesh } from './flight/skybox';
@@ -24,6 +25,7 @@ import { disposeTree } from './world';
 export const SPEAKER_COLOUR: Record<Exclude<Speaker, ''>, string> = {
   RIVET: '#ff6a5a', PIP: '#9af0e0', CULL: '#ffffff', VERTEX: '#c8f040', EDGE: '#ff5a6a',
   FACE: '#5fe0ff', RAY: '#ffcf3a', FOG: '#b8c8d8', NORMAL: '#8ab8ff', CLIP: '#40ffd0', DEPTH: '#9adfff', MESH: '#ff9a40', SKYBOX: '#8cc8ff', SCALE: '#ff8a3a', VANTAGE: '#f4b8d8', SPLINE: '#7af0ff',
+  DOT: '#ff8a7a', CORAL: '#ff9a7a', WICK: '#f0d060', MILES: '#8aa8ff', REED: '#9ad08a', PLUM: '#c89aff', MAYOR: '#e8c060', PERCY: '#ff8aa8',
   NOTE: '#ffd23f', TABLE: '#7fe8ff', WALL: '#c9a060',
 };
 
@@ -72,6 +74,7 @@ const SHOTS: Partial<Record<Speaker, Shot>> = {
   SKYBOX: { build: (s) => bossRoot(new SkyboxMesh(s)), turn: 0.6 },
   SCALE: { build: (s) => bossRoot(new ScaleMesh(s)), turn: 0.5 },
   VANTAGE: { build: (s) => bossRoot(new PenroseMesh(s)), turn: 0.4 },
+  ...(Object.fromEntries((['dot', 'coral', 'wick', 'miles', 'reed', 'plum', 'mayor', 'percy'] as const).map((id) => [id.toUpperCase(), { build: () => neighbour(id).root, top: 0.52, turn: 0.35 }])) as Partial<Record<Speaker, Shot>>),
   SPLINE: { build: (s) => new SplineMesh(s).portrait(), turn: 0.3 },
 };
 

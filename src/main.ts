@@ -17,7 +17,7 @@ import { hitAngle, Hud } from './hud';
 import { Feel } from './feel';
 import { OVERDRIVE } from './game/overdrive';
 import { type FrameInput, Input } from './input';
-import { BOSS_THEMES, CHAPTERS, type Chapter } from './levels';
+import { MISSIONS, BOSS_THEMES, CHAPTERS, type Chapter } from './levels';
 import { BOSS_D, LEGS } from './flight/course';
 import { FLIGHT_STEP, type FlightEvent, FlightSim, GLIDER, GUNS } from './flight/flight';
 import { FlightView } from './render/flight/view';
@@ -100,6 +100,10 @@ import { missionNumber, nextMission, renumber } from './story/order';
 import { MiniMeshes } from './render/minicity';
 import { Cockpit, WalkerModel } from './render/walker';
 import { WALKER as WALKER_SPEC } from './game/walker';
+import { BALL, NEIGHBOUR_IDS, type NeighbourId, SEEK, STATIONS, TROPHIES, hangTrophy, nextSeek, nextStation, seekMedal, trophiesToHang, trophiesUp } from './game/home';
+import { HomeToys } from './render/homeToys';
+import { haulerNow } from './levels/hauler';
+import { NEIGHBOUR_LINES, PIP_NOW, RIVET_NOW, SEEK_LINES, WATCHERS } from './story/home';
 import { RANGE, bestOf, medalFor, nextMedal } from './game/range';
 import { BOSS_DEFS, bossCentre, phase2 } from './game/boss';
 import { CULL } from './game/cull';
@@ -517,7 +521,9 @@ function loadChapter(id: Chapter): void {
   hauler = 'away';
   save.chapter = id;
   storeSave(save);
-  build(CHAPTERS[id], new Sim(CHAPTERS[id].level, Math.random, [], { tools: save.tools.filter((t) => (!save.fitting.includes(t) || HELD_TOOLS.includes(t))), notes: save.notes, upgrades: save.upgrades, levels: save.levels, bolts: true }));
+  // (Home's as it is by now: src/game/home.ts)
+  const level = id === 'hauler' ? haulerNow(save.done) : CHAPTERS[id].level;
+  build({ ...CHAPTERS[id], level }, new Sim(level, Math.random, [], { tools: save.tools.filter((t) => (!save.fitting.includes(t) || HELD_TOOLS.includes(t))), notes: save.notes, upgrades: save.upgrades, levels: save.levels, bolts: true }));
   setFlight(id === 'sortie');
   // Back from the Works: Rivet's Viewport Gun on his bench
   if (id === 'hauler') storyMeshes.setBenchGun(save.done.includes('depthworks'));
@@ -633,6 +639,11 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   arenaMeshes = sim.arena ? new VoidMeshes(root, sim.arena) : null;
   cine = null;
   rangeMeshes = info.level.range ? new RangeMeshes(root, info.level) : null;
+  homeToys = info.level.home ? new HomeToys(root) : null;
+  storyMeshes.trophies?.show(trophiesUp(save));
+  hanging = null;
+  station = 'hub';
+  seekHold = 0;
   driftMeshes = info.level.drifts ? new DriftMeshes(root, info.level.drifts) : null;
   scaleMesh = new ScaleMesh(root);
   proportion?.dispose();
@@ -737,30 +748,140 @@ function pause(): void {
   if (document.pointerLockElement) document.exitPointerLock();
 }
 
-/** The trophy wall's trophies, one per lieutenant, in story order (which mission brings each home). */
-const TROPHIES: [Chapter, string][] = [
-  ['mission1', "VERTEX's spring"],
-  ['mission2', "a chip off EDGE's blade"],
-  ['mission3', "one of FACE's hex panels"],
-  ['mission4', "RAY's cracked lens"],
-  ['railyard', 'a curl of SPLINE that will not lie straight'],
-  ['mission5', "a jar of FOG's mist that won't settle"],
-  ['mission6', "NORMAL's arrow, bolted on sideways"],
-  ['walker', "SCALE's red handle, still a bit too big for its hook"],
-  ['mission7', 'a flicker of CLIP, in a jar'],
-  ['vantage', "a corner of VANTAGE that doesn't meet, from any side"],
-  ['mission8', "a length of thread off MESH"],
-];
-
-/** The trophy wall (CULL's not beaten): what's on it, and how many spaces are left (the middle one's CULL's). */
-function trophyWall(done: readonly string[]): Line[] {
-  const got = TROPHIES.filter(([c]) => done.includes(c)).map(([, t]) => t);
-  const left = TROPHIES.length - got.length;
+/** The trophy wall: what's on it, and how many spaces are left. */
+function trophyWall(): Line[] {
+  const got = trophiesUp(save).map((t) => t.what), left = TROPHIES.length - got.length;
+  if (!left) return HAULER.wall9;
   const list = got.length > 1 ? `${got.slice(0, -1).join(', ')}, and ${got[got.length - 1]}` : got[0] ?? 'nothing yet';
   return [
-    { who: 'WALL', text: `THE TROPHY WALL, bolted to the Hauler's side. ${list[0].toUpperCase()}${list.slice(1)}.` },
-    { who: 'WALL', text: left ? `${left === 1 ? 'One space' : `${left} spaces`} to go, and the one in the middle.` : 'Every space is full but the one in the middle.' },
+    { who: 'WALL', text: `THE TROPHY WALL. ${list[0].toUpperCase()}${list.slice(1)}.` },
+    { who: 'WALL', text: left === 1 ? 'One space to go: the one in the middle.' : `${left} spaces to go, counting the one in the middle.` },
   ];
+}
+
+/** Hanging what you've brought home: one, then the next a moment after (null: none going up). */
+let hanging: number | null = null;
+function hangNext(): void {
+  const t = hangTrophy(save);
+  if (!t) {
+    hanging = null;
+    return;
+  }
+  storeSave(save);
+  storyMeshes.trophies?.show(trophiesUp(save), t);
+  const at = storyMeshes.trophies!.at(new THREE.Vector3());
+  particles.burst(at, ['#ffe0a0', '#ffffff', MISSIONS.find((m) => m.id === t.by)?.colour ?? '#ffd23f'], 26, 2.4, 0.04, 0.8, 2);
+  sound.synth('clang', { volume: 0.4, rate: 1.5 });
+  sound.play('checkpoint', { volume: 0.55 });
+  const left = trophiesToHang(save).length;
+  hanging = left ? 0.5 : null;
+  if (left) return;
+  const up = trophiesUp(save).length;
+  hud.note(up === TROPHIES.length ? 'THE WALL IS FULL' : `${up} OF ${TROPHIES.length} ON THE WALL`, t.what, 4, '#ffd23f');
+}
+
+/** Home's own things, each frame: trophies going up, hide and seek, the ball. */
+let homeToys: HomeToys | null = null;
+let station = 'hub';
+let seekHold = 0;
+let seekCount = 0;
+function updateHomeToys(dt: number): void {
+  if (hanging !== null && (hanging -= dt) <= 0) hangNext();
+  seekHold = Math.max(0, seekHold - dt);
+  const s = sim.seek;
+  if (s?.running && s.t < 0) {
+    const n = Math.ceil(-s.t);
+    if (n < seekCount) {
+      seekCount = n;
+      hud.say(String(n), 0.9);
+      sound.play('select', { volume: 0.5, rate: 0.9 });
+    }
+  }
+  document.body.classList.toggle('eyes-shut', !!s?.running && s.t < 0 && mode === 'playing');
+  homeToys?.update(dt, sim.ball, s, camera.position);
+}
+
+/** Hide and seek: what's just happened. */
+function seekCue(ev: Extract<SimEvent, { type: 'seek' }>, ear: Vec3): void {
+  const near = { at: ev.at, listener: ear, facing: sim.player.yaw };
+  switch (ev.cue) {
+    case 'start':
+      seekCount = SEEK.count + 1;
+      storyMeshes.setPip(false);
+      sim.away.add('pip');
+      break;
+    case 'go':
+      hud.say('READY OR NOT!', 1.4);
+      hud.note('FIND PIP', `look right at it, ${SEEK.finds} times · listen for it`, 5, '#9af0e0');
+      break;
+    case 'chirp':
+      sound.play('pip_chirp', { volume: 1, reach: 26, ...near });
+      break;
+    case 'found':
+    case 'done':
+      particles.burst(ev.at, ['#9af0e0', '#ffffff', '#ffd23f'], 26, 5, 0.07, 0.6, 2);
+      sound.play('pip_startle', { volume: 0.8 });
+      sound.play('checkpoint', { volume: 0.6, rate: 0.9 + ev.found * 0.08 });
+      homeToys?.found(ev.at);
+      if (ev.cue === 'found') hud.say(['', 'THERE!', 'THERE YOU ARE!', 'GOT YOU!', 'ONE MORE!'][ev.found] ?? 'THERE!', 1.2);
+      break;
+    case 'out':
+      hud.say('TIME', 2);
+      break;
+  }
+  if (ev.cue !== 'done' && ev.cue !== 'out') return;
+  storyMeshes.setPip(true);
+  sim.away.delete('pip');
+  seekHold = 5;
+  if (ev.cue === 'out') return;
+  const { best, record } = bestOf(save.seekBest, ev.time), got = seekMedal(ev.time);
+  save.seekBest = best;
+  let pay = earnOnce('seekClear') ? SEEK.firstClear : 0;
+  for (const m of SEEK.medals) if (got && m.time >= got.time && earnOnce(`seek-${m.id}`)) pay += m.bolts;
+  save.bolts += pay;
+  storeSave(save);
+  hud.say(`${ev.time.toFixed(2)}s`, 3);
+  hud.note(got ? `FOUND YOU · ${got.name}` : 'FOUND YOU', `${record ? 'A NEW BEST' : `BEST ${best.toFixed(2)}s`}${pay ? ` · +${pay} BOLTS` : ''}`, 5, got?.colour ?? '#9af0e0');
+  dialogue.radio(SEEK_LINES.won);
+}
+/** The first time only. (For what's paid once.) */
+function earnOnce(id: string): boolean {
+  if (save.met.includes(id)) return false;
+  save.met.push(id);
+  return true;
+}
+
+/** The beach ball: a pat, a bounce, a splash; and how long it's been up. */
+function ballCue(ev: Extract<SimEvent, { type: 'ball' }>, ear: Vec3): void {
+  const near = { at: ev.at, listener: ear, facing: sim.player.yaw };
+  if (ev.cue === 'touch') {
+    sound.play('punchBlock', { volume: 0.5, rate: 1.5 + Math.min(12, ev.n) * 0.05, ...near });
+    if (ev.n < 3) return;
+    hud.say(`KEEP IT UP ×${ev.n}`, 1.1);
+    for (const m of BALL.marks) {
+      if (ev.n !== m.n || !earnOnce(`ball-${m.n}`)) continue;
+      save.bolts += m.bolts;
+      storeSave(save);
+      hud.note(`${m.n} IN A ROW`, `+${m.bolts} BOLTS`, 4, '#ffd23f');
+      sound.play('checkpoint', { volume: 0.7 });
+    }
+    return;
+  }
+  if (ev.cue === 'splash') {
+    sound.play('splash', { volume: 0.6, ...near });
+    particles.burst(ev.at, WATER, 14, 4, 0.07, 0.5, 6);
+  } else sound.play('land', { volume: 0.35, rate: 1.5, ...near });
+  if (ev.n >= 3 && ev.n > save.ballBest) {
+    save.ballBest = ev.n;
+    storeSave(save);
+    hud.note(`×${ev.n}`, 'your best yet', 2.4, '#ffd23f');
+  }
+}
+
+/** The last mission done, in story order (or HOMECOMING): what Rivet and Pip have on their minds. */
+function latest(): string {
+  const m = [...MISSIONS].reverse().find((x) => save.done.includes(x.id) && x.id !== 'mission1' && x.id !== 'mission2');
+  return m?.id ?? 'homecoming';
 }
 
 /** Says something on the radio, the first time only. Returns whether it did. */
@@ -931,7 +1052,7 @@ function toolHow(id: ToolId): string {
 function newGame(slot: Slot, difficulty: Difficulty): void {
   openFile(slot);
   // From the very start: everything won in the story goes (the range's best time and the settings stay)
-  Object.assign(save, { ...emptySave(), difficulty, rangeBest: save.rangeBest, skins: save.skins, skin: save.skin });
+  Object.assign(save, { ...emptySave(), difficulty, rangeBest: save.rangeBest, seekBest: save.seekBest, ballBest: save.ballBest, skins: save.skins, skin: save.skin });
   storeSave(save);
   sound.music(null);
   setMode('crawl');
@@ -974,6 +1095,9 @@ const USE_LABELS: Record<string, string> = {
   pip: 'TALK TO PIP',
   table: 'MISSION TABLE',
   bench: "RIVET'S BENCH",
+  radio: 'THE RADIO',
+  seek: 'RING FOR HIDE AND SEEK',
+  ...Object.fromEntries(NEIGHBOUR_IDS.map((id) => [id, `TALK TO ${NEIGHBOUR_LINES[id].name}`])),
   range: 'START THE RANGE',
   wall: 'TROPHY WALL',
   notes: 'NOTES BOARD',
@@ -984,13 +1108,43 @@ const USE_LABELS: Record<string, string> = {
 function interact(id: string): void {
   const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
   let lines: Line[];
-  if (id === 'rivet') {
+  if ((NEIGHBOUR_IDS as readonly string[]).includes(id)) {
+    const n = NEIGHBOUR_LINES[id as NeighbourId];
+    if (chapter === 'homecoming') lines = WATCHERS[earnOnce('watchers') ? 0 : 1];
+    else if (earnOnce(`met-${id}`)) lines = n.first;
+    else lines = pick(save.done.includes('mission9') ? n.end : [...n.again, ...(n.later && save.done.includes(n.later.by) ? n.later.lines : [])]);
+    storeSave(save);
+  } else if (id === 'radio') {
+    const s = nextStation(save.done, station);
+    station = s.music;
+    storyMeshes.toys.get('radio')!.userData.station = STATIONS.indexOf(s);
+    sound.play('glitch', { volume: 0.25, rate: 1.6 });
+    sound.music(s.music);
+    hud.note(s.name, s.sub, 3.5, '#ffb040');
+    return;
+  } else if (id === 'seek') {
+    if (sim.seek?.running || pipTaken()) return;
+    storyMeshes.toys.get('seek')!.userData.ring = 1.6;
+    sound.synth('clang', { volume: 0.6, rate: 1.8 });
+    if (earnOnce('seek')) {
+      storeSave(save);
+      dialogue.talk(SEEK_LINES.first, () => sim.startSeek());
+    } else sim.startSeek();
+    return;
+  } else if (id === 'wall') {
+    if (trophiesToHang(save).length) {
+      if (hanging === null) hangNext();
+      return;
+    }
+    lines = chapter === 'hub' && !trophiesUp(save).length ? HUB.wall : trophyWall();
+  } else if (id === 'rivet') {
     if (chapter === 'hauler') {
-      lines = save.met.includes('hauler') ? pick(HAULER.rivet) : HAULER.rivetFirst;
+      const now = RIVET_NOW[latest()];
+      lines = !save.met.includes('hauler') ? HAULER.rivetFirst : now && earnOnce(`rivet-${latest()}`) ? now : pick(now ? [...HAULER.rivet, now, now] : HAULER.rivet);
       if (!save.met.includes('hauler')) {
         save.met.push('hauler');
-        storeSave(save);
-      }
+        }
+      storeSave(save);
       sound.play('select', { volume: 0.4 });
       dialogue.talk(lines);
       return;
@@ -1001,7 +1155,10 @@ function interact(id: string): void {
       save.met.push('rivet');
       storeSave(save);
     }
-  } else if (id === 'pip') lines = pick(chapter === 'hauler' ? (save.done.includes('mission5') ? HAULER.pipBack : HAULER.pip) : HUB.pip);
+  } else if (id === 'pip') {
+    const now = chapter === 'hauler' ? PIP_NOW[latest()] : undefined, all = chapter === 'hauler' ? (save.done.includes('mission5') ? HAULER.pipBack : HAULER.pip) : HUB.pip;
+    lines = now && earnOnce(`pip-${latest()}`) ? now : pick(now ? [...all, now] : all);
+  }
   else if (id === 'truck') lines = pick(HAULER.truck);
   else if (id === 'table' && chapter === 'hauler') {
     // (The Depth Works comes before RAY: a save that's already past RAY skips it, and it's on the missions list)
@@ -1055,7 +1212,6 @@ function interact(id: string): void {
       return;
     }
   }
-  else if (id === 'wall' && chapter === 'hauler') lines = save.done.includes('mission9') ? HAULER.wall9 : trophyWall(save.done);
   else if (id === 'table') {
     if (!save.done.includes('mission1')) {
       // The mission starts when the briefing ends
@@ -1075,10 +1231,6 @@ function interact(id: string): void {
       return;
     }
     lines = HUB.tableDone;
-  } else if (id === 'wall') {
-    lines = save.done.includes('mission1')
-        ? [{ who: 'WALL', text: `THE TROPHY WALL. VERTEX's great spring hangs in the first space. ${TROPHIES.length - 1} to go.` }]
-        : HUB.wall;
   }
   else if (id === 'range') {
     sim.startRange();
@@ -1486,7 +1638,7 @@ const menus = new Menus(document.getElementById('menu')!, settings, {
     input.capturing = on;
   },
   eraseSave: () => {
-    Object.assign(save, emptySave(), { difficulty: save.difficulty, rangeBest: save.rangeBest, skins: save.skins, skin: save.skin });
+    Object.assign(save, emptySave(), { difficulty: save.difficulty, rangeBest: save.rangeBest, seekBest: save.seekBest, ballBest: save.ballBest, skins: save.skins, skin: save.skin });
     storeSave(save);
     menus.setContinue(false);
     sim.equip('buster');
@@ -3397,6 +3549,12 @@ function present(): void {
         sound.play('checkpoint', { volume: 0.8 });
         break;
       }
+      case 'seek':
+        seekCue(ev, ear);
+        break;
+      case 'ball':
+        ballCue(ev, ear);
+        break;
       case 'rangeOut':
         rangeHold = 3;
         hud.say('TIME', 2);
@@ -6740,6 +6898,8 @@ function frame(now: number): void {
     beat: nextMedal(save.rangeBest),
     best: save.rangeBest,
   } : null);
+  if (sim.seek && (sim.seek.running || seekHold > 0) && !range?.running && !sim.cinema) hud.setClock({ time: sim.seek.t, late: sim.seek.t > SEEK.limit - 10, broken: sim.seek.found, total: SEEK.finds, beat: nextSeek(save.seekBest), best: save.seekBest, what: 'FOUND' });
+  updateHomeToys(playing ? dt : 0);
   rangeMeshes?.sync(range, save.rangeBest, camera.position, dt);
   // The cut: how far behind you it is (flashing when it's right there)
   if (sim.sweep?.on) {
@@ -7419,7 +7579,7 @@ function frame(now: number): void {
   }
   const walkerUse = input.useAvailable ? sim.walkerUse : null;
   const toyUse = input.useAvailable ? sim.illusionUse : null;
-  hud.setUse(useKey(), toyUse ? { grab: 'PICK IT UP', drop: 'PUT IT THERE', tooBig: 'TOO BIG FROM HERE', pick: 'PICK IT UP', dash: 'THROW IT DOWN' }[toyUse] : walkerUse ? (walkerUse === 'grab' ? 'GRAB' : 'THROW') : input.useAvailable && sim.useTarget ? USE_LABELS[sim.useTarget] ?? 'USE' : null);
+  hud.setUse(useKey(), toyUse ? { grab: 'PICK IT UP', drop: 'PUT IT THERE', tooBig: 'TOO BIG FROM HERE', pick: 'PICK IT UP', dash: 'THROW IT DOWN' }[toyUse] : walkerUse ? (walkerUse === 'grab' ? 'GRAB' : 'THROW') : input.useAvailable && sim.useTarget ? (sim.useTarget === 'wall' && trophiesToHang(save).length ? 'HANG IT UP' : USE_LABELS[sim.useTarget] ?? 'USE') : null);
   goalMesh?.update(sim.time);
   scenery?.update(sim.time, camera.position);
   followSun(camera.position);

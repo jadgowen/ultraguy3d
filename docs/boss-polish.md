@@ -2844,6 +2844,22 @@ inside the 16.7 ms that 60 a second needs. What did it:
 - **AUTO RESOLUTION** (`src/render/sharp.ts`), in OPTIONS, on: fewer pixels if the graphics chip can't keep up, back when it can.
 - **Not measured:** a real weak machine. The numbers are this Mac, slowed down; its graphics chip can't be.
 
+## Round 206: home changes as you win
+
+Before, home was the same after CULL as after EDGE: eight blank circles for a trophy wall, an empty beach, and Rivet's same
+six lines. Now (`src/game/home.ts`; words in `src/story/home.ts`):
+
+- **The trophy wall** is real: a piece of all fourteen, that you hang up yourself. The last one up has the light on it.
+- **Eight neighbours** come to the beach, one for each place you sort out: DOT from the QUIK MART (she's in HOMECOMING first),
+  CORAL, WICK, MILES, REED, PLUM, the MAYOR (still settling) and PERCY. Each has a first conversation, more after, and an ending.
+  The camp grows with them: a stall, a fire, a tent each, a telescope, an easel.
+- **The time goes on:** bright, gold once Pip's back, night once you've been to the edge, and the morning after CULL, with
+  bunting and everybody there.
+- **Rivet and Pip** talk about what's just happened: one thing each time, after every mission.
+- **Things to do:** hide and seek with Pip (ring the bell; it's found by looking at it; medals and bolts), a beach ball to
+  keep up (x10 and x25 pay), and a radio that gets the music of everywhere you've been.
+- **HOMECOMING:** what's left of the street is out, with torches, looking at the rest of it so that it stays.
+
 ## Next
 
 <!-- Add notes here as you play. -->

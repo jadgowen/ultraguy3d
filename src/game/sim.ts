@@ -43,6 +43,8 @@ import { type Pickup, healAmount, placedPickup, rollDrop, stepPickup, touchesPla
 import { type DriftSpec, driftAt } from './drift';
 import { DEEP, type DeepCue, type DeepState, createDeep, resetDeep, stepDeep } from './deep';
 import { SPRINGS, type SpringState, createSprings, resetSprings, stepSprings, throwOf } from './springs';
+import { lineOfSight } from './enemies';
+import { BALL, type BallCue, type BallState, type SeekCue, type SeekState, createBall, createSeek, hitBall, startSeek, stepBall, stepSeek } from './home';
 import { RANGE, type RangeState, createRange, hitRange, startRange, stepRange, targetsLeft } from './range';
 import { BOLTS, type Levels, NO_LEVELS, type TrackId, UPGRADE, type UpgradeId, boltValue, lifeAt, plated, powerAt, rollBolts, shellAt } from './upgrades';
 import { PLAYER_BODY, SLIDE_BODY, type PlayerState, type StepEvents, TUNING, type Tuning, bodyOf, createPlayer, eyeHeight, lookDir, stepPlayer, wishDir } from './player';
@@ -178,6 +180,9 @@ export type SimEvent =
   | { type: 'rangeHit'; at: Vec3; left: number }
   | { type: 'rangeDone'; time: number }
   | { type: 'rangeOut' }
+  /** Home (src/game/home.ts): hide and seek with Pip (`at`: where it is, or was), and the beach ball. */
+  | { type: 'seek'; cue: SeekCue | 'start'; at: Vec3; found: number; time: number }
+  | { type: 'ball'; cue: BallCue['what']; n: number; at: Vec3 }
   /** Bolts picked up (or a boss's pile): for Rivet's bench. */
   | { type: 'boltsGot'; n: number; at: Vec3 }
   | { type: 'checkpoint' }
@@ -597,6 +602,9 @@ export class Sim {
   pickups: Pickup[] = [];
   /** The range's targets and clock, if this place has one (src/game/range.ts). */
   readonly range: RangeState | null;
+  /** Hide and seek with Pip, and the beach ball, at home (src/game/home.ts). */
+  readonly seek: SeekState | null;
+  readonly ball: BallState | null;
   /** The gravity band you're in (Mission 6), if any. */
   drift: DriftSpec | null = null;
   /** Mission 1: the coils, VERTEX leading you on, its shockwaves (src/game/springs.ts). */
@@ -760,6 +768,8 @@ export class Sim {
     this.boltDrops = opts.bolts ?? false;
     this.retune();
     this.range = level.range ? createRange(level.range) : null;
+    this.seek = level.home ? createSeek(level.home.hides) : null;
+    this.ball = level.home ? createBall(level.home.ball) : null;
     this.notesTaken = new Set(opts.notes ?? []);
     this.cores = (level.cores ?? []).map((k) => ({ pos: { ...k.pos }, base: { ...k.base }, state: 'here' as 'here' | 'broken' | 'lost', hp: CORE.hp, flash: 0 }));
     this.shell = this.tools.has('aegisShell') ? this.maxShell : 0;
@@ -1217,6 +1227,7 @@ export class Sim {
         if (this.boltDrops) this.emit({ type: 'boltsGot', n: 6, at: { ...ship.pos } });
         return 'killed';
       }
+      if (this.ball && i === extras.length + this.cores.length + this.dropships.length) this.punt(dir ?? { x: at.x - this.player.pos.x, y: 0, z: at.z - this.player.pos.z }, BALL.shot);
     }
     return 'other';
   }
@@ -1226,6 +1237,28 @@ export class Sim {
     if (!this.range) return;
     startRange(this.range);
     this.emit({ type: 'rangeStart', n: this.range.targets.length });
+  }
+
+  /** The bell: your eyes shut, a count, and Pip's somewhere. */
+  startSeek(): void {
+    if (!this.seek) return;
+    startSeek(this.seek, this.player.pos, this.rng);
+    this.emit({ type: 'seek', cue: 'start', at: { ...this.player.pos }, found: 0, time: 0 });
+  }
+  private updateHome(dt: number): void {
+    const p = this.player, s = this.seek, was = s ? { ...s.spots[s.at] } : null;
+    if (s && was) {
+      const eye = this.eye(), cue = stepSeek(s, dt, eye, lookDir(p.yaw, p.pitch), (to) => lineOfSight(eye, to, this.solids), this.rng);
+      if (cue) this.emit({ type: 'seek', cue, at: was, found: s.found, time: s.t });
+    }
+    if (!this.ball) return;
+    const water = (x: number, z: number) => this.level.water.find((w) => x > w.min.x && x < w.max.x && z > w.min.z && z < w.max.z)?.max.y ?? null;
+    for (const c of stepBall(this.ball, dt, { solids: this.solids, water, player: { pos: p.pos, h: bodyOf(p).hi.y, vel: p.vel, yaw: p.yaw }, bounds: this.level.home!.bounds })) this.emit({ type: 'ball', cue: c.what, n: c.n, at: c.at });
+  }
+  private punt(dir: Vec3, speed: number): void {
+    if (!this.ball) return;
+    const c = hitBall(this.ball, dir, speed);
+    this.emit({ type: 'ball', cue: c.what, n: c.n, at: c.at });
   }
 
   private hitRangeTarget(i: number, blade: boolean, at: Vec3): void {
@@ -1603,6 +1636,7 @@ export class Sim {
     for (const c of this.cores) list.push({ pos: c.pos, radius: CORE.radius, alive: c.state === 'here' });
     // CULL's drop-ships after everything
     for (const d of this.dropships) list.push({ pos: d.pos, radius: DROPSHIP.radius, alive: shipUp(d) });
+    if (this.ball) list.push({ pos: this.ball.pos, radius: BALL.radius, alive: true });
     return list;
   }
 
@@ -5009,6 +5043,7 @@ export class Sim {
     (this.range?.targets ?? []).forEach((t, i) => {
       if (t.up) targets.push({ at: t.pos, radius: RANGE.radius, key: t, hit: () => this.hitRangeTarget(i, true, t.pos) });
     });
+    if (this.ball) targets.push({ at: this.ball.pos, radius: BALL.radius, key: this.ball, hit: () => this.punt(lookDir(p.yaw, p.pitch), BALL.blade) });
     for (const x of this.bossExtras()) if (x.alive) targets.push({ at: x.pos, radius: x.radius, key: x.key, hit: (d) => x.hit(d) });
     for (const c of this.cores) if (c.state === 'here') targets.push({ at: c.pos, radius: CORE.radius, key: c, hit: (d) => this.hitCore(c, d, c.pos) });
     if (out.swing !== null) {
@@ -5736,6 +5771,7 @@ export class Sim {
       if (stepRange(this.range, dt)) this.emit({ type: 'rangeOut' });
       else if (this.range.running && was < 0 && this.range.t >= 0) this.emit({ type: 'rangeGo' });
     }
+    if (this.level.home) this.updateHome(dt);
     this.updateCores(dt);
     this.updateRooms(dt);
     this.updateWeights(dt);

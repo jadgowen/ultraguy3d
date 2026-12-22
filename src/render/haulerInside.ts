@@ -357,7 +357,8 @@ function benchGun(): { root: THREE.Group; rings: THREE.MeshStandardMaterial[] } 
   return { root: g, rings };
 }
 
-export function haulerHold(room: HoldRoom): { root: THREE.Group; update: (t: number, dt: number) => void; gun: THREE.Object3D } {
+/** `outside`: the light on what's through its windows. */
+export function haulerHold(room: HoldRoom, outside = '#ffffff'): { root: THREE.Group; update: (t: number, dt: number) => void; gun: THREE.Object3D } {
   const root = new THREE.Group();
   const { halfX: X, halfZ: Z, ceiling: C } = room;
   const RX = room.ramp.halfX, RD = room.ramp.depth;
@@ -680,5 +681,6 @@ export function haulerHold(room: HoldRoom): { root: THREE.Group; update: (t: num
     consoleLight.intensity = 1.3 + Math.sin(t * 2.3) * 0.2;
     vg.rings.forEach((m, i) => (m.emissiveIntensity = 0.9 + 0.5 * Math.sin(t * 2.4 + i * Math.PI)));
   };
+  root.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined; if (m?.map === coast) m.color.set(outside); });
   return { root, update, gun: vg.root };
 }

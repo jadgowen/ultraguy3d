@@ -7,6 +7,8 @@
 // front. Lines: HAULER in src/story/script.ts.
 import { type GridLevelSource, buildGridLevel } from '../game/gridLevel';
 import type { RangeSpot } from '../game/range';
+import { type HomeLight, NEIGHBOURS, homeLight, neighboursHome } from '../game/home';
+import type { Level, Theme } from '../game/level';
 
 const CEILING = 4.6;
 const SAND = { kind: 'platform' as const, bottom: -3, top: 0, look: 'sand' as const };
@@ -143,3 +145,42 @@ export const HAULER = {
   // ...and round the beach, the sand going on and the sea (src/render/shore.ts)
   props: [...(built.props ?? []), { id: 'hold', pos: { x: 31, y: 0, z: 11 }, yaw: 0 }, { id: 'surround:62:46:58', pos: { x: 0, y: 0, z: 0 }, yaw: 0 }],
 };
+
+/** The light on the beach as the story goes on (src/game/home.ts). */
+const LIGHTS: Record<Exclude<HomeLight, 'day'>, Partial<Theme>> = {
+  // Late sun, low over the sea
+  gold: { skyTop: '#4a6ac8', skyHorizon: '#ffd0a0', fog: '#f0c8a8', sun: { colour: '#ffc078', intensity: 2.7, from: [-22, 15, 26] }, ambient: { sky: '#c8c0e8', ground: '#a08060', intensity: 0.95 } },
+  // Near the edge: a big moon, and the camp's own lights
+  night: { skyTop: '#0a1030', skyHorizon: '#2a3a78', fog: '#1c2650', water: '#1a6a98', sun: { colour: '#a8c0ff', intensity: 1.25, from: [18, 26, 20] }, ambient: { sky: '#6a80d0', ground: '#3a3a58', intensity: 0.85 } },
+  // The first morning
+  dawn: { skyTop: '#5a9af0', skyHorizon: '#ffe0d0', fog: '#ffdcd0', sun: { colour: '#ffdcb0', intensity: 2.9, from: [20, 14, 24] }, ambient: { sky: '#e0d8ff', ground: '#c0a080', intensity: 1.0 } },
+};
+
+/** Where Pip can fit: all of them somewhere you can see it from without the Clip Dash. */
+const HIDES = [
+  { x: 3, y: 1, z: 3.2 }, // round the back, west
+  { x: 3, y: 1, z: 29.4 }, // behind the dunes
+  { x: 9, y: 1, z: 37.6 }, // by the nook's back wall
+  { x: 3, y: 1, z: 45.4 }, // and past it, by the water
+  { x: 50.6, y: 1.1, z: 5.6 }, // behind the truck
+  { x: 59, y: 1, z: 20 }, // under the far bank
+  { x: 38.8, y: 1, z: 31 }, // behind the boulders
+  { x: 57, y: 7, z: 30 }, // on top of the climbing wall
+  { x: 57.4, y: 1.4, z: 40 }, // under the striped ceiling
+  { x: 31, y: 0.7, z: 52 }, // out in the shallows
+  { x: 37.2, y: 1.4, z: 2.8 }, // in the hold, up by the parts
+  { x: 45, y: 1, z: 47 }, // where the inlet meets the sea
+];
+
+/** Home, as it is after `done` (src/game/home.ts): who's there, what they've brought, what time it is. */
+export function haulerNow(done: readonly string[]): Level {
+  const light = homeLight(done), who = neighboursHome(done);
+  return {
+    ...HAULER,
+    theme: light === 'day' ? HAULER.theme : { ...HAULER.theme!, ...LIGHTS[light] },
+    npcs: [...(HAULER.npcs ?? []), ...who.map((id) => { const { x, z, yaw } = NEIGHBOURS[id].at; return { id, pos: { x, y: id === 'mayor' ? 0.5 : 0, z }, yaw }; })],
+    interacts: [...(HAULER.interacts ?? []), { id: 'radio', pos: { x: 24.36, y: 0, z: 12.6 }, yaw: 0 }, { id: 'seek', pos: { x: 37.6, y: 0, z: 23.2 }, yaw: Math.PI }],
+    props: [...HAULER.props.filter((p) => p.id !== 'hold'), { id: `hold:${light}`, pos: { x: 31, y: 0, z: 11 }, yaw: 0 }, { id: `camp:${light}:${who.join('+')}`, pos: { x: 0, y: 0, z: 0 }, yaw: 0 }],
+    home: { hides: HIDES, ball: { x: 29, y: 0.5, z: 28 }, bounds: { x0: 0.5, z0: 0.5, x1: 61.5, z1: 57 } },
+  };
+}

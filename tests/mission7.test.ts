@@ -282,7 +282,7 @@ describe('the way through', () => {
     for (const k of ['start', 'intro', 'plan', 'retry', 'caught', 'caught1', 'wiped', 'heave', 'streak', 'echo', 'copies', 'half', 'gift', 'cage', 'wallHit', 'unlock', 'run', 'corner', 'won']) expect(LINES[k], k).toBeDefined();
     expect(LINES.intro.length).toBe(3);
     expect(NOTES[MISSION7.notes![0].id]).toBeDefined();
-    expect(HAULER.table7 && FIT.clipDash.before.length && HAULER.wall7).toBeTruthy();
+    expect(HAULER.table7 && FIT.clipDash.before.length).toBeTruthy();
     const mini = CHAPTERS.mission7.level.champion!;
     expect(Math.hypot(mini.at.x - PARK.x, mini.at.z - PARK.z)).toBeLessThan(8);
   });

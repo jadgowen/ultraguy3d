@@ -116,6 +116,10 @@ on). Until he has, it doesn't work. Mission 2's waits for the Hauler, since the 
   enemies, as in the first game; they go straight to you, so a machine knocked off the map still pays).
 - **The mission table**: a map of the unfolded world, showing where you're going next.
 - **The trophy wall**: a piece of every boss you've beaten.
+- **The neighbours** (round 206): whoever you got out of each place comes to the beach and stays, and a camp grows round
+  them. A thing's there as long as somebody's looking at it, so they've come to help look. The time of day goes on with
+  the story: bright, gold (Pip's back), night (near the edge), and the morning after CULL.
+- **Hide and seek** with Pip, a beach ball, and a radio that gets the music of everywhere you've been.
 - **The range**: try every tool on targets, any time. On the Hauler's wide beach (round 106): dunes and a nook behind
   CLIP's wall one side, an inlet with the Ray Line's anchors, a striped ceiling and the climbing wall the other;
   twelve targets, a count of three, a big clock, and bronze, silver and gold times that pay bolts the first time.

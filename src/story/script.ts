@@ -2,7 +2,7 @@
 // and change (docs/story.md has the story they tell). Who says what, when: the triggers are named in
 // the level maps (src/levels/prologue.ts, workshop.ts).
 
-export type Speaker = 'RIVET' | 'PIP' | 'CULL' | 'VERTEX' | 'EDGE' | 'FACE' | 'RAY' | 'FOG' | 'NORMAL' | 'CLIP' | 'DEPTH' | 'MESH' | 'SKYBOX' | 'SCALE' | 'VANTAGE' | 'SPLINE' | 'NOTE' | 'TABLE' | 'WALL' | '';
+export type Speaker = 'RIVET' | 'PIP' | 'CULL' | 'VERTEX' | 'EDGE' | 'FACE' | 'RAY' | 'FOG' | 'NORMAL' | 'CLIP' | 'DEPTH' | 'MESH' | 'SKYBOX' | 'SCALE' | 'VANTAGE' | 'SPLINE' | 'DOT' | 'CORAL' | 'WICK' | 'MILES' | 'REED' | 'PLUM' | 'MAYOR' | 'PERCY' | 'NOTE' | 'TABLE' | 'WALL' | '';
 
 export interface Line {
   who: Speaker;
@@ -1546,10 +1546,6 @@ export const HAULER = {
     { who: 'TABLE', text: "MISSION 8: NEAR PLANE. The edge of the world. It's closer than it was yesterday." },
     R("Pip saw something out there. A flicker, it says, that goes through walls. Don't let it go through you."),
     P('bwee. (it does not look happy about it)'),
-  ] as Line[],
-  wall7: [
-    { who: 'WALL', text: "THE TROPHY WALL. VERTEX's spring, EDGE's chip, FACE's panel, RAY's lens, FOG's mist, NORMAL's arrow," },
-    { who: 'WALL', text: "and a flicker of CLIP, in a jar. It's never quite where you look. One space to go." },
   ] as Line[],
   tableDepth: [
     { who: 'TABLE', text: "MISSION 4: DEPTH OF FIELD. The Depth Works, where CULL's machines are sorted. And where focus crystals come from." },

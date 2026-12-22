@@ -52,10 +52,13 @@ export interface Save {
   /** The range's best time (seconds), if it's been cleared (saved as beachBest: the wide beach's course; the
    *  old, smaller course's rangeBest is left behind). */
   rangeBest: number | null;
+  /** Hide and seek with Pip (seconds), and how long the beach ball's stayed up (touches). */
+  seekBest: number | null;
+  ballBest: number;
 }
 
 /** A file with nothing in it. */
-export const emptySave = (): Save => ({ difficulty: 'normal', chapter: null, notes: [], met: [], tools: [], fitting: [], done: [], bolts: 0, upgrades: [], levels: { ...NO_LEVELS }, skins: [], skin: 'classic', rangeBest: null });
+export const emptySave = (): Save => ({ difficulty: 'normal', chapter: null, notes: [], met: [], tools: [], fitting: [], done: [], bolts: 0, upgrades: [], levels: { ...NO_LEVELS }, skins: [], skin: 'classic', rangeBest: null, seekBest: null, ballBest: 0 });
 
 export function loadSave(slot: Slot = currentSlot()): Save {
   try {
@@ -70,7 +73,8 @@ export function loadSave(slot: Slot = currentSlot()): Save {
     const skin = typeof raw.skin === 'string' && raw.skin in SKINS && (raw.skin === 'classic' || skins.includes(raw.skin as SkinId)) ? (raw.skin as SkinId) : 'classic';
     const kept = (raw as { beachBest?: unknown }).beachBest;
     const rangeBest = typeof kept === 'number' && Number.isFinite(kept) && kept > 0 ? kept : null;
-    return { difficulty: readDifficulty(raw.difficulty), chapter, notes: strings(raw.notes), met: strings(raw.met), tools, fitting, done: strings(raw.done), bolts, upgrades, levels: readLevels(raw.levels), skins, skin, rangeBest };
+    const over = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
+    return { difficulty: readDifficulty(raw.difficulty), chapter, notes: strings(raw.notes), met: strings(raw.met), tools, fitting, done: strings(raw.done), bolts, upgrades, levels: readLevels(raw.levels), skins, skin, rangeBest, seekBest: over(raw.seekBest), ballBest: Math.floor(over(raw.ballBest) ?? 0) };
   } catch {
     return emptySave();
   }

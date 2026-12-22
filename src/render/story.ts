@@ -15,6 +15,11 @@ import { COLLAPSE_PLANE } from './world';
 import { HAULER_HOLD } from '../levels/hauler';
 import { haulerHold } from './haulerInside';
 import { type PipRig, type RivetRig, animatePip, animateRivet, pip, rivet } from './characters';
+import { type HomeLight, NEIGHBOUR_IDS, type NeighbourId } from '../game/home';
+import { camp, watcher } from './camp';
+import { bell, radioSet } from './homeToys';
+import { type NeighbourRig, animateNeighbour, neighbour } from './neighbours';
+import { TrophyWall } from './trophies';
 import type { Speaker } from '../story/script';
 import { flick } from './calm';
 
@@ -704,17 +709,10 @@ function missionTable(): { root: THREE.Group; update: (t: number) => void } {
   return { root, update };
 }
 
-/** A board on the wall behind (+Z is away from the wall): the trophy wall or the notes board. */
-function wallBoard(kind: 'wall' | 'notes'): THREE.Group {
+/** The notes board, on the wall behind (+Z is away from the wall). */
+function notesBoard(): THREE.Group {
   const root = new THREE.Group();
-  if (kind === 'wall') {
-    add(root, new THREE.BoxGeometry(1.9, 1.3, 0.08), mat('#5a3a28', { roughness: 0.8 }), 0, 2.1, 0);
-    const slot = mat('#2a1a12');
-    for (let i = 0; i < 8; i++) {
-      const s = add(root, new THREE.CylinderGeometry(0.14, 0.14, 0.04, 16), slot, -0.66 + (i % 4) * 0.44, 2.35 - Math.floor(i / 4) * 0.5, 0.05);
-      s.rotation.x = Math.PI / 2;
-    }
-  } else {
+  {
     add(root, new THREE.BoxGeometry(1.6, 1.1, 0.06), mat('#b88a58', { roughness: 1 }), 0, 2.1, 0);
     add(root, new THREE.BoxGeometry(1.7, 1.2, 0.04), mat('#5a3a28'), 0, 2.1, -0.02);
   }
@@ -748,6 +746,11 @@ export class StoryMeshes {
   /** Seconds, running even while a conversation holds the action (the characters keep moving as they talk). */
   private clock = 0;
   private readonly notes = new Map<string, THREE.Group>();
+  private readonly folk: { rig: NeighbourRig; at: Vec3; who: string; yaw: number }[] = [];
+  private party = false;
+  /** The trophy wall, and the radio and the bell (by id). */
+  trophies: TrophyWall | null = null;
+  readonly toys = new Map<string, THREE.Object3D>();
   private readonly holos: ((t: number) => void)[] = [];
   private readonly shops: ((t: number, dt: number) => void)[] = [];
   private readonly watched = new Map<Block, { solid: THREE.Mesh; ghost: THREE.LineSegments; mat: THREE.MeshStandardMaterial }>();
@@ -802,6 +805,10 @@ export class StoryMeshes {
         const p = pip();
         place(p.root, n);
         this.pips.push({ ...p, at: n.pos });
+      } else if ((NEIGHBOUR_IDS as readonly string[]).includes(n.id)) {
+        const rig = neighbour(n.id as NeighbourId);
+        place(rig.root, n);
+        this.folk.push({ rig, at: n.pos, who: n.id.toUpperCase(), yaw: n.yaw });
       }
     }
     for (const p of level.props ?? []) {
@@ -814,8 +821,8 @@ export class StoryMeshes {
         place(s.root, p);
         this.shops.push(s.update);
       }
-      else if (p.id === 'hold') {
-        const h = haulerHold(HAULER_HOLD);
+      else if (p.id === 'hold' || p.id.startsWith('hold:')) {
+        const h = haulerHold(HAULER_HOLD, ({ 'hold:gold': '#ffd0a8', 'hold:night': '#26305c', 'hold:dawn': '#ffe8e0' } as Record<string, string>)[p.id]);
         place(h.root, p);
         this.shops.push(h.update);
         this.benchGun = h.gun;
@@ -836,7 +843,9 @@ export class StoryMeshes {
       }
       else {
         // Downtown's street furniture: hidden with the street it's on when that's culled
-        const obj = streetProp(p.id, p.pos) ?? shoreProp(p.id, p.pos);
+        const [, light, who] = p.id.split(':');
+        const obj = p.id.startsWith('camp:') ? camp(who.split('+') as NeighbourId[], light as HomeLight) : p.id.startsWith('watcher:') ? watcher(Number(light)) : streetProp(p.id, p.pos) ?? shoreProp(p.id, p.pos);
+        if (p.id.startsWith('camp:')) this.party = light === 'dawn';
         if (obj) {
           place(obj, p);
           // At the world's edge (Mission 7) they're cut away with everything else as it comes apart
@@ -861,10 +870,19 @@ export class StoryMeshes {
         const t = missionTable();
         place(t.root, it);
         this.holos.push(t.update);
-      } else if (it.id === 'wall' || it.id === 'notes') {
+      } else if (it.id === 'notes') {
         // Against the wall north of it
-        const b = place(wallBoard(it.id), { ...it, yaw: 0 });
+        const b = place(notesBoard(), { ...it, yaw: 0 });
         b.position.z -= 0.9;
+      } else if (it.id === 'wall') {
+        this.trophies = new TrophyWall();
+        const b = place(this.trophies.root, { ...it, yaw: 0 });
+        b.position.z -= 0.9;
+        b.position.y += 1.95;
+      } else if (it.id === 'radio' || it.id === 'seek') {
+        const o = place(it.id === 'radio' ? radioSet() : bell(), it);
+        this.toys.set(it.id, o);
+        this.shops.push(o.userData.update as (t: number, dt: number) => void);
       }
     }
   }
@@ -972,6 +990,12 @@ export class StoryMeshes {
       p.spark.scale.y = 0.7 + Math.random() * 0.6;
       animatePip(p, this.clock, v.dt, { talking: v.speaking === 'PIP' });
     }
+    for (const f of this.folk) {
+      // (Where he is, their way round)
+      const dx = v.player.x - f.at.x, dz = v.player.z - f.at.z, c = Math.cos(f.yaw), s = Math.sin(f.yaw);
+      animateNeighbour(f.rig, this.clock, v.dt, { to: { x: dx * c - dz * s, z: dx * s + dz * c }, talking: v.speaking === f.who, party: this.party });
+    }
+    this.trophies?.update(this.clock, v.dt);
     for (const [id, n] of this.notes) {
       n.visible = !v.notesTaken.has(id);
       n.rotation.y = t * 1.6;

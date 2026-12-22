@@ -106,8 +106,12 @@ export const HOMECOMING_SOURCE: GridLevelSource = {
   ],
 };
 
+const built = buildGridLevel(HOMECOMING_SOURCE);
 export const HOMECOMING: Level = {
-  ...buildGridLevel(HOMECOMING_SOURCE),
+  ...built,
+  // DOT, at the edge, and the last of the street, looking at it (src/render/camp.ts)
+  npcs: [{ id: 'dot', pos: { x: 7.2, y: 0, z: 20.6 }, yaw: -0.5 }],
+  props: [...(built.props ?? []), ...([[17.4, 19.6, 0.35], [5, 27.4, -1.3], [21, 32.6, 1.4], [5.2, 38.6, -2.2], [20.8, 43.4, 2.4]] as const).map(([x, z, yaw], i) => ({ id: `watcher:${i + 1}`, pos: { x, y: 0, z }, yaw }))],
   // Fronts with their windows lit, wires and washing, the city round it, a few birds going home, warm dust
   scenery: { seed: 21, wallsFrom: 10, trim: '#d8c0a8', wireEvery: 8, birds: 6, mesas: false, dust: '#ffb880', litWindows: 0.45 },
 };

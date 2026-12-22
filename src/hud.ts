@@ -485,7 +485,7 @@ export class Hud {
    * The range's clock, top middle (null hides it): the time (counting up; red in its last `late` seconds), the
    * targets broken of all of them, and the time to beat next (or the best, once gold's had).
    */
-  setClock(c: { time: number; late: boolean; broken: number; total: number; beat: { name: string; time: number; colour: string } | null; best: number | null } | null): void {
+  setClock(c: { time: number; late: boolean; broken: number; total: number; beat: { name: string; time: number; colour: string } | null; best: number | null; what?: string } | null): void {
     this.clock.classList.toggle('on', c !== null);
     if (!c) return;
     const t = Math.max(0, c.time);
@@ -493,7 +493,7 @@ export class Hud {
     if (this.clockTime.textContent !== text) this.clockTime.textContent = text;
     this.clockTime.classList.toggle('late', c.late);
     const aim = c.beat ? `<b style="color:${c.beat.colour}">${c.beat.name} ${c.beat.time.toFixed(0)}s</b>` : c.best !== null ? `BEST ${c.best.toFixed(2)}s` : '';
-    const sub = `${c.broken} / ${c.total} TARGETS${aim ? ` · ${aim}` : ''}`;
+    const sub = `${c.broken} / ${c.total} ${c.what ?? 'TARGETS'}${aim ? ` · ${aim}` : ''}`;
     if (this.clockSub.innerHTML !== sub) this.clockSub.innerHTML = sub;
   }
 
