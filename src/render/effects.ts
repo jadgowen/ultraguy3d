@@ -10,6 +10,7 @@ import { SHOT } from '../game/shots';
 import type { Debris } from './debris';
 import { type EnemyModel, roleRim } from './enemyModels';
 import { MODELS } from './machines';
+import { beat } from './calm';
 
 function glowTexture(inner: string, mid: string, outer: string): THREE.Texture {
   const c = document.createElement('canvas');
@@ -366,7 +367,7 @@ export class EnemyMeshes {
         const k = 1 - warp / WARP_IN;
         fx?.update(k, e.pos, (KIN_FLIES(e.kind)) || e.kind === 'drone' || e.kind === 'collector' || e.kind === 'mine' || e.kind === 'bomber' ? 1.2 : e.kind === 'warden' ? 0.75 * size : e.kind === 'heavy' ? 1.4 : 0, time);
         const f = Math.max(0, (k - 0.35) / 0.65);
-        m.root.visible = f > 0 && !(f < 0.75 && Math.floor(time * 34 + i) % 3 === 0);
+        m.root.visible = f > 0 && !(f < 0.75 && beat(time + i / 34, 34) % 3 === 0);
         m.root.scale.set((0.15 + 0.85 * f * f) * size, (0.25 + 0.75 * f) * size, (0.15 + 0.85 * f * f) * size);
         for (const fm of m.flashMats) fm.mat.emissive.copy(WARP_COLOUR).multiplyScalar(1 - f);
       }
@@ -375,7 +376,7 @@ export class EnemyMeshes {
         m.root.position.x += Math.sin(time * 90 + i) * 0.07;
         m.root.position.y += Math.sin(time * 70 + i * 2) * 0.04;
         m.root.position.z += Math.cos(time * 80 + i) * 0.07;
-        if (e.flash <= 0 && Math.floor(time * 30) % 2) for (const f of m.flashMats) f.mat.emissive.set('#c8a020');
+        if (e.flash <= 0 && beat(time, 30) % 2) for (const f of m.flashMats) f.mat.emissive.set('#c8a020');
       }
       m.animate(e, time, i, eye);
       // Reeling from a hit: it rocks back and shudders; up in the air, it tumbles
@@ -508,7 +509,7 @@ export class PickupMeshes {
       const bob = p.grounded ? Math.sin(time * 3 + p.pos.x) * 0.06 + 0.05 : 0;
       v.g.position.set(p.pos.x, p.pos.y + bob, p.pos.z);
       v.spin.rotation.y = time * 2;
-      v.g.visible = p.life > PICKUP.blinkAt || Math.floor(time * 12) % 2 === 0;
+      v.g.visible = p.life > PICKUP.blinkAt || beat(time, 12) % 2 === 0;
       const pulse = 0.5 + Math.sin(time * 4 + p.pos.z) * 0.5;
       if (v.halo) v.halo.scale.setScalar((p.big ? 1.2 : 0.8) * (0.9 + pulse * 0.2));
       if (v.ring) {

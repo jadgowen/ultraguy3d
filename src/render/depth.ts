@@ -16,6 +16,7 @@ import type { Boss } from '../game/boss';
 import { DEPTH, QUARTERS, depthAct, eyeIn, hatchOpen, lidIn, plateIn, shed } from '../game/depth';
 import type { Vec3 } from '../game/collision';
 import { CUBE, type Cube, type PlateSpec, VIEWPORT, type Viewport, type ViewportState } from '../game/viewport';
+import { throb } from './calm';
 
 const v = (p: Vec3) => new THREE.Vector3(p.x, p.y, p.z);
 
@@ -592,11 +593,11 @@ export class DepthMesh {
       m.visible = k > 0;
     });
     this.seams.forEach((s, i) => (s.visible = dt0 < 0 ? rise(i + 1) >= 1 : shed(dt0, i + 1) <= 0));
-    this.seamMat.opacity = 0.35 + 0.4 * b.charge + 0.15 * Math.sin(time * 6) + (b.flash > 0 ? 0.5 : 0) + shudder * (0.4 + 0.4 * Math.sin(time * 40));
+    this.seamMat.opacity = 0.35 + 0.4 * b.charge + 0.15 * Math.sin(time * 6) + (b.flash > 0 ? 0.5 : 0) + shudder * (0.4 + 0.4 * throb(time, 40));
     // The eye: round to you; shut when dazed or dying
     this.eyeRing.rotation.y = b.yaw;
     // (Broken: it flickers out)
-    const flicker = shudder > 0 && Math.sin(time * 47) > shudder * 1.6 - 0.8;
+    const flicker = shudder > 0 && throb(time, 47) > shudder * 1.6 - 0.8;
     this.eyeMat.color.set(flicker ? '#bfe8ff' : b.mode === 'dazed' || b.mode === 'dying' || b.mode === 'dead' ? '#304050' : d.beam ? (d.beam.lit ? '#fff0c0' : '#ff7a4a') : b.charge > 0.5 ? '#ffffff' : '#bfe8ff');
     this.eye.scale.set(1, b.mode === 'dazed' ? 0.2 : Math.max(0.02, eyeOpen), 1);
     this.eyeRing.visible = shed(Math.max(0, dt0), 5) <= 0 && (cine ? b.t >= DEPTH.cine.lidAt : intro > 0.5);

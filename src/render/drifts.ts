@@ -4,6 +4,7 @@
 // the chevrons running; about to come on: flickering; dark: hardly there, so you can see it's waiting.
 import * as THREE from 'three';
 import { type DriftSpec, driftState } from '../game/drift';
+import { beat } from './calm';
 
 const VIOLET = '#b07aff';
 
@@ -88,7 +89,7 @@ export class DriftMeshes {
   sync(time: number, dt: number): void {
     for (const b of this.bands) {
       const s = driftState(b.spec, time);
-      const want = s === 'on' ? 1 : s === 'warn' ? (Math.floor(time * 12) % 2 ? 0.7 : 0.15) : 0.08;
+      const want = s === 'on' ? 1 : s === 'warn' ? (beat(time, 12) % 2 ? 0.7 : 0.15) : 0.08;
       b.glow += (want - b.glow) * Math.min(1, dt * (s === 'warn' ? 30 : 8));
       b.arrows.opacity = 0.15 + b.glow * 0.7;
       b.air.opacity = b.spec.push.y > 0 ? 0.25 + b.glow * 0.35 : b.glow * 0.03;

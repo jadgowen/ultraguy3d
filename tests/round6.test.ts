@@ -70,7 +70,7 @@ describe('save', () => {
     Object.assign(globalThis, { localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) } });
     const { loadSave } = await import('../src/save');
     store.set('ultraguy3d.save', JSON.stringify({ weapons: ['spark', 'bubble'], beaten: ['volt', 'tide'] }));
-    expect(loadSave()).toEqual({ chapter: null, notes: [], met: [], tools: [], fitting: [], done: [], bolts: 0, upgrades: [], levels: { armour: 0, shield: 0, damage: 0 }, skins: [], skin: 'classic', rangeBest: null });
+    expect(loadSave()).toEqual({ difficulty: 'normal', chapter: null, notes: [], met: [], tools: [], fitting: [], done: [], bolts: 0, upgrades: [], levels: { armour: 0, shield: 0, damage: 0 }, skins: [], skin: 'classic', rangeBest: null });
     // Tools waiting for Rivet: only ones you have
     store.set('ultraguy3d.save', JSON.stringify({ tools: ['springBoots', 'edgeBlade'], fitting: ['edgeBlade', 'rayLine', 'nonsense'] }));
     expect(loadSave().fitting).toEqual(['edgeBlade']);

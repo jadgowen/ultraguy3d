@@ -16,6 +16,7 @@ import { CLIP, clipDrawn } from '../game/clip';
 import type { CollapseState } from '../game/collapse';
 import type { Vec3 } from '../game/collision';
 import { hexMaterial } from './sheets';
+import { beat, flick, noise } from './calm';
 
 export const MINT = '#40ffd0';
 export const MAGENTA = '#ff40c0';
@@ -458,7 +459,7 @@ export class ClipMesh {
       m.g.visible = true;
       m.g.position.set(e.pos.x, e.pos.y, e.pos.z);
       const due = Math.max(0, Math.min(1, 1 - e.t / CLIP.echo.warn));
-      const blink = e.t < 0.3 && Math.floor(time * 20) % 2 === 0;
+      const blink = e.t < 0.3 && beat(time, 20) % 2 === 0;
       m.ring.color.set(due > 0.6 ? '#ff3050' : MINT);
       m.ghost.color.set(due > 0.6 ? '#ff3050' : MINT);
       m.ring.opacity = 0.25 + due * 0.6 + (blink ? 0.3 : 0);
@@ -514,7 +515,7 @@ export class EdgeFront {
     const map = this.mat.map!;
     // (Being looked at: it holds its breath)
     if (c!.held) { this.mat.opacity += (0.22 - this.mat.opacity) * 0.1; return; }
-    map.offset.set((time * 0.7) % 1, Math.floor(time * 12) % 7 === 0 ? Math.random() : map.offset.y);
-    this.mat.opacity = 0.45 + Math.sin(time * 9) * 0.1 + (Math.random() < 0.05 ? 0.3 : 0);
+    map.offset.set((time * 0.7) % 1, beat(time, 12) % 7 === 0 ? noise() : map.offset.y);
+    this.mat.opacity = 0.45 + Math.sin(time * 9) * 0.1 + (flick(0.05) ? 0.3 : 0);
   }
 }

@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { BLADE, type SlashWave } from '../game/blade';
 import { TOOLS } from '../game/tools';
+import { throb } from './calm';
 
 const RED = new THREE.Color(TOOLS.edgeBlade.colour);
 
@@ -97,7 +98,7 @@ class Wave {
     this.root.rotation.set(0, w.yaw, 0);
     // In at once, out over its last third; it grows a little as it flies, and flickers
     const k = w.t / BLADE.waveLife;
-    const fade = Math.min(1, (1 - k) * 3) * (0.9 + 0.1 * Math.sin(time * 90));
+    const fade = Math.min(1, (1 - k) * 3) * (0.9 + 0.1 * throb(time, 90));
     const grow = 0.85 + 0.35 * Math.min(1, k * 2);
     this.root.scale.set(1, grow, grow);
     this.arc.uniforms.uFade.value = fade;

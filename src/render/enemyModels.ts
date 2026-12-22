@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { type Enemy } from '../game/enemies';
+import { beat } from './calm';
 
 export interface Flash {
   mat: THREE.MeshStandardMaterial;
@@ -274,7 +275,7 @@ export class BombMeshes {
       if (!b) return;
       g.position.set(b.pos.x, b.pos.y, b.pos.z);
       g.rotation.y = time * 3;
-      this.lights[k].color.set(Math.floor(time * 12) % 2 ? '#ff3030' : '#401010');
+      this.lights[k].color.set(beat(time, 12) % 2 ? '#ff3030' : '#401010');
       const y = b.mark ? b.mark.y - 0.1 : floor(b.pos.x, b.pos.y, b.pos.z);
       if (y !== null) {
         const m = this.marks[k];

@@ -227,6 +227,17 @@
       @keyframes hurtdir { 0% { opacity: 1; } 60% { opacity: 0.8; } 100% { opacity: 0; } }
       body.on-title #hurtdir, body.paused #hurtdir { display: none; }
       #gauge.jolt svg { animation: gauge-jolt 0.32s ease-out; }
+      /* OPTIONS' comforts. REDUCE FLASHING: nothing over the whole view flashes bright, and nothing pulses quickly */
+      body.calm #beamflash.go, body.calm #feel .odflash.go { animation-duration: 1.2s; filter: opacity(0.35); }
+      body.calm #hurt.go { animation-duration: 0.9s; filter: opacity(0.5); }
+      body.calm #ready.show { animation: none; }
+      body.calm #veil { filter: opacity(0.6); }
+      body.calm #boss .fill { animation: none !important; }
+      body.calm .hud, body.calm .hud *, body.calm #feel * { animation-iteration-count: 1 !important; }
+      /* SCREEN SHAKE at nothing: nor does the HUD */
+      body.still #gauge.jolt svg, body.still #boss { animation: none !important; }
+      /* COLOUR HELP: the HUD's half of it (src/render/colours.ts) */
+      body.colour-help .hud, body.colour-help #feel, body.colour-help #menu > .screen { filter: url(#colour-help-f); }
       @keyframes gauge-jolt { 0% { transform: translate(-8px, 4px); } 25% { transform: translate(6px, -3px); } 50% { transform: translate(-3px, 2px); } 100% { transform: none; } }
 
       /* On the title screen the game HUD hides (what's behind it: src/render/title.ts) */
@@ -241,6 +252,7 @@
         padding: max(28px, env(safe-area-inset-top)) clamp(20px, 6vw, 104px) max(56px, env(safe-area-inset-bottom)); box-sizing: border-box;
         background: linear-gradient(90deg, #060a1cf2 0%, #060a1ccc 30%, #060a1c66 58%, #060a1c33 100%); }
       body.on-title #menu { background: linear-gradient(90deg, #070a1ee0 0%, #070a1ea8 24%, #070a1e00 56%); }
+      body.on-title #menu:is([data-screen="files"], [data-screen="level"]) { background: linear-gradient(90deg, #070a1ef0 0%, #070a1ed8 36%, #070a1e20 72%); }
       body.on-title #menu[data-screen="options"], body.on-title #menu[data-screen="controls"] { background: linear-gradient(90deg, #070a1ef5 0%, #070a1ed0 42%, #070a1e30 80%); }
       #menu[data-screen="bench"], #menu[data-screen="missions"] { justify-content: center; background: radial-gradient(ellipse at center, #060a1ce8, #060a1cb0); }
       #menu.open { display: flex; }
@@ -280,6 +292,11 @@
       #menu .buttons button.danger::before { background: #ff6a50; }
       #menu .buttons button.danger:focus { color: #2a0804; }
       #menu .buttons button[data-armed]::before { background: #ff6a50; }
+      #menu .screen.files .buttons, #menu .screen.level .buttons { min-width: min(460px, 86vw); gap: 6px; }
+      #menu .screen.level .buttons button[data-sub]::after, #menu .screen.files .buttons button[data-sub]::after { font-size: 13px; letter-spacing: 1px; }
+      #menu .buttons button.empty { color: #8fa0cc; }
+      #menu .buttons button.empty:focus { color: var(--ink); }
+      #menu .buttons button:disabled { opacity: 0.35; cursor: default; }
       #menu .screen.bench .buttons, #menu .screen.missions .buttons { min-width: 0; margin-left: 0; }
       #menu .screen.options, #menu .screen.controls { gap: 10px; }
       #menu .screen.options .buttons, #menu .screen.controls .buttons { margin-top: 0; }

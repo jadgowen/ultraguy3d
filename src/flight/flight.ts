@@ -24,6 +24,7 @@ import type { Vec3 } from '../game/collision';
 import { AMBUSH, type AmbushState, createAmbush } from './ambush';
 import { BOSS_D, BOX, CUES, type CraftKind, LEGS, type LegId, type Pattern, RINGS, RING_RADIUS, SHIP, SOLIDS, type Solid, WAVES, type Wave, railPoint, railSlope, railX, solidAt } from './course';
 import { SKYBOX, type Skybox, type SkyboxEvent, coreAt, createSkybox, fighting, hitCore, hitStar, netCovers, skyboxHp, skyboxMax, hitTile, openTileAt, starAt, stepSkybox, tileAt } from './skybox';
+import { RULES, type Rules, hitTakes } from '../game/difficulty';
 
 export const FLIGHT_STEP = 1 / 120;
 
@@ -269,6 +270,8 @@ const ahead = (w: Wave): number => (w.pattern === 'fixed' ? w.d - 240 : w.d);
 const QUEUE = [...WAVES].sort((a, b) => ahead(a) - ahead(b));
 
 export class FlightSim {
+  /** How hard it is (only what hits you: the rest's as it was made). */
+  rules: Rules = RULES.normal;
   glider!: Glider;
   crafts: Craft[] = [];
   bolts: Bolt[] = [];
@@ -1230,6 +1233,7 @@ export class FlightSim {
     const g = this.glider;
     const am = this.ambush;
     if (g.invuln > 0 || g.crashed > 0 || this.invulnerable || (this.won && !am?.arrived)) return;
+    amount = hitTakes(amount, GLIDER.shield, this.rules.taken);
     g.shield = Math.max(0, g.shield - amount);
     g.invuln = GLIDER.hurtInvuln * (am ? 0.6 : 1);
     this.emit({ type: 'hurt', amount, at: { ...at } });

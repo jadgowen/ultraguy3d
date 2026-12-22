@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import type { Vec3 } from '../game/collision';
 import type { MiniSpec } from '../game/minicity';
 import { type Dropship, DROPSHIP } from '../game/dropship';
+import { flick, throb } from './calm';
 
 /** A car or a tree, as the town draws them (src/render/minicity.ts), in a group of its own. */
 function toy(spec: MiniSpec): THREE.Group {
@@ -178,10 +179,10 @@ export class WalkerToys {
       s.g.rotation.set(0, d.yaw, 0);
       s.g.rotateZ(Math.sin(d.roll) * 0.9 + (d.mode === 'falling' ? d.roll : 0));
       s.hull.emissive.set(d.flash > 0 ? '#ffffff' : d.mode === 'falling' ? '#ff4010' : '#000000');
-      s.hull.emissiveIntensity = d.flash > 0 ? 1 : d.mode === 'falling' ? 0.22 + Math.sin(time * 30) * 0.12 : 0;
+      s.hull.emissiveIntensity = d.flash > 0 ? 1 : d.mode === 'falling' ? 0.22 + throb(time, 30) * 0.12 : 0;
       // Its eyes: red, and flickering when it's hurt
       const hurt = 1 - d.hp / DROPSHIP.hp;
-      s.eyes.color.setRGB(1, 0.16, 0.22).multiplyScalar(Math.random() < hurt * 0.4 ? 0.2 : 1);
+      s.eyes.color.setRGB(1, 0.16, 0.22).multiplyScalar(flick(hurt * 0.4) ? 0.2 : 1);
       // The beam it brings them down in
       s.beam.visible = d.mode === 'drop' && d.dropped < d.spec.kinds.length;
       if (s.beam.visible) {

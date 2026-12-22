@@ -5,6 +5,8 @@
 // and then out to the screen. Both can be turned off in OPTIONS; with both off it draws straight to the screen.
 import * as THREE from 'three';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { CALM } from './calm';
+import { type ColourHelp, colourMatrix } from './colours';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 
 export const POST = {
@@ -25,6 +27,7 @@ const OUT_SHADER = {
     uniform float near;
     uniform float far;
     uniform float dark;
+    uniform mat3 help; // COLOUR HELP (src/render/colours.ts)
     uniform vec4 edge; // from, full, fade near, fade far
     varying vec2 vUv;
     float viewZ(vec2 uv) {
@@ -43,7 +46,7 @@ const OUT_SHADER = {
         float k = smoothstep(edge.x, edge.y, e) * (1.0 - smoothstep(edge.z, edge.w, z));
         c.rgb *= 1.0 - dark * k;
       }
-      gl_FragColor = c;
+      gl_FragColor = vec4(max(help * c.rgb, 0.0), c.a);
       #include <colorspace_fragment>
     }`,
 };
@@ -60,6 +63,7 @@ export class PostFx {
   private readonly out: THREE.ShaderMaterial;
   private readonly quad: FullScreenQuad;
   private readonly size = new THREE.Vector2();
+  private help: ColourHelp = 'off';
 
   constructor(private readonly renderer: THREE.WebGLRenderer) {
     renderer.getDrawingBufferSize(this.size);
@@ -79,6 +83,7 @@ export class PostFx {
           far: { value: 500 },
           dark: { value: 0 },
           edge: { value: new THREE.Vector4() },
+          help: { value: new THREE.Matrix3() },
         },
         depthTest: false,
         depthWrite: false,
@@ -100,10 +105,16 @@ export class PostFx {
    * Draws a frame: `world` (it does its own clear and renders), outlined, then `overlay` over it on a
    * cleared depth buffer (the first-person cannon, so it never sinks into walls), then the bloom.
    */
-  present(world: () => void, camera: THREE.PerspectiveCamera, opts: { bloom: boolean; outlines: boolean }, overlay?: () => void): void {
+  present(world: () => void, camera: THREE.PerspectiveCamera, opts: { bloom: boolean; outlines: boolean; help?: ColourHelp; dim?: boolean }, overlay?: () => void): void {
     const r = this.renderer;
     const was = r.getRenderTarget();
-    if (!opts.bloom && !opts.outlines) {
+    const help = opts.help ?? 'off';
+    if (help !== this.help) {
+      this.help = help;
+      const m = colourMatrix(help);
+      (this.out.uniforms.help.value as THREE.Matrix3).set(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8]);
+    }
+    if (!opts.bloom && !opts.outlines && help === 'off') {
       r.setRenderTarget(null);
       world();
       if (overlay) {
@@ -135,7 +146,7 @@ export class PostFx {
     // ...the glow...
     if (opts.bloom) {
       const b = POST.bloom;
-      this.bloom.strength = b.strength;
+      this.bloom.strength = b.strength * (opts.dim ? CALM.bloom : 1);
       this.bloom.radius = b.radius;
       this.bloom.threshold = b.threshold;
       this.bloom.render(r, null as unknown as THREE.WebGLRenderTarget, this.target2, 0, false);

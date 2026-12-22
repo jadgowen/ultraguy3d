@@ -11,6 +11,7 @@ import type { Block, Level } from '../game/level';
 import type { Sim } from '../game/sim';
 import { BELL, FERRY, FOG_TOP, GROVE, TOWER, WATER_Y } from '../levels/mission5';
 import { glowTexture, puffTexture } from './fog';
+import { beat, throb } from './calm';
 
 const LIGHTS = 5;
 interface Rig { at: THREE.Vector3; body: THREE.Group; glass: THREE.MeshBasicMaterial; flame: THREE.Sprite; halo: THREE.Sprite; spark: THREE.Sprite; pool: THREE.Mesh; k: number; r: number; phase: number }
@@ -233,7 +234,7 @@ export class Marsh {
     // The lights go to whatever's lit nearest you (the first's your ember)
     const lit = [...this.rigs, ...this.grove].filter((r) => r.k > 0.05).sort((p, q) => p.at.distanceToSquared(eye) - q.at.distanceToSquared(eye)), p = sim.player.pos;
     this.lights.forEach((l, i) => {
-      if (i === 0 && g.carry > 0) { l.position.set(p.x, p.y + 1.9, p.z); l.distance = emberReach(g) * 1.9; l.intensity = 26 * Math.min(1, g.carry / 2.5) * (0.92 + Math.sin(time * 19) * 0.08); return; }
+      if (i === 0 && g.carry > 0) { l.position.set(p.x, p.y + 1.9, p.z); l.distance = emberReach(g) * 1.9; l.intensity = 26 * Math.min(1, g.carry / 2.5) * (0.92 + throb(time, 19) * 0.08); return; }
       const r = lit[g.carry > 0 ? i - 1 : i];
       if (!r) { l.intensity = 0; return; }
       l.position.set(r.at.x, r.at.y + 0.3, r.at.z);
@@ -275,7 +276,7 @@ export class Marsh {
       const a = time * 1.8;
       this.mine.position.set(p.x + Math.sin(a) * 0.9, p.y + 1.9 + Math.sin(time * 3) * 0.15, p.z + Math.cos(a) * 0.9);
       this.mine.scale.setScalar(0.9 + 0.5 * Math.min(1, g.carry / 3));
-      (this.mine.material as THREE.SpriteMaterial).opacity = g.carry < 3 && Math.floor(time * 10) % 2 ? 0.35 : 0.85;
+      (this.mine.material as THREE.SpriteMaterial).opacity = g.carry < 3 && beat(time, 10) % 2 ? 0.35 : 0.85;
     }
     const m = sim.movers[0];
     if (m) this.raft.position.set((m.boxes[0].min.x + m.boxes[0].max.x) / 2, Math.sin(time * 1.2) * 0.03, (m.boxes[0].min.z + m.boxes[0].max.z) / 2);

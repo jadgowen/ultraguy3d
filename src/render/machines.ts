@@ -19,6 +19,7 @@ import * as THREE from 'three';
 import { type Enemy, SPLITTER } from '../game/enemies';
 import { type Forge, ball, ballPlate, bend, chamfer, drumPlate, flame, haze, hoop, hose, lamp, painted, parts, pipe, plate, plume, rod, step, turned, wear } from './armour';
 import { type EnemyModel, blink, group, hollowModel } from './enemyModels';
+import { beat, throb } from './calm';
 
 /** Seconds since this one last moved (for what builds up: rolls, spins). */
 function clock() {
@@ -92,7 +93,7 @@ export function droneModel(): EnemyModel {
       // Watch the player (models face -Z: look away from the eye and flip)
       root.lookAt(2 * e.pos.x - eye.x, 2 * e.pos.y - eye.y, 2 * e.pos.z - eye.z);
       ring.rotation.set(Math.sin(time * 1.3 + i) * 0.2, time * 1.4 + i, 0);
-      const hot = e.telegraph > 0, strobe = Math.floor(time * 20) % 2 === 1;
+      const hot = e.telegraph > 0, strobe = beat(time, 20) % 2 === 1;
       iris.color.set(hot ? (strobe ? '#ffffff' : '#ff2060') : '#ff6a30').multiplyScalar(hot ? 2 : 1.1);
       body.position.z = hot ? 0.05 : 0;
       jets.forEach((j, k) => j.scale.set(1, 0.8 + Math.sin(time * 37 + k * 2 + i) * 0.25, 1));
@@ -263,7 +264,7 @@ export function sentryModel(): EnemyModel {
       flashMat.opacity = kick * 0.9;
       muzzle.scale.setScalar(0.6 + kick * 0.6);
       muzzle.rotation.z = burst * 1.3;
-      lens.color.set(winding || firing ? (Math.floor(time * 20) % 2 ? '#ff2060' : '#ffffff') : '#ff5a30').multiplyScalar(winding || firing ? 2 : 0.45);
+      lens.color.set(winding || firing ? (beat(time, 20) % 2 ? '#ff2060' : '#ffffff') : '#ff5a30').multiplyScalar(winding || firing ? 2 : 0.45);
       ready.color.set(e.aware ? (blink(time, 0.4, 0.2) ? '#ff3030' : '#401010') : blink(time, 1.5, 0.15, i) ? '#40ff80' : '#103018');
     },
   };
@@ -618,7 +619,7 @@ export function splitterModel(e: Enemy): EnemyModel {
       body.scale.set(1 / Math.sqrt(s), s, 1 / Math.sqrt(s));
       // Hurt: the furnace burns brighter through the joins, and flickers
       const hurt = 1 - e2.hp / (small ? SPLITTER.small.hp : SPLITTER.hp);
-      seam.color.set('#ff50d0').multiplyScalar(0.9 + hurt * 1.6 + Math.sin(time * 5 + i) * 0.12 + (hurt > 0.4 && Math.floor(time * 18) % 2 ? 0.7 : 0));
+      seam.color.set('#ff50d0').multiplyScalar(0.9 + hurt * 1.6 + Math.sin(time * 5 + i) * 0.12 + (hurt > 0.4 && beat(time, 18) % 2 ? 0.7 : 0));
       eye.color.set('#ffe890').multiplyScalar(blink(time, 3.1, 0.12, i) ? 0.1 : 1.3);
     },
   };
@@ -920,7 +921,7 @@ export function heavyModel(): EnemyModel {
       eye.color.set('#ff5a1f').lerp(WHITE, aim).multiplyScalar(1.3 + aim * 1.4);
       muzzle.color.set(st === 'sweep' || (st === 'aim' && blink(time, 0.1, 0.05)) ? '#ffffff' : '#ff4020').multiplyScalar(st === 'sweep' ? 2.5 : 0.8 + aim);
       open += ((st === 'open' ? 1 : 0) - open) * Math.min(1, dt * 8);
-      core.color.set('#ff8a2a').multiplyScalar(1 + Math.sin(time * 3 + i) * 0.2 + open * (1.6 + Math.sin(time * 18) * 0.6));
+      core.color.set('#ff8a2a').multiplyScalar(1 + Math.sin(time * 3 + i) * 0.2 + open * (1.6 + throb(time, 18) * 0.6));
       coreMesh.scale.set(1 + open * 0.3, 1 + open * 0.3, 0.55 + open * 0.3);
       halo.opacity = 0.04 + open * 0.22;
       vent.color.set('#ff6a1f').multiplyScalar(0.6 + open * 1.8);

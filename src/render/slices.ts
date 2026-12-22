@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { type EdgeState, lineCuts } from '../game/edge';
 import { SLICE, type SliceNow, type SliceSpec, sliceBand } from '../game/slices';
+import { throb } from './calm';
 
 const RED = '#ff3048';
 
@@ -94,14 +95,14 @@ export class SliceMeshes {
       }
       if (n.state === 'warn') {
         s.line.scale.x = (s.line.userData.len as number) * Math.min(1, n.k * 1.4);
-        s.warn.opacity = 0.35 + 0.65 * (n.k > 0.65 ? Math.abs(Math.sin(time * 38)) : n.k);
+        s.warn.opacity = 0.35 + 0.65 * (n.k > 0.65 ? Math.abs(throb(time, 38)) : n.k);
       }
       if (n.state === 'cut') {
         s.cut.position.x = s.line.position.x + n.dx;
         s.cut.position.z = s.line.position.z + n.dz;
       }
     });
-    this.glow.opacity = 0.34 + 0.14 * Math.sin(time * 50);
+    this.glow.opacity = 0.34 + 0.14 * throb(time, 50);
   }
 }
 
@@ -139,7 +140,7 @@ export class GridCuts {
       m.line.scale.x = span * Math.min(1, k * 1.8);
       m.cut.scale.x = span;
     });
-    this.warn.opacity = near > 0.7 ? 0.5 + 0.5 * Math.abs(Math.sin(time * 38)) : 0.35 + near * 0.4;
+    this.warn.opacity = near > 0.7 ? 0.5 + 0.5 * Math.abs(throb(time, 38)) : 0.35 + near * 0.4;
     this.warn.color.set(near > 0.7 ? '#ffb0b8' : RED);
   }
 }

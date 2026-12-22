@@ -21,6 +21,7 @@ import { FACE, type FaceState, faceCentre, panelBuilt, panelWorld } from '../gam
 import { VERTEX } from '../game/vertex';
 import { CORE } from '../game/sim';
 import { PYLON_CORE } from '../game/gridLevel';
+import { beat, flick, throb } from './calm';
 
 const PYLON_CRYSTAL = PYLON_CORE.crystal;
 
@@ -343,7 +344,7 @@ export class FaceMesh {
       m.g.scale.setScalar(pod.anchor ? 1.7 : 1);
       (m.g.userData.shell as THREE.Mesh).material = pod.anchor ? this.anchorShell : this.podShell;
       // Its eye: dim while it warms up, bright when live, white and blinking before a shot
-      const aiming = pod.telegraph > 0 && Math.floor(time * 18) % 2 === 0;
+      const aiming = pod.telegraph > 0 && beat(time, 18) % 2 === 0;
       m.eyeMat.color.set(pod.anchor ? '#ffd060' : aiming ? '#ffffff' : pod.state === 'warm' ? '#1a5a70' : '#ff4a6a');
       m.eye.scale.setScalar(aiming ? 1.5 : 1);
       // Anchors: a beam back to it
@@ -383,7 +384,7 @@ export class FaceMesh {
     this.core.position.y = Math.sin(time * 1.3) * 0.15;
     this.core.visible = true;
     const hot = b.mode === 'pulse' || b.mode === 'deploy';
-    this.coreMat.emissiveIntensity = hot ? 1.6 + Math.sin(time * 30) * 0.4 : burst ? 1.2 + Math.sin(time * 8) * 0.5 : 0.8;
+    this.coreMat.emissiveIntensity = hot ? 1.6 + throb(time, 30) * 0.4 : burst ? 1.2 + Math.sin(time * 8) * 0.5 : 0.8;
     this.coreMat.emissive.set(fort ? '#7a5000' : hotK ? '#a02010' : '#0a5a70');
     this.ringMat.emissive.set(fort ? '#ffb030' : hotK ? '#ff5a3a' : CYAN);
     this.light.color.set(fort ? '#ffc040' : hotK ? '#ff7a4a' : CYAN);
@@ -467,7 +468,7 @@ export class FaceMesh {
       const back = regrowing && p.regrow < 0.8;
       // The cinematic: flying in from the walls, swirling into place
       const built = cine ? panelBuilt(f, b.t, i, f.panels.length) : 1;
-      const shown = built > 0 && (!regrowing || (back && Math.floor(time * 20) % 2 === 0));
+      const shown = built > 0 && (!regrowing || (back && beat(time, 20) % 2 === 0));
       base.visible = rim.visible = shown;
       if (!shown) {
         for (let k = 0; k < nc; k++) {
@@ -501,7 +502,7 @@ export class FaceMesh {
       panelM.compose(base.position, q, new THREE.Vector3(grow, grow, grow));
       // Facing the camera (or all round it, from inside), and the camera close: faint
       const near = mk === 0 && toEye !== null && close > 0 && (eyeDist < FACE.shell + 0.3 || d.dot(toEye) > 0.55 - close * 0.4);
-      const primed = p.primed && Math.floor(time * 16) % 2 === 0;
+      const primed = p.primed && beat(time, 16) % 2 === 0;
       base.material = primed ? this.primedMat : near ? this.baseNearMat : this.baseMat;
       rim.material = near ? this.rimNearMat : this.rimMat;
       const cracked = p.hp < FACE.panelHp; // one hit in: half its cells out
@@ -560,7 +561,7 @@ export class FaceMesh {
         line.position.set(f.home.x + dx * len * 0.5, f.floorY + 0.04, f.home.z + dz * len * 0.5);
         line.rotation.set(-Math.PI / 2, 0, -a);
         line.scale.set(len, warn ? 0.08 + Math.abs(Math.sin(time * 30)) * 0.06 : 0.45, 1);
-        this.warnMat.opacity = 0.5 + 0.4 * Math.abs(Math.sin(time * 18));
+        this.warnMat.opacity = 0.5 + 0.4 * Math.abs(throb(time, 18));
         if (!warn) {
           sheet.visible = true;
           const pos = sheet.geometry.getAttribute('position') as THREE.BufferAttribute;
@@ -569,7 +570,7 @@ export class FaceMesh {
           pos.setXYZ(2, f.home.x + dx * len, f.floorY + 0.05, f.home.z + dz * len);
           pos.needsUpdate = true;
           sheet.geometry.computeBoundingSphere();
-          this.sheetMat.opacity = 0.18 + Math.sin(time * 25) * 0.05;
+          this.sheetMat.opacity = 0.18 + throb(time, 25) * 0.05;
         }
       }
     }
@@ -786,7 +787,7 @@ export class CoreMeshes {
       // Its strips: cyan, pulsing up; down, a dying red flicker
       m.stripMat.color.set(here ? CYAN : '#ff3a2a');
       m.stripMat.emissive.set(here ? CYAN : '#ff2a1a');
-      m.stripMat.emissiveIntensity = here ? 1.4 + Math.sin(time * 4 + i) * 0.4 : Math.random() < 0.08 ? 1.2 : 0.15;
+      m.stripMat.emissiveIntensity = here ? 1.4 + Math.sin(time * 4 + i) * 0.4 : flick(0.08) ? 1.2 : 0.15;
       m.tipMat.color.set(here ? '#bff4ff' : '#2a3036');
       // Arcs: a few at a time, redrawn every so often
       if (here && time - m.arcAt > 0.07) {

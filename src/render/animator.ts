@@ -9,6 +9,7 @@ import { HeroKit, type KitBones, type KitState, NO_KIT, RIG_MARKS } from './kit'
 import { type Heat, heatGlow } from './heatGlow';
 import { TOOLS } from '../game/tools';
 import { BASE_CLIPS, type BaseClip, BONE_ALIASES, type BoneName, DIRECTION_CLIPS, type DirectionClip, MATERIALS, OPTIONAL_CLIPS, OVERLAY_CLIPS, type OverlayClip } from './modelContract';
+import { beat } from './calm';
 
 /** What he's doing, as far as choosing a clip goes. */
 export interface MotionState {
@@ -512,8 +513,8 @@ export class HeroRig {
       if (!heatGlow(g, this.heat)) g.set('#000000');
     }
     else if (p.chargeLevel === 0) g.set('#000000').lerp(CHARGE_GLOW, Math.min(1, p.charge / 0.5) * 0.5);
-    else if (p.chargeLevel === 1) g.set(Math.floor(p.time * 10) % 2 ? '#5fb4ff' : '#1a4a8a');
-    else g.set(['#ffffff', '#7fffd4', '#ffd23f'][Math.floor(p.time * 20) % 3]);
+    else if (p.chargeLevel === 1) g.set(beat(p.time, 10) % 2 ? '#5fb4ff' : '#1a4a8a');
+    else g.set(['#ffffff', '#7fffd4', '#ffd23f'][beat(p.time, 20) % 3]);
   }
 }
 

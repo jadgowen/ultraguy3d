@@ -9,6 +9,7 @@ import type { Boss } from '../game/boss';
 import { EDGE, SQUARE } from '../game/edge';
 import type { Vec3 } from '../game/collision';
 import type { Arcs } from './arcs';
+import { beat, throb } from './calm';
 
 const LIVE = '#5fe8ff', ARMED = '#ffc21a', DEAD = '#3a2030', CUT = '#ff3048';
 
@@ -107,28 +108,28 @@ export class SquareDressing {
     this.cables.visible = !e.split;
     // He's back up: where it'll come apart, flashing
     this.lines.visible = b.mode === 'phase' && !e.split && b.t > EDGE.shift.up - 0.6;
-    this.lineMat.opacity = 0.45 + 0.55 * Math.abs(Math.sin(time * 24));
+    this.lineMat.opacity = 0.45 + 0.55 * Math.abs(throb(time, 24));
     this.pylons.forEach((p, i) => {
       const k = e.pylons[i];
       const spent = k.state === 'spent', armed = k.state === 'armed', zap = k.state === 'zap';
       const colour = armed ? ARMED : zap ? '#ffffff' : spent ? DEAD : LIVE;
-      const beat = armed ? (Math.floor(time * 12) % 2 ? 1 : 0.35) : spent ? 0.05 : zap ? 1.6 : 0.65 + 0.2 * Math.sin(time * 5 + i);
+      const lit = armed ? (beat(time, 12) % 2 ? 1 : 0.35) : spent ? 0.05 : zap ? 1.6 : 0.65 + 0.2 * Math.sin(time * 5 + i);
       p.coils.emissive.set(spent ? '#ff3020' : colour);
-      p.coils.emissiveIntensity = spent ? 0.12 : beat * 1.2;
+      p.coils.emissiveIntensity = spent ? 0.12 : lit * 1.2;
       p.lamp.color.set(colour);
       p.lampMesh.rotation.y = time * (armed ? 9 : 1.5);
       p.lampMesh.visible = e.split;
       p.halo.visible = e.split && !spent;
       p.haloMat.color.set(colour);
-      p.haloMat.opacity = armed ? 0.5 * beat : 0.2 + 0.1 * Math.sin(time * 6);
+      p.haloMat.opacity = armed ? 0.5 * lit : 0.2 + 0.1 * Math.sin(time * 6);
       p.halo.scale.setScalar(armed ? 1.15 : 1);
       for (const h of p.shut) h.visible = !e.split;
       const cm = p.charge.material as THREE.MeshBasicMaterial;
       cm.color.set(colour);
-      cm.opacity = spent ? 0 : zap ? 0.7 : armed ? 0.35 * beat : 0.1 + 0.04 * Math.sin(time * 9 + i);
+      cm.opacity = spent ? 0 : zap ? 0.7 : armed ? 0.35 * lit : 0.1 + 0.04 * Math.sin(time * 9 + i);
       // Its island
       p.floorMat.color.set(armed ? ARMED : LIVE);
-      p.floorMat.opacity = zap ? 0.75 : armed ? 0.12 + 0.3 * beat * Math.min(1, k.t / EDGE.breaker.warn) : 0;
+      p.floorMat.opacity = zap ? 0.75 : armed ? 0.12 + 0.3 * lit * Math.min(1, k.t / EDGE.breaker.warn) : 0;
       p.floor.visible = p.floorMat.opacity > 0;
       const rm = p.rim.material as THREE.LineBasicMaterial;
       rm.color.set(armed ? ARMED : LIVE);

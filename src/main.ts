@@ -136,12 +136,15 @@ import { VERTEX } from './game/vertex';
 import { TOOLS, type ToolId, HELD_TOOLS } from './game/tools';
 import { FINALE, HAND_BACK } from './game/finale';
 import { Finale, type FinaleCue, STYLE } from './render/finale';
-import { NO_LEVELS, UPGRADES, canBuy, canLevel, levelPrice } from './game/upgrades';
+import { UPGRADES, canBuy, canLevel, levelPrice } from './game/upgrades';
 import { PAD_BUTTONS, keysFor, padKindOf, padName } from './keys';
 import type { Vec3 } from './game/collision';
-import { loadSave, storeSave } from './save';
+import { SLOTS, type Slot, currentSlot, emptySave, loadSave, pickSlot, storeSave } from './save';
+import { type Difficulty, RULES } from './game/difficulty';
+import { helpHud } from './render/colours';
 import { frameDue, loadSettings, mouseSensitivity, padTurnRate, storeSettings } from './settings';
 import { rumble, setRumble } from './gamepad';
+import { beat, calm } from './render/calm';
 
 const STEP = 1 / 120;
 /**
@@ -183,7 +186,17 @@ scene.add(camera);
 /** Bloom and outlines (src/render/post.ts), each switchable in OPTIONS. */
 const post = new PostFx(renderer);
 /** Draws a frame through the post-processing. */
-const drawFrame = (world: () => void, overlay?: () => void) => post.present(world, camera, { bloom: settings.bloom && !rowsNow, outlines: settings.outlines && !rowsNow }, overlay);
+/** OPTIONS' comforts: what blinks, the HUD's colours, and its shakes. */
+function comfort(): void {
+  calm.on = settings.calm;
+  calm.shake = settings.shake / 10;
+  document.body.classList.toggle('calm', settings.calm);
+  document.body.classList.toggle('still', settings.shake === 0);
+  helpHud(settings.colours);
+}
+comfort();
+const comforts = () => ({ help: settings.colours, dim: settings.calm });
+const drawFrame = (world: () => void, overlay?: () => void) => post.present(world, camera, { bloom: settings.bloom && !rowsNow, outlines: settings.outlines && !rowsNow, ...comforts() }, overlay);
 
 function resize(): void {
   const w = container.clientWidth, h = container.clientHeight;
@@ -898,17 +911,10 @@ function toolHow(id: ToolId): string {
 }
 
 /** The opening crawl, then the Prologue. */
-function newGame(): void {
+function newGame(slot: Slot, difficulty: Difficulty): void {
+  openFile(slot);
   // From the very start: everything won in the story goes (the range's best time and the settings stay)
-  save.chapter = null;
-  save.notes = [];
-  save.met = [];
-  save.tools = [];
-  save.fitting = [];
-  save.done = [];
-  save.bolts = 0;
-  save.upgrades = [];
-  save.levels = { ...NO_LEVELS };
+  Object.assign(save, { ...emptySave(), difficulty, rangeBest: save.rangeBest, skins: save.skins, skin: save.skin });
   storeSave(save);
   sound.music(null);
   setMode('crawl');
@@ -918,7 +924,16 @@ function newGame(): void {
   });
 }
 
-function continueGame(): void {
+/** Puts a file on the table: what's played from now on is it. */
+function openFile(slot: Slot): void {
+  if (slot === currentSlot()) return;
+  pickSlot(slot);
+  Object.assign(save, emptySave(), loadSave(slot));
+  dress(sim.arsenal.equipped); // (its suit)
+}
+
+function continueGame(slot?: Slot): void {
+  if (slot) openFile(slot);
   loadChapter(save.chapter ?? 'prologue');
   play();
   curtain();
@@ -1392,6 +1407,15 @@ build(stage, new Sim(NOWHERE));
 const menus = new Menus(document.getElementById('menu')!, settings, {
   start: newGame,
   continueGame,
+  files: () => SLOTS.map((slot) => {
+    const s = slot === currentSlot() ? save : loadSave(slot);
+    return { slot, where: s.chapter ? CHAPTERS[s.chapter].level.name : null, done: s.done.length, difficulty: s.difficulty, current: slot === currentSlot() };
+  }),
+  difficulty: () => save.difficulty,
+  setDifficulty: (d) => {
+    save.difficulty = d;
+    storeSave(save);
+  },
   buy: (id) => {
     if (canBuy(id, save.bolts, save.upgrades, save.tools) !== 'ok') return;
     save.bolts -= UPGRADES[id].price;
@@ -1439,19 +1463,13 @@ const menus = new Menus(document.getElementById('menu')!, settings, {
   settingsChanged: (s) => {
     storeSettings(s);
     sound.setVolumes(s.music, s.sfx);
+    comfort();
   },
   capture: (on) => {
     input.capturing = on;
   },
   eraseSave: () => {
-    save.chapter = null;
-    save.notes = [];
-    save.met = [];
-    save.tools = [];
-    save.done = [];
-    save.bolts = 0;
-    save.upgrades = [];
-  save.levels = { ...NO_LEVELS };
+    Object.assign(save, emptySave(), { difficulty: save.difficulty, rangeBest: save.rangeBest, skins: save.skins, skin: save.skin });
     storeSave(save);
     menus.setContinue(false);
     sim.equip('buster');
@@ -1508,6 +1526,8 @@ const PINK = ['#ffd0f0', '#ff3b9a'];
 const ZAP = ['#ffffff', '#fff27a', '#9fd8ff'];
 const WATER = ['#ffffff', '#bff0ff', '#5fd0f0'];
 let shake = 0;
+/** The view's shake now, as far as OPTIONS lets it. */
+const jolt = (k: number) => (shake > 0 ? shake * k * calm.shake : 0);
 let hitStop = 0;
 /** What a boss is drawn with. (Their meshes keep it to themselves.) */
 function bossRoots(b: Boss): THREE.Object3D[] {
@@ -4871,7 +4891,7 @@ function sideCamera(dt: number): void {
   const p = sim.player.pos, k = sideK, yours = camera.position, half = (d: number) => Math.tan((d * Math.PI) / 360);
   const lens = SIDE.fov + (settings.fov - SIDE.fov) * k * k, near = Math.max(0.05, yours.z - p.z);
   const tall = SIDE.tall + (2 * half(settings.fov) * near - SIDE.tall) * k, d = tall / (2 * half(lens));
-  const j = shake > 0 ? shake * 0.3 : 0;
+  const j = jolt(0.3);
   camera.position.set(p.x + sideAhead * (1 - k) + (yours.x - p.x) * k + (Math.random() - 0.5) * j, SIDE.up + (yours.y - SIDE.up) * k + (Math.random() - 0.5) * j, p.z + d);
   camera.quaternion.slerpQuaternions(new THREE.Quaternion(), camera.quaternion.clone(), k);
   camera.fov = lens;
@@ -5884,7 +5904,7 @@ function placeCamera(dt: number): void {
   const shot = film ? finale.shot(sim.boss!, sim.boss!.t, p.pos, eyeHeight(p), sim.solids) : sim.cinema ? (sim.boss!.mode === 'transform' ? riseShot(sim.boss!.t) : cineShot(sim.boss!.t)) : null;
   if (shot) {
     setNear(BOOM.near);
-    const j = shake > 0 ? shake * 0.2 : 0;
+    const j = jolt(0.2);
     camera.position.copy(shot.pos).add(new THREE.Vector3((Math.random() - 0.5) * j, (Math.random() - 0.5) * j, 0));
     camera.lookAt(shot.look);
     cine!.from.copy(camera.position);
@@ -5930,7 +5950,7 @@ function placeCamera(dt: number): void {
   }
   const sized = sim.sized; // (the walker, on its way to another size)
   const eye = { x: p.pos.x, y: p.pos.y + eyeY * sized, z: p.pos.z };
-  const j = shake > 0 ? shake * 0.15 : 0;
+  const j = jolt(0.15);
   const jx = (Math.random() - 0.5) * j, jy = (Math.random() - 0.5) * j;
   if (settings.thirdPerson) {
     // Over his shoulder, at the same distance whatever's behind him: walls between are cut away (the near
@@ -6031,6 +6051,7 @@ function flightFrame(dt: number): void {
   const fl = flight!;
   const fs = fl.sim;
   if (fl.fall) return fallFrame(dt);
+  fs.rules = RULES[save.difficulty];
   if (playing) dialogue.tick(dt);
   const talking = playing && dialogue.talking;
   document.body.classList.toggle('talking', talking);
@@ -6550,7 +6571,7 @@ function frame(now: number): void {
     holdStep();
     speedLines.update(dt, 0, false);
     titleScene.update(dt, camera.aspect);
-    post.present(() => titleScene.render(renderer), titleScene.camera, { bloom: settings.bloom, outlines: false });
+    post.present(() => titleScene.render(renderer), titleScene.camera, { bloom: settings.bloom, outlines: false, ...comforts() });
     return;
   }
   if (flight) {
@@ -6823,7 +6844,7 @@ function frame(now: number): void {
   arm.update(playing ? dt : 0, Math.hypot(p.vel.x, p.vel.z), p.grounded, p.vel.x * Math.cos(p.yaw) - p.vel.z * Math.sin(p.yaw), Math.hypot(p.vel.x, p.vel.z) < 0.3 && !fireHeldNow && !talking);
   // Blink while invulnerable after a hit, like the 2D game.
   const inStage = mode === 'playing' || mode === 'paused' || mode === 'missions' || mode === 'bench';
-  const blinkOn = sim.finale || (sim.invuln === 0 || Math.floor(sim.time * 15) % 2 === 0);
+  const blinkOn = sim.finale || (sim.invuln === 0 || beat(sim.time, 15) % 2 === 0);
   // Beaming out, the win's last moments: he goes up the beam, and home
   const outT = inStage && beamsOut(chapter) ? beamOutAt(sim.winning) : null;
   const gone = outT !== null && !heroStays(outT);
@@ -6868,6 +6889,7 @@ function frame(now: number): void {
     },
   }, (inStage && !sim.walker && ((settings.thirdPerson && boomDistance > BOOM.hideAt) || !!fit || !!repair || sim.cinema || sim.finale || (onPage && (settings.thirdPerson || sideK < 0.85))) && formed) || !!finishing); // the credits end on him (and he's in the walker's cockpit, in it)
   // The sim aims along the camera's line in third person
+  sim.rules = RULES[save.difficulty];
   sim.thirdPerson = settings.thirdPerson && !onPage;
   hero.flatten(unfoldMeshes?.thick ?? 1);
   if (sim.unfold) unfoldMeshes?.sync(sim.unfold, sim.time, sim.culled);

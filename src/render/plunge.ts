@@ -4,6 +4,7 @@
 // that comes up at you, a ring in the air where each'll go by. And at the end it thins away, and there's the sky.
 import * as THREE from 'three';
 import { fallHeight, hallFloor, type NormalState } from '../game/normal';
+import { beat } from './calm';
 
 const R = 17, DEEP = 56, ROCKS = 14;
 
@@ -114,7 +115,7 @@ export class Plunge {
       q.ring.visible = to > -1;
       q.ring.position.set(k.x, hold - 0.1, k.z);
       q.ring.scale.setScalar(k.r * (1 + Math.max(0, to) * 0.02));
-      q.mat.color.set(to < 14 && Math.floor(time * 14) % 2 ? '#ffffff' : '#ff7a3a');
+      q.mat.color.set(to < 14 && beat(time, 14) % 2 ? '#ffffff' : '#ff7a3a');
       q.mat.opacity = Math.min(0.9, Math.max(0.15, 1 - to / 50));
     });
   }

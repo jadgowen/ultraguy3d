@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import type { Vec3 } from '../game/collision';
 import { CHARGE, SHOT } from '../game/shots';
+import { beat } from './calm';
 
 /** A soft round glow: white in the middle, `rgb` round it, gone at the edge. */
 function glow(rgb: string, mid = 0.6): THREE.Texture {
@@ -141,7 +142,7 @@ export class ChargeSwirl {
       if (i >= this.motes.active) {
         this.c.setRGB(0, 0, 0);
       } else {
-        if (level >= 2) this.c.copy(CHARGE_COLOURS.full[(i + Math.floor(time * 12)) % CHARGE_COLOURS.full.length]);
+        if (level >= 2) this.c.copy(CHARGE_COLOURS.full[(i + beat(time, 12)) % CHARGE_COLOURS.full.length]);
         else if (level === 1) this.c.copy(CHARGE_COLOURS.half).lerp(CHARGE_COLOURS.full[2], (i % 4) * 0.12);
         else this.c.copy(CHARGE_COLOURS.starting);
         this.c.multiplyScalar(this.motes.brightness(m) * (0.55 + 0.45 * fill));

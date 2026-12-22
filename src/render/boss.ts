@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { type Boss, VOLT } from '../game/boss';
 import { TIDE, lungeLights, tideSegments } from '../game/tide';
+import { beat } from './calm';
 
 function boltShape(): THREE.Shape {
   // A zig-zag lightning bolt, about 0.5 m tall
@@ -117,14 +118,14 @@ export class VoltMesh {
     const target = casting ? 2.6 * Math.min(1, b.charge * 1.5) : 0; // forward and up
     this.armR.rotation.x += (target - this.armR.rotation.x) * 0.2;
     this.armL.rotation.x = Math.sin(time * 2) * 0.08;
-    for (const a of this.antennae) a.visible = b.charge < 0.5 || Math.floor(time * 30) % 2 === 0;
+    for (const a of this.antennae) a.visible = b.charge < 0.5 || beat(time, 30) % 2 === 0;
 
     // Idle breathing; shaking apart while he dies
     this.body.position.y = Math.sin(time * 2.5) * 0.03;
     if (b.mode === 'dying') {
       this.body.position.x = (Math.random() - 0.5) * 0.15;
       this.body.position.z = (Math.random() - 0.5) * 0.15;
-      for (const m of this.mats) m.mat.opacity = Math.floor(time * 16) % 2 ? 1 : 0.3;
+      for (const m of this.mats) m.mat.opacity = beat(time, 16) % 2 ? 1 : 0.3;
     } else {
       this.body.position.x = this.body.position.z = 0;
     }
@@ -268,7 +269,7 @@ export class TideMesh {
       this.setVisible(false);
       return;
     }
-    this.setVisible(!(b.mode === 'dying' && Math.floor(time * 16) % 2 === 0));
+    this.setVisible(!(b.mode === 'dying' && beat(time, 16) % 2 === 0));
     this.head.position.set(b.pos.x, b.pos.y, b.pos.z);
     this.head.rotation.y = b.yaw;
     // Jaw opens when he rears up to spit

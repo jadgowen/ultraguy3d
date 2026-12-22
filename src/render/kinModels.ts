@@ -16,6 +16,7 @@ import { type Enemy } from '../game/enemies';
 import { CRANE, JACK, MOON, NEEDLE, PUFFER, STUTTER, THUMPER, type KinKind, jackHead, moonPlate } from '../game/kin';
 import { type EnemyModel, STEEL, add, box, cyl, flashable, geo, group, sph, spring, std } from './enemyModels';
 import { ball, ballPlate, chamfer, drumPlate, hoop, hose, paint, painted, parts, pipe, plate, rod, turned, wear } from './armour';
+import { beat, throb } from './calm';
 
 const glow = (c: string, o = 1) => new THREE.MeshBasicMaterial({ color: c, transparent: o < 1, opacity: o, depthWrite: o === 1 });
 const light = (c: string, o: number) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
@@ -216,7 +217,7 @@ function moth(): EnemyModel {
       for (const q of wings) q.g.rotation.z = q.s * (w ? 1.15 + Math.sin(time * 60) * 0.04 : m === 'dive' ? 0.35 : Math.sin(time * 24 + e.phase - q.j * 0.7) * 0.85);
       lamp.color.set(w ? '#ffffff' : '#ffe9a0');
       halo.opacity = w ? 0.5 : 0.22 + Math.sin(time * 5) * 0.05;
-      eyes.color.set(w && Math.floor(time * 20) % 2 ? '#ffffff' : '#ff5a3a');
+      eyes.color.set(w && beat(time, 20) % 2 ? '#ffffff' : '#ff5a3a');
     },
   };
 }
@@ -332,7 +333,7 @@ function stutter(): EnemyModel {
       slices.forEach((g, i) => { const h = Math.sin(tick * 91.7 + i * 47.3) * 43758.5, r = h - Math.floor(h), off = r > (m === 'lag' ? 0.8 : 0.45) ? (r - 0.7) * (0.35 + w * 0.8) : 0; g.position.x = off; g.position.z = -off * 0.4; g.visible = !(w > 0.75 && r > 0.5); });
       next.visible = m === 'mark';
       cutMat.color.set(m === 'swipe' || w > 0.6 ? '#ffffff' : tick % 5 ? '#60ffe0' : '#ff40c0').multiplyScalar(1.3);
-      if (next.visible) { next.position.set(k.at.x - e.pos.x, k.at.y - e.pos.y, k.at.z - e.pos.z); next.rotation.y = e.yaw; wire.opacity = Math.floor(time * 18) % 2 ? 0.95 : 0.35 + w * 0.4; spot.scale.setScalar(1.5 - w * 0.5); }
+      if (next.visible) { next.position.set(k.at.x - e.pos.x, k.at.y - e.pos.y, k.at.z - e.pos.z); next.rotation.y = e.yaw; wire.opacity = beat(time, 18) % 2 ? 0.95 : 0.35 + w * 0.4; spot.scale.setScalar(1.5 - w * 0.5); }
       (blade.material as THREE.MeshBasicMaterial).opacity = m === 'swipe' ? 0.75 : m === 'lag' && k.t < 0.18 ? 0.75 * (1 - k.t / 0.18) : 0;
       blade.position.y = -0.1;
     },
@@ -397,7 +398,7 @@ function tank(): EnemyModel {
       turret.rotation.y = Math.atan2(-k.dir.x, -k.dir.z);
       gun.rotation.x = 0.35 + w * 0.5;
       gun.position.z = -0.2 + kick * 0.2 + w * 0.05;
-      lampM.color.set(w && Math.floor(time * 14) % 2 ? '#ffffff' : '#ff4030');
+      lampM.color.set(w && beat(time, 14) % 2 ? '#ffffff' : '#ff4030');
     },
   };
 }
@@ -470,7 +471,7 @@ function needle(): EnemyModel {
       body.position.set(0, 0, 0);
       if (w) body.position.set(Math.sin(e.yaw) * 0.4 * w + Math.sin(time * 70) * 0.02, 0, Math.cos(e.yaw) * 0.4 * w);
       tails.forEach((t, i) => { const q = i / 8; t.position.set(Math.sin(time * 6 - i * 0.7) * 0.12 * q, -q * q * 0.35 + Math.cos(time * 5 - i * 0.6) * 0.04, 0.5 + i * 0.15); t.rotation.set(q * 0.5, Math.cos(time * 6 - i * 0.7) * 0.4 * q, 0); });
-      look.color.set(w && Math.floor(time * 20) % 2 ? '#ffffff' : '#ff3a50');
+      look.color.set(w && beat(time, 20) % 2 ? '#ffffff' : '#ff3a50');
       (aim.material as THREE.MeshBasicMaterial).opacity = w * 0.5;
       running.visible = m === 'sew';
       if (running.visible) { a.set(k.from.x - e.pos.x, k.from.y - e.pos.y - NEEDLE.low * Math.min(1, k.t * 3), k.from.z - e.pos.z); b.set(0, 0, 0); lay(running); }
@@ -482,7 +483,7 @@ function needle(): EnemyModel {
         b.set(q.b.x - e.pos.x, q.b.y - e.pos.y, q.b.z - e.pos.z);
         lay(t.g);
         const o = Math.min(1, q.left / 0.5);
-        (t.halo.material as THREE.MeshBasicMaterial).opacity = (0.3 + Math.sin(time * 30) * 0.08) * o;
+        (t.halo.material as THREE.MeshBasicMaterial).opacity = (0.3 + throb(time, 30) * 0.08) * o;
         t.core.scale.set(o, 1, o);
       });
     },
@@ -519,7 +520,7 @@ function moon(): EnemyModel {
       ball.rotation.set(0.3, time * 0.25, 0.2);
       front.rotation.y = e.yaw;
       ball.position.x = bare ? Math.sin(time * 38) * 0.025 : 0;
-      lit.color.set(bare ? '#ff4a4a' : w && Math.floor(time * 20) % 2 ? '#ffffff' : '#ffd23f');
+      lit.color.set(bare ? '#ff4a4a' : w && beat(time, 20) % 2 ? '#ffffff' : '#ffd23f');
       pupil.scale.setScalar(bare ? 0.5 : 1 + w * 0.4);
       plates.forEach((g, i) => { g.visible = i < k.n; g.rotation.y = Math.PI / 2 - moonPlate(k, i); g.scale.setScalar(i === k.n - 1 ? 1 + w * 0.2 : 1); g.position.y = Math.sin(time * 2 + i * 2) * 0.05; });
     },
@@ -620,7 +621,7 @@ function strider(): EnemyModel {
       for (const v of vents) v.rotation.x = -open * 1.5;
       hot.color.setRGB(0.25 + open * 2.2, 0.04 + open * 0.75, 0.02 + open * 0.2);
       for (const j of jets) { j.scale.set(0.6 + burn * 0.6, 0.6 + burn * 0.6, burn * (1 + Math.sin(time * 70) * 0.15)); j.visible = burn > 0.14; }
-      eye.color.set(m === 'wind' && Math.floor(time * 16) % 2 ? '#ffffff' : m === 'vent' ? '#5a1018' : '#ff2a3a');
+      eye.color.set(m === 'wind' && beat(time, 16) % 2 ? '#ffffff' : m === 'vent' ? '#5a1018' : '#ff2a3a');
     },
   };
 }

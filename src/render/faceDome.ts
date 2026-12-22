@@ -8,6 +8,7 @@
 //    top: a hex crystal turning in a ring, beaming up to the dome.
 import * as THREE from 'three';
 import { DOME_FLOOR, DOME_ROWS, MISSION3_SOURCE, PYLON, domeCells, domeFaces } from '../levels/mission3';
+import { throb } from './calm';
 
 const CYAN = '#5fe0ff';
 const C = MISSION3_SOURCE.cell;
@@ -314,7 +315,7 @@ export class DomeDressing {
     const field = Math.max(0, Math.min(1, (power - 0.45) / 0.55));
     this.fieldTex.offset.x = time * 0.004;
     // Rolling on from the rim up: a flicker as it catches
-    const flicker = field < 1 && field > 0 ? 0.5 + 0.5 * Math.sin(time * 60) : 1;
+    const flicker = field < 1 && field > 0 ? 0.5 + 0.5 * throb(time, 60) : 1;
     (this.field.material as THREE.MeshBasicMaterial).opacity = ((0.22 + Math.sin(time * 0.9) * 0.06) * field + Math.sin(Math.PI * field) * 0.5) * flicker; // (a surge as it comes on)
     this.field.visible = field > 0;
     (this.field.material as THREE.MeshBasicMaterial).color.set(fortified ? '#8a6420' : '#2a7a98');

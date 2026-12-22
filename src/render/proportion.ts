@@ -11,6 +11,7 @@ import { type Axis, EXPRESS, type Express, HAMMER, type Hammer, type ProportionS
 import { type ScaleRing, SCALE } from '../game/scale';
 import { ShockRing } from './shockring';
 import { glowTexture } from './web';
+import { throb } from './calm';
 
 export const AXIS_COLOUR: Record<Axis, string> = { x: '#ff4040', y: '#40e060', z: '#4080ff' };
 
@@ -146,7 +147,7 @@ export class HammerMeshes {
       e.shade.scale.setScalar(HAMMER.reach * (0.3 + 0.7 * k));
       e.rim.scale.setScalar(HAMMER.reach * (locked ? 1 : 1.9 - 0.9 * k));
       e.shadeMat.opacity = 0.2 + 0.45 * k;
-      e.rimMat.opacity = locked ? 0.6 + 0.4 * Math.sin(time * 40) : 0.8;
+      e.rimMat.opacity = locked ? 0.6 + 0.4 * throb(time, 40) : 0.8;
     }
   }
 }
@@ -342,7 +343,7 @@ export class ProportionMeshes {
       this.lampLine.position.set((e.spec.x0 + e.spec.x1) / 2, e.spec.y + 0.13, e.spec.z);
       this.lampLine.scale.set(e.spec.x1 - e.spec.x0, 1, EXPRESS.half * 2);
       this.lampMat.color.set(e.state === 'warn' ? '#ff6a30' : '#ffe8a0');
-      this.lampMat.opacity = 0.16 + 0.4 * k * (0.6 + 0.4 * Math.sin(time * 20));
+      this.lampMat.opacity = 0.16 + 0.4 * k * (0.6 + 0.4 * throb(time, 20));
     }
     this.hammers.sync(small ? hammers : [], null, time);
     const w = this.spec.shrink;

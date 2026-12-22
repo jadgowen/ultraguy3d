@@ -9,6 +9,7 @@ import { TOOLS } from '../game/tools';
 import { ChargeSwirl } from './blasts';
 import { CUT_OUT, CUTS, HILT_REST, SwordTrail, cutLength } from './kit';
 import { PlasmaBlade } from './plasma';
+import { throb } from './calm';
 
 export const VIEW_LAYER = 1;
 const HEAT_GLOW = new THREE.Color('#ff6a1a');
@@ -300,7 +301,7 @@ export class ArmCannon {
     this.swirl.update(dt, 0, 0, time);
     this.overheated = overheated;
     const glow = this.barrelMat.emissive;
-    if (this.overdrive) glow.set('#ff3010').multiplyScalar(0.55 + 0.25 * Math.sin(time * 30));
+    if (this.overdrive) glow.set('#ff3010').multiplyScalar(0.55 + 0.25 * throb(time, 30));
     else if (overheated) glow.set(Math.floor(time * 8) % 2 ? '#ff2a10' : '#601000');
     else if (heat < 0.25) glow.set('#000000');
     else glow.set('#000000').lerp(HEAT_GLOW, ((heat - 0.25) / 0.75) * 0.9);

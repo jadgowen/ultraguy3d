@@ -9,14 +9,32 @@ import { TOOLS } from './game/tools';
 import { type Levels, TRACKS, TRACK_ORDER, type TrackId, UPGRADES, UPGRADE_ORDER, type UpgradeId, canBuy, canLevel, levelPrice, lifeAt, powerAt, shellAt } from './game/upgrades';
 import { SKINS, SKIN_ORDER, type SkinId, skinState } from './game/skins';
 import { patternTexture } from './render/skins';
+import { COLOUR_HELP, COLOUR_NAMES } from './render/colours';
+import { DIFFICULTIES, type Difficulty, RULES } from './game/difficulty';
+import type { Slot } from './save';
 
-export type Screen = 'title' | 'pause' | 'options' | 'controls' | 'missions' | 'bench';
+export type Screen = 'title' | 'files' | 'level' | 'pause' | 'options' | 'controls' | 'missions' | 'bench';
+
+/** A file, as it's shown. */
+export interface FileCard {
+  slot: Slot;
+  /** Where its story's up to (null: nothing in it), missions done, and how hard. */
+  where: string | null;
+  done: number;
+  difficulty: Difficulty;
+  /** The one last played. */
+  current: boolean;
+}
 
 export interface MenuHandlers {
-  /** Title START: a new game (the story from the beginning). */
-  start(): void;
-  /** Title CONTINUE: back to where the story's up to. */
-  continueGame(): void;
+  /** A new game (the story from the beginning), in a file, this hard. */
+  start(slot: Slot, difficulty: Difficulty): void;
+  /** Title CONTINUE: back to where the story's up to, in the file last played, or another. */
+  continueGame(slot?: Slot): void;
+  /** What's in each file; and how hard the one being played is. */
+  files(): FileCard[];
+  difficulty(): Difficulty;
+  setDifficulty(d: Difficulty): void;
   /** A mission picked at the Hauler's table, to play again (after the ending). */
   pickMission(id: string): void;
   /** Bought an upgrade at Rivet's bench. */
@@ -65,6 +83,7 @@ const LABELS: Record<keyof typeof RANGES, string> = {
   mouseSpeed: 'MOUSE SPEED',
   padSpeed: 'CONTROLLER LOOK SPEED',
   fov: 'FIELD OF VIEW',
+  shake: 'SCREEN SHAKE',
 };
 
 export class Menus {
@@ -87,6 +106,8 @@ export class Menus {
     this.screens.set('pause', this.pause());
     this.screens.set('options', this.options());
     this.screens.set('controls', this.controlsScreen());
+    this.screens.set('files', this.panel('files'));
+    this.screens.set('level', this.panel('level'));
     this.screens.set('missions', this.panel('missions'));
     this.screens.set('bench', this.panel('bench'));
     for (const el of this.screens.values()) root.append(el);
@@ -116,7 +137,7 @@ export class Menus {
       e.preventDefault();
       this.navigate(dir);
     } else if (e.code === 'Enter' && document.activeElement instanceof HTMLInputElement && document.activeElement.type === 'checkbox') document.activeElement.click();
-    else if (e.code === 'Escape' && !e.repeat && (this.current === 'options' || this.current === 'controls')) this.back();
+    else if (e.code === 'Escape' && !e.repeat && ['options', 'controls', 'files', 'level'].includes(this.current)) this.back();
   }
 
   /** The hint along the bottom, for what's being played with. */
@@ -193,7 +214,9 @@ export class Menus {
     } else if (this.current === 'options') {
       const el = this.screens.get('options')!;
       [...el.querySelectorAll('button')].find((b) => b.textContent === 'BACK')?.click();
-    } else if (this.current === 'pause' || this.current === 'missions' || this.current === 'bench') this.on.resume();
+    } else if (this.current === 'level') this.showFiles('new');
+    else if (this.current === 'files') this.show('title');
+    else if (this.current === 'pause' || this.current === 'missions' || this.current === 'bench') this.on.resume();
   }
 
   /** While models load, START waits (and says so). */
@@ -205,23 +228,63 @@ export class Menus {
     if (!on && this.current === 'title') this.focusFirst(); // (a button that's off can't hold the highlight)
   }
 
-  /** NEW GAME back to one press away from asking. */
-  private disarm(): void {
-    const start = this.screens.get('title')?.querySelector<HTMLButtonElement>('[data-start]');
-    if (!start?.dataset.armed) return;
-    delete start.dataset.armed;
-    if (!start.disabled) start.textContent = start.dataset.label!;
+  /** The files: one to start a new game in, or one to go on with. (Over one with a story in it, NEW GAME asks twice.) */
+  showFiles(to: 'new' | 'load'): void {
+    const el = this.screens.get('files')!, files = this.on.files();
+    el.innerHTML = `<h2>${to === 'new' ? 'NEW GAME' : 'LOAD GAME'}</h2><div class="sub">${to === 'new' ? 'WHICH FILE?' : 'WHICH STORY?'}</div><div class="buttons"></div>`;
+    const list = el.querySelector('.buttons')!, armed: { b: HTMLButtonElement; label: string }[] = [];
+    let first: HTMLButtonElement | null = null;
+    for (const f of files) {
+      const label = `FILE ${f.slot}`, about = f.where ? `${f.where} · ${f.done} ${f.done === 1 ? 'MISSION' : 'MISSIONS'} DONE · ${RULES[f.difficulty].name}` : 'EMPTY';
+      const b = this.button(label, () => {
+        if (to === 'load') return this.on.continueGame(f.slot);
+        if (f.where && !b.dataset.armed) {
+          for (const a of armed) { delete a.b.dataset.armed; a.b.textContent = a.label; }
+          b.dataset.armed = '1';
+          b.textContent = `ERASE FILE ${f.slot}?`;
+          return;
+        }
+        this.showLevel(f.slot);
+      }, 'big');
+      armed.push({ b, label });
+      b.dataset.sub = about;
+      b.disabled = to === 'load' && !f.where;
+      b.classList.toggle('empty', !f.where);
+      if (!first && (to === 'load' ? f.current && f.where : !f.where)) first = b;
+      list.append(b);
+    }
+    list.append(this.button('BACK', () => this.show('title')));
+    this.show('files');
+    first?.focus({ preventScroll: true });
+  }
+
+  /** How hard? NORMAL's ready to press. */
+  private showLevel(slot: Slot): void {
+    const el = this.screens.get('level')!;
+    el.innerHTML = '<h2>HOW HARD?</h2><div class="sub">CHANGE IT WHENEVER YOU LIKE, IN OPTIONS</div><div class="buttons"></div>';
+    const list = el.querySelector('.buttons')!;
+    for (const d of DIFFICULTIES) {
+      const b = this.button(RULES[d].name, () => this.on.start(slot, d), 'big');
+      b.dataset.sub = RULES[d].blurb;
+      b.dataset.level = d;
+      list.append(b);
+    }
+    list.append(this.button('BACK', () => this.showFiles('new')));
+    this.show('level');
+    el.querySelector<HTMLButtonElement>('[data-level="normal"]')!.focus({ preventScroll: true });
   }
 
   /** The title's CONTINUE shows once there's a story to continue (START becomes NEW GAME). */
   setContinue(on: boolean, where = ''): void {
-    this.disarm();
     const el = this.screens.get('title')!;
     const cont = el.querySelector<HTMLElement>('[data-continue]')!;
     cont.hidden = !on;
     cont.dataset.sub = where; // (the chapter it goes back to, under it)
     const start = el.querySelector<HTMLButtonElement>('[data-start]')!;
-    start.dataset.label = on ? 'NEW GAME' : 'START';
+    // (LOAD GAME: with a story in another file)
+    const others = this.on.files().some((f) => f.where && !f.current);
+    el.querySelector<HTMLElement>('[data-load]')!.hidden = !others;
+    start.dataset.label = on || others ? 'NEW GAME' : 'START';
     if (!start.disabled) start.textContent = start.dataset.label;
     start.classList.toggle('big', !on);
   }
@@ -240,7 +303,6 @@ export class Menus {
     if (this.listening) this.stopListening();
     if (screen === 'controls') this.redrawKeys();
     if (screen === 'options') for (const sync of this.syncs) sync();
-    if (screen !== 'title') this.disarm();
     if (screen !== this.current) this.openedAt = performance.now();
     this.current = screen;
     for (const [name, el] of this.screens) el.classList.toggle('open', name === screen);
@@ -371,16 +433,11 @@ export class Menus {
       <h1><b>ULTRAGUY</b><span>3D</span></h1>
       <div class="buttons"></div>
       <div class="phone-note"><b>PHONES AND TABLETS AREN'T SUPPORTED.</b> Ultraguy 3D is made for a keyboard and mouse, or a game pad: connect a controller to play here, or come back on a computer.</div>`;
-    // With a story to continue, NEW GAME starts it all over (tools, bolts, everything): it takes two presses
-    const start = this.button('START', () => {
-      if (start.dataset.label === 'NEW GAME' && !start.dataset.armed) {
-        start.dataset.armed = '1';
-        start.textContent = 'ERASE STORY & START?';
-        return;
-      }
-      this.disarm();
-      this.on.start();
-    }, 'big');
+    // The first time there's no file to pick: just how hard
+    const start = this.button('START', () => (start.dataset.label === 'NEW GAME' ? this.showFiles('new') : this.showLevel(1)), 'big');
+    const load = this.button('LOAD GAME', () => this.showFiles('load'));
+    load.dataset.load = '1';
+    load.hidden = true;
     start.dataset.start = '1';
     start.dataset.label = 'START';
     const cont = this.button('CONTINUE', () => this.on.continueGame(), 'big');
@@ -390,6 +447,7 @@ export class Menus {
     el.querySelector('.buttons')!.append(
       cont,
       start,
+      load,
       this.button('OPTIONS', () => this.show('options')),
     );
     return el;
@@ -407,6 +465,25 @@ export class Menus {
     return el;
   }
 
+  /** A row that steps through a few choices, one a press. */
+  private choice<T>(label: string, all: readonly T[], get: () => T, set: (v: T) => void, say: (v: T) => string, off: T): HTMLElement {
+    const row = document.createElement('label');
+    row.className = 'row toggle';
+    row.innerHTML = `<span>${label}</span><input type="checkbox"><output></output>`;
+    const input = row.querySelector('input')!, out = row.querySelector('output')!;
+    const sync = () => {
+      out.textContent = say(get());
+      input.checked = get() !== off;
+    };
+    sync();
+    this.syncs.push(sync);
+    input.addEventListener('change', () => {
+      set(all[(all.indexOf(get()) + 1) % all.length]);
+      sync();
+    });
+    return row;
+  }
+
   private options(): HTMLElement {
     const el = this.panel('options');
     el.innerHTML = '<h2>OPTIONS</h2><div class="rows"></div><div class="buttons"></div>';
@@ -420,7 +497,7 @@ export class Menus {
       rows.append(h);
     };
     heading('SOUND AND LOOK');
-    for (const key of Object.keys(RANGES) as (keyof typeof RANGES)[]) {
+    const slider = (key: keyof typeof RANGES) => {
       const [lo, hi, step] = RANGES[key];
       const row = document.createElement('label');
       row.className = `row${key === 'mouseSpeed' ? ' desktop-only' : key === 'padSpeed' ? ' pad-only' : ''}`;
@@ -438,7 +515,8 @@ export class Menus {
         changed();
       });
       rows.append(row);
-    }
+    };
+    for (const key of ['music', 'sfx', 'mouseSpeed', 'padSpeed', 'fov'] as const) slider(key);
 
     /** `flip`: the row reads the other way round (FIRST PERSON VIEW is on when thirdPerson is off). */
     const toggle = (key: ToggleKey, label: string, cls = '', flip = false) => {
@@ -463,42 +541,29 @@ export class Menus {
       rows.append(row);
     };
     heading('PLAY');
+    rows.append(this.choice('DIFFICULTY', DIFFICULTIES, () => this.on.difficulty(), (d) => this.on.setDifficulty(d), (d) => RULES[d].name, 'normal'));
     toggle('thirdPerson', 'FIRST PERSON VIEW', '', true);
     toggle('leftShoulder', 'LEFT SHOULDER');
     toggle('invertY', 'INVERT LOOK');
     toggle('aimAssist', 'AIM ASSIST', 'assist-only');
     toggle('damageNumbers', 'DAMAGE NUMBERS');
     toggle('vibration', 'VIBRATION', 'pad-only');
+    heading('COMFORT');
+    slider('shake');
+    toggle('calm', 'REDUCE FLASHING');
+    rows.append(this.choice('COLOUR HELP', COLOUR_HELP, () => s.colours, (c) => { s.colours = c; changed(); }, (c) => COLOUR_NAMES[c], 'off'));
     heading('PICTURE');
     toggle('bloom', 'BLOOM');
     toggle('outlines', 'OUTLINES');
     toggle('speedLines', 'SPEED LINES');
     // The frame-rate cap: each press steps to the next (60, 30, off)
-    {
-      const row = document.createElement('label');
-      row.className = 'row toggle';
-      row.innerHTML = `<span>FRAME RATE CAP</span><input type="checkbox"><output></output>`;
-      const input = row.querySelector('input')!;
-      const out = row.querySelector('output')!;
-      const sync = () => {
-        out.textContent = s.frameCap ? `${s.frameCap} FPS` : 'OFF';
-        input.checked = s.frameCap !== 0;
-      };
-      sync();
-      this.syncs.push(sync);
-      input.addEventListener('change', () => {
-        s.frameCap = FRAME_CAPS[(FRAME_CAPS.indexOf(s.frameCap) + 1) % FRAME_CAPS.length];
-        sync();
-        changed();
-      });
-      rows.append(row);
-    }
+    rows.append(this.choice('FRAME RATE CAP', FRAME_CAPS, () => s.frameCap, (c) => { s.frameCap = c; changed(); }, (c) => (c ? `${c} FPS` : 'OFF'), 0));
 
     // Erasing the save takes two presses.
-    const erase = this.button('ERASE SAVE', () => {
+    const erase = this.button('ERASE THIS FILE', () => {
       if (erase.dataset.armed) {
         this.on.eraseSave();
-        erase.textContent = 'SAVE ERASED';
+        erase.textContent = 'FILE ERASED';
         delete erase.dataset.armed;
       } else {
         erase.dataset.armed = '1';
@@ -508,7 +573,7 @@ export class Menus {
     el.querySelector('.buttons')!.append(
       this.button('CONTROLS', () => this.show('controls')),
       this.button('BACK', () => {
-        erase.textContent = 'ERASE SAVE';
+        erase.textContent = 'ERASE THIS FILE';
         delete erase.dataset.armed;
         this.show(this.before);
       }, 'big'),

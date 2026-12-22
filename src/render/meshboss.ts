@@ -11,6 +11,7 @@ import { MESH, type MeshShape, drainK, meshCentre, meshFloor, meshLoose, meshMuz
 import { HeroRig } from './animator';
 import { ShockRing } from './shockring';
 import { WireSheet, additive, glowTexture } from './web';
+import { throb } from './calm';
 
 export const MESH_COLOURS: Record<MeshShape, string> = {
   vertex: '#c8f040', edge: '#ff5a4a', face: '#5fe0ff', ray: '#ffcf3a', normal: '#b080ff', clip: '#40ffd0', bare: '#c8d0ff',
@@ -280,7 +281,7 @@ export class MeshBossMesh {
     if (m.sunk < 1) this.sheet.update((x, z) => meshFloor(b, x, z) ?? m.slabY, (x, z) => {
       let h = 0;
       const d = Math.hypot(x - b.pos.x, z - b.pos.z);
-      if (k === 'mark') h = d < D.r + 0.8 ? 0.6 + 0.4 * Math.sin(time * 28) : 0;
+      if (k === 'mark') h = d < D.r + 0.8 ? 0.6 + 0.4 * throb(time, 28) : 0;
       else if (b.mode !== 'dormant' && m.act === 1 && k !== 'drain') h = 0.75 * m.swell * Math.exp(-((d / 3.2) ** 2));
       if (dk > 0) h = Math.max(h, dk * Math.exp(-((Math.hypot(x - m.home.x, z - m.home.z) / 4.2) ** 2)) * 1.1);
       const L = m.act === 1 ? m.line : null;

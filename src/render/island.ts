@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { RUN } from '../game/clip';
 import type { Vec3 } from '../game/collision';
+import { beat, flick, noise } from './calm';
 
 function gridTex(line: string, size = 64, repeat = 1): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -116,8 +117,8 @@ export class IslandDressing {
   sync(time: number, dt: number): void {
     // Nothing drifting below; the edge glitching
     this.floorTex.offset.set((time * 0.02) % 1, (time * 0.05) % 1);
-    this.wallTex.offset.set((time * 0.1) % 1, Math.floor(time * 12) % 9 === 0 ? Math.random() : this.wallTex.offset.y);
-    this.wallMat.opacity = 0.35 + Math.sin(time * 7) * 0.05 + (Math.random() < 0.03 ? 0.25 : 0);
+    this.wallTex.offset.set((time * 0.1) % 1, beat(time, 12) % 9 === 0 ? noise() : this.wallTex.offset.y);
+    this.wallMat.opacity = 0.35 + Math.sin(time * 7) * 0.05 + (flick(0.03) ? 0.25 : 0);
     for (const b of this.bands) {
       b.t -= dt;
       if (b.t <= 0) {
@@ -125,7 +126,7 @@ export class IslandDressing {
         b.x = (Math.random() - 0.5) * 6;
       }
       b.m.position.x += (this.mid.x + b.x - b.m.position.x) * Math.min(1, dt * 30);
-      (b.m.material as THREE.MeshBasicMaterial).opacity = 0.35 + (Math.random() < 0.05 ? 0.5 : 0);
+      (b.m.material as THREE.MeshBasicMaterial).opacity = 0.35 + (flick(0.05) ? 0.5 : 0);
     }
     // The bits of the world going round
     this.spin.forEach((s, i) => {

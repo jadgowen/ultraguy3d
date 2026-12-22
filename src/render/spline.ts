@@ -9,6 +9,7 @@ import { ball, chamfer, paint, parts, plate, rod, turned, wear } from './armour'
 import type { Boss } from '../game/boss';
 import type { Vec3 } from '../game/collision';
 import { GRIND } from '../game/grind';
+import { throb } from './calm';
 import {
   LAP, SLANES, SPLINE, type SplineState, beamOn, beamWarning, chargeSpan, handleAt, handleUp, laneOff, lineShape, splineOpen, trackFrame, trackPoint,
 } from '../game/spline';
@@ -307,7 +308,7 @@ export class SplineMesh {
     this.core.rotation.z = open ? time * 7 : Math.sin(time * 2) * 0.15;
     this.coreMat.color.copy(open ? DANGER : PHASE[2]);
     this.coreMat.emissive.copy(open ? DANGER : this.tint);
-    this.coreMat.emissiveIntensity = flash ? 1.6 : open ? 0.5 + 0.3 * Math.sin(time * 18) : 0.7;
+    this.coreMat.emissiveIntensity = flash ? 1.6 : open ? 0.5 + 0.3 * throb(time, 18) : 0.7;
     this.eye.scale.setScalar(open ? 1.15 + 0.15 * Math.sin(time * 18) : charging ? 1.6 : 1);
     this.eyeMat.color.copy(open ? GOLD : DANGER);
     this.halo.rotation.set(time * 1.3, time * 0.9, 0);

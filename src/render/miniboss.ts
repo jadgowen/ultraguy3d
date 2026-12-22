@@ -3,6 +3,7 @@
 // floor where a glowing ring marks its foot.
 import * as THREE from 'three';
 import { MINI, type MinibossSpec, WALL, wallBox, wallLanes } from '../game/miniboss';
+import { beat, throb } from './calm';
 
 function stripes(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -247,9 +248,9 @@ export class WallFx {
       const live = burning === i;
       l.carpet.visible = warn || live;
       l.sheet.visible = l.beam.visible = live;
-      l.carpetMat.opacity = live ? 0.75 + Math.sin(time * 20) * 0.1 : warn ? (Math.floor(time * 12) % 2 ? 0.45 : 0.1) : 0;
+      l.carpetMat.opacity = live ? 0.75 + throb(time, 20) * 0.1 : warn ? (beat(time, 12) % 2 ? 0.45 : 0.1) : 0;
       l.sheetMat.opacity = live ? 0.13 + Math.sin(time * 13 + i) * 0.04 : 0;
-      l.beamMat.opacity = live ? 0.6 + Math.sin(time * 35) * 0.2 : 0;
+      l.beamMat.opacity = live ? 0.6 + throb(time, 35) * 0.2 : 0;
       if (l.carpetMat.map) l.carpetMat.map.offset.y = -time * 1.6;
     }
   }

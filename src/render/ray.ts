@@ -13,6 +13,7 @@ import type { LinePull } from '../game/line';
 import { RAY, rayCones } from '../game/ray';
 import type { Sight } from '../game/watch';
 import { LightCone } from './lightcone';
+import { beat } from './calm';
 
 const GOLD = '#ffcf3a';
 const UP = new THREE.Vector3(0, 1, 0);
@@ -317,7 +318,7 @@ export class RayMesh {
       const s = room?.sight(start, g);
       const near = Math.hypot(r.gaze.x - eye.x, r.gaze.y - eye.y, r.gaze.z - eye.z) < 1.4, q = Math.max(0.2, (d - 1.5) / d);
       const end = near ? { x: start.x + (r.gaze.x - start.x) * q, y: start.y + (r.gaze.y - start.y) * q, z: start.z + (r.gaze.z - start.z) * q } : s && !s.clear ? s.at : g;
-      const strobe = Math.floor(time * 30) % 2 === 0;
+      const strobe = beat(time, 30) % 2 === 0;
       (this.beam.material as THREE.MeshBasicMaterial).color.set(aim ? '#ff3a1a' : '#ffcf3a');
       (this.beam.material as THREE.MeshBasicMaterial).opacity = aim ? 0.7 : 0.35;
       (this.beamCore.material as THREE.MeshBasicMaterial).color.set(aim && strobe ? '#ffffff' : aim ? '#ff8a6a' : '#fff2c0');

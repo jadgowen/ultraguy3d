@@ -14,6 +14,7 @@ import { GliderModel } from './glider';
 import { LOOKS, SkyDome, blendLook } from './sky';
 import { SkyboxMesh } from './skybox';
 import { CourseScenery, shipFire } from './world';
+import { beat, calm } from '../calm';
 
 /** How far the sky takes to change, either side of a leg's start. */
 const BLEND = 220;
@@ -397,7 +398,7 @@ export class FlightView {
       bank: -(g.vx / GLIDER.steer.x) * 0.7 + spin,
       pitch: (g.vy / GLIDER.steer.y) * 0.28,
       thrust: g.thrust,
-      shown: g.crashed > 0 ? g.crashed < 1.2 : g.invuln <= 0 || Math.floor(time * 16) % 2 === 0,
+      shown: g.crashed > 0 ? g.crashed < 1.2 : g.invuln <= 0 || beat(time, 16) % 2 === 0,
       crashed: g.crashed,
       fired: this.fired,
     });
@@ -436,7 +437,7 @@ export class FlightView {
       this.finder.position.set(at.x, at.y, at.z);
       this.finder.quaternion.copy(camera.quaternion);
       this.finder.scale.setScalar(14 - 11.5 * shut);
-      this.finderMat.opacity = k > 0.85 ? (Math.floor(time * 16) % 2 ? 1 : 0.3) : 0.5 + 0.5 * k;
+      this.finderMat.opacity = k > 0.85 ? (beat(time, 16) % 2 ? 1 : 0.3) : 0.5 + 0.5 * k;
     }
     // The engines' trails: long and bright boosting, short braking
     this.glider.engines(this.eng[0], this.eng[1]);
@@ -482,7 +483,7 @@ export class FlightView {
     this.look.lerp(lookAt, Math.min(1, dt * 10));
     camera.position.copy(this.cam);
     if (this.shake > 0) {
-      const s = this.shake * 0.5;
+      const s = this.shake * 0.5 * calm.shake;
       camera.position.x += (Math.random() - 0.5) * s;
       camera.position.y += (Math.random() - 0.5) * s;
       this.shake = Math.max(0, this.shake - dt * 1.6);

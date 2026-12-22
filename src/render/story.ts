@@ -16,6 +16,7 @@ import { HAULER_HOLD } from '../levels/hauler';
 import { haulerHold } from './haulerInside';
 import { type PipRig, type RivetRig, animatePip, animateRivet, pip, rivet } from './characters';
 import type { Speaker } from '../story/script';
+import { flick } from './calm';
 
 const mat = (color: string, extra: THREE.MeshStandardMaterialParameters = {}) =>
   new THREE.MeshStandardMaterial({ color, roughness: 0.6, ...extra });
@@ -983,7 +984,7 @@ export class StoryMeshes {
     if (this.hauler?.moving) {
       for (const p of this.props) {
         const lamp = p.obj.userData.lamp as THREE.PointLight | undefined;
-        if (lamp) lamp.intensity = Math.random() < 0.12 ? 2 + Math.random() * 4 : 14;
+        if (lamp) lamp.intensity = flick(0.12) ? 2 + Math.random() * 4 : 14;
       }
     } else if (this.lampsFlickered !== false) {
       for (const p of this.props) {

@@ -5,6 +5,7 @@ import { type Block, type BlockKind, DEFAULT_THEME, type DoorSpec, type Level, t
 import { surfaceMaterial, weather } from './surfaces';
 import { animateWalls, barricadeDetail, barricadeMaterial, gripDetail, gripMaterial, hexWall, resetWalls } from './walls';
 import { cutPlanes, houseTexture } from './sheets';
+import { beat, flick, noise, throb } from './calm';
 
 /**
  * The world's edge (Mission 7): everything south of this plane is cut away. Its constant is where the
@@ -17,9 +18,9 @@ let glitchMat: THREE.MeshStandardMaterial | null = null;
 export function glitchFlicker(time: number): void {
   animateWalls(time);
   if (!glitchMat) return;
-  glitchMat.opacity = 0.1 + Math.sin(time * 23) * 0.03 + (Math.random() < 0.04 ? 0.12 : 0);
-  glitchMat.emissiveIntensity = 0.8 + Math.random() * 0.6;
-  if (glitchMat.map) glitchMat.map.offset.y = Math.floor(time * 10) % 5 === 0 ? Math.random() : glitchMat.map.offset.y;
+  glitchMat.opacity = 0.1 + throb(time, 23) * 0.03 + (flick(0.04) ? 0.12 : 0);
+  glitchMat.emissiveIntensity = 0.8 + noise() * 0.6;
+  if (glitchMat.map) glitchMat.map.offset.y = beat(time, 10) % 5 === 0 ? noise() : glitchMat.map.offset.y;
 }
 
 /** The water: its material (main makes it fainter with your eyes under it, where the fog does the work). */

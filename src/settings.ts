@@ -1,5 +1,6 @@
 // Player settings (the OPTIONS menu), kept in localStorage. Pure apart from load/store.
 import { type Bindings, type PadBindings, cleanKeys, cleanPad, defaultKeys, defaultPad } from './keys';
+import { COLOUR_HELP, type ColourHelp } from './render/colours';
 
 export interface Settings {
   /** 0..10 */
@@ -29,6 +30,12 @@ export interface Settings {
   outlines: boolean;
   /** Streaks round the edge of the view at speed. */
   speedLines: boolean;
+  /** How much the view shakes, 0 (not at all) to 10 (as made). */
+  shake: number;
+  /** Nothing blinks fast, and what flashes is dimmer (src/render/calm.ts). */
+  calm: boolean;
+  /** Colours moved to where they can be told apart (src/render/colours.ts). */
+  colours: ColourHelp;
   /** Frames a second at most (0: as fast as the screen goes). 60 divides the game's 120 steps a second evenly
    *  (two a frame), so everything moves evenly; an uneven rate (100) moves the world in uneven jumps. */
   frameCap: FrameCap;
@@ -55,6 +62,9 @@ export const DEFAULTS: Settings = {
   bloom: true,
   outlines: true,
   speedLines: true,
+  shake: 10,
+  calm: false,
+  colours: 'off',
   frameCap: 60,
   keys: defaultKeys(),
   pad: defaultPad(),
@@ -66,7 +76,7 @@ export const FRAME_CAPS = [60, 30, 0] as const;
 export type FrameCap = (typeof FRAME_CAPS)[number];
 
 /** The on/off settings (shown as toggles). */
-export type ToggleKey = 'invertY' | 'aimAssist' | 'thirdPerson' | 'leftShoulder' | 'damageNumbers' | 'vibration' | 'bloom' | 'outlines' | 'speedLines';
+export type ToggleKey = 'invertY' | 'aimAssist' | 'thirdPerson' | 'leftShoulder' | 'damageNumbers' | 'vibration' | 'bloom' | 'outlines' | 'speedLines' | 'calm';
 
 /** What each setting's range is, for the menu's sliders. */
 export const RANGES = {
@@ -75,6 +85,7 @@ export const RANGES = {
   mouseSpeed: [1, 10, 1],
   padSpeed: [1, 10, 1],
   fov: [60, 100, 5],
+  shake: [0, 10, 1],
 } as const;
 
 const KEY = 'ultraguy3d.settings';
@@ -104,6 +115,9 @@ export function clean(raw: unknown): Settings {
     bloom: bool('bloom'),
     outlines: bool('outlines'),
     speedLines: bool('speedLines'),
+    shake: num('shake'),
+    calm: bool('calm'),
+    colours: COLOUR_HELP.includes(r.colours as ColourHelp) ? (r.colours as ColourHelp) : DEFAULTS.colours,
     frameCap: (FRAME_CAPS as readonly unknown[]).includes(r.frameCap) ? (r.frameCap as FrameCap) : DEFAULTS.frameCap,
     keys: cleanKeys(r.keys),
     pad: cleanPad(r.pad),

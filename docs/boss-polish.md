@@ -2805,6 +2805,18 @@ The Prologue, rebuilt (`src/levels/prologue.ts`, `src/game/unfold.ts`, `src/rend
 - `tests/prologue.test.ts` plays it, first step to Rivet's door, with the controls you have.
 - **Still to do:** your playtest: how fast it comes up the street (5.4 m/s), how long the shutters take (5 and 6.5 s).
 
+## Round 204: how hard, how bright, and whose
+
+- **EASY, NORMAL, HARD** (`src/game/difficulty.ts`): picked when you start a file, changed whenever you like in OPTIONS. It
+  leaves the fights as made: what changes is what a hit takes (half, or half as much again), how fast their shots fly, how
+  fast the world's edge comes after you, and, on EASY, how hard you hit. HARD's machines take no more shooting.
+- **COMFORT**, in OPTIONS: SCREEN SHAKE, 0 to 10. REDUCE FLASHING: every light that blinks goes through
+  `src/render/calm.ts`, so nothing blinks more than two and a half times a second; the glow and the flashes over the whole view
+  are dimmer. COLOUR HELP: RED, GREEN or BLUE, whichever's weak; it moves the whole picture's colours, and the HUD's.
+- **Three files** (`src/save.ts`): NEW GAME asks which; LOAD GAME shows once another has a story in it. Old saves are FILE 1.
+- `tests/comfort.test.ts`.
+- **Still to do:** your playtest, on NORMAL; then a look at whether EASY's easy enough and HARD's worth it.
+
 ## Next
 
 <!-- Add notes here as you play. -->

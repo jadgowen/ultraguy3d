@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import type { Block } from '../game/level';
 import { FIELD_MIDDLE, VOID, type VoidState, type VoidTile } from '../game/cullArena';
+import { flick } from './calm';
 
 const RED = new THREE.Color('#ff2a3a');
 const AMBER = '#ffb020';
@@ -152,7 +153,7 @@ export class VoidMeshes {
         } else {
           // Dissolving: flat, flickering, gone
           const k = 1 - w.going / life;
-          m.visible = Math.random() < 0.3 + k * 0.7;
+          m.visible = !flick(0.7 - k * 0.7);
           m.scale.set(s * (1 + (1 - k) * 0.2), k, s * (1 + (1 - k) * 0.2));
         }
         w.warn.visible = false;

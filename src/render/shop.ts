@@ -6,6 +6,7 @@
 // gantry hoist, painted floor lines, crates, gas bottles and an extractor fan. Nothing here is solid: it
 // all sits against the walls, the ceiling and the corners, clear of where you walk.
 import * as THREE from 'three';
+import { flick as flicker } from './calm';
 
 /** The room's inside, round the prop's origin (its middle, on the floor). */
 export interface ShopRoom {
@@ -1046,7 +1047,7 @@ export function shop(room: ShopRoom): { root: THREE.Group; update: (t: number, d
       leds[i].material = on ? ledOn[i % 3] : ledOff;
     }
     screens[2].offset.y = (t * 0.12) % 1;
-    neonMat.opacity = Math.random() < 0.004 ? 0.4 : 1;
+    neonMat.opacity = flicker(0.004) ? 0.4 : 1;
   };
   return { root, update };
 }

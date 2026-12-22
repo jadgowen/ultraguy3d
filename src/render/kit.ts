@@ -18,6 +18,7 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { BLADE } from '../game/blade';
 import { type ToolId, TOOLS } from '../game/tools';
 import { PlasmaBlade } from './plasma';
+import { flick } from './calm';
 
 type V3 = { x: number; y: number; z: number };
 const v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -369,7 +370,7 @@ class Afterimages {
       const at = time - (i + 1) * GHOST_GAP;
       let snap = null;
       for (const h of this.history) if (h.t <= at) snap = h;
-      g.root.visible = !!snap && Math.random() > 0.1; // they flicker, like CLIP
+      g.root.visible = !!snap && !flick(0.1); // they flicker, like CLIP
       if (!snap) return;
       g.nodes.forEach((o, k) => {
         if (k >= this.src.length) return;

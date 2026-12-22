@@ -16,6 +16,7 @@ import { type Finish, ballPlate, chamfer, hose, paint, parts, plate as slice, ro
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { Boss } from '../game/boss';
 import { EDGE, edgeOpen, edgeWinding, waveBand } from '../game/edge';
+import { beat, throb } from './calm';
 
 const RED = '#ff5a6a';
 const GOLD = '#ffd23f';
@@ -918,7 +919,7 @@ export class EdgeMesh {
     const winding = edgeWinding(b) || this.feintT < 0.18;
     const stance = b.mode === 'counter' && e.stage === 0;
     const open = edgeOpen(b);
-    this.glowMat.color.set(winding && Math.floor(time * 16) % 2 === 0 ? '#ffffff' : this.off(b) ? '#301018' : b.mode === 'phase' ? '#ffffff' : RED);
+    this.glowMat.color.set(winding && beat(time, 16) % 2 === 0 ? '#ffffff' : this.off(b) ? '#301018' : b.mode === 'phase' ? '#ffffff' : RED);
     this.coreMat.emissive.set(open ? GOLD : RED);
     this.coreMat.emissiveIntensity = open ? 1.6 + Math.sin(time * 14) * 0.6 : 0.5;
     this.core.scale.setScalar(open ? 1.35 : 1);
@@ -932,7 +933,7 @@ export class EdgeMesh {
     this.auraMat.opacity = 0.22 + Math.sin(time * 10) * 0.08;
     // His guard: a faint shimmer in front, flashing as it turns a shot; gone when he's open
     const guarding = !open && b.mode !== 'dying' && b.mode !== 'intro';
-    this.guardMat.opacity = (b.mode === 'phase' && b.t > EDGE.shift.up) || stance ? 0.35 + Math.sin(time * 20) * 0.12 : Math.max(e.braced > 0 ? 0.16 : 0, (1 - this.parryT / 0.25) * 0.7);
+    this.guardMat.opacity = (b.mode === 'phase' && b.t > EDGE.shift.up) || stance ? 0.35 + throb(time, 20) * 0.12 : Math.max(e.braced > 0 ? 0.16 : 0, (1 - this.parryT / 0.25) * 0.7);
     // (Braced against another blast: his guard stays up where you can see it, paler)
     this.guardMat.color.set(e.braced > 0 && !stance ? '#ffd8dc' : RED);
     this.guard.visible = guarding && this.guardMat.opacity > 0.01;
@@ -956,7 +957,7 @@ export class EdgeMesh {
         this.lineMat.map!.repeat.set(1, len / 1.6);
         this.lineMat.map!.offset.y = -time * 3;
         const locked = b.t >= at(EDGE.lungeWarn) - EDGE.lungeLock;
-        this.lineMat.opacity = locked ? 0.7 + 0.3 * Math.abs(Math.sin(time * 30)) : 0.45;
+        this.lineMat.opacity = locked ? 0.7 + 0.3 * Math.abs(throb(time, 30)) : 0.45;
         this.lineMat.color.set(locked ? '#ffffff' : RED);
       }
     }
@@ -979,7 +980,7 @@ export class EdgeMesh {
     // His bits: over his shoulders; aiming (a line to where it'll go: it goes white, then so does it); stuck
     e.bits.slice(0, this.bits.length).forEach((k, i) => {
       const o = this.bits[i];
-      o.root.visible = k.state !== 'gone' && k.state !== 'broken' && (k.state !== 'stuck' || k.t < EDGE.bits.stuck - 0.6 || Math.floor(time * 16) % 2 === 0);
+      o.root.visible = k.state !== 'gone' && k.state !== 'broken' && (k.state !== 'stuck' || k.t < EDGE.bits.stuck - 0.6 || beat(time, 16) % 2 === 0);
       if (!o.root.visible) return;
       o.root.position.set(k.pos.x, k.pos.y, k.pos.z);
       const locked = k.state === 'aim' && k.t > EDGE.bits.aim - EDGE.bits.lock;

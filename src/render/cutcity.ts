@@ -9,6 +9,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import type { Box } from '../game/collision';
 import type { Block, Level } from '../game/level';
 import { type SweepState, along, wayAt } from '../game/sweep';
+import { beat } from './calm';
 
 const CUT = '#ff3048';
 /** A tile of windows covers this many metres. */
@@ -454,7 +455,7 @@ export class CutCity {
         s.mesh.position.addScaledVector(s.vel, dt);
         s.mesh.rotation.x += s.spin.x * dt;
         s.mesh.rotation.z += s.spin.z * dt;
-        if (t > s.drift - 0.8) s.mesh.visible = Math.floor(time * 14) % 2 === 0;
+        if (t > s.drift - 0.8) s.mesh.visible = beat(time, 14) % 2 === 0;
         continue;
       }
       // Sliding off first (along the cut), then away

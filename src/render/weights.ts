@@ -8,6 +8,7 @@ import type { Block } from '../game/level';
 import type { Sim } from '../game/sim';
 import type { PlateState, Weight } from '../game/weights';
 import { turnNow } from './turn';
+import { beat } from './calm';
 
 const VIOLET = '#b080ff', GOLD = '#ffd050';
 
@@ -139,7 +140,7 @@ export class WeightMeshes {
       r.body.quaternion.identity();
       r.body.scale.set(h * (1 + r.squash * 0.05), h * (1 - r.squash * 0.08), h * (1 + r.squash * 0.05));
       if (turn) { r.body.position.applyMatrix4(turn); r.body.quaternion.setFromRotationMatrix(turn); }
-      const held = w.state === 'held', warn = w.state === 'warn', falls = w.state === 'fall', blink = Math.floor(time * 14) % 2 === 0;
+      const held = w.state === 'held', warn = w.state === 'warn', falls = w.state === 'fall', blink = beat(time, 14) % 2 === 0;
       r.cage.visible = held || warn;
       if (warn) r.body.position.x += Math.sin(time * 70) * 0.05;
       r.cageMat.color.set(warn ? (blink ? '#ffffff' : GOLD) : VIOLET);

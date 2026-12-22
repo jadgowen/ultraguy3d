@@ -33,6 +33,7 @@ import { FIELD_MIDDLE, VOID, type VoidOut, type VoidPhase, type VoidState, type 
 import { type PadState, type RoomState, SEAL, TURN, type Turn, applyTurn, createRoom, inRoomNow, padPivot, padTurn, quarterPoint, resetRoom, rotatePoint, startTurn, turnEase } from './turn';
 import { type Box, type Vec3, bodyBox, boxesOverlap, moveAndCollide, rayVsBox, v3 } from './collision';
 import { type Door, createDoor, doorSolid, stepDoor } from './doors';
+import { RULES, type Rules, hitTakes } from './difficulty';
 import { type Enemy, type EnemyShot, COLLECTOR, DRONE, EYE, HEAVY, MINE, TURNS, eyeOpen, heavyBeamFrom, heavyBeamHits, ringHits as heavyRingHits, contactDamage, splitPieces, WARP_IN, createEnemy, damageEnemy, rammed, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
 import { KIN_WALKS } from './kin';
 import type { Block, Checkpoint, Level } from './level';
@@ -619,7 +620,9 @@ export class Sim {
   levels: Levels = { ...NO_LEVELS };
   get maxHp(): number { return lifeAt(this.levels.armour, MAX_HP); }
   get maxShell(): number { return shellAt(this.levels.shield, SHELL.max); }
-  get power(): number { return powerAt(this.levels.damage); }
+  get power(): number { return powerAt(this.levels.damage) * this.rules.dealt; }
+  /** How hard it is (src/game/difficulty.ts): the file's, and it can change as you play. */
+  rules: Rules = RULES.normal;
   /** Health still to tick in from capsules. */
   healing = 0;
   invuln = 0;
@@ -2568,6 +2571,7 @@ export class Sim {
     if (this.dying > 0 || this.finale) return;
     if (this.invuln > 0 && !ignoreInvuln) return;
     if (this.upgrades.has('plating')) amount = plated(amount, this.maxHp);
+    amount = hitTakes(amount, this.maxHp, this.rules.taken);
     if (this.walker) amount = walkerHit(amount); // its armour takes the most of it
     // The Aegis Shell takes what it can first
     if (this.tools.has('aegisShell') && !light) {
@@ -3207,7 +3211,7 @@ export class Sim {
     if (!c.on) return false;
     const before = c.z;
     const you = lookDir(this.player.yaw, this.player.pitch);
-    stepCollapse(c, dt, this.player.pos.z, you.z > 0.35);
+    stepCollapse(c, dt * this.rules.chase, this.player.pos.z, you.z > 0.35);
     if (c.z !== before) {
       this.updateSolids();
       // Whatever's past it is gone
@@ -6352,7 +6356,7 @@ export class Sim {
     for (let i = this.enemyShots.length - 1; i >= 0; i--) {
       const s = this.enemyShots[i];
       if (this.sendBack(s, dt)) { this.enemyShots.splice(i, 1); continue; }
-      const r = stepEnemyShot(s, dt, s.phase ? [] : solids, ghosted(this.clipDash) ? NOWHERE : bodyBox(p.pos, bodyOf(p)));
+      const r = stepEnemyShot(s, dt * this.rules.shots, s.phase ? [] : solids, ghosted(this.clipDash) ? NOWHERE : bodyBox(p.pos, bodyOf(p)));
       if (!r) continue;
       this.enemyShots.splice(i, 1);
       if (s.blast && (r !== 'expired' || s.fuse)) {

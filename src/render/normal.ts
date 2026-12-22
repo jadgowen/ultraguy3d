@@ -20,6 +20,7 @@ import { NORMAL, normalOpen } from '../game/normal';
 import type { RoomState } from '../game/turn';
 import { type Finish, ball, chamfer, hose, paint, parts, plate, rod, turned, wear } from './armour';
 import { turnNow } from './turn';
+import { beat } from './calm';
 
 const VIOLET = '#b080ff';
 const YELLOW = '#ffe060';
@@ -298,9 +299,9 @@ export class NormalMesh {
     this.plates.forEach((h, i) => (h.rotation.x = p.open * (2.3 + (i % 2) * 0.25) + shake)); // (folded right over, outward)
     const slamHeat = m === 'slam' ? Math.min(1, b.t / NORMAL.slamWind) : 0;
     this.baseGlow.color.set(VIOLET).lerp(new THREE.Color(HOT), slamHeat);
-    if (slamHeat > 0.6 && Math.floor(time * 16) % 2) this.baseGlow.color.set('#ffffff');
+    if (slamHeat > 0.6 && beat(time, 16) % 2) this.baseGlow.color.set('#ffffff');
     this.core.visible = true;
-    this.coreMat.color.set(stuck ? (Math.floor(time * 10) % 2 ? '#ffffff' : YELLOW) : VIOLET);
+    this.coreMat.color.set(stuck ? (beat(time, 10) % 2 ? '#ffffff' : YELLOW) : VIOLET);
     this.core.scale.setScalar(stuck ? 1.2 + Math.sin(time * 14) * 0.12 : 0.8);
     this.core.position.y = 0.55 + p.open * 0.35; // (up out of its well)
     this.core.rotation.set(time * 1.3, time * 2, 0);

@@ -12,6 +12,7 @@ import type { Vec3 } from '../game/collision';
 import { VERTEX, tucked, vertexOpen } from '../game/vertex';
 import { type Finish, ball, chamfer, hoop, hose, paint, parts, pipe, plate, rod, turned, wear } from './armour';
 import { ShockRing } from './shockring';
+import { throb } from './calm';
 
 const LIME = new THREE.Color('#c8f040');
 const HOT = new THREE.Color('#ff3b2a');
@@ -303,7 +304,7 @@ export class VertexMesh {
     this.shadow.visible = (b.mode === 'slam' && v.vel.y === 0) || (b.mode === 'bank' && v.leg > v.walls && v.path.length > 0);
     if (this.shadow.visible) {
       this.shadow.position.set(v.target.x, v.floorY + 0.04, v.target.z);
-      const pulse = 1 + Math.sin(time * 18) * 0.06;
+      const pulse = 1 + throb(time, 18) * 0.06;
       this.shadow.scale.setScalar(pulse);
     }
     // (As wide as the band that hurts)
@@ -312,7 +313,7 @@ export class VertexMesh {
     if (b.mode === 'dash' && v.path.length > 1) {
       const pts = [{ x: b.pos.x, z: b.pos.z }, ...v.path.slice(1)];
       const winding = b.charge > 0;
-      this.legMat.opacity = winding ? 0.35 + 0.45 * b.charge * (0.75 + 0.25 * Math.sin(time * 30)) : 0.25;
+      this.legMat.opacity = winding ? 0.35 + 0.45 * b.charge * (0.75 + 0.25 * throb(time, 30)) : 0.25;
       for (let i = 0; i < Math.min(LEGS, pts.length - 1); i++) {
         const a = pts[i], c = pts[i + 1];
         const dx = c.x - a.x, dz = c.z - a.z;
@@ -330,7 +331,7 @@ export class VertexMesh {
     if (b.mode === 'bank' && v.path.length > 1 && v.leg <= v.walls) {
       const winding = b.charge > 0;
       const pts = winding ? v.path : [b.pos, ...v.path.slice(v.leg)];
-      const glow = winding ? 0.3 + 0.5 * b.charge * (0.75 + 0.25 * Math.sin(time * 30)) : 0.5;
+      const glow = winding ? 0.3 + 0.5 * b.charge * (0.75 + 0.25 * throb(time, 30)) : 0.5;
       this.beamMat.opacity = glow;
       this.legMat.opacity = glow * 0.5;
       const r = VERTEX.radius;

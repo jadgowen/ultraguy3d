@@ -14,6 +14,7 @@ import { FOG, fogCentre, handSolid } from '../game/fog';
 import { type Finish, ball, ballPlate, chamfer, hoop, hose, paint, parts, plate, rod, turned, wear } from './armour';
 import { type PipRig, animatePip, pip } from './characters';
 import { surfaceMaterial } from './surfaces';
+import { beat } from './calm';
 
 const MIST = new THREE.Color('#dfe8e2'), GREY = new THREE.Color('#6f7f80'), AMBER = new THREE.Color('#ffb860');
 
@@ -341,7 +342,7 @@ class Hand {
     if (over) {
       this.ring.position.set(h.pos.x, f.floorY + 0.06, h.pos.z);
       const k = h.state === 'hang' ? 1 : Math.min(1, h.t / FOG.hand.over);
-      (this.ring.material as THREE.MeshBasicMaterial).opacity = 0.35 + 0.6 * k * (h.state === 'hang' && Math.floor(time * 18) % 2 ? 0.5 : 1);
+      (this.ring.material as THREE.MeshBasicMaterial).opacity = 0.35 + 0.6 * k * (h.state === 'hang' && beat(time, 18) % 2 ? 0.5 : 1);
       this.ring.scale.setScalar(1.35 - 0.35 * k);
     }
     if (!on) return;
@@ -500,7 +501,7 @@ export class FogMesh {
     const solid = f.solid || b.mode === 'dazed' ? 1 : 0;
     const warn = (b.mode === 'dash' && f.stage === 0) || (b.mode === 'ring' && f.stage === 1);
     this.me.set({ shown, solid, reach: lunge ? 1 : warn ? 0.35 : 0, grey: white * 0.75, flash: fl, time: b.mode === 'last' ? time * 2 : time }, dying ? 0 : warn ? 1 : f.act === 1 ? 0.35 + shown * 0.4 : 0.6);
-    this.me.eyeMat.color.set(warn && Math.floor(time * 16) % 2 ? '#ffd0a0' : '#ffffff');
+    this.me.eyeMat.color.set(warn && beat(time, 16) % 2 ? '#ffd0a0' : '#ffffff');
     this.cage.visible = shown > 0.3;
     this.cageU.shown.value = Math.min(1, shown * 1.2);
     this.cageU.solid.value = Math.max(solid, 0.4);
@@ -516,7 +517,7 @@ export class FogMesh {
       if (!s || !k.alive) return;
       s.root.position.set(k.pos.x, k.pos.y, k.pos.z);
       s.root.rotation.y = Math.atan2(-(eye.x - k.pos.x), -(eye.z - k.pos.z));
-      s.set({ shown: 0.9, solid: 0.7, reach: k.act === 'ring' ? 0 : 1, grey: 1, flash: k.act === 'warn' && Math.floor(time * 14) % 2 === 0, time: time + i * 7 }, k.act === 'ring' ? 0.25 : 0.9);
+      s.set({ shown: 0.9, solid: 0.7, reach: k.act === 'ring' ? 0 : 1, grey: 1, flash: k.act === 'warn' && beat(time, 14) % 2 === 0, time: time + i * 7 }, k.act === 'ring' ? 0.25 : 0.9);
     });
     // The whole of it
     const slump = b.mode === 'dazed' && f.why === 'slump', heart = fogCentre(b);
@@ -569,7 +570,7 @@ export class FogMesh {
         this.edgeU.shown.value = wind;
         this.edgeU.solid.value = a.on ? 1 : 0.5;
         this.edgeU.time.value = time;
-        for (const m of this.edgeMats) { m.emissive.set('#ff9a40'); m.emissiveIntensity = a.on ? 0.42 : 0.1 + (Math.floor(time * 12) % 2) * 0.4; }
+        for (const m of this.edgeMats) { m.emissive.set('#ff9a40'); m.emissiveIntensity = a.on ? 0.42 : 0.1 + (beat(time, 12) % 2) * 0.4; }
       }
       // Its breath, in and out
       if (Math.abs(breath) > 0.1) for (const q of this.breath) {

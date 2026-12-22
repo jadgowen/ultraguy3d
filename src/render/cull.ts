@@ -21,6 +21,7 @@ import { PanelMeshes } from './panels';
 import { type Finish, chamfer, drumPlate, hoop, hose, paint, parts, pipe, plate, ball, ballPlate, rod, turned, wear } from './armour';
 import { rimLight } from './enemyModels';
 import { type PipRig, animatePip, pip } from './characters';
+import { beat, flick as flicker, noise, throb } from './calm';
 
 const WARM = new THREE.Color('#ffd8a0');
 const BLACK = new THREE.Color('#1b1c24');
@@ -666,7 +667,7 @@ export class CullMesh {
     }
     // Its light: flickering as it rises, flaring as it opens; on it, redder as it captures
     this.bigLight.position.copy(lens);
-    this.bigLight.intensity = rising ? (b.t > R.unfold ? 30 * Math.min(1, (b.t - R.unfold) / 2) : 6 + 6 * Math.random()) : 18 + b.charge * 40;
+    this.bigLight.intensity = rising ? (b.t > R.unfold ? 30 * Math.min(1, (b.t - R.unfold) / 2) : 6 + 6 * noise()) : 18 + b.charge * 40;
     this.bigLight.color.copy(WHITE).lerp(RED, b.charge);
     const railing = !!f && f.stage === 'rails';
     for (const m of [...this.edgeBeams, ...this.edgeGlows, ...this.frameBars, this.frameFill]) m.visible = railing;
@@ -738,7 +739,7 @@ export class CullMesh {
         bolt.position.set(m.at.x, floor, m.at.z);
       });
       this.markMat.opacity = 0.5 + 0.4 * Math.abs(Math.sin(time * 14));
-      this.boltMat.opacity = Math.random() < 0.5 ? 1 : 0.6;
+      this.boltMat.opacity = flicker(0.5) ? 0.6 : 1;
     } else if (e.kind === 'edge') {
       this.blade.visible = true;
       this.blade.position.set(FIELD_MIDDLE.x, floor, FIELD_MIDDLE.z);
@@ -868,7 +869,7 @@ export class CullMesh {
     this.pose(time, dt, dying || b.mode === 'dazed' ? 0 : Math.min(1, b.charge * 1.6), dying || b.mode === 'dazed' || (c.full && c.full.dazed > 0) ? 1 : 0, dying ? Math.min(1, b.t / 2) : 0, alpha);
     // The lens: white, going red as it winds up; it pulses fast before a strike
     this.lensMat.color.copy(WHITE).lerp(RED, b.charge);
-    const pulse = strike ? 1 + Math.sin(time * 40) * 0.2 : 1;
+    const pulse = strike ? 1 + throb(time, 40) * 0.2 : 1;
     this.lens.scale.setScalar((1 + b.charge * 0.5) * pulse);
     this.light.color.copy(this.lensMat.color);
     this.light.intensity = (2 + b.charge * 10) * alpha;
@@ -894,7 +895,7 @@ export class CullMesh {
       this.hull.emissive.set(b.flash > 0 ? '#ffffff' : on ? '#2a0008' : '#000000');
       this.edge.color.copy(on ? RED : WHITE);
     } else if (b.mode === 'dazed') {
-      const on = Math.floor(time * 14) % 2 === 0;
+      const on = beat(time, 14) % 2 === 0;
       this.hull.color.copy(on ? GREY : BLACK);
       this.hull.emissive.set(b.flash > 0 ? '#ffffff' : '#000000');
       this.edge.color.copy(WHITE);

@@ -15,6 +15,7 @@ import type { Boss } from '../game/boss';
 import type { Vec3 } from '../game/collision';
 import { type Band, LEDGE, NORMAL, hallFloor, locksLeft, plumbPoint } from '../game/normal';
 import type { RoomSpec } from '../game/turn';
+import { beat } from './calm';
 
 const VIOLET = '#b080ff';
 const GOLD = '#ffe060';
@@ -301,7 +302,7 @@ export class ChamberDressing {
           this.lane(l, d, (Math.abs(d.x) > 0.5 ? c.z : c.x) + (i - 1.5) * wide * 1.15, f, false, k, time);
           l.wall.visible = false;
           l.floor.opacity = 0.1 + (1 - k) * 0.16;
-          if (k < 0.35 && Math.floor(time * 14) % 2) l.chevMat.color.set('#ffffff');
+          if (k < 0.35 && beat(time, 14) % 2) l.chevMat.color.set('#ffffff');
         }
         this.wallGlow.visible = true;
         this.wallGlow.position.set(c.x + d.x * (h - 0.15), c.y, c.z + d.z * (h - 0.15));

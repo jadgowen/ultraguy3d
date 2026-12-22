@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import type { Box, Vec3 } from '../game/collision';
 import { FOLD, GLASS, type IllusionSpec, MODEL, type Model, type Toy } from '../game/illusion';
 import type { Sim } from '../game/sim';
+import { throb } from './calm';
 
 const EDGE = '#a87890', ROSE = '#ff8ab8', WOOD = ['#d8a468', '#c08848', '#8a5a30'];
 
@@ -283,7 +284,7 @@ export class IllusionMeshes {
         s.k += ((left > 0 ? 1 : 0) - s.k) * (1 - Math.exp(-(left > 0 ? 16 : 9) * dt));
         s.mesh.visible = s.k > 0.02;
         // (on its way out, it flickers: be off it)
-        s.mat.opacity = s.k * (left > 0 && left < 0.8 ? 0.55 + 0.35 * Math.sin(time * 30) : 0.95);
+        s.mat.opacity = s.k * (left > 0 && left < 0.8 ? 0.55 + 0.35 * throb(time, 30) : 0.95);
         s.mat.emissiveIntensity = left > 0 && left < 0.8 ? 0.6 : 0.25;
         s.mesh.castShadow = left > 0;
       });

@@ -10,6 +10,7 @@ import { STAMP } from '../game/champs/stamp';
 import { SNIPS } from '../game/champs/snips';
 import { WRECKER } from '../game/champs/wrecker';
 import { PanelMeshes } from './panels';
+import { throb } from './calm';
 
 type Mat = THREE.MeshStandardMaterial;
 const std = (color: string, rough = 0.5, metal = 0.2, o: THREE.MeshStandardMaterialParameters = {}): Mat => new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal * 0.32, ...o });
@@ -497,7 +498,7 @@ function bobbin(): Model {
     ball.quaternion.premultiply(q.setFromAxisAngle(axis, b.roll - roll));
     roll = b.roll;
     for (const o of loops) o.t.position.copy(o.axis).multiplyScalar(burst * 0.42 + Math.sin(time * 17 + o.axis.x * 9) * 0.02 * burst);
-    wire.emissiveIntensity = c.flash > 0 ? 3 : c.mode === 'wind' ? 1.2 + Math.sin(time * 30) * 0.5 : 0.5;
+    wire.emissiveIntensity = c.flash > 0 ? 3 : c.mode === 'wind' ? 1.2 + throb(time, 30) * 0.5 : 0.5;
     wire.opacity = 1;
     soft.update(knot, c.flash, time);
     light.position.copy(ball.position);

@@ -22,6 +22,7 @@ import { AXES, type Axis, SCALE, handlePos, scaleCentre, scaleOpen } from '../ga
 import { type Finish, ball, chamfer, paint, parts, plate, rod, turned, wear } from './armour';
 import { HammerMeshes, armRod, handleBlock } from './proportion';
 import { ShockRing } from './shockring';
+import { throb } from './calm';
 
 const AXIS_COLOUR: Record<Axis, string> = { x: '#ff4040', y: '#40e060', z: '#4080ff' };
 const PALE = '#e8ecf4';
@@ -304,8 +305,8 @@ export class ScaleMesh {
       const dx = l.to.x - c.x, dz = l.to.z - c.z, d = Math.hypot(dx, dz);
       mark(l.locked ? '#a0c8ff' : AXIS_COLOUR.z, l.locked ? 0.75 : 0.4, c.x, c.z, dx, dz, d, SCALE.lance.wide * 2 * (l.locked ? 1 : 0.4));
     } else if (b.mode === 'sweep' && s.reach > 0) mark(AXIS_COLOUR.x, 0.45 * s.reach, b.pos.x, b.pos.z, Math.cos(b.yaw), -Math.sin(b.yaw), SCALE.sweep.reach, 2.6);
-    else if (s.topple && s.over < 1) mark('#ff7a20', 0.4 + 0.25 * Math.sin(time * 26), b.pos.x, b.pos.z, s.topple.x, s.topple.z, G.topple.length, G.topple.half * 2);
-    else if (b.mode === 'press' && s.wide > 0 && !s.stuck) mark('#ff3020', 0.22 + 0.14 * Math.sin(time * 22), b.pos.x, b.pos.z, s.way.x, s.way.z, Math.max(1, 58 - ((b.pos.x - (s.min.x + s.max.x) / 2) * s.way.x + (b.pos.z - (s.min.z + s.max.z) / 2) * s.way.z + 29)), G.wall.half * 2);
+    else if (s.topple && s.over < 1) mark('#ff7a20', 0.4 + 0.25 * throb(time, 26), b.pos.x, b.pos.z, s.topple.x, s.topple.z, G.topple.length, G.topple.half * 2);
+    else if (b.mode === 'press' && s.wide > 0 && !s.stuck) mark('#ff3020', 0.22 + 0.14 * throb(time, 22), b.pos.x, b.pos.z, s.way.x, s.way.z, Math.max(1, 58 - ((b.pos.x - (s.min.x + s.max.x) / 2) * s.way.x + (b.pos.z - (s.min.z + s.max.z) / 2) * s.way.z + 29)), G.wall.half * 2);
     // Act 4: here it is
     this.arrow.visible = s.act === 4 && b.mode === 'hunt';
     this.arrow.position.set(b.pos.x, s.floorY + 2.1 + Math.sin(time * 7) * 0.25, b.pos.z);

@@ -3,6 +3,7 @@
 // sight line where the sweep will start. Its slams' rings: a band of orange light running out over the floor.
 import * as THREE from 'three';
 import { type Enemy, HEAVY, heavyBeamFrom } from '../game/enemies';
+import { beat, throb } from './calm';
 
 const BEAM_CORE = new THREE.MeshBasicMaterial({ color: '#fff4e0', transparent: true, opacity: 0.95, depthWrite: false });
 const BEAM_GLOW = new THREE.MeshBasicMaterial({ color: '#ff6a1f', transparent: true, opacity: 0.45, depthWrite: false, blending: THREE.AdditiveBlending });
@@ -37,7 +38,7 @@ export class HeavyFx {
         f.beam.position.set(o.x, o.y, o.z);
         f.beam.rotation.set(0, e.beamYaw!, 0);
         const len = e.beamLen ?? HEAVY.beam.range;
-        const flick = 1 + Math.sin(time * 60) * 0.15;
+        const flick = 1 + throb(time, 60) * 0.15;
         f.beam.children[0].scale.set(0.06 * flick, 0.06 * flick, len);
         f.beam.children[1].scale.set(0.22 * flick, 0.22 * flick, len);
         f.beam.children[2].scale.set(0.5, 1, len);
@@ -45,7 +46,7 @@ export class HeavyFx {
       }
       // Aiming: the sight line, flickering, where the sweep will start (straight at you, near enough)
       const aiming = live && e.state === 'aim';
-      f.sight.visible = aiming && Math.floor(time * 20) % 2 === 0;
+      f.sight.visible = aiming && beat(time, 20) % 2 === 0;
       if (aiming) {
         const o = heavyBeamFrom(e);
         f.sight.position.set(o.x, o.y, o.z);

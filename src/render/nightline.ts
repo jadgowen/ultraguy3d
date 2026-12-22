@@ -11,6 +11,7 @@ import type { Rail } from '../game/grind';
 import type { Block } from '../game/level';
 import { HAZARD, type RunHazard, cullState, laserState, sweepLat, trainCars, trainHead } from '../game/runHazards';
 import { BENTS, CITY, STREET, TOWER } from '../levels/nightline';
+import { throb } from './calm';
 
 const LAMP = '#ffc870';
 const WARN = '#ff3a2a';
@@ -263,7 +264,7 @@ export class NightLine {
     for (const { h, beam, mat } of this.lasers) {
       const st = laserState(h, time);
       beam.visible = st !== 'off';
-      mat.opacity = st === 'on' ? 0.85 : Math.sin(time * 60) > 0 ? 0.35 : 0.05;
+      mat.opacity = st === 'on' ? 0.85 : throb(time, 60) > 0 ? 0.35 : 0.05;
       beam.scale.z = st === 'on' ? 0.12 : 0.04;
     }
     if (rails) for (const h of this.culls) {

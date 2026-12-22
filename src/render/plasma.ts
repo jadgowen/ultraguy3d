@@ -3,6 +3,7 @@
 // and the first-person arm cannon.
 import * as THREE from 'three';
 import { TOOLS } from '../game/tools';
+import { beat, throb } from './calm';
 
 const RED = TOOLS.edgeBlade.colour;
 
@@ -48,13 +49,13 @@ export class PlasmaBlade {
     this.out = on ? Math.min(1, this.out + dt * 16) : Math.max(0, this.out - dt * 7);
     this.root.visible = this.out > 0.01;
     if (!this.root.visible) return;
-    const flicker = 1 + Math.sin(time * 70) * 0.06 + (Math.random() - 0.5) * 0.08;
+    const flicker = 1 + throb(time, 70) * 0.06 + (Math.random() - 0.5) * 0.08;
     const thick = (1 + heat * 0.35) * flicker;
     this.beam.scale.set(thick, Math.max(0.01, this.out), thick);
     this.core.opacity = 0.95;
     this.glow.opacity = 0.6 + heat * 0.35;
     this.halo.opacity = 0.18 + heat * 0.25;
-    this.glow.color.set(heat > 0.95 && Math.floor(time * 16) % 2 ? '#ffffff' : RED);
+    this.glow.color.set(heat > 0.95 && beat(time, 16) % 2 ? '#ffffff' : RED);
   }
 
   /** Whether it's out at all. */

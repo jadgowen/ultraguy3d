@@ -14,6 +14,7 @@ import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { HeroRig } from './animator';
 import type { ToolId } from '../game/tools';
 import { HeroKit, type KitState, type Landmarks, NO_KIT } from './kit';
+import { beat } from './calm';
 
 export interface HeroPose {
   pos: { x: number; y: number; z: number };
@@ -241,8 +242,8 @@ export class SimpleHero {
       if (!heatGlow(glow, this.heat)) glow.set('#000000');
     }
     else if (p.chargeLevel === 0) glow.set('#000000').lerp(CHARGE_GLOW, Math.min(1, p.charge / 0.5) * 0.5);
-    else if (p.chargeLevel === 1) glow.set(Math.floor(p.time * 10) % 2 ? '#5fb4ff' : '#1a4a8a');
-    else glow.set(['#ffffff', '#7fffd4', '#ffd23f'][Math.floor(p.time * 20) % 3]);
+    else if (p.chargeLevel === 1) glow.set(beat(p.time, 10) % 2 ? '#5fb4ff' : '#1a4a8a');
+    else glow.set(['#ffffff', '#7fffd4', '#ffd23f'][beat(p.time, 20) % 3]);
 
     // Beaten: topples backward
     this.root.rotation.x = p.downFor > 0 ? Math.min(1, p.downFor * 2.5) * (Math.PI / 2) : 0;
