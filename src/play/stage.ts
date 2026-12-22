@@ -61,7 +61,8 @@ export const save = loadSave();
 
 // --- Three.js setup ---
 const container = document.getElementById('game')!;
-export const renderer = new THREE.WebGLRenderer({ antialias: true });
+// (The canvas is smoothed only if the world's drawn straight to it: else that's paid for twice. Post does its own.)
+export const renderer = new THREE.WebGLRenderer({ antialias: !settings.bloom && !settings.outlines && settings.colours === 'off' });
 const FINE = Math.min(devicePixelRatio, touchDevice ? 1.5 : 2);
 renderer.setPixelRatio(FINE);
 renderer.shadowMap.enabled = true;

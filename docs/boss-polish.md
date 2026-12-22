@@ -2966,6 +2966,13 @@ six lines. Now (`src/game/home.ts`; words in `src/story/home.ts`):
   (green once there's a viewport on it), Rivet plainer, and a reminder for whichever's left. One for the cube's belt, too.
 - **No way round it:** falling down that hole you could see the panel at the end of the cube's belt from underneath. Walled in.
 
+## Round 215: twice as quick to draw (CLIP and MESH stuttered; everywhere gains)
+
+- Most of a frame wasn't the game: at a sharp screen's size, 27 ms of 33 went on the outlines and the glow, which went back into a
+  smoothed picture twice. Now (`src/render/post.ts`) the world's drawn into one, once, and the outline, the glow and COLOUR HELP go
+  on in one pass on the way out. The cannon (first person) still has a second. Two samples rather than four on sharp screens; the
+  canvas itself isn't smoothed as well. CLIP's and MESH's fights at 2880x1800: 35 ms a frame, now 16.
+
 ## Next
 
 <!-- Add notes here as you play. -->
