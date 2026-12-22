@@ -173,14 +173,17 @@ const HIDES = [
 ];
 
 /** Home, as it is after `done` (src/game/home.ts): who's there, what they've brought, what time it is. */
+/** CULL, after: sat at the edge of the water, looking at it. */
+export const CULL_SITS = { x: 40.6, z: 43.4 };
 export function haulerNow(done: readonly string[]): Level {
+  const cull = done.includes('mission9');
   const light = homeLight(done), who = neighboursHome(done);
   return {
     ...HAULER,
     theme: light === 'day' ? HAULER.theme : { ...HAULER.theme!, ...LIGHTS[light] },
     npcs: [...(HAULER.npcs ?? []), ...who.map((id) => { const { x, z, yaw } = NEIGHBOURS[id].at; return { id, pos: { x, y: id === 'mayor' ? 0.5 : 0, z }, yaw }; })],
-    interacts: [...(HAULER.interacts ?? []), { id: 'radio', pos: { x: 24.36, y: 0, z: 12.6 }, yaw: 0 }, { id: 'seek', pos: { x: 37.6, y: 0, z: 23.2 }, yaw: Math.PI }],
-    props: [...HAULER.props.filter((p) => p.id !== 'hold'), { id: `hold:${light}`, pos: { x: 31, y: 0, z: 11 }, yaw: 0 }, { id: `camp:${light}:${who.join('+')}`, pos: { x: 0, y: 0, z: 0 }, yaw: 0 }],
+    interacts: [...(HAULER.interacts ?? []), { id: 'radio', pos: { x: 24.36, y: 0, z: 12.6 }, yaw: 0 }, { id: 'seek', pos: { x: 37.6, y: 0, z: 23.2 }, yaw: Math.PI }, ...(cull ? [{ id: 'cull', pos: { x: CULL_SITS.x, y: 0, z: CULL_SITS.z }, yaw: 0 }] : [])],
+    props: [...(cull ? [{ id: 'little-cull', pos: { x: CULL_SITS.x, y: 0, z: CULL_SITS.z }, yaw: Math.PI }] : []), ...HAULER.props.filter((p) => p.id !== 'hold'), { id: `hold:${light}`, pos: { x: 31, y: 0, z: 11 }, yaw: 0 }, { id: `camp:${light}:${who.join('+')}`, pos: { x: 0, y: 0, z: 0 }, yaw: 0 }],
     home: { hides: HIDES, ball: { x: 29, y: 0.5, z: 28 }, bounds: { x0: 0.5, z0: 0.5, x1: 61.5, z1: 57 } },
   };
 }

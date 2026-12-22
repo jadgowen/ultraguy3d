@@ -459,11 +459,16 @@
       body.talking #gauge { opacity: 0.25; }
       /* Rivet fitting something: a cutscene, so nothing of the HUD over it but what's said */
       body.fitting #crosshair, body.fitting #gauge, body.fitting #abilities, body.fitting #use { opacity: 0; }
+      body.ending #gauge, body.ending #abilities, body.ending #bolts { display: none; }
       #crawl { position: fixed; inset: 0; background: #000; display: none; flex-direction: column; align-items: center; justify-content: center;
         gap: 22px; text-align: center; font-size: clamp(14px, 2.6vw, 22px); letter-spacing: 3px; cursor: pointer; z-index: 20; }
       #crawl.show { display: flex; }
       /* The credits: over the world being finished, not on black */
-      #crawl.over { background: radial-gradient(ellipse at center, #000c 0%, #0008 45%, #0000 80%); text-shadow: 0 2px 6px #000; }
+      #crawl.over { background: linear-gradient(#0000 0%, #0a103055 100%); text-shadow: 0 2px 6px #000; }
+      #crawl .photo { display: inline-block; padding: 12px 12px 8px; background: #fffdf4; box-shadow: 0 14px 40px #0008; transform: rotate(-2.4deg); }
+      #crawl .photo img { display: block; width: min(420px, 62vw, 62vh); }
+      #crawl .photo i { display: block; margin-top: 8px; font: 600 19px "Bradley Hand", "Segoe Print", "Comic Sans MS", cursive; letter-spacing: 0; color: #26304a; text-shadow: none; }
+      #crawl small { font-size: 13px; }
       #crawl > div { opacity: 0; animation: crawlIn 1.2s ease-out forwards; }
       #crawl.all > div { animation: none; opacity: 1; }
       #crawl .go { margin-top: 30px; font-size: 12px; color: #ffd23f; }

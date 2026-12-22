@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import type { Speaker } from '../story/script';
 import { ClipMesh } from './clip';
 import { DepthMesh } from './depth';
+import { LittleCull } from './credits';
 import { CullMesh } from './cull';
 import { EdgeMesh } from './edge';
 import { FaceMesh } from './face';
@@ -136,12 +137,16 @@ function icon(who: 'NOTE' | 'TABLE' | 'WALL'): string {
 /** The headshots, made as they're first asked for (or ahead of time, with `warm`). */
 export class Portraits {
   private readonly made = new Map<Speaker, string | null>();
+  private little: string | null = null;
+  /** CULL's a lot smaller than it was (from the desk on: src/play/ending.ts). */
+  small = false;
   private target: THREE.WebGLRenderTarget | null = null;
 
   constructor(private readonly renderer: THREE.WebGLRenderer) {}
 
   /** The headshot of whoever's talking (an image URL), or null for no one. */
   get(who: Speaker): string | null {
+    if (who === 'CULL' && this.small) return (this.little ??= this.render({ build: () => new LittleCull(false).root, top: 0.42, turn: 0.35 }, '#9fb8ff'));
     if (!this.made.has(who)) this.made.set(who, this.make(who));
     return this.made.get(who) ?? null;
   }

@@ -1399,19 +1399,6 @@ export const FALL_LINES: Record<string, Line[]> = {
   hold: [R("Pip? PIP! You've got him?!"), R("Hold on to him! I'm locking onto your beacon. Don't you let go!")],
 };
 
-export const ENDING_CRAWL = [
-  'CULL DID NOT EXPLODE.',
-  'IT WAS SEEN, ALL OF IT, FOR THE FIRST TIME,',
-  'AND FOUND THAT IT WAS STILL THERE.',
-  'DEV NOTE #12: I always meant to come back and finish the backs of things.',
-  'They were never empty. They were just waiting. -C',
-  'SO RIVET, PIP AND ULTRAGUY WENT TO FINISH THEM.',
-  'ROOM BY ROOM, THE BACKFACE BECAME REAL PLACES.',
-  'ULTRAGUY 3D',
-  'MADE WITH CARE, FRONT AND BACK.',
-  'THANK YOU FOR LOOKING.',
-];
-
 /** Mission 3: a shield core shot to pieces. */
 export const CORE_BROKEN: Line[][] = [[R('Smashed it!')], [R("That's one less feeding FACE.")], [P('BWEE!')], [R('Nice. FACE is going to feel that one.')]];
 
@@ -1616,8 +1603,8 @@ export const HAULER = {
     P('BWEE! (it is coming with you; it has decided)'),
   ] as Line[],
   back9: [
-    R("You did it. You actually looked at it. And now it's just... sitting at the back of everything, looking at its hands."),
-    R("We've got work to do. All those blank backs. Let's go finish them. Together."),
+    R("Home! Look at it out there. It's got a back and everything."),
+    R("CULL's gone to sit by the water. Go and sit with it, if you like. It's not going to say much. It's got a lot to look at."),
     P('BWEE!'),
   ] as Line[],
   wall9: [

@@ -12,7 +12,7 @@ import { type SimInput, Sim } from '../src/game/sim';
 import { ALL_TOOLS } from '../src/game/tools';
 import { ARENA, COURT, DESK, EYE_HALL, HIGH, LANE, MISSION9, PAD, PIECES, PORCH, ROAD } from '../src/levels/mission9';
 import { CHAPTERS, MISSIONS } from '../src/levels/index';
-import { ENDING_CRAWL, HAULER, MISSION9 as LINES, NOTES } from '../src/story/script';
+import { HAULER, MISSION9 as LINES, NOTES } from '../src/story/script';
 import { seeded } from './cityBot';
 import { cullFighter } from './cullBot';
 
@@ -700,7 +700,6 @@ describe('the end', () => {
     for (const t of MISSION9.triggers!) expect(LINES[t.id]).toBeDefined();
     for (const k of ['start', 'cross', 'bare', 'armour', 'second', 'split', 'wrong', 'caught', 'flashWarn', 'sheltered', 'burnt', 'won']) expect(LINES[k]).toBeDefined();
     expect(NOTES[MISSION9.notes![0].id]).toBeDefined();
-    expect(ENDING_CRAWL.length).toBeGreaterThan(4);
     expect(CHAPTERS.mission9.level.blocks).toBe(MISSION9.blocks); // (the chapter's is a copy, with its miniboss)
     expect(HAULER.table9 && HAULER.back9 && HAULER.wall9).toBeTruthy();
   });

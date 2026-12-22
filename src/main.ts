@@ -18,6 +18,8 @@ import { Feel } from './feel';
 import { OVERDRIVE } from './game/overdrive';
 import { type FrameInput, Input } from './input';
 import { MISSIONS, BOSS_THEMES, CHAPTERS, type Chapter } from './levels';
+import { Ending } from './play/ending';
+import { CULL_NOW } from './story/ending';
 import { BOSS_D, LEGS } from './flight/course';
 import { FLIGHT_STEP, type FlightEvent, FlightSim, GLIDER, GUNS } from './flight/flight';
 import { FlightView } from './render/flight/view';
@@ -80,7 +82,6 @@ import { CullMesh, PipBuddy } from './render/cull';
 import { VoidMeshes } from './render/cullArena';
 import { FIELD_MIDDLE, VOID, WALL_GROUP } from './game/cullArena';
 import { FULL } from './game/cullFull';
-import { Finishing } from './render/finish';
 import { RangeMeshes } from './render/range';
 import { DriftMeshes } from './render/drifts';
 import { ScaleMesh } from './render/scale';
@@ -122,7 +123,7 @@ import { StoryMeshes } from './render/story';
 import { type Scenery, buildScenery } from './render/scenery';
 import { COLLAPSE_PLANE, DoorMeshes, GoalMesh, buildWorld, disposeTree, mistSky, skyLight, glitchFlicker, screenTexture, waterSeenFrom } from './render/world';
 import { chipWall } from './render/walls';
-import { ACT2_CRAWL, ACT3_CRAWL, ACT4_CRAWL, CORE_BROKEN, CRAWL, FIT, HAULER, HINTS, HOMECOMING, HUB, type Line, DEPTHWORKS, CHAMPS, MISSION1, MISSION2, MISSION3, MISSION4, MISSION5, MISSION6, MISSION7, MISSION8, MISSION9, SORTIE, WALKER, VANTAGE, RAILYARD, ENDING_CRAWL, MACHINES, NOTES, OVERDRIVE_LINES, PROLOGUE } from './story/script';
+import { ACT2_CRAWL, ACT3_CRAWL, ACT4_CRAWL, CORE_BROKEN, CRAWL, FIT, HAULER, HINTS, HOMECOMING, HUB, type Line, DEPTHWORKS, CHAMPS, MISSION1, MISSION2, MISSION3, MISSION4, MISSION5, MISSION6, MISSION7, MISSION8, MISSION9, SORTIE, WALKER, VANTAGE, RAILYARD, MACHINES, NOTES, OVERDRIVE_LINES, PROLOGUE } from './story/script';
 import { RAMP_GROUP, WORKSHOP_GROUP } from './levels/homecoming';
 import { Lighthouse } from './render/lighthouse';
 import { SeenHud } from './seenHud';
@@ -367,8 +368,8 @@ let dustWait = 0;
 let arriving: Chapter | null = null;
 /** This mission's been done before (played again from the Hauler's table): no welcome-back lines after. */
 let replaying = false;
-/** The credits: the backface being finished around you (see src/render/finish.ts). */
-let finishing: Finishing | null = null;
+/** The end of it all, while it's on (src/play/ending.ts). */
+let theEnd: Ending | null = null;
 let vertexMesh!: VertexMesh;
 /** Mission 1: VERTEX's water tower, dressed (its roof, windows, walls). */
 let tower: TowerDressing | null = null;
@@ -517,7 +518,7 @@ function homeBase(): Chapter {
 function loadChapter(id: Chapter): void {
   if (id === 'hub') id = homeBase();
   chapter = id;
-  replaying = (id.startsWith('mission') || id === 'sortie') && save.done.includes(id);
+  if (id !== 'finish') replaying = (id.startsWith('mission') || id === 'sortie') && save.done.includes(id);
   hauler = 'away';
   save.chapter = id;
   storeSave(save);
@@ -638,6 +639,16 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   pipBuddy = new PipBuddy(root);
   arenaMeshes = sim.arena ? new VoidMeshes(root, sim.arena) : null;
   cine = null;
+  theEnd?.dispose();
+  portraits.small = info.level === CHAPTERS.finish.level || save.done.includes('mission9') && chapter === 'hauler';
+  document.body.classList.toggle('ending', info.level === CHAPTERS.finish.level);
+  theEnd = info.level === CHAPTERS.finish.level ? new Ending({
+    root, sim: s, dialogue, hud, sound, particles,
+    pip: (on) => storyMeshes.setPip(on),
+    white: (k) => { veil.style.background = '#fff'; veil.style.opacity = String(k); },
+    noted: () => { if (!save.notes.includes('finish')) save.notes.push('finish'); storeSave(save); },
+    card: lastCard,
+  }) : null;
   rangeMeshes = info.level.range ? new RangeMeshes(root, info.level) : null;
   homeToys = info.level.home ? new HomeToys(root) : null;
   storyMeshes.trophies?.show(trophiesUp(save));
@@ -1091,6 +1102,9 @@ function useKey(): string {
 }
 
 const USE_LABELS: Record<string, string> = {
+  page: 'TURN IT OVER',
+  home: 'TAKE US HOME',
+  cull: 'SIT WITH CULL',
   rivet: 'TALK TO RIVET',
   pip: 'TALK TO PIP',
   table: 'MISSION TABLE',
@@ -1108,12 +1122,16 @@ const USE_LABELS: Record<string, string> = {
 function interact(id: string): void {
   const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)];
   let lines: Line[];
+  if (id === 'page') return theEnd?.read();
+  if (id === 'home') return theEnd?.skip();
   if ((NEIGHBOUR_IDS as readonly string[]).includes(id)) {
     const n = NEIGHBOUR_LINES[id as NeighbourId];
     if (chapter === 'homecoming') lines = WATCHERS[earnOnce('watchers') ? 0 : 1];
     else if (earnOnce(`met-${id}`)) lines = n.first;
     else lines = pick(save.done.includes('mission9') ? n.end : [...n.again, ...(n.later && save.done.includes(n.later.by) ? n.later.lines : [])]);
     storeSave(save);
+  } else if (id === 'cull') {
+    lines = pick(CULL_NOW);
   } else if (id === 'radio') {
     const s = nextStation(save.done, station);
     station = s.music;
@@ -1537,30 +1555,31 @@ function startAct4(): void {
   });
 }
 
-/** CULL is seen: the Creator's last note, the credits, then home to the Hauler. */
+/** CULL is seen. Out of its lens, and into the white place where it was all drawn (src/play/ending.ts). */
 function ending(): void {
-  if (!save.notes.includes('finish')) save.notes.push('finish');
-  storeSave(save);
-  dialogue.clear();
+  loadChapter('finish');
+  play();
+}
+
+/** The last card: what Pip took, and who finished what. Then home. */
+function lastCard(photo: string, you: number, cull: number, all: number): void {
   setMode('crawl');
   if (document.pointerLockElement) document.exitPointerLock();
-  sound.music('ending');
-  // Over the world, not black: the backface being finished, room by room, as the credits roll
-  // (out of its lens, and back on the middle of the floor)
-  sim.player.pos = { x: FIELD_MIDDLE.x, y: VOID.top, z: FIELD_MIDDLE.z };
-  if (stageRoot) finishing = new Finishing(stageRoot, scene, { x: 0, y: 8, z: 14 }, { ...sim.player.pos }, 30);
-  const crawlEl = document.getElementById('crawl')!;
-  crawlEl.classList.add('over');
-  dialogue.crawl(ENDING_CRAWL, () => {
-    crawlEl.classList.remove('over');
-    camera.fov = fov; // the credits zoomed in
-    camera.updateProjectionMatrix();
-    finishing?.dispose();
-    finishing = null;
-    arriving = replaying ? null : 'mission9';
-    loadChapter('hub');
-    play();
+  const el = document.getElementById('crawl')!, none = you + cull === all;
+  el.classList.add('over');
+  dialogue.crawl([
+    `<span class="photo"><img src="${photo}" alt="" /><i>all of us. front and back.</i></span>`,
+    'THE END',
+    `<small>FINISHED BY YOU ${you}${cull ? ` · BY CULL ${cull}` : ''}${none ? ' · NOTHING MISSED' : ''}</small>`,
+  ], () => {
+    el.classList.remove('over');
+    goHome();
   }, 'PRESS TO GO HOME');
+}
+function goHome(): void {
+  arriving = replaying ? null : 'mission9';
+  loadChapter('hub');
+  play();
 }
 
 /** Out to the title screen. */
@@ -6658,7 +6677,7 @@ if (import.meta.env.DEV) {
     __ug: {
       get stills() { return stills; },
       get sim() { return sim; }, // the current stage's (it changes when you pick another)
-      debug, renderer, scene, sound, settings, save, hero, post, start: play, pause, loadChapter, dialogue, toTitle, titleScene, setMode, get flight() { return flight; },
+      debug, get end() { return theEnd; }, renderer, scene, sound, settings, save, hero, post, start: play, pause, loadChapter, dialogue, toTitle, titleScene, setMode, get flight() { return flight; },
     },
   });
 }
@@ -6759,7 +6778,7 @@ function frame(now: number): void {
   if (playing) dialogue.tick(dt);
   const talking = playing && dialogue.talking;
   document.body.classList.toggle('talking', talking);
-  document.body.classList.toggle('fitting', !!fit || !!repair);
+  document.body.classList.toggle('fitting', !!fit || !!repair || !!theEnd?.film);
   // Home from the fall: out of the black as Rivet starts talking
   if (repair && playing) veil.style.opacity = String(Math.max(0, Number(veil.style.opacity || 0) - dt * 0.45));
   input.useAvailable = playing && !talking && (sim.useTarget !== null || sim.walkerUse !== null || sim.illusionUse !== null);
@@ -6825,7 +6844,7 @@ function frame(now: number): void {
     stepFit(dt);
     stepRepair(dt);
     // Held while he beams in (and while Rivet fits him); a weakness hit freezes the action for a moment.
-    if ((beamT !== null && beamHolds(beamT)) || fit || repair) {
+    if ((beamT !== null && beamHolds(beamT)) || fit || repair || theEnd?.film) {
       acc = 0;
       holdStep(); // (held: drawn where he is)
       pendingJump = pendingFire = pendingBlast = pendingSlide = pendingUse = pendingMelee = pendingLine = pendingUltra = false;
@@ -6969,10 +6988,10 @@ function frame(now: number): void {
     sim.player.pitch -= back.pitch;
   }
   placeCamera(dt);
-  if (finishing) {
-    for (const at of finishing.update(dt)) particles.burst(at, ['#ffffff', '#ffd8a0', '#9fd8ff'], 5, 2.5, 0.07, 0.7, 0);
+  if (theEnd) {
+    theEnd.update(mode === 'paused' ? 0 : dt, camera, scene.fog as THREE.Fog | null);
     setNear(BOOM.near);
-    finishing.place(camera);
+    theEnd?.place(camera);
   }
   // The blaster's heat, on its barrel
   arm.setOverdrive(sim.overdrive > 0);
@@ -7036,7 +7055,7 @@ function frame(now: number): void {
   }
   const formed = (beamT === null || heroFormed(beamT)) && !gone;
   const onPage = !!sim.unfold && sim.unfold.mode !== 'open'; // (seen from the side, whichever view you're in)
-  arm.shown = inStage && !settings.thirdPerson && !onPage && sim.dying === 0 && blinkOn && formed && !fit && !repair && !sim.cinema && !sim.finale && !sim.walker;
+  arm.shown = inStage && !settings.thirdPerson && !onPage && sim.dying === 0 && blinkOn && formed && !fit && !repair && !sim.cinema && !sim.finale && !sim.walker && !theEnd?.film;
   // Rivet's walker: drawn round you in third person, its cockpit round the view in first
   const inWalker = inStage && !!sim.walker && formed;
   walkerModel.update(playing ? dt : 0, sim.walker ? { pos: p.pos, yaw: p.yaw, pitch: p.pitch, speed: Math.hypot(p.vel.x, p.vel.z), grounded: p.grounded, vy: p.vel.y, state: sim.walker, firing: playing && fireHeldNow } : null, inWalker && ((settings.thirdPerson && boomDistance > BOOM.hideAt) || sim.cinema) && blinkOn);
@@ -7044,7 +7063,7 @@ function frame(now: number): void {
   cockpit.update(playing ? dt : 0, sim.walker, inWalker && !settings.thirdPerson && !sim.cinema && !sim.finale && sim.dying === 0, Math.hypot(p.vel.x, p.vel.z), playing && fireHeldNow);
   if (outT !== null) beam.out(outT, sim.player.pos, performance.now() / 1000);
   else beam.update(inStage ? beamT : null, sim.player.pos, performance.now() / 1000);
-  hero.update(playing || finishing ? dt : 0, {
+  hero.update(playing || theEnd?.film ? dt : 0, {
     pos: p.pos,
     yaw: p.yaw,
     pitch: p.pitch,
@@ -7067,7 +7086,7 @@ function frame(now: number): void {
       dash: sim.clipDash.t,
       blade: hasBlade ? sim.blade : null,
     },
-  }, (inStage && !sim.walker && ((settings.thirdPerson && boomDistance > BOOM.hideAt) || !!fit || !!repair || sim.cinema || sim.finale || (onPage && (settings.thirdPerson || sideK < 0.85))) && formed) || !!finishing); // the credits end on him (and he's in the walker's cockpit, in it)
+  }, (inStage && !sim.walker && ((settings.thirdPerson && boomDistance > BOOM.hideAt) || !!fit || !!repair || sim.cinema || sim.finale || !!theEnd?.film || (onPage && (settings.thirdPerson || sideK < 0.85))) && formed) || !!theEnd?.film); // (and he's in the walker's cockpit, in it)
   // The sim aims along the camera's line in third person
   sim.rules = RULES[save.difficulty];
   sim.thirdPerson = settings.thirdPerson && !onPage;
@@ -7268,7 +7287,7 @@ function frame(now: number): void {
   }
   document.body.classList.toggle('film', sim.finale);
   document.body.classList.toggle('cinema', sim.cinema || sim.finale || !!repair);
-  if (arenaMeshes && sim.arena && !finishing) {
+  if (arenaMeshes && sim.arena) {
     const b = sim.boss;
     const walls = sim.cinema && b ? Math.min(1, Math.max(0, (b.t - VOID.cine.wallsFrom) / (VOID.cine.wallsTo - VOID.cine.wallsFrom))) : sim.arena.broken ? 1 : 0;
     arenaMeshes.sync(sim.time, playing ? dt : 0, walls);
@@ -7603,6 +7622,8 @@ function frame(now: number): void {
       scene.matrixWorldAutoUpdate = true;
     } : undefined,
   );
+  theEnd?.shoot(renderer.domElement);
+
   stills?.rest();
   if (between) {
     Object.assign(here, real);

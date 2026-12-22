@@ -335,9 +335,13 @@ shooters the way the first UltraGuy game nodded to the old games:
 - Its echoes are DEPTH, EDGE and VERTEX. Pip's there, watching your back. The fight's about looking round you: everything comes from somewhere.
 
 **The ending.** Beaten, CULL doesn't explode. It's *seen*, fully, for the first time, and finds it still exists.
-The backs of things don't need to be deleted; they need finishing. The last developer note is the Creator's: he
-always meant to come back and finish the back sides. Rivet, Pip and UltraGuy go to do it. Credits roll over the
-backface being finished, room by room, into real places.
+Out of its lens there's the white place where everything was drawn: a desk, and a page. *The backs of things: not needed.*
+CULL read that first, and did what it said. UltraGuy turns it over: *...yet!* The Creator always meant to come back and
+finish them. So they go and do it, and CULL comes too.
+
+- *As built* (round 207): the credits are played. From the Hauler's back ramp the whole story goes by from behind, blank as
+  paper, and whatever's looked at is finished. What's missed is missed, till CULL starts looking as well. Then Pip takes
+  a picture of them all (the last space on the trophy wall), and home, where CULL sits by the water from then on.
 
 ---
 

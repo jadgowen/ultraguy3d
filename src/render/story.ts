@@ -13,6 +13,7 @@ import { ON_STREET, streetProp } from './downtown';
 import { shoreProp } from './shore';
 import { COLLAPSE_PLANE } from './world';
 import { HAULER_HOLD } from '../levels/hauler';
+import { cullOnLog } from './credits';
 import { haulerHold } from './haulerInside';
 import { type PipRig, type RivetRig, animatePip, animateRivet, pip, rivet } from './characters';
 import { type HomeLight, NEIGHBOUR_IDS, type NeighbourId } from '../game/home';
@@ -179,7 +180,7 @@ function thrustMaterial(color: string): THREE.ShaderMaterial {
   });
 }
 
-class HaulerRig {
+export class HaulerRig {
   readonly root = new THREE.Group();
   private readonly body = new THREE.Group();
   /** The lift fans (their ducts tilt forward as it flies), their fans, and their jets. */
@@ -190,6 +191,8 @@ class HaulerRig {
   private readonly thrustMat: THREE.ShaderMaterial;
   private readonly glowMat: THREE.MeshStandardMaterial;
   private readonly under: THREE.PointLight;
+  private readonly inside = new THREE.PointLight('#ffc888', 30, 14, 1.4);
+  private drawn: THREE.Group | null = null;
   private t = -1;
   static readonly FLY = 6;
   static readonly LAND = 2.6;
@@ -212,9 +215,8 @@ class HaulerRig {
     // The open back: a frame, and warm light from inside
     add(b, new THREE.BoxGeometry(W * 2 + 0.2, 0.6, 0.3), mat('#f2b233'), 0, H - 0.5, L);
     for (const sx of [-1, 1]) add(b, new THREE.BoxGeometry(0.3, H, 0.3), mat('#f2b233'), sx * W, H / 2 - 0.2, L);
-    const inside = new THREE.PointLight('#ffc888', 30, 14, 1.4);
-    inside.position.set(0, H - 1, 0);
-    b.add(inside);
+    this.inside.position.set(0, H - 1, 0);
+    b.add(this.inside);
     // Its name, down both sides
     const tex = signTexture(512, 96, (g, w, h) => {
       g.fillStyle = '#1e3a40';
@@ -320,6 +322,29 @@ class HaulerRig {
   park(): void {
     this.t = HaulerRig.FLY + HaulerRig.LAND;
     this.update(0, 0);
+  }
+
+  /** On its way somewhere, for as long as you like (the credits): level, boosters going, hardly moving under you. */
+  cruise(dt: number, time: number): void {
+    this.root.visible = true;
+    this.body.position.set(0, 0, 0);
+    // (Its own flames are light, for a dark sky: out here there's a plain orange one, as if it was drawn)
+    if (!this.drawn) {
+      this.drawn = new THREE.Group();
+      for (const f of this.thrust) {
+        const c = new THREE.Mesh(new THREE.ConeGeometry(0.5, 2.4, 14).rotateX(Math.PI / 2).translate(0, 0, 1.2), new THREE.MeshBasicMaterial({ color: '#f08a30' }));
+        c.position.copy(f.position);
+        this.drawn.add(c);
+      }
+      this.body.add(this.drawn);
+    }
+    for (const c of this.drawn.children) c.scale.set(1, 1, 0.8 + Math.random() * 0.4);
+    for (const t of this.thrust) t.visible = false;
+    for (const l of this.lifts) { l.jet.visible = false; l.pod.rotation.x = -0.25; l.fan.rotation.y += dt * 26; }
+    this.body.position.y = Math.sin(time * 1.3) * 0.02;
+    this.glowMat.emissiveIntensity = 0.7;
+    this.inside.intensity = 5;
+    this.under.intensity = 0;
   }
 
   update(dt: number, time: number): void {
@@ -844,7 +869,7 @@ export class StoryMeshes {
       else {
         // Downtown's street furniture: hidden with the street it's on when that's culled
         const [, light, who] = p.id.split(':');
-        const obj = p.id.startsWith('camp:') ? camp(who.split('+') as NeighbourId[], light as HomeLight) : p.id.startsWith('watcher:') ? watcher(Number(light)) : streetProp(p.id, p.pos) ?? shoreProp(p.id, p.pos);
+        const obj = p.id.startsWith('camp:') ? camp(who.split('+') as NeighbourId[], light as HomeLight) : p.id === 'little-cull' ? cullOnLog((c, t, dt) => c.update(t, dt, this.said === 'CULL', this.eye)) : p.id.startsWith('watcher:') ? watcher(Number(light)) : streetProp(p.id, p.pos) ?? shoreProp(p.id, p.pos);
         if (p.id.startsWith('camp:')) this.party = light === 'dawn';
         if (obj) {
           place(obj, p);
@@ -959,8 +984,12 @@ export class StoryMeshes {
     for (const p of this.pips) p.root.visible = shown;
   }
 
+  private said: string | null = null;
+  private readonly eye = new THREE.Vector3();
   update(v: StoryView): void {
     const t = v.time;
+    this.said = v.speaking ?? null;
+    this.eye.set(v.player.x, v.player.y + 1.6, v.player.z);
     this.clock += v.dt;
     // Characters look at you when you're near
     for (const h of this.heads) {

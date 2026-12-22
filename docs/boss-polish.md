@@ -2860,6 +2860,19 @@ six lines. Now (`src/game/home.ts`; words in `src/story/home.ts`):
   keep up (x10 and x25 pay), and a radio that gets the music of everywhere you've been.
 - **HOMECOMING:** what's left of the street is out, with torches, looking at the rest of it so that it stays.
 
+## Round 207: THE BACKS OF THINGS (the ending, and the credits)
+
+- **The desk** (`src/levels/finish.ts`, `src/play/ending.ts`): out of CULL's lens and into the white place where it was all
+  drawn. A desk, seen from behind; a page, *the backs of things: not needed*; and CULL, a lot smaller, who did what it said.
+  Turn it over: *...yet!* A lamp comes on, and the chair turns, and there's nobody in it.
+- **The credits are played** (`src/game/credits.ts`, `src/render/credits.ts`): on the Hauler's back ramp with Rivet, Pip and
+  CULL, sixteen places go by behind you, blank as paper. Look at a thing (or shoot it) and the colour runs out over it; keep
+  going and it's a tune. What you miss goes by, till CULL, from FOG on, starts looking too. The sky comes in as you go. About
+  two minutes; TAKE US HOME, behind you, skips it.
+- **The photograph**: Pip takes it, and it's yours: what was on screen, with who was where. (It's the one on the trophy wall.)
+- **After**: CULL sits on a log at the edge of the water on the Hauler's beach, looking at it. You can sit with it.
+- Gone: the old crawl over the backface, and `src/render/finish.ts`.
+
 ## Next
 
 <!-- Add notes here as you play. -->

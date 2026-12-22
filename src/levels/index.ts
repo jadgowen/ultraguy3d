@@ -20,17 +20,18 @@ import { HAULER } from './hauler';
 import { PROLOGUE } from './prologue';
 import { WORKSHOP } from './workshop';
 import { MINIBOSSES } from './minibosses';
+import { FINISH } from './finish';
 import { eyeSpawns } from '../game/miniboss';
 import { withCast } from './cast';
 import { withChampion } from './champions';
 
 /** The story, in order (docs/story.md). */
-export type Chapter = 'prologue' | 'hub' | 'mission1' | 'mission2' | 'homecoming' | 'hauler' | 'mission3' | 'mission4' | 'mission5' | 'mission6' | 'mission7' | 'depthworks' | 'mission8' | 'sortie' | 'mission9' | 'walker' | 'vantage' | 'railyard';
+export type Chapter = 'prologue' | 'hub' | 'mission1' | 'mission2' | 'homecoming' | 'hauler' | 'mission3' | 'mission4' | 'mission5' | 'mission6' | 'mission7' | 'depthworks' | 'mission8' | 'sortie' | 'mission9' | 'walker' | 'vantage' | 'railyard' | 'finish';
 
 export interface StoryStage {
   id: Chapter;
   level: Level;
-  music: 'prologue' | 'hub' | 'chase' | 'foundry' | 'memories' | 'reef' | 'climb' | 'marsh' | 'fortress' | 'edge' | 'backface' | 'walker' | 'railyard' | 'vantage' | 'depthworks' | 'sortie' | 'cullwalk';
+  music: 'prologue' | 'hub' | 'chase' | 'foundry' | 'memories' | 'reef' | 'climb' | 'marsh' | 'fortress' | 'edge' | 'backface' | 'walker' | 'railyard' | 'vantage' | 'depthworks' | 'sortie' | 'cullwalk' | 'ending';
 }
 
 /** A stage with its miniboss (src/levels/minibosses.ts) or its champion (src/levels/champions.ts). (A copy: the stage itself, as tests load it, has none.) */
@@ -60,6 +61,7 @@ export const CHAPTERS: Record<Chapter, StoryStage> = {
   mission8: { id: 'mission8', level: withMini(MISSION8, 'mission8'), music: 'backface' },
   sortie: { id: 'sortie', level: SORTIE_LEVEL, music: 'sortie' },
   mission9: { id: 'mission9', level: withMini(MISSION9, 'mission9'), music: 'cullwalk' },
+  finish: { id: 'finish', level: FINISH, music: 'ending' },
 };
 
 /** Each mission's boss's own music (two phases: src/audio.ts PHASED). CULL's is its own thing (finalboss). */
