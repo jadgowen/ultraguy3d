@@ -56,7 +56,7 @@ export const CHAPTERS: Record<Chapter, StoryStage> = {
   walker: { id: 'walker', level: withMini(WALKER_LEVEL, 'walker'), music: 'walker' },
   vantage: { id: 'vantage', level: withMini(VANTAGE_LEVEL, 'vantage'), music: 'vantage' },
   railyard: { id: 'railyard', level: NIGHTLINE_LEVEL, music: 'railyard' }, // (the night line: src/levels/nightline.ts)
-  depthworks: { id: 'depthworks', level: MISSION8_DEPTH, music: 'depthworks' },
+  depthworks: { id: 'depthworks', level: withMini(MISSION8_DEPTH, 'depthworks'), music: 'depthworks' },
   mission8: { id: 'mission8', level: withMini(MISSION8, 'mission8'), music: 'backface' },
   sortie: { id: 'sortie', level: SORTIE_LEVEL, music: 'sortie' },
   mission9: { id: 'mission9', level: withMini(MISSION9, 'mission9'), music: 'cullwalk' },

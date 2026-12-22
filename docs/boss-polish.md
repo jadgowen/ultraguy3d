@@ -2774,6 +2774,25 @@ the words.
 - The green place above the sky: the countryside's ground, going on over the street you're small in. It's gone while
   you're off in the other places, and the boosters have a ceiling.
 
+## Round 202: DEPTH OF FIELD, rebuilt
+
+Asked for: push the portals further, and make it more fun. Out: the scrub fields, the two-plate rooms, most of the
+carrying. In (`src/game/sorter.ts`; the level's in `src/levels/depthworks.ts`, room by room):
+
+- **Flying.** Flung along faster than 12 m/s you're half as heavy, so a fling goes 50 m. Falling at a viewport in the
+  floor you're drawn in to the middle of it. In the air, hold aim: everything slows (2.6 s of it, back on the ground).
+- **What else goes through:** machines' shots (they come out yours, and turn for a machine), machines on foot (they come
+  down hard, on whatever's there), sorting light, and panels that move take what's on them along.
+- **Gates:** by a beam on an eye, or by the room being empty. They stay open.
+- **The far plane:** the collapse from the edge of the world, at 4 m/s, with three ways on to put up at a run.
+- **REJECTED**, its champion: a rubber stamp. Get it to stamp on a viewport.
+- **DEPTH** in three acts (6 hits): cubes; its own light into the lens on its back; you, at 25 m/s or better.
+- It goes from pale to black as you go in (`Block.tone`).
+- Dead ends looked for: from either deck in the Sort, with nothing up, there's a panel you can see to get back by.
+- Tests: `tests/depthworks.test.ts` solves every room, REJECTED and all three acts with the controls you have. 997 pass.
+- **Still to do:** your playtest: whether each panel's easy to find; the far plane's speed; how long DEPTH's line follows
+  you; whether 25 m/s takes too many times round. It has none of its own machines (`src/levels/cast.ts`), just plain ones.
+
 ## Next
 
 <!-- Add notes here as you play. -->

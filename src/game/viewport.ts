@@ -22,7 +22,7 @@ export const VIEWPORT = {
   /** You come out at least this fast (so you clear it), this far off its face. */
   minOut: 3,
   /** A wall viewport this near its panel's foot settles onto it. */
-  settle: 1,
+  settle: 1.6,
   clear: 0.06,
   /** Coming out this fast or slower from a floor, it's just a step up (no pop). */
   colours: ['#5cff9a', '#ff5cc8'] as const,
@@ -102,10 +102,10 @@ export function aimViewport(from: Vec3, dir: Vec3, solids: readonly Box[], other
   for (const [dirv, half] of [[right, size.hw], [up, size.hh]] as const) {
     const a = axisOf(dirv);
     if (s.max[a] - s.min[a] < half * 2 - 1e-6) return { ok: false, at: hit };
-    at[a] = Math.max(s.min[a] + half, Math.min(s.max[a] - half, at[a]));
+    at[a] = (s as Block).snap ? (s.min[a] + s.max[a]) / 2 : Math.max(s.min[a] + half, Math.min(s.max[a] - half, at[a]));
   }
   // On a wall, near the panel's foot: it settles onto it (so you can walk in)
-  if (!flat && at.y - size.hh - s.min.y < VIEWPORT.settle) at.y = s.min.y + size.hh;
+  if (!flat && !(s as Block).snap && at.y - size.hh - s.min.y < VIEWPORT.settle) at.y = s.min.y + size.hh;
   const port: Viewport = { at, n, up, right, hw: size.hw, hh: size.hh, host: s };
   // Not over the other one
   if (other && Math.abs(dot(other.n, n) - 1) < 1e-6 && Math.abs(other.at[nAxis] - at[nAxis]) < 1e-3) {

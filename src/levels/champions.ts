@@ -10,6 +10,7 @@ import { HATCH, LOFT } from './mission5';
 import { PARK } from './mission7';
 import { LOOSE_ENDS } from './mission8';
 import { DESK } from './mission9';
+import { WORKS, I as FAR } from './depthworks';
 
 const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Box => ({
   min: { x: Math.min(x0, x1), y: Math.min(y0, y1), z: Math.min(z0, z1) },
@@ -85,6 +86,13 @@ export const CHAMPIONS: Record<string, ChampSpec> = {
     ground: { x0: -12.8, x1: 12.8, z0: -274.8, z1: -251.6 },
     way: [box(-16, LOOSE_ENDS.y - 3, -275.9, 16, LOOSE_ENDS.y + 12, -275.3)],
     holds: ['hunted'],
+  },
+  // The far side of the dark, where DEPTH's rejects end up
+  depthworks: {
+    kind: 'stamp', name: 'REJECTED', hint: 'it goes through viewports too: get it to stamp on one',
+    at: { x: 0, y: FAR.farY, z: -536 },
+    ground: { x0: -FAR.w + 0.4, x1: FAR.w - 0.4, z0: FAR.z1 + 0.3, z1: FAR.far - 0.6 },
+    way: [box(WORKS.door.x0, FAR.farY, FAR.z1 - 0.9, WORKS.door.x1, FAR.farY + WORKS.door.h, FAR.z1 - 0.3)],
   },
   // CULL's desktop
   mission9: {

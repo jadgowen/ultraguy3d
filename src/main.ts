@@ -62,8 +62,10 @@ import { MESH_COLOURS, MeshBossMesh } from './render/meshboss';
 import { CubeMeshes, DepthMesh, ViewportMeshes } from './render/depth';
 import { CHUTES as DEPTH_CHUTES, HALL as DEPTH_HALL, WORKS } from './levels/depthworks';
 import { WorksDressing } from './render/works';
+import { SortHall } from './render/sorthall';
+import { FOCUS } from './game/sorter';
 import { VIEWPORT, aimViewport } from './game/viewport';
-import { DEPTH } from './game/depth';
+import { DEPTH, depthAct } from './game/depth';
 import { WebMesh } from './render/web';
 import { MESH, type MeshCue } from './game/meshboss';
 
@@ -108,7 +110,7 @@ import { BEAM_TOTAL, beamHolds, beamOutAt, beamsIn, beamsOut, heroFormed, heroSt
 import { type AbilityId, abilityViews } from './game/abilities';
 import { StoryMeshes } from './render/story';
 import { type Scenery, buildScenery } from './render/scenery';
-import { COLLAPSE_PLANE, DoorMeshes, GoalMesh, buildWorld, disposeTree, mistSky, skyLight, glitchFlicker, waterSeenFrom } from './render/world';
+import { COLLAPSE_PLANE, DoorMeshes, GoalMesh, buildWorld, disposeTree, mistSky, skyLight, glitchFlicker, screenTexture, waterSeenFrom } from './render/world';
 import { chipWall } from './render/walls';
 import { ACT2_CRAWL, ACT3_CRAWL, ACT4_CRAWL, CORE_BROKEN, CRAWL, FIT, HAULER, HINTS, HOMECOMING, HUB, type Line, DEPTHWORKS, CHAMPS, MISSION1, MISSION2, MISSION3, MISSION4, MISSION5, MISSION6, MISSION7, MISSION8, MISSION9, SORTIE, WALKER, VANTAGE, RAILYARD, ENDING_CRAWL, MACHINES, NOTES, OVERDRIVE_LINES, PROLOGUE } from './story/script';
 import { RAMP_GROUP, WORKSHOP_GROUP } from './levels/homecoming';
@@ -400,6 +402,7 @@ let chamber: ChamberDressing | null = null;
 let weightMeshes: WeightMeshes | null = null;
 let plunge: Plunge | null = null;
 let works: WorksDressing | null = null;
+let sortHall: SortHall | null = null;
 let lighthouse: Lighthouse | null = null;
 const seenHud = new SeenHud(), darkHud = new SeenHud(['#b8d0c8', '#e8f4ec', '#ff6a5a'], '#dfe8e2');
 /** Mission 2: the city (and it coming apart), EDGE's cuts across the way, his square, and his grid on it. */
@@ -568,7 +571,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   plunge = chamber ? new Plunge(root) : null;
   weightMeshes = info.level.weights ? new WeightMeshes(root, sim.weights, sim.plates, (id) => roomMeshes.pivotOf(sim.rooms, id)) : null;
   clipMesh = new ClipMesh(root);
-  edgeFront = new EdgeFront(root);
+  edgeFront = new EdgeFront(root, info.level.sorter ? ['rgba(200,232,255,0.9)', 'rgba(255,255,255,0.5)'] : undefined);
   island = info.level.boss?.kind === 'clip' ? new IslandDressing(root, info.level.boss.pos) : null;
   sheetMeshes = info.level.sheets ? new SheetMeshes(root, info.level.blocks, sim.sheetsNow()) : null;
   finale.clear();
@@ -577,6 +580,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   viewportMeshes?.dispose();
   viewportMeshes = sim.viewports ? new ViewportMeshes(root) : null;
   works = info.level.boss?.kind === 'depth' ? new WorksDressing(root, WORKS, info.level.blocks, info.level.fields ?? []) : null;
+  sortHall = info.level.sorter ? new SortHall(root, WORKS.sort, info.level.sorter, info.level.movers ?? [], sortScreen()) : null;
   cubeMeshes = sim.viewports ? new CubeMeshes(root, sim.cubes, info.level.plates ?? [], info.level.boss?.kind === 'depth' ? DEPTH_CHUTES : [], DEPTH_HALL.y + DEPTH_HALL.h) : null;
   depthMesh = new DepthMesh(root);
   cullMesh = new CullMesh(root);
@@ -1162,6 +1166,58 @@ function splineEvent(what: SplineEvent, at: Vec3): void {
   }
 }
 
+/** The panels on the Depth Works' cranes: the same pale grid as the ones on its walls. */
+function sortScreen(): THREE.Material {
+  const map = screenTexture();
+  return new THREE.MeshStandardMaterial({ map, emissive: '#ffffff', emissiveMap: map, emissiveIntensity: 0.32, roughness: 0.7 });
+}
+
+/** The Depth Works' tricks: sent back, dropped, lit up, burnt (src/game/sorter.ts). */
+function sorterCue(what: Extract<SimEvent, { type: 'sorter' }>['what'], at: Vec3, ear: Vec3): void {
+  const near = { at, listener: ear, facing: sim.player.yaw };
+  /** Said the first time only. */
+  const first = (id: string) => {
+    if (said.has(`sorter-${id}`) || !DEPTHWORKS[id]) return;
+    said.add(`sorter-${id}`);
+    dialogue.radio(DEPTHWORKS[id], true);
+  };
+  switch (what) {
+    case 'returned':
+      sound.play('deflect', { volume: 0.7, rate: 1.4, ...near });
+      particles.burst(at, ['#ff5cc8', '#5cff9a', '#ffffff'], 14, 5, 0.06, 0.35, 0);
+      first('returned');
+      break;
+    case 'tossed':
+      sound.play('whoosh', { volume: 0.8, rate: 0.8, ...near });
+      particles.burst(at, ['#ff5cc8', '#ffffff'], 14, 4, 0.06, 0.4, 0);
+      break;
+    case 'crashed':
+      sound.play('punchBlock', { volume: 0.8, rate: 0.7, ...near });
+      particles.burst(at, ['#c9cfd8', '#ffb040', '#ffffff'], 20, 6, 0.08, 0.5, 4);
+      shake = Math.max(shake, 0.15);
+      break;
+    case 'eye':
+      hud.say('SORTED', 1.4);
+      sound.play('checkpoint', { volume: 0.8, rate: 0.8 });
+      particles.burst(at, ['#5cff9a', '#ffffff'], 36, 6, 0.08, 0.8, 0);
+      break;
+    case 'guards':
+      sound.play('checkpoint', { volume: 0.7 });
+      first('cleared');
+      break;
+    case 'burnt':
+      sound.play('zap', { volume: 0.7, rate: 0.5 });
+      particles.burst(at, ['#fff6d0', '#ffb040'], 14, 4, 0.05, 0.4, 0);
+      break;
+    case 'focus':
+      sound.play('whoosh', { volume: 0.35, rate: 0.4 });
+      break;
+    case 'gone':
+      sound.play('glitch', { volume: 0.4, rate: 1.4 });
+      break;
+  }
+}
+
 /** The Prologue's story beats, as he walks into them. */
 function storyTrigger(id: string): void {
   if (chapter === 'mission1') return missionTrigger(id);
@@ -1183,6 +1239,7 @@ function storyTrigger(id: string): void {
   }
   if (chapter === 'depthworks') {
     const lines = DEPTHWORKS[id];
+    if (id === 'fall') hud.note('FOCUS', 'in the air, hold AIM: everything slows, and you can put a viewport up as you go', 7, '#ffd24a');
     if (id === 'gun') hud.note('VIEWPORT GUN', 'walk into one, out of the other · it keeps your speed', 5, '#9adfff');
     else if (lines) dialogue.radio(lines);
     return;
@@ -2654,9 +2711,9 @@ function present(): void {
       case 'caught':
         sound.play('glitch', { volume: 0.9, rate: 0.5 });
         hud.say('CUT AWAY', 1.6);
-        if ((chapter === 'mission7' || chapter === 'mission8') && !said.has('caught')) {
+        if ((chapter === 'mission7' || chapter === 'mission8' || chapter === 'depthworks') && !said.has('caught')) {
           said.add('caught');
-          dialogue.radio((chapter === 'mission7' ? MISSION7 : MISSION8).caught, true);
+          dialogue.radio((chapter === 'depthworks' ? DEPTHWORKS : chapter === 'mission7' ? MISSION7 : MISSION8).caught, true);
         }
         break;
       case 'clipWall':
@@ -2937,7 +2994,9 @@ function present(): void {
         sound.play('land', { volume: 0.8, rate: 0.6 });
         shake = Math.max(shake, 0.25);
         particles.burst(ev.at, ['#9adfff', '#ffffff', '#3a3f48'], 16, 4, 0.06, 0.5, 6);
-        dialogue.radio(DEPTHWORKS.shrug, true);
+        if (ev.slow) hud.say('TOO SLOW', 1.2);
+        if (ev.slow || !said.has('depthShrug')) dialogue.radio(ev.slow ? DEPTHWORKS.slow : DEPTHWORKS.shrug, true);
+        said.add('depthShrug');
         break;
       case 'fieldScrub':
         works?.scrub(ev.at);
@@ -2950,7 +3009,6 @@ function present(): void {
         sound.play('glitch', { volume: 0.55, rate: 1.1, at: ev.at, listener: ear });
         particles.burst(ev.at, ['#ff6a5a', '#ffe040', '#ffffff'], 20, 3, 0.05, 0.5, 0);
         particles.burst(ev.home, ['#ffa030', '#ffffff'], 12, 2, 0.05, 0.4, 0);
-        if (chapter === 'depthworks') dialogue.radio(DEPTHWORKS.scrubbed, true);
         break;
       case 'depthWindup':
         sound.synth('rumble', { volume: 0.6 });
@@ -2975,8 +3033,11 @@ function present(): void {
         break;
       case 'depthOpened':
         sound.play('door', { volume: 0.8, rate: 0.7 });
-        hud.say('HATCH OPEN', 1.4);
-        if (!said.has('depthOpened')) {
+        hud.say(sim.boss && depthAct(sim.boss) === 3 ? 'WIDE OPEN' : 'HATCH OPEN', 1.4);
+        if (sim.boss && depthAct(sim.boss) === 3) {
+          if (!said.has('depthWide')) dialogue.radio(DEPTHWORKS.wide, true);
+          said.add('depthWide');
+        } else if (!said.has('depthOpened')) {
           said.add('depthOpened');
           dialogue.radio(DEPTHWORKS.opened, true);
         }
@@ -2998,14 +3059,32 @@ function present(): void {
         sound.play('explode', { volume: 0.6, rate: 1.2 });
         shake = Math.max(shake, 0.5);
         rumble(input.padDevice, 300, 0.8, 0.5);
-        if (ev.left > 0 && !said.has('depthHit')) {
-          said.add('depthHit');
-          dialogue.radio(DEPTHWORKS.hit, true);
-        } else if (ev.left === 2 && !said.has('depthHalf')) {
-          said.add('depthHalf');
-          dialogue.radio(DEPTHWORKS.half, true);
+        if (ev.left > 0 && !said.has(`depthHit${ev.left}`)) {
+          said.add(`depthHit${ev.left}`);
+          dialogue.radio(ev.left === 4 ? DEPTHWORKS.actTwo : ev.left === 2 ? DEPTHWORKS.actThree : ev.left === 1 ? DEPTHWORKS.last : ev.left === 3 ? DEPTHWORKS.half : DEPTHWORKS.hit, true);
         }
         break;
+      case 'depthLight':
+        if (ev.what === 'aim') {
+          sound.play('chargeShot', { volume: 0.6, rate: 0.6, at: ev.at, listener: ear });
+          if (!said.has('depthLight')) dialogue.radio(DEPTHWORKS.lit, true);
+          said.add('depthLight');
+        } else if (ev.what === 'lit') {
+          sound.play('zap', { volume: 0.9, rate: 0.5, at: ev.at, listener: ear });
+          sound.synth('rumble', { volume: 0.7 });
+          shake = Math.max(shake, 0.2);
+        } else {
+          sound.play('glitch', { volume: 0.9, rate: 0.6 });
+          particles.burst(ev.at, ['#ffb040', '#ffffff', '#ff7a2a'], 40, 9, 0.12, 0.8, 2);
+        }
+        break;
+      case 'depthDived':
+        hud.say('DIRECT HIT', 1.4);
+        sound.synth('clang', { volume: 0.9 });
+        particles.burst(ev.at, ['#ffc040', '#ffffff', '#ff7a2a'], 50, 12, 0.14, 0.9, 6);
+        shake = Math.max(shake, 0.8);
+        break;
+      case 'sorter': sorterCue(ev.what, ev.at, ear); break;
       case 'depthPlate':
         // The cinematic: a plate up out of the floor into its place
         sound.play('door', { volume: 0.55, rate: 0.6 + ev.i * 0.08, at: ev.at, listener: ear });
@@ -4308,7 +4387,7 @@ function cullCue(what: Extract<SimEvent, { type: 'cull' }>['what'], at: Vec3, ea
 /** What each champion's colours are, for its bits. */
 const CHAMP_BITS: Record<ChampKind, string[]> = {
   wrecker: ['#ffb020', '#4a4e56', '#ff6a20'], snips: ['#c8d0da', '#d02838', '#ffffff'], index: ['#f2e4c4', '#5a1c22', '#e0b040'], ringer: ['#a8783a', '#ffd890', '#a8e0ea'], zfight: ['#30e8ff', '#ff40d0', '#ffffff'],
-  windup: ['#2f9aa0', '#d8402c', '#f0b830'], tessellate: ['#f4ecdc', '#2a2838', '#ffc030'], bobbin: ['#8a90ff', '#e0e4ff', '#ff4a6a'], cursor: ['#ffffff', '#4a90ff', '#0a0a10'],
+  windup: ['#2f9aa0', '#d8402c', '#f0b830'], tessellate: ['#f4ecdc', '#2a2838', '#ffc030'], bobbin: ['#8a90ff', '#e0e4ff', '#ff4a6a'], cursor: ['#ffffff', '#4a90ff', '#0a0a10'], stamp: ['#ff3a4a', '#8a5a34', '#e8c070'],
 };
 /** A champion: it starts, what it's doing (heard, mostly), its soft part showing, the end of it. */
 function champCue(ev: Extract<SimEvent, { type: 'champ' }>, ear: Vec3): void {
@@ -6472,7 +6551,7 @@ function frame(now: number): void {
       stepView.pitch = sim.player.pitch;
       if (sim.boss?.spline) Object.assign(stepView, { ps: sim.boss.spline.ps, head: { ...sim.boss.spline.head } });
       sim.step(
-        { moveX: f.moveX, moveZ: f.moveZ, jumpHeld: f.jumpHeld, jumpPressed: pendingJump, firePressed: pendingFire, blastPressed: pendingBlast, fireHeld: (fireHeldNow = f.fireHeld), slidePressed: pendingSlide, slideHeld: f.slideHeld, usePressed: pendingUse, meleePressed: pendingMelee, meleeHeld: f.meleeHeld, linePressed: pendingLine, ultraPressed: pendingUltra },
+        { moveX: f.moveX, moveZ: f.moveZ, jumpHeld: f.jumpHeld, jumpPressed: pendingJump, firePressed: pendingFire, blastPressed: pendingBlast, fireHeld: (fireHeldNow = f.fireHeld), slidePressed: pendingSlide, slideHeld: f.slideHeld, usePressed: pendingUse, meleePressed: pendingMelee, meleeHeld: f.meleeHeld, linePressed: pendingLine, ultraPressed: pendingUltra, aimHeld },
         STEP,
       );
       stepView.yaw = sim.player.yaw - stepView.yaw;
@@ -6509,7 +6588,7 @@ function frame(now: number): void {
   if (sim.viewports) {
     const v = sim.viewports;
     const aim = aimViewport(sim.aimFrom(), lookDir(sim.player.yaw, sim.player.pitch), sim.solids, null);
-    hud.setPorts({ up: [!!v.ports[0], !!v.ports[1]], can: aim.ok });
+    hud.setPorts({ up: [!!v.ports[0], !!v.ports[1]], can: aim.ok, focus: sim.focus.left / FOCUS.time, slow: sim.focus.on });
   } else hud.setPorts(null);
   const range = sim.range;
   // The range's clock: up while it runs (the count ticking down first), and a while after
@@ -6811,8 +6890,9 @@ function frame(now: number): void {
     sim.time,
     playing ? dt : 0,
     (gate) => !sim.culled.has(gate),
-    sim.boss?.depth && sim.boss.mode !== 'dormant' && sim.boss.mode !== 'dead' && sim.boss.mode !== 'dying' && !sim.cinema ? { i: sim.boss.depth.hatch, open: sim.boss.mode === 'stuck' } : null,
+    sim.boss?.depth && sim.boss.mode !== 'dormant' && sim.boss.mode !== 'dead' && sim.boss.mode !== 'dying' && !sim.cinema ? { i: sim.boss.depth.hatch, open: sim.boss.mode === 'stuck', act: depthAct(sim.boss) } : null,
   );
+  sortHall?.sync(sim.time, playing ? dt : 0, { movers: sim.movers, lights: sim.lights, eyes: sim.eyes, near: camera.position, depth: sim.boss?.depth?.beam ? { path: sim.boss.depth.beam.path?.segs ?? null, lit: sim.boss.depth.beam.lit } : null });
   lighthouse?.sync(sim, sim.time, playing ? dt : 0, camera);
   cutCity?.sync(sim.time, playing ? dt : 0, sim.sweep, camera.position);
   springTown?.sync(sim, playing ? dt : 0, camera.position);

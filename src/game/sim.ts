@@ -5,7 +5,7 @@ import { ALL_TOOLS, type ToolId } from './tools';
 import { VERTEX, waveHits } from './vertex';
 import { CHAMP, type Champ, type ChampKind, champSolids, createChamp, hitPart, onItsGround, resetChamp, stepChamp } from './champion';
 import { MINI, type MinibossSpec, WALL, fieldPosts, inField as inMiniField, inMiniGround, insideField, wallBox, wallLanes, wavePlaces } from './miniboss';
-import { type Blow, REACT, airborne, ebbPoise, reeling, stepStagger, takeBlow } from './react';
+import { type Blow, REACT, airborne, bodyFor, canDrop, ebbPoise, reeling, stepStagger, takeBlow } from './react';
 import { BLADE, type BladeState, PARRY, createBlade, inCut, parrying, type SlashWave, stepBlade, trySweep, waveCuts } from './blade';
 import { EDGE, bitHits, breakerReady, edgeCentre as edgeCentreOf, edgeParried, hitBit, islandLive, islandMid, islandOf, lineHits, lungeHits, ringCatches, slamHits, slashHits, throwBreaker, waveCatches } from './edge';
 import { type SweepState, along, createSweep, resetSweep, stepSweep } from './sweep';
@@ -51,7 +51,8 @@ import { type SparkRing, RING, createRing, ringMayHit, ringTouches, stepRing, th
 import { BLAST, CHARGE, type ChargeLevel, HEAT, type Hittable, SHOT, type Shot, aimFromMuzzle, assistTarget, castRay, createShot, stepShot } from './shots';
 import { CRIT, type Lockable, OVERDRIVE, inSight, isCrit, pickLock, steer, toward } from './overdrive';
 import { type Arsenal, MAX_ENERGY, type WeaponId, createArsenal, cycled, energyOf, neediest, spend } from './weapons';
-import { DEPTH, depthImpact, depthTop, markHits, ringHits } from './depth';
+import { DEPTH, depthAct, depthDive, depthHurt, depthImpact, depthTop, eyeAt, hatchOpen, lensAt, markHits, ringHits } from './depth';
+import { FOCUS, LIGHT, type LightPath, TOSS, castLight, funnel, lightTouches, shotThrough } from './sorter';
 import { CUBE, type Cube, type PortId, VIEWPORT, type Viewport, type ViewportState, aimViewport, beltUnder, createCube, createViewports, cubeBox, inField, onPlate, setViewport, stepCube, throughViewport } from './viewport';
 
 export const MAX_HP = 28;
@@ -130,6 +131,8 @@ export interface SimInput {
   slidePressed?: boolean;
   /** ...and it's still down (Rivet's walker skates). */
   slideHeld?: boolean;
+  /** Aiming (with the Viewport Gun, in the air: focus). */
+  aimHeld?: boolean;
   /** The Edge Blade's button: pressed this step, and held. */
   meleePressed?: boolean;
   meleeHeld?: boolean;
@@ -517,7 +520,13 @@ export type SimEvent =
   | { type: 'gateShut'; gate: string; at: Vec3 }
   | { type: 'fieldScrub'; at: Vec3 }
   /** DEPTH threw you off its top. */
-  | { type: 'depthShrug'; at: Vec3 }
+  | { type: 'depthShrug'; at: Vec3; slow?: boolean }
+  /** DEPTH's light: the line on you; it burns; its own lens has had enough of it. You, down through its top. */
+  | { type: 'depthLight'; what: 'aim' | 'lit' | 'fed'; at: Vec3 }
+  | { type: 'depthDived'; at: Vec3 }
+  /** The Depth Works' tricks (src/game/sorter.ts): a machine's shot sent back, a machine dropped through and down, an
+   *  eye opened, a room's guards all gone, the light on you, focus on. */
+  | { type: 'sorter'; what: 'returned' | 'tossed' | 'crashed' | 'eye' | 'guards' | 'burnt' | 'focus' | 'gone'; at: Vec3 }
   | { type: 'cubeScrubbed'; at: Vec3; home: Vec3 }
   | { type: 'plateUp'; at: Vec3; gate: string }
   /** A new cube out of a chute (DEPTH's hall). */
@@ -665,6 +674,15 @@ export class Sim {
   viewports: ViewportState | null = null;
   cubes: Cube[] = [];
   plateDown: boolean[] = [];
+  /** The sorting light's paths now, how charged each eye is, gates an eye or a cleared room has opened for good. */
+  lights: LightPath[] = [];
+  eyes: number[] = [];
+  readonly openGates = new Set<string>();
+  /** Focus: seconds left, and whether it's on. */
+  focus: { left: number; on: boolean } = { left: FOCUS.time, on: false };
+  private burnWait = 0;
+  /** How hard you last came down. */
+  private landed = 0;
   /** Plates that latch, once pressed: their gates stay open. */
   private latched = new Set<number>();
   /** CULL's sweep, on a level deleted behind you on the clock (Mission 2). */
@@ -762,7 +780,7 @@ export class Sim {
     this.watching = level.watch ? createSeen(level.watch) : null;
     this.glow = level.glow ? createGlow(level.glow) : null;
     this.drawnBlocks = level.blocks.filter((b) => b.drawn);
-    this.movers = (level.movers ?? []).map((spec) => ({ spec, at: spec.ferry ? 0 : moverAt(spec, 0), boxes: spec.boxes.map((b) => ({ min: { ...b.min }, max: { ...b.max } })) }));
+    this.movers = (level.movers ?? []).map((spec) => ({ spec, at: spec.ferry ? 0 : moverAt(spec, 0), boxes: spec.boxes.map((b) => ({ ...b, min: { ...b.min }, max: { ...b.max } })) }));
     if (isVoidLevel(level.blocks)) {
       this.arena = createVoid(level.blocks);
       for (const t of this.arena.tiles) this.arenaTiles.set(t.block, t);
@@ -1473,7 +1491,7 @@ export class Sim {
     this.cubes = (this.level.cubes ?? []).map(createCube);
     if (this.viewports) this.viewports.ports = [null, null];
     this.plateDown = (this.level.plates ?? []).map((_, i) => this.latched.has(i));
-    for (const gate of new Set((this.level.plates ?? []).map((pl) => pl.gate))) {
+    for (const gate of this.gates) {
       if (this.gateOpen(gate)) {
         if (!this.culled.has(gate)) this.cullGroup(gate, 'hidden');
       } else if (this.culled.has(gate)) this.restoreGroup(gate);
@@ -2943,6 +2961,8 @@ export class Sim {
       const d = { x: m.spec.by.x * k, y: m.spec.by.y * k, z: m.spec.by.z * k }, r = PLAYER_BODY.hi.x;
       const on = p.grounded && !this.line && m.boxes.some((b) => Math.abs(b.max.y - p.pos.y) < 0.06 && p.pos.x + r > b.min.x && p.pos.x - r < b.max.x && p.pos.z + r > b.min.z && p.pos.z - r < b.max.z);
       for (const b of m.boxes) for (const e of ['x', 'y', 'z'] as const) { b.min[e] += d[e]; b.max[e] += d[e]; }
+      // (A viewport on it goes with it)
+      for (const v of this.viewports?.ports ?? []) if (v && m.boxes.includes(v.host)) v.at = { x: v.at.x + d.x, y: v.at.y + d.y, z: v.at.z + d.z };
       const body = bodyBox(p.pos, bodyOf(p));
       if (on || m.boxes.some((b) => boxesOverlap(b, body))) moveAndCollide(p.pos, bodyOf(p), d, this.solidsNow.filter((b) => !m.boxes.includes(b)));
     }
@@ -3147,6 +3167,10 @@ export class Sim {
       for (const e of this.enemies) if (e.alive && pastFront(c, e.pos.z)) e.alive = false;
       this.pickups = this.pickups.filter((k) => !pastFront(c, k.pos.z));
       this.enemyShots = this.enemyShots.filter((s) => !pastFront(c, s.pos.z));
+      if (this.viewports?.ports.some((v) => v && pastFront(c, v.at.z - 0.3))) {
+        this.emit({ type: 'sorter', what: 'gone', at: { ...this.player.pos } });
+        this.viewports.ports = this.viewports.ports.map((v) => (v && pastFront(c, v.at.z - 0.3) ? null : v)) as ViewportState['ports'];
+      }
     }
     if (!pastFront(c, this.player.pos.z) || this.dying > 0) return false;
     this.emit({ type: 'caught' });
@@ -3501,6 +3525,93 @@ export class Sim {
     }
   }
 
+  /** Focus: in the air, aiming with the Viewport Gun, the world slows (while it lasts). */
+  private focused(input: SimInput, dt: number): number {
+    if (!this.viewports) return dt;
+    const f = this.focus, was = f.on;
+    f.on = !!input.aimHeld && !this.player.grounded && !this.cinema && !this.finale && this.dying <= 0 && this.winning <= 0 && f.left > (was ? 0 : 0.25);
+    if (f.on && !was) this.emit({ type: 'sorter', what: 'focus', at: { ...this.player.pos } });
+    if (f.on) f.left = Math.max(0, f.left - dt);
+    else if (this.player.grounded) f.left = Math.min(FOCUS.time, f.left + dt * FOCUS.back);
+    return f.on ? dt * FOCUS.slow : dt;
+  }
+
+  /** The sorting light, wherever your viewports send it: what it burns, and the eyes it opens. */
+  private stepSorter(dt: number): void {
+    const spec = this.level.sorter;
+    if (!spec) return;
+    this.lights = spec.lights.map((l) => castLight(l.from, l.dir, this.solids, this.viewports, spec.eyes, { margin: LIGHT.margin }));
+    spec.eyes.forEach((e, i) => {
+      const on = this.lights.some((l) => l.eye === i), was = this.eyes[i] ?? 0;
+      if (this.openGates.has(e.gate)) { this.eyes[i] = 1; return; }
+      this.eyes[i] = Math.max(0, Math.min(1, was + (on ? dt / LIGHT.charge : -dt / LIGHT.fade)));
+      if (this.eyes[i] < 1) return;
+      this.openGates.add(e.gate);
+      this.emit({ type: 'sorter', what: 'eye', at: { ...e.at } });
+    });
+    this.burnWait -= dt;
+    const burn = this.burnWait <= 0;
+    if (burn) this.burnWait = LIGHT.every;
+    const p = this.player, box = bodyBox(p.pos, bodyOf(p));
+    for (const l of this.lights) {
+      const at = this.invuln <= 0 && this.dying <= 0 ? lightTouches(l, box) : null;
+      if (at) {
+        this.emit({ type: 'sorter', what: 'burnt', at });
+        this.hurt(LIGHT.hurt, at);
+      }
+      if (burn) for (const e of this.enemies) {
+        if (!e.alive || e.under) continue;
+        const r = e.radius, hit = lightTouches(l, { min: { x: e.pos.x - r, y: e.pos.y - r, z: e.pos.z - r }, max: { x: e.pos.x + r, y: e.pos.y + r, z: e.pos.z + r } });
+        if (hit) this.hitEnemy(e, LIGHT.burn, hit, undefined, false, 'bolt');
+      }
+    }
+    for (const g of spec.guards) {
+      if (this.openGates.has(g.gate)) continue;
+      const a = g.area, inIt = (q: Vec3) => q.x > a.min.x && q.x < a.max.x && q.z > a.min.z && q.z < a.max.z;
+      if (this.pieces.length || this.enemies.some((e) => (e.alive || e.waiting) && (inIt(e.spawn) || inIt(e.pos)))) continue;
+      this.openGates.add(g.gate);
+      this.emit({ type: 'sorter', what: 'guards', at: { ...p.pos } });
+    }
+  }
+
+  /** A machine over a viewport in the floor (or knocked into one): through it goes, and down hard. */
+  private dropThrough(e: Enemy, dt: number): void {
+    const v = this.viewports;
+    if (!v?.ports[0] || !v.ports[1] || !e.alive || !canDrop(e) || e.under) return;
+    const t = throughViewport(v, e.pos, bodyFor(e), e.vel, dt, e.grounded, e.yaw);
+    if (!t) return;
+    e.pos = t.pos;
+    e.vel = t.vel;
+    e.grounded = false;
+    e.air = 5;
+    e.busy = 0;
+    e.stagger = Math.max(e.stagger ?? 0, 0.3);
+    if (!e.tossed) this.emit({ type: 'sorter', what: 'tossed', at: { ...e.pos } });
+    e.tossed = true;
+  }
+
+  /** A machine's shot into a viewport comes out as yours, and turns for whatever machine's about ahead of it. */
+  private sendBack(s: EnemyShot, dt: number): boolean {
+    const t = this.viewports && !s.blast ? shotThrough(this.viewports, s.pos, s.vel, dt) : null;
+    if (!t) return false;
+    const l = Math.hypot(t.vel.x, t.vel.y, t.vel.z) || 1;
+    let dir = { x: t.vel.x / l, y: t.vel.y / l, z: t.vel.z / l }, best = 0.25;
+    for (const e of this.enemies) {
+      if (!e.alive || e.under) continue;
+      const dx = e.pos.x - t.at.x, dy = e.pos.y - t.at.y, dz = e.pos.z - t.at.z, d = Math.hypot(dx, dy, dz) || 1;
+      const k = (dx * dir.x + dy * dir.y + dz * dir.z) / d - d * 0.004;
+      if (d > 60 || k < best || !inSight(t.at, e.pos, this.solids, e.radius)) continue;
+      best = k;
+      dir = { x: dx / d, y: dy / d, z: dz / d };
+    }
+    const back = createShot(t.at, dir, 1);
+    back.parried = true;
+    back.power = { other: 2, boss: 1 };
+    this.shots.push(back);
+    this.emit({ type: 'sorter', what: 'returned', at: { ...t.at } });
+    return true;
+  }
+
   /** Both viewports gone (DEPTH flushes them). */
   clearViewports(): void {
     if (!this.viewports || (!this.viewports.ports[0] && !this.viewports.ports[1])) return;
@@ -3522,9 +3633,16 @@ export class Sim {
     return { x: e.x + look.x * CUBE.carry, y: Math.max(y, p.pos.y + CUBE.half + CUBE.lift), z: e.z + look.z * CUBE.carry };
   }
 
-  /** Is a gate's every plate down? */
+  /** Every gate there is: opened by plates, by an eye, or by a room's guards going. */
+  private get gates(): Set<string> {
+    const s = this.level.sorter;
+    return new Set([...(this.level.plates ?? []).map((pl) => pl.gate), ...(s?.eyes ?? []).map((e) => e.gate), ...(s?.guards ?? []).map((g) => g.gate)]);
+  }
+
+  /** Is a gate open (its every plate down, or it's been opened for good)? */
   private gateOpen(gate: string): boolean {
     const plates = this.level.plates ?? [];
+    if (this.openGates.has(gate)) return true;
     return plates.some((pl) => pl.gate === gate) && plates.every((pl, i) => pl.gate !== gate || this.plateDown[i]);
   }
 
@@ -3558,6 +3676,9 @@ export class Sim {
   /** You, into a viewport (after you've moved: pressed against one, landed on one, or standing on one). */
   private throughViewports(input: SimInput, ev: { landed: boolean; landSpeed: number }, dt: number): void {
     const p = this.player;
+    // (Falling at one in the floor: drawn in to its middle)
+    const into = p.grounded ? null : funnel(this.viewports!, p.pos, p.vel.y, dt);
+    if (into) moveAndCollide(p.pos, bodyOf(p), { x: into.x, y: 0, z: into.z }, this.solids);
     const wish = wishDir(p.yaw, input.moveX, input.moveZ);
     const run = this.tuning.runSpeed;
     const vel = {
@@ -3575,10 +3696,40 @@ export class Sim {
     p.flung = true;
     p.slide = 0;
     p.dash = 0;
+    p.airJumps = p.maxAirJumps;
     this.fallTop = p.pos.y;
     const held = this.heldCube;
     if (held) held.pos = { ...this.eye() };
     this.emit({ type: 'viewportThrough', from: t.from, at: { ...p.pos }, speed: Math.hypot(t.vel.x, t.vel.y, t.vel.z) });
+  }
+
+  /** DEPTH, hit (the last time, that's the end of it). */
+  private depthStruck(b: Boss, at: Vec3): void {
+    this.emit({ type: 'depthHit', at, left: b.hp });
+    if (b.hp > 0) return;
+    this.enemyShots = [];
+    this.emit({ type: 'bossDefeated', at, name: bossDef(b).name, boss: b.kind });
+  }
+
+  /** DEPTH's light: from its eye to where it's looking, through your viewports if they're in the way of it. */
+  private depthLight(b: Boss, dt: number): void {
+    const k = b.depth!.beam!, L = DEPTH.beam, from = eyeAt(b), p = this.player;
+    const to = { x: k.at.x - from.x, y: k.at.y + 0.9 - from.y, z: k.at.z - from.z }, l = Math.hypot(to.x, to.y, to.z) || 1;
+    const way = { x: to.x / l, y: to.y / l, z: to.z / l };
+    k.path = castLight(from, way, this.solids, this.viewports, [{ at: lensAt(b), radius: L.lens }], { bend: L.bend, margin: L.margin });
+    if (!k.lit) return;
+    const at = this.invuln <= 0 && this.dying <= 0 ? lightTouches(k.path, bodyBox(p.pos, bodyOf(p))) : null;
+    if (at) {
+      this.emit({ type: 'sorter', what: 'burnt', at });
+      this.hurt(L.damage, at);
+    }
+    if (k.path.eye < 0 || !k.path.bent) return;
+    k.feed += dt;
+    if (k.feed < L.feed) return;
+    const lens = lensAt(b);
+    this.emit({ type: 'depthLight', what: 'fed', at: lens });
+    depthHurt(b);
+    this.depthStruck(b, lens);
   }
 
   /** The cubes (carried, falling, through viewports), and the plates they and you hold down. */
@@ -3618,13 +3769,9 @@ export class Sim {
         const at = { ...c.pos, y: c.pos.y - CUBE.half };
         const r = depthImpact(b, at, falling);
         if (r === 'hit') {
-          this.emit({ type: 'depthHit', at, left: b.hp });
           c.away = DEPTH.chute;
           c.pos = { ...c.home, y: c.home.y - 100 };
-          if (b.hp <= 0) {
-            this.enemyShots = [];
-            this.emit({ type: 'bossDefeated', at, name: bossDef(b).name, boss: b.kind });
-          }
+          this.depthStruck(b, at);
         } else if (r === 'shut' || r === 'slow') {
           const dx = c.pos.x - b.pos.x, dz = c.pos.z - b.pos.z, l = Math.hypot(dx, dz) || 1;
           if (r === 'shut') c.vel = { x: (dx / l) * 6, y: 5, z: (dz / l) * 6 };
@@ -3653,7 +3800,7 @@ export class Sim {
       }
     });
     // The gates: open while all their plates are down (shut again only once the way's clear)
-    for (const gate of new Set(plates.map((pl) => pl.gate))) {
+    for (const gate of this.gates) {
       const blocks = this.level.blocks.filter((b) => b.group === gate);
       const mid = blocks.length ? { x: (blocks[0].min.x + blocks[0].max.x) / 2, y: blocks[0].min.y, z: (blocks[0].min.z + blocks[0].max.z) / 2 } : { ...p.pos };
       const open = this.gateOpen(gate);
@@ -3762,7 +3909,7 @@ export class Sim {
 
   private retune(): void {
     this.tuning = this.upgrades.has('springCoils') && this.tools.has('springBoots') ? { ...TUNING, airJumpSpeed: UPGRADE.airJumpSpeed } : TUNING;
-    if (this.level.viewports || this.level.rails) this.tuning = { ...this.tuning, airKeep: true }; // (the Viewport Gun's flings, flying off rails)
+    if (this.level.viewports || this.level.rails) this.tuning = { ...this.tuning, airKeep: true, soar: this.level.viewports ? 0.5 : 1 }; // (the Viewport Gun's flings, flying off rails)
     if (this.cosmos?.light) this.tuning = { ...this.tuning, gravity: this.tuning.gravity * COSMOS.pull, maxFall: this.tuning.maxFall * 0.6, airKeep: true };
     if (this.level.deep) this.tuning = { ...this.tuning, swim: true, airKeep: true };
     if (this.level.walker) {
@@ -4950,7 +5097,7 @@ export class Sim {
       this.emit({ type: 'champ', what: 'start', kind: c.spec.kind, at: { ...c.spec.at } });
       return;
     }
-    const out = stepChamp(c, dt, { feet: p.pos, chest: this.chest(), grounded: p.grounded, tall: bodyOf(p).hi.y, safe: this.invuln > 0 || this.dying > 0, ghost: ghosted(this.clipDash), rng: this.rng });
+    const out = stepChamp(c, dt, { feet: p.pos, chest: this.chest(), grounded: p.grounded, tall: bodyOf(p).hi.y, safe: this.invuln > 0 || this.dying > 0, ghost: ghosted(this.clipDash), ports: this.viewports?.ports, rng: this.rng });
     if (out.changed) this.updateSolids();
     for (const q of out.cues) this.emit({ type: 'champ', what: q.what, kind: c.spec.kind, at: q.at });
     this.enemyShots.push(...out.shots);
@@ -5208,6 +5355,7 @@ export class Sim {
   }
 
   step(input: SimInput, dt: number): void {
+    dt = this.focused(input, dt);
     this.time += dt;
     if (this.pieces.length) {
       this.enemies.push(...this.pieces);
@@ -5391,6 +5539,7 @@ export class Sim {
     if (ev.slid) this.emit({ type: 'slide' });
     if (ev.jumped) this.emit({ type: 'jump' });
     if (ev.airJumped) this.emit({ type: 'airJump', at: { ...p.pos } });
+    if (ev.landed) this.landed = ev.landSpeed;
     if (ev.landed) this.emit({ type: 'land', speed: ev.landSpeed });
 
     if (p.grounded || (this.grind && this.level.grindRun) || (this.deep && p.inWater)) { // (a grind run's checkpoints are over its rails)
@@ -5479,7 +5628,8 @@ export class Sim {
     }
 
     this.handleFire(input, dt);
-    if (this.cubes.length) this.stepCubes(dt);
+    if (this.cubes.length || this.level.sorter) this.stepCubes(dt);
+    this.stepSorter(dt);
 
     // Player shots
     const targets = this.hittables();
@@ -5883,7 +6033,21 @@ export class Sim {
         const onTop =
           b.mode !== 'dead' && b.mode !== 'dying' && b.mode !== 'dormant' && !this.cinema &&
           Math.abs(p.pos.x - b.pos.x) < DEPTH.half + 0.3 && Math.abs(p.pos.z - b.pos.z) < DEPTH.half + 0.3 && p.pos.y >= depthTop(b) - 0.2;
-        if (onTop && (p.grounded || p.vel.y <= 0)) {
+        if (dpo.aimed) this.emit({ type: 'depthLight', what: 'aim', at: eyeAt(b) });
+        if (dpo.lit) this.emit({ type: 'depthLight', what: 'lit', at: eyeAt(b) });
+        if (b.depth.beam) this.depthLight(b, dt);
+        const dived = onTop && p.grounded ? depthDive(b, this.landed) : 'shut';
+        if (dived === 'hit') {
+          // The heaviest thing in here: down through its top, and thrown back out of it
+          const a = Math.atan2(p.pos.x - b.pos.x, p.pos.z - b.pos.z);
+          p.vel = { x: Math.sin(a) * DEPTH.dive.out, y: DEPTH.dive.up, z: Math.cos(a) * DEPTH.dive.out };
+          p.grounded = false;
+          p.jumping = false;
+          this.landed = 0;
+          this.invuln = Math.max(this.invuln, 1.6);
+          this.emit({ type: 'depthDived', at: { ...p.pos } });
+          this.depthStruck(b, { ...p.pos });
+        } else if (onTop && (p.grounded || (p.vel.y <= 0 && !(depthAct(b) === 3 && hatchOpen(b))))) {
           let dx = p.pos.x - b.pos.x, dz = p.pos.z - b.pos.z;
           if (Math.hypot(dx, dz) < 0.2) dx = 1;
           const d = Math.hypot(dx, dz);
@@ -5892,8 +6056,8 @@ export class Sim {
           p.vel.y = DEPTH.shrug.up;
           p.grounded = false;
           p.jumping = false;
-          this.emit({ type: 'depthShrug', at: { ...p.pos } });
-          this.hurt(DEPTH.contactDamage, null);
+          this.emit({ type: 'depthShrug', at: { ...p.pos }, slow: dived === 'slow' });
+          if (depthAct(b) !== 3) this.hurt(DEPTH.contactDamage, null);
         }
         for (const w of b.depth.rings) {
           if (ringHits(w, p.pos)) {
@@ -6075,8 +6239,19 @@ export class Sim {
       }
       // Reeling from a hit (knocked back, launched, juggled): moved by it, nothing it does counts
       ebbPoise(e, dt);
+      if (this.viewports) this.dropThrough(e, dt);
       if (e.alive && reeling(e)) {
+        const falling = -e.vel.y;
         const r = stepStagger(e, dt, solids, this.level.killY, this.time);
+        if (e.tossed && !e.alive) this.emit({ type: 'enemyKilled', at: { ...e.pos }, kind: e.kind, crit: false, big: false }); // (off into the dark)
+        else if (e.tossed && r.landed) {
+          // Down: it's hurt, and so's whatever it came down on
+          e.tossed = false;
+          const hurt = Math.max(0, falling - TOSS.from) * TOSS.each;
+          this.emit({ type: 'sorter', what: 'crashed', at: { ...e.pos } });
+          for (const k of this.enemies) if (k !== e && k.alive && !k.under && Math.hypot(k.pos.x - e.pos.x, k.pos.y - e.pos.y, k.pos.z - e.pos.z) < TOSS.under + k.radius) this.hitEnemy(k, hurt, { ...k.pos }, undefined, false, 'blast');
+          if (hurt > 0) this.hitEnemy(e, hurt, { ...e.pos }, { x: 0, y: -1, z: 0 }, false, 'blast');
+        }
         if (r.pinned) {
           this.emit({ type: 'pinned', at: r.pinned });
           this.hitEnemy(e, REACT.pin.damage, r.pinned);
@@ -6126,6 +6301,7 @@ export class Sim {
     // Enemy shots
     for (let i = this.enemyShots.length - 1; i >= 0; i--) {
       const s = this.enemyShots[i];
+      if (this.sendBack(s, dt)) { this.enemyShots.splice(i, 1); continue; }
       const r = stepEnemyShot(s, dt, s.phase ? [] : solids, ghosted(this.clipDash) ? NOWHERE : bodyBox(p.pos, bodyOf(p)));
       if (!r) continue;
       this.enemyShots.splice(i, 1);

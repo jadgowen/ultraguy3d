@@ -1015,43 +1015,46 @@ export const DEPTHWORKS: Record<string, Line[]> = {
   ],
   glass: [R("Glass all the way across. You can't get through it, but a viewport shot can. Put one on the far wall, and one on this side.")],
   ledge: [R("Way too high to jump. But there's a pale patch of floor, and a pale wall up on the ledge. In through the floor, out of the wall. Don't think about it too hard.")],
-  fetch: [
-    R("A sorting cube, behind the glass. And a plate this side: that's what opens the far door."),
-    R("Go over, get it (the use button picks it up and puts it down), and bring it back through with you."),
+  sort: [
+    R("Whoa. That's... that's our street. That's the BUS. It's got the whole world on belts in here, going by how far away it is."),
+    R("And there's no floor. Okay. What goes in fast comes out fast. There's a pale panel on that deck way down there, and one up over the door behind you. Put one in each. Then jump."),
   ],
-  fling: [
-    R("That's too far to jump. Even for you. But what goes in fast comes out fast."),
-    R("The magenta one on that pillar's far face: from the little glass balcony, you can see it. The green one on the floor at the foot of the steps. Then up, and drop in."),
+  flung: [
+    R("WHEEEE! Sorry. That was me."),
+    R("Next one's on a crane! It comes, it goes. Put one on it while it's near, wait till it's over the far side, and walk through this one by you."),
   ],
-  flung: [R("WHEEEE! Sorry. That was me. Nice flying.")],
-  drop: [R("That plate's up on a pillar, and it wants a cube. Pale ceiling right over it, though. And a pale bit of floor by the cube...")],
+  crane: [
+    R("Okay, same trick, but it won't hold still. Pale floor down in that pit. And a panel over your head, going side to side."),
+    R("Whatever way it's lined up when you come out, that's the way you fly. You want the window. You do NOT want the wall."),
+  ],
+  sorted: [R("You flew through a WINDOW! From a hole! I'm writing all of this down.")],
+  returns: [
+    R("Machines. Lots of machines. And you haven't got a blaster. Hm."),
+    R("But they have! A viewport'll take a shot as well as it takes you. One where they're shooting, one looking back at them."),
+    R("And if one walks over one in the floor... there's a pale bit of ceiling right over that hole. I'm just saying."),
+  ],
+  returned: [R("HA! Return to sender! It bends round to find one of them, too. All you've got to do is catch it.")],
+  cleared: [R("That's all of them! Door's open. Nobody here but you and a hole.")],
   belt: [
     R("A sorting belt, behind glass. It takes that cube along to the end and drops it down the slot. Then round it comes again."),
     R("There's a pale panel across the slot. And a pale bit of ceiling over the plate on your side. Catch it."),
   ],
-  scrub: [
-    R("See that shimmer across the room? A scrub field. Walk through it and it wipes your viewports. Both of them."),
-    R("And it won't let a cube through: it sends it back where it came from. But a viewport shot goes over it. Two pale walls, one each side..."),
+  light: [
+    R("Don't touch that beam! It's sorting light, it's what CULL uses to see how far off things are. It'll take your eyebrows off."),
+    R("There's an eye over the door, though, and it's looking for some. Light goes through viewports same as anything. Bend it round."),
   ],
-  line: [
-    R("Two plates this time, and the door wants both of them down."),
-    R("One's up on that ledge, one's by the door. One cube this side of the field, one up on that shelf. And don't put either on the belt: it runs straight into the field."),
+  gallery: [
+    R("Gun posts, all down one side, and they can all see you. Stay behind something!"),
+    R("There's a beam up there, though. And a panel on a crane that goes past every single one of them. Oh, I like this one. Point it at the panel. Go on."),
   ],
-  well: [
-    R("A pit, and the way on's up on that shelf at the far end. Too high to jump. Way too high."),
-    R("Pale floor down there under the lip, and a pale top on that post by the shelf. Here's the thing: you come out going as fast as you went in. So go in from as high as you can. Jump!"),
-  ],
-  welled: [R("Up and over! See? Fall far enough and you can fall UP.")],
-  hold: [
-    R("Two plates again, one cube. The cube's goes by the door, and the other's up on that balcony. That one's yours."),
-    R("Stand on it and the door opens. Step off and it shuts. So don't step off. Look through the door from up there, there's a pale patch past it..."),
-  ],
+  dark: [R("It's all gone quiet. This is the far end: hardly anything gets this far back. It doesn't bother to draw it.")],
+  planeTwo: [R("Keep going! Under the bar, down in the pit, and out behind you!")],
+  caught: [R("It got you! It's the far plane: past that there isn't anything, not even you. Quicker this time. Look where the next one goes while you're running.")],
   fall: [
     R("Too wide to jump, and nothing to stand on half way. You need speed, lots of it. And you know where speed comes from. Falling."),
-    R("Pale floor by the edge, pale ceiling right over it. One in each and you'll fall forever, faster and faster. Then, while you're falling, put one on the wall behind you. High up."),
+    R("Pale floor by the edge, pale ceiling right over it. One in each and you'll fall forever, faster and faster."),
+    R("Then, while you're falling, AIM: it'll all slow down for you a bit. Put the ceiling one on the wall behind you instead. High up."),
   ],
-  fell: [R("You fell sideways! Across a whole room! HA!")],
-  scrubbed: [R("Scrubbed! It's gone back where it started. Cubes go round the field, not through it.")],
   hall: [
     P('bweep... (it has gone very quiet)'),
     R("The crates are in there. And something else. Something tall."),
@@ -1067,7 +1070,7 @@ export const DEPTHWORKS: Record<string, Line[]> = {
     R("It's DEPTH! Nothing you've got will scratch those plates. But Pip says it opens up on top after it's had a go at you. And the chutes keep dropping cubes..."),
     R("See the four pale panels in the ceiling? One over each corner of its top. The one that's glowing gold is over the next hatch."),
   ],
-  retry: [R("It's armour everywhere but the hatch on top. When the hatch glows, get a cube to fall on it: viewport in the gold ceiling panel, the other on the floor.")],
+  retry: [R("Hatch glowing? Drop a cube on it. Lens on its back? Send its own light round behind it. Wide open? Then it's you: fall round and round, and then in.")],
   opened: [R("The hatch is OPEN! Viewport in the gold ceiling panel, the other one on the floor, and drop a cube in!")],
   shrug: [R("It won't have you up there! Stay down on the floor, and send the cubes up instead.")],
   clang: [R("It bounced off! It has to land on the open hatch. And from high up: it has to come down HARD.")],
@@ -1075,7 +1078,22 @@ export const DEPTHWORKS: Record<string, Line[]> = {
     D('THAT... WAS NOT... IN FRONT OF ME.'),
     R("It felt that! But look: the hatch has moved round. Move your ceiling one to go with it."),
   ],
-  half: [D('YOU ARE IN THE WRONG... ORDER.')],
+  actTwo: [
+    D('NO MORE BOXES. I WILL LOOK AT YOU MYSELF.'),
+    R("It's shut the hatch! It's shut everything! But there's a lens on its BACK now, a big gold one. Look at the walls, they've got pale panels all the way round..."),
+  ],
+  lit: [R("That line's where it's going to burn! Get your back to a viewport, let it follow you, then get OUT of the way. And have the other one round behind it!")],
+  half: [D('YOU ARE IN THE WRONG... ORDER.'), R("Right in its own lens! One more like that!")],
+  actThree: [
+    D('THEN I WILL TAKE IT ALL. EVERYTHING. AT ONCE.'),
+    R("Its whole top's coming open! Cubes won't do it, they're not heavy enough. So what's the heaviest thing in here? ...It's you. Sorry. It's all that armour."),
+  ],
+  wide: [
+    R("It's WIDE open! Pale floor in the corners, pale ceiling right over each of them: round and round till you can't fall any faster."),
+    R("Then aim, put the ceiling one over the middle of it instead, and go in feet first!"),
+  ],
+  slow: [R("Not fast enough! Round and round first, two or three times. THEN over the top of it.")],
+  last: [D('TOO... NEAR...'), R("You went straight THROUGH it! Again! Do that again!")],
   flush: [
     D('Z-FIGHT.'),
     R("It wiped your viewports! Both of them! Put them back up!"),
@@ -1759,5 +1777,10 @@ export const CHAMPS: Record<string, { start: Line[]; open: Line[]; done: Line[] 
     start: [R("That's a mouse pointer. That's a real one. I think that's... I think that's how CULL sees us. From out there."), R("If it draws a box round you, don't be in the box!")],
     open: [R("It's thinking! Too much open at once. Shoot the little hourglass!")],
     done: [R("Not responding. Good. Leave it like that. It's only a little way now.")],
+  },
+  stamp: {
+    start: [R("You fell SIDEWAYS! Across a whole ROOM! Ha! Now what's... is that a rubber stamp?"), R("It says REJECTED. It's the size of the VAN. Don't let it put you in the wrong pile!"), R("Hang on. It'll stamp anything you stand on. So stand on a viewport. Then DON'T.")],
+    open: [R("It's gone in one and come out of the other! It's stuck! Get round there and give that pad what for!")],
+    done: [R("Returned to sender. Right. The quiet's back. I don't think I like the quiet.")],
   },
 };

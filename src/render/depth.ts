@@ -13,7 +13,7 @@
 import * as THREE from 'three';
 import { chamfer, hose, paint, parts, plate, rod, turned, wear } from './armour';
 import type { Boss } from '../game/boss';
-import { DEPTH, QUARTERS, eyeIn, hatchOpen, lidIn, plateIn, shed } from '../game/depth';
+import { DEPTH, QUARTERS, depthAct, eyeIn, hatchOpen, lidIn, plateIn, shed } from '../game/depth';
 import type { Vec3 } from '../game/collision';
 import { CUBE, type Cube, type PlateSpec, VIEWPORT, type Viewport, type ViewportState } from '../game/viewport';
 
@@ -59,6 +59,8 @@ interface PortView {
   mat: THREE.ShaderMaterial;
   target: THREE.WebGLRenderTarget;
   last: Viewport | null;
+  /** Where it was drawn. */
+  at: Vec3 | null;
   pop: number;
 }
 
@@ -102,7 +104,7 @@ export class ViewportMeshes {
       g.add(view, glow, ring);
       g.visible = false;
       this.root.add(g);
-      this.ports.push({ frame: g, ring, glow, view, mat, target, last: null, pop: 0 });
+      this.ports.push({ frame: g, ring, glow, view, mat, target, last: null, at: null, pop: 0 });
     }
   }
 
@@ -175,6 +177,10 @@ export class ViewportMeshes {
         pv.last = p;
         pv.pop = 1;
         pv.frame.matrixAutoUpdate = false;
+      }
+      if (pv.pop === 1 || pv.at !== p.at) {
+        // (New, or on a panel that's moving)
+        pv.at = p.at;
         pv.frame.matrix.copy(frame(p));
         pv.frame.matrix.multiply(new THREE.Matrix4().makeScale(p.hw, p.hh, 1));
         pv.frame.matrixWorldNeedsUpdate = true;
@@ -447,6 +453,13 @@ export class DepthMesh {
   private readonly marks: THREE.Group[] = [];
   private readonly markMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   private readonly columnMat = new THREE.MeshBasicMaterial({ color: '#dff6ff', transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false });
+  /** The lens on its back (its second act), and the glow in it. */
+  private readonly lens = new THREE.Group();
+  private readonly lensMat = new THREE.MeshBasicMaterial({ color: '#ffb040' });
+  private readonly lensGlow = new THREE.MeshBasicMaterial({ color: '#ffb040', transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  /** What's inside it (its last): the whole of its top open, and light coming up out of it. */
+  private readonly well: THREE.Mesh;
+  private readonly wellMat = new THREE.MeshBasicMaterial({ color: '#ff8a3a', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   private readonly world = new THREE.Group();
   private readonly spin: number[] = [];
   /** Where it stands before it's stacked: a square seam of light in the floor. */
@@ -503,6 +516,17 @@ export class DepthMesh {
     glass.position.z = -R + 0.42;
     this.eyeRing.add(this.eye, glass);
     this.eyeRing.position.y = DEPTH.centreY;
+    this.lens.position.z = R;
+    wear(this.lens, parts('depthLens', (f) => {
+      f.put('hull', turned([[0.2, -0.5], [1.5, -0.4], [1.62, -0.1], [1.5, 0.2], [1.32, 0.3], [1.2, 0.1]], 40), 0, 0, 0, Math.PI / 2);
+      f.round(12, () => f.put('chrome', rod(0.05, 0.1, 6), 0, 1.44, 0.24, Math.PI / 2));
+      f.round(4, () => f.put('steel', chamfer(0.3, 0.7, 0.4, 0.05), 0, 1.75, -0.05));
+    }, 0.5), { hull: paint('#c58a24', { metal: 0.4, worn: 0.6 }) });
+    this.lens.add(new THREE.Mesh(new THREE.SphereGeometry(1.2, 28, 12, 0, Math.PI * 2, 0, 1).rotateX(Math.PI / 2).scale(1, 1, 0.5).translate(0, 0, -0.35), this.lensMat), new THREE.Mesh(new THREE.RingGeometry(1.6, 1.95, 44).translate(0, 0, 0.1), this.lensGlow));
+    this.eyeRing.add(this.lens);
+    this.well = new THREE.Mesh(new THREE.CylinderGeometry(DEPTH.half * 1.25, DEPTH.half * 0.9, 5, 4, 1, true).rotateY(Math.PI / 4), this.wellMat);
+    this.well.position.y = DEPTH.height + 2;
+    this.root.add(this.well);
     this.root.add(this.eyeRing);
     // The top: four armour quarters, the hatch's glow under
     const top = DEPTH.height;
@@ -573,13 +597,19 @@ export class DepthMesh {
     this.eyeRing.rotation.y = b.yaw;
     // (Broken: it flickers out)
     const flicker = shudder > 0 && Math.sin(time * 47) > shudder * 1.6 - 0.8;
-    this.eyeMat.color.set(flicker ? '#bfe8ff' : b.mode === 'dazed' || b.mode === 'dying' || b.mode === 'dead' ? '#304050' : b.charge > 0.5 ? '#ffffff' : '#bfe8ff');
+    this.eyeMat.color.set(flicker ? '#bfe8ff' : b.mode === 'dazed' || b.mode === 'dying' || b.mode === 'dead' ? '#304050' : d.beam ? (d.beam.lit ? '#fff0c0' : '#ff7a4a') : b.charge > 0.5 ? '#ffffff' : '#bfe8ff');
     this.eye.scale.set(1, b.mode === 'dazed' ? 0.2 : Math.max(0.02, eyeOpen), 1);
     this.eyeRing.visible = shed(Math.max(0, dt0), 5) <= 0 && (cine ? b.t >= DEPTH.cine.lidAt : intro > 0.5);
     // The hatch: its quarter marked, slid open while it's open
-    const open = hatchOpen(b);
+    const open = hatchOpen(b), act = depthAct(b), dead = b.mode === 'dying' || b.mode === 'dead';
+    this.lens.visible = act === 2 && !dead;
+    const fed = Math.min(1, (d.beam?.feed ?? 0) / DEPTH.beam.feed);
+    this.lensMat.color.set(fed > 0 ? '#ffffff' : '#ffb040');
+    this.lensGlow.opacity = 0.25 + 0.2 * Math.sin(time * 5) + fed * 0.5;
+    if (fed > 0) this.shake = Math.max(this.shake, 0.5);
+    this.wellMat.opacity += ((act === 3 && open ? 0.28 + 0.1 * Math.sin(time * 7) : 0) - this.wellMat.opacity) * Math.min(1, dt * 5);
     this.quarters.forEach(({ g: m, mat }, i) => {
-      const hatch = i === d.hatch;
+      const hatch = act === 3 || (act === 1 && i === d.hatch);
       mat.emissive.set(hatch ? '#ffa020' : '#000000');
       mat.emissiveIntensity = hatch ? (open ? 0.6 : 0.15 + 0.1 * Math.sin(time * 4)) : 0;
       const q = QUARTERS[i];
@@ -592,8 +622,9 @@ export class DepthMesh {
       m.visible = lid > 0;
     });
     const hq = QUARTERS[d.hatch];
-    this.hatchGlow.position.x = hq.x;
-    this.hatchGlow.position.z = hq.z;
+    this.hatchGlow.position.x = act === 3 ? 0 : hq.x;
+    this.hatchGlow.position.z = act === 3 ? 0 : hq.z;
+    this.hatchGlow.scale.setScalar(act === 3 ? 2.1 : 1);
     this.hatchMat.opacity = open ? 0.6 + 0.3 * Math.sin(time * 8) : 0;
     this.light.intensity = open ? 3 : b.flash > 0 ? 4 : 0;
     this.light.position.set(hq.x, DEPTH.height + 1, hq.z);

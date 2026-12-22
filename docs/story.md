@@ -198,23 +198,21 @@ cooked its focus, and only
 the Depth Works make focus crystals. Rivet lends you his prototype **Viewport Gun**: fire puts up a green viewport,
 the blast a magenta one, on pale screen panels only. Walk in one, out of the other, with your speed.
 *Boss: DEPTH, the one that sorts. You get: the Ultra Gun back.*
-*As built:* five chambers. Past glass (the shot goes through, you don't); up a ledge (in through the floor, out of
-the wall); a cube fetched from behind glass to a plate; a fling across a chasm (off a perch into a floor viewport,
-out of a pillar's far face); a cube dropped through the ceiling onto a plate up on a pillar.
-*Moved and lengthened (round 103):* it comes before RAY now (Mission 4), so it's played with only the first three
-tools. Eight chambers: three more, with sorting belts (they carry you and cubes along), scrub fields (walk through
-one and your viewports are wiped; a cube can't get through one, it's sent back where it came from) and gates that
-want two plates. The belt: a cube rides a belt behind glass to a slot; a viewport in the slot's far side catches it,
-out of the ceiling onto the plate. The scrub: the cube's past the field, so it goes back round through two walls'
-viewports. The line: two plates, one up on a ledge (dropped in from this side of the field, out of the ceiling),
-one by the door, its cube up on a shelf (in through the floor, out of the wall onto it); the belt down the middle
-runs into the field. The rooms dressed: panelled walls, diamond-plate floors, striped gates and door frames with
-the chamber's number and a lamp that goes green, light strips, pipes, framed glass.
-*The fight:* DEPTH is a tower of turning plates, pale at the top to black at the foot, one eye going round it.
-Nothing hurts it. It sends rings across the floor and columns of light down where you stand; after each, a hatch
-opens in one quarter of its top. Chutes in the corners drop cubes: drop one through a ceiling viewport onto the
-open hatch (the ceiling's only panels are four, one over each quarter of its top; the next hatch's glows
-gold). Stand on it and it shrugs you off. Four hits; the hatch moves round after each; from half health it flushes your viewports ("Z-FIGHT"). The first time in, it stacks itself up out of the floor, plate by plate, shuts its armour, opens its eye, and sorts you: a column of light, just beside you.
+*As built (round 202):* the Works sort the world by how far off it is, so the way through goes from near (pale) to
+far (black), and down. Past glass; up a ledge. **The Sort:** the whole world going by on belts, houses and trees and the
+bus, in one great hall, and three ways over it: a fling off the gantry; a panel on a crane; a fling out of a panel that
+only lines up with the window now and then. **Returns:** a floor full of machines and no blaster; their shots come out
+of a viewport yours, and one that walks over a viewport in the floor comes out over the hole. The belt (a cube, caught).
+**Sorting light:** a beam, bent round into an eye; then off a crane, down a gallery of gun posts. **The far plane:**
+it's coming, and past it there isn't anything. **Far:** round and round, floor to ceiling, and out over the dark, slowed
+(focus) to put the last one up as you fall. REJECTED, a rubber stamp the size of a van: get it to stamp on a viewport.
+*The fight:* DEPTH is a tower of turning plates, pale at the top to black at the foot, one eye going round it. Rings
+over the floor, columns of light where you stand. Three acts, two hits each. *Boxes:* a hatch opens in one quarter of its
+top; drop a cube on it through the ceiling. *Light:* it shuts the hatch and looks at you itself, and its look burns; it
+has a lens on its back; send its own light round behind it. *You:* it opens right up to take everything at once, and
+cubes aren't heavy enough. Fall round and round till you can't fall faster, then in over the top. As each act begins it
+wipes your viewports ("Z-FIGHT"). The first time in, it stacks itself up out of the floor, plate by plate, shuts its
+armour, opens its eye, and sorts you: a column of light, just beside you.
 
 **5. LINE OF SIGHT** (RAY's lighthouse, out past the city on its own causeway). **Get there unseen.** It used to
 bring ships in. RAY lives in the top of it now, and everything the light touches, it sees.

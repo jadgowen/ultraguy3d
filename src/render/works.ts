@@ -16,13 +16,13 @@
 import * as THREE from 'three';
 import type { Box } from '../game/collision';
 import type { Block } from '../game/level';
+import { COLLAPSE_PLANE } from './world';
 
 export interface WorksLayout {
-  rooms: { n: number; z0: number; z1: number; y: number; h: number }[];
+  rooms: { n: number; z0: number; z1: number; y: number; h: number; w: number }[];
   doors: { n: number; z: number; dy: number }[];
   door: { x0: number; x1: number; h: number };
-  width: number;
-  hall?: { x0: number; x1: number; z0: number; z1: number; y: number; h: number; depth: { x: number; z: number; half: number }; tiles: Box[] };
+  hall?: { x0: number; x1: number; z0: number; z1: number; y: number; h: number; depth: { x: number; z: number; half: number }; tiles: Box[]; over: Box[] };
 }
 
 const HAZARD = '#e0a820';
@@ -104,7 +104,6 @@ export class WorksDressing {
 
   constructor(scene: THREE.Object3D, layout: WorksLayout, blocks: readonly Block[], fields: readonly Box[]) {
     scene.add(this.root);
-    const W = layout.width;
     const metal = new THREE.MeshStandardMaterial({ color: '#2a2f36', roughness: 0.45, metalness: 0.7 });
     const hazard = new THREE.MeshStandardMaterial({ color: HAZARD, roughness: 0.6, metalness: 0.2 });
     const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number): THREE.Mesh => {
@@ -125,7 +124,7 @@ export class WorksDressing {
     for (const r of layout.rooms) {
       const top = r.y + r.h;
       const len = r.z0 - r.z1;
-      for (const sx of [-3, 3]) {
+      for (const sx of r.w > 10 ? [-r.w * 0.7, -r.w * 0.25, r.w * 0.25, r.w * 0.7] : [-3, 3]) {
         for (let z = r.z0 - 1.5; z > r.z1 + 1.5; z -= 4) {
           const l = Math.min(3, z - r.z1 - 1.5);
           if (l < 1) break;
@@ -135,7 +134,7 @@ export class WorksDressing {
       }
       const pipe = new THREE.CylinderGeometry(0.11, 0.11, len, 10).rotateX(Math.PI / 2);
       for (const side of [-1, 1]) {
-        const x = side * (W - 0.22);
+        const x = side * (r.w - 0.22);
         add(pipe, pipeA, x, top - 0.7, (r.z0 + r.z1) / 2);
         add(pipe, pipeB, x - side * 0.05, top - 1.05, (r.z0 + r.z1) / 2);
         for (let z = r.z0 - 2; z > r.z1; z -= 4) boxAt(bx(x - 0.04 + side * 0.1, top - 1.25, z - 0.06, x + 0.04 + side * 0.1, top - 0.5, z + 0.06), metal);
@@ -239,6 +238,10 @@ export class WorksDressing {
 
     // The scrub fields
     const emitter = new THREE.MeshStandardMaterial({ color: '#2a1414', emissive: RED, emissiveIntensity: 0.8, roughness: 0.4, metalness: 0.6 });
+    this.root.traverse((o) => {
+      const m = (o as THREE.Mesh).material as THREE.Material | undefined;
+      if (m) m.clippingPlanes = [COLLAPSE_PLANE];
+    });
     for (const f of fields) {
       const mat = new THREE.ShaderMaterial({
         uniforms: { time: { value: 0 }, flare: { value: 0 } },
@@ -327,7 +330,7 @@ export class WorksDressing {
       this.pad.push(mat);
     }
     // A frame of gold light just under each ceiling panel (lit by sync, for the hatch that's next)
-    for (const t of H.tiles) {
+    for (const t of [...H.tiles, ...H.over]) {
       const w = t.max.x - t.min.x, d2 = t.max.z - t.min.z;
       const mat = new THREE.MeshBasicMaterial({ color: '#ffd040', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
       const shape = new THREE.Shape();
@@ -365,10 +368,11 @@ export class WorksDressing {
     for (const f of this.fields) if (Math.abs(at.z - (f.box.min.z + f.box.max.z) / 2) < 3) f.flare = 1;
   }
 
-  /** `hatch`: DEPTH's next (or open) hatch, which quarter, and whether it's open now. */
-  sync(time: number, dt: number, shut: (gate: string) => boolean, hatch: { i: number; open: boolean } | null = null): void {
+  /** `hatch`: DEPTH's next (or open) hatch, which quarter, and whether it's open now. In its last act, they're all
+   *  open at once, and it's the four in the corners too: round and round, then in. */
+  sync(time: number, dt: number, shut: (gate: string) => boolean, hatch: { i: number; open: boolean; act?: number } | null = null): void {
     this.tileGlow.forEach((m, i) => {
-      const on = hatch?.i === i;
+      const on = hatch?.act === 3 ? true : hatch?.act === 2 ? false : hatch?.i === i;
       const want = on ? (hatch!.open ? 0.85 + 0.15 * Math.sin(time * 10) : 0.22 + 0.1 * Math.sin(time * 3)) : 0;
       m.opacity += (want - m.opacity) * Math.min(1, dt * 8);
     });

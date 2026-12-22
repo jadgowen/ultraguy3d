@@ -1,20 +1,30 @@
 // DEPTH, the lieutenant that sorts (Mission 8, docs/story.md): CULL's depth buffer, a tower of sorting plates
 // standing in the middle of its hall, one great eye going round it. It never moves, and nothing you have can
 // hurt it: the Ultra Gun's broken, and a blade or a blast glances off its plates. What hurts it is weight.
-// After it attacks it opens a hatch in one quarter of its armoured top (the glowing one), for a few seconds;
-// a cube that comes down on the open hatch hard enough (dropped through a viewport on the ceiling over it) is
-// a hit. Four hits. After each it reels, and the hatch moves round to the next quarter, so the viewport over it
-// has to move too. Chutes in the walls keep the floor stocked with cubes.
-//   It attacks by sorting: rings of light sent out across the floor (jump them), and columns of light dropped
-//   where you stand (keep moving). From half health, every other time, it flushes your viewports too ("Z-FIGHT").
+// Three acts, two hits each:
+//   1. The hatch. After it attacks it opens a hatch in one quarter of its armoured top (the glowing one), for a few
+//      seconds; a cube that comes down on it hard enough (dropped through a viewport on the ceiling over it) is a hit.
+//      The hatch moves round to the next quarter after.
+//   2. Its own light. It shuts the hatch for good, and lights its eye: a thin line follows you, stops, and burns, then
+//      creeps after you. Its back's a lens. Let it burn into a viewport, with the other one round behind it.
+//   3. You. It opens the whole of its top to swallow the hall. Cubes aren't heavy enough. You are, if you come down
+//      fast enough: round and round, floor to ceiling, and then the ceiling over it.
+// Between times it sorts: rings of light across the floor (jump them), and columns of light where you stand (keep
+// moving). As each act begins it wipes your viewports ("Z-FIGHT").
 // The tower itself is a level block (src/levels/depthworks.ts), so you and the cubes stand on it like anything.
 // Pure logic; boss.ts calls in here (types only from there), and the sim tells it when a cube lands on it.
 import type { Boss, BossContext, BossMode, BossSpawn } from './boss';
 import type { Vec3 } from './collision';
 import type { Wave } from './vertex';
+import type { LightPath } from './sorter';
 
 export const DEPTH = {
-  hp: 4,
+  hp: 6,
+  /** Its light: how long the line follows you, how far behind; how long it burns, how fast it creeps; how long on its
+   *  own lens is a hit; the damage. The lens is behind it, this far out, this big; light out of a viewport bends to it. */
+  beam: { aim: 1.5, lock: 0.35, lag: 9, burn: 3.6, creep: 1.7, feed: 0.8, damage: 5, out: 3.7, lens: 1.1, bend: 0.12, margin: 0.55 },
+  /** You, coming down on its open top: how fast you must be, and what it throws you back with. */
+  dive: { speed: 25, up: 15, out: 11, open: 16, ringEvery: 3.4 },
   /** Its footprint (half a side) and height, from the hall's floor; its eye, how high. */
   half: 2.4,
   height: 9,
@@ -84,8 +94,10 @@ export interface DepthState {
   floorY: number;
   /** Which quarter of its top the hatch is in (0..3: north-west, north-east, south-east, south-west). */
   hatch: number;
-  /** Attacks so far (from half health, every other one flushes your viewports). */
+  /** Attacks so far. */
   attacks: number;
+  /** Its light: where it's burning (or about to), whether it's lit yet, how long its own lens has had it. */
+  beam: { at: Vec3; lit: boolean; path: LightPath | null; feed: number } | null;
   rings: Wave[];
   marks: DepthMark[];
   fired: number;
@@ -105,6 +117,9 @@ export interface DepthOut {
   opened: boolean;
   shut: boolean;
   flush: boolean;
+  /** Its light: the line's on you; it burns. */
+  aimed: boolean;
+  lit: boolean;
   /** The cinematic: a plate stacked (its index), the armour shut, the eye open, you sorted (where). */
   plate: number | null;
   lid: boolean;
@@ -125,6 +140,8 @@ export const QUARTERS: readonly { x: number; z: number }[] = [
 ].map((q) => ({ x: (q.x * DEPTH.half) / 2, z: (q.z * DEPTH.half) / 2 }));
 
 const pick = <T,>(b: Boss, pair: readonly T[]) => pair[b.hp <= DEPTH.hp / 2 ? 1 : 0];
+/** Which act it's in: 1 the hatch, 2 its light, 3 you. */
+export const depthAct = (b: Boss): 1 | 2 | 3 => (b.hp > 4 ? 1 : b.hp > 2 ? 2 : 3);
 
 function setMode(b: Boss, mode: BossMode): void {
   if (mode !== 'idle') b.last = mode;
@@ -133,7 +150,7 @@ function setMode(b: Boss, mode: BossMode): void {
 }
 
 export function createDepth(spawn: BossSpawn): DepthState {
-  return { floorY: spawn.pos.y, hatch: 0, attacks: 0, rings: [], marks: [], fired: 0, eyeYaw: 0, cinematic: false };
+  return { floorY: spawn.pos.y, hatch: 0, attacks: 0, beam: null, rings: [], marks: [], fired: 0, eyeYaw: 0, cinematic: false };
 }
 
 export const depthCentre = (b: Boss): Vec3 => ({ x: b.pos.x, y: b.pos.y + DEPTH.centreY, z: b.pos.z });
@@ -165,17 +182,37 @@ export function depthImpact(b: Boss, at: Vec3, speed: number): 'hit' | 'shut' | 
   const q = quarterOf(b, at);
   if (q < 0) return null;
   if (speed < DEPTH.hitSpeed) return 'slow';
-  if (!hatchOpen(b) || q !== d.hatch) return 'shut';
+  if (depthAct(b) !== 1 || !hatchOpen(b) || q !== d.hatch) return 'shut';
+  d.hatch = (d.hatch + 1) % 4;
+  depthHurt(b);
+  return 'hit';
+}
+
+/** A hit, however it came. */
+export function depthHurt(b: Boss): void {
+  const d = b.depth!;
   b.hp = Math.max(0, b.hp - 1);
   b.flash = 0.4;
-  d.hatch = (d.hatch + 1) % 4;
+  b.charge = 0;
   d.marks = [];
+  d.beam = null;
   if (b.hp <= 0) {
     d.rings = [];
     setMode(b, 'dying');
   } else setMode(b, 'dazed');
+}
+
+/** You, down on its top this fast: a hit, too slow, or nothing doing (it isn't open). */
+export function depthDive(b: Boss, speed: number): 'hit' | 'slow' | 'shut' {
+  if (depthAct(b) !== 3 || !hatchOpen(b)) return 'shut';
+  if (speed < DEPTH.dive.speed) return 'slow';
+  depthHurt(b);
   return 'hit';
 }
+
+/** Its eye, and the lens on its back (they go round together). */
+export const eyeAt = (b: Boss): Vec3 => ({ x: b.pos.x - Math.sin(b.depth!.eyeYaw) * DEPTH.beam.out, y: b.pos.y + DEPTH.centreY, z: b.pos.z - Math.cos(b.depth!.eyeYaw) * DEPTH.beam.out });
+export const lensAt = (b: Boss): Vec3 => ({ x: b.pos.x + Math.sin(b.depth!.eyeYaw) * DEPTH.beam.out, y: b.pos.y + DEPTH.centreY, z: b.pos.z + Math.cos(b.depth!.eyeYaw) * DEPTH.beam.out });
 
 export function ringHits(w: Wave, feet: Vec3): boolean {
   if (w.hit) return false;
@@ -189,12 +226,13 @@ export function markHits(m: DepthMark, feet: Vec3): boolean {
 
 export function stepDepth(b: Boss, dt: number, ctx: BossContext): DepthOut {
   const d = b.depth!;
-  const out: DepthOut = { windup: false, ring: false, marked: null, fell: [], opened: false, shut: false, flush: false, plate: null, lid: false, eye: false, sorted: null, burst: false, shed: null, down: false };
+  const out: DepthOut = { windup: false, ring: false, marked: null, fell: [], opened: false, shut: false, flush: false, aimed: false, lit: false, plate: null, lid: false, eye: false, sorted: null, burst: false, shed: null, down: false };
   // Its eye follows you round the tower (in the cinematic, not till it's open)
   const want = Math.atan2(-(ctx.feet.x - b.pos.x), -(ctx.feet.z - b.pos.z));
   const dy = Math.atan2(Math.sin(want - d.eyeYaw), Math.cos(want - d.eyeYaw));
   const turning = !(b.mode === 'intro' && d.cinematic && b.t < DEPTH.cine.eyeAt);
-  if (turning) d.eyeYaw += Math.max(-dt * 1.6, Math.min(dt * 1.6, dy));
+  const rate = d.beam?.lit ? 0.12 : 1.6; // (burning, it can't look round)
+  if (turning) d.eyeYaw += Math.max(-dt * rate, Math.min(dt * rate, dy));
   b.yaw = d.eyeYaw;
   // Rings and columns run whatever it's doing
   for (let i = d.rings.length - 1; i >= 0; i--) {
@@ -215,10 +253,17 @@ export function stepDepth(b: Boss, dt: number, ctx: BossContext): DepthOut {
       if (m.show <= 0) d.marks.splice(i, 1);
     }
   }
-  /** After an attack: the hatch opens (and from half health, every other time, your viewports go). */
+  const act = depthAct(b);
+  /** After it's sorted a while: the hatch opens, or its eye lights, or its whole top does. */
   const opening = () => {
     d.attacks++;
-    if (b.hp <= DEPTH.hp / 2 && d.attacks % 2 === 0) out.flush = true;
+    if (act === 2) {
+      d.beam = { at: { ...ctx.feet }, lit: false, path: null, feed: 0 };
+      out.aimed = true;
+      setMode(b, 'gaze');
+      return;
+    }
+    d.fired = 0;
     out.opened = true;
     setMode(b, 'stuck');
   };
@@ -277,18 +322,48 @@ export function stepDepth(b: Boss, dt: number, ctx: BossContext): DepthOut {
     }
     case 'stuck':
       // The hatch open: drop something on it
-      if (b.t >= pick(b, DEPTH.open)) {
+      if (act === 3 && b.t >= DEPTH.dive.ringEvery * (d.fired + 0.6)) {
+        // (Wide open, it goes on sending rings out: you're better off in the air)
+        d.fired++;
+        d.rings.push({ centre: { x: b.pos.x, y: d.floorY, z: b.pos.z }, r: DEPTH.half, speed: DEPTH.ringSpeed[0], hit: false });
+        out.ring = true;
+      }
+      if (b.t >= (act === 3 ? DEPTH.dive.open : pick(b, DEPTH.open))) {
         out.shut = true;
         setMode(b, 'idle');
       }
       break;
+    case 'gaze': {
+      // Its light: the line follows you, stops, and burns; then it creeps after you. (The sim says where it goes,
+      // and whether its own lens has it.)
+      const L = DEPTH.beam, k = d.beam;
+      if (!k) { setMode(b, 'idle'); break; }
+      const dx = ctx.feet.x - k.at.x, dz = ctx.feet.z - k.at.z, l = Math.hypot(dx, dz);
+      const go = !k.lit ? (b.t < L.aim - L.lock ? l * Math.min(1, L.lag * dt) : 0) : Math.min(l, L.creep * dt);
+      if (l > 1e-3) k.at = { x: k.at.x + (dx / l) * go, y: d.floorY, z: k.at.z + (dz / l) * go };
+      b.charge = Math.min(1, b.t / L.aim);
+      if (!k.lit && b.t >= L.aim) {
+        k.lit = true;
+        out.lit = true;
+      }
+      if (b.t >= L.aim + L.burn) {
+        d.beam = null;
+        b.charge = 0;
+        setMode(b, 'idle');
+      }
+      break;
+    }
     case 'dazed':
-      // Hit: reeling, then on
-      if (b.t >= DEPTH.reel) setMode(b, 'idle');
+      // Hit: reeling, then on (and as a new act begins, your viewports go)
+      if (b.t >= DEPTH.reel) {
+        if (b.hp === 4 || b.hp === 2) out.flush = true;
+        setMode(b, 'idle');
+      }
       break;
     case 'dying': {
       d.rings = [];
       d.marks = [];
+      d.beam = null;
       const now = (at: number) => b.t - dt < at && b.t >= at;
       if (now(DEPTH.death.shudder)) out.burst = true;
       for (let i = 0; i < DEPTH.plates; i++) if (now(shedAt(i))) out.shed = i;

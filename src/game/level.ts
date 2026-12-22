@@ -13,6 +13,7 @@ import type { SliceSpec } from './slices';
 import type { DriftSpec } from './drift';
 import type { RangeSpot } from './range';
 import type { PlateSpec } from './viewport';
+import type { SorterSpec } from './sorter';
 import type { ProportionSpec } from './proportion';
 import type { MiniSpec } from './minicity';
 import type { DropshipSpec } from './dropship';
@@ -52,6 +53,8 @@ export interface Block extends Box {
   glitch?: boolean;
   /** A screen panel (Mission 8): the Viewport Gun's viewports go on it (src/game/viewport.ts). */
   screen?: boolean;
+  /** ...and in the middle of it, wherever on it you aim. */
+  snap?: boolean;
   /** A sorting belt (the Depth Works): it carries whatever stands on its top along at this velocity (m/s). */
   belt?: { x: number; z: number };
   /** A loose slab (Mission 2): it goes a moment after you're on it, and is back a while later (src/game/slices.ts). */
@@ -64,6 +67,8 @@ export interface Block extends Box {
   crash?: boolean;
   /** Drawn as this natural surface, not its kind's tiles (src/render/surfaces.ts). */
   look?: 'sand' | 'coral' | 'rock' | 'rust' | 'asphalt' | 'paving' | 'marble' | 'gravel' | 'boxcar' | 'girder' | 'planks' | 'mud' | 'bark' | 'reeds' | 'cobbles' | 'carpet' | 'fabric' | 'wood' | 'rack' | 'leaves' | 'concrete' | 'lab' | 'plate' | 'hazard';
+  /** ...in this colour, if not its usual. */
+  tone?: string;
 }
 
 /** A story trigger: walking into any of its areas fires it, once. */
@@ -349,6 +354,8 @@ export interface Level {
   /** Scrub fields (the Depth Works): walk through one and your viewports are wiped; a cube can't get through
    *  one (it's taken back where it came from). Viewports go over them. */
   fields?: Box[];
+  /** Sorting light, its eyes, and gates guarded by machines (the Depth Works: src/game/sorter.ts). */
+  sorter?: SorterSpec;
   /** Its miniboss (src/game/miniboss.ts): a ringed fight of waves between you and its boss. */
   miniboss?: MinibossSpec;
   /** Its champion (src/game/champion.ts): one big thing of its own, between you and its boss. */

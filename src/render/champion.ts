@@ -6,6 +6,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import type { Box } from '../game/collision';
 import { CHAMP, type Champ, type ChampKind } from '../game/champion';
 import { RINGER } from '../game/champs/ringer';
+import { STAMP } from '../game/champs/stamp';
 import { SNIPS } from '../game/champs/snips';
 import { WRECKER } from '../game/champs/wrecker';
 import { PanelMeshes } from './panels';
@@ -583,11 +584,91 @@ function cursor(): Model {
     panels.sync(dying ? [] : c.panels, time);
   } };
 }
+// --- REJECTED ---
+function stamp(): Model {
+  const root = new THREE.Group(), R = STAMP.radius;
+  const wood = std('#8a5a34', 0.45, 0.1), brass = std('#e8c070', 0.25, 0.9), iron = std('#2c3036', 0.5, 0.8), soft = new Soft('#ff3a4a');
+  /** What it prints: its word in a ring, worn. */
+  const ink = picture(512, 512, (g) => {
+    g.clearRect(0, 0, 512, 512);
+    g.strokeStyle = g.fillStyle = '#e8203a';
+    g.lineWidth = 18;
+    g.beginPath(); g.arc(256, 256, 236, 0, 7); g.stroke();
+    g.lineWidth = 6;
+    g.beginPath(); g.arc(256, 256, 206, 0, 7); g.stroke();
+    g.save(); g.translate(256, 256); g.rotate(-0.24);
+    g.fillRect(-250, -62, 500, 124);
+    g.globalCompositeOperation = 'destination-out';
+    g.font = 'bold 84px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('REJECTED', 0, 6);
+    g.restore();
+    g.globalCompositeOperation = 'destination-out';
+    for (let i = 0; i < 260; i++) g.fillRect((i * 197) % 512, (i * 331) % 512, 2 + (i % 5) * 2, 2 + (i % 3) * 2);
+  });
+  const make = () => {
+    const g = group(root);
+    // Its rubber, its block, its collar, its handle
+    put(g, new THREE.CylinderGeometry(R, R, 0.34, 48), soft.mat, 0, 0.17, 0);
+    const face = put(g, new THREE.CircleGeometry(R * 0.98, 48).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ map: ink, transparent: true, color: '#5a0c16' }), 0, -0.01, 0);
+    face.castShadow = false;
+    put(g, new THREE.CylinderGeometry(R * 1.04, R * 1.08, 0.5, 48), brass, 0, 0.58, 0);
+    put(g, new THREE.LatheGeometry([[0, 0], [R * 1.0, 0], [R * 0.96, 0.5], [R * 0.5, 0.95], [R * 0.3, 1.5], [R * 0.27, 2.2], [R * 0.46, 2.8], [R * 0.5, 3.4], [R * 0.36, 3.9], [0, 4.1]].map(([x, y]) => new THREE.Vector2(x, y)), 40), wood, 0, 0.82, 0);
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; put(g, new THREE.SphereGeometry(0.1, 8, 6), iron, Math.sin(a) * R * 1.07, 0.58, Math.cos(a) * R * 1.07); }
+    put(g, new THREE.TorusGeometry(R * 0.31, 0.09, 8, 28).rotateX(Math.PI / 2), brass, 0, 2.6, 0);
+    return g;
+  };
+  const main = make(), other = make();
+  // The arm it's on: sleeves, one in another, up into the dark; a carriage over
+  const arm = group(root), sleeves = [0.34, 0.46, 0.6].map((r) => put(arm, new THREE.CylinderGeometry(r, r, 1, 20), r > 0.5 ? iron : brass));
+  const car = put(root, new RoundedBoxGeometry(2.6, 0.9, 2.6, 3, 0.15), iron);
+  const rails = [-1, 1].map((s) => put(root, new THREE.BoxGeometry(40, 0.3, 0.3), iron, 0, 0, s));
+  // What it's stamped
+  const prints = Array.from({ length: 6 }, () => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(R * 2, R * 2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: ink, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    m.renderOrder = 2;
+    root.add(m);
+    return m;
+  });
+  let count = 0;
+  const up = new THREE.Vector3(0, 1, 0), n = new THREE.Vector3();
+  return { root, update(c, dt, time) {
+    const w = c.stamp!, dying = c.state === 'dying', y0 = c.spec.at.y, top = y0 + 19, t = w.through;
+    // (Through a viewport it's squeezed: in one end, thin; out of the other, and out it pops)
+    const sq = t ? 0.32 : 1;
+    main.position.set(c.pos.x, t ? y0 - 2.6 : c.pos.y + (dying ? Math.sin(c.t * 50) * 0.08 : 0), c.pos.z);
+    main.scale.set(sq, 1, sq);
+    main.rotation.y = Math.sin(time * 0.9) * 0.15;
+    if (dying && !t) { main.position.y = Math.max(y0 + 0.4, c.pos.y - c.t * c.t * 14); main.rotation.z = Math.min(1.35, c.t * 1.2); } else main.rotation.z = 0;
+    other.visible = !!t;
+    if (t) {
+      const out = smooth((c.t) * 7);
+      n.set(t.n.x, t.n.y, t.n.z);
+      // (Its rubber's its foot: foot first, out of it)
+      other.quaternion.setFromUnitVectors(up, n.clone().negate());
+      const reach = 1.5 * out + (c.mode === 'stuck' ? Math.sin(time * 22) * 0.05 : 0);
+      other.position.set(t.out.x, t.out.y, t.out.z).addScaledVector(n, reach);
+      other.scale.setScalar(0.62 * (0.5 + out * 0.5));
+    }
+    soft.update(!!t || dying, c.flash, time);
+    const y1 = main.position.y + 4.6, l = Math.max(0.5, top - y1);
+    sleeves.forEach((m, i) => { m.scale.y = l * (1 - i * 0.3); m.position.set(c.pos.x, top - (l * (1 - i * 0.3)) / 2, c.pos.z); });
+    car.position.set(c.pos.x, top, c.pos.z);
+    rails.forEach((r, i) => r.position.set(0, top + 0.6, c.pos.z + (i ? 1 : -1)));
+    if (w.prints < count) count = 0;
+    if (w.prints > count) {
+      count = w.prints;
+      const p = prints[count % prints.length];
+      p.position.set(w.print.x, y0 + 0.035, w.print.z);
+      p.rotation.y = count * 1.7;
+      (p.material as THREE.MeshBasicMaterial).opacity = 0.9;
+    }
+    for (const p of prints) { const m = p.material as THREE.MeshBasicMaterial; m.opacity = Math.max(0, m.opacity - dt * 0.11); p.visible = m.opacity > 0.01; }
+  } };
+}
 const cam = new THREE.Vector3();
 
-const MODELS: Record<ChampKind, (c: Champ) => Model> = { wrecker, snips, index, ringer, zfight, windup, tessellate, bobbin, cursor };
+const MODELS: Record<ChampKind, (c: Champ) => Model> = { wrecker, snips, index, ringer, zfight, windup, tessellate, bobbin, cursor, stamp };
 /** What bars the way for each: its colour. */
-const BAR: Record<ChampKind, string> = { wrecker: '#ffb020', snips: '#ff5a6a', index: '#ffcf6a', ringer: '#9ae0d8', zfight: '#ff40d0', windup: '#ffb020', tessellate: '#c0b0ff', bobbin: '#8a90ff', cursor: '#4a90ff' };
+const BAR: Record<ChampKind, string> = { wrecker: '#ffb020', snips: '#ff5a6a', index: '#ffcf6a', ringer: '#9ae0d8', zfight: '#ff40d0', windup: '#ffb020', tessellate: '#c0b0ff', bobbin: '#8a90ff', cursor: '#4a90ff', stamp: '#ff3a4a' };
 
 const ZONE_V = /* glsl */ `varying vec2 vP; uniform vec2 size; void main(){ vP = position.xy * 2.0 * size; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`;
 const ZONE_F = /* glsl */ `

@@ -40,12 +40,13 @@ function play(id: string, skill: number, seed: number, most = 200) {
 
 describe('champions', () => {
   it('every stage with a fight between you and its boss has something of its own there', () => {
-    expect(Object.keys(CHAMPIONS).sort()).toEqual(['mission1', 'mission2', 'mission4', 'mission5', 'mission7', 'mission8', 'mission9', 'vantage', 'walker']);
-    expect(new Set(Object.values(CHAMPIONS).map((c) => c.kind)).size).toBe(9);
+    expect(Object.keys(CHAMPIONS).sort()).toEqual(['depthworks', 'mission1', 'mission2', 'mission4', 'mission5', 'mission7', 'mission8', 'mission9', 'vantage', 'walker']);
+    expect(new Set(Object.values(CHAMPIONS).map((c) => c.kind)).size).toBe(10);
     expect(level('mission6').miniboss?.name).toBe('THE BULWARK');
     for (const [id, c] of Object.entries(CHAPTERS)) expect(!(c.level.champion && c.level.miniboss), id).toBe(true);
   });
-  for (const id of Object.keys(CHAMPIONS)) {
+  // (REJECTED wants a Viewport Gun, not a blaster: tests/depthworks.test.ts)
+  for (const id of Object.keys(CHAMPIONS).filter((k) => k !== 'depthworks')) {
     it(`${id}: a good player beats it, and standing still loses to it`, () => {
       const runs = [1, 2].map((s) => play(id, 0.95, s));
       for (const r of runs) say(id, 'good', r.t.toFixed(0), 'took', r.took.toFixed(0), 'falls', r.falls, [...r.seen].map((x) => x.join(':')).join(' '));

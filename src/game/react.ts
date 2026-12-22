@@ -52,7 +52,7 @@ const ON_FOOT = new Set<Enemy['kind']>(['hopper', 'rammer', 'warden', 'splitter'
 const WALKS = { has: (k: Enemy['kind']) => ON_FOOT.has(k) || KIN_WALKS(k) };
 const FLIES = { has: (k: Enemy['kind']) => IN_AIR.has(k) || (!!kinOf(k) && !KIN_WALKS(k)) };
 
-function bodyFor(e: Enemy): Body {
+export function bodyFor(e: Enemy): Body {
   const b = bodyAsMade(e), z = e.size;
   return z && z !== 1 ? { lo: v3(b.lo.x * z, b.lo.y * z, b.lo.z * z), hi: v3(b.hi.x * z, b.hi.y * z, b.hi.z * z) } : b;
 }
@@ -67,6 +67,9 @@ function bodyAsMade(e: Enemy): Body {
   const r = (e.radius / (e.size ?? 1)) * 0.8;
   return { lo: v3(-r, -r, -r), hi: v3(r, r, r) };
 }
+
+/** Does it walk, and weigh little enough to drop through a viewport? */
+export const canDrop = (e: Enemy): boolean => WALKS.has(e.kind);
 
 /** Does this kind react at all? */
 export function reacts(e: Enemy): boolean {

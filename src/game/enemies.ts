@@ -363,6 +363,8 @@ export interface Enemy {
   busy?: number;
   knock?: number;
   spiked?: boolean;
+  /** Dropped through a viewport, and not down yet (src/game/sorter.ts TOSS). */
+  tossed?: boolean;
   /** Heavy: its beam (which way it points now, which way it sweeps, how far it reaches, whether it's had you this
    *  sweep), its slams' rings, and what it did this step (for sounds). */
   beamYaw?: number;

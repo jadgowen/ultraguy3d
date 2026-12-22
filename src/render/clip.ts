@@ -469,16 +469,16 @@ export class ClipMesh {
 }
 
 /** A grid texture that's mostly see-through: the edge of everything. */
-function gridTexture(): THREE.Texture {
+function gridTexture(lines = 'rgba(64,255,208,0.9)', bits = 'rgba(255,64,192,0.5)'): THREE.Texture {
   const s = 64;
   const c = document.createElement('canvas');
   c.width = c.height = s;
   const g = c.getContext('2d')!;
   g.clearRect(0, 0, s, s);
-  g.fillStyle = 'rgba(64,255,208,0.9)';
+  g.fillStyle = lines;
   g.fillRect(0, 0, s, 2);
   g.fillRect(0, 0, 2, s);
-  g.fillStyle = 'rgba(255,64,192,0.5)';
+  g.fillStyle = bits;
   for (let i = 0; i < 6; i++) g.fillRect(Math.floor(Math.random() * s), Math.floor(Math.random() * s), 6, 2);
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
@@ -493,8 +493,8 @@ export class EdgeFront {
   private readonly mat: THREE.MeshBasicMaterial;
   private readonly dark: THREE.Mesh;
 
-  constructor(scene: THREE.Object3D) {
-    this.mat = new THREE.MeshBasicMaterial({ map: gridTexture(), transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+  constructor(scene: THREE.Object3D, tint?: [string, string]) {
+    this.mat = new THREE.MeshBasicMaterial({ map: gridTexture(...(tint ?? [])), transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(160, 80), this.mat);
     // Behind it, nothing: a dark veil, so what's been cut reads as gone
     this.dark = new THREE.Mesh(

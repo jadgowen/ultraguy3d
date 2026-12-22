@@ -121,7 +121,7 @@ export function disposeTree(root: THREE.Object3D): void {
 }
 
 /** A screen panel's face: pale, a fine grid, each half metre a square with a lit edge (it tiles every metre). */
-function screenTexture(): THREE.CanvasTexture {
+export function screenTexture(): THREE.CanvasTexture {
   const n = 128;
   const c = document.createElement('canvas');
   c.width = c.height = n;
@@ -260,7 +260,7 @@ export function buildWorld(root: THREE.Object3D, scene: THREE.Scene, level: Leve
   const looks = new Map<string, THREE.Material>();
   const lookMat = (b: Block): THREE.Material => {
     const own: Partial<Record<NonNullable<Block['look']>, string>> = { sand: theme.platform, rock: theme.surfaces?.wall === 'rock' ? theme.wall : '#6a6e64', rust: '#6a5a50', asphalt: '#4c4c54', paving: '#b8b0a0', marble: '#e6e2da', gravel: '#8a8078', boxcar: '#8a3a2a', girder: '#9a3a28', planks: '#8a6a48', mud: '#4a5232', bark: '#5e5648', reeds: '#7a8a4a', cobbles: '#6a6a78', carpet: '#4a5a72', fabric: '#6a7a8a', wood: '#8a5a3a', rack: '#22262e', leaves: '#3e8a3a', concrete: '#9a968e', lab: '#525a66', plate: '#5c636c', hazard: '#e0a820' };
-    const colour = own[b.look!] ?? theme[b.kind];
+    const colour = b.tone ?? own[b.look!] ?? theme[b.kind];
     const key = `${b.look}|${colour}`;
     let m = looks.get(key);
     if (!m) {
@@ -299,9 +299,9 @@ export function buildWorld(root: THREE.Object3D, scene: THREE.Scene, level: Leve
   const edgeMat = new THREE.LineBasicMaterial({ color: theme.edges ?? '#d8dcff', transparent: true, opacity: theme.edges ? 0.95 : 0.4 });
   const clip = level.collapse ? [COLLAPSE_PLANE] : null;
   // The Depth Works (Mission 8): pale gridded screen panels the Viewport Gun takes, and glass
-  const screenMat = level.blocks.some((b) => b.screen) ? new THREE.MeshStandardMaterial({ map: screenTexture(), emissive: '#ffffff', emissiveMap: screenTexture(), emissiveIntensity: 0.32, roughness: 0.7 }) : null;
+  const screenMat = level.blocks.some((b) => b.screen) ? new THREE.MeshStandardMaterial({ map: screenTexture(), emissive: '#ffffff', emissiveMap: screenTexture(), emissiveIntensity: 0.32, roughness: 0.7, clippingPlanes: clip }) : null;
   const glassMat = level.blocks.some((b) => b.glass)
-    ? new THREE.MeshStandardMaterial({ color: '#a8e0ff', transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0.3, depthWrite: false, side: THREE.DoubleSide })
+    ? new THREE.MeshStandardMaterial({ color: '#a8e0ff', transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0.3, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: clip })
     : null;
   const glassEdge = new THREE.LineBasicMaterial({ color: '#cfefff', transparent: true, opacity: 0.55 });
   // What CLIP's sheets cut (Mission 7): its material again, cut by them too (src/render/sheets.ts draws the rest of it)

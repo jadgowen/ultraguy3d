@@ -422,13 +422,17 @@ export class Hud {
    * The Viewport Gun's viewports: which are up (green, magenta), and whether what you're aiming at would take
    * one. null hides them (no Viewport Gun).
    */
-  setPorts(ports: { up: [boolean, boolean]; can: boolean } | null): void {
+  setPorts(ports: { up: [boolean, boolean]; can: boolean; focus?: number; slow?: boolean } | null): void {
     this.portsEl.classList.toggle('on', ports !== null);
     if (!ports) return;
     const [g, m] = this.portsEl.children;
     g.classList.toggle('up', ports.up[0]);
     m.classList.toggle('up', ports.up[1]);
     this.portsEl.classList.toggle('can', ports.can);
+    // Focus: a bar that shows while there's less than all of it
+    this.portsEl.classList.toggle('focus', (ports.focus ?? 1) < 0.99);
+    this.portsEl.classList.toggle('slow', !!ports.slow);
+    this.portsEl.style.setProperty('--focus', String(ports.focus ?? 1));
   }
 
   /** The counter's corner, for something else (CULL's sweep's clock). */

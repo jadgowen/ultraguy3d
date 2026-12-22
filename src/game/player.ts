@@ -34,6 +34,9 @@ export const TUNING = {
    *  flings (Mission 8). Off elsewhere. And the air's drag on it then (m/s²). */
   airKeep: false,
   airDrag: 1.5,
+  /** ...and flung this fast along (m/s), you're this much lighter: you soar (1: no lighter). */
+  soar: 1,
+  soarFrom: 12,
 };
 export type Tuning = typeof TUNING;
 
@@ -275,7 +278,8 @@ export function stepPlayer(
   }
 
   if (p.dash > 0) p.vel.y = Math.max(p.vel.y, 0); // a lunge holds you up
-  p.vel.y = Math.max(p.vel.y - t.gravity * (wet ? t.waterGravity : 1) * dt, -(swim ? t.swimFall : wet ? t.waterMaxFall : t.maxFall));
+  const soaring = t.airKeep && p.flung && !p.grounded && Math.hypot(p.vel.x, p.vel.z) > t.soarFrom;
+  p.vel.y = Math.max(p.vel.y - t.gravity * (wet ? t.waterGravity : soaring ? t.soar : 1) * dt, -(swim ? t.swimFall : wet ? t.waterMaxFall : t.maxFall));
   if (p.jet > 0 && p.jetVel) p.vel.y = p.jetVel.y;
   const fallSpeed = -p.vel.y;
 

@@ -150,6 +150,10 @@
       #ports i { width: 10px; height: 15px; border-radius: 50%; border: 2px solid var(--c); opacity: 0.55; box-shadow: 0 0 0 1px #0006; }
       #ports i.up { background: var(--c); opacity: 0.95; box-shadow: 0 0 8px var(--c); }
       #ports.can i { opacity: 1; }
+      #ports::after { content: ''; position: absolute; left: 50%; top: 24px; width: 64px; height: 4px; margin-left: -32px; border-radius: 2px; opacity: 0; transition: opacity 0.2s;
+        background: linear-gradient(90deg, #ffd24a calc(var(--focus, 1) * 100%), #0008 0); box-shadow: 0 0 0 1px #0006; }
+      #ports.focus::after { opacity: 0.85; }
+      #ports.slow::after { box-shadow: 0 0 10px #ffd24a; }
       #ports i.g { --c: #4dff9a; }
       #ports i.m { --c: #ff4de0; }
 

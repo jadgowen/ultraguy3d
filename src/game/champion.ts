@@ -10,23 +10,26 @@
 //  - TESSELLATE (POINT OF VIEW): the floor's birds, half of them black and half white. Stand on the ones that are asleep.
 //  - BOBBIN (BEHIND EVERYTHING): a ball of live wire, that trips over its own.
 //  - THE CURSOR (STRUCK): a mouse pointer. ARE YOU SURE? [YES] [NO]
+//  - REJECTED (DEPTH OF FIELD): a rubber stamp the size of a van. It'll stamp anything. Even a viewport.
 // What they share is here: parts (a soft one, open or shut; armour), zones (a shape on the floor that fills in, then
 // goes off), waves (jump them), shots, panels; their life, and how they go. Pure logic: the sim runs it (Sim.stepChamp),
 // src/render/champion.ts draws it.
 import type { Box, Vec3 } from './collision';
 import type { EnemyShot } from './enemies';
+import type { Viewport } from './viewport';
 import { type Panel, stepPanel } from './panels';
 import { type Bobbin, bobbin } from './champs/bobbin';
 import { type Cursor, cursor } from './champs/cursor';
 import { type Index, index } from './champs/index';
 import { type Ringer, ringer } from './champs/ringer';
 import { type Snips, snips } from './champs/snips';
+import { type Stamp, stamp } from './champs/stamp';
 import { type Tess, tess } from './champs/tessellate';
 import { type Windup, windup } from './champs/windup';
 import { type Wrecker, wrecker } from './champs/wrecker';
 import { type Zfight, zfight } from './champs/zfight';
 
-export type ChampKind = 'wrecker' | 'snips' | 'index' | 'ringer' | 'zfight' | 'windup' | 'tessellate' | 'bobbin' | 'cursor';
+export type ChampKind = 'wrecker' | 'snips' | 'index' | 'ringer' | 'zfight' | 'windup' | 'tessellate' | 'bobbin' | 'cursor' | 'stamp';
 
 export interface ChampSpec {
   kind: ChampKind;
@@ -116,6 +119,7 @@ export interface Champ {
   tess?: Tess;
   bobbin?: Bobbin;
   cursor?: Cursor;
+  stamp?: Stamp;
 }
 
 export interface ChampCtx {
@@ -126,6 +130,8 @@ export interface ChampCtx {
   /** Can't be hurt just now; going through things (the Clip Dash). */
   safe: boolean;
   ghost: boolean;
+  /** Your viewports (the Depth Works). */
+  ports?: readonly [Viewport | null, Viewport | null];
   rng: () => number;
 }
 export interface ChampOut {
@@ -145,7 +151,7 @@ export interface ChampDef {
   step: (c: Champ, dt: number, ctx: ChampCtx, out: ChampOut) => void;
 }
 const DEFS: Record<ChampKind, () => ChampDef> = {
-  wrecker: () => wrecker, snips: () => snips, index: () => index, ringer: () => ringer, zfight: () => zfight, windup: () => windup, tessellate: () => tess, bobbin: () => bobbin, cursor: () => cursor,
+  wrecker: () => wrecker, snips: () => snips, index: () => index, ringer: () => ringer, zfight: () => zfight, windup: () => windup, tessellate: () => tess, bobbin: () => bobbin, cursor: () => cursor, stamp: () => stamp,
 };
 export const champDef = (k: ChampKind): ChampDef => DEFS[k]();
 
