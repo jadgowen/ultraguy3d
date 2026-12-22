@@ -12,6 +12,7 @@
 // back). Also what he does to the floor: the line he'll lunge along, the streak he leaves, his bits' lines;
 // his crescent waves; where he'll land, and the shockwave rings. (His pylons: gridsquare.ts; his grid: slices.ts.)
 import * as THREE from 'three';
+import { type Finish, ballPlate, chamfer, hose, paint, parts, plate as slice, rod, turned, wear } from './armour';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { Boss } from '../game/boss';
 import { EDGE, edgeOpen, edgeWinding, waveBand } from '../game/edge';
@@ -341,8 +342,8 @@ export class EdgeMesh {
   private readonly aura: THREE.Mesh;
   private readonly glowMat = new THREE.MeshBasicMaterial({ color: RED });
   private readonly auraMat = new THREE.MeshBasicMaterial({ color: RED, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending });
-  private readonly shellMat = new THREE.MeshStandardMaterial({ color: '#a0283a', metalness: 0.6, roughness: 0.3 });
-  private readonly whiteMat = new THREE.MeshStandardMaterial({ color: '#eef0f4', metalness: 0.4, roughness: 0.3 });
+  private readonly shellMat = paint('#8c1a2c', { metal: 0.55, rough: 0.55, worn: 0.3, bump: 0.4 });
+  private readonly whiteMat = paint('#c9ccd4', { metal: 0.3, rough: 0.55, worn: 0.3, bump: 0.4 });
   private readonly coreMat = new THREE.MeshStandardMaterial({ color: '#40141c', emissive: RED, emissiveIntensity: 0.6, metalness: 0.2, roughness: 0.2 });
   private readonly visor: THREE.Mesh;
   private readonly core: THREE.Mesh;
@@ -388,9 +389,12 @@ export class EdgeMesh {
 
   constructor(scene: THREE.Object3D) {
     const shell = this.shellMat, white = this.whiteMat;
-    const dark = new THREE.MeshStandardMaterial({ color: '#1a1420', metalness: 0.5, roughness: 0.5 });
-    const gold = new THREE.MeshStandardMaterial({ color: '#d8b060', metalness: 0.9, roughness: 0.25 });
-    const steel = new THREE.MeshStandardMaterial({ color: '#e4eaf2', metalness: 0.55, roughness: 0.2 });
+    const dark = paint('#1d1826', { metal: 0.6, rough: 0.7, worn: 0.4, bump: 0.5 });
+    const gold = paint('#b8903e', { metal: 0.9, rough: 0.5, worn: 0.2, bump: 0.3 });
+    const steel = paint('#a8afba', { metal: 0.85, rough: 0.45, worn: 0.2, bump: 0.2 });
+    // His armour over all that: plate on plate, riveted, with what works it showing between
+    const mats: Finish = { shell, white, dark, gold, steel, glow: this.glowMat, frame: dark };
+    const armour = (to: THREE.Object3D, key: string, f: Parameters<typeof parts>[1], flip = 1) => { const g = new THREE.Group(); for (const m of Object.values(wear(g, parts(key, f, 0.35), mats))) m.castShadow = true; g.scale.x = flip; to.add(g); };
 
     // Legs: hip pivots under the pelvis, thigh and shin, pointed sabatons
     this.pelvis = joint(this.body, 0, 1.15, 0);
@@ -412,6 +416,15 @@ export class EdgeMesh {
       toe.rotation.x = -Math.PI / 2;
       toe.scale.y = 0.6;
       part(foot, new THREE.BoxGeometry(0.03, 0.08, 0.1), gold, 0, 0.0, 0.12); // a spur
+      armour(hip, 'edgeThigh', (f) => {
+        f.put('shell', ballPlate(0.115, 0.3, 0.12, 10, 170, -42, 40, 0.018, 0.006, 10, 7), 0, -0.24, 0).put('white', ballPlate(0.105, 0.26, 0.125, -58, 6, -38, 34, 0.016, 0.006, 7, 7), 0, -0.26, 0).put('gold', slice([[-0.02, -0.12], [0.02, -0.12], [0.03, 0.08], [0, 0.13], [-0.03, 0.08]], 0.014, 0.004), 0, -0.22, -0.13);
+        f.piston([0.02, -0.06, 0.08], [0, -0.46, 0.06], 0.016);
+      }, s);
+      armour(knee, 'edgeShin', (f) => {
+        f.put('shell', ballPlate(0.095, 0.11, 0.1, -75, 75, -40, 60, 0.018, 0.006, 9, 6), 0, 0.01, -0.01).put('gold', turned([[0, -0.015], [0.03, -0.015], [0.034, 0], [0.02, 0.012], [0, 0.012]], 14), 0.09, 0, 0, 0, 0, -Math.PI / 2).put('gold', turned([[0, -0.015], [0.03, -0.015], [0.034, 0], [0.02, 0.012], [0, 0.012]], 14), -0.09, 0, 0, 0, 0, Math.PI / 2);
+        f.put('white', ballPlate(0.095, 0.34, 0.1, -66, 66, -46, 34, 0.018, 0.007, 10, 8), 0, -0.27, 0.01).put('shell', chamfer(0.026, 0.34, 0.03, 0.008, { tz: 0.5 }), 0, -0.24, -0.1).put('shell', ballPlate(0.085, 0.3, 0.1, 110, 250, -40, 30, 0.016, 0.006, 8, 6), 0, -0.24, 0.0);
+        for (const y of [-0.12, -0.4]) f.put('gold', turned([[0.07, -0.012], [0.09, -0.012], [0.095, 0], [0.09, 0.012], [0.07, 0.012]], 20), 0, y, 0.004);
+      }, s);
       this.hips[k] = hip;
       this.knees[k] = knee;
     }
@@ -446,6 +459,21 @@ export class EdgeMesh {
       l.rotation.z = s * 0.35;
     }
     part(this.torso, new THREE.CylinderGeometry(0.13, 0.17, 0.09, 10), gold, 0, 0.92, 0); // the collar
+    armour(this.torso, 'edgeChest', (f) => {
+      // The breastplate in four, a keel down it, ribs of plate below, a gorget; and down his back, a spine
+      f.twice(() => {
+        f.put('white', slice([[0.02, -0.13], [0.16, -0.1], [0.24, 0.04], [0.2, 0.13], [0.03, 0.1]], 0.03, 0.01), 0.0, 0.74, -0.205, -0.12, Math.PI - 0.32, 0).put('shell', slice([[0.03, -0.02], [0.19, 0.0], [0.23, 0.1], [0.06, 0.07]], 0.028, 0.009), 0.0, 0.83, -0.2, -0.5, Math.PI - 0.32, 0);
+        for (let i = 0; i < 3; i++) f.put(i % 2 ? 'shell' : 'white', slice([[0.02, -0.02], [0.14 - i * 0.014, 0.0], [0.15 - i * 0.014, 0.045], [0.02, 0.035]], 0.022, 0.007), 0, 0.53 - i * 0.052, -0.175 + i * 0.014, 0.1, Math.PI - 0.38, 0);
+        f.put('dark', new THREE.BoxGeometry(0.05, 0.008, 0.01), 0.14, 0.77, -0.2, 0, 0.32, 0.2).put('dark', new THREE.BoxGeometry(0.05, 0.008, 0.01), 0.14, 0.75, -0.2, 0, 0.32, 0.2).put('gold', rod(0.01, 0.02, 8), 0.2, 0.69, -0.17, Math.PI / 2);
+        f.put('frame', hose([[0.1, 0.36, 0.12], [0.18, 0.24, 0.1], [0.12, 0.08, 0.12]], 0.014, 12));
+      });
+      f.put('gold', chamfer(0.03, 0.22, 0.03, 0.008, { tx: 0.5 }), 0, 0.8, -0.225, -0.18);
+      for (let i = 0; i < 8; i++) f.put('steel', chamfer(0.07 - i * 0.003, 0.045, 0.05, 0.01, { tz: 0.6 }), 0, 0.86 - i * 0.085, 0.215 - Math.abs(i - 2) * 0.012, -0.2);
+    });
+    armour(this.pelvis, 'edgeHips', (f) => {
+      f.put('gold', slice([[-0.05, 0], [0, -0.05], [0.05, 0], [0, 0.05]], 0.03, 0.01), 0, 0.06, -0.22).put('white', slice([[-0.05, 0.02], [0.05, 0.02], [0.06, -0.16], [0, -0.3], [-0.06, -0.16]], 0.022, 0.008), 0, 0, -0.21, 0.08).put('glow', new THREE.BoxGeometry(0.008, 0.12, 0.01), 0, -0.11, -0.232, 0.08);
+      f.twice(() => { for (let i = 0; i < 3; i++) f.put(i % 2 ? 'white' : 'shell', slice([[-0.055, 0], [0.055, 0], [0.065, -0.1], [0, -0.135], [-0.065, -0.1]], 0.02, 0.007), 0.13 + i * 0.008, 0.01 - i * 0.075, -0.17 - i * 0.004, 0.12, -0.55, 0.08); });
+    });
     // A fan of blade-fins on his back
     for (const [a, len] of [[-0.75, 0.5], [-0.26, 0.7], [0.26, 0.7], [0.75, 0.5]] as const) {
       const f = part(this.torso, extrude(bladeShape(len, 0.11, 0.03), 0.02), shell, Math.sin(a) * 0.1, 0.62, 0.17);
@@ -471,6 +499,14 @@ export class EdgeMesh {
       const fin = part(this.neck, new THREE.ConeGeometry(0.035, 0.22, 4), white, s * 0.13, 0.24, 0.04);
       fin.rotation.set(0.9, 0, -s * 0.5);
     }
+    armour(this.neck, 'edgeHelm', (f) => {
+      f.twice(() => {
+        f.put('shell', slice([[-0.11, -0.12], [0.03, -0.17], [0.11, -0.02], [0.06, 0.1], [-0.1, 0.08]], 0.016, 0.006), 0.125, 0.18, 0.0, 0, Math.PI / 2, 0).put('white', slice([[0.0, 0.02], [0.1, 0.045], [0.115, 0.01], [0.02, -0.02]], 0.02, 0.006), 0.0, 0.265, -0.155, 0.1, Math.PI - 0.5, 0);
+        f.put('gold', turned([[0, -0.01], [0.03, -0.01], [0.034, 0.004], [0.018, 0.016], [0, 0.016]], 16), 0.135, 0.21, 0.02, 0, 0, -Math.PI / 2);
+        for (let i = 0; i < 4; i++) f.put('dark', new THREE.BoxGeometry(0.006, 0.045, 0.01), 0.022 + i * 0.016, 0.13, -0.152 + i * 0.008, 0.2);
+      });
+      f.put('shell', chamfer(0.03, 0.2, 0.05, 0.01), 0, 0.33, -0.08, -0.5);
+    });
     const crest = part(this.neck, extrude(bladeShape(0.55, 0.09, 0.05), 0.02), shell, 0, 0.3, -0.06);
     crest.rotation.set(1.1, Math.PI / 2, 0);
     const crestEdge = part(this.neck, extrude(edgeShape(0.55, 0.09, 0.05, 0.015), 0.026, 0), this.glowMat, 0, 0.3, -0.06, false);
@@ -489,6 +525,12 @@ export class EdgeMesh {
       const trim = part(this.torso, new THREE.TorusGeometry(0.15 * big, 0.012, 6, 18), gold, s * 0.42, 0.84, 0);
       trim.rotation.set(Math.PI / 2, 0, -s * 0.45, 'ZYX');
       trim.scale.set(1.15, 1.15, 1);
+      armour(this.torso, `edgePauldron${k}`, (f) => f.at(0.42, 0.84, 0, () => {
+        // Four lames, each under the last, gold at their edges, a ridge up the top one
+        for (let i = 0; i < 4; i++) { const q = (0.165 - i * 0.008) * big; f.put(i % 2 ? 'white' : 'shell', ballPlate(q * 1.2, q * 0.86, q * 1.2, -8, 188, 44 - i * 26, 80 - i * 26 - (i ? 6 : 0), 0.018, 0.006, 16, 4), i * 0.012, -i * 0.03, 0); }
+        f.put('gold', slice([[-0.02, 0], [0.02, 0], [0.035, 0.13 * big], [0, 0.17 * big], [-0.035, 0.13 * big]], 0.02, 0.006), 0.12 * big, 0.06, 0, 0, Math.PI / 2, 0.9).put('steel', turned([[0, 0], [0.03, 0], [0.034, 0.012], [0.018, 0.028], [0, 0.03]], 14), 0.05, 0.13 * big, 0, 0, 0, -0.3);
+      }, 0, 0, -0.35), s);
+      armour(sh, 'edgeUpper', (f) => { f.put('white', ballPlate(0.082, 0.2, 0.085, -30, 210, -40, 40, 0.016, 0.006, 12, 6), 0, -0.2, 0); f.piston([-0.02, -0.06, 0.06], [-0.01, -0.33, 0.055], 0.013); }, s);
       part(sh, new THREE.SphereGeometry(0.075, 10, 8), dark);
       part(sh, new THREE.CylinderGeometry(0.06, 0.05, 0.34, 8), dark, 0, -0.19, 0);
       const el = joint(sh, 0, -0.38, 0);
@@ -497,6 +539,11 @@ export class EdgeMesh {
       const vamb = part(el, new THREE.ConeGeometry(0.04, 0.22, 4), shell, s * 0.07, -0.14, 0.02);
       vamb.rotation.z = s * 0.25;
       part(el, rbox(0.09, 0.1, 0.1, 0.025), dark, 0, -0.36, 0); // the fist
+      armour(el, 'edgeFore', (f) => {
+        f.put('shell', ballPlate(0.095, 0.24, 0.095, 20, 200, -48, 36, 0.018, 0.007, 11, 7), 0, -0.17, 0).put('gold', turned([[0.06, -0.012], [0.085, -0.012], [0.09, 0], [0.085, 0.012], [0.06, 0.012]], 20), 0, -0.3, 0).put('glow', new THREE.BoxGeometry(0.01, 0.13, 0.012), 0.103, -0.15, -0.02);
+        for (let i = 0; i < 4; i++) f.put('steel', chamfer(0.021, 0.075, 0.034, 0.006), -0.036 + i * 0.024, -0.385, -0.05, 0.25);
+        f.put('white', chamfer(0.1, 0.07, 0.03, 0.01), 0, -0.34, -0.055).put('steel', chamfer(0.026, 0.08, 0.035, 0.007), -0.055, -0.36, -0.02, 0.3, 0, 0.3);
+      }, s);
       this.shoulders[k] = sh;
       this.elbows[k] = el;
     }

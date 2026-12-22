@@ -6,6 +6,7 @@
 // (render/lighthouse.ts draws light, stopped by what's in its way). Also the Ray Line (your grapple: a yellow line
 // from your hand to the anchor) and the anchors themselves (spinning rings of light).
 import * as THREE from 'three';
+import { type Finish, ball, ballPlate, chamfer, paint, parts, plate, rod, turned, wear } from './armour';
 import type { Boss } from '../game/boss';
 import type { Box, Vec3 } from '../game/collision';
 import type { LinePull } from '../game/line';
@@ -83,7 +84,17 @@ export function buildEye(r: number, ghost = false): EyeParts {
   const root = new THREE.Group();
   const see = ghost ? { transparent: true, opacity: 0.38, depthWrite: false } : {};
   const std = (color: string, o: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color: ghost ? '#c8d8ff' : color, ...o, ...see });
-  const brass = std('#b08a3a', { metalness: 0.85, roughness: 0.3 }), dark = std('#14131c', { metalness: 0.4, roughness: 0.12 }), sand = std('#d8c8a8', { metalness: 0.3, roughness: 0.5, side: THREE.DoubleSide });
+  const brass = ghost ? std('') : paint('#a87f2e', { metal: 0.85, rough: 0.65, worn: 0.35, bump: 0.6 }), dark = std('#14131c', { metalness: 0.4, roughness: 0.12 }), sand = ghost ? std('') : paint('#c9b48c', { metal: 0.3, rough: 0.7, worn: 0.7 });
+  const steel = ghost ? brass : paint('#6d727a', { metal: 0.85, rough: 0.65, worn: 0.5 });
+  // (every part of it a metre across, and it's `r`: a reflection has nothing on it but its one pale finish)
+  const make = (p: THREE.Object3D, key: string, f: Parameters<typeof parts>[1], more: Finish = {}): THREE.Object3D => {
+    const g = new THREE.Group(), mats: Finish = { brass, sand, steel, dark, ...more };
+    if (ghost) for (const k of ['chrome', 'frame', 'rubber', 'glass']) mats[k] = brass;
+    for (const m of Object.values(wear(g, parts(key, f, 0.6), mats))) m.castShadow = !ghost;
+    g.scale.setScalar(r);
+    p.add(g);
+    return g;
+  };
   const put = (p: THREE.Object3D, g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0) => {
     const o = new THREE.Mesh(g, m);
     o.position.set(x, y, z);
@@ -95,62 +106,58 @@ export function buildEye(r: number, ghost = false): EyeParts {
   // The iris: a shallow cap on its front, spokes in it, a bright rim; the pupil, black, in the middle
   const iris = std(GOLD, { emissive: ghost ? '#a8c0ff' : GOLD, emissiveIntensity: 1.2, roughness: 0.25 });
   put(root, new THREE.SphereGeometry(r * 0.915, 40, 10, 0, Math.PI * 2, 0, 0.62).rotateX(-Math.PI / 2), iris);
-  const rim = put(root, new THREE.TorusGeometry(r * 0.915 * Math.sin(0.62), r * 0.035, 8, 48), brass, 0, 0, -r * 0.915 * Math.cos(0.62));
-  rim.castShadow = false;
-  const spoke = new THREE.BoxGeometry(r * 0.018, r * 0.27, r * 0.012).translate(0, r * 0.36, 0);
-  for (let i = 0; i < 28; i++) {
-    const s = put(root, spoke, brass, 0, 0, -r * 0.905);
-    s.rotation.set(0.36, 0, 0);
-    const g = new THREE.Group();
-    g.rotation.z = (i / 28) * Math.PI * 2;
-    root.add(g);
-    g.add(s);
-    s.castShadow = false;
-  }
+  make(root, 'rayIris', (f) => {
+    const q = 0.915 * Math.sin(0.62), z = 0.915 * Math.cos(0.62);
+    f.put('brass', turned([[q - 0.02, z - 0.04], [q + 0.1, z - 0.08], [q + 0.11, z - 0.02], [q + 0.03, z + 0.05], [q - 0.01, z + 0.05]], 56), 0, 0, 0, -Math.PI / 2);
+    // (two rows of slats out from the pupil, and a ring of teeth round them)
+    for (let i = 0; i < 36; i++) f.at(0, 0, 0, () => f.put(i % 3 ? 'brass' : 'steel', new THREE.BoxGeometry(0.014, i % 3 ? 0.2 : 0.27, 0.016), 0, 0.37, -0.862, 0.4).put('steel', chamfer(0.035, 0.05, 0.03, 0.006), 0, q + 0.05, -z + 0.0), 0, 0, (i / 36) * Math.PI * 2);
+    f.put('steel', turned([[0.245, 0.9], [0.27, 0.905], [0.265, 0.925], [0.25, 0.925]], 40), 0, 0, 0, -Math.PI / 2);
+  });
   const pupil = put(root, new THREE.SphereGeometry(r * 0.935, 28, 6, 0, Math.PI * 2, 0, 0.26).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#05040a', ...see }));
   // Lids: half a shell each, hinged across the middle, a thick lip where they meet
   const lid = (up: 1 | -1): THREE.Object3D => {
     const h = new THREE.Group();
-    const shell = new THREE.SphereGeometry(r, 36, 14, 0, Math.PI, 0, Math.PI).rotateX(-Math.PI / 2); // (the top half, all the way round)
-    const s = put(h, shell, sand);
-    if (up < 0) s.rotation.z = Math.PI;
-    const lip = put(h, new THREE.TorusGeometry(r * 1.005, r * 0.055, 8, 40, Math.PI).rotateX(-Math.PI / 2), brass);
-    lip.position.y = up * 0.012;
-    for (const a of [-0.55, 0, 0.55]) {
-      const band = put(h, new THREE.TorusGeometry(r * 1.012, r * 0.03, 6, 24, Math.PI).rotateY(Math.PI / 2 + a), brass);
-      if (up < 0) band.rotation.z = Math.PI;
-    }
+    make(h, 'rayLid', (f) => {
+      // Half a shell: a lining, eight long plates over it from front to back, brass between, a heavy lip, a brow
+      f.put('dark', new THREE.SphereGeometry(0.985, 36, 14, 0, Math.PI, 0, Math.PI).rotateX(-Math.PI / 2));
+      for (let i = 0; i < 9; i++) { const a = (i / 9) * 360; f.put('sand', ballPlate(1.0, 1.0, 1.0, a - 18.6, a + 18.6, 5, 46, 0.045, 0.016, 7, 7)).put('sand', ballPlate(1.0, 1.0, 1.0, a - 18.6, a + 18.6, 48, 74, 0.045, 0.016, 6, 5)); }
+      f.put('brass', turned([[0, 1.0], [0.27, 0.955], [0.29, 0.98], [0.2, 1.04], [0.12, 1.05], [0.1, 1.11], [0, 1.12]].reverse() as [number, number][], 28));
+      f.put('brass', turned([[0.96, 0.0], [1.06, 0.0], [1.08, 0.03], [1.05, 0.075], [0.97, 0.075]], 64));
+      for (let i = 0; i < 26; i++) { const a = (i / 26) * Math.PI * 2; f.put('steel', chamfer(0.05, 0.05, 0.06, 0.01), Math.sin(a) * 1.075, 0.035, -Math.cos(a) * 1.075, 0, -a, 0); }
+      f.put('brass', plate([[-0.5, 0], [0.5, 0], [0.36, 0.1], [0.12, 0.17], [-0.12, 0.17], [-0.36, 0.1]], 0.12, 0.03), 0, 0.06, -1.03, -0.12);
+    });
+    if (up < 0) h.children[0].rotation.z = Math.PI;
     root.add(h);
     return h;
   };
   const lids: [THREE.Object3D, THREE.Object3D] = [lid(1), lid(-1)];
   // Hinges either side
-  for (const s of [-1, 1]) put(root, new THREE.CylinderGeometry(r * 0.2, r * 0.2, r * 0.22, 20).rotateZ(Math.PI / 2), brass, s * r * 1.04, 0, 0);
+  make(root, 'rayHinge', (f) => f.twice(() => { f.put('brass', turned([[0, -0.12], [0.2, -0.12], [0.23, -0.08], [0.23, 0.04], [0.17, 0.08], [0.15, 0.14], [0, 0.14]], 28), 1.08, 0, 0, 0, 0, -Math.PI / 2).put('steel', rod(0.08, 0.36, 16), 1.12, 0, 0, 0, 0, Math.PI / 2); f.round(1, () => { for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; f.put('chrome', rod(0.018, 0.04, 6), 1.17, Math.cos(a) * 0.19, Math.sin(a) * 0.19, 0, 0, Math.PI / 2); } }); }));
   // The gimbal: two rings, studs round them
   const ring = (R: number, w: number): THREE.Object3D => {
     const g = new THREE.Group();
-    put(g, new THREE.TorusGeometry(R, w, 10, 72), brass);
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      put(g, new THREE.BoxGeometry(w * 2.6, w * 2.6, w * 3.2), i % 3 ? sand : iris, Math.cos(a) * R, Math.sin(a) * R, 0).rotation.z = a;
-    }
+    const q = R / r, k = w / r;
+    make(g, `rayRing${q.toFixed(2)}`, (f) => {
+      f.put('brass', turned([[q - k, -k * 0.9], [q + k * 0.6, -k * 1.3], [q + k, -k * 0.9], [q + k * 0.6, 0], [q + k, k * 0.9], [q + k * 0.6, k * 1.3], [q - k, k * 0.9]], 96), 0, 0, 0, Math.PI / 2);
+      for (let i = 0; i < 72; i++) { const a = (i / 72) * Math.PI * 2; f.put('steel', new THREE.BoxGeometry(0.012, 0.03, k * 1.6), Math.cos(a) * (q - k), Math.sin(a) * (q - k), 0, 0, 0, a); }
+      for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; f.at(Math.cos(a) * q, Math.sin(a) * q, 0, () => f.put(i % 3 ? 'sand' : 'lit', chamfer(k * 2.6, k * 2.8, k * 3.4, k * 0.5)).put('chrome', ball(k * 0.5, 8), k * 1.4, 0, 0), 0, 0, a); }
+    }, { lit: iris });
     root.add(g);
     return g;
   };
   const rings: [THREE.Object3D, THREE.Object3D] = [ring(r * 1.3, r * 0.05), ring(r * 1.5, r * 0.04)];
   // The corona
-  const petalMat = std('#e8d8a8', { metalness: 0.9, roughness: 0.15, emissive: GOLD, emissiveIntensity: 0, side: THREE.DoubleSide });
-  const shape = new THREE.Shape();
-  shape.moveTo(-r * 0.16, 0);
-  shape.quadraticCurveTo(-r * 0.3, r * 0.6, 0, r * 1.15);
-  shape.quadraticCurveTo(r * 0.3, r * 0.6, r * 0.16, 0);
-  const petal = new THREE.ExtrudeGeometry(shape, { depth: r * 0.03, bevelEnabled: false });
+  const petalMat = ghost ? std('', { side: THREE.DoubleSide }) : paint('#cfb878', { metal: 0.85, rough: 0.5, worn: 0.3, bump: 0.6, emissive: GOLD, emissiveIntensity: 0 });
   const petals: THREE.Object3D[] = [];
   for (let i = 0; i < PETALS; i++) {
     const g = new THREE.Group(), h = new THREE.Group();
     g.rotation.z = (i / PETALS) * Math.PI * 2;
     h.position.set(0, r * 0.75, r * 0.62);
-    put(h, petal, petalMat);
+    make(h, 'rayPetal', (f) => {
+      // A long leaf of mirror, two plates and a spine, on a knuckle
+      f.put('leaf', plate([[-0.14, 0.05], [0, 0.0], [0, 1.12], [-0.13, 0.82], [-0.2, 0.5]], 0.03, 0.012), -0.012, 0, 0, 0, 0.12, 0).put('leaf', plate([[0.14, 0.05], [0.2, 0.5], [0.13, 0.82], [0, 1.12], [0, 0.0]], 0.03, 0.012), 0.012, 0, 0, 0, -0.12, 0);
+      f.put('brass', chamfer(0.04, 0.95, 0.05, 0.012, { tx: 0.4 }), 0, 0.5, 0.01).put('steel', rod(0.05, 0.3, 14), 0, 0, 0, 0, 0, Math.PI / 2).put('brass', chamfer(0.24, 0.1, 0.09, 0.02), 0, 0.08, 0);
+    }, { leaf: petalMat });
     g.add(h);
     root.add(g);
     petals.push(h);
