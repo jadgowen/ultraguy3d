@@ -97,7 +97,7 @@ export const THIRD_ARM = { side: 0.29, below: 0.13, reach: 0.82 };
 /** The arm's muzzle relative to the eye, in view space (x right, y up, -z forward). */
 export const MUZZLE_OFFSET = v3(0.2, -0.2, -0.65);
 
-import { FUEL, MINI_VALUE, TOPPLE, type MiniSpec, miniFall, toppleTime } from './minicity';
+import { FUEL, TOPPLE, type MiniSpec, miniFall, toppleTime } from './minicity';
 import { DROPSHIP, type Dropship, createDropship, dropPoint, hitDropship, shipUp, stepDropship } from './dropship';
 import { type Rocket, WALKER, type WalkerState, createWalker, launchRocket, steerRocket, stepBoost, stepWalker, tryDash, walkerHit } from './walker';
 import { inGap, GRIND, type GrindState, type Rail, boostGrind, nearestOnRail, planHop, railAt, railHeading, railLength, stepGrind, tryCatch } from './grind';
@@ -105,7 +105,8 @@ import { type RunHazard, cullState, hazardHits } from './runHazards';
 import { SPLINE, type SplineEvent, grindNodes, handleAt, handleUp, hitKnot, hitSplineHandle, knotAt, rodeThrough, splineHurt, splineRails, splineReturn, splineStrikes } from './spline';
 import { GAZE, VANTAGE_VIEW, crossLoop, gazeWants, lookingAlong, onPad } from './vantage';
 import { PENROSE, inMagma, penroseEye, penroseMarkHits } from './penrose';
-import { AXES, SCALE, handlePos, handleRadius, handlesLeft, handlesUp, hitHandle, puntScale, scaleRingHits, type Axis } from './scale';
+import { AXES, SCALE, handlePos, handleRadius, handlesLeft, hitHandle, puntScale, scaleRingHits, type Axis, scaleHandleUp, moveScale, treadScale, type ScaleCue, type ScaleRing } from './scale';
+import { EXPRESS, type Express, HAMMER, type Hammer, RATIO, type Resizing, SHRINK, STRETCH, type Stretch, type StretchKind, aimHammer, createExpress, createHammer, createStretch, expressBox, expressEngine, expressLive, hammerCatches, hitExpress, hitStretch, resizeAt, stepExpress, stepHammer, stepStretch, stretchHandle, stretchLive } from './proportion';
 
 export interface SimInput {
   moveX: number;
@@ -214,6 +215,12 @@ export type SimEvent =
   | { type: 'rocketLaunch'; at: Vec3; side: number }
   | { type: 'rocketBlast'; at: Vec3 }
   /** SCALE, small, knocked flying by the walker coming down on it. */
+  | { type: 'stretch'; what: 'hit' | 'out' | 'squash' | 'jam' | 'warn' | 'press' | 'shut' | 'pulled'; kind: StretchKind; axis: Axis; at: Vec3 }
+  | { type: 'express'; what: 'warn' | 'go' | 'hit' | 'wreck'; at: Vec3 }
+  | { type: 'hammer'; what: 'aim' | 'land'; axis: Axis; at: Vec3 }
+  | { type: 'resize'; what: Resizing['what']; done: boolean; at: Vec3 }
+  | { type: 'growHandle'; at: Vec3 }
+  | { type: 'scaleCue'; what: ScaleCue; at: Vec3; axis?: Axis }
   | { type: 'scalePunted'; at: Vec3 }
   /** The walker's shell bursts: where, and the things it arcs to. */
   | { type: 'shellBurst'; at: Vec3; arcs: Vec3[] }
@@ -739,6 +746,7 @@ export class Sim {
       this.arena = createVoid(level.blocks);
       for (const t of this.arena.tiles) this.arenaTiles.set(t.block, t);
     }
+    this.startProportion();
     this.resetActors();
   }
 
@@ -1210,6 +1218,8 @@ export class Sim {
     for (const w of this.weights) if (weightSolid(w) && !this.rooms.some((r) => r.turning && r.spec.id === w.spec.room)) this.solidsNow.push(w.box);
     // What moves (its boxes are moved in place: stepMovers)
     for (const m of this.movers) this.solidsNow.push(...m.boxes);
+    // What's been stretched (moved in place: updateProportion)
+    for (const s of this.stretches) this.solidsNow.push(s.box);
     // A miniboss's field, while it's up
     if (this.mini?.state === 'on') this.solidsNow.push(...this.mini.posts);
     // Its wall, till it's beaten
@@ -1404,6 +1414,7 @@ export class Sim {
     if (mini) this.updateSolids();
     // CULL's ships go, and come again (the town's machines are all back, so are its waves)
     this.dropships = [];
+    this.quietProportion();
     this.shipsSent.clear();
     this.carried = null;
     this.thrown = [];
@@ -1590,15 +1601,40 @@ export class Sim {
       if (what) this.emit({ type: 'web', what, at: { ...q.pos } });
       return !!what;
     } });
+    // The town's own handles, the express's engine, and the one that grows you back
+    for (const s of this.stretches) out.push({ pos: stretchHandle(s), radius: STRETCH.radius, alive: stretchLive(s), key: s, hit: (dmg) => {
+      const at = stretchHandle(s), what = hitStretch(s, dmg);
+      this.emit({ type: 'stretch', what: what ?? 'hit', kind: s.spec.kind, axis: s.spec.axis, at });
+      return !!what;
+    } });
+    if (this.express) {
+      const x = this.express;
+      out.push({ pos: expressEngine(x), radius: 2.5, alive: expressLive(x), key: x, hit: (dmg) => {
+        const at = expressEngine(x);
+        if (!hitExpress(x, dmg)) { this.emit({ type: 'enemyHit', at, dmg, key: x }); return false; }
+        for (const e of this.enemies) if (e.alive && Math.hypot(e.pos.x - at.x, e.pos.z - at.z) < EXPRESS.blast) this.hitEnemy(e, EXPRESS.blastDamage, { ...e.pos });
+        this.chipAround(at, EXPRESS.blast * 0.7, 30);
+        this.emit({ type: 'express', what: 'wreck', at });
+        return true;
+      } });
+    }
+    const grow = this.level.proportion?.shrink;
+    if (grow) out.push({ pos: grow.handle, radius: SHRINK.radius, alive: this.small && !this.resizing, key: 'grow', hit: (dmg) => {
+      this.growLeft -= dmg;
+      this.emit({ type: 'growHandle', at: grow.handle });
+      if (this.growLeft > 0) return false;
+      this.growBack();
+      return true;
+    } });
     // SCALE's handles, while it's big: break one and it shrinks
     const sc = b?.scale;
     if (sc && b) {
       for (const a of AXES) {
-        out.push({ pos: handlePos(b, a), radius: handleRadius(b), alive: handlesUp(b) && sc.handles[a] > 0 && !this.cinema, key: `handle-${a}`, hit: (dmg) => {
+        out.push({ pos: handlePos(b, a), radius: handleRadius(b), alive: scaleHandleUp(b, a) && !this.cinema, key: `handle-${a}`, hit: (dmg) => {
           const at = handlePos(b, a);
           if (hitHandle(b, a, dmg)) {
             this.emit({ type: 'handleBroke', at, axis: a, left: handlesLeft(b) });
-            this.emit({ type: 'scaleShrink', at: bossCentre(b), left: handlesLeft(b) });
+            if (sc.act === 1) this.emit({ type: 'scaleShrink', at: bossCentre(b), left: handlesLeft(b) });
             return true;
           }
           this.emit({ type: 'handleHit', at, axis: a });
@@ -2637,7 +2673,7 @@ export class Sim {
     for (const e of this.enemies) if (e.alive && over(e.pos)) e.alive = false;
     this.pickups = this.pickups.filter((k) => !over(k.pos));
     if (how === 'broken') {
-      // SCALE's town: what it was worth goes on the tally; a tall thin thing falls over, away from you (and
+      // SCALE's town: a tall thin thing falls over, away from you (and
       // lands on whatever's that way); a fuel tank goes up
       const m = this.level.minis?.find((k) => k.group === group);
       let fall: { x: number; z: number } | undefined;
@@ -2648,7 +2684,6 @@ export class Sim {
       }
       if (m?.kind === 'fuel') this.fuelling.push({ at: { x: m.pos.x, y: m.pos.y + m.h * 0.5, z: m.pos.z }, t: FUEL.delay });
       this.emit({ type: 'broken', group, at: at ?? { ...boxes[0].min }, boxes, ...(fall ? { fall } : {}) });
-      if (m) this.collateral += MINI_VALUE[m.kind];
       // A vending machine: what's in it
       if (group.startsWith('vend') && boxes[0]) this.dropHealth({ x: (boxes[0].min.x + boxes[0].max.x) / 2, y: boxes[0].min.y + 1, z: (boxes[0].min.z + boxes[0].max.z) / 2 });
     }
@@ -2859,7 +2894,6 @@ export class Sim {
     }
     this.barricades.clear();
     this.culled.clear();
-    this.collateral = 0;
     this.cullPending.clear();
     for (const w of this.watch.values()) Object.assign(w, createWatch());
     this.dying = 0;
@@ -2878,6 +2912,8 @@ export class Sim {
     this.startDeep();
     // (From the start again: the miniboss is there to beat again too)
     if (this.mini?.state === 'done') this.mini.state = 'waiting';
+    this.scaleAct = 1;
+    this.startProportion();
     this.resetActors();
     this.placeAtCheckpoint();
     this.emit({ type: 'respawned' });
@@ -3719,8 +3755,222 @@ export class Sim {
     this.emit({ type: 'spawned', at: { ...sp } });
   }
 
-  /** The walker mission: what the town you've smashed was worth, in dollars (it's all fine: nobody's home). */
-  collateral = 0;
+  /** The town's things with handles on, the express, SCALE's hammers in the street you're small in (src/game/proportion.ts). */
+  stretches: Stretch[] = [];
+  express: Express | null = null;
+  hammers: Hammer[] = [];
+  /** The rings each hammer sends out, in the street. */
+  hammerRings: ScaleRing[] = [];
+  private hammerWait = 0;
+  private hammerNext = 0;
+  /** The walker, on its way to another size (you wait); and how much of the handle that grows you back is left. */
+  resizing: Resizing | null = null;
+  private growLeft = SHRINK.hp;
+  /** How far you've got with SCALE (a try starts at the act you went down in). */
+  scaleAct: 1 | 2 | 3 = 1;
+
+  /** How big the walker looks (1: its own size). */
+  get sized(): number {
+    return this.resizing ? resizeAt(this.resizing) : 1;
+  }
+  /** In the street, small. */
+  get small(): boolean {
+    const h = this.level.proportion?.shrink?.hammers, p = this.player.pos;
+    return !!h && p.x > h.min.x - 40 && p.x < h.max.x + 40 && p.z > h.min.z - 40 && p.z < h.max.z + 40;
+  }
+
+  private startProportion(): void {
+    const q = this.level.proportion;
+    if (!q) return;
+    this.stretches = q.stretches.map(createStretch);
+    this.express = q.express ? createExpress(q.express) : null;
+    this.quietProportion();
+    this.updateSolids();
+  }
+  /** Going down, or back to the start: nothing half done. */
+  private quietProportion(): void {
+    this.hammers = (['x', 'y', 'z'] as const).map((a) => createHammer(a));
+    this.hammerRings = [];
+    this.hammerWait = SHRINK.first;
+    this.hammerNext = 0;
+    this.resizing = null;
+    this.growLeft = SHRINK.hp;
+  }
+
+  /** The walker's made smaller (or bigger): you wait, it happens, and you're put down where that's how it looks. */
+  private resize(what: Resizing['what'], land: Vec3, yaw: number): void {
+    const p = this.player;
+    this.resizing = { what, t: 0, time: SHRINK.time, to: what === 'shrunk' || what === 'small' ? 1 / RATIO : RATIO, land: { ...land }, yaw };
+    p.vel = v3();
+    p.dash = 0;
+    p.stun = 0;
+    if (this.walker) this.walker.diving = false;
+    this.enemyShots = [];
+    this.hammerRings = [];
+    this.emit({ type: 'resize', what, done: false, at: { ...p.pos } });
+  }
+  /** Each step of that: true while it's going on. */
+  private stepResize(dt: number): boolean {
+    const r = this.resizing;
+    if (!r) return false;
+    r.t += dt;
+    this.invuln = Math.max(this.invuln, 0.4);
+    if (r.t < r.time) return true;
+    const p = this.player, q = this.level.proportion!;
+    this.resizing = null;
+    p.pos = { ...r.land };
+    p.vel = v3();
+    p.yaw = r.yaw;
+    p.grounded = false;
+    this.fallTop = p.pos.y;
+    this.shots = [];
+    this.rockets = [];
+    this.thrown = [];
+    this.invuln = 1.6;
+    const b = this.boss;
+    if (b?.scale && (r.what === 'small' || r.what === 'giant')) {
+      moveScale(b, r.what === 'small' ? 2 : 3, r.what === 'small' ? q.small! : q.giant!);
+      this.scaleAct = r.what === 'small' ? 2 : 3;
+    }
+    if (r.what === 'shrunk') this.quietProportion();
+    if (r.what === 'back') {
+      // Up through the street, and out goes everything round your feet
+      this.fired.add('grown');
+      this.stompAt(1.5, 2);
+    }
+    this.emit({ type: 'resize', what: r.what, done: true, at: { ...p.pos } });
+    return true;
+  }
+
+  /** You're in the way of something moving: out of it. `along`: which way it's going. */
+  private shoved(s: Stretch, hurts: boolean): void {
+    const p = this.player, body = bodyBox(p.pos, bodyOf(p));
+    if (!boxesOverlap(body, s.box)) return;
+    if (s.spec.axis === 'y') {
+      // (Under your feet: up you go with it)
+      p.pos.y = s.box.max.y + 0.001;
+      p.vel.y = Math.max(p.vel.y, 0);
+      p.grounded = true;
+      return;
+    }
+    // Out to the side you're nearer (across the way it's going), and no further into anything else
+    const a = s.spec.axis === 'x' ? 'z' : 'x';
+    const lo = body.max[a] - s.box.min[a], hi = s.box.max[a] - body.min[a];
+    p.pos[a] += lo < hi ? -lo - 0.01 : hi + 0.01;
+    if (hurts) this.hurt(STRETCH.hurt, { x: (s.box.min.x + s.box.max.x) / 2, y: p.pos.y, z: (s.box.min.z + s.box.max.z) / 2 });
+  }
+
+  /** The town's handles, each step; the express; where SCALE gets hold of you, the street you're small in, and the way out of it. */
+  private updateProportion(dt: number): void {
+    const q = this.level.proportion;
+    if (!q || this.resizing) return;
+    const p = this.player, inside = (a: Box) => p.pos.x > a.min.x && p.pos.x < a.max.x && p.pos.y > a.min.y && p.pos.y < a.max.y && p.pos.z > a.min.z && p.pos.z < a.max.z;
+    for (const s of this.stretches) {
+      const topWas = s.box.max.y;
+      const on = p.grounded && Math.abs(p.pos.y - topWas) < 0.08 && p.pos.x + 1 > s.box.min.x && p.pos.x - 1 < s.box.max.x && p.pos.z + 1 > s.box.min.z && p.pos.z - 1 < s.box.max.z;
+      const near = Math.abs(p.pos.z - (s.box.min.z + s.box.max.z) / 2) < STRETCH.near && Math.abs(p.pos.x) < 100;
+      const o = stepStretch(s, dt, !!s.spec.area && inside(s.spec.area), near);
+      if (o.cue) this.emit({ type: 'stretch', what: o.cue === 'out' ? 'press' : o.cue, kind: s.spec.kind, axis: s.spec.axis, at: stretchHandle(s) });
+      if (!o.moved) continue;
+      if (on && s.spec.axis === 'y') p.pos.y = s.box.max.y + 0.001;
+      const out = s.state === 'out' || s.state === 'held';
+      this.shoved(s, out && s.spec.kind === 'press');
+      // Machines in the way: flattened (by a ram or a press going out, by a gate coming up or going flat)
+      for (const e of this.enemies) {
+        if (!e.alive || s.caught.has(e) || s.spec.kind === 'lift') continue;
+        const r = e.radius, k = s.box;
+        if (e.pos.x + r < k.min.x || e.pos.x - r > k.max.x || e.pos.y + r < k.min.y || e.pos.y - r > k.max.y + (s.spec.kind === 'gate' ? 2 : 0) || e.pos.z + r < k.min.z || e.pos.z - r > k.max.z) continue;
+        s.caught.add(e);
+        this.hitEnemy(e, STRETCH.damage, { ...e.pos });
+      }
+    }
+    const x = this.express, xs = q.express;
+    if (x && xs) {
+      if (!x.on && inside(xs.area)) {
+        x.on = true;
+        x.t = EXPRESS.gap - 1;
+        for (const g of xs.hides) this.cullGroup(g, 'lifted');
+      }
+      const quiet = Math.abs(p.pos.z - x.spec.z) > 60 || (!!this.boss && this.boss.mode !== 'dormant');
+      if (!quiet) {
+        const what = stepExpress(x, dt);
+        if (what) this.emit({ type: 'express', what, at: { x: x.dir > 0 ? x.spec.x0 : x.spec.x1, y: x.spec.y + 2, z: x.spec.z } });
+      }
+      const k = expressBox(x);
+      if (k) {
+        if (!x.hit && boxesOverlap(bodyBox(p.pos, bodyOf(p)), k)) {
+          x.hit = true;
+          // Off the line, to the side you're nearer
+          const side = p.pos.z >= x.spec.z ? 1 : -1;
+          this.hurt(EXPRESS.damage, { x: p.pos.x, y: p.pos.y, z: p.pos.z - side });
+          p.pos.z = x.spec.z + side * (EXPRESS.half + 1.2);
+          this.emit({ type: 'express', what: 'hit', at: this.chest() });
+        }
+        for (const e of this.enemies) {
+          if (!e.alive || x.caught.has(e) || e.pos.x + e.radius < k.min.x || e.pos.x - e.radius > k.max.x || e.pos.z + e.radius < k.min.z || e.pos.z - e.radius > k.max.z || e.pos.y - e.radius > k.max.y) continue;
+          x.caught.add(e);
+          this.hitEnemy(e, EXPRESS.machines, { ...e.pos });
+        }
+      }
+    }
+    const w = q.shrink;
+    if (!w) return;
+    if (!this.fired.has('shrunk') && inside(w.area)) {
+      // SCALE has you: a fifth the size, in the very same place
+      this.fired.add('shrunk');
+      const cx = Math.max(-4, Math.min(4, p.pos.x - w.town.x)), cz = p.pos.z - w.town.z;
+      p.pos.x = w.town.x + cx;
+      this.resize('shrunk', { x: w.copy.x + cx * RATIO, y: w.copy.y + 0.05, z: w.copy.z + Math.min(0, cz) * RATIO }, p.yaw);
+      return;
+    }
+    if (!this.small) return;
+    // Small: its hammers, wherever you are
+    const H = w.hammers, pad = HAMMER.half;
+    const you = {
+      x: Math.max(H.min.x + pad, Math.min(H.max.x - pad, p.pos.x + p.vel.x * HAMMER.lead)),
+      y: H.min.y,
+      z: Math.max(H.min.z + pad, Math.min(H.max.z - pad, p.pos.z + p.vel.z * HAMMER.lead)),
+    };
+    this.hammerWait -= dt;
+    if (this.hammerWait <= 0) {
+      const h = this.hammers[this.hammerNext++ % 3];
+      if (h.phase === 'up') {
+        aimHammer(h);
+        this.emit({ type: 'hammer', what: 'aim', axis: h.axis, at: you });
+      }
+      this.hammerWait = SHRINK.every;
+    }
+    for (const h of this.hammers) if (stepHammer(h, dt, you) === 'land') {
+      this.hammerLands(h);
+      this.hammerRings.push({ centre: { ...h.at }, r: HAMMER.half, hit: false });
+    }
+    for (const r of this.hammerRings) {
+      r.r += SCALE.slam.ringSpeed * dt;
+      if (scaleRingHits(r, p.pos)) {
+        r.hit = true;
+        this.hurt(SCALE.huge.ring.damage, r.centre);
+      }
+    }
+    this.hammerRings = this.hammerRings.filter((r) => r.r < SCALE.huge.ring.max);
+    // The way out
+    if (Math.hypot(p.pos.x - w.handle.x, p.pos.z - w.handle.z) < SHRINK.touch) this.growBack();
+  }
+
+  /** One of SCALE's hammers is down: on you, on its own side's machines, on the town. */
+  private hammerLands(h: Hammer): void {
+    this.emit({ type: 'hammer', what: 'land', axis: h.axis, at: { ...h.at } });
+    if (hammerCatches(h, this.player.pos)) this.hurt(HAMMER.damage, h.at);
+    for (const e of this.enemies) if (e.alive && Math.hypot(e.pos.x - h.at.x, e.pos.z - h.at.z) < HAMMER.reach + e.radius) this.hitEnemy(e, STRETCH.damage, { ...e.pos });
+    this.chipAround({ x: h.at.x, y: h.at.y + 1.5, z: h.at.z }, HAMMER.reach, 60);
+  }
+
+  /** The green handle at the end of the street: back up to your own size, right where you are. */
+  private growBack(): void {
+    const w = this.level.proportion!.shrink!, p = this.player.pos;
+    if (this.resizing) return;
+    const x = Math.max(-3.5, Math.min(3.5, (p.x - w.copy.x) / RATIO)), z = w.town.z + (p.z - w.copy.z) / RATIO;
+    this.resize('back', { x: w.town.x + x, y: w.town.y + 0.05, z }, this.player.yaw);
+  }
 
   /** CULL's drop-ships about (src/game/dropship.ts), and which of the level's have been sent (this life). */
   dropships: Dropship[] = [];
@@ -3786,7 +4036,7 @@ export class Sim {
     const e = this.aimFrom(), look = lookDir(this.player.yaw, this.player.pitch);
     let best: MiniSpec | null = null, bestA = G.cone;
     for (const m of this.level.minis) {
-      if ((m.kind !== 'car' && m.kind !== 'tree') || !m.group || this.culled.has(m.group)) continue;
+      if ((m.kind !== 'car' && m.kind !== 'tree') || m.h > 1.6 || !m.group || this.culled.has(m.group)) continue;
       const dx = m.pos.x - e.x, dy = m.pos.y + m.h / 2 - e.y, dz = m.pos.z - e.z;
       const d = Math.hypot(dx, dy, dz);
       if (d > G.reach || d < 1) continue;
@@ -3851,14 +4101,13 @@ export class Sim {
     }
   }
 
-  /** A thrown car lands: everything round it takes it, and so does the town (and the bill: it was a car). */
+  /** A thrown car lands: everything round it takes it, and so does the town. */
   private smash(at: Vec3, spec: MiniSpec): void {
     const G = WALKER.grab;
     this.hittables().forEach((h, k) => {
       if (h.alive && Math.hypot(h.pos.x - at.x, h.pos.y - at.y, h.pos.z - at.z) < G.splash + h.radius) this.hitTarget(k, G.damage, 'buster', { ...h.pos });
     });
     this.chipAround(at, G.splash * 0.6, G.damage * 2);
-    this.collateral += MINI_VALUE[spec.kind];
     this.emit({ type: 'smashed', at: { ...at }, colour: spec.colour, kind: spec.kind });
   }
 
@@ -3991,6 +4240,7 @@ export class Sim {
     this.updateBeam(input, dt);
     this.updateDropships(dt);
     this.updateFalls(dt);
+    this.updateProportion(dt);
   }
 
   /** A ring of shock round its feet (`reach`: how much further than a stomp's; `power`: how much harder). */
@@ -4045,11 +4295,11 @@ export class Sim {
    */
   private diveContact(): void {
     const b = this.boss;
-    if (!b?.scale || !tangible(b) || this.cinema) return;
+    if (!b?.scale || !tangible(b) || this.cinema || this.resizing) return;
     const p = this.player, w = this.walker!, D = WALKER.dive;
     const feet = p.pos;
     let hit = false;
-    if (handlesUp(b)) {
+    {
       for (const x of this.bossExtras()) {
         if (!x.alive || typeof x.key !== 'string' || !x.key.startsWith('handle-')) continue;
         const dx = x.pos.x - feet.x, dz = x.pos.z - feet.z, dy = x.pos.y - feet.y;
@@ -4530,10 +4780,11 @@ export class Sim {
     this.fireCooldown = Math.max(0, this.fireCooldown - dt);
     const p = this.player;
     // A cinematic: you stand and watch (nothing can hurt you while it talks)
-    if (this.cinema) {
+    if (this.cinema || this.resizing) {
       input = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, firePressed: false, fireHeld: false, slidePressed: false };
       this.invuln = Math.max(this.invuln, 0.2);
     }
+    if (this.stepResize(dt)) { if (this.resizing) this.player.vel = v3(); }
     if (this.walker) input = this.walkerMoves(input, dt); // (it doesn't slide: it dashes; and its boosters, its dive)
     this.stepArena(dt);
     this.stepMovers(dt);
@@ -4912,11 +5163,14 @@ export class Sim {
           }
         }
         if (b.scale) {
+          b.scale.resume = this.scaleAct;
           b.scale.cinematic = !this.scaleSeen; // the first time: it grows itself up out of the plaza
           this.scaleSeen = true;
           if (!b.scale.cinematic) b.t = SCALE.introTime - 0.6; // a retry: straight to it
           else {
-            // Stood still, looking up at where it's growing
+            // Stood still over it, looking up at where it's growing
+            const dx = p.pos.x - b.pos.x, dz = p.pos.z - b.pos.z, l = Math.hypot(dx, dz) || 1;
+            p.pos = { x: b.pos.x + (dx / l) * 14, y: b.scale.floorY + 0.05, z: b.pos.z + (dz / l) * 14 };
             p.vel = { x: 0, y: 0, z: 0 };
             p.yaw = Math.atan2(p.pos.x - b.pos.x, p.pos.z - b.pos.z);
             p.pitch = 0.22;
@@ -4989,10 +5243,19 @@ export class Sim {
         if (so.slam) this.emit({ type: 'scaleSlam', at: so.slam });
         if (so.grow) this.emit({ type: 'scaleGrow', at: bossCentre(b) });
         if (so.dashed) this.emit({ type: 'scaleDash', at: bossCentre(b) });
+        if (so.cue) this.emit({ type: 'scaleCue', ...so.cue });
+        if (so.hit) this.hurt(so.hit.damage, so.hit.from);
+        if (so.hammer) this.hammerLands(so.hammer);
+        if (so.shift) {
+          const at = so.shift === 'small' ? this.level.proportion!.small! : this.level.proportion!.giant!;
+          this.resize(so.shift, at.at, 0);
+        }
+        // The last of it, underfoot
+        if (treadScale(b, p.pos)) this.hitBoss(1, 'buster', { ...b.pos });
         for (const w of b.scale.rings) {
           if (scaleRingHits(w, p.pos)) {
             w.hit = true;
-            this.hurt(SCALE.slam.damage, w.centre);
+            this.hurt(b.scale.act === 2 ? SCALE.huge.ring.damage : SCALE.slam.damage, w.centre);
           }
         }
       }

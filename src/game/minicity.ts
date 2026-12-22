@@ -39,16 +39,6 @@ export const MINI_HP: Record<MiniKind, number> = {
 };
 
 /**
- * What each kind is worth, in dollars, at full size: the walker mission keeps a running tally of the damage
- * (COLLATERAL, on the HUD), and Rivet has things to say as it climbs.
- */
-export const MINI_VALUE: Record<MiniKind, number> = {
-  tree: 4_000, car: 28_000, house: 420_000, shop: 650_000, fountain: 250_000, bandstand: 180_000, train: 1_800_000,
-  station: 6_500_000, office: 14_000_000, church: 9_000_000, tower: 85_000_000,
-  apartment: 26_000_000, factory: 19_000_000, fuel: 3_200_000, silo: 600_000, crane: 11_000_000, billboard: 90_000,
-};
-
-/**
  * How each kind comes down (src/render/minicity.ts animates it): the small things are squashed flat; the big
  * blocks shake and sink into their own dust; the tall thin things topple over, away from you, and whatever
  * they land on comes down too (src/game/sim.ts). A fuel tank goes up, and takes what's near it with it.
@@ -65,17 +55,6 @@ export const TOPPLE = { shake: 0.35, fall: (h: number) => 0.85 + h * 0.07, damag
 export const toppleTime = (h: number) => TOPPLE.shake + TOPPLE.fall(h);
 /** A fuel tank going up: a moment after it breaks; how far, how hard (buildings, machines). */
 export const FUEL = { delay: 0.22, radius: 5.5, damage: 14, enemyDamage: 10 };
-
-/** The tally's milestones: as it passes each, Rivet says the line for it (WALKER.collateral in the script). */
-export const COLLATERAL_STEPS = [1_000_000, 10_000_000, 50_000_000, 250_000_000, 1_000_000_000];
-
-/** A sum of money as the HUD shows it: $420K, $14.2M, $1.03B. */
-export function money(n: number): string {
-  if (n >= 1e9) return `$${(n / 1e9).toFixed(2)}B`;
-  if (n >= 1e6) return `$${(n / 1e6).toFixed(1)}M`;
-  if (n >= 1e3) return `$${Math.round(n / 1e3)}K`;
-  return `$${Math.round(n)}`;
-}
 
 const box = (cx: number, y0: number, cz: number, hx: number, h: number, hz: number): Box => ({
   min: { x: cx - hx, y: y0, z: cz - hz },

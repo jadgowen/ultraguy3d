@@ -3,21 +3,27 @@
 // each ending in a solid cube of its colour, the handle. Everything about it is drawn at its size (1 small,
 // SCALE.big at full height).
 // Its tells:
-//  - a slam: it rises, its arms drawing in, then drops; the ring of shock rolls out from it across the street
-//    (a band of orange light along the ground, a wall of shimmer over it: hop it);
+//  - a slam: it rises, its arms drawing in, then drops; the ring rolls out from it (a low wall of fire, as every
+//    shockwave that hurts is: src/render/shockring.ts);
+//  - a sweep: it drops to its chin, its red arm runs out along the ground, and round it comes;
+//  - the lance: a blue line on the ground to where you are; bright, it's made up its mind; then the arm's down it;
 //  - a volley: the blue arm draws back, its handle glowing white, then it flings its cubes;
+//  - act 2: it stands over the houses, and its handles come down as hammers (src/render/proportion.ts);
+//  - act 3: tall as a tower, a long orange shadow where it'll land, and over it goes; or wide as a street, a red
+//    band the way it's coming;
 //  - a handle hit: it flashes white and shakes; broken, the arm snaps off to a stub, sparking;
-//  - shrinking (open): its arms pull in, its cube's seams glow, its eye wide open and red;
-//  - dashing: it leans into it, trails behind it.
+//  - open (small; or stuck, in act 3): its arms pull in, its cube's seams glow, its eye wide open and red;
+//  - act 4: a cube you could lose down a drain, and an arrow over it so you don't.
 // Also its cubes in flight: small at first, growing as they fly (that's what it does to things).
 import * as THREE from 'three';
 import type { Boss } from '../game/boss';
 import type { EnemyShot } from '../game/enemies';
-import { AXES, type Axis, SCALE, scaleOpen } from '../game/scale';
+import { AXES, type Axis, SCALE, handlePos, scaleCentre, scaleOpen } from '../game/scale';
+import { HammerMeshes } from './proportion';
+import { ShockRing } from './shockring';
 
 const AXIS_COLOUR: Record<Axis, string> = { x: '#ff4040', y: '#40e060', z: '#4080ff' };
 const PALE = '#e8ecf4';
-const RING = '#ffa040';
 const CUBES = 12;
 
 const damp = (a: number, b: number, rate: number, dt: number) => b + (a - b) * Math.exp(-rate * dt);
@@ -34,6 +40,28 @@ interface Arm {
   reach: number;
 }
 
+/** Its cube's faces: pale panels, ruled along every edge like a draughtsman's rule (it knows exactly how big it is). */
+function ruled(): THREE.Texture {
+  const c = document.createElement('canvas');
+  c.width = c.height = 512;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#ffffff'; g.fillRect(0, 0, 512, 512);
+  g.fillStyle = '#e4e8f0'; g.fillRect(60, 60, 392, 392);
+  g.strokeStyle = '#b8c0d0'; g.lineWidth = 5; g.strokeRect(60, 60, 392, 392);
+  g.beginPath(); g.moveTo(60, 60); g.lineTo(0, 0); g.moveTo(452, 60); g.lineTo(512, 0); g.moveTo(60, 452); g.lineTo(0, 512); g.moveTo(452, 452); g.lineTo(512, 512); g.stroke();
+  g.fillStyle = '#5a6478';
+  for (let i = 0; i <= 32; i++) {
+    const at = 16 + i * 15, l = i % 8 === 0 ? 34 : i % 4 === 0 ? 24 : 13;
+    g.fillRect(at - 2, 0, 4, l); g.fillRect(at - 2, 512 - l, 4, l); g.fillRect(0, at - 2, l, 4); g.fillRect(512 - l, at - 2, l, 4);
+  }
+  g.font = 'bold 34px monospace';
+  g.fillText('1 : 1', 338, 436);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
+  return t;
+}
+
 export class ScaleMesh {
   readonly root = new THREE.Group();
   /** At its size, turned to its yaw. */
@@ -46,19 +74,49 @@ export class ScaleMesh {
   private readonly pupil: THREE.Mesh;
   private readonly arms = {} as Record<Axis, Arm>;
   private readonly light = new THREE.PointLight('#ffb070', 0, 30, 1.6);
-  private readonly rings: THREE.Group[] = [];
-  private readonly ringMat = new THREE.MeshBasicMaterial({ color: RING, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-  private readonly wallMat = new THREE.MeshBasicMaterial({ color: '#ffd8a0', transparent: true, opacity: 0.25, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  private readonly rings: ShockRing[] = [];
+  /** Tips the whole of it over (act 3); its yaw's inside. */
+  private readonly tilt = new THREE.Group();
+  private readonly hammers: HammerMeshes;
+  /** The blue arm, out along its line; and where it (or the red arm, or the fall, or the wall) is going to be. */
+  private readonly lance: THREE.Mesh;
+  private readonly lanceHead: THREE.Mesh;
+  private readonly mark: THREE.Mesh;
+  private readonly markMat = new THREE.MeshBasicMaterial({ color: '#4080ff', transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
+  /** Stretched: a handle on each end of it. */
+  private readonly caps: THREE.Mesh[] = [];
+  private readonly capMat = new THREE.MeshStandardMaterial({ color: '#40e060', emissive: '#40e060', emissiveIntensity: 0.6, roughness: 0.4 });
+  private readonly arrow: THREE.Mesh;
+  private thud = 0;
   private readonly cubes: THREE.Mesh[] = [];
   private readonly world = new THREE.Group();
   private shake = 0;
   private spark = 0;
 
-  constructor(scene: THREE.Object3D) {
+  /** `lit`: with its own light (the one that watches over the rim does without). */
+  constructor(scene: THREE.Object3D, lit = true) {
     scene.add(this.root, this.world);
     this.root.visible = false;
-    this.root.add(this.body, this.light);
+    this.root.add(this.tilt);
+    if (lit) this.root.add(this.light);
+    this.tilt.add(this.body);
+    this.hammers = new HammerMeshes(this.world);
+    const blue = new THREE.MeshStandardMaterial({ color: AXIS_COLOUR.z, emissive: AXIS_COLOUR.z, emissiveIntensity: 0.6, roughness: 0.4 });
+    this.lance = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 1, 12).translate(0, 0.5, 0), blue);
+    this.lanceHead = new THREE.Mesh(new THREE.BoxGeometry(3.1, 3.1, 3.1), blue);
+    this.lance.castShadow = this.lanceHead.castShadow = true;
+    this.mark = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5), this.markMat);
+    this.arrow = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.1, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: '#ff5a3a', depthTest: false, transparent: true }));
+    this.arrow.renderOrder = 6;
+    this.world.add(this.lance, this.lanceHead, this.mark, this.arrow);
+    for (let i = 0; i < 2; i++) {
+      const c = new THREE.Mesh(new THREE.BoxGeometry(3, 3, 3), this.capMat);
+      c.castShadow = true;
+      this.caps.push(c);
+      this.tilt.add(c);
+    }
     // The cube: bevelled with a glowing seam round each edge when it's open
+    this.coreMat.map = ruled();
     this.core = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), this.coreMat);
     this.core.castShadow = true;
     this.body.add(this.core);
@@ -67,12 +125,12 @@ export class ScaleMesh {
     const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(2.02, 2.02, 2.02)), new THREE.LineBasicMaterial({ color: '#8890a0' }));
     this.body.add(edge);
     // Its eye: a dark square on the front, a bright pupil that tracks
-    const eye = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 0.8), this.eyeMat);
-    eye.position.set(0, 0.15, -1.015);
+    const eye = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.86), this.eyeMat);
+    eye.position.set(0, 0.42, -1.015);
     eye.rotation.y = Math.PI;
     this.body.add(eye);
     this.pupil = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.42), this.pupilMat);
-    this.pupil.position.set(0, 0.15, -1.03);
+    this.pupil.position.set(0, 0.42, -1.03);
     this.pupil.rotation.y = Math.PI;
     this.body.add(this.pupil);
     // Three arms and their handles
@@ -103,18 +161,7 @@ export class ScaleMesh {
       this.arms[a] = { pivot, shaft, handle, mat, stub, reach };
     }
     // Its rings (a few at once)
-    for (let i = 0; i < 3; i++) {
-      const g = new THREE.Group();
-      const band = new THREE.Mesh(new THREE.RingGeometry(0.95, 1, 64), this.ringMat);
-      band.rotation.x = -Math.PI / 2;
-      band.position.y = 0.06;
-      const wall = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 64, 1, true), this.wallMat);
-      wall.position.y = 0.5;
-      g.add(band, wall);
-      g.visible = false;
-      this.world.add(g);
-      this.rings.push(g);
-    }
+    for (let i = 0; i < 6; i++) this.rings.push(new ShockRing(this.world));
     // Its cubes in flight
     const cubeGeo = new THREE.BoxGeometry(1, 1, 1);
     for (let i = 0; i < CUBES; i++) {
@@ -130,6 +177,10 @@ export class ScaleMesh {
   jolt(): void {
     this.shake = 0.5;
     this.spark = 1;
+  }
+  /** Something of it's just landed (or been knocked): a smaller one. */
+  thump(): void {
+    this.thud = 1;
   }
 
   sync(b: Boss | null, time: number, dt: number, shots: readonly EnemyShot[]): void {
@@ -147,8 +198,10 @@ export class ScaleMesh {
     });
     if (!b || !s || b.mode === 'dormant' || b.mode === 'dead') {
       this.root.visible = false;
-      this.rings.forEach((r) => (r.visible = false));
+      this.rings.forEach((r) => r.hide());
       this.light.intensity = 0;
+      this.lance.visible = this.lanceHead.visible = this.mark.visible = this.arrow.visible = false;
+      this.hammers.sync([], null, time);
       return;
     }
     this.root.visible = true;
@@ -156,27 +209,92 @@ export class ScaleMesh {
     this.spark = damp(this.spark, 0, 3, dt);
     const size = s.size;
     const jx = (Math.random() - 0.5) * this.shake * 0.3 * size, jz = (Math.random() - 0.5) * this.shake * 0.3 * size;
-    this.root.position.set(b.pos.x + jx, b.pos.y + s.lift * 1.2 * size, b.pos.z + jz);
-    this.root.rotation.y = b.yaw;
-    this.body.position.y = SCALE.float * size;
+    this.thud = damp(this.thud, 0, 5, dt);
+    this.root.position.set(b.pos.x + jx, b.pos.y + s.lift * 1.2 * size - this.thud * 0.2, b.pos.z + jz);
+    // Out of proportion (act 3): tall, or wide, about its foot
+    const G = SCALE.giant, half = SCALE.core * size;
+    const tall = 1 + s.tall * (G.topple.length / (2 * half) - 1), wide = 1 + s.wide * (G.wall.half / half - 1);
+    const squash = 1 + s.wide * ((G.wall.high * 1.15) / (2 * half) - 1), thin = 1 + s.wide * (G.wall.thick / half - 1);
+    const pulled = Math.max(s.tall, s.wide);
+    // (over it goes: up turned toward the way it's falling)
+    if (s.topple) {
+      const swing = s.over * Math.PI * 0.5;
+      this.tilt.quaternion.setFromAxisAngle(new THREE.Vector3(s.topple.z, 0, -s.topple.x), swing);
+      this.tilt.position.y = Math.sin(swing) * half; // (it lies on its side, not through the ground)
+    } else {
+      this.tilt.quaternion.identity();
+      this.tilt.position.y = 0;
+    }
+    const float = SCALE.float * size * (1 - s.low) + s.low;
+    this.body.position.y = float + (half * tall * squash - float) * pulled;
     // Dashing: it leans in
     const lean = b.mode === 'dash' ? 0.35 : 0;
+    this.body.rotation.order = 'YXZ';
     this.body.rotation.x = damp(this.body.rotation.x, -lean, 10, dt);
-    this.body.rotation.y = b.mode === 'dying' ? time * 6 : 0;
-    this.body.scale.setScalar(size);
-    // Arms: drawn in as it rises to slam, or shrinks; the blue one draws back for a volley
-    const open = scaleOpen(b);
-    const pull = Math.max(s.lift * 0.35, open ? 0.25 : 0);
+    this.body.rotation.y = b.mode === 'dying' ? time * 6 : b.yaw;
+    this.body.scale.set(size * wide, size * tall * squash, size * thin);
+    this.caps.forEach((c, i) => {
+      c.visible = pulled > 0.15;
+      if (!c.visible) return;
+      const e = i ? -1 : 1;
+      if (s.wide > 0) c.position.set(Math.cos(b.yaw) * e * half * wide, this.body.position.y, -Math.sin(b.yaw) * e * half * wide);
+      else c.position.set(0, i ? -10 : 2 * half * tall + 1, 0);
+      this.capMat.color.set(s.wide > 0 ? AXIS_COLOUR.x : AXIS_COLOUR.y);
+      this.capMat.emissive.copy(this.capMat.color);
+    });
+    // Arms: drawn in as it rises to slam, or shrinks; the blue one draws back for a volley; the red one runs out
+    // for a sweep. (Act 2, they're hammers; stretched, they're the handles on its ends)
+    const open = scaleOpen(b) && (s.act !== 3 || s.stuck);
+    const pull = Math.max(s.lift * 0.35, open && s.act !== 3 ? 0.25 : 0);
+    const out = (s.reach * (SCALE.sweep.reach - (SCALE.arm + SCALE.core) * size)) / size;
     for (const a of AXES) {
       const arm = this.arms[a];
       const gone = s.handles[a] <= 0;
+      arm.pivot.visible = s.act !== 2 && pulled < 0.15 && !(a === 'z' && !!s.lance && s.lance.k > 0);
       arm.shaft.visible = arm.handle.visible = !gone;
       arm.stub.visible = gone;
-      const back = a === 'z' ? s.wind * 0.6 : 0;
+      const back = a === 'z' && !s.lance ? s.wind * 0.6 : 0;
       arm.pivot.position.copy(DIR[a]).multiplyScalar(-(pull + back) * SCALE.arm * 0.5);
-      const hot = a === 'z' ? s.wind : 0;
+      if (a === 'x') {
+        arm.handle.position.x = arm.reach + out;
+        arm.shaft.scale.y = 1 + out / SCALE.arm;
+        arm.shaft.position.x = SCALE.core + (SCALE.arm + out) / 2;
+      }
+      const hot = a === 'z' ? s.wind : a === 'x' ? s.reach * 0.8 : 0;
       arm.mat.emissiveIntensity = 0.35 + hot * 1.2 + (b.flash > 0 ? 1.5 : 0) + Math.sin(time * 5 + AXES.indexOf(a)) * 0.1;
     }
+    this.hammers.sync(s.hammers, s.act === 2 ? scaleCentre(b) : null, time, b.flash > 0 ? 1 : 0);
+    // The blue arm down its line
+    const l = s.lance, c = scaleCentre(b);
+    this.lance.visible = this.lanceHead.visible = !!l && l.k > 0;
+    if (l && l.k > 0) {
+      const tip = handlePos(b, 'z'), from = new THREE.Vector3(c.x, c.y, c.z), to = new THREE.Vector3(tip.x, tip.y, tip.z), d = to.clone().sub(from), n = d.length() || 1;
+      this.lance.position.copy(from);
+      this.lance.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
+      this.lance.scale.set(1, n, 1);
+      this.lanceHead.position.copy(to);
+      this.lanceHead.rotation.y = b.yaw;
+    }
+    // Where it's going to be: the lance's line, the red arm's, the tower's shadow, the wall's way
+    const mark = (colour: string, opacity: number, x: number, z: number, dx: number, dz: number, long: number, across: number) => {
+      this.mark.visible = true;
+      this.markMat.color.set(colour);
+      this.markMat.opacity = opacity;
+      this.mark.position.set(x, s.floorY + 0.08, z);
+      this.mark.rotation.y = Math.atan2(dx, dz);
+      this.mark.scale.set(across, 1, long);
+    };
+    this.mark.visible = false;
+    if (l && l.k < 1 && b.mode === 'lunge') {
+      const dx = l.to.x - c.x, dz = l.to.z - c.z, d = Math.hypot(dx, dz);
+      mark(l.locked ? '#a0c8ff' : AXIS_COLOUR.z, l.locked ? 0.75 : 0.4, c.x, c.z, dx, dz, d, SCALE.lance.wide * 2 * (l.locked ? 1 : 0.4));
+    } else if (b.mode === 'sweep' && s.reach > 0) mark(AXIS_COLOUR.x, 0.45 * s.reach, b.pos.x, b.pos.z, Math.cos(b.yaw), -Math.sin(b.yaw), SCALE.sweep.reach, 2.6);
+    else if (s.topple && s.over < 1) mark('#ff7a20', 0.4 + 0.25 * Math.sin(time * 26), b.pos.x, b.pos.z, s.topple.x, s.topple.z, G.topple.length, G.topple.half * 2);
+    else if (b.mode === 'press' && s.wide > 0 && !s.stuck) mark('#ff3020', 0.22 + 0.14 * Math.sin(time * 22), b.pos.x, b.pos.z, s.way.x, s.way.z, Math.max(1, 58 - ((b.pos.x - (s.min.x + s.max.x) / 2) * s.way.x + (b.pos.z - (s.min.z + s.max.z) / 2) * s.way.z + 29)), G.wall.half * 2);
+    // Act 4: here it is
+    this.arrow.visible = s.act === 4 && b.mode === 'hunt';
+    this.arrow.position.set(b.pos.x, s.floorY + 2.1 + Math.sin(time * 7) * 0.25, b.pos.z);
+    this.arrow.rotation.y = time * 3;
     // Its cube: white flash when hit; seams and eye blaze when it's open
     this.coreMat.emissiveIntensity = b.flash > 0 ? 0.9 : open ? 0.15 + 0.1 * Math.sin(time * 12) : 0;
     this.seamMat.opacity = open ? 0.35 + 0.25 * Math.sin(time * 10) : this.spark * 0.6;
@@ -184,19 +302,13 @@ export class ScaleMesh {
     this.pupil.scale.setScalar(open ? 1.5 : 1);
     this.pupil.position.x = Math.sin(time * 0.9) * 0.18;
     this.light.position.set(0, SCALE.float * size, 0);
-    this.light.intensity = open ? 6 : 2 + this.spark * 8;
+    this.light.intensity = s.act === 2 ? 0 : open ? 6 : 2 + this.spark * 8;
     this.light.distance = 12 + size * 6;
-    // Its rings: a band of light on the ground and a wall of shimmer, rolling out
+    // Its rings
     this.rings.forEach((g, i) => {
       const w = s.rings[i];
-      g.visible = !!w;
-      if (!w) return;
-      g.position.set(w.centre.x, w.centre.y, w.centre.z);
-      g.scale.set(w.r, 1.2, w.r);
-      const fade = 1 - w.r / SCALE.slam.ringMax;
-      (g.children[0] as THREE.Mesh).scale.setScalar(1);
-      this.ringMat.opacity = 0.9 * fade;
-      this.wallMat.opacity = 0.3 * fade;
+      if (!w || w.r <= 0) return g.hide();
+      g.show(w.centre, w.r, s.act === 2 ? SCALE.huge.ring.max : SCALE.slam.ringMax, 0.9, time, { x0: s.min.x - 1, x1: s.max.x + 1, z0: s.min.z - 1, z1: s.max.z + 1 });
     });
   }
 }

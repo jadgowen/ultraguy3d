@@ -3,8 +3,9 @@
 import { describe, expect, it } from 'vitest';
 import { createEnemy } from '../src/game/enemies';
 import type { Box, Vec3 } from '../src/game/collision';
-import { FUEL, MINI_VALUE, miniBoxes, miniFall, money, toppleTime } from '../src/game/minicity';
+import { FUEL, miniBoxes, miniFall, toppleTime } from '../src/game/minicity';
 import { type SimEvent, type SimInput, Sim } from '../src/game/sim';
+import { stretchHandle } from '../src/game/proportion';
 import { AXES, SCALE, handlePos, handlesLeft, scaleRingHits, scaleTouches } from '../src/game/scale';
 import { bodyBox, v3 } from '../src/game/collision';
 import { WALKER } from '../src/game/walker';
@@ -36,6 +37,14 @@ function aimAt(sim: Sim, c: Vec3) {
   const e = sim.eye();
   sim.player.yaw = Math.atan2(-(c.x - e.x), -(c.z - e.z));
   sim.player.pitch = Math.atan2(c.y - e.y, Math.hypot(c.x - e.x, c.z - e.z));
+}
+
+/** The town itself (not the copies of it, five times the size, that you're small in). */
+const TOWN = MINIS.filter((m) => Math.abs(m.pos.x) < 100);
+/** SCALE has already had its go at shrinking you. */
+function left(sim: Sim) {
+  sim.fired.add('shrunk');
+  return sim;
 }
 
 const overlaps = (a: Box, b: Box) => a.min.x < b.max.x && a.max.x > b.min.x && a.min.y < b.max.y && a.max.y > b.min.y && a.min.z < b.max.z && a.max.z > b.min.z;
@@ -200,7 +209,7 @@ describe("SCALE's town", () => {
   });
 
   it('the town is small: houses round her ankles, offices to her chest, only skyscrapers taller than her', () => {
-    for (const m of MINIS) {
+    for (const m of TOWN) {
       if (m.kind === 'house' || m.kind === 'tree' || m.kind === 'car' || m.kind === 'train') expect(m.h).toBeLessThanOrEqual(WALKER.crush);
       if (m.kind === 'office') expect(m.h).toBeGreaterThan(WALKER.crush);
       if (m.kind === 'office') expect(m.h).toBeLessThan(WALKER.body.hi.y);
@@ -210,8 +219,8 @@ describe("SCALE's town", () => {
   });
 
   it('she walks straight through the houses (and they go); the office blocks stop her', () => {
-    const sim = quiet(walker());
-    const house = MINIS.find((m) => m.kind === 'house' && m.pos.x > 9 && m.pos.z < 66)!;
+    const sim = left(quiet(walker()));
+    const house = TOWN.find((m) => m.kind === 'house' && m.pos.x > 9 && m.pos.z < 66)!;
     sim.player.pos = { x: house.pos.x, y: 0, z: house.pos.z + 3.5 };
     sim.player.yaw = 0;
     run(sim, 0.3);
@@ -234,7 +243,7 @@ describe("SCALE's town", () => {
     expect(towers.length).toBe(TOWERS.columns);
     expect(Math.min(...towers.map((b) => b.max.y))).toBeGreaterThan(5);
     const sim = quiet(walker());
-    const x = -36 + TOWERS.size * 8.5; // (the one over the main street's middle)
+    const x = -36 + TOWERS.size * 7.5; // (one over the main street, clear of the lift)
     sim.player.pos = { x, y: groundAt(x, TOWERS.z + 9), z: TOWERS.z + 9 };
     run(sim, 0.3);
     const ev = [];
@@ -332,7 +341,7 @@ describe('SCALE', () => {
     expect(ev.some((x) => x.type === 'scaleSlam')).toBe(true);
   });
 
-  it('break a handle and it shrinks, open; it grows back with one fewer; all gone, it stays small', () => {
+  it('break a handle and it shrinks, open; it grows back with one fewer; the last one, and it shrinks YOU', () => {
     const sim = fight();
     const b = sim.boss!;
     const breakOne = () => {
@@ -361,8 +370,10 @@ describe('SCALE', () => {
     run(sim, SCALE.smallTime + SCALE.growTime + 1.5);
     breakOne();
     expect(handlesLeft(b)).toBe(0);
-    run(sim, SCALE.smallTime + 4);
-    expect(b.scale!.size).toBeLessThan(1.5);
+    run(sim, SCALE.smallTime + 6);
+    expect(b.scale!.act).toBe(2);
+    expect(b.scale!.size).toBe(SCALE.huge.size);
+    expect(sim.player.pos.x).toBeGreaterThan(500); // (in the big copy of the square)
   });
 
   it('boost up over it and dive (the stomp button in the air) onto a handle: it takes the weight of you, and you bounce', () => {
@@ -384,10 +395,12 @@ describe('SCALE', () => {
   it('dive onto it small and it takes a big hit; dive to the ground and the stomp is a heavier one', () => {
     const sim = fight();
     const b = sim.boss!;
-    for (const a of AXES) b.scale!.handles[a] = 0.1;
-    aimAt(sim, handlePos(b, AXES[0]));
+    b.scale!.handles.x = 0.1;
+    b.scale!.next = 99;
+    aimAt(sim, handlePos(b, 'x'));
     for (let i = 0; i < 60 && b.mode !== 'dazed'; i++) run(sim, 0.1, { fireHeld: true, firePressed: true });
     run(sim, SCALE.shrinkTime + 0.1);
+    b.mode = 'dazed';
     b.scale!.dash = null;
     b.scale!.next = 99;
     const c = { x: b.pos.x, y: b.pos.y + SCALE.float, z: b.pos.z };
@@ -403,11 +416,13 @@ describe('SCALE', () => {
   it("come down on it small and it's knocked flying: away from you, no dash straight back, no touch on the way", () => {
     const sim = fight();
     const b = sim.boss!;
-    for (const a of AXES) b.scale!.handles[a] = 0.1;
-    aimAt(sim, handlePos(b, AXES[0]));
+    b.scale!.handles.x = 0.1;
+    b.scale!.next = 99;
+    aimAt(sim, handlePos(b, 'x'));
     for (let i = 0; i < 60 && b.mode !== 'dazed'; i++) run(sim, 0.1, { fireHeld: true, firePressed: true });
     run(sim, SCALE.shrinkTime + 0.1);
     // It's dashing at you as you come down on it (slightly to its near side)
+    b.mode = 'dazed';
     b.scale!.dash = null;
     b.scale!.next = 0.05;
     const c = { x: b.pos.x, y: b.pos.y + SCALE.float, z: b.pos.z };
@@ -441,21 +456,6 @@ describe('SCALE', () => {
     expect(ev.some((x) => x.type === 'diveHit')).toBe(true);
     expect(ev.some((x) => x.type === 'scalePunted')).toBe(false);
     expect(Math.hypot(b.pos.x - was.x, b.pos.z - was.z)).toBeLessThan(0.5);
-  });
-
-  it('small, it can be beaten', () => {
-    const sim = fight();
-    const b = sim.boss!;
-    for (const a of AXES) b.scale!.handles[a] = 0.1;
-    const ev = [];
-    for (let i = 0; i < 400 && b.mode !== 'dead' && b.mode !== 'dying'; i++) {
-      if (b.mode === 'idle' || b.mode === 'slam' || b.mode === 'volley') {
-        const a = AXES.find((k) => b.scale!.handles[k] > 0);
-        if (a) aimAt(sim, handlePos(b, a));
-      } else aimAt(sim, { x: b.pos.x, y: b.pos.y + SCALE.float * b.scale!.size, z: b.pos.z });
-      ev.push(...run(sim, 0.1, { fireHeld: true, firePressed: true, blastPressed: true, linePressed: Math.hypot(b.pos.x - sim.player.pos.x, b.pos.z - sim.player.pos.z) < 6 }));
-    }
-    expect(ev.some((x) => x.type === 'bossDefeated')).toBe(true);
   });
 });
 
@@ -533,7 +533,7 @@ describe('the walker, made for a rampage', () => {
   it('and longer still: the quarry, the reservoir, the football ground first, about 165 m more before the hill', () => {
     expect(WALKER_LEVEL.spawn.z - 208).toBeGreaterThan(160);
     expect(WALKER_LEVEL.spawn.y).toBe(QUARRY.floor);
-    expect(WALKER_LEVEL.checkpoints.length).toBe(8);
+    expect(WALKER_LEVEL.checkpoints.length).toBe(10);
     for (const id of ['walkerQuarry', 'walkerReservoir', 'walkerStadium', 'walkerDrop']) {
       expect(WALKER_LEVEL.triggers!.some((t) => t.id === id), id).toBe(true);
       expect(WALKER_LINES[id]?.length, id).toBeGreaterThan(0);
@@ -610,7 +610,18 @@ describe('the walker, made for a rampage', () => {
     const sim = quiet(walker());
     sim.player.pos = { x: 0, y: 0.1, z: RESERVOIR.z1 + 2 };
     run(sim, 0.3);
-    for (let t = 0; t < 14 && sim.player.pos.z > 206; t += 0.25) run(sim, 0.25, { moveZ: 1 });
+    for (let t = 0; t < 14; t += 0.25) run(sim, 0.25, { moveZ: 1 });
+    // (SCALE's pulled the end stand up across it: its handle lets it down flat)
+    const stand = sim.stretches.find((q) => q.spec.kind === 'gate')!;
+    expect(stand.state).toBe('held');
+    expect(sim.player.pos.z).toBeGreaterThan(211);
+    for (let i = 0; i < 30 && stand.state === 'held'; i++) {
+      aimAt(sim, stretchHandle(stand));
+      run(sim, 0.1, { fireHeld: true, firePressed: true });
+    }
+    expect(stand.state).not.toBe('held');
+    sim.player.yaw = 0;
+    for (let t = 0; t < 4 && sim.player.pos.z > 206; t += 0.25) run(sim, 0.25, { moveZ: 1 });
     expect(sim.player.pos.z).toBeLessThan(206);
   });
 
@@ -659,7 +670,8 @@ describe('the walker, made for a rampage', () => {
   });
 
   it("walk up the town: through the suburbs, up over the railway into downtown, up to the towers", () => {
-    const sim = quiet(walker());
+    const sim = left(quiet(walker()));
+    sim.hp = 1e6; // (the train, and the shops shutting: tests/proportion.test.ts)
     sim.player.pos = { x: 0, y: groundAt(0, 90) + 0.1, z: 90 };
     run(sim, 0.3);
     for (let t = 0; t < 40 && sim.player.pos.z > TOWERS.z + 6; t += 0.5) run(sim, 0.5, { moveZ: 1 });
@@ -677,7 +689,7 @@ describe('the walker, made for a rampage', () => {
   });
 
   it("nothing in the town hangs off a tier's edge, and its landmarks are all still there", () => {
-    for (const m of MINIS) {
+    for (const m of TOWN) {
       const hx = (m.turn ? m.d : m.w) / 2, hz = (m.turn ? m.w : m.d) / 2;
       for (const [dx, dz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) expect(Math.abs(groundAt(m.pos.x + dx * hx, m.pos.z + dz * hz) - m.pos.y), `${m.kind} at ${m.pos.x}, ${m.pos.z}`).toBeLessThanOrEqual(0.6);
     }
@@ -685,7 +697,7 @@ describe('the walker, made for a rampage', () => {
     expect(at('tower', WATER_TOWER.x, WATER_TOWER.z)).toBe(true);
     expect(at('tower', GUN_TOWER.x, GUN_TOWER.z)).toBe(true);
     for (const kind of ['church', 'fountain', 'bandstand', 'station', 'crane', 'factory']) expect(MINIS.filter((m) => m.kind === kind).length, kind).toBeGreaterThan(0);
-    expect(MINIS.filter((m) => m.kind === 'church').length).toBe(2);
+    expect(TOWN.filter((m) => m.kind === 'church').length).toBe(2);
   });
 
   it("SCALE's shockwaves roll along the ground: up on the arena's steps they pass under you", () => {
@@ -694,20 +706,6 @@ describe('the walker, made for a rampage', () => {
     expect(scaleRingHits(ring, { x: 0, y: Q, z: -72 })).toBe(true);
     expect(scaleRingHits(ring, { x: 0, y: groundAt(-26, -100), z: -72 })).toBe(false);
     expect(scaleRingHits(ring, { x: 0, y: Q + 0.5, z: -72 })).toBe(true); // (not on the low steps)
-  });
-
-  it('keeps the bill: what the town it smashes was worth goes on the COLLATERAL tally (and a restart clears it)', () => {
-    const sim = quiet(walker());
-    sim.player.pos = { x: 0, y: groundAt(0, 140) + 0.1, z: 140 }; // (the jam)
-    run(sim, 0.3);
-    const ev = run(sim, 6, { moveZ: 1 });
-    const broken = ev.filter((e) => e.type === 'broken');
-    expect(broken.length).toBeGreaterThan(5);
-    const worth = broken.reduce((n, e) => n + (e.type === 'broken' ? MINI_VALUE[MINIS.find((m) => m.group === e.group)!.kind] : 0), 0);
-    expect(sim.collateral).toBe(worth);
-    expect(money(sim.collateral)).toMatch(/^\$[\d.]+[KMB]$/);
-    sim.restartStage();
-    expect(sim.collateral).toBe(0);
   });
 
   it('there are more machines, and more health, than there were', () => {
@@ -806,15 +804,13 @@ describe("the walker's beam", () => {
     return { sim, car };
   }
 
-  it('picks up the car on the crosshair (lifted off the town, not on the bill), pulls it in, then throws it', () => {
+  it('picks up the car on the crosshair (lifted off the town), pulls it in, then throws it', () => {
     const { sim, car } = facingCar();
     expect(sim.grabTarget()).toBe(car);
     expect(sim.walkerUse).toBe('grab');
-    const bill = sim.collateral; // (what it's walked through)
     const ev = run(sim, 0.05, (t) => ({ usePressed: t === 0 }));
     expect(ev.some((e) => e.type === 'lifted' && e.group === car.group)).toBe(true);
     expect(sim.carried?.spec).toBe(car);
-    expect(sim.collateral).toBe(bill);
     // Pulling in: it can't be thrown yet; then it can
     expect(sim.walkerUse).toBe(null);
     run(sim, WALKER.grab.pull);
@@ -826,7 +822,6 @@ describe("the walker's beam", () => {
     const ev2 = run(sim, 3);
     expect(sim.thrown.length).toBe(0);
     expect(ev2.some((e) => e.type === 'smashed')).toBe(true);
-    expect(sim.collateral).toBeGreaterThanOrEqual(bill + MINI_VALUE.car);
   });
 
   it('a thrown car hurts what it lands on', () => {

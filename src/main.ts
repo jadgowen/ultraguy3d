@@ -25,7 +25,6 @@ import { skinLook } from './render/skins';
 import { Arcs } from './render/arcs';
 import { WalkerToys } from './render/walkerToys';
 import { WALKER as WALKER_GAME } from './game/walker';
-import { COLLATERAL_STEPS, money } from './game/minicity';
 import { SKINS, type SkinId, skinState } from './game/skins';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { AMBUSH } from './flight/ambush';
@@ -74,6 +73,9 @@ import { Finishing } from './render/finish';
 import { RangeMeshes } from './render/range';
 import { DriftMeshes } from './render/drifts';
 import { ScaleMesh } from './render/scale';
+import { AXIS_COLOUR, ProportionMeshes } from './render/proportion';
+import { type Boss, createBoss } from './game/boss';
+import { EXPRESS, stretchHandle } from './game/proportion';
 import { PenroseMesh } from './render/penrose';
 import { VantageMeshes } from './render/vantage';
 import { SplineMesh } from './render/spline';
@@ -345,11 +347,9 @@ let normalGlances = 0;
 let vertexGlances = 0;
 /** Mission 2: lines already said (the hold, EDGE at half health). */
 const said = new Set<string>();
-/** The walker mission's COLLATERAL milestones Rivet's passed (COLLATERAL_STEPS). */
-let collateralSaid = 0;
-/** SCALE's town: a rampage, things brought down one on the heels of the last (how many; time left to keep it going; the bill when it started). */
+/** SCALE's town: a rampage, things brought down one on the heels of the last (how many; time left to keep it going). */
 const RAMPAGE_WINDOW = 2.2;
-const rampage = { n: 0, t: 0, from: 0 };
+const rampage = { n: 0, t: 0 };
 let sim!: Sim;
 let stageRoot: THREE.Group | null = null;
 let followSun!: (focus: THREE.Vector3) => void;
@@ -371,6 +371,9 @@ let anchorMeshes!: AnchorMeshes;
 let fogMesh!: FogMesh;
 let normalMesh!: NormalMesh;
 let scaleMesh!: ScaleMesh;
+/** SCALE's town: what's been stretched, the express, the hammers; and SCALE itself, looking in over the rim at you. */
+let proportion: ProportionMeshes | null = null;
+let watcher: { mesh: ScaleMesh; b: Boss; up: number; side: number } | null = null;
 let penroseMesh!: PenroseMesh;
 let vantageMeshes: VantageMeshes | null = null;
 let splineMesh!: SplineMesh;
@@ -559,6 +562,15 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   rangeMeshes = info.level.range ? new RangeMeshes(root, info.level) : null;
   driftMeshes = info.level.drifts ? new DriftMeshes(root, info.level.drifts) : null;
   scaleMesh = new ScaleMesh(root);
+  proportion?.dispose();
+  proportion = info.level.proportion ? new ProportionMeshes(root, info.level.proportion) : null;
+  watcher = null;
+  if (info.level.proportion) {
+    // (a SCALE that isn't the fight's: only something to look up at)
+    const b = createBoss({ kind: 'scale', pos: { x: 0, y: 0, z: 0 }, arena: [] });
+    b.mode = 'idle';
+    watcher = { mesh: new ScaleMesh(root, false), b, up: 0, side: -1 };
+  }
   penroseMesh = new PenroseMesh(root);
   splineMesh?.dispose();
   splineMesh = new SplineMesh(root);
@@ -1888,7 +1900,7 @@ function present(): void {
           if (!save.done.includes('walker')) save.done.push('walker');
           save.chapter = 'hub';
           storeSave(save);
-          dialogue.radio([...WALKER.won, ...(sim.collateral > 0 ? [{ who: 'RIVET', text: `Final bill for the town: ${money(sim.collateral)}. I'm sending it to CULL.` } as Line] : [])]);
+          dialogue.radio(WALKER.won);
         }
         if (chapter === 'mission9') {
           // The end: nothing to take from CULL. It's seen, and that's all it needed
@@ -2197,6 +2209,7 @@ function present(): void {
         particles.burst({ ...ev.at, y: ev.at.y + 0.4 }, ['#d8c8a8', '#7fe8ff', '#ffffff'], 18, 5, 0.12, 0.4, 3);
         rumble(input.padDevice, 160, 0.5, 0.3);
         break;
+      case 'stretch': case 'express': case 'hammer': case 'resize': case 'growHandle': case 'scaleCue': proportionCue(ev, ear); break;
       case 'scalePunted':
         // Knocked flying: a clang off its cube and a trail of dust
         particles.burst(ev.at, ['#ffffff', '#ff5a3a', '#3a8aff', '#5ad05a'], 30, 10, 0.14, 0.6, 3);
@@ -2406,7 +2419,8 @@ function present(): void {
       case 'scaleShrink':
         sound.play('glitch', { volume: 0.7, rate: 1.6 });
         sound.play('whoosh', { volume: 0.7, rate: 1.4 });
-        dialogue.radio(ev.left === 0 ? WALKER.last : WALKER.shrink, true);
+        if (ev.left === 0 || !said.has('scaleShrink')) dialogue.radio(ev.left === 0 ? WALKER.last : WALKER.shrink, true);
+        said.add('scaleShrink');
         break;
       case 'scaleGrow':
         sound.play('whoosh', { volume: 0.8, rate: 0.5 });
@@ -3229,7 +3243,6 @@ function present(): void {
         miniMeshes?.collapse(ev.group, ev.fall);
         if (chapter === 'walker') {
           // A rampage: everything brought down close on the heels of the last
-          if (rampage.t <= 0) rampage.from = sim.collateral;
           rampage.n++;
           rampage.t = RAMPAGE_WINDOW;
         }
@@ -4365,7 +4378,7 @@ function syncWhiteout(dt: number): void {
   stareWhite.style.opacity = white < 0.005 ? '0' : white.toFixed(3);
 }
 
-const cineEnd = (): number => (sim.boss?.mode === 'transform' ? FULL.rise.time : sim.boss?.vertex ? VERTEX.cine.end : sim.boss?.face ? FACE.cine.end : sim.boss?.fog ? FOG.cine.end : sim.boss?.mesh ? MESH.cine.end : sim.boss?.clip ? CLIP.cine.end : sim.boss?.normal ? NORMAL.cine.end : sim.boss?.ray ? RAY.cine.end : sim.boss?.edge ? EDGE.cine.end : sim.boss?.depth ? DEPTH.cine.end : VOID.cine.end);
+const cineEnd = (): number => (sim.boss?.mode === 'transform' ? FULL.rise.time : sim.boss?.vertex ? VERTEX.cine.end : sim.boss?.face ? FACE.cine.end : sim.boss?.fog ? FOG.cine.end : sim.boss?.mesh ? MESH.cine.end : sim.boss?.clip ? CLIP.cine.end : sim.boss?.normal ? NORMAL.cine.end : sim.boss?.ray ? RAY.cine.end : sim.boss?.edge ? EDGE.cine.end : sim.boss?.depth ? DEPTH.cine.end : sim.boss?.scale ? SCALE.introTime : VOID.cine.end);
 
 /** CULL rising (its transformation): low on you, it glitching over you; wide as it climbs over the middle
  *  and the cores come in from everywhere; under it, looking up, as it unfolds; then its eye, opening, on you. */
@@ -4409,6 +4422,7 @@ function cineShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null
   if (b.face) return faceShot(t);
   if (b.fog) return fogShot(t);
   if (b.mesh) return meshShot(t);
+  if (b.scale) return scaleShot(t);
   if (b.clip) return clipShot(t);
   if (b.normal) return normalShot(t);
   if (b.ray) return rayShot(t);
@@ -4678,6 +4692,21 @@ function depthShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | nul
  * something stands up out of it; round it as it tries on all six; in close as it talks; and high up, looking down
  * on you, very small, as it goes back under you.
  */
+function scaleShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null {
+  const b = sim.boss!, end = SCALE.introTime;
+  if (t >= end - 0.9) return null;
+  // Down on the paving with something the size of a mouse, and you a tower behind it; then side on, as it comes up
+  // past your knees, your guns, your roof; then over your shoulder, and it hasn't stopped
+  const p = sim.player.pos, at = new THREE.Vector3(b.pos.x, b.pos.y, b.pos.z), you = new THREE.Vector3(p.x, p.y, p.z);
+  const toYou = you.clone().sub(at).setY(0).normalize(), side = new THREE.Vector3(-toYou.z, 0, toYou.x), size = b.scale!.size;
+  const k = (a: number, z: number) => Math.min(1, Math.max(0, (t - a) / (z - a))), ease = (x: number) => x * x * (3 - 2 * x);
+  return crossfade(t, [
+    [0, () => ({ pos: at.clone().addScaledVector(toYou, -2.6 - size * 1.5 + k(0, 2.2) * 0.4).addScaledVector(side, 0.5).setY(b.pos.y + 0.55 + size * 0.4), look: at.clone().addScaledVector(toYou, 6).setY(b.pos.y + 1.4) })],
+    [2.1, () => { const e = ease(k(2.1, 4.4)); return { pos: at.clone().lerp(you, 0.5).addScaledVector(side, 15 + e * 9).setY(b.pos.y + 2.4 + e * 2.4), look: at.clone().lerp(you, 0.5 - e * 0.22).setY(b.pos.y + 1.6 + e * 4) }; }],
+    [4.3, () => { const e = ease(k(4.3, end - 0.9)); return { pos: you.clone().addScaledVector(toYou, 5 + e * 1.5).addScaledVector(side, -2.6).setY(p.y + 3), look: at.clone().setY(b.pos.y + 5 + e * 3) }; }],
+  ]);
+}
+
 function meshShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null {
   const b = sim.boss!, m = b.mesh!, c = MESH.cine;
   if (t >= c.end - 1.2) return null;
@@ -5154,6 +5183,150 @@ function edgeShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null
   ]);
 }
 
+/** SCALE, over the rim of its town: it comes up over one side or the other, big as a hill, and watches you go by.
+ *  In the street where you're small it's at the far end, over the rooftops. It ducks for its own fight. */
+function watchOver(dt: number): void {
+  if (!watcher) return;
+  const w = watcher, p = sim.player.pos, s = w.b.scale!, fighting = !!sim.boss && sim.boss.mode !== 'dormant';
+  const town = Math.abs(p.x) < 60, on = !fighting && (sim.small || (town && p.z < 330 && p.z > -50));
+  w.up += ((on ? 1 : 0) - w.up) * (1 - Math.exp(-1.6 * dt));
+  if (w.up < 0.02) { w.mesh.sync(null, sim.time, dt, []); w.side = Math.sin(p.z * 0.013) > 0 ? 1 : -1; return; }
+  const size = sim.small ? 20 : 11;
+  s.size += (size - s.size) * (sim.small ? 1 : 1 - Math.exp(-3 * dt));
+  if (sim.small) Object.assign(w.b.pos, { x: p.x * 0.4 + 600 * 0.6, y: -4, z: sim.level.proportion!.shrink!.hammers.min.z - 58 });
+  else {
+    // (down behind the rim, across to the other side, and up again)
+    const want = Math.sin(p.z * 0.013) > 0 ? 1 : -1;
+    if (want !== w.side) { w.up -= dt * 2.6; if (w.up < 0.05) w.side = want; }
+    w.b.pos.x = w.side * 53;
+    w.b.pos.z += (p.z - 30 - w.b.pos.z) * (Math.abs(p.z - 30 - w.b.pos.z) > 60 ? 1 : 1 - Math.exp(-1.2 * dt));
+    w.b.pos.y = -38 + 44 * w.up + Math.sin(sim.time * 0.9) * 0.6;
+  }
+  w.b.yaw = Math.atan2(-(p.x - w.b.pos.x), -(p.z - w.b.pos.z)) + 0.55; // (a little aside, so its blue arm's not across its eye)
+  w.b.flash = sim.stretches.some((q) => q.spec.kind === 'gate' && q.state === 'out') ? 0.1 : 0;
+  w.mesh.sync(w.b, sim.time, dt, []);
+}
+
+/** What the town's handles, the express, the hammers and SCALE's own moves sound, look and feel like. */
+function proportionCue(ev: SimEvent, ear: THREE.Vector3): void {
+  const once = (id: string, lines = WALKER[id]) => { if (lines && !said.has(`prop-${id}`)) { said.add(`prop-${id}`); dialogue.radio(lines, true); } };
+  const near = (at: { x: number; z: number }, reach: number) => Math.max(0, 1 - Math.hypot(sim.player.pos.x - at.x, sim.player.pos.z - at.z) / reach);
+  if (ev.type === 'stretch') {
+    const colour = AXIS_COLOUR[ev.axis];
+    switch (ev.what) {
+      case 'hit': sound.play('hit', { volume: 0.6, rate: 1.3 }); particles.burst(ev.at, ['#ffffff', colour], 5, 4, 0.06, 0.25, 2); proportion?.bump(sim.stretches.find((q) => stretchHandle(q).x === ev.at.x && stretchHandle(q).z === ev.at.z)?.spec.id ?? ''); break;
+      case 'out':
+        particles.burst(ev.at, ['#ffffff', colour, colour], 26, 9, 0.12, 0.6, 3);
+        sound.play('whoosh', { volume: 1, rate: ev.kind === 'ram' ? 1.2 : 0.6 });
+        sound.synth(ev.kind === 'ram' ? 'clang' : 'rumble', { volume: 0.7 });
+        shake = Math.max(shake, 0.3);
+        once(ev.kind);
+        break;
+      case 'pulled':
+        sound.synth('rumble', { volume: 1 });
+        sound.play('whoosh', { volume: 1, rate: 0.4 });
+        shake = Math.max(shake, 0.6);
+        rumble(input.padDevice, 500, 0.8, 0.5);
+        once('gate');
+        break;
+      case 'squash':
+        particles.burst(ev.at, ['#ffffff', colour, colour, '#c8302a'], 40, 12, 0.14, 0.9, 5);
+        sound.play('weakHit');
+        hitStop = Math.max(hitStop, 0.09);
+        once('squash');
+        break;
+      case 'jam': particles.burst(ev.at, ['#ffffff', colour, '#ffd23f'], 30, 9, 0.12, 0.7, 5); sound.synth('clang', { volume: 0.9 }); sound.play('explode', { volume: 0.5, rate: 1.4, at: ev.at, listener: ear }); once('jam'); break;
+      case 'warn': sound.play('door', { volume: 0.45 * near(ev.at, 34), rate: 1.5 }); once('press'); break;
+      case 'press': break;
+      case 'shut': {
+        const k = near(ev.at, ev.kind === 'gate' ? 60 : 26);
+        if (k <= 0) break;
+        sound.play('land', { volume: k, rate: 0.6 });
+        sound.synth('clang', { volume: 0.5 * k });
+        shake = Math.max(shake, 0.35 * k);
+        particles.burst({ ...ev.at, y: ev.at.y - 0.6 }, ['#d8c8a8', '#ffffff'], 14, 7, 0.12, 0.5, 4);
+      }
+    }
+  } else if (ev.type === 'express') {
+    if (ev.what === 'warn') { sound.synth('whistle', { volume: 1 }); sound.synth('horn', { volume: 0.6 }); hud.say('TRAIN!', 0.9); once('express'); }
+    else if (ev.what === 'go') { sound.synth('rumble', { volume: 1 }); sound.play('whoosh', { volume: 0.9, rate: 0.5 }); shake = Math.max(shake, 0.4 * near({ x: sim.player.pos.x, z: ev.at.z }, 45)); }
+    else if (ev.what === 'hit') { sound.synth('horn', { volume: 0.9 }); sound.synth('clang', { volume: 1 }); shake = Math.max(shake, 0.9); hitStop = Math.max(hitStop, 0.1); rumble(input.padDevice, 500, 1, 1); }
+    else {
+      for (let i = -2; i <= 2; i++) particles.burst({ x: ev.at.x + i * 4, y: ev.at.y, z: ev.at.z }, ['#ffffff', '#ffd23f', '#ff7a3a', '#c8302a', '#2a2a30'], 50, 15, 0.22, 1.3, 8);
+      airBursts.start(ev.at, { colour: '#ff8a3a', reach: EXPRESS.blast, jet: false });
+      sound.play('explode', { volume: 1, rate: 0.5 });
+      sound.synth('erupt', { volume: 1 });
+      sound.play('crumble', { volume: 1, rate: 0.6 });
+      shake = Math.max(shake, 1);
+      hitStop = Math.max(hitStop, 0.14);
+      rumble(input.padDevice, 900, 1, 1);
+      hud.say('END OF THE LINE', 1.6);
+      once('wreck');
+    }
+  } else if (ev.type === 'hammer') {
+    if (ev.what === 'aim') { sound.play('wind', { volume: 0.5, rate: 0.7 }); once('hammer'); return; }
+    const k = Math.max(0.2, near(ev.at, 45));
+    particles.burst({ ...ev.at, y: 0.6 }, ['#d8c8a8', '#ffffff', AXIS_COLOUR[ev.axis]], 46, 16, 0.2, 0.8, 5);
+    sound.play('explode', { volume: k, rate: 0.45 });
+    sound.play('land', { volume: k, rate: 0.35 });
+    shake = Math.max(shake, 0.95 * k);
+    rumble(input.padDevice, 400, k, k);
+  } else if (ev.type === 'growHandle') { proportion?.bump(null); sound.play('hit', { volume: 0.7, rate: 0.9 }); }
+  else if (ev.type === 'resize') {
+    const up = ev.what === 'back' || ev.what === 'giant';
+    if (!ev.done) {
+      sound.play('glitch', { volume: 0.9, rate: up ? 0.5 : 1.7 });
+      sound.play('whoosh', { volume: 1, rate: up ? 0.4 : 1.8 });
+      if (up) sound.synth('rumble', { volume: 1 });
+      particles.burst(sim.chest(), [AXIS_COLOUR.x, AXIS_COLOUR.y, AXIS_COLOUR.z, '#ffffff'], 60, up ? 14 : 6, 0.14, 1.2, 0);
+      rumble(input.padDevice, 1400, 0.5, 0.5);
+      if (ev.what === 'shrunk') dialogue.radio(WALKER.shrunk, true);
+      if (ev.what === 'small') dialogue.radio(WALKER.act2, true);
+      if (ev.what === 'giant') dialogue.radio(WALKER.act3, true);
+      return;
+    }
+    hud.flashBeam();
+    // (nothing flying across from the last place; your eye's its own height again)
+    sound.play('land', { volume: 1, rate: up ? 0.4 : 1 });
+    shake = Math.max(shake, up ? 0.9 : 0.4);
+    if (ev.what === 'shrunk') { hud.note('SMALL', "a fifth of the size. mind the pavement", 3, AXIS_COLOUR.y); dialogue.radio(WALKER.street, false); }
+    if (ev.what === 'back') { hud.note('BACK TO SIZE', 'and out through the roofs', 2.4, AXIS_COLOUR.y); sound.play('explode', { volume: 0.9, rate: 0.6 }); dialogue.radio(WALKER.back, true); }
+    if (ev.what === 'small') hud.note('ACT 2 · TOO SMALL', 'its handles come down on you: break them while they\'re stuck', 4, AXIS_COLOUR.x);
+    if (ev.what === 'giant') hud.note('ACT 3 · TOO BIG', 'both of you. hit it when it\'s stuck', 4, AXIS_COLOUR.z);
+  } else if (ev.type === 'scaleCue') {
+    switch (ev.what) {
+      case 'sweep': sound.play('land', { volume: 0.9, rate: 0.45 }); sound.play('wind', { volume: 0.9, rate: 0.6 }); shake = Math.max(shake, 0.25); once('sweep'); break;
+      case 'swing': sound.play('whoosh', { volume: 1, rate: 0.45 }); break;
+      case 'lance': sound.play('wind', { volume: 0.8, rate: 1.3 }); once('lance'); break;
+      case 'thrust':
+        sound.synth('clang', { volume: 0.9 });
+        sound.play('explode', { volume: 0.6, rate: 1.3, at: ev.at, listener: ear });
+        particles.burst(ev.at, ['#ffffff', AXIS_COLOUR.z, '#d8c8a8'], 30, 10, 0.14, 0.6, 5);
+        shake = Math.max(shake, 0.45);
+        break;
+      case 'aim': sound.play('wind', { volume: 0.7, rate: 0.6 }); break;
+      case 'tall': sound.play('whoosh', { volume: 0.9, rate: 0.5 }); once('tall'); break;
+      case 'fall': sound.synth('whistle', { volume: 0.7 }); break;
+      case 'fallen': {
+        const b = sim.boss!, w = b.scale!.topple;
+        if (w) for (let i = 1; i < 7; i++) for (const s of [-1, 1]) particles.burst({ x: b.pos.x + w.x * i * 5 - w.z * s * 3.6, y: 0.4, z: b.pos.z + w.z * i * 5 + w.x * s * 3.6 }, ['#d8c8a8', '#ffffff', '#8ac070'], 12, 10, 0.18, 0.8, 4);
+        sound.play('explode', { volume: 1, rate: 0.4 });
+        sound.synth('erupt', { volume: 0.8 });
+        shake = Math.max(shake, 1);
+        hitStop = Math.max(hitStop, 0.06);
+        rumble(input.padDevice, 600, 1, 1);
+        scaleMesh.thump();
+        once('stuck');
+        break;
+      }
+      case 'wide': sound.play('whoosh', { volume: 0.9, rate: 0.7 }); once('wide'); break;
+      case 'charge': sound.synth('horn', { volume: 0.9 }); sound.synth('rumble', { volume: 1 }); break;
+      case 'crash': sound.synth('clang', { volume: 1 }); sound.play('explode', { volume: 0.9, rate: 0.5 }); shake = Math.max(shake, 0.7); scaleMesh.jolt(); break;
+      case 'speck': sound.synth('pop', { volume: 1 }); hud.note('ACT 4 · TREAD ON IT', '', 3, '#ffd23f'); dialogue.radio(WALKER.speck, true); break;
+    }
+  }
+}
+
 function placeCamera(dt: number): void {
   const p = sim.player;
   // CULL's cinematic: you stand and look where it says
@@ -5209,14 +5382,15 @@ function placeCamera(dt: number): void {
     camera.fov = fov;
     camera.updateProjectionMatrix();
   }
-  const eye = { x: p.pos.x, y: p.pos.y + eyeY, z: p.pos.z };
+  const sized = sim.sized; // (the walker, on its way to another size)
+  const eye = { x: p.pos.x, y: p.pos.y + eyeY * sized, z: p.pos.z };
   const j = shake > 0 ? shake * 0.15 : 0;
   const jx = (Math.random() - 0.5) * j, jy = (Math.random() - 0.5) * j;
   if (settings.thirdPerson) {
     // Over his shoulder, at the same distance whatever's behind him: walls between are cut away (the near
     // plane), floors and ceilings move it up or down. (He topples when beaten; the camera stays.)
     // (In the walker: from over its roof, so it's not in front of what you're aiming at)
-    const boom = placeBoom(sim.walker ? { ...eye, y: eye.y + 0.9 } : eye, p.yaw, p.pitch, settings.leftShoulder ? -1 : 1, sim.solids, sim.walker ? WALKER_SPEC.boom : 1, 1 - (1 - AIM.boom) * aimK);
+    const boom = placeBoom(sim.walker ? { ...eye, y: eye.y + 0.9 * sized } : eye, p.yaw, p.pitch, settings.leftShoulder ? -1 : 1, sim.solids, sim.walker ? WALKER_SPEC.boom * sized : 1, 1 - (1 - AIM.boom) * aimK);
     boomDistance = boom.distance;
     camera.position.set(boom.pos.x + jx, boom.pos.y + jy, boom.pos.z);
     camera.rotation.set(p.pitch, p.yaw, 0);
@@ -5976,20 +6150,13 @@ function frame(now: number): void {
     darkHud.set(g && !sim.cinema && sim.dying <= 0 ? g.dark : null, !!g && !g.lit && g.dark > 0, dt);
   }
   if (chapter === 'walker' && sim.level.minis) {
-    // SCALE's town: the damage so far, and Rivet on each milestone it passes (from 0 again on a restart)
-    if (sim.collateral < (COLLATERAL_STEPS[collateralSaid - 1] ?? 0)) collateralSaid = 0;
-    let passed = collateralSaid;
-    while (passed < COLLATERAL_STEPS.length && sim.collateral >= COLLATERAL_STEPS[passed]) passed++;
-    if (passed > collateralSaid) {
-      collateralSaid = passed;
-      if (!sim.cinema) dialogue.radio(WALKER[`collateral${passed}`] ?? []);
-    }
+    // SCALE's town: a rampage
     if (rampage.t > 0) {
       rampage.t -= dt;
       if (rampage.t <= 0) {
-        // It's over: how big it got, and what it cost
+        // It's over: how big it got
         if (rampage.n >= 8 && !sim.cinema) {
-          hud.note(`RAMPAGE ×${rampage.n}`, `${money(sim.collateral - rampage.from)} in one go`, 2.4, '#ff5a3a');
+          hud.note(`RAMPAGE ×${rampage.n}`, 'all in one go', 2.4, '#ff5a3a');
           sound.play('ready', { volume: 0.5, rate: 0.8 });
           if (rampage.n >= 20 && !said.has('rampage')) {
             said.add('rampage');
@@ -5999,8 +6166,7 @@ function frame(now: number): void {
         rampage.n = 0;
       }
     }
-    const going = rampage.t > 0 && rampage.n >= 3;
-    hud.setScore(sim.collateral > 0 ? `COLLATERAL ${money(sim.collateral)}${going ? `  ·  RAMPAGE ×${rampage.n}` : ''}` : '');
+    hud.setScore(rampage.t > 0 && rampage.n >= 3 ? `RAMPAGE ×${rampage.n}` : '');
   }
   if (sim.cores.length) hud.setScore(`PYLONS DOWN ${sim.coresBroken}/${sim.cores.length}${sim.coresStanding ? ` · FACE POWERED BY ${sim.coresStanding}` : ''}`);
   // The Edge Blade: on pads, RB swings it; on phones, a CUT button
@@ -6106,6 +6272,7 @@ function frame(now: number): void {
   // Rivet's walker: drawn round you in third person, its cockpit round the view in first
   const inWalker = inStage && !!sim.walker && formed;
   walkerModel.update(playing ? dt : 0, sim.walker ? { pos: p.pos, yaw: p.yaw, pitch: p.pitch, speed: Math.hypot(p.vel.x, p.vel.z), grounded: p.grounded, vy: p.vel.y, state: sim.walker, firing: playing && fireHeldNow } : null, inWalker && ((settings.thirdPerson && boomDistance > BOOM.hideAt) || sim.cinema) && blinkOn);
+  walkerModel.root.scale.setScalar(sim.sized);
   cockpit.update(playing ? dt : 0, sim.walker, inWalker && !settings.thirdPerson && !sim.cinema && sim.dying === 0, Math.hypot(p.vel.x, p.vel.z), playing && fireHeldNow);
   if (outT !== null) beam.out(outT, sim.player.pos, performance.now() / 1000);
   else beam.update(inStage ? beamT : null, sim.player.pos, performance.now() / 1000);
@@ -6215,6 +6382,11 @@ function frame(now: number): void {
     normalMesh.sync(sim.boss, sim.time, hall, hall ? sim.turnProgress(hall) : 0);
   }
   scaleMesh.sync(sim.boss, sim.time, playing ? dt : 0, sim.enemyShots);
+  if (proportion) {
+    proportion.sync(sim.stretches, sim.express, sim.hammers, p.pos, sim.small, sim.time, playing ? dt : 0);
+    proportion.rings(sim.hammerRings, sim.time);
+  }
+  watchOver(playing ? dt : 0);
   penroseMesh.sync(sim.boss, sim.time, playing ? dt : 0, sim.player.pos);
   vantageMeshes?.sync(sim.vantageT, sim.time, sim.gazeOn, playing ? dt : 0);
   const coil = sim.boss?.spline;
@@ -6441,7 +6613,7 @@ function frame(now: number): void {
     const b = sim.boss;
     if (sim.cinema) {
       // SCALE's cinematic: it grows itself up out of the paving, a line to each size
-      [0.5, 2.2, 3.9].forEach((at, i) => {
+      [0.6, 2.4, 4.5].forEach((at, i) => {
         if (b.t >= at && !said.has(`scine${i}`)) {
           said.add(`scine${i}`);
           dialogue.radio([WALKER.intro[i]], true);

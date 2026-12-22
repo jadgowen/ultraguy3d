@@ -5,19 +5,24 @@
 //  - The quarry: Rivet sets you down at the bottom of it, 18 m down. Benches up its far face, each a cliff to
 //    boost up (the fuel fills back up on each), or the haul road's steps up the east side the long way.
 //  - The reservoir: the main street goes across it on a causeway, and the swing bridge in the middle's been
-//    left open. Run and boost over the gap, or wade (she's floaty in the water) and climb out. A gun post up
+//    left open: shoot its handle and it stretches across. Or boost over the gap, or wade (she's floaty in the water) and climb out. A gun post up
 //    on the valve tower.
 //  - The football ground: stands down both sides and across both ends, cranes at the four corners of the
-//    pitch (a new stand going up: they topple), guns up in the stands, and CULL's first drop-ship over the pitch.
+//    pitch (a new stand going up: they topple), guns up in the stands, and CULL's first drop-ship over the pitch. SCALE
+//    pulls the end stand up in your way: its handle lets it down. Rams either side to flatten things with.
 //  - The outskirts: the motorway into town, jammed solid with the cars everybody left (walk through the lot), a
 //    farm on one side (fields, barns, an orchard), a retail park on the other (big-box stores, a full car park,
 //    a water tower with a gun post on it). Hoppers in the fields, rammers down the motorway, drones.
-//  - The suburbs: streets of little houses and trees, cars on the main street. Drones, a hopper. Walk through.
+//  - The suburbs: streets of little houses and trees, cars on the main street. Drones, a hopper. Walk through,
+//    till SCALE shrinks you: then you're in STREET, a copy of the same street five times the size, off to one side,
+//    under its hammers, and the green handle at the far end puts you back. (Acts 2 and 3 of the fight have their
+//    own places too: SMALL_SQUARE and COUNTRY.)
 //    East of them, the works (factories, a tank farm of fuel that goes up one tank after another) and a building
 //    site (flats going up, cranes that topple the way you push them, a gun post up on the tallest flats).
-//  - The railway: a train set across the town (it was a real train), the station. Rammers up the main street.
+//  - The railway: a train set across the town (it was a real train), the station. Rammers up the main street, and
+//    a train SCALE's grown back to full size, straight across it.
 //  - Downtown: office blocks up to her chest (stomp them, shoot them, or take the streets), shops along the
-//    main street, a skyscraper with a gun post on its roof, bombers.
+//    main street, a skyscraper with a gun post on its roof, bombers. The shops slam shut across it.
 //  - The skyscrapers: a row of them wall to wall across the town, taller than she is. Bring one down.
 //  - The town square: paving, a fountain, a bandstand, the church, trees. SCALE grows itself up out of the middle.
 // Round it all, the sides of the hole: rock, too steep to climb; and over its rim, the world it was scooped out of,
@@ -27,6 +32,7 @@ import type { Box, Vec3 } from '../game/collision';
 import type { EnemySpawn } from '../game/enemies';
 import { MINI_HP, type MiniKind, type MiniSpec, miniBoxes, seeded } from '../game/minicity';
 import type { Block, BlockKind, Checkpoint, Level } from '../game/level';
+import { type ProportionSpec, RATIO } from '../game/proportion';
 import { SEAL } from '../game/turn';
 
 const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Box => ({
@@ -207,6 +213,21 @@ export function groundAt(x: number, z: number): number {
   return y === -Infinity ? 0 : y;
 }
 
+/**
+ * SMALL: the suburbs' main street over again, RATIO times as big, off out of sight of the town: where SCALE puts you
+ * when it shrinks you. The same houses, the same cars, the same terrace, from `z0` to `z1` of the town, `half` either
+ * side of the main street, so that a fifth of your size in the one is exactly your own size in the other.
+ */
+export const STREET = { at: { x: 600, y: 0, z: 0 } as Vec3, z0: 78, z1: 54, half: 12.5 };
+/** A spot in the town, in the street that's a copy of it. */
+export const inStreet = (x: number, z: number) => ({ x: STREET.at.x + x * RATIO, z: STREET.at.z + (z - STREET.z0) * RATIO });
+const STREET_END = inStreet(0, STREET.z1).z, STREET_HALF = STREET.half * RATIO;
+rise(STREET.at.x - STREET_HALF, STREET_END - 20, STREET.at.x - (MAIN.half + 1) * RATIO, inStreet(0, STREET.z0).z - 0, RATIO, 'paving');
+/** The square at the top, over again, with you the size of its pigeons: SCALE's second act. Its floor's half-width. */
+export const SMALL_SQUARE = { x: 600, y: 0, z: -400, half: 34 };
+/** And the whole country, with the pair of you giants in it: its third. */
+export const COUNTRY = { x: -600, y: 0, z: -400, half: 34 };
+
 const WALLS = ['#f4ead8', '#f8f4ec', '#f2dca0', '#c8dcf0', '#f0c8b8', '#d8e8c8', '#e8d8f0'];
 const ROOFS = ['#b84a3a', '#8a4a30', '#6a6a72', '#a8583a', '#4a5a6a'];
 const CARS = ['#d83a30', '#3a6ad0', '#f0f0f0', '#40a060', '#f2c230', '#30343c'];
@@ -376,11 +397,111 @@ put('billboard', 20, STADIUM.z1 + 1.5, 4, 0.12, 2, '#ffffff');
 for (const x of [-20, -14]) put('train', x, 208, 2.8, 0.9, 1.1, '#c8302a', { turn: true });
 for (const side of [-1, 1]) for (let z = STADIUM.z0 - 6; z > STADIUM.z1 + 5; z -= 2.6) for (const x of [25.5, 29.5, 33.5]) if (rand() < 0.5) put('shop', side * x, z, 2.2, 1.2, 0.5, side < 0 ? '#c8302a' : '#f0f0f0', { roof: side < 0 ? '#f0f0f0' : '#c8302a' });
 
+// Cars parked down the suburbs' main street, nose to tail either side (you'll be glad of something to hide behind)
+for (const [x, z] of [[-3.9, 73.5], [3.9, 72], [-3.7, 69.4], [1.2, 69], [3.8, 66.6], [-1.4, 66.2], [-3.9, 64.4], [3.9, 62.4], [-3.8, 60.2], [1.6, 63.4]] as const) put('car', x, z, 0.5, 1.1, 0.55, pick(CARS), { turn: false });
+
+// A press can't have a shop stood in it: the ones where they are go
+const PRESS_AT = [15.2, 5.6, -4];
+const inPress = (m: MiniSpec) => Math.abs(m.pos.x) < 10 && m.pos.z < 24 && PRESS_AT.some((z) => Math.abs(m.pos.z - z) < 2.6) && m.kind !== 'tower';
+for (let i = minis.length - 1; i >= 0; i--) if (inPress(minis[i])) minis.splice(i, 1);
+
+// SMALL: every house, tree and car of that street, five times the size (nothing here goes under your feet: it's you
+// that's small). SCALE's hammers bring them down.
+const street: MiniSpec[] = minis.filter((m) => Math.abs(m.pos.x) < STREET.half - 1 && m.pos.z < STREET.z0 - 1 && m.pos.z > STREET.z1).map((m, i) => {
+  const at = inStreet(m.pos.x, m.pos.z);
+  return { ...m, pos: { x: at.x, y: (m.pos.y - TIER.suburbs.y) * RATIO, z: at.z }, w: m.w * RATIO, d: m.d * RATIO, h: m.h * RATIO, group: `street${i}`, hp: m.kind === 'car' ? 10 : 30 };
+});
+minis.push(...street);
+
+// Act 2's square: what's round SCALE's, five times the size, round the edge and out on it to hide behind
+const big = (kind: MiniKind, x: number, z: number, w: number, d: number, h: number, colour: string, extra: Partial<MiniSpec> = {}) =>
+  minis.push({ kind, pos: { x: SMALL_SQUARE.x + x, y: 0, z: SMALL_SQUARE.z + z }, w: w * RATIO, d: d * RATIO, h: h * RATIO, colour, hp: 60, group: `square${minis.length}`, ...extra });
+big('fountain', -15, -4, 2.4, 2.4, 1.1, '#c8c4bc');
+big('bandstand', 17, 8, 2.2, 2.2, 1.6, '#ffffff', { roof: '#3a7a5a' });
+big('car', 8, -17, 0.5, 1.1, 0.55, CARS[0]);
+big('car', -9, 17, 0.5, 1.1, 0.55, CARS[4], { turn: true });
+big('car', 23, -14, 0.5, 1.1, 0.55, CARS[1]);
+for (const side of [-1, 1]) for (let i = 0; i < 7; i++) big(i % 3 === 1 ? 'shop' : 'house', side * 42, -30 + i * 11, 1.8, 1.8, 0.9 + (i % 3) * 0.12, WALLS[(i + (side > 0 ? 3 : 0)) % WALLS.length], { roof: ROOFS[i % ROOFS.length], turn: true, flip: side > 0, hp: 0, group: undefined });
+for (let i = 0; i < 7; i++) big(i === 3 ? 'office' : 'house', -33 + i * 11, 42, 1.8, 1.8, 1 + (i === 3 ? 0.9 : 0), WALLS[i], { roof: ROOFS[(i + 2) % ROOFS.length], flip: true, hp: 0, group: undefined });
+for (const x of [-30, 30]) big('church', x, -44, 3, 5, 5, '#e8e0d0', { roof: '#5a5a62', hp: 0, group: undefined });
+for (const [x, z] of [[-28, 24], [28, 27], [-27, -24]] as const) big('tree', x, z, 1.3, 1.3, 1.5, LEAVES[1]);
+
+// Act 3's country: five times smaller than the toys. Villages, a town with a tower or two, woods, lorries on the
+// roads; the whole lot no higher than your ankles (and all of it goes the way of the rest)
+const land = seeded(7);
+const tiny = (kind: MiniKind, x: number, z: number, w: number, d: number, h: number, colour: string, extra: Partial<MiniSpec> = {}) =>
+  minis.push({ kind, pos: { x: COUNTRY.x + x, y: 0.04, z: COUNTRY.z + z }, w, d, h, colour, hp: 1, group: `mini-land${minis.length}`, ...extra });
+const of = <T>(a: readonly T[]) => a[Math.floor(land() * a.length)];
+const VILLAGES: [number, number, number][] = [[-20, 16, 16], [18, 20, 12], [22, -10, 14], [-24, -14, 14], [4, 4, 22], [-6, -26, 10]];
+for (const [vx, vz, n] of VILLAGES) {
+  for (let i = 0; i < n; i++) {
+    const a = land() * Math.PI * 2, d = 1.2 + land() * 4.6, x = vx + Math.cos(a) * d, z = vz + Math.sin(a) * d;
+    if (Math.abs(x) < 1 || Math.abs(z - 8) < 1) continue; // (the roads)
+    tiny('house', x, z, 0.5 + land() * 0.25, 0.5, 0.3 + land() * 0.12, of(WALLS), { roof: of(ROOFS), turn: land() < 0.5 });
+  }
+  tiny('church', vx + 0.6, vz + 0.4, 0.7, 1.2, 1, '#e8e0d0', { roof: '#5a5a62' });
+}
+for (let i = 0; i < 9; i++) tiny(i % 3 ? 'office' : 'tower', 4 + (i % 3) * 1.4, -9 - Math.floor(i / 3) * 1.4, 0.8, 0.8, i % 3 ? 0.7 + land() * 0.4 : 1.4, i % 3 ? of(OFFICES) : of(TOWER_GLASS));
+for (let i = 0; i < 110; i++) {
+  const x = -33 + land() * 66, z = -33 + land() * 66, wood = Math.sin(x * 0.21) + Math.cos(z * 0.17 + 1);
+  if (wood > 0.35 && Math.abs(x) > 1.2 && Math.abs(z - 8) > 1.2) tiny('tree', x, z, 0.42, 0.42, 0.34 + land() * 0.16, of(LEAVES));
+}
+for (let i = 0; i < 16; i++) { const along = -32 + i * 4 + land() * 2; if (i % 2) tiny('car', 0.25, along, 0.16, 0.36, 0.17, of(CARS)); else tiny('car', along, 8.25, 0.16, 0.36, 0.17, of(CARS), { turn: true }); }
+
 /** The town, all of it (the renderer and the tests want it). */
 export const MINIS: readonly MiniSpec[] = minis;
 export const TOWER_GROUPS: readonly string[] = towerGroups;
 
 const ROCK = HOLE.rim;
+/** Rock on every side (solid), this high. */
+const walled = (x0: number, x1: number, z0: number, z1: number, h: number): Block[] => [
+  block('wall', box(x0 - 8, -1, z0 - 8, x0, h, z1 + 8), { look: 'rock' }),
+  block('wall', box(x1, -1, z0 - 8, x1 + 8, h, z1 + 8), { look: 'rock' }),
+  block('wall', box(x0, -1, z0 - 8, x1, h, z0), { look: 'rock' }),
+  block('wall', box(x0, -1, z1, x1, h, z1 + 8), { look: 'rock' }),
+];
+/** An unseen fence round a fight's floor. */
+const ring = (c: { x: number; z: number; half: number }): Block[] => {
+  const h = c.half;
+  return [[-h - 2, -h, -h - 2, h + 2], [h, h + 2, -h - 2, h + 2], [-h, h, -h - 2, -h], [-h, h, h, h + 2]].map(([x0, x1, z0, z1]) => block('wall', box(c.x + x0, -1, c.z + z0, c.x + x1, 70, c.z + z1), { unseen: true }));
+};
+/** The country's fields: a patchwork (middle, size, what's in them). */
+const FIELDS: [number, number, number, number, Block['look']][] = [];
+for (let x = -90; x <= 90; x += 15) for (let z = -90; z <= 90; z += 13) if ((x * 7 + z * 3) % 4 !== 0) FIELDS.push([x + 6, z, 12, 10.5, (x + z) % 2 === 0 ? 'mud' : (x * z) % 5 === 0 ? 'gravel' : 'leaves']);
+
+/**
+ * The handles SCALE's left on things (src/game/proportion.ts). Yours to shoot: the causeway, pulled out over the gap;
+ * two stands on the football pitch and two shops before the towers that shoot out across whatever's there; a
+ * paving slab that takes you up over the towers. SCALE's: the far stand, pulled up in your way; and downtown, the
+ * presses, shops that slam together across the main street.
+ */
+const D = TIER.downtown.y, T = TIER.towers.y;
+const press = (id: string, z: number, y: number, phase: number) => ([-1, 1] as const).map((side) => ({
+  id: `${id}${side < 0 ? 'w' : 'e'}`, kind: 'press' as const, axis: 'x' as const, phase,
+  from: box(side * 5.6, y, z - 1.4, side * 9, y + 4.6, z + 1.4), to: box(side * 0.05, y, z - 1.4, side * 9, y + 4.6, z + 1.4), handle: { x: -side * 0.7, y: 0.6, z: 0 },
+}));
+const ram = (id: string, side: 1 | -1, z: number, y: number, x0: number, reach: number) => ({
+  id, kind: 'ram' as const, axis: 'x' as const,
+  from: box(side * x0, y, z - 1.5, side * (x0 + 3), y + 2.6, z + 1.5), to: box(side * (x0 - reach), y, z - 1.5, side * (x0 + 3), y + 2.6, z + 1.5),
+});
+export const PROPORTION: ProportionSpec = {
+  stretches: [
+    { id: 'causeway', kind: 'bridge', axis: 'z', from: box(-MAIN.half, -0.8, RESERVOIR.gap.z0, MAIN.half, -0.02, RESERVOIR.gap.z0 + 1), to: box(-MAIN.half, -0.8, RESERVOIR.gap.z1 - 0.2, MAIN.half, -0.02, RESERVOIR.gap.z0 + 1), handle: { x: 0, y: 1.9, z: -1.4 } },
+    ram('pitchW', -1, 241, 0.04, 18.5, 18), ram('pitchE', 1, 231, 0.04, 18.5, 18),
+    { id: 'stand', kind: 'gate', axis: 'y', area: box(-HOLE.half, -1, 221, HOLE.half, 40, 236), from: box(-HOLE.half, -0.9, 209.6, HOLE.half, 0.06, 211.4), to: box(-HOLE.half, -0.9, 209.6, HOLE.half, 13, 211.4), handle: { x: 0, y: -4.5, z: 1.9 } },
+    ...press('press1', PRESS_AT[0], D, 0), ...press('press2', PRESS_AT[1], D, 0.5), ...press('press3', PRESS_AT[2], D, 0), 
+    ram('shopW', -1, -37, T, 9, 13), ram('shopE', 1, -43, T, 9, 13),
+    { id: 'slab', kind: 'lift', axis: 'y', from: box(1.8, T - 0.5, -47.6, 5, T + 0.25, -44.4), to: box(1.8, T - 0.5, -47.6, 5, T + 9.4, -44.4), handle: { x: 0, y: 1.3, z: -2.4 } },
+  ],
+  express: { z: 31.5, x0: -HOLE.half, x1: HOLE.half, y: TIER.suburbs.y + 0.5, area: box(-HOLE.half, -1, 28, HOLE.half, 40, 50), hides: minis.filter((m) => m.kind === 'train' && Math.abs(m.pos.z - 31.5) < 0.5).map((m) => m.group!) },
+  shrink: {
+    area: box(-HOLE.half, -1, 60, HOLE.half, 60, 76), town: { x: 0, y: TIER.suburbs.y + 0.04, z: STREET.z0 }, copy: STREET.at,
+    handle: { x: STREET.at.x, y: 3, z: STREET_END + 4 }, hammers: box(STREET.at.x - 25, 0, STREET_END + 12, STREET.at.x + 25, 60, 10),
+  },
+  small: { at: { x: SMALL_SQUARE.x, y: 0.05, z: SMALL_SQUARE.z + 12 }, centre: SMALL_SQUARE, half: SMALL_SQUARE.half, scale: { x: SMALL_SQUARE.x, y: 0, z: SMALL_SQUARE.z - SMALL_SQUARE.half - 24 } },
+  giant: { at: { x: COUNTRY.x, y: 0.05, z: COUNTRY.z + 16 }, centre: COUNTRY, half: COUNTRY.half - 3, scale: { x: COUNTRY.x, y: 0, z: COUNTRY.z - 10 } },
+};
+
 const blocks: Block[] = [
   // The floor of the hole: the main street, the town either side of it, the square
   block('floor', box(-MAIN.half, -1, PLAZA.z0, MAIN.half, 0, STADIUM.z0), { look: 'asphalt' }),
@@ -410,6 +531,19 @@ const blocks: Block[] = [
   block('wall', box(RING.half, -1, RING.z1 - 2, RING.half + 2, 60, RING.z0 + 2), { unseen: true, group: SEAL }),
   block('wall', box(-RING.half - 2, -1, RING.z1 - 2, RING.half + 2, 60, RING.z1), { unseen: true, group: SEAL }),
   block('wall', box(-RING.half - 2, -1, RING.z0, RING.half + 2, 60, RING.z0 + 2), { unseen: true, group: SEAL }),
+  // SMALL: the street's floor (asphalt, and paving either side), rock to either side and beyond, no way back; and
+  // act 2's square, and act 3's country, each with nothing over the edge of it
+  ...([[STREET.at.x - MAIN.half * RATIO, STREET.at.x + MAIN.half * RATIO, 'asphalt'], [STREET.at.x - STREET_HALF, STREET.at.x - MAIN.half * RATIO, 'paving'], [STREET.at.x + MAIN.half * RATIO, STREET.at.x + STREET_HALF, 'paving']] as const).map(([x0, x1, look]) => block('floor', box(x0, -1, STREET_END - 20, x1, 0, 24), { look })),
+  ...walled(STREET.at.x - STREET_HALF, STREET.at.x + STREET_HALF, STREET_END - 20, 24, 24),
+  block('floor', box(SMALL_SQUARE.x - 60, -1, SMALL_SQUARE.z - 90, SMALL_SQUARE.x + 60, 0, SMALL_SQUARE.z + 60), { look: 'cobbles' }),
+  // (and unseen, over the rock: no boosting out of it)
+  ...ring({ x: STREET.at.x, z: (STREET_END + 4) / 2, half: STREET_HALF - 0.5 }),
+  ...ring(SMALL_SQUARE),
+  block('floor', box(COUNTRY.x - 200, -1, COUNTRY.z - 200, COUNTRY.x + 200, 0, COUNTRY.z + 200), { look: 'leaves' }),
+  block('floor', box(COUNTRY.x - 0.55, 0, COUNTRY.z - 200, COUNTRY.x + 0.55, 0.03, COUNTRY.z + 200), { look: 'asphalt' }),
+  block('floor', box(COUNTRY.x - 200, 0, COUNTRY.z + 7.45, COUNTRY.x + 200, 0.025, COUNTRY.z + 8.55), { look: 'asphalt' }),
+  ...FIELDS.map(([x, z, w, d, look]) => block('floor', box(COUNTRY.x + x - w / 2, 0, COUNTRY.z + z - d / 2, COUNTRY.x + x + w / 2, 0.015, COUNTRY.z + z + d / 2), { look })),
+  ...ring(COUNTRY),
   // The town (drawn by src/render/minicity.ts)
   ...minis.flatMap((m) => miniBoxes(m).map((b) => block('block', b, { unseen: true, ...(m.group ? { group: m.group, breakable: m.hp } : {}) }))),
 ];
@@ -499,6 +633,13 @@ const enemies: EnemySpawn[] = [
   { kind: 'drone', pos: { x: -18, y: 8, z: -20 } },
   { kind: 'drone', pos: { x: 20, y: 9, z: -30 } },
   { kind: 'bomber', pos: { x: 8, y: 11, z: -28 } },
+  // SMALL: CULL's shrunk a few of its own to come in after you
+  { kind: 'hopper', pos: { x: STREET.at.x - 8, y: 0.5, z: -38 } },
+  { kind: 'hopper', pos: { x: STREET.at.x + 9, y: 0.5, z: -44 } },
+  { kind: 'rammer', pos: { x: STREET.at.x, y: 0.6, z: -62 } },
+  { kind: 'drone', pos: { x: STREET.at.x + 6, y: 8, z: -76 } },
+  { kind: 'drone', pos: { x: STREET.at.x - 10, y: 9, z: -80 } },
+  { kind: 'rammer', pos: { x: STREET.at.x - 12, y: 0.6, z: -92 } },
   // Before the skyscrapers
   { kind: 'warden', pos: { x: 0, y: 1, z: -40 } },
   { kind: 'drone', pos: { x: 4, y: 8, z: -44 } },
@@ -515,7 +656,10 @@ const checkpoints: Checkpoint[] = [
   { area: box(-MAIN.half, -1, STADIUM.z0, MAIN.half, 40, RESERVOIR.z1), spawn: { x: 0, y: 0, z: 264 }, yaw: 0 },
   { area: box(-HOLE.half, -1, 206, HOLE.half, 40, 210), spawn: { x: 0, y: 0, z: 208 }, yaw: 0 },
   { area: box(-MAIN.half, BANK.h - 1, 146, MAIN.half, BANK.h + 5, 152), spawn: { x: 0, y: BANK.h + 0.1, z: 148 }, yaw: 0 },
-  { area: box(-MAIN.half, -1, 74, MAIN.half, 40, 78), spawn: { x: 0, y: groundAt(0, 76), z: 76 }, yaw: 0 },
+  { area: box(-MAIN.half, -1, 77, MAIN.half, 40, 81), spawn: { x: 0, y: groundAt(0, 79), z: 79 }, yaw: 0 },
+  // (small; and back up to size)
+  { area: box(STREET.at.x - 60, -1, -40, STREET.at.x + 60, 40, 20), spawn: { x: STREET.at.x, y: 0.05, z: -9 }, yaw: 0 },
+  { area: box(-MAIN.half, -1, 52, MAIN.half, 40, 59), spawn: { x: 0, y: groundAt(0, 57), z: 57 }, yaw: 0 },
   { area: box(-MAIN.half, -1, 33, MAIN.half, 40, 37), spawn: { x: 0, y: groundAt(0, 35), z: 35 }, yaw: 0 },
   { area: box(-MAIN.half, -1, PLAZA.z0, MAIN.half, 40, TOWERS.z - 3), spawn: { x: 0, y: groundAt(0, -58), z: -58 }, yaw: 0 },
 ];
@@ -555,6 +699,15 @@ export const WALKER_LEVEL: Level = {
     { area: box(-HOLE.half, -1, -26, HOLE.half, 40, -22), at: { x: 6, y: 0, z: -38 }, from: { x: 90, y: 55, z: -70 }, kinds: ['warden', 'rammer', 'bomber', 'splitter', 'hopper', 'drone'] },
   ],
   pickups: [
+    // SMALL: down the street; and act 2's square, act 3's country
+    { pos: { x: STREET.at.x - 14, y: 0.6, z: -34 }, big: true },
+    { pos: { x: STREET.at.x + 14, y: 0.6, z: -70 }, big: true },
+    { pos: { x: SMALL_SQUARE.x - 26, y: 0.6, z: SMALL_SQUARE.z + 6 }, big: true },
+    { pos: { x: SMALL_SQUARE.x + 26, y: 0.6, z: SMALL_SQUARE.z + 16 }, big: true },
+    { pos: { x: SMALL_SQUARE.x + 14, y: 0.6, z: SMALL_SQUARE.z - 24 }, big: true },
+    { pos: { x: COUNTRY.x - 24, y: 0.6, z: COUNTRY.z + 22 }, big: true },
+    { pos: { x: COUNTRY.x + 24, y: 0.6, z: COUNTRY.z + 2 }, big: true },
+    { pos: { x: COUNTRY.x - 22, y: 0.6, z: COUNTRY.z - 22 }, big: true },
     // The quarry, the reservoir, the football ground
     { pos: { x: 0, y: 0.6, z: 352 }, big: true },
     { pos: { x: -16, y: 0.6, z: 329 }, big: true },
@@ -600,6 +753,7 @@ export const WALKER_LEVEL: Level = {
   boss: { kind: 'scale', pos: SCALE_HOME, arena: [{ x: -RING.half, y: TIER.square.y, z: RING.z0 }, { x: RING.half, y: TIER.square.y, z: RING.z1 }] },
   walker: true,
   minis: MINIS as MiniSpec[],
+  proportion: PROPORTION,
   triggers: [
     trigger('walkerQuarry', box(-HOLE.half, QB, 352, HOLE.half, 40, 362)),
     trigger('walkerDrop', box(-HOLE.half, -1, RESERVOIR.z0, HOLE.half, 40, QUARRY.z1)),
@@ -608,8 +762,7 @@ export const WALKER_LEVEL: Level = {
     trigger('walkerHill', box(-HOLE.half, -1, 184, HOLE.half, 40, 190)),
     trigger('walkerBank', box(-HOLE.half, -1, 144, HOLE.half, 40, 150)),
     trigger('walkerJam', box(-HOLE.half, -1, 112, HOLE.half, 40, 120)),
-    trigger('walkerSuburbs', box(-HOLE.half, -1, 70, HOLE.half, 40, 76)),
-    trigger('walkerWorks', box(-HOLE.half, -1, 60, HOLE.half, 40, 64)),
+    trigger('walkerWorks', box(-HOLE.half, -1, 49, HOLE.half, 40, 57)),
     trigger('walkerSite', box(-HOLE.half, -1, 44, HOLE.half, 40, 48)),
     trigger('walkerRail', box(-HOLE.half, -1, 33, HOLE.half, 40, 40)),
     trigger('walkerTown', box(-HOLE.half, -1, 16, HOLE.half, 40, 24)),

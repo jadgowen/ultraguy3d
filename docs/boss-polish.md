@@ -2577,6 +2577,28 @@ nothing but the buster in 1 min 56 s.
 - ☐ **Played by hand**: the timing off the swells, how long a basted face lasts (`basted` in the level), and the net's
 speed (`MESH.net`).
 
+## Round 190: OUT OF PROPORTION, bigger (and smaller): SCALE's handles are on everything, and one of them's on you
+
+You: take a crack at expanding the SCALE level, stay in the mech, modernise the level and the fight, and drop the
+damages. The dollar tally's gone (the rampage count stays).
+
+- ☑ **Handles** (`src/game/proportion.ts`, `src/render/proportion.ts`): blue's long, red's wide, green's tall, and
+anything with one on it can be shot. The swing bridge stretches over the gap; rams on the pitch and down the shops
+flatten whatever's in the way; SCALE pulls the end stand up across the football ground, and you let it down flat; the
+shops on the main street slam shut across it (time them, or jam them); a lift goes up over the towers.
+- ☑ **The express**: the toy train, grown. It whistles, the line lights up, get off it. Enough in the engine and it
+comes off the rails.
+- ☑ **Small**: SCALE has you in the suburbs. A fifth of the size: the same street, with the houses over your head and
+SCALE over the end of it, bringing its own handles down on you. The green one at the far end grows you back.
+- ☑ **SCALE watching**: over the rim of the hole, one side then the other, the whole way in.
+- ☑ **SCALE** (`src/game/scale.ts`), in four acts. ITS SQUARE: each arm's its own attack (green slams, red sweeps
+round, blue's a lance), and break the arm and that attack's gone. TOO SMALL: it shrinks you, and its handles are
+hammers; break each while it's stuck. TOO BIG: you both grow till the mountains are at your knees; it falls on you like
+a tree and comes at you as a wall, and gets stuck. TREAD ON IT: it can't stop shrinking. Go down and you come back at
+the act you'd got to.
+- ☑ A bot plays the fight through on one life, all four acts; another that just stands there goes down
+(`tests/proportion.test.ts`).
+
 ## Next
 
 <!-- Add notes here as you play. -->

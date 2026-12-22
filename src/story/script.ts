@@ -567,7 +567,7 @@ export const WALKER: Record<string, Line[]> = {
   ],
   walkerReservoir: [
     R("The reservoir. SCALE took that too. The road goes over on the causeway, but somebody's left the swing bridge open."),
-    R("Run at the gap and boost. Or go for a paddle and climb out the far side. She floats a bit. Don't tell her I said that."),
+    R("See the blue cube hung off the end of it? That's one of SCALE's handles. It's left them on EVERYTHING. Shoot it and see what happens. Or go for a paddle."),
     P('bwee! (it would like to go for a paddle)'),
   ],
   walkerStadium: [
@@ -621,17 +621,40 @@ export const WALKER: Record<string, Line[]> = {
   ],
   walkerWorks: [R("Factory on the right. See those white tanks? Fuel. Shoot one and stand well back. Or don't. She's armoured.")],
   walkerSite: [R("A building site. Those cranes are taller than you, and they'll fall over the way you push them. Have a think about what's on the other side.")],
-  walkerSuburbs: [R("Suburbs next. Little houses, little gardens. Little rammers coming up the street, too, except they aren't little.")],
-  /** The COLLATERAL tally passing each of its milestones (COLLATERAL_STEPS in src/game/minicity.ts). */
-  collateral1: [R("That's a million dollars of town under your feet already. Don't look at the counter. I'm not looking at the counter.")],
-  collateral2: [R("Ten million! Pip's started writing apology cards. It's going to need more card.")],
-  collateral3: [R("FIFTY MILLION. You know what, SCALE did this. Put it on SCALE's tab.")],
-  collateral4: [R("A quarter of a BILLION dollars. That's a record. I don't know whose. Probably ours now.")],
-  collateral5: [
-    R("One. Billion. Dollars. You've flattened a billion dollars of town in a walker made of tape."),
-    P('bwee... (it has run out of card)'),
+  /** SCALE's handles, the first time each kind goes. */
+  bridge: [
+    R("HA! It stretched! The whole road, like toffee! Blue's long, red's wide, green's tall. If there's a handle on it, shoot it."),
+    P('bwee! (it would like to be taller, please)'),
   ],
-  walkerRail: [R("A train set! It used to be a real train. Step over it or through it, then up the steps: the whole town climbs from here, uphill all the way to the square. And mind the rammers coming down the main street: they're the size they always were.")],
+  ram: [R("Out it goes, straight across, and it flattened the lot of them! Give it a second and it'll go again.")],
+  lift: [R("Going up! Stand on it NEXT time. Or boost up onto it now. You can walk right over the towers from up there.")],
+  gate: [
+    S('MY TOWN. MY RULES. NO TOYS PAST HERE.'),
+    R("It's pulled the whole stand up in your way! There's its green handle, halfway up. Let it down again. Hard."),
+  ],
+  squash: [
+    S('HEY.'),
+    R("FLAT as a pancake! Off you go. And that was SCALE, by the way. That hill that keeps looking at you."),
+  ],
+  press: [R("The shops are slamming shut across the street! Watch them shake, let them go, and dash through while they're open. Or shoot a red handle and jam it.")],
+  jam: [R("Jammed! That one's shut for business. Open for business. You know what I mean.")],
+  express: [
+    R("That little train? It isn't little any more! SCALE's grown it! When the line lights up, get OFF the line!"),
+    P('BWEE! (it is delighted. it loves trains)'),
+  ],
+  wreck: [R("You derailed a TRAIN! With your GUNS! Pip's gone very quiet. Say something nice about trains.")],
+  /** Shrunk: as it happens, in the street, and out of it. */
+  shrunk: [S('YOU KEEP TREADING ON MY THINGS. LET\'S SEE HOW YOU LIKE IT.')],
+  street: [
+    R("Where've you gone? You've... oh. Oh no. You're in the road. You're about as big as a cat. The HOUSES are looking down at you."),
+    R("There's a green handle at the far end of the street, right down there under the light. Green's TALL. Get to it! And watch the sky!"),
+  ],
+  hammer: [R("Shadow! That's SCALE's hand coming down! When it stops moving, MOVE!")],
+  back: [
+    R("THERE she is! Up through the suburbs like a very angry daisy!"),
+    P('bwee-ee! (it had been looking for you with a magnifying glass)'),
+  ],
+  walkerRail: [R("A train set! It used to be a real train. Careful on the line, then up the steps: the whole town climbs from here, uphill all the way to the square. And mind the rammers coming down the main street: they're the size they always were.")],
   walkerTown: [R("Downtown. The office blocks come up to her chest: too tall to walk through. STOMP them, shoot them, or take the streets round.")],
   walkerTowers: [R("Skyscrapers, wall to wall across the town, and the square up on the top of the hill behind them. Taller than you! Well. Just. Bring one down with the cannon, or walk up and STOMP till it goes.")],
   walkerPlaza: [R("The square's up these steps, right at the top of the town. Pip's readings are off the scale. Ha. Off the SCALE. Sorry. Go carefully.")],
@@ -642,12 +665,14 @@ export const WALKER: Record<string, Line[]> = {
     S('LET ME HELP. EVERYTHING LOOKS BETTER BIGGER.'),
   ],
   plan: [
-    R("It's armoured all over at that size! The cubes on the ends of its arms, the handles: shoot one off and it can't hold its size!"),
-    R("Or boost up over one and STOMP in the air: you'll dive. Come down on a handle with all two tonnes of you!"),
+    R("It's armoured all over at that size! But each arm's got a handle on the end. Break one off and it can't hold its size, AND it's lost that trick!"),
+    R("Shoot them, or boost up over one and STOMP in the air: you'll dive. Come down on a handle with all two tonnes of you!"),
   ],
-  retry: [R("Back at it. Shoot a handle off, then hit it while it's small. And hop the rings!")],
+  retry: [R("Back at it. It remembers where you'd got to, and so do I. Come on.")],
   ring: [R("Shockwave! Hop it, boost over it, or get up the steps round the edge: they roll along the ground, so they go under you up there!")],
   volley: [R("It's throwing things! They get bigger as they come. Keep moving!")],
+  sweep: [R("It's ducked, and that red arm's coming all the way round! Get off the ground and let it go under you!")],
+  lance: [R("Blue line! That's where the arm's going! Dash off it, sideways. Then it's stuck, and the handle's right there!")],
   shrink: [
     S('no. no no no. not SMALL.'),
     R("It's shrunk! It's open! Everything you've got! Boost up and dive on it!"),
@@ -658,12 +683,30 @@ export const WALKER: Record<string, Line[]> = {
   ],
   last: [
     S("i can't... get a grip... on anything..."),
-    R("No handles left! It's stuck small! Finish it!"),
+    R("That's all three handles! It can't get big again! Hit it with everything!"),
+  ],
+  /** Act 2: it shrinks you. Act 3: you both grow, and go on growing. Act 4: it can't stop shrinking. */
+  act2: [
+    S("fine. FINE. if i can't be big..."),
+    S('...YOU CAN BE SMALL.'),
+    R("Not AGAIN! It's using its own handles for hammers! They stick in the ground when they land: get round behind one and break it off!"),
+  ],
+  act3: [
+    S('BIGGER. BIGGER. BIGGER. BIGGER.'),
+    R("You're growing back! That'll do. That'll DO. Why aren't you stopping? I can see you from HERE! I'm in ORBIT!"),
+    R("Watch where you put your feet, that's a county. It's just as big as you are, and it's not very steady: let it miss, and hit it while it's stuck!"),
+  ],
+  tall: [R("It's gone all tall! It's going to come down on you like a tree! Out from under it, sideways!")],
+  wide: [R("Now it's a WALL! Over the top of it! Boost!")],
+  stuck: [R("It's flat on its face! NOW! Guns, rockets, the cannon, all of it!")],
+  speck: [
+    S('eep.'),
+    R("Where'd it... oh. Oh, that's tiny. That's a MOUSE. It's too small to shoot! After it! TREAD on it!"),
   ],
   won: [
     S('...it was all... out of... proportion...'),
     R("SCALE's down! And look: the town's growing back. Every house, every tree, back to its own size. Er. Apart from the ones you walked through. We'll send a card."),
-    R("Come home, and park her gently. She's held together with tape."),
+    R("Stay there while Pip works out how to get you back down to a size that fits in the hold. Then come home, and park her gently. She's held together with tape."),
   ],
 };
 
