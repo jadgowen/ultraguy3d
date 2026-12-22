@@ -1,7 +1,8 @@
-// Stage 1: CIRCUIT CLIFFS. Read it bottom to top: you start at S and head north (up the map).
+// CIRCUIT CLIFFS: one of the first two stages. It's not in the game any more; the tests still run about in it.
+// Read it bottom to top: you start at S and head north (up the map).
 // Courtyard -> terraces up to a high walkway -> drop down across floating platforms over a pit ->
 // a low corridor with a duct to slide under -> the shutter door -> VOLT's room (B). Beat him for the SPARK RING.
-import { type GridLevelSource, buildGridLevel } from '../game/gridLevel';
+import { type GridLevelSource, buildGridLevel } from '../../src/game/gridLevel';
 
 const floor = (top: number) => [{ kind: 'floor' as const, bottom: -3, top }];
 const platform = (top: number) => [{ kind: 'platform' as const, bottom: top - 0.6, top }];

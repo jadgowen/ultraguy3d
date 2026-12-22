@@ -1,8 +1,8 @@
-// Stage 2: SUNKEN REEF, Tide's stage. Read it bottom to top: you start on the beach at S.
+// SUNKEN REEF, Tide's stage: the other of the first two. Not in the game any more; the tests swim in it. Read it bottom to top: you start on the beach at S.
 // Beach -> a flooded hall (underwater: you jump higher and fall slower, which is how you get up to
 // the ledge, or climb the coral) -> drop across platforms over a pit -> a corridor with a duct to
 // slide under -> the shutter -> TIDE's pool, with a walkway round it and an island in the middle.
-import { type GridLevelSource, buildGridLevel } from '../game/gridLevel';
+import { type GridLevelSource, buildGridLevel } from '../../src/game/gridLevel';
 
 const floor = (top: number) => [{ kind: 'floor' as const, bottom: -3, top }];
 const platform = (top: number) => [{ kind: 'platform' as const, bottom: top - 0.6, top }];

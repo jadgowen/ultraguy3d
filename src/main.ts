@@ -1,9 +1,10 @@
-// Ultraguy 3D: the title, the stage select, then a stage. Runs the sim at a fixed step and shows
+// Ultraguy 3D: the title, then the story's chapters. Runs the sim at a fixed step and shows
 // what it reports. Each stage's meshes live under one root, taken down when you leave it.
 import * as THREE from 'three';
 import { type MusicName, Sound } from './audio';
 import { Dialogue } from './dialogue';
 import { Portraits } from './render/portraits';
+import { TitleScene } from './render/title';
 import { BOOM, firstHit, placeBoom } from './game/camera';
 import { railHeading } from './game/grind';
 import { rotatePoint } from './game/turn';
@@ -15,7 +16,7 @@ import { hitAngle, Hud } from './hud';
 import { Feel } from './feel';
 import { OVERDRIVE } from './game/overdrive';
 import { type FrameInput, Input } from './input';
-import { BOSS_THEMES, CHAPTERS, type Chapter, STAGES, type StageInfo } from './levels';
+import { BOSS_THEMES, CHAPTERS, type Chapter } from './levels';
 import { BOSS_D, LEGS } from './flight/course';
 import { FLIGHT_STEP, type FlightEvent, FlightSim, GLIDER } from './flight/flight';
 import { FlightView } from './render/flight/view';
@@ -280,14 +281,18 @@ const dialogue = new Dialogue();
 const portraits = new Portraits(renderer);
 dialogue.faces = (who) => portraits.get(who);
 portraits.warm();
+/** What's behind the title screen. */
+const titleScene = new TitleScene();
 sound.setVolumes(settings.music, settings.sfx);
 document.body.classList.toggle('phone', touchDevice);
 
 // --- The stage: its sim and everything drawn for it ---
-let stage: { level: Level; music: MusicName } = STAGES[0];
-/** In the story: which chapter (null: a prototype stage, from the stage select). */
+/** Nothing much: what's loaded behind the title screen, till a chapter is. */
+const NOWHERE: Level = { name: '', blocks: [{ kind: 'floor', min: { x: -4, y: -1, z: -4 }, max: { x: 4, y: 0, z: 4 } }], spawn: { x: 0, y: 0, z: 0 }, spawnYaw: 0, killY: -20, checkpoints: [], enemies: [], pickups: [], doors: [], water: [], goal: null, boss: null };
+let stage: { level: Level; music: MusicName } = { level: NOWHERE, music: 'title' };
+/** Which chapter of the story (null: none yet, at the title). */
 let chapter: Chapter | null = null;
-/** This mission's boss's own music (its two phases); the old stages' shared one. */
+/** This mission's boss's own music (its two phases), or the shared one. */
 const bossTheme = (): MusicName => (chapter && BOSS_THEMES[chapter]) || 'boss';
 let storyMeshes!: StoryMeshes;
 /** The Prologue: the street gets culled once Black Jared's truck is out of it. */
@@ -422,12 +427,6 @@ let repair: { t: number | null; wide: THREE.Vector3; wideLook: THREE.Vector3; ca
 const veil = document.getElementById('veil')!;
 const flightHud = new FlightHud();
 
-function loadStage(info: StageInfo): void {
-  chapter = null;
-  setFlight(false);
-  build(info, new Sim(info.level, Math.random, save.weapons));
-}
-
 /** Where home is: the workshop in Act 1; after Mission 2, the way home (where it's gone); then the Hauler. */
 function homeBase(): Chapter {
   if (!save.done.includes('mission2')) return 'hub';
@@ -516,7 +515,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   sim = s;
   dialogue.clear();
   cullOnceParked = false;
-  sim.restartAfterClear = false; // a clear goes back to the stage select
+  sim.restartAfterClear = false; // a clear takes you home
   const root = (stageRoot = new THREE.Group());
   scene.add(root);
   followSun = buildWorld(root, scene, info.level);
@@ -626,30 +625,30 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   hud.setReady(false);
 }
 
-// --- Title, stage select, playing, paused ---
-type Mode = 'title' | 'select' | 'playing' | 'paused' | 'crawl' | 'missions' | 'bench';
+// --- Title, playing, paused ---
+type Mode = 'title' | 'playing' | 'paused' | 'crawl' | 'missions' | 'bench';
 let mode: Mode = 'title';
 let started = false;
 let playing = false;
 
 function setMode(m: Mode): void {
+  if (m === 'title') titleScene.begin(save.skin);
   mode = m;
   playing = m === 'playing';
   input.active = playing;
-  document.body.classList.toggle('on-title', m === 'title' || m === 'select' || m === 'crawl');
+  document.body.classList.toggle('on-title', m === 'title' || m === 'crawl');
   document.body.classList.toggle('paused', m === 'paused' || m === 'missions' || m === 'bench');
-  if (m === 'select') menus.showSelect(save.beaten, save.weapons.length);
-  else if (m === 'missions') menus.showMissions();
+  if (m === 'missions') menus.showMissions();
   else if (m === 'bench') menus.showBench(save.bolts, save.upgrades, save.tools, suits());
   else menus.show(m === 'title' ? 'title' : m === 'paused' ? 'pause' : null);
-  if (m === 'title') menus.setContinue(save.chapter !== null);
+  if (m === 'title') menus.setContinue(save.chapter !== null, save.chapter ? CHAPTERS[save.chapter].level.name : '');
+  if (m === 'paused') menus.setPlace(sim.level.name);
 }
 
 /** Starts or resumes play. Called from a click or tap, which is what lets audio, pointer lock and fullscreen start. */
 function play(): void {
   sound.start();
   input.requestLock();
-  menus.setStory(chapter !== null);
   if (!started) {
     started = true;
     hud.say(sim.level.name, 2.2);
@@ -657,7 +656,7 @@ function play(): void {
     sound.prefetch(bossTheme()); // (ready for the fight)
     sound.play('ready');
     beginChapter();
-    // A mission (or a stage): READY, and he beams in, before anything moves
+    // A mission: READY, and he beams in, before anything moves
     if (beamsIn(chapter) || beamHome) {
       beamT = 0;
       hud.setReady(true);
@@ -865,8 +864,7 @@ function toolHow(id: ToolId): string {
 
 /** The opening crawl, then the Prologue. */
 function newGame(): void {
-  // From the very start: everything won in the story goes (the prototype stages' weapons, the range's best
-  // time and the settings stay)
+  // From the very start: everything won in the story goes (the range's best time and the settings stay)
   save.chapter = null;
   save.notes = [];
   save.met = [];
@@ -887,6 +885,15 @@ function newGame(): void {
 function continueGame(): void {
   loadChapter(save.chapter ?? 'prologue');
   play();
+  curtain();
+}
+
+/** The title goes to black for a moment, and the game comes up out of it. */
+function curtain(): void {
+  const el = document.getElementById('curtain')!;
+  el.classList.remove('go');
+  void el.offsetWidth;
+  el.classList.add('go');
 }
 
 /** What to press to talk or use, on what you're playing with. */
@@ -1289,17 +1296,19 @@ function ending(): void {
   }, 'PRESS TO GO HOME');
 }
 
-function toSelect(): void {
+/** Out to the title screen. */
+function toTitle(): void {
   if (document.pointerLockElement) document.exitPointerLock();
+  dialogue.clear();
+  feel.clear();
   sound.music('title');
-  setMode('select');
+  setMode('title');
 }
 
-loadStage(STAGES[0]);
+build(stage, new Sim(NOWHERE));
 const menus = new Menus(document.getElementById('menu')!, settings, {
   start: newGame,
   continueGame,
-  prototypes: toSelect,
   buy: (id) => {
     if (canBuy(id, save.bolts, save.upgrades, save.tools) !== 'ok') return;
     save.bolts -= UPGRADES[id].price;
@@ -1327,30 +1336,13 @@ const menus = new Menus(document.getElementById('menu')!, settings, {
     loadChapter(id as Chapter);
     play();
   },
-  pickStage: (id) => {
-    loadStage(STAGES.find((s) => s.id === id) ?? STAGES[0]);
-    play();
-  },
   resume: play,
   restart: () => {
     if (chapter) loadChapter(chapter);
-    else {
-      sim.restartStage();
-      started = false; // (so it beams in again)
-    }
     play();
   },
-  quitToSelect: () => {
-    if (!chapter) return toSelect();
-    if (document.pointerLockElement) document.exitPointerLock();
-    dialogue.clear();
-    sound.music('title');
-    setMode('title');
-  },
-  quit: () => {
-    sound.music('title');
-    setMode('title');
-  },
+  quit: toTitle,
+  sound: (kind) => (kind === 'move' ? sound.play('select', { volume: 0.16, rate: 1.7 }) : sound.play('select', { volume: 0.4, rate: 1.15 })),
   settingsChanged: (s) => {
     storeSettings(s);
     sound.setVolumes(s.music, s.sfx);
@@ -1359,8 +1351,6 @@ const menus = new Menus(document.getElementById('menu')!, settings, {
     input.capturing = on;
   },
   eraseSave: () => {
-    save.weapons = [];
-    save.beaten = [];
     save.chapter = null;
     save.notes = [];
     save.met = [];
@@ -1373,7 +1363,7 @@ const menus = new Menus(document.getElementById('menu')!, settings, {
     sim.equip('buster');
     sim.arsenal.owned = ['buster'];
   },
-}, 'ULTRAGUY IN THREE DIMENSIONS');
+});
 setMode('title');
 
 // Ultraguy's model for third person. ?model=simple in the address keeps the simple one.
@@ -1384,7 +1374,9 @@ if (new URLSearchParams(location.search).get('model') !== 'simple') {
       hero.useModel(gltf);
       // His own studio light to reflect (a soft room, made once)
       const pmrem = new THREE.PMREMGenerator(renderer);
-      hero.setEnvironment(pmrem.fromScene(new RoomEnvironment(), 0.04).texture);
+      const room = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      hero.setEnvironment(room);
+      titleScene.useModel(gltf, room);
       pmrem.dispose();
     }
     heroGltf = gltf;
@@ -1395,7 +1387,12 @@ if (new URLSearchParams(location.search).get('model') !== 'simple') {
 // Audio can only start after a click or tap: the first one on the menus starts the title music.
 document.getElementById('menu')!.addEventListener('pointerdown', () => {
   sound.start();
-  if (mode === 'title' || mode === 'select') sound.music('title');
+  if (mode === 'title') sound.music('title');
+});
+addEventListener('keydown', () => {
+  if (mode !== 'title') return;
+  sound.start();
+  sound.music('title');
 });
 
 // The crawl: a click or a key press shows it all, then begins
@@ -1866,7 +1863,7 @@ function present(): void {
           save.chapter = 'hub';
           storeSave(save);
         }
-        if (!gotWeapon) hud.say(chapter ? 'MISSION COMPLETE!' : 'STAGE CLEAR!', CLEAR_TIME);
+        if (!gotWeapon) hud.say('MISSION COMPLETE!', CLEAR_TIME);
         if (sim.level.goal) particles.burst(sim.level.goal, ['#ffd23f', '#ffffff', '#fff3b0'], 60, 8, 0.12, 2, 2);
         sound.music('victory');
         break;
@@ -1955,7 +1952,6 @@ function present(): void {
         sound.play('deflect', { volume: 0.5 });
         break;
       case 'bossDefeated':
-        if (!save.beaten.includes(ev.boss)) save.beaten.push(ev.boss);
         storeSave(save);
         if (ev.boss === 'cull') {
           // CULL doesn't explode. It's seen, all of it, and it's still there
@@ -3122,8 +3118,6 @@ function present(): void {
       }
       case 'weaponGot': {
         const w = WEAPONS[ev.id];
-        if (!save.weapons.includes(ev.id)) save.weapons.push(ev.id);
-        storeSave(save);
         hud.say(`YOU GOT ${w.name}`, VICTORY_TIME);
         hud.note(w.blurb.toUpperCase(), '', VICTORY_TIME, w.light);
         break;
@@ -3222,7 +3216,7 @@ function present(): void {
           beamHome = true; // (he beamed out: he beams in)
           loadChapter('hub');
           play();
-        } else toSelect();
+        } else toTitle();
         break;
       case 'toolGot': {
         const t = TOOLS[ev.id];
@@ -4165,17 +4159,6 @@ function present(): void {
 // The eye drops smoothly into a slide and back up, and the view widens a little for speed.
 let eyeY = eyeHeight(sim.player);
 let fov = settings.fov;
-
-/** The title screen: a slow orbit over the courtyard. */
-function orbitCamera(time: number): void {
-  const c = sim.level.spawn;
-  const a = time * 0.08;
-  // Inside the courtyard, looking across it and up the terraces
-  camera.position.set(c.x + Math.sin(a) * 8, 4.5 + Math.sin(time * 0.3) * 0.5, c.z - 8 + Math.cos(a) * 7);
-  camera.lookAt(c.x - Math.sin(a) * 4, 2.5, c.z - 14 - Math.cos(a) * 4);
-  setNear(BOOM.near);
-  camera.updateMatrixWorld();
-}
 
 /** Third person: how far the camera ended up from his head (he's hidden when it's very close). */
 let boomDistance: number = BOOM.back;
@@ -5390,7 +5373,7 @@ if (import.meta.env.DEV) {
   Object.assign(window, {
     __ug: {
       get sim() { return sim; }, // the current stage's (it changes when you pick another)
-      debug, renderer, scene, sound, settings, save, hero, post, start: play, pause, loadStage, loadChapter, dialogue, STAGES, get lead() { return lead; }, get flight() { return flight; },
+      debug, renderer, scene, sound, settings, save, hero, post, start: play, pause, loadChapter, dialogue, toTitle, titleScene, setMode, get lead() { return lead; }, get flight() { return flight; },
     },
   });
 }
@@ -5447,6 +5430,16 @@ function frame(now: number): void {
   hud.tick(dt);
   // A pad plugged in: its options show (and on a phone, the title screen's notice goes: play on with the pad)
   document.body.classList.toggle('pad', !!navigator.getGamepads?.().some((g) => !!g));
+  if (mode === 'title') {
+    // The title: its own scene, and nothing of the game's
+    menuInput(dt);
+    acc = 0;
+    holdStep();
+    speedLines.update(dt, 0, false);
+    titleScene.update(dt, camera.aspect);
+    post.present(() => titleScene.render(renderer), titleScene.camera, { bloom: settings.bloom, outlines: false });
+    return;
+  }
   if (flight) {
     flightFrame(dt);
     return;
@@ -5666,8 +5659,7 @@ function frame(now: number): void {
     sim.player.yaw -= back.yaw;
     sim.player.pitch -= back.pitch;
   }
-  if (mode === 'title') orbitCamera(now / 1000);
-  else placeCamera(dt);
+  placeCamera(dt);
   if (finishing) {
     for (const at of finishing.update(dt)) particles.burst(at, ['#ffffff', '#ffd8a0', '#9fd8ff'], 5, 2.5, 0.07, 0.7, 0);
     setNear(BOOM.near);

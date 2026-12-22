@@ -2458,6 +2458,22 @@ Most of what you fight is smaller than Ultraguy. This one's a wall.
   deaths; not minding it, caught 15 times and a death. The fight's about two minutes: played well, won 6 of 6; badly, 3 of 6.
 - ☐ **Played by hand**: how dark it is, how fast the eye fills, and whether the mirrors read, all want a person.
 
+## Round 183: the title screen, and the prototype stages gone
+
+Asked for: "let's get rid of the prototype stages and let's make a new animation for the main menu. the whole thing
+could use some polish tbh".
+
+- ☑ **The prototype stages are gone** from the game: no PROTOTYPE STAGES, no stage select. Their two levels moved to
+  `tests/fixtures/`, as the engine's tests run on them. (Volt's and Tide's own code is still in the sim: CULL uses it.)
+- ☑ **A new title scene** (`src/render/title.ts`): UltraGuy on a rooftop, Meridian City at sunset. Every 32 s shutters
+  close over the sun and it's CULL's eye: its look crosses the city, taking it down to bare lines, till he puts a
+  charged shot in it and the city draws itself back in. Its own scene: about 10 ms a frame where the game takes 18.
+- ☑ **Every menu restyled** (`index.html`, `src/menu.ts`): a big slanted logo, plain type with one gold slab on what
+  you're on (mouse, keys and pad share it), CONTINUE says where you are, OPTIONS in three groups with proper sliders
+  and switches, the pause menu to the side so you can see past it, screens sliding in, sounds, key hints.
+- ☑ **The arrow keys and Esc work** in the menus, and PLAY AGAIN's grid goes up and down by rows.
+- ☐ **Heard by hand**: whether the menu's two sounds are the right ones, and the right loudness.
+
 ## Next
 
 <!-- Add notes here as you play. -->

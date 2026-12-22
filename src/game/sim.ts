@@ -583,7 +583,7 @@ export class Sim {
   drift: DriftSpec | null = null;
   /** Rivet's upgrades, fitted (src/game/upgrades.ts). */
   readonly upgrades: Set<UpgradeId>;
-  /** Machines drop bolts (the story; not the prototype stages). */
+  /** Machines drop bolts (the story). */
   private readonly boltDrops: boolean;
   /** The player's movement, with the Spring Coils' higher double jump if fitted. */
   private tuning: Tuning = TUNING;
@@ -697,7 +697,7 @@ export class Sim {
     private readonly rng: () => number = Math.random,
     /** Boss weapons already won (from the save). */
     weapons: readonly WeaponId[] = [],
-    /** Tools he has (default: everything so far, for the prototype stages) and notes already found. */
+    /** Tools he has (default: everything so far) and notes already found. */
     opts: { tools?: readonly ToolId[]; notes?: readonly string[]; upgrades?: readonly UpgradeId[]; bolts?: boolean } = {},
   ) {
     // In the walker you've none of your own kit: it's the walker's guns and feet

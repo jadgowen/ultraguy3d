@@ -1,5 +1,6 @@
-// The title screen, the stage select, the pause menu and OPTIONS: DOM screens over the game.
-import { CHAPTERS, MISSIONS, STAGES } from './levels';
+// The title screen, the pause menu, OPTIONS, Rivet's bench and PLAY AGAIN: DOM screens over the game (their look's
+// in index.html; what's behind the title is src/render/title.ts).
+import { CHAPTERS, MISSIONS } from './levels';
 import { ACTIONS, type Action, MAX_KEYS, PAD_ACTIONS, type PadAction, type PadKind, bind, bindPad, defaultKeys, defaultPad, keyName, padName, padReserved, reserved, unbind } from './keys';
 import { FRAME_CAPS, RANGES, type Settings, type ToggleKey } from './settings';
 import type { ToolId } from './game/tools';
@@ -8,17 +9,13 @@ import { UPGRADES, UPGRADE_ORDER, type UpgradeId, canBuy } from './game/upgrades
 import { SKINS, SKIN_ORDER, type SkinId, skinState } from './game/skins';
 import { patternTexture } from './render/skins';
 
-export type Screen = 'title' | 'select' | 'pause' | 'options' | 'controls' | 'missions' | 'bench';
+export type Screen = 'title' | 'pause' | 'options' | 'controls' | 'missions' | 'bench';
 
 export interface MenuHandlers {
   /** Title START: a new game (the story from the beginning). */
   start(): void;
   /** Title CONTINUE: back to where the story's up to. */
   continueGame(): void;
-  /** Title PROTOTYPE STAGES: the stage select (the first rounds' Volt and Tide stages). */
-  prototypes(): void;
-  /** A stage picked on the stage select. */
-  pickStage(id: string): void;
   /** A mission picked at the Hauler's table, to play again (after the ending). */
   pickMission(id: string): void;
   /** Bought an upgrade at Rivet's bench. */
@@ -27,10 +24,10 @@ export interface MenuHandlers {
   suit(id: SkinId): void;
   resume(): void;
   restart(): void;
-  /** Pause menu: back to the stage select (prototype stages) or the title (the story). */
-  quitToSelect(): void;
-  /** Stage select BACK: to the title. */
+  /** Pause menu: out to the title. */
   quit(): void;
+  /** Moved to a control; pressed one. */
+  sound(kind: 'move' | 'press'): void;
   settingsChanged(s: Settings): void;
   eraseSave(): void;
   /** CONTROLS is waiting for a key to bind (the game should ignore key presses meanwhile). */
@@ -82,19 +79,51 @@ export class Menus {
     private readonly root: HTMLElement,
     private readonly settings: Settings,
     private readonly on: MenuHandlers,
-    stageName: string,
   ) {
-    this.screens.set('title', this.title(stageName));
-    this.screens.set('select', this.panel('select'));
+    this.screens.set('title', this.title());
     this.screens.set('pause', this.pause());
     this.screens.set('options', this.options());
     this.screens.set('controls', this.controlsScreen());
-    this.screens.set('missions', this.panel('select'));
+    this.screens.set('missions', this.panel('missions'));
     this.screens.set('bench', this.panel('bench'));
     for (const el of this.screens.values()) root.append(el);
+    this.hint = document.createElement('div');
+    this.hint.className = 'hint';
+    root.append(this.hint);
+    // The mouse moves the same highlight the keys and pad do: only ever one lit
+    root.addEventListener('pointerover', (e) => {
+      const b = (e.target as HTMLElement).closest?.<HTMLElement>('.buttons button, .tile, button.buy');
+      if (!b || e.pointerType === 'touch' || this.listening || b === document.activeElement || (b as HTMLButtonElement).disabled) return;
+      b.focus({ preventScroll: true });
+      this.on.sound('move');
+    });
+    addEventListener('keydown', (e) => this.keyboard(e));
   }
 
   // --- Game pad: move between controls, choose, go back ---
+
+  /** What the keys do, along the bottom. */
+  private readonly hint: HTMLElement;
+
+  /** The arrows move about, as the D-pad does; Esc backs out of OPTIONS and CONTROLS (Enter presses, by itself). */
+  private keyboard(e: KeyboardEvent): void {
+    if (!this.current || this.listening || e.ctrlKey || e.metaKey || e.altKey) return;
+    const dir = ({ ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' } as const)[e.code as 'ArrowUp'];
+    if (dir) {
+      e.preventDefault();
+      this.navigate(dir);
+    } else if (e.code === 'Enter' && document.activeElement instanceof HTMLInputElement && document.activeElement.type === 'checkbox') document.activeElement.click();
+    else if (e.code === 'Escape' && !e.repeat && (this.current === 'options' || this.current === 'controls')) this.back();
+  }
+
+  /** The hint along the bottom, for what's being played with. */
+  private setHint(): void {
+    const deep = this.current !== 'title' && this.current !== null;
+    const row = (keys: [string, string][]) => keys.map(([k, what]) => `<span><b>${k}</b>${what}</span>`).join('');
+    this.hint.innerHTML =
+      `<div class="desktop-only">${row([['\u2191 \u2193', 'MOVE'], ['ENTER', 'SELECT'], ...(deep && this.current !== 'pause' ? [['ESC', 'BACK'] as [string, string]] : [])])}</div>` +
+      `<div class="pad-only">${row([['D-PAD', 'MOVE'], [padName('A', this.padKind), 'SELECT'], ...(deep ? [[padName('B', this.padKind), 'BACK'] as [string, string]] : [])])}</div>`;
+  }
 
   /** The controls you can move between on the current screen (buttons, sliders, switches), in order. */
   private controls(): HTMLElement[] {
@@ -115,11 +144,26 @@ export class Menus {
       focused.dispatchEvent(new Event('input'));
       return;
     }
-    if ((dir === 'left' || dir === 'right') && this.current !== 'select' && this.current !== 'missions') return;
-    // Up/left go back a control, down/right forward (on the stage select, from stage to stage)
+    const grid = this.current === 'missions';
+    if ((dir === 'left' || dir === 'right') && !grid) return;
+    if (grid && (dir === 'up' || dir === 'down') && focused) {
+      // PLAY AGAIN's grid: the nearest one in the row above or below
+      const a = focused.getBoundingClientRect(), way = dir === 'up' ? -1 : 1, x = a.left + a.width / 2;
+      const rows = list.map((c) => ({ c, r: c.getBoundingClientRect() })).filter(({ r }) => (r.top - a.top) * way > a.height / 2);
+      const score = (r: DOMRect) => Math.abs(r.top - a.top) * 10 + Math.abs(r.left + r.width / 2 - x);
+      const to = rows.sort((p, q) => score(p.r) - score(q.r))[0]?.c;
+      if (to) this.move(to);
+      return;
+    }
+    // Up/left go back a control, down/right forward
     const step = dir === 'up' || dir === 'left' ? -1 : 1;
     const next = at < 0 ? 0 : at + step;
     const to = list[(next + list.length) % list.length];
+    this.move(to);
+  }
+
+  private move(to: HTMLElement): void {
+    if (to !== document.activeElement) this.on.sound('move');
     to.focus({ preventScroll: true });
     reveal(to);
   }
@@ -146,8 +190,7 @@ export class Menus {
     } else if (this.current === 'options') {
       const el = this.screens.get('options')!;
       [...el.querySelectorAll('button')].find((b) => b.textContent === 'BACK')?.click();
-    } else if (this.current === 'select') this.on.quit();
-    else if (this.current === 'pause' || this.current === 'missions' || this.current === 'bench') this.on.resume();
+    } else if (this.current === 'pause' || this.current === 'missions' || this.current === 'bench') this.on.resume();
   }
 
   /** While models load, START waits (and says so). */
@@ -156,6 +199,7 @@ export class Menus {
       b.disabled = on;
       b.textContent = on ? 'LOADING...' : b.dataset.label!;
     }
+    if (!on && this.current === 'title') this.focusFirst(); // (a button that's off can't hold the highlight)
   }
 
   /** NEW GAME back to one press away from asking. */
@@ -167,22 +211,21 @@ export class Menus {
   }
 
   /** The title's CONTINUE shows once there's a story to continue (START becomes NEW GAME). */
-  setContinue(on: boolean): void {
+  setContinue(on: boolean, where = ''): void {
     this.disarm();
     const el = this.screens.get('title')!;
-    el.querySelector<HTMLElement>('[data-continue]')!.hidden = !on;
+    const cont = el.querySelector<HTMLElement>('[data-continue]')!;
+    cont.hidden = !on;
+    cont.dataset.sub = where; // (the chapter it goes back to, under it)
     const start = el.querySelector<HTMLButtonElement>('[data-start]')!;
     start.dataset.label = on ? 'NEW GAME' : 'START';
     if (!start.disabled) start.textContent = start.dataset.label;
     start.classList.toggle('big', !on);
   }
 
-  /** In the story the pause menu's way out goes to the title; in a prototype stage, the stage select. */
-  setStory(on: boolean): void {
-    const b = this.screens.get('pause')!.querySelector<HTMLButtonElement>('[data-quit]')!;
-    b.textContent = on ? 'TITLE SCREEN' : 'STAGE SELECT';
-    const r = this.screens.get('pause')!.querySelector<HTMLButtonElement>('[data-restart]')!;
-    r.textContent = on ? 'RESTART CHAPTER' : 'RESTART STAGE';
+  /** What you're in the middle of, under PAUSED. */
+  setPlace(name: string): void {
+    this.screens.get('pause')!.querySelector('.sub')!.textContent = name;
   }
 
   get screen(): Screen | null {
@@ -199,8 +242,14 @@ export class Menus {
     this.current = screen;
     for (const [name, el] of this.screens) el.classList.toggle('open', name === screen);
     this.root.classList.toggle('open', screen !== null);
+    this.root.dataset.screen = screen ?? '';
+    this.setHint();
     // Keyboard players: Enter picks the first button.
-    if (screen) this.screens.get(screen)!.querySelector<HTMLButtonElement>('button:not([hidden])')?.focus({ preventScroll: true });
+    if (screen) this.focusFirst();
+  }
+
+  private focusFirst(): void {
+    this.screens.get(this.current!)!.querySelector<HTMLButtonElement>('button:not([hidden])')?.focus({ preventScroll: true });
   }
 
   private panel(cls: string): HTMLElement {
@@ -216,38 +265,13 @@ export class Menus {
     b.addEventListener('click', (e) => {
       e.stopPropagation();
       if ((this.current === 'bench' || this.current === 'missions') && performance.now() - this.openedAt < GUARD_MS) return;
+      this.on.sound('press');
       onClick();
     });
     return b;
   }
 
-  /**
-   * The stage select: a 3x3 grid like the 2D game's, you in the middle. Stages you've cleared get a
-   * check. The 2D game's other bosses stay retired (docs/story.md): their places are left empty.
-   */
-  showSelect(beaten: readonly string[], weapons: number): void {
-    const el = this.screens.get('select')!;
-    el.innerHTML = '<h2>STAGE SELECT</h2><div class="grid"></div><div class="buttons"></div>';
-    const grid = el.querySelector('.grid')!;
-    const tiles: HTMLElement[] = Array.from({ length: 9 }, () => document.createElement('div'));
-    for (const st of STAGES) {
-      const done = beaten.includes(st.boss);
-      const b = this.button('', () => this.on.pickStage(st.id), 'tile');
-      b.style.setProperty('--c', st.colour);
-      b.innerHTML = `<div class="face">${st.bossName[0]}</div><b>${st.bossName}</b><span>${st.level.name}</span>${done ? '<i>CLEAR</i>' : ''}`;
-      tiles[st.slot] = b;
-    }
-    for (const t of tiles) if (!t.className) t.className = 'tile empty';
-    const me = document.createElement('div');
-    me.className = 'tile me';
-    me.innerHTML = `<div class="face">U</div><b>ULTRAGUY</b><span>${weapons} BOSS WEAPON${weapons === 1 ? '' : 'S'}</span>`;
-    tiles[4] = me;
-    grid.append(...tiles);
-    el.querySelector('.buttons')!.append(this.button('BACK', () => this.on.quit()));
-    this.show('select');
-  }
-
-  /** The Hauler's table, after the ending: every mission, to play again (the same grid as the stage select). */
+  /** The Hauler's table, after the ending: every mission, to play again (four to a row). */
   showMissions(): void {
     const el = this.screens.get('missions')!;
     el.innerHTML = '<h2>PLAY AGAIN</h2><div class="grid missions"></div><div class="buttons"></div>';
@@ -320,18 +344,17 @@ export class Menus {
     if (ready && ready !== back) reveal(ready);
   }
 
-  private title(stageName: string): HTMLElement {
+  private title(): HTMLElement {
     const el = this.panel('title');
     el.innerHTML = `
-      <h1>ULTRAGUY <span>3D</span></h1>
-      <div class="sub">${stageName}</div>
+      <h1><b>ULTRAGUY</b><span>3D</span></h1>
       <div class="buttons"></div>
       <div class="phone-note"><b>PHONES AND TABLETS AREN'T SUPPORTED.</b> Ultraguy 3D is made for a keyboard and mouse, or a game pad: connect a controller to play here, or come back on a computer.</div>`;
     // With a story to continue, NEW GAME starts it all over (tools, bolts, everything): it takes two presses
     const start = this.button('START', () => {
       if (start.dataset.label === 'NEW GAME' && !start.dataset.armed) {
         start.dataset.armed = '1';
-        start.textContent = 'PRESS AGAIN TO START OVER';
+        start.textContent = 'ERASE STORY & START?';
         return;
       }
       this.disarm();
@@ -346,7 +369,6 @@ export class Menus {
     el.querySelector('.buttons')!.append(
       cont,
       start,
-      this.button('PROTOTYPE STAGES', () => this.on.prototypes()),
       this.button('OPTIONS', () => this.show('options')),
     );
     return el;
@@ -354,16 +376,13 @@ export class Menus {
 
   private pause(): HTMLElement {
     const el = this.panel('pause');
-    el.innerHTML = '<h2>PAUSED</h2><div class="buttons"></div>';
+    el.innerHTML = '<h2>PAUSED</h2><div class="sub"></div><div class="buttons"></div>';
     el.querySelector('.buttons')!.append(
       this.button('RESUME', () => this.on.resume(), 'big'),
       this.button('OPTIONS', () => this.show('options')),
-      this.button('RESTART STAGE', () => this.on.restart()),
-      this.button('STAGE SELECT', () => this.on.quitToSelect()),
+      this.button('RESTART CHAPTER', () => this.on.restart()),
+      this.button('TITLE SCREEN', () => this.on.quit()),
     );
-    const [, , restart, quit] = el.querySelectorAll('button');
-    restart.dataset.restart = '1';
-    quit.dataset.quit = '1';
     return el;
   }
 
@@ -374,6 +393,12 @@ export class Menus {
     const s = this.settings;
     const changed = () => this.on.settingsChanged(s);
 
+    const heading = (text: string) => {
+      const h = document.createElement('h3');
+      h.textContent = text;
+      rows.append(h);
+    };
+    heading('SOUND AND LOOK');
     for (const key of Object.keys(RANGES) as (keyof typeof RANGES)[]) {
       const [lo, hi, step] = RANGES[key];
       const row = document.createElement('label');
@@ -381,11 +406,14 @@ export class Menus {
       row.innerHTML = `<span>${LABELS[key]}</span><input type="range" min="${lo}" max="${hi}" step="${step}"><output></output>`;
       const input = row.querySelector('input')!;
       const out = row.querySelector('output')!;
+      const fill = () => input.style.setProperty('--k', String((Number(input.value) - lo) / (hi - lo)));
       input.value = String(s[key]);
+      fill();
       out.textContent = String(s[key]);
       input.addEventListener('input', () => {
         s[key] = Number(input.value);
         out.textContent = input.value;
+        fill();
         changed();
       });
       rows.append(row);
@@ -413,12 +441,14 @@ export class Menus {
       });
       rows.append(row);
     };
+    heading('PLAY');
     toggle('thirdPerson', 'FIRST PERSON VIEW', '', true);
     toggle('leftShoulder', 'LEFT SHOULDER');
     toggle('invertY', 'INVERT LOOK');
     toggle('aimAssist', 'AIM ASSIST', 'assist-only');
     toggle('damageNumbers', 'DAMAGE NUMBERS');
     toggle('vibration', 'VIBRATION', 'pad-only');
+    heading('PICTURE');
     toggle('bloom', 'BLOOM');
     toggle('outlines', 'OUTLINES');
     toggle('speedLines', 'SPEED LINES');
@@ -484,6 +514,7 @@ export class Menus {
   setPadKind(kind: PadKind): void {
     if (kind === this.padKind) return;
     this.padKind = kind;
+    this.setHint();
     const el = this.screens.get('controls')!;
     el.querySelector('.pad-start')!.textContent = padName('START', kind);
     el.querySelector('.pad-a')!.textContent = padName('A', kind);

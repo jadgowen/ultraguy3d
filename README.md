@@ -18,9 +18,9 @@ npm run blender:export  # export it to the game's hero model, then check it
 
 ## Controls
 The title screen has START (a new game: the opening crawl, then the Prologue), CONTINUE (back to where the story's up to),
-PROTOTYPE STAGES (the stage select with the first rounds' Volt and Tide stages) and OPTIONS (music and effects volume, mouse or controller look speed, field of view,
+and OPTIONS (music and effects volume, mouse or controller look speed, field of view,
 third person view, left shoulder, invert look, damage numbers, bloom, outlines, speed lines, and with a pad aim assist and vibration, erase save, and CONTROLS: every key and button rebindable, two per action, with the mouse and pad layouts listed). Esc pauses: RESUME, OPTIONS,
-RESTART STAGE (or CHAPTER), STAGE SELECT (or TITLE SCREEN in the story). E (Y on a pad) talks to
+RESTART CHAPTER, TITLE SCREEN. The menus work by mouse, by the arrow keys and Enter (Esc backs out), or by pad. E (Y on a pad) talks to
 someone or uses something in reach; in a conversation any press moves it on.
 
 Keyboard and mouse (the default keys; change them in OPTIONS > CONTROLS): WASD move, mouse look (click to lock the pointer; drag to look where it won't lock), Space jump (hold for
@@ -62,8 +62,8 @@ game pad connected to it works.
   - `weapons.ts`: the Ultra Gun and the eight boss weapons (ids and names from the 2D game), energy, switching.
   - `ring.ts`: SPARK RING, Volt's weapon: a ring of sparks circles you, blocking shots and zapping what it
     brushes; fire again to throw it.
-- `src/levels/`: the stages. `stage1.ts` is CIRCUIT CLIFFS (Volt), `stage2.ts` SUNKEN REEF (Tide); `index.ts`
-  lists them with their place on the stage select. Terrain can include `water` (swim in it: jumps go higher,
+- `src/levels/`: the story's chapters; `index.ts` lists them, and the missions PLAY AGAIN offers. (The first rounds'
+  Volt and Tide stages are in `tests/fixtures/`, for the engine's tests.) Terrain can include `water` (swim in it: jumps go higher,
   falls slower); a stage can set its own colours (`theme`).
 - `src/render/hero.ts`: Ultraguy in third person: the rigged model from `public/models/hero.glb` once it loads,
   or a simple one built from shapes (until then, if the file won't load, or with `?model=simple`).
@@ -618,3 +618,4 @@ Mistakes (uneven rows, unknown characters, no spawn) throw with the row and colu
 180. **SPLINE, rebuilt: INFINITY** (`docs/boss-polish.md`; src/game/spline.ts, src/render/spline.ts): the fight's on the rails: a figure of eight over the city, its handles, its gold line to ride, and a last line straight through its head.
 181. **CUTTING EDGE, rebuilt** (`docs/boss-polish.md`; src/levels/mission2.ts, src/game/sweep.ts, src/game/slices.ts, src/game/edge.ts, src/render/cutcity.ts, src/render/gridsquare.ts, src/render/slices.ts): a run through a city being cut out of the world behind you, and EDGE on Grid Square in two halves: pylons to short him with, then four islands over nothing.
 182. **LINE OF SIGHT, rebuilt** (`docs/boss-polish.md`; src/levels/mission4.ts, src/game/watch.ts, src/game/ray.ts, src/render/lighthouse.ts, src/render/lightcone.ts, src/render/ray.ts, src/seenHud.ts): a stealth climb up RAY's lighthouse, where the light you see is the light that sees you, and RAY as the great eye in the top: a stare, a hunt in the dark, everything on, and one last sun to send back.
+183. **A new title screen, and the prototype stages gone** (`docs/boss-polish.md`; src/render/title.ts, src/menu.ts): UltraGuy over Meridian City at sunset, till the sun turns out to be CULL's eye; every menu restyled, with the arrow keys, sounds and hints; Volt's and Tide's stages taken out of the game.

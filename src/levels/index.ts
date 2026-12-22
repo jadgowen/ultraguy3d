@@ -1,7 +1,5 @@
-// The stages, and where each sits on the stage select (a 3x3 grid like the 2D game's, with you in
-// the middle). The 2D game's other bosses stay retired (docs/story.md): their places are empty.
+// The story's chapters, in order, and the missions to play again.
 import type { MusicName } from '../audio';
-import type { BossKind } from '../game/boss';
 import type { Level } from '../game/level';
 import { MISSION1 } from './mission1';
 import { MISSION2 } from './mission2';
@@ -20,28 +18,9 @@ import { HOMECOMING } from './homecoming';
 import { SORTIE_LEVEL } from './sortie';
 import { HAULER } from './hauler';
 import { PROLOGUE } from './prologue';
-import { STAGE1 } from './stage1';
-import { STAGE2 } from './stage2';
 import { WORKSHOP } from './workshop';
 import { MINIBOSSES } from './minibosses';
 import { eyeSpawns } from '../game/miniboss';
-
-export interface StageInfo {
-  id: string;
-  boss: BossKind;
-  bossName: string;
-  level: Level;
-  /** Key of the stage's music (see MUSIC in src/audio.ts). */
-  music: 'stage' | 'reef';
-  /** 0..8, left to right, top to bottom; 4 is the middle. */
-  slot: number;
-  colour: string;
-}
-
-export const STAGES: StageInfo[] = [
-  { id: 'powerplant', boss: 'volt', bossName: 'VOLT', level: STAGE1, music: 'stage', slot: 0, colour: '#f8e040' },
-  { id: 'reef', boss: 'tide', bossName: 'TIDE', level: STAGE2, music: 'reef', slot: 2, colour: '#2aa8c0' },
-];
 
 /** The story, in order (docs/story.md). */
 export type Chapter = 'prologue' | 'hub' | 'mission1' | 'mission2' | 'homecoming' | 'hauler' | 'mission3' | 'mission4' | 'mission5' | 'mission6' | 'mission7' | 'depthworks' | 'mission8' | 'sortie' | 'mission9' | 'walker' | 'vantage' | 'railyard';

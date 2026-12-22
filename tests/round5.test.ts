@@ -4,7 +4,7 @@ import type { Level } from '../src/game/level';
 import { type PlayerInput, TUNING, canStand, createPlayer, stepPlayer } from '../src/game/player';
 import { BLAST, HEAT, SHOT } from '../src/game/shots';
 import { Sim, type SimInput } from '../src/game/sim';
-import { STAGE1 } from '../src/levels/stage1';
+import { STAGE1 } from './fixtures/stage1';
 
 const DT = 1 / 120;
 const floor: Box = { min: v3(-50, -1, -50), max: v3(50, 0, 50) };

@@ -6,7 +6,7 @@ import { DEATH_TIME, INVULN_TIME, MAX_HP, PIT_DAMAGE, Sim, type SimInput } from 
 import { TEST_LEVEL } from '../src/game/level';
 import { VOLT } from '../src/game/boss';
 import { MAX_ENERGY } from '../src/game/weapons';
-import { STAGE1 } from '../src/levels/stage1';
+import { STAGE1 } from './fixtures/stage1';
 
 const DT = 1 / 120;
 /** These tests are about your health: no Aegis Shell soaking the hits. */

@@ -3,7 +3,7 @@ import { bodyBox, boxesOverlap } from '../src/game/collision';
 import { HOPPER } from '../src/game/enemies';
 import { TUNING } from '../src/game/player';
 import { Sim } from '../src/game/sim';
-import { STAGE1, STAGE1_SOURCE } from '../src/levels/stage1';
+import { STAGE1, STAGE1_SOURCE } from './fixtures/stage1';
 
 describe('Stage 1', () => {
   it('has one shutter door, Volt behind it, and a checkpoint after the pit and before the door', () => {

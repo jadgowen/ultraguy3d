@@ -29,8 +29,8 @@ export const heroFormed = (t: number) => t >= BEAM_IN.ready + BEAM_IN.drop;
 /** Whether the action's still held (nothing steps until he's fully formed). */
 export const beamHolds = (t: number) => t < BEAM_TOTAL;
 
-/** Which chapters beam in: the missions, and the prototype stages (null); not the story's walks. */
-export const beamsIn = (chapter: string | null) => chapter === null || chapter.startsWith('mission');
+/** Which chapters beam in: the missions, not the story's walks. */
+export const beamsIn = (chapter: string | null) => chapter !== null && chapter.startsWith('mission');
 
 // Beaming out, at the end of a mission (the last of the win's seconds): the column comes down round him,
 // he goes up it in a flash, and it's gone after him. Then home, where he beams in again.

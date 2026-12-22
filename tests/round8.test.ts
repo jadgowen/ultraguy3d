@@ -5,7 +5,7 @@ import { type Box, v3 } from '../src/game/collision';
 import type { Level } from '../src/game/level';
 import { lookDir } from '../src/game/player';
 import { Sim, type SimInput, THIRD_ARM } from '../src/game/sim';
-import { STAGE1 } from '../src/levels/stage1';
+import { STAGE1 } from './fixtures/stage1';
 import { DEFAULTS, clean } from '../src/settings';
 
 const DT = 1 / 120;

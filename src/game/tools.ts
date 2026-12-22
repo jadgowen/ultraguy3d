@@ -3,7 +3,7 @@
 
 export type ToolId = 'springBoots' | 'edgeBlade' | 'aegisShell' | 'rayLine' | 'gravityBoots' | 'clipDash';
 
-/** Every tool (the prototype stages play with all of them). */
+/** Every tool (a sim plays with all of them unless it's told which). */
 export const ALL_TOOLS: readonly ToolId[] = ['springBoots', 'edgeBlade', 'aegisShell', 'rayLine', 'gravityBoots', 'clipDash'];
 
 /** The tools that show on him (src/render/kit.ts): the Spring Boots light his boots up as he double jumps, and the

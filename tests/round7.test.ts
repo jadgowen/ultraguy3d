@@ -5,8 +5,7 @@ import { type Box, bodyBox, v3 } from '../src/game/collision';
 import { PLAYER_BODY, type PlayerInput, TUNING, createPlayer, stepPlayer } from '../src/game/player';
 import { Sim, type SimInput } from '../src/game/sim';
 import { TIDE, lungeLights, tideSegments } from '../src/game/tide';
-import { STAGES } from '../src/levels';
-import { STAGE2, STAGE2_SOURCE } from '../src/levels/stage2';
+import { STAGE2, STAGE2_SOURCE } from './fixtures/stage2';
 
 const DT = 1 / 120;
 const floor: Box = { min: v3(-50, -1, -50), max: v3(50, 0, 50) };
@@ -233,15 +232,6 @@ describe('Bubble Bomb', () => {
     }
     expect(sim.bubbles.length).toBeLessThanOrEqual(BUBBLE.maxOnScreen);
     expect(sim.arsenal.energy.bubble).toBeGreaterThanOrEqual(28 - 4);
-  });
-});
-
-describe('stage select', () => {
-  it('puts every stage in its own square, with the middle left for you', () => {
-    const slots = STAGES.map((s) => s.slot);
-    expect(new Set(slots).size).toBe(slots.length);
-    expect(slots).not.toContain(4);
-    expect(slots.every((s) => s >= 0 && s <= 8)).toBe(true);
   });
 });
 

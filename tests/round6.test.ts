@@ -3,7 +3,7 @@ import { type Box, v3 } from '../src/game/collision';
 import type { Level } from '../src/game/level';
 import { assistTarget } from '../src/game/shots';
 import { MAX_HP, Sim, type SimInput } from '../src/game/sim';
-import { STAGE1 } from '../src/levels/stage1';
+import { STAGE1 } from './fixtures/stage1';
 import { DEFAULTS, clean, mouseSensitivity } from '../src/settings';
 
 const DT = 1 / 120;
@@ -65,14 +65,12 @@ describe('restart from the pause menu', () => {
 });
 
 describe('save', () => {
-  it('counts a boss as beaten if an old save has his weapon', async () => {
+  it('loads an old save, leaving out what the first stages gave', async () => {
     const store = new Map<string, string>();
     Object.assign(globalThis, { localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => store.set(k, v) } });
     const { loadSave } = await import('../src/save');
-    store.set('ultraguy3d.save', JSON.stringify({ weapons: ['spark'] }));
-    expect(loadSave().beaten).toEqual(['volt']);
     store.set('ultraguy3d.save', JSON.stringify({ weapons: ['spark', 'bubble'], beaten: ['volt', 'tide'] }));
-    expect(loadSave()).toEqual({ weapons: ['spark', 'bubble'], beaten: ['volt', 'tide'], chapter: null, notes: [], met: [], tools: [], fitting: [], done: [], bolts: 0, upgrades: [], skins: [], skin: 'classic', rangeBest: null });
+    expect(loadSave()).toEqual({ chapter: null, notes: [], met: [], tools: [], fitting: [], done: [], bolts: 0, upgrades: [], skins: [], skin: 'classic', rangeBest: null });
     // Tools waiting for Rivet: only ones you have
     store.set('ultraguy3d.save', JSON.stringify({ tools: ['springBoots', 'edgeBlade'], fitting: ['edgeBlade', 'rayLine', 'nonsense'] }));
     expect(loadSave().fitting).toEqual(['edgeBlade']);

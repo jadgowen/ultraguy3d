@@ -221,59 +221,122 @@
       #gauge.jolt svg { animation: gauge-jolt 0.32s ease-out; }
       @keyframes gauge-jolt { 0% { transform: translate(-8px, 4px); } 25% { transform: translate(6px, -3px); } 50% { transform: translate(-3px, 2px); } 100% { transform: none; } }
 
-      /* On the title screen the game HUD hides; the camera orbits behind the menu. */
-      body.on-title #gauge, body.on-title #boss, body.on-title #crosshair, body.on-title #score, body.on-title #clock, body.on-title #bolts, body.on-title #card { display: none; }
+      /* On the title screen the game HUD hides (what's behind it: src/render/title.ts) */
+      body.on-title #gauge, body.on-title #boss, body.on-title #crosshair, body.on-title #score, body.on-title #banner, body.on-title #clock, body.on-title #bolts, body.on-title #card { display: none; }
 
       body.paused #banner, body.paused #card { display: none; }
 
-      /* Menus: title, pause, options */
-      #menu { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; text-align: center;
-        background: radial-gradient(ellipse at center, #0a1a40cc, #000d); padding: env(safe-area-inset-top) 16px env(safe-area-inset-bottom); }
-      body.on-title #menu { background: radial-gradient(ellipse at center, #0a1a4088, #000b); }
+      /* Menus: title, pause, options. What you're on is a gold slab, cut at the action slots' slant; everything else
+         is plain type. The title, pause and options sit on the left over a shadow, so there's a view past them. */
+      #menu { --slant: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); --blue: #6fbcff; --gold: #ffd23f; --ink: #0b1026;
+        position: fixed; inset: 0; display: none; align-items: center; justify-content: flex-start; text-align: left; z-index: 3;
+        padding: max(28px, env(safe-area-inset-top)) clamp(20px, 6vw, 104px) max(56px, env(safe-area-inset-bottom)); box-sizing: border-box;
+        background: linear-gradient(90deg, #060a1cf2 0%, #060a1ccc 30%, #060a1c66 58%, #060a1c33 100%); }
+      body.on-title #menu { background: linear-gradient(90deg, #070a1ee0 0%, #070a1ea8 24%, #070a1e00 56%); }
+      body.on-title #menu[data-screen="options"], body.on-title #menu[data-screen="controls"] { background: linear-gradient(90deg, #070a1ef5 0%, #070a1ed0 42%, #070a1e30 80%); }
+      #menu[data-screen="bench"], #menu[data-screen="missions"] { justify-content: center; background: radial-gradient(ellipse at center, #060a1ce8, #060a1cb0); }
       #menu.open { display: flex; }
-      #menu .screen { display: none; flex-direction: column; align-items: center; gap: 14px; max-height: 100%; overflow-y: auto; }
+      #menu .screen { display: none; flex-direction: column; align-items: flex-start; gap: 14px; max-height: 100%; box-sizing: border-box; overflow-y: auto; overflow-x: hidden; padding: 4px 22px 4px 18px; margin-left: -18px; scrollbar-color: #6fbcff55 transparent; scrollbar-width: thin; }
+      #menu .screen.title, #menu .screen.pause { overflow: visible; }
       #menu .screen.open { display: flex; }
-      #menu h1 { margin: 0; font-size: clamp(36px, 8vw, 64px); color: #5fb4ff; text-shadow: 4px 4px 0 #1a2440; letter-spacing: 4px; }
-      #menu h1 span { color: #ffd23f; }
-      #menu h2 { margin: 0 0 6px; font-size: 32px; color: #ffd23f; letter-spacing: 3px; }
-      #menu .sub { color: #ffd23f; letter-spacing: 2px; }
-      #menu .buttons { display: flex; flex-direction: column; gap: 8px; min-width: 240px; margin: 8px 0; }
-      #menu button { font: inherit; font-size: 16px; letter-spacing: 2px; color: #fff; background: #1a2440; border: 2px solid #5fb4ff;
-        padding: 10px 18px; cursor: pointer; }
-      #menu button.big { font-size: 22px; border-color: #ffd23f; color: #ffd23f; }
-      #menu button:hover, #menu button:focus-visible, body.pad #menu button:focus { background: #2a6fdb; outline: none; }
-      body.pad #menu .row:focus-within { outline: 2px solid #ffd23f; outline-offset: 4px; }
+      #menu .screen.bench, #menu .screen.missions { align-items: center; }
+      /* A screen comes in from the left, a line at a time */
+      #menu .screen.open > * { animation: menu-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1) backwards; }
+      #menu .screen.open > :nth-child(2) { animation-delay: 0.05s; }
+      #menu .screen.open > :nth-child(3) { animation-delay: 0.1s; }
+      #menu .screen.open > :nth-child(4) { animation-delay: 0.15s; }
+      @keyframes menu-in { from { opacity: 0; transform: translateX(-22px); } }
+      #menu h1 { margin: 0 0 clamp(8px, 3vh, 30px); font-size: clamp(44px, 7.2vw, 104px); line-height: 0.92; letter-spacing: -0.02em; font-weight: 900; transform: skewX(-8deg); transform-origin: 0 100%; padding: 0 12px 10px 4px; }
+      #menu h1 b, #menu h1 span { display: block; }
+      #menu h1 b { color: #7cc4ff; text-shadow: 1px 1px 0 #2f6fc0, 2px 2px 0 #2a63ae, 3px 3px 0 #24569a, 4px 4px 0 #1d4884, 5px 5px 0 #173a6e, 6px 6px 0 #0a1a38, 0 0 34px #4aa0ff55; }
+      #menu h1 span { color: var(--gold); text-shadow: 1px 1px 0 #d08a18, 2px 2px 0 #b87612, 3px 3px 0 #a0640e, 4px 4px 0 #86520a, 5px 5px 0 #6c4006, 6px 6px 0 #2a1604, 0 0 34px #ffb03055; }
+      body.on-title #menu .screen.title.open h1 b { animation: logo-in 0.6s cubic-bezier(0.15, 1, 0.3, 1) 0.5s backwards; }
+      body.on-title #menu .screen.title.open h1 span { animation: logo-in 0.6s cubic-bezier(0.15, 1, 0.3, 1) 0.68s backwards; }
+      body.on-title #menu .screen.title.open .buttons { animation-delay: 1s; }
+      @keyframes logo-in { from { opacity: 0; transform: translateX(-70px) skewX(-22deg); } }
+      #menu h2 { margin: 0; font-size: clamp(26px, 4vw, 44px); line-height: 1; color: var(--gold); letter-spacing: 1px; transform: skewX(-8deg); transform-origin: 0 100%; text-shadow: 3px 3px 0 #0a0e22; }
+      #menu .sub { color: var(--blue); letter-spacing: 2px; }
+      #menu .sub:empty { display: none; }
+      #menu .buttons { display: flex; flex-direction: column; align-items: stretch; gap: 2px; min-width: min(330px, 80vw); margin: 10px 0 0 -18px; flex-shrink: 0; }
+      #menu button { font: inherit; font-size: 16px; letter-spacing: 2px; color: #fff; background: #16204a; border: 0; padding: 10px 18px; cursor: pointer; }
+      #menu .buttons button { position: relative; text-align: left; font-size: 19px; padding: 11px 26px 11px 18px; background: none; color: #dfe8ff; text-shadow: 0 2px 0 #060a1c; isolation: isolate; transition: color 0.1s, transform 0.16s cubic-bezier(0.2, 0.9, 0.3, 1); }
+      #menu .buttons button[hidden] { display: none; }
+      #menu .buttons button::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--gold); clip-path: var(--slant); transform: scaleX(0); transform-origin: 0 50%; transition: transform 0.16s cubic-bezier(0.2, 0.9, 0.3, 1); }
+      #menu .buttons button:focus, #menu .buttons button:focus-visible { outline: none; color: var(--ink); text-shadow: none; transform: translateX(8px); }
+      #menu .buttons button:focus::before { transform: none; }
+      #menu .buttons button:active::before { background: #fff; }
+      #menu .buttons button.big { font-size: 26px; }
+      #menu .buttons button[data-sub]:not([data-sub=""])::after { content: attr(data-sub); display: block; margin-top: 3px; font-size: 12px; letter-spacing: 2px; color: var(--blue); }
+      #menu .buttons button[data-sub]:focus::after { color: #5a4408; }
+      #menu .buttons button.danger { font-size: 14px; color: #ff9a86; margin-top: 10px; }
+      #menu .buttons button.danger::before { background: #ff6a50; }
+      #menu .buttons button.danger:focus { color: #2a0804; }
+      #menu .buttons button[data-armed]::before { background: #ff6a50; }
+      #menu .screen.bench .buttons, #menu .screen.missions .buttons { min-width: 0; margin-left: 0; }
+      #menu .screen.options, #menu .screen.controls { gap: 10px; }
+      #menu .screen.options .buttons, #menu .screen.controls .buttons { margin-top: 0; }
+      #menu .screen.options .buttons button, #menu .screen.controls .buttons button { font-size: 16px; padding-top: 6px; padding-bottom: 6px; }
+      #menu .screen.options .buttons button.danger { font-size: 13px; margin-top: 2px; }
       #menu button:disabled { opacity: 0.6; cursor: wait; }
-      #menu button.danger { border-color: #ff5a3c; color: #ff8a70; font-size: 13px; }
-      #menu .keys { display: grid; grid-template-columns: auto auto; gap: 4px 20px; text-align: left; opacity: 0.85; font-size: 13px; }
-      #menu .keys b { color: #ffd23f; }
-      #menu .rows { display: flex; flex-direction: column; gap: 10px; min-width: min(420px, 90vw); }
-      #menu .row { display: grid; grid-template-columns: 1fr 160px 44px; align-items: center; gap: 12px; text-align: left; }
-      #menu .row output { text-align: right; color: #ffd23f; }
-      #menu .row input[type=range] { width: 100%; accent-color: #ffd23f; }
-      #menu .row.toggle input { justify-self: start; width: 22px; height: 22px; accent-color: #ffd23f; }
-      #menu .phone-note { display: none; max-width: 30em; margin: 18px auto 0; padding: 10px 14px; border: 2px solid #ff8a70; color: #ffd8cc; background: #2a0e0ac0; font-size: 13px; line-height: 1.5; letter-spacing: 0.04em; }
+      #menu .hint { position: absolute; left: clamp(20px, 6vw, 104px); bottom: max(20px, env(safe-area-inset-bottom)); font-size: 12px; letter-spacing: 1.5px; color: #b8c6ec; }
+      #menu[data-screen="bench"] .hint, #menu[data-screen="missions"] .hint { left: 0; right: 0; display: flex; justify-content: center; }
+      #menu .hint span { margin-right: 22px; }
+      #menu .hint b { margin-right: 8px; padding: 2px 7px; border: 1px solid #b8c6ec80; border-radius: 3px; color: #fff; }
+      body.phone:not(.pad) #menu .hint { display: none; }
+      #menu .keys { display: grid; grid-template-columns: auto auto; gap: 4px 20px; text-align: left; color: #cdd8f4; font-size: 13px; }
+      #menu .keys b { color: var(--gold); }
+      #menu .rows { display: flex; flex-direction: column; gap: 1px; width: min(520px, 88vw); }
+      #menu .rows h3 { margin: 12px 0 5px; }
+      #menu .rows h3:first-child { margin-top: 0; }
+      #menu .row { display: grid; grid-template-columns: 1fr 160px 64px; align-items: center; gap: 14px; padding: 7px 12px; margin-left: -12px; font-size: 14px; letter-spacing: 1px; cursor: pointer; border-left: 3px solid transparent; }
+      #menu .row:hover { background: #6fbcff14; }
+      #menu .row:focus-within { background: #ffd23f1c; border-left-color: var(--gold); }
+      #menu .row output { text-align: right; color: var(--gold); }
+      #menu .row input { appearance: none; -webkit-appearance: none; margin: 0; outline: none; cursor: pointer; }
+      #menu .row input[type=range] { width: 100%; height: 18px; background: linear-gradient(90deg, var(--gold) calc(var(--k, 0) * 100%), #ffffff2e 0) center / 100% 4px no-repeat; }
+      #menu .row input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 10px; height: 18px; background: #fff; border: 0; border-radius: 0; transform: skewX(-10deg); }
+      #menu .row input[type=range]::-moz-range-thumb { width: 10px; height: 18px; background: #fff; border: 0; border-radius: 0; transform: skewX(-10deg); }
+      #menu .row.toggle input { position: relative; justify-self: end; width: 42px; height: 18px; background: #ffffff2e; transform: skewX(-10deg); transition: background 0.15s; }
+      #menu .row.toggle input::after { content: ''; position: absolute; left: 3px; top: 3px; width: 14px; height: 12px; background: #fff; transition: transform 0.15s; }
+      #menu .row.toggle input:checked { background: var(--gold); }
+      #menu .row.toggle input:checked::after { transform: translateX(22px); background: var(--ink); }
+      #curtain { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 4; }
+      #curtain.go { animation: curtain 0.7s ease-in; }
+      @keyframes curtain { 0%, 25% { opacity: 1; } 100% { opacity: 0; } }
+      body.on-title #game::after { opacity: 0 !important; }
+      @media (max-width: 700px) {
+        #menu { align-items: flex-end; }
+        body.on-title #menu { background: linear-gradient(0deg, #070a1ef0 0%, #070a1eb0 40%, #070a1e00 75%); }
+        body.on-title #menu[data-screen="options"], body.on-title #menu[data-screen="controls"] { background: #070a1ee8; }
+        #menu .row { grid-template-columns: 1fr 100px 56px; gap: 10px; font-size: 13px; }
+      }
+      @media (max-height: 620px) { #menu .buttons button { padding-top: 7px; padding-bottom: 7px; font-size: 16px; } #menu .buttons button.big { font-size: 20px; } }
+      @media (prefers-reduced-motion: reduce) { #menu .screen.open > *, #menu .screen.title.open h1 > *, #curtain.go { animation: none !important; } #menu .buttons button, #menu .buttons button::before { transition: none; } }
+      #menu .phone-note { display: none; max-width: 30em; margin: 12px 0 0; padding: 10px 14px; border: 2px solid #ff8a70; color: #ffd8cc; background: #2a0e0ac0; font-size: 13px; line-height: 1.5; letter-spacing: 0.04em; }
       #menu .phone-note b { display: block; color: #ff8a70; letter-spacing: 0.12em; margin-bottom: 4px; }
       body.phone #menu .phone-note { display: block; }
       body.phone.pad #menu .phone-note { display: none; }
-      #menu h3 { margin: 4px 0 6px; font-size: 16px; color: #5fb4ff; letter-spacing: 2px; }
-      #menu .bind-section { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+      #menu h3 { margin: 4px 0 6px; font-size: 13px; color: var(--blue); letter-spacing: 2px; }
+      #menu .bind-section { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
       #menu .bind-rows { display: flex; flex-direction: column; gap: 4px; min-width: min(520px, 92vw); }
       #menu .bind-row { display: grid; grid-template-columns: 1fr 130px 130px; align-items: center; gap: 8px; text-align: left; font-size: 13px; }
-      #menu button.key { font-size: 13px; padding: 4px 6px; color: #ffd23f; min-height: 28px; }
+      #menu button.key { font-size: 13px; padding: 4px 6px; color: #ffd23f; min-height: 28px; background: #ffffff14; }
+      #menu button.key:hover:not(:disabled) { background: #ffffff2a; }
+      #menu button.key:focus-visible, body.pad #menu button.key:focus { outline: 2px solid #ffd23f; outline-offset: -2px; }
       #menu button.key.empty { color: #fff6; }
       #menu button.key.listening { background: #ffd23f; color: #1a2440; border-color: #fff; }
       #menu button.key:disabled { opacity: 0.25; cursor: default; }
       #menu .bind-status { min-height: 18px; font-size: 13px; color: #7fff9a; }
 
-      /* Stage select: 3x3 */
+      /* Rivet's bench */
       #menu .shop { display: flex; flex-direction: column; gap: 6px; width: min(560px, 92vw); }
       #menu .shop .item { --c: #5fb4ff; display: grid; grid-template-columns: 1fr 110px; align-items: center; gap: 12px; text-align: left;
         padding: 6px 10px; border-left: 4px solid var(--c); background: #0a1430cc; }
       #menu .shop .item b { display: block; color: var(--c); font-size: 15px; letter-spacing: 2px; }
       #menu .shop .item span { font-size: 12px; opacity: 0.85; }
       #menu .shop .item.needs, #menu .shop .item.owned { opacity: 0.6; }
-      #menu .shop button.buy { font-size: 14px; padding: 6px; color: #e8c060; border-color: #e8c060; }
+      #menu .shop button.buy { font-size: 14px; padding: 6px; color: #e8c060; background: #ffffff0f; border: 2px solid #e8c060; }
+      #menu .shop button.buy:focus:not(:disabled) { outline: none; background: #ffd23f; border-color: #ffd23f; color: #0b1026; }
       #menu .shop button.buy:disabled, #menu .shop button.buy.done { cursor: default; opacity: 0.55; }
       #menu .shop .item.short button.buy { color: #fff8; border-color: #fff4; }
       /* The bench: upgrades, then the suits, scrolling if they don't fit */
@@ -288,22 +351,19 @@
       #menu .shop .swatch { width: 30px; height: 30px; border-radius: 5px; box-shadow: inset 0 -5px 0 var(--trim), 0 0 0 1px #fff3; }
       #menu .shop .swatch.metal { filter: contrast(1.2) brightness(1.15); box-shadow: inset 0 -5px 0 var(--trim), inset 4px 4px 6px #fff8, 0 0 0 1px #fff6; }
       #menu .shop .swatch.glow { box-shadow: inset 0 -5px 0 var(--trim), 0 0 8px var(--trim), 0 0 0 1px #fff3; }
-      #menu .grid { display: grid; grid-template-columns: repeat(3, minmax(110px, 170px)); gap: 10px; }
       /* Every mission to play again: four to a row, the last row centred */
-      #menu .grid.missions { display: flex; flex-wrap: wrap; justify-content: center; max-width: 640px; margin: 0 auto; }
+      #menu .grid.missions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; max-width: 640px; margin: 0 auto; }
       #menu .grid.missions .tile { flex: 0 0 142px; box-sizing: border-box; }
       #menu .tile { --c: #5fb4ff; position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px;
         padding: 10px 6px; border: 2px solid var(--c); background: #0a1430cc; font-size: 12px; min-height: 96px; justify-content: center; }
-      #menu .tile.empty { border-style: dashed; opacity: 0.25; }
       #menu button.tile { font-size: 12px; letter-spacing: 1px; color: #fff; border-color: var(--c); }
-      #menu button.tile:hover, #menu button.tile:focus-visible { background: #1a2a60; box-shadow: 0 0 16px var(--c); }
+      #menu button.tile { transition: transform 0.14s, background 0.14s; }
+      #menu button.tile:focus { outline: none; background: #1a2a60; box-shadow: 0 0 0 2px var(--c), 0 0 18px var(--c); transform: translateY(-3px); }
       #menu .tile .face { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 22px;
         color: #0a1430; background: radial-gradient(circle at 35% 35%, #fff, var(--c)); border: 2px solid #fff; }
       #menu .tile b { color: var(--c); font-size: 14px; }
       #menu .tile span { opacity: 0.8; font-size: 10px; }
       #menu .tile i { position: absolute; top: 4px; right: 6px; font-style: normal; color: #7fff9a; font-size: 10px; }
-      #menu .tile.locked { opacity: 0.35; }
-      #menu .tile.me { --c: #5fb4ff; border-style: dashed; }
       @media (max-height: 480px) { #menu .tile { min-height: 64px; padding: 4px; } #menu .tile .face { width: 26px; height: 26px; font-size: 14px; } #menu h2 { font-size: 20px; } }
       .pad-only, .assist-only { display: none !important; }
       body.pad #menu .keys.desktop-only { display: none !important; }
@@ -396,6 +456,7 @@
     <div id="reader" class="hud"></div>
     <div id="crawl"></div>
     <div id="menu"></div>
+    <div id="curtain"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

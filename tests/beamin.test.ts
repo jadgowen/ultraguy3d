@@ -26,8 +26,8 @@ describe('beaming in', () => {
   });
 
   it('missions and stages beam in; the story walks between them do not', () => {
-    for (const c of ['mission1', 'mission5', 'mission9', null]) expect(beamsIn(c)).toBe(true);
-    for (const c of ['prologue', 'hub', 'homecoming', 'hauler']) expect(beamsIn(c)).toBe(false);
+    for (const c of ['mission1', 'mission5', 'mission9']) expect(beamsIn(c)).toBe(true);
+    for (const c of ['prologue', 'hub', 'homecoming', 'hauler', null]) expect(beamsIn(c)).toBe(false);
   });
 });
 
