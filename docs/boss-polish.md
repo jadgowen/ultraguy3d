@@ -2973,6 +2973,25 @@ six lines. Now (`src/game/home.ts`; words in `src/story/home.ts`):
   on in one pass on the way out. The cannon (first person) still has a second. Two samples rather than four on sharp screens; the
   canvas itself isn't smoothed as well. CLIP's and MESH's fights at 2880x1800: 35 ms a frame, now 16.
 
+## Round 216: FLIPSIDE, a card game (Triple Triad, with everybody in it)
+
+- **What it is.** Dot's card table, out from her stall on the beach by the Hauler: press USE. Nine squares, five cards each, a
+  number on each side; the bigger number turns the other card over. Rules in `src/game/flipside.ts` (the usual ones, and SAME,
+  EDGES, PLUS, COMBO, ELEMENTS, RANDOM, SUDDEN DEATH), no drawing or DOM in it.
+- **66 cards** (`src/game/cards.ts`): every machine, miniboss, boss and neighbour, Pip, Rivet, CULL, UltraGuy. Levels 1 to 10;
+  level 7 and up are one of a kind: whoever wins yours has it, and it can be won back.
+- **Eleven to play** (`src/game/players.ts`): Dot from the start, the rest as they turn up. Each has house rules, a way of
+  settling up (one card, by the difference, as it lies, all five), and thinks so far ahead (`mind`: `ahead` turns, `slip` how
+  often it plays its second choice). To make one easier: more `slip`.
+- **Cards from the field**, once you've sat down at the table: one machine in 14 leaves its own (`DROP`); minibosses and the
+  LURE always do. Bolts for a win: 10 the first time, then 2. All 66 found: a suit, DEALT.
+- **The arena** (`src/render/cardTable.ts`), pages and words over it (`src/cardPages.ts`), playing it (`src/play/cards.ts`),
+  what they say (`src/story/flipside.ts`). Mouse, keys or a controller. Leaving part way counts as a loss (it asks).
+- **Making the pictures again** (when a model changes): they're drawn from the game's own models. With the dev server on and
+  a level loaded, in the browser's console:
+  `const A = await import('/src/render/cardArt.ts'); (await A.cardSheet(__ug.renderer)).toBlob((b) => open(URL.createObjectURL(b)), 'image/webp', 0.9)`
+  and save what opens as `public/cards.webp`. A new card goes on the end of `CARDS`, so the others keep their places.
+
 ## Next
 
 <!-- Add notes here as you play. -->

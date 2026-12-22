@@ -1,4 +1,5 @@
 // The blows: a boss's landing, a machine's death, and what the stages' own machines and their champions do.
+import { cardFrom } from '../cards';
 import type { ChampKind } from '../../game/champion';
 import { type SimEvent } from '../../game/sim';
 import { DEPTHWORKS, CHAMPS, WALKER, MACHINES } from '../../story/script';
@@ -196,6 +197,7 @@ export function champCue(ev: Extract<SimEvent, { type: 'champ' }>, ear: Vec3): v
       rumble(input.padDevice, 900, 0.9, 0.8);
       break;
     case 'done':
+      cardFrom(ev.kind, true);
       hud.say(`${c.spec.name}: DONE FOR`, 2.4);
       thump(1, true);
       particles.burst(at, [...bits, '#ffffff'], 160, 13, 0.26, 1.8, 7);

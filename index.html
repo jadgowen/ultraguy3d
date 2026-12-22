@@ -405,6 +405,77 @@
       #menu .fighter button:focus { outline: none; background: #24408a; border-color: var(--c); box-shadow: 0 0 0 1px var(--c), 0 0 12px var(--c); }
       #menu .fighter button:focus span { opacity: 1; }
       /* Every mission to play again: four to a row, the last row centred */
+      /* FLIPSIDE (src/cardPages.ts): what's written over the table, and its pages */
+      body.at-cards .hud, body.at-cards #feel { display: none !important; }
+      #flipside { position: fixed; inset: 0; z-index: 5; display: none; pointer-events: none; color: #fff; font-weight: 900; letter-spacing: 1.5px; text-shadow: 0 2px 0 #060a1c, 0 0 12px #060a1c90; }
+      #flipside.on { display: block; }
+      #flipside .side { position: absolute; bottom: 5vh; display: flex; flex-direction: column; align-items: center; line-height: 1; opacity: 0.72; transition: opacity 0.2s, transform 0.2s; }
+      #flipside .side.them { left: 3vw; } #flipside .side.you { right: 3vw; }
+      #flipside .side b { font-size: clamp(14px, 1.8vw, 22px); }
+      #flipside .side i { font-style: italic; font-size: clamp(54px, 9vw, 120px); -webkit-text-stroke: 3px #0a0e20; paint-order: stroke fill; }
+      #flipside .them i { color: #ff6a5a; } #flipside .you i { color: #5fb4ff; }
+      #flipside .side.now { opacity: 1; transform: scale(1.08); }
+      #flipside .side.now b { color: #ffd23f; }
+      #flipside .bump { animation: card-bump 0.3s; }
+      @keyframes card-bump { 40% { transform: scale(1.35); } }
+      #flipside .bubble { position: absolute; top: 5vh; left: calc(50% + 7vw); max-width: min(330px, 34vw); padding: 11px 16px; background: #fffbe8; color: #1a1a26; border: 3px solid #0a0e20; border-radius: 16px 16px 16px 2px; font-size: clamp(13px, 1.5vw, 17px); font-weight: 700; letter-spacing: 0; line-height: 1.3; text-shadow: none; opacity: 0; transform: scale(0.8); transform-origin: 0 100%; transition: opacity 0.12s, transform 0.16s cubic-bezier(0.2, 1.6, 0.4, 1); }
+      #flipside .bubble.on { opacity: 1; transform: none; }
+      #flipside .shout { position: absolute; left: 0; right: 0; top: 40%; text-align: center; font-size: clamp(44px, 9vw, 130px); letter-spacing: -1px; line-height: 1; opacity: 0; -webkit-text-stroke: 10px #0a0e20; paint-order: stroke fill; }
+      #flipside .shout.on { animation: card-shout 1.25s cubic-bezier(0.2, 1.4, 0.4, 1); }
+      #flipside .shout.blue { color: #6fc0ff; } #flipside .shout.red { color: #ff7a6a; } #flipside .shout.gold { color: #ffd23f; }
+      @keyframes card-shout { 0% { opacity: 0; transform: skewX(-8deg) scale(2.2); } 18%, 75% { opacity: 1; transform: skewX(-8deg) scale(1); } 100% { opacity: 0; transform: skewX(-8deg) translateY(-30px); } }
+      #flipside .turn { position: absolute; right: 3vw; bottom: calc(5vh + clamp(74px, 11.5vw, 154px)); font-size: clamp(13px, 1.4vw, 17px); color: #ffd23f; animation: card-bob 0.9s infinite alternate; }
+      @keyframes card-bob { to { transform: translateY(-5px); } }
+      #flipside .tell { position: absolute; left: 0; right: 0; bottom: 44px; text-align: center; font-size: clamp(14px, 1.7vw, 20px); }
+      #flipside .keys { position: absolute; left: 0; right: 0; bottom: 16px; text-align: center; font-size: 12px; color: #dfe8ff; }
+      #flipside .keys span { margin: 0 11px; } #flipside .keys b { margin-right: 7px; padding: 2px 7px; border: 1px solid #b8c6ec80; border-radius: 3px; }
+      #flipside > button { position: absolute; top: 18px; left: 20px; pointer-events: auto; font: inherit; font-size: 13px; color: #fff; background: #0a1430b0; border: 1px solid #ffffff40; padding: 8px 14px; cursor: pointer; }
+      #flipside > button:hover { border-color: #ffd23f; color: #ffd23f; }
+
+      #menu[data-screen="cards"] { justify-content: center; background: radial-gradient(ellipse at center, #060a1cd8, #060a1c90); }
+      #menu[data-screen="cards"] .hint { left: 0; right: 0; display: flex; justify-content: center; }
+      #menu .screen.cards { align-items: center; width: min(96vw, 1060px); max-height: calc(100% - 26px); gap: 10px; }
+      #menu .screen.cards.open > * { animation-duration: 0.2s; animation-delay: 0s; flex-shrink: 0; }
+      #menu .cards .card-face { display: block; width: 100%; height: auto; }
+      #menu .cards .buttons.across { flex-direction: row; flex-wrap: wrap; justify-content: center; margin: 4px 0 0; }
+      #menu .cards .buttons button[disabled] { opacity: 0.35; }
+      #menu .cards .grid { display: grid; gap: 8px; width: 100%; }
+      #menu .cards .rivals { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+      #menu .cards .rival { --c: #5fb4ff; display: flex; gap: 10px; align-items: center; text-align: left; letter-spacing: 0.3px; padding: 7px 10px 7px 7px; background: #0a1430d8; border: 1px solid #ffffff22; border-left: 4px solid var(--c); transition: background 0.12s, transform 0.12s; }
+      #menu .cards .rival:focus { outline: none; background: #20387e; border-color: var(--c); transform: translateY(-2px); box-shadow: 0 0 14px color-mix(in srgb, var(--c) 60%, transparent); }
+      #menu .cards .portrait { flex: 0 0 74px; height: 74px; border-radius: 10px; background-color: #ffffff18; }
+      #menu .cards .rival .about { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+      #menu .cards .rival .about > b { color: var(--c); font-size: 16px; letter-spacing: 1.5px; }
+      #menu .cards .rival .about > span { font-size: 12.5px; line-height: 1.25; opacity: 0.9; }
+      #menu .cards .rival em { font-style: normal; font-size: 11px; letter-spacing: 1px; color: #b8c6ec; }
+      #menu .cards .rival u { text-decoration: none; color: #ffd23f; margin-left: 6px; }
+      #menu .cards .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+      #menu .cards .chips i { font-style: normal; font-size: 9.5px; letter-spacing: 0.8px; padding: 2px 6px; border-radius: 3px; background: #ffffff1c; color: #dfe8ff; }
+      #menu .cards .chips i.trade { background: #ffd23f26; color: #ffd23f; }
+      #menu .cards .chips.big i { font-size: 12px; padding: 4px 9px; }
+      #menu .cards .five { display: flex; gap: 8px; justify-content: center; }
+      #menu .cards .five > * { width: clamp(58px, 9vw, 96px); aspect-ratio: 5 / 6; height: auto; }
+      #menu .cards .five .empty { border: 2px dashed #ffffff40; border-radius: 9px; box-sizing: border-box; }
+      #menu .cards .mine { grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); max-height: 42vh; overflow-y: auto; padding: 5px; box-sizing: border-box; }
+      #menu .cards .album { grid-template-columns: repeat(11, 1fr); gap: 5px; width: min(100%, max(520px, calc((100vh - 330px) * 1.53))); }
+      @media (max-width: 760px) { #menu .cards .album { grid-template-columns: repeat(6, 1fr); width: 100%; } }
+      #menu .cards .pick { position: relative; padding: 0; background: none; border-radius: 10px; transition: transform 0.12s; }
+      #menu .cards .pick:focus { outline: 3px solid #ffd23f; outline-offset: 1px; transform: translateY(-3px); z-index: 1; }
+      #menu .cards .pick.in { outline: 3px solid #7dffa0; outline-offset: 1px; }
+      #menu .cards .mine .pick.in:not(:focus) .card-face { opacity: 0.55; }
+      #menu .cards .pick.in:focus { outline-color: #ffd23f; }
+      #menu .cards .pick > i { position: absolute; right: 6px; bottom: 21%; font-style: normal; font-size: 13px; text-shadow: 0 0 4px #000, 0 2px 0 #000; }
+      #menu .cards .album .pick.none .card-face { opacity: 0.8; }
+      #menu .cards .page-about { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 58px; text-align: center; }
+      #menu .cards .page-about span { font-size: 14px; } #menu .cards .page-about i { font-style: normal; font-size: 11px; letter-spacing: 1.5px; color: var(--blue); }
+      #menu .cards .spoils { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+      #menu .cards .spoils > * { width: clamp(84px, 13vw, 140px); }
+      #menu .cards .says { display: flex; align-items: center; gap: 12px; padding: 8px 18px 8px 8px; background: #0a1430d8; border-radius: 12px; max-width: 560px; }
+      #menu .cards .says b { display: none; } #menu .cards .says span { font-size: 16px; line-height: 1.35; }
+      #menu .cards .extra { color: #ffe9b0; letter-spacing: 1px; font-size: 14px; text-align: center; } #menu .cards .extra b { color: var(--gold); }
+      #menu .cards .how { max-width: 700px; line-height: 1.45; font-size: 14.5px; } #menu .cards .how ol { margin: 0; padding-left: 22px; } #menu .cards .how li { margin-bottom: 6px; }
+      #menu .cards .how h3 { margin: 12px 0 2px; color: var(--gold); letter-spacing: 2px; font-size: 16px; } #menu .cards .how p { margin: 0 0 6px; opacity: 0.8; }
+      #menu .cards .how dl { display: grid; grid-template-columns: 170px 1fr; gap: 5px 14px; margin: 0; } #menu .cards .how dt { color: var(--blue); font-weight: 800; font-size: 12.5px; letter-spacing: 1px; } #menu .cards .how dd { margin: 0; }
       #menu .grid.missions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; max-width: 640px; margin: 0 auto; }
       #menu .grid.missions .tile { flex: 0 0 142px; box-sizing: border-box; }
       #menu .tile { --c: #5fb4ff; position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px;

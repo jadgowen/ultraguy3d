@@ -1,4 +1,5 @@
 // Under water: the reef and what swims in it, shield cores, and FACE.
+import { cardFrom } from '../cards';
 import { CORE, type SimEvent } from '../../game/sim';
 import { CORE_BROKEN, MISSION3 } from '../../story/script';
 import { TOOLS } from '../../game/tools';
@@ -69,6 +70,7 @@ export function reefCues(ev: SimEvent, { ear }: Heard): boolean {
         view.shake = Math.max(view.shake, 0.2 + near * 0.5);
         rumble(input.padDevice, 350, 0.9, 0.5);
       } else if (ev.what === 'stuck') {
+        cardFrom('lure', true);
         particles.burst(ev.at, ['#ffb84a', '#ffe8b0', '#5fe0ff', '#ffffff'], 120, 14, 0.16, 1.4, 2);
         sound.play('explode', { volume: 1, rate: 0.4 });
         sound.play('crumble', { volume: 1, rate: 0.8 });

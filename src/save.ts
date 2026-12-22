@@ -3,6 +3,7 @@ import { ALL_TOOLS, type ToolId } from './game/tools';
 import { SKINS, type SkinId } from './game/skins';
 import { type Levels, NO_LEVELS, UPGRADES, type UpgradeId, readLevels } from './game/upgrades';
 import { CHAPTERS, type Chapter } from './levels';
+import { type Collection, NO_CARDS, readCards } from './game/players';
 import { NO_RECORDS, type Records, readRecords } from './game/records';
 import { type Difficulty, readDifficulty } from './game/difficulty';
 
@@ -58,10 +59,12 @@ export interface Save {
   ballBest: number;
   /** The Sketchbook: every boss you've fought again, and SURVIVAL (src/game/records.ts). */
   records: Records;
+  /** FLIPSIDE: your cards, who's got the ones you've lost, and how you've done against each of them (src/game/players.ts). */
+  cards: Collection;
 }
 
 /** A file with nothing in it. */
-export const emptySave = (): Save => ({ difficulty: 'normal', chapter: null, notes: [], met: [], tools: [], fitting: [], done: [], bolts: 0, upgrades: [], levels: { ...NO_LEVELS }, skins: [], skin: 'classic', rangeBest: null, seekBest: null, ballBest: 0, records: NO_RECORDS() });
+export const emptySave = (): Save => ({ difficulty: 'normal', chapter: null, notes: [], met: [], tools: [], fitting: [], done: [], bolts: 0, upgrades: [], levels: { ...NO_LEVELS }, skins: [], skin: 'classic', rangeBest: null, seekBest: null, ballBest: 0, records: NO_RECORDS(), cards: NO_CARDS() });
 
 export function loadSave(slot: Slot = currentSlot()): Save {
   try {
@@ -77,7 +80,7 @@ export function loadSave(slot: Slot = currentSlot()): Save {
     const kept = (raw as { beachBest?: unknown }).beachBest;
     const rangeBest = typeof kept === 'number' && Number.isFinite(kept) && kept > 0 ? kept : null;
     const over = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
-    return { difficulty: readDifficulty(raw.difficulty), chapter, notes: strings(raw.notes), met: strings(raw.met), tools, fitting, done: strings(raw.done), bolts, upgrades, levels: readLevels(raw.levels), skins, skin, rangeBest, seekBest: over(raw.seekBest), ballBest: Math.floor(over(raw.ballBest) ?? 0), records: readRecords(raw.records) };
+    return { difficulty: readDifficulty(raw.difficulty), chapter, notes: strings(raw.notes), met: strings(raw.met), tools, fitting, done: strings(raw.done), bolts, upgrades, levels: readLevels(raw.levels), skins, skin, rangeBest, seekBest: over(raw.seekBest), ballBest: Math.floor(over(raw.ballBest) ?? 0), records: readRecords(raw.records), cards: readCards(raw.cards) };
   } catch {
     return emptySave();
   }

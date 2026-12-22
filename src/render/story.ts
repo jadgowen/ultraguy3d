@@ -19,7 +19,7 @@ import { haulerHold } from './haulerInside';
 import { type PipRig, type RivetRig, animatePip, animateRivet, pip, rivet } from './characters';
 import { type HomeLight, NEIGHBOUR_IDS, type NeighbourId } from '../game/home';
 import { camp, watcher } from './camp';
-import { bell, radioSet } from './homeToys';
+import { bell, cardStall, radioSet } from './homeToys';
 import { type NeighbourRig, animateNeighbour, neighbour } from './neighbours';
 import { TrophyWall } from './trophies';
 import type { Speaker } from '../story/script';
@@ -909,7 +909,8 @@ export class StoryMeshes {
         const o = place(it.id === 'radio' ? radioSet() : bell(), it);
         this.toys.set(it.id, o);
         this.shops.push(o.userData.update as (t: number, dt: number) => void);
-      } else if (it.id === 'sketchbook') this.shops.push(place(easel(), it).userData.update as (t: number, dt: number) => void);
+      } else if (it.id === 'cards') this.shops.push(place(cardStall(), it).userData.update as (t: number, dt: number) => void);
+      else if (it.id === 'sketchbook') this.shops.push(place(easel(), it).userData.update as (t: number, dt: number) => void);
     }
   }
 

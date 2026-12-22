@@ -13,7 +13,7 @@ import { COLOUR_HELP, COLOUR_NAMES } from './render/colours';
 import { DIFFICULTIES, type Difficulty, RULES } from './game/difficulty';
 import type { Slot } from './save';
 
-export type Screen = 'title' | 'files' | 'level' | 'pause' | 'options' | 'controls' | 'missions' | 'bench' | 'sketchbook';
+export type Screen = 'title' | 'files' | 'level' | 'pause' | 'options' | 'controls' | 'missions' | 'bench' | 'sketchbook' | 'cards';
 
 /** The Sketchbook's page: how the last one went, SURVIVAL's best, and everybody you've beaten. */
 export interface BookPage {
@@ -126,13 +126,14 @@ export class Menus {
     this.screens.set('missions', this.panel('missions'));
     this.screens.set('bench', this.panel('bench'));
     this.screens.set('sketchbook', this.panel('sketchbook'));
+    this.screens.set('cards', this.panel('cards'));
     for (const el of this.screens.values()) root.append(el);
     this.hint = document.createElement('div');
     this.hint.className = 'hint';
     root.append(this.hint);
     // The mouse moves the same highlight the keys and pad do: only ever one lit
     root.addEventListener('pointerover', (e) => {
-      const b = (e.target as HTMLElement).closest?.<HTMLElement>('.buttons button, .tile, .fighter button, button.buy');
+      const b = (e.target as HTMLElement).closest?.<HTMLElement>('.buttons button, .tile, .fighter button, .rival, .pick, button.buy');
       if (!b || e.pointerType === 'touch' || this.listening || b === document.activeElement || (b as HTMLButtonElement).disabled) return;
       b.focus({ preventScroll: true });
       this.on.sound('move');
@@ -184,8 +185,10 @@ export class Menus {
       focused.dispatchEvent(new Event('input'));
       return;
     }
-    const grid = this.current === 'missions' || this.current === 'sketchbook';
+    const grid = this.current === 'missions' || this.current === 'sketchbook' || this.current === 'cards';
     if ((dir === 'left' || dir === 'right') && !grid) return;
+    // A page to read, with nothing on it but BACK: up and down it
+    if (this.current === 'cards' && list.length === 1) return void this.screens.get('cards')!.scrollBy({ top: dir === 'up' ? -110 : dir === 'down' ? 110 : 0 });
     if (grid && (dir === 'up' || dir === 'down') && focused) {
       // PLAY AGAIN's grid: the nearest one in the row above or below
       const a = focused.getBoundingClientRect(), way = dir === 'up' ? -1 : 1, x = a.left + a.width / 2;
@@ -234,6 +237,7 @@ export class Menus {
     else if (this.current === 'files') this.show('title');
     else if (this.current === 'pause' || this.current === 'missions' || this.current === 'bench') this.on.resume();
     else if (this.current === 'sketchbook') this.on.closeBook();
+    else if (this.current === 'cards') this.pageBack?.();
   }
 
   /** While models load, START waits (and says so). */
@@ -346,7 +350,7 @@ export class Menus {
     if (cls) b.className = cls;
     b.addEventListener('click', (e) => {
       e.stopPropagation();
-      if ((this.current === 'bench' || this.current === 'missions' || this.current === 'sketchbook') && performance.now() - this.openedAt < GUARD_MS) return;
+      if ((this.current === 'bench' || this.current === 'missions' || this.current === 'sketchbook' || this.current === 'cards') && performance.now() - this.openedAt < GUARD_MS) return;
       this.on.sound('press');
       onClick();
     });
@@ -373,6 +377,19 @@ export class Menus {
     const el = this.screens.get('pause')!;
     el.querySelector<HTMLElement>('[data-leave]')!.hidden = !on;
     el.querySelector<HTMLElement>('[data-restart]')!.textContent = on ? 'START AGAIN' : 'RESTART CHAPTER';
+  }
+
+  /** Where BACK goes from the card table's page that's up. */
+  private pageBack: (() => void) | null = null;
+  /** One of the card table's pages (src/cardPages.ts fills it in, and says which button's lit first). */
+  showPage(fill: (el: HTMLElement, button: (label: string, onClick: () => void, cls?: string) => HTMLButtonElement) => HTMLElement | null, back: () => void): void {
+    const el = this.screens.get('cards')!;
+    el.innerHTML = '';
+    this.pageBack = back;
+    const first = fill(el, (label, onClick, cls) => this.button(label, onClick, cls));
+    this.show('cards');
+    el.scrollTop = 0;
+    (first ?? el.querySelector<HTMLElement>('button:not([disabled])'))?.focus({ preventScroll: true });
   }
 
   /** The Sketchbook: SURVIVAL, and every boss you've beaten, as it was or EX. After a fight, how it went. */

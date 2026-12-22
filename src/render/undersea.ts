@@ -107,7 +107,7 @@ function pourMaterial(): THREE.ShaderMaterial {
 }
 
 /** LURE: mostly mouth. Its nose is +z; it's built about a metre and a half to the metre of its radius. */
-class LureModel {
+export class LureModel {
   readonly root = new THREE.Group();
   readonly light = new THREE.Group();
   private readonly jaw = new THREE.Group();

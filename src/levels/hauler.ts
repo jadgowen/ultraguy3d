@@ -10,6 +10,7 @@ import type { RangeSpot } from '../game/range';
 import { type HomeLight, NEIGHBOURS, homeLight, neighboursHome } from '../game/home';
 import type { Level, Theme } from '../game/level';
 import { dressing } from './dressing';
+import type { Box } from '../game/collision';
 
 const CEILING = 4.6;
 const SAND = { kind: 'platform' as const, bottom: -3, top: 0, look: 'sand' as const };
@@ -183,15 +184,22 @@ const HIDES = [
 export const CULL_SITS = { x: 40.6, z: 43.4 };
 /** The Sketchbook, on its easel: where CULL can see the sea past it. */
 export const BOOK_AT = { x: 37.6, z: 40.6, yaw: 0.5 };
+/** Dot's card table, out from her stall. */
+export const CARDS_AT = { x: 25.4, z: 32.6, yaw: 0.3 };
+/** ...what of it's in your way: the table, the two crates, the sign's post. */
+const CARDS_SOLID: Box[] = ([[0, 0, 0.62, 0.93], [0, 1.2, 0.27, 0.52], [0, -1.2, 0.27, 0.52], [-1.25, 0, 0.07, 2.9]] as const).map(([x, z, r, tall]) => {
+  const c = Math.cos(CARDS_AT.yaw), n = Math.sin(CARDS_AT.yaw), at = { x: CARDS_AT.x + x * c + z * n, z: CARDS_AT.z - x * n + z * c };
+  return { min: { x: at.x - r, y: 0, z: at.z - r }, max: { x: at.x + r, y: tall, z: at.z + r } };
+});
 export function haulerNow(done: readonly string[]): Level {
   const cull = done.includes('mission9');
   const light = homeLight(done), who = neighboursHome(done);
   return {
     ...HAULER,
-    dressing: dressed(...who, ...(cull ? ['dawn'] : [])),
+    dressing: [...dressed(...who, ...(cull ? ['dawn'] : [])), ...CARDS_SOLID],
     theme: light === 'day' ? HAULER.theme : { ...HAULER.theme!, ...LIGHTS[light] },
     npcs: [...(HAULER.npcs ?? []), ...who.map((id) => { const { x, z, yaw } = NEIGHBOURS[id].at; return { id, pos: { x, y: id === 'mayor' ? 0.5 : 0, z }, yaw }; })],
-    interacts: [...(HAULER.interacts ?? []), { id: 'radio', pos: { x: 24.36, y: 0, z: 12.6 }, yaw: 0 }, { id: 'seek', pos: { x: 37.6, y: 0, z: 23.2 }, yaw: Math.PI }, ...(cull ? [{ id: 'cull', pos: { x: CULL_SITS.x, y: 0, z: CULL_SITS.z }, yaw: 0 }, { id: 'sketchbook', pos: { x: BOOK_AT.x, y: 0, z: BOOK_AT.z }, yaw: BOOK_AT.yaw }] : [])],
+    interacts: [...(HAULER.interacts ?? []), { id: 'radio', pos: { x: 24.36, y: 0, z: 12.6 }, yaw: 0 }, { id: 'seek', pos: { x: 37.6, y: 0, z: 23.2 }, yaw: Math.PI }, { id: 'cards', pos: { x: CARDS_AT.x, y: 0, z: CARDS_AT.z }, yaw: CARDS_AT.yaw }, ...(cull ? [{ id: 'cull', pos: { x: CULL_SITS.x, y: 0, z: CULL_SITS.z }, yaw: 0 }, { id: 'sketchbook', pos: { x: BOOK_AT.x, y: 0, z: BOOK_AT.z }, yaw: BOOK_AT.yaw }] : [])],
     props: [...(cull ? [{ id: 'little-cull', pos: { x: CULL_SITS.x, y: 0, z: CULL_SITS.z }, yaw: Math.PI }] : []), ...HAULER.props.filter((p) => p.id !== 'hold'), { id: `hold:${light}`, pos: { x: 31, y: 0, z: 11 }, yaw: 0 }, { id: `camp:${light}:${who.join('+')}`, pos: { x: 0, y: 0, z: 0 }, yaw: 0 }],
     home: { hides: HIDES, ball: { x: 29, y: 0.5, z: 28 }, bounds: { x0: 0.5, z0: 0.5, x1: 61.5, z1: 57 } },
   };

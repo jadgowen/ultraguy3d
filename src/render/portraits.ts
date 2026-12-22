@@ -43,14 +43,14 @@ interface Shot {
 }
 
 /** The boss meshes keep their model in a private `root`, shown once the fight starts: here, it's shown now. */
-function bossRoot(m: object): THREE.Object3D {
+export function bossRoot(m: object): THREE.Object3D {
   const root = (m as { root: THREE.Object3D }).root;
   root.visible = true;
   return root;
 }
 
 /** MESH: a head in wire, its one gold heart showing through. (There's no body to it: it's made of whatever it's being.) */
-function wireHead(): THREE.Object3D {
+export function wireHead(): THREE.Object3D {
   const g = new THREE.Group(), head = new THREE.IcosahedronGeometry(0.8, 1).scale(0.85, 1.1, 0.9);
   g.add(new THREE.Mesh(head, new THREE.MeshStandardMaterial({ color: '#1a2150', roughness: 0.6, flatShading: true, transparent: true, opacity: 0.75 })));
   g.add(new THREE.LineSegments(new THREE.EdgesGeometry(head, 1), new THREE.LineBasicMaterial({ color: '#8ab0ff' })));
@@ -80,7 +80,7 @@ const SHOTS: Partial<Record<Speaker, Shot>> = {
 };
 
 /** What's showing of it: every visible mesh, in the world. */
-function shownBox(root: THREE.Object3D): THREE.Box3 {
+export function shownBox(root: THREE.Object3D): THREE.Box3 {
   root.updateMatrixWorld(true);
   const box = new THREE.Box3();
   const part = new THREE.Box3();

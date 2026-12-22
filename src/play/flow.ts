@@ -30,7 +30,7 @@ export let toldNotYet = false;
 let arriving: Chapter | null = null;
 
 // --- Title, playing, paused ---
-type Mode = 'title' | 'playing' | 'paused' | 'crawl' | 'missions' | 'bench' | 'sketchbook' | 'loading';
+type Mode = 'title' | 'playing' | 'paused' | 'crawl' | 'missions' | 'bench' | 'sketchbook' | 'cards' | 'loading';
 
 export let mode: Mode = 'title';
 export let playing = false;
@@ -45,9 +45,11 @@ export function setMode(m: Mode): void {
   input.active = playing;
   document.body.classList.toggle('on-title', m === 'title' || m === 'crawl');
   document.body.classList.toggle('paused', m === 'paused' || m === 'missions' || m === 'bench' || m === 'sketchbook');
+  document.body.classList.toggle('at-cards', m === 'cards');
   menus.setBout(!!bout);
   if (m === 'missions') menus.showMissions();
   else if (m === 'sketchbook') menus.showBook(book());
+  else if (m === 'cards') menus.show(null); // (its pages come and go: src/play/cards.ts)
   else if (m === 'bench') menus.showBench(save.bolts, save.upgrades, save.levels, save.tools, suits());
   else menus.show(m === 'title' ? 'title' : m === 'paused' ? 'pause' : null);
   if (m === 'title') menus.setContinue(save.chapter !== null, save.chapter ? CHAPTERS[save.chapter].level.name : '');
@@ -177,7 +179,7 @@ function welcome(lines: Line[]): void {
 export function newGame(slot: Slot, difficulty: Difficulty): void {
   openFile(slot);
   // From the very start: everything won in the story goes (the range's best time and the settings stay)
-  Object.assign(save, { ...emptySave(), difficulty, rangeBest: save.rangeBest, seekBest: save.seekBest, ballBest: save.ballBest, records: save.records, skins: save.skins, skin: save.skin });
+  Object.assign(save, { ...emptySave(), difficulty, rangeBest: save.rangeBest, seekBest: save.seekBest, ballBest: save.ballBest, records: save.records, cards: save.cards, skins: save.skins, skin: save.skin });
   storeSave(save);
   sound.music(null);
   setMode('crawl');

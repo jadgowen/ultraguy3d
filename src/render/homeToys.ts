@@ -1,5 +1,6 @@
 // Things to do at home (src/game/home.ts), drawn: Rivet's old radio, the bell for hide and seek, Pip wherever it's hiding
 // (and darting off when it's found), and the beach ball.
+import { paintBack } from './cardFace';
 import * as THREE from 'three';
 import { BALL, type BallState, type SeekState } from '../game/home';
 import { Lump } from './neighbours';
@@ -52,6 +53,31 @@ export function bell(): THREE.Group {
     root.userData.ring = k;
     swing.rotation.z = Math.sin(t * 13) * 0.75 * Math.min(1, k);
   };
+  return root;
+}
+
+/** FLIPSIDE's table (src/play/cards.ts): Dot's old card table, a game left out on it, two crates to sit on, and a sign. */
+export function cardStall(): THREE.Group {
+  const root = new THREE.Group(), l = new Lump(), at = 0.86;
+  l.add(tube(0.86, 0.86, 0.07), '#8a5a38', 0, at, 0).add(tube(0.8, 0.8, 0.02), '#24306e', 0, at + 0.045, 0).add(tube(0.08, 0.12, at), '#6a4028', 0, at / 2, 0).add(tube(0.4, 0.46, 0.06), '#6a4028', 0, 0.03, 0);
+  for (const [x, z, n] of [[-0.24, -0.29, 0], [0, -0.29, 1], [-0.24, 0, 1], [0, 0, 0], [0.24, 0, 0], [0, 0.29, 1], [0.24, 0.29, 0]]) l.add(box(0.21, 0.012, 0.26), '#f4ecd8', x, at + 0.06, z).add(box(0.18, 0.014, 0.23), n ? '#e85a5a' : '#4a9aff', x, at + 0.062, z);
+  for (const [s, c] of [[-1, '#e85a5a'], [1, '#4a9aff']] as const) {
+    for (let i = 0; i < 3; i++) l.add(box(0.21, 0.012, 0.26), c, s * 0.58, at + 0.06 + i * 0.013, -0.12 + i * 0.1, [0, s * (i - 1) * 0.2, 0]);
+    l.add(box(0.5, 0.46, 0.5), '#c89a68', 0, 0.23, s * 1.2, [0, 0.3 * s, 0]).add(box(0.44, 0.06, 0.44), c, 0, 0.49, s * 1.2, [0, 0.3 * s, 0]);
+  }
+  // The sign: a card as tall as you are, on a post
+  l.add(tube(0.05, 0.06, 2.6), '#8a6240', -1.25, 1.3, 0);
+  root.add(l.mesh());
+  const face = document.createElement('canvas');
+  face.width = 300;
+  face.height = 360;
+  const tex = new THREE.CanvasTexture(face);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  paintBack(face.getContext('2d')!);
+  const sign = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.08, 0.04), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 }));
+  sign.position.set(-1.25, 2.35, 0);
+  root.add(sign);
+  root.userData.update = (t: number) => { sign.rotation.y = Math.sin(t * 0.8) * 0.9; };
   return root;
 }
 

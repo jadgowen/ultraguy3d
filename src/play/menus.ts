@@ -84,7 +84,7 @@ export const menus = new Menus(document.getElementById('menu')!, settings, {
     input.capturing = on;
   },
   eraseSave: () => {
-    Object.assign(save, emptySave(), { difficulty: save.difficulty, rangeBest: save.rangeBest, seekBest: save.seekBest, ballBest: save.ballBest, records: save.records, skins: save.skins, skin: save.skin });
+    Object.assign(save, emptySave(), { difficulty: save.difficulty, rangeBest: save.rangeBest, seekBest: save.seekBest, ballBest: save.ballBest, records: save.records, cards: save.cards, skins: save.skins, skin: save.skin });
     storeSave(save);
     menus.setContinue(false);
     sim.equip('buster');
@@ -122,6 +122,7 @@ export function menuInput(dt: number): void {
     if (pp.has('START')) {
       if (mode === 'paused' || mode === 'missions' || mode === 'bench') play();
       else if (mode === 'sketchbook') closeBook();
+      else if (mode === 'cards') menus.back();
       else if (mode === 'title') menus.activate();
     }
   }

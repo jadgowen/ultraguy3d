@@ -12,6 +12,7 @@ import {
 } from '../stage';
 import { chapter, enemyMeshes, floorUnder, miniMeshes, normalGlances, said, setNormalGlances, setVertexGlances, sim, storyMeshes, vertexGlances } from '../load';
 import { dress } from '../bench';
+import { cardFrom } from '../cards';
 import { KILL_BLAST, bossBlow, champCue, killFeel, kinCue, ultraKey } from './blows';
 import type { Heard } from './heard';
 
@@ -205,6 +206,7 @@ export function fightCues(ev: SimEvent, { events, chargeShot, charged, ear }: He
       }
       break;
     case 'enemyKilled':
+      cardFrom(ev.kind);
       // The kill: a red X, a thump and a ding, a freeze-frame
       feel.hit('kill');
       sound.play('punch', { volume: 0.45, rate: 1.35 + Math.random() * 0.1 });
@@ -361,6 +363,7 @@ export function fightCues(ev: SimEvent, { events, chargeShot, charged, ear }: He
       sound.play('glitch', { volume: 0.6, rate: 0.7 });
       break;
     case 'miniDone':
+      cardFrom('bulwark', true);
       hud.say(`${ev.name}: CLEARED`, 2.4);
       sound.play('checkpoint', { volume: 0.9 });
       sound.play('door', { volume: 0.6, rate: 0.8 });

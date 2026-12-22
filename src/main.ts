@@ -45,6 +45,7 @@ import { drawn } from './play/drawn';
 import { goTo, loadingFrame } from './play/loading';
 import { nudge } from './play/nudge';
 import { boutFrame, closeBook, rulesNow } from './play/bout';
+import { cardsFrame } from './play/cards';
 import { bossFilms } from './play/bossFilms';
 import { haulerComing } from './play/hauler';
 import { blend, holdStep, stepFrom, stepView } from './play/steps';
@@ -163,6 +164,15 @@ function frame(now: number): void {
     speedLines.update(dt, 0, false);
     titleScene.update(dt, camera.aspect);
     post.present(() => titleScene.render(renderer), titleScene.camera, { bloom: settings.bloom, outlines: false, ...comforts() });
+    return;
+  }
+  if (mode === 'cards') {
+    // FLIPSIDE: its own scene, too. (The beach waits)
+    acc = 0;
+    holdStep();
+    speedLines.update(dt, 0, false);
+    const table = cardsFrame(dt, camera.aspect);
+    post.present(() => { renderer.clear(); renderer.render(table.scene, table.camera); }, table.camera, { bloom: settings.bloom, outlines: false, ...comforts() });
     return;
   }
   if (flight) {
