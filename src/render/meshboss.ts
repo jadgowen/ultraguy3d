@@ -123,6 +123,10 @@ class WireGuy {
   }
 }
 
+/** What it's been, one after another; and where it stands for it: over the middle of its floor. */
+const ENDS: MeshShape[] = ['vertex', 'edge', 'ray'];
+export const meshEnd = (b: Boss) => new THREE.Vector3(b.mesh!.home.x, b.mesh!.slabY + 0.6, b.mesh!.home.z);
+
 export class MeshBossMesh {
   private readonly body = new THREE.Group();
   private readonly pos = new Float32Array(N * 3);
@@ -288,26 +292,28 @@ export class MeshBossMesh {
     });
 
     // Up out of the sheet: whichever of them it is
-    const cine = b.mode === 'intro' && m.cinematic, on = m.act === 1 && (cine || (b.mode !== 'dormant' && b.mode !== 'intro' && ['up', 'vertex', 'edge', 'ray', 'stand', 'down'].includes(k)));
+    const cine = b.mode === 'intro' && m.cinematic, on = dying || m.act === 1 && (cine || (b.mode !== 'dormant' && b.mode !== 'intro' && ['up', 'vertex', 'edge', 'ray', 'stand', 'down'].includes(k)));
     this.body.visible = on;
-    const tint = this.col.set(MESH_COLOURS[m.form]);
+    // (at the end it tries to be all of them at once: src/render/finale.ts)
+    const form = dying ? ENDS[Math.floor(b.t * (3 + b.t * 3)) % ENDS.length] : m.form;
+    const tint = this.col.set(MESH_COLOURS[form]);
     if (on) {
       const e = 1 - Math.exp(-dt * 11);
       for (let j = 0; j < V; j++) for (let i = 0; i < U; i++) {
         const n = (j * U + i) * 3;
-        shapePoint(m.form, i, j, time, this.tmp);
+        shapePoint(form, i, j, time, this.tmp);
         this.have[n] += (this.tmp.x - this.have[n]) * e;
         this.have[n + 1] += (this.tmp.y - this.have[n + 1]) * e;
         this.have[n + 2] += (this.tmp.z - this.have[n + 2]) * e;
-        const sh = 0.03 + b.flash * 0.9;
+        const sh = 0.03 + b.flash * 0.9 + (dying ? 0.05 * b.t : 0);
         this.pos[n] = this.have[n] + Math.sin(time * 31 + n) * sh;
         this.pos[n + 1] = this.have[n + 1] + Math.sin(time * 27 + n * 2) * sh;
         this.pos[n + 2] = this.have[n + 2] + Math.sin(time * 29 + n * 3) * sh;
       }
       this.geo.getAttribute('position').needsUpdate = true;
-      this.body.position.set(b.pos.x, b.pos.y, b.pos.z);
+      if (dying) this.body.position.copy(meshEnd(b)); else this.body.position.set(b.pos.x, b.pos.y, b.pos.z);
       this.body.rotation.y = b.yaw;
-      this.body.scale.setScalar(BODY * (cine ? 1.9 : 1));
+      this.body.scale.setScalar(BODY * (cine || dying ? 1.9 : 1));
       this.edgeMat.color.copy(tint).lerp(new THREE.Color('#ffffff'), b.flash > 0 ? 0.8 : 0.15);
       this.pointMat.color.copy(tint);
       this.faceMat.emissive.copy(tint);

@@ -30,7 +30,7 @@ export const RAY = {
   glide: 3.6,
   contactDamage: 3,
   introTime: 1.6,
-  dyingTime: 3.2,
+  dyingTime: 5.6,
   /** The acts start at these shares of its health. */
   acts: [0.66, 0.33],
   /** Between moves, by act. */

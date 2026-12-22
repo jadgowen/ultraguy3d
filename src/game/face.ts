@@ -112,7 +112,7 @@ export const FACE = {
     every: 1.15,
     shardSpeed: 9,
   },
-  dyingTime: 2.8,
+  dyingTime: 5.6,
 };
 
 export interface Panel {

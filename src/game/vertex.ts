@@ -103,7 +103,7 @@ export const VERTEX = {
     rim: 3.0,
     hatch: 22.4,
   },
-  dyingTime: 2.6,
+  dyingTime: 5.4,
   /** The ledge round the tower's edge: the arena reaches this far past its floor cells. */
   ledge: 3,
 };

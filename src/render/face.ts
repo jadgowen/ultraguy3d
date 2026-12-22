@@ -407,7 +407,7 @@ export class FaceMesh {
     // The core turns to face you, and bobs; burst open, it lolls
     this.core.rotation.set(burst ? Math.sin(time * 2.2) * 0.35 + 0.3 : 0, b.yaw, burst ? Math.sin(time * 1.7) * 0.25 : 0);
     this.core.position.y = Math.sin(time * 1.3) * 0.15;
-    this.core.visible = dying ? Math.random() < 0.5 : true;
+    this.core.visible = true;
     const hot = b.mode === 'pulse' || b.mode === 'deploy';
     this.coreMat.emissiveIntensity = hot ? 1.6 + Math.sin(time * 30) * 0.4 : burst ? 1.2 + Math.sin(time * 8) * 0.5 : 0.8;
     this.coreMat.emissive.set(fort ? '#7a5000' : hotK ? '#a02010' : '#0a5a70');

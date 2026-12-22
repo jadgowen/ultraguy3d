@@ -68,7 +68,7 @@ export const SCALE = {
   /** Act 4: its size, how fast it runs, and slower once it's puffed; tread this near. */
   speck: { size: 0.26, speed: 5.6, puffed: 2.2, puff: 7, tread: 1.9 },
   introTime: 7,
-  dyingTime: 2.6,
+  dyingTime: 5,
 };
 
 export type Axis = 'x' | 'y' | 'z';

@@ -261,11 +261,8 @@ export class VertexMesh {
     this.coreMat.color.set('#ffffff').lerp(HOT, hot * 0.6);
     this.light.color.copy(LIME).lerp(HOT, hot);
     if (b.mode === 'dying') {
-      // Its plates fall away, and it shrinks to a single point
-      const k = Math.max(0.02, 1 - b.t / 2.4);
-      this.roll.scale.setScalar(k);
-      this.spring.visible = this.foot.visible = this.collar.visible = k > 0.5;
-      this.root.visible = Math.floor(time * 20) % 2 === 0 || k < 0.3;
+      // (winding itself up, and going off: src/render/finale.ts)
+      this.roll.scale.setScalar(1);
     } else {
       this.roll.scale.setScalar(1);
     }

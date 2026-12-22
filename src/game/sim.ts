@@ -1,5 +1,6 @@
 // The whole game state and one fixed step of it. Pure logic: main.ts feeds it input,
 // draws what it holds, and plays the events it reports.
+import { FINALE, SKIP_AFTER } from './finale';
 import { ALL_TOOLS, type ToolId } from './tools';
 import { VERTEX, waveHits } from './vertex';
 import { CHAMP, type Champ, type ChampKind, champSolids, createChamp, hitPart, onItsGround, resetChamp, stepChamp } from './champion';
@@ -868,7 +869,11 @@ export class Sim {
       this.cullGroup(HALL_HOUSE, 'broken', { x: b.pos.x, y: f, z: b.pos.z });
       this.boots = null;
     }
-    if (no.ground) this.restoreGroup(HALL_NET);
+    if (no.ground) {
+      this.restoreGroup(HALL_NET);
+      const net = this.level.blocks.find((q) => q.group === HALL_NET)!, way = (at: number, lo: number, hi: number) => Math.min(hi - 5, Math.max(lo + 5, at));
+      n.landOn = { x: way(p.pos.x - Math.sin(p.yaw) * 9, net.min.x, net.max.x), y: net.max.y, z: way(p.pos.z - Math.cos(p.yaw) * 9, net.min.z, net.max.z) };
+    }
     if (no.rock) {
       this.hurtBy = 'rock';
       this.hurt(NORMAL.fall.rock.damage, { x: no.rock.x, y: no.rock.y, z: no.rock.z });
@@ -1269,6 +1274,11 @@ export class Sim {
   get cinema(): boolean {
     const b = this.boss;
     return !!b && ((b.mode === 'transform' && !!b.cull) || (b.mode === 'intro' && (!!b.cull?.cinematic || !!b.vertex?.cinematic || !!b.face?.cinematic || !!b.fog?.cinematic || !!b.mesh?.cinematic || !!b.clip?.cinematic || !!b.normal?.cinematic || !!b.ray?.cinematic || !!b.edge?.cinematic || !!b.depth?.cinematic || !!b.scale?.cinematic || !!b.penrose?.cinematic || !!b.spline?.cinematic)));
+  }
+  /** A boss coming apart, filmed (src/game/finale.ts): you stand and watch, and nothing can hurt you. */
+  get finale(): boolean {
+    const b = this.boss;
+    return !!b && b.mode === 'dying' && b.kind in FINALE;
   }
   /** Rivet's walker, if you're in it (null otherwise). */
   walker: WalkerState | null = null;
@@ -2523,7 +2533,7 @@ export class Sim {
   /** Takes damage unless blinking. `from` is where the hit came from, for knockback. */
   /** `light`: it's light (being caught in RAY's tower): it goes straight through the shell. */
   hurt(amount: number, from: Vec3 | null, ignoreInvuln = false, light = false): void {
-    if (this.dying > 0) return;
+    if (this.dying > 0 || this.finale) return;
     if (this.invuln > 0 && !ignoreInvuln) return;
     if (this.upgrades.has('plating')) amount = plated(amount, this.maxHp);
     if (this.walker) amount = walkerHit(amount); // its armour takes the most of it
@@ -5175,7 +5185,8 @@ export class Sim {
     this.fireCooldown = Math.max(0, this.fireCooldown - dt);
     const p = this.player;
     // A cinematic: you stand and watch (nothing can hurt you while it talks)
-    if (this.cinema || this.resizing) {
+    if (this.finale && (input.jumpPressed || input.firePressed) && this.boss!.t > SKIP_AFTER) this.boss!.t = Math.max(this.boss!.t, FINALE[this.boss!.kind]!.time); // (seen it)
+    if (this.cinema || this.finale || this.resizing) {
       input = { moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false, firePressed: false, fireHeld: false, slidePressed: false };
       this.invuln = Math.max(this.invuln, 0.2);
     }

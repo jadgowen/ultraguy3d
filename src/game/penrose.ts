@@ -59,7 +59,7 @@ export const PENROSE = {
   /** Backing off: from how near to how far, how fast, how big it's grown; the biggest it can look and be picked up; how
    *  near your crosshair. How long it's in your hand before you've had enough of it, and the throw. */
   away: { from: 26, to: 210, speed: 15, scale: 3.4, pick: 0.17, cone: 0.1, reach: 1.5, held: 7, dash: 0.45, every: 1.15, sway: 0.35 },
-  dyingTime: 2.5,
+  dyingTime: 5.4,
 };
 
 /** Its diagonal, before it turns (unit): seen from along this (or straight against it), it's whole. */
@@ -441,7 +441,10 @@ export function stepPenrose(b: Boss, dt: number, ctx: BossContext): PenroseOut {
       break;
     }
     case 'dying':
-      s.yaw += dt * 3;
+      // (thrown down, it's the size it always was, back over the middle)
+      s.away = s.apart = s.shift = null;
+      s.whole = true;
+      s.yaw += dt * 1.2;
       if (b.t >= PENROSE.dyingTime) setMode(b, 'dead');
       break;
   }

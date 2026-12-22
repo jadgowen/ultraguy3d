@@ -128,7 +128,7 @@ export const EDGE = {
   ringDamage: 3,
   phaseTime: 4.6,
   contactDamage: 4,
-  dyingTime: 2.6,
+  dyingTime: 6,
   /** The pylons. A strike: his blade this near one (its middle) finds it. What the current does to him, and how
    *  long he's down [first half, second]; siphoning when it goes, this much more. Then it's spent this long. */
   pylon: { reach: 1.75, slash: 2.7, slam: 3.1, damage: [8, 7], down: [4, 3.4], siphonBonus: 4, spent: [13, 9] },

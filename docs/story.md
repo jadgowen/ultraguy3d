@@ -115,7 +115,8 @@ Between missions you walk around a real place, not a menu. A mission ends with h
 beams in at home, next to Rivet, and Rivet fits what you took off the boss there and then (you watch it go
 on). Until he has, it doesn't work. Mission 2's waits for the Hauler, since the workshop's gone by then.
 
-- **Rivet's bench**: turn what bosses leave behind into tools, and buy upgrades with **bolts** (won from
+- **Rivet's bench**: turn what bosses leave behind into tools, take your armour, shield and blaster up a level at a
+  time, and buy upgrades with **bolts** (won from
   enemies, as in the first game; they go straight to you, so a machine knocked off the map still pays).
 - **The mission table**: a map of the unfolded world, showing where you're going next.
 - **The trophy wall**: a piece of every boss you've beaten.

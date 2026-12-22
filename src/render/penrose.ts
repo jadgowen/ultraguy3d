@@ -176,7 +176,7 @@ export class PenroseMesh {
     this.body.position.set(m.x, m.y, m.z);
     this.body.rotation.y = s.yaw;
     // The intro: it builds itself out of nothing (grows)
-    const grow = b.mode === 'intro' ? Math.min(1, b.t / (PENROSE.introTime * 0.7)) : b.mode === 'dying' ? Math.max(0.05, 1 - b.t / PENROSE.dyingTime) : 1;
+    const grow = b.mode === 'intro' ? Math.min(1, b.t / (PENROSE.introTime * 0.7)) : 1; // (dying, it's folded flat: src/render/finale.ts)
     const size = penroseScale(b);
     this.body.scale.setScalar(grow * size);
     // In bits: each bar out along the line from the right eye, as many times as big as it's far

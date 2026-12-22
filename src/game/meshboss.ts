@@ -26,7 +26,7 @@ export const MESH = {
   floors: [36, 9, 6, 3, 0],
   contactDamage: 3,
   introTime: 1.8,
-  dyingTime: 5.2,
+  dyingTime: 6,
   /** Half the loom's floor, and how far down the pit under the sheet is. */
   half: 21,
   pit: 7,

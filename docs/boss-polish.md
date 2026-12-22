@@ -2712,6 +2712,22 @@ they're about to do, do it, and are open for a moment after.
   half of everything: you choose; going back to a stage pays again.
 - The six upgrades and the suits are as they were.
 
+## Round 197: how the bosses go
+
+"let's consider better boss death cinematics where we can afford them." Twelve of them now end on a film of their own
+(`src/game/finale.ts` how long and when; `src/render/finale.ts` what it looks like): in close as it takes the last hit,
+round it as it goes wrong, then behind you, watching. Nothing can hurt you; JUMP or fire cuts it short after a second.
+
+- `src/render/takeApart.ts`: whatever a boss is made of, as it stands that moment, cut into pieces and sent off by the
+  shader. So it's really the thing you were fighting that comes apart, not a puff of smoke.
+- VERTEX winds itself up like a spring, and goes off. EDGE: one white line; he doesn't know yet; then he's in two, and
+  then on the wind. FACE goes in, and in, and out. RAY goes up as light. FOG blows away, and it's morning. NORMAL comes
+  down on the ground after you, and every face goes the way it faces. CLIP drops out of the world in slices. DEPTH sheds
+  its plates. MESH tries to be all of them at once, and is drawn out along one thread. SCALE is every size, then none.
+  VANTAGE is a line, then a dot.
+- CULL: no more fading to grey. Its light grows, the room you're in breaks up round you, and there are the stars.
+- SPLINE's is as it was: its last line, straight through its head, and you're the one riding it.
+
 ## Next
 
 <!-- Add notes here as you play. -->

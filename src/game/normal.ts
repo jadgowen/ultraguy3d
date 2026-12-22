@@ -79,9 +79,11 @@ export const NORMAL = {
   /** The fall: how far under the hall's floor you hang in the air, how far out you can get; NORMAL below you. */
   fall: { depth: 24, reach: 11, below: 17, orbit: 5, settle: 1.6, rock: { every: 0.85, from: -46, speed: 25, damage: 4, r: [1.1, 2] }, lungeWind: 0.9, lungeTime: 0.85, lungeEvery: 3 },
   contactDamage: 4,
-  dyingTime: 3.4,
+  dyingTime: 5.2,
   /** Dying, in the fall: when there's ground coming up under you. */
   ground: 1.3,
+  /** ...and when it comes down on it, too. */
+  crash: 2,
   /** Its intro, the first time: the lights; it points at a wall and the hall turns; it points back and it turns back; at you. */
   cine: { end: 10.6, lights: [0.3, 1.6], point: 1.9, tip: 2.7, back: 5.3, tipBack: 6.0, you: 8.3 },
 };
@@ -121,6 +123,8 @@ export interface Lock { pos: Vec3; hp: number; flash: number }
 export interface Rock { x: number; y: number; z: number; r: number; hit: boolean; seed: number }
 
 export interface NormalState {
+  /** Beaten: where on the ground it'll come down (a little way ahead of you). */
+  landOn?: Vec3;
   /** Its hall (a cube). */
   room: RoomSpec;
   act: 1 | 2 | 3 | 4;
@@ -600,7 +604,13 @@ export function stepNormal(b: Boss, dt: number, ctx: BossContext): NormalOut {
       n.waves = [];
       n.rocks = [];
       n.up = unit({ x: Math.sin(b.t * 5), y: Math.cos(b.t * 5), z: 0.3 });
-      b.pos.y -= (4 + b.t * 26) * dt;
+      if (n.landOn && b.t >= NORMAL.ground) {
+        // (and down it comes after you, onto it, on its back)
+        const k = Math.min(1, (b.t - NORMAL.ground) / (NORMAL.crash - NORMAL.ground));
+        b.pos = { x: n.landOn.x, y: n.landOn.y + 1.8 + (1 - k * k) * 26, z: n.landOn.z };
+        if (k >= 1) n.up = unit({ x: 0.25, y: -1, z: 0.35 });
+        if (k >= 1 && b.t - dt < NORMAL.crash) say('crash', b.pos);
+      } else b.pos.y -= (4 + b.t * 26) * dt;
       if (b.t >= NORMAL.ground && b.t - dt < NORMAL.ground) {
         out.ground = true;
         say('ground', ctx.feet);

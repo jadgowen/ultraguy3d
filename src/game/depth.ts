@@ -49,7 +49,7 @@ export const DEPTH = {
   /** Broken: it shudders, its eye going out; its armour bursts off; its plates are thrown off one by one from
    *  the top, each falling a while; a last crash. */
   death: { shudder: 0.9, shedEvery: 0.3, fall: 1.1 },
-  dyingTime: 4.2,
+  dyingTime: 5.8,
   /** The first time in, a cinematic: its plates rise out of the floor one by one and stack, black first, pale
    *  last; its armour closes over the top; its eye opens and goes round to you; it sorts you (a column of
    *  light, just beside you); then it's yours. Seconds: */

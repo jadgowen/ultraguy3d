@@ -58,7 +58,7 @@ export const CULL = {
   /** A picture hit: it goes off, a ring of these. */
   burst: 7,
   contactDamage: 4,
-  dyingTime: 6,
+  dyingTime: 8.5,
 };
 
 /** Its hollows (src/game/enemies.ts): machines it deleted, called back as wireframes; no more than this many about. */

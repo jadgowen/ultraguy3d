@@ -25,7 +25,7 @@ export const FOG = {
   /** Its body, when it's your size: from the ground. */
   centreY: 1.7, radius: 1.25, height: 3.4,
   contactDamage: 4,
-  introTime: 1.8, dyingTime: 3.4,
+  introTime: 1.8, dyingTime: 5.6,
   /** The acts start at these shares of its health. */
   acts: [0.66, 0.3],
   /** The grove's radius (it stays inside; you get thorns at the edge of it). */
@@ -525,7 +525,7 @@ export function stepFog(b: Boss, dt: number, ctx: BossContext): FogOut {
       break;
     }
     case 'dying':
-      f.shown = Math.max(0, 1 - b.t / (F.dyingTime * 0.8));
+      f.shown = Math.max(0, Math.min(1, 1 - (b.t - 1.4) / 2.8)); // (the wind takes it, once it's stood there a moment: src/render/finale.ts)
       if (b.t >= F.dyingTime) setMode(b, 'dead');
       break;
   }

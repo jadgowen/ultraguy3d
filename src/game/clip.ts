@@ -60,7 +60,7 @@ export const CLIP = {
   /** The chase: how far ahead of you it keeps, how fast it can go, how it fires back; the edge behind you. */
   run: { wait: 2.2, ahead: 10.5, speed: 12, every: 2.1, edge: 6.2, lead: 11, grace: 1.3 },
   contactDamage: 4,
-  dyingTime: 3.2,
+  dyingTime: 5.4,
   /** The cinematic: it renders in from `build[0]` to `build[1]`, looks at you, copies itself at `splitAt`, snaps back at
    *  `mergeAt`, and brings the sheet down across the island at `settle`; the last 1.5 s hand back. */
   cine: { end: 11.5, build: [1.2, 3.8], splitAt: 6, mergeAt: 8.6, settle: 9.2 },

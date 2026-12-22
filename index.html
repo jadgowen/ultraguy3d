@@ -104,6 +104,9 @@
       body.cinema #ready, body.cinema #banner, body.cinema #use, body.cinema #fps { visibility: hidden; }
       body.cinema #boss { bottom: calc(11vh + 14px); }
       body.cinema #dialogue { z-index: 6; }
+      /* A boss's end: only its name, as it goes */
+      body.film #boss, body.film #card { visibility: hidden; }
+      body.film #banner { visibility: visible; top: 15vh; width: 100vw; text-align: center; font-size: 40px; letter-spacing: 7px; }
       /* Pip's lock on CULL (Mission 9): at the right end of the boss's name row */
       #boss .pip { position: absolute; right: 0; top: 0; display: none; align-items: center; gap: 8px; font-size: 11px; letter-spacing: 3px; color: #9af0e0; }
       #boss .pip.on { display: flex; }

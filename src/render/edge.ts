@@ -859,7 +859,7 @@ export class EdgeMesh {
     this.sword.visible = !(b.mode === 'intro' && e.cinematic && b.t >= C.leap[1] + 0.5 && b.t < C.draw[0] + 0.6);
     if (drawing && this.sword.visible) this.sword.scale.setScalar(Math.min(1, (b.t - C.draw[0] - 0.6) / 0.3 + 0.2));
     else this.sword.scale.setScalar(1);
-    this.root.visible = b.mode !== 'dying' || b.t < 0.9 || Math.floor(time * 18) % 2 === 0;
+    this.root.visible = true; // (in two, at the end: src/render/finale.ts)
 
     // Hit flash
     const flash = b.flash > 0;

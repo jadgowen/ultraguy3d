@@ -129,6 +129,8 @@ import { SpikeMeshes } from './render/spikes';
 import { FACE, domePower, panelBuilt } from './game/face';
 import { VERTEX } from './game/vertex';
 import { TOOLS, type ToolId } from './game/tools';
+import { FINALE, HAND_BACK } from './game/finale';
+import { Finale, type FinaleCue, STYLE } from './render/finale';
 import { NO_LEVELS, UPGRADES, canBuy, canLevel, levelPrice } from './game/upgrades';
 import { PAD_BUTTONS, keysFor, padKindOf, padName } from './keys';
 import type { Vec3 } from './game/collision';
@@ -255,6 +257,8 @@ const heroMuzzle = new THREE.Vector3();
 const enemyShotMeshes = enemyPellets(scene);
 const orbMeshes = orbPellets(scene);
 const bubbleMeshes = bubblePellets(scene);
+/** The bosses' ends (src/render/finale.ts). */
+const finale = new Finale(scene);
 const shardMeshes = shardPellets(scene);
 const rocketMeshes = rocketPellets(scene); // Rivet's walker's rockets
 const mistMeshes = mistPellets(scene);
@@ -570,6 +574,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   edgeFront = new EdgeFront(root);
   island = info.level.boss?.kind === 'clip' ? new IslandDressing(root, info.level.boss.pos) : null;
   sheetMeshes = info.level.sheets ? new SheetMeshes(root, info.level.blocks, sim.sheetsNow()) : null;
+  finale.clear();
   meshBossMesh = new MeshBossMesh(root, info.level.boss?.kind === 'mesh' ? heroGltf : null);
   webMesh = info.level.web ? new WebMesh(root, sim) : null;
   viewportMeshes?.dispose();
@@ -1439,6 +1444,83 @@ const ZAP = ['#ffffff', '#fff27a', '#9fd8ff'];
 const WATER = ['#ffffff', '#bff0ff', '#5fd0f0'];
 let shake = 0;
 let hitStop = 0;
+/** What a boss is drawn with. (Their meshes keep it to themselves.) */
+function bossRoots(b: Boss): THREE.Object3D[] {
+  const of = (m: unknown, ...keys: string[]) => keys.map((k) => k.split('.').reduce((o: unknown, q) => (o as Record<string, unknown>)?.[q], m)).filter((o): o is THREE.Object3D => o instanceof THREE.Object3D);
+  switch (b.kind) {
+    case 'vertex': return of(vertexMesh, 'root');
+    case 'edge': return of(edgeMesh, 'root');
+    case 'face': return of(faceMesh, 'root');
+    case 'ray': return of(rayMesh, 'root');
+    case 'normal': return of(normalMesh, 'root');
+    case 'clip': return of(clipMesh, 'me.root');
+    case 'mesh': return of(meshBossMesh, 'body', 'heartGem');
+    case 'scale': return of(scaleMesh, 'root');
+    case 'vantage': return of(penroseMesh, 'body', 'core', 'halo');
+    case 'cull': return b.cull?.full?.stage === 'inside' ? of(cullMesh, 'lensRoom.root') : of(cullMesh, 'root', 'fullRoot');
+    default: return [];
+  }
+}
+
+/** A boss's end, seen and heard: things going inside it; the cut; and off it goes. */
+function finaleCue(what: FinaleCue, at: Vec3): void {
+  const b = sim.boss!, c = STYLE[b.kind]!.colours, big = STYLE[b.kind]!.far / 9;
+  const near = () => ({ x: at.x + (Math.random() - 0.5) * 3 * big, y: at.y + (Math.random() - 0.5) * 3 * big, z: at.z + (Math.random() - 0.5) * 3 * big });
+  switch (what) {
+    case 'start':
+      hitStop = Math.max(hitStop, 0.14);
+      particles.burst(at, c, 40, 9 * big + 3, 0.12, 0.9, 1);
+      sound.play('explode', { volume: 0.8, rate: 1.3 });
+      sound.music(null);
+      shake = Math.max(shake, 0.5);
+      rumble(input.padDevice, 350, 0.9, 1);
+      break;
+    case 'crack': {
+      if (b.kind === 'fog' || b.kind === 'depth' || b.kind === 'edge') break; // (EDGE: not a sound)
+      const q = near(), t = b.t / FINALE[b.kind]!.breakAt;
+      particles.burst(q, c, 12, 5 + 3 * big, 0.09, 0.5, b.kind === 'cull' ? 0 : 4);
+      if (b.kind === 'vertex') sound.play('jump', { volume: 0.7, rate: 0.6 + t * 1.1 });
+      else if (b.kind === 'clip' || b.kind === 'mesh') sound.play('glitch', { volume: 0.55, rate: 0.7 + t * 0.8 });
+      else if (b.kind === 'vantage') sound.play('select', { volume: 0.8, rate: 0.6 + t });
+      else if (b.kind === 'cull') sound.synth('clang', { volume: 0.4 + t * 0.3 });
+      else sound.play('explode', { volume: 0.3 + t * 0.25, rate: 1.5 - t * 0.4 });
+      shake = Math.max(shake, 0.12 + t * 0.22);
+      rumble(input.padDevice, 70, 0.3 * t, 0.5 * t);
+      break;
+    }
+    case 'cut':
+      rayWhite = Math.max(rayWhite, 0.55);
+      sound.play('whoosh', { volume: 1, rate: 1.9 });
+      sound.synth('clang', { volume: 0.7 });
+      hitStop = Math.max(hitStop, 0.22);
+      break;
+    case 'break':
+      if (b.kind === 'depth') break; // (it's got its own)
+      if (b.kind === 'fog') { sound.play('wind', { volume: 1, rate: 0.7 }); particles.burst(at, c, 60, 12, 0.14, 2.4, -1); break; }
+      hitStop = Math.max(hitStop, 0.06);
+      if (b.kind === 'edge') { sound.play('wind', { volume: 0.9, rate: 1.2 }); particles.burst(at, c, 50, 5, 0.08, 1.8, 0.5); break; }
+      if (b.kind === 'face') sound.play('chargeShot', { volume: 0.9, rate: 0.7 });
+      if (b.kind === 'mesh' || b.kind === 'vantage') sound.synth('whistle', { volume: 0.7 });
+      if (b.kind === 'ray') rayWhite = Math.max(rayWhite, 0.7);
+      if (b.kind === 'cull') { rayWhite = Math.max(rayWhite, 0.85); sound.play('crumble', { volume: 1, rate: 0.6 }); }
+      // (FACE: in, first: it goes when it's all the way in)
+      window.setTimeout(() => {
+        if (!sim.finale && sim.boss?.mode !== 'dead') return;
+        bossBlow(at, { power: 1.2, colour: c[0], ring: b.kind !== 'cull' });
+        particles.burst(at, c, 70, 9 + 5 * big, 0.14, 1.6, b.kind === 'ray' || b.kind === 'cull' ? -1 : 3);
+        airBursts.start(at, { colour: c[1], reach: 7 * big + 2, jet: false });
+        sound.play('explode', { volume: 1, rate: 0.55 });
+        sound.synth('erupt', { volume: 0.7 });
+        shake = Math.max(shake, 0.8);
+        rumble(input.padDevice, 700, 1, 1);
+      }, b.kind === 'face' ? 640 : 0);
+      break;
+    case 'name':
+      if (b.kind === 'cull') hud.say('SEEN', 3);
+      else hud.say(`${BOSS_DEFS[b.kind].name} DEFEATED`, 2.6);
+      break;
+  }
+}
 /** Sparks off the floor while he slides: this many a second (and the part of the next one due). */
 const SLIDE_SPARKS = 70;
 /** The Clip Dash's rings, upright across his path where he left: no jet. */
@@ -2073,14 +2155,14 @@ function present(): void {
         storeSave(save);
         if (ev.boss === 'cull') {
           // CULL doesn't explode. It's seen, all of it, and it's still there
-          hud.say('SEEN', 3);
           particles.burst(ev.at, ['#ffffff', '#ffd8a0', '#f4f4ff'], 40, 3, 0.1, 2.5, -1);
           sound.music(null);
           sound.play('checkpoint', { volume: 0.6, rate: 0.6 });
           dialogue.radio(MISSION9.won, true);
           break;
         }
-        hud.say(`${ev.name} DEFEATED`, 2.4);
+        if (ev.boss in FINALE && ev.boss !== 'depth') break; // (its end's a film: finaleCue)
+        if (ev.boss !== 'depth') hud.say(`${ev.name} DEFEATED`, 2.4);
         if (ev.boss === 'depth') {
           // DEPTH comes apart by itself (depthBurst, depthShed, depthDown): first it shudders, its eye going out
           sound.music(null);
@@ -4325,7 +4407,6 @@ const stareWhite = (() => {
   document.body.appendChild(d);
   return d;
 })();
-let whiteNow = 0;
 /** RAY's flash, still in your eyes. */
 let rayWhite = 0;
 
@@ -4535,12 +4616,8 @@ function rayCue(what: RayCue, at: Vec3, ear: Vec3): void {
 }
 
 function syncWhiteout(dt: number): void {
-  const b = sim.boss;
-  const f = b?.cull?.full;
-  const want = chapter !== 'mission9' || !b ? 0 : f && b.mode === 'dying' ? Math.max(0, 0.95 - b.t * 0.3) : 0;
-  whiteNow += (want - whiteNow) * Math.min(1, dt * 6);
   rayWhite = Math.max(0, rayWhite - dt * (rayWhite > 0.6 ? 0.45 : 0.9));
-  const white = Math.max(whiteNow, rayWhite);
+  const white = rayWhite;
   stareWhite.style.opacity = white < 0.005 ? '0' : white.toFixed(3);
 }
 
@@ -5628,12 +5705,13 @@ function proportionCue(ev: SimEvent, ear: THREE.Vector3): void {
 function placeCamera(dt: number): void {
   const p = sim.player;
   // CULL's cinematic: you stand and look where it says
-  if (sim.cinema) {
+  const film = sim.finale;
+  if (sim.cinema || film) {
     if (!cine) cine = { from: camera.position.clone(), yaw: p.yaw, pitch: p.pitch };
     p.yaw = cine.yaw;
     p.pitch = 0;
   }
-  const shot = sim.cinema ? (sim.boss!.mode === 'transform' ? riseShot(sim.boss!.t) : cineShot(sim.boss!.t)) : null;
+  const shot = film ? finale.shot(sim.boss!, sim.boss!.t, p.pos, eyeHeight(p), sim.solids) : sim.cinema ? (sim.boss!.mode === 'transform' ? riseShot(sim.boss!.t) : cineShot(sim.boss!.t)) : null;
   if (shot) {
     setNear(BOOM.near);
     const j = shake > 0 ? shake * 0.2 : 0;
@@ -5713,15 +5791,15 @@ function placeCamera(dt: number): void {
     camera.rotation.set(p.pitch * (1 - sink), p.yaw, sink * 0.5);
   }
   // CULL's cinematic, handing back: from its last shot to your own view
-  if (cine && sim.cinema) {
-    const k = Math.min(1, Math.max(0, (sim.boss!.t - (cineEnd() - 1.5)) / 1.4));
+  if (cine && (sim.cinema || film)) {
+    const k = film ? Math.min(1, Math.max(0, (sim.boss!.t - (FINALE[sim.boss!.kind]!.time - HAND_BACK)) / (HAND_BACK - 0.05))) : Math.min(1, Math.max(0, (sim.boss!.t - (cineEnd() - 1.5)) / 1.4));
     const e = k * k * (3 - 2 * k);
     const want = camera.quaternion.clone();
     const to = camera.position.clone();
     camera.position.copy(cine.from).lerp(to, e);
     camera.lookAt(cineLook);
     camera.quaternion.slerp(want, e);
-  } else if (cine && !sim.cinema) cine = null;
+  } else if (cine) cine = null;
   // NORMAL's last lock gone: up in a corner of its hall, to see the plumb come down on it
   const N = sim.boss?.normal;
   if (N && sim.dying <= 0 && (sim.boss!.mode === 'plumb' || (N.act === 4 && N.fallT < 0.35))) {
@@ -6310,7 +6388,7 @@ function frame(now: number): void {
     const f = { ...input.read(dt, padTurnRate(settings)), ...(debug.input ?? {}) };
     if (f.pausePressed) pause();
     // Aiming: the view closes in (cameraFrame), turning steadies, a pad's assist reaches further
-    aimHeld = !!f.aimHeld && sim.dying === 0 && !sim.cinema;
+    aimHeld = !!f.aimHeld && sim.dying === 0 && !sim.cinema && !sim.finale;
     const steady = 1 - (1 - AIM.turn) * aimK;
     // Pads: shots bend toward a target near the crosshair, and looking slows over one.
     const assist = input.padActive && settings.aimAssist;
@@ -6529,7 +6607,7 @@ function frame(now: number): void {
     // Speed lines: running is none; a slide a few; a dash, a lunge, a long fall, the walker's boost, plenty
     const v = sim.player.vel; // (in the walker, the walker's)
     const fast = Math.hypot(v.x, v.z) * (sim.walker ? 1.25 : 1) + Math.max(0, -v.y - 9) * 0.7;
-    speedLines.update(dt, fast, playing && !sim.cinema && !sim.dying && settings.speedLines);
+    speedLines.update(dt, fast, playing && !sim.cinema && !sim.finale && !sim.dying && settings.speedLines);
   }
   // FACE's last flash went back down the Ultra Gun's barrel: it smokes from FACE's end till Rivet fits the Viewport Gun
   const gunBroken =
@@ -6555,7 +6633,7 @@ function frame(now: number): void {
   arm.update(playing ? dt : 0, Math.hypot(p.vel.x, p.vel.z), p.grounded, p.vel.x * Math.cos(p.yaw) - p.vel.z * Math.sin(p.yaw), Math.hypot(p.vel.x, p.vel.z) < 0.3 && !fireHeldNow && !talking);
   // Blink while invulnerable after a hit, like the 2D game.
   const inStage = mode === 'playing' || mode === 'paused' || mode === 'missions' || mode === 'bench';
-  const blinkOn = sim.invuln === 0 || Math.floor(sim.time * 15) % 2 === 0;
+  const blinkOn = sim.finale || (sim.invuln === 0 || Math.floor(sim.time * 15) % 2 === 0);
   // Beaming out, the win's last moments: he goes up the beam, and home
   const outT = inStage && beamsOut(chapter) ? beamOutAt(sim.winning) : null;
   const gone = outT !== null && !heroStays(outT);
@@ -6566,12 +6644,12 @@ function frame(now: number): void {
     sound.play('whoosh', { volume: 0.6, rate: 1.3 });
   }
   const formed = (beamT === null || heroFormed(beamT)) && !gone;
-  arm.shown = inStage && !settings.thirdPerson && sim.dying === 0 && blinkOn && formed && !fit && !repair && !sim.cinema && !sim.walker;
+  arm.shown = inStage && !settings.thirdPerson && sim.dying === 0 && blinkOn && formed && !fit && !repair && !sim.cinema && !sim.finale && !sim.walker;
   // Rivet's walker: drawn round you in third person, its cockpit round the view in first
   const inWalker = inStage && !!sim.walker && formed;
   walkerModel.update(playing ? dt : 0, sim.walker ? { pos: p.pos, yaw: p.yaw, pitch: p.pitch, speed: Math.hypot(p.vel.x, p.vel.z), grounded: p.grounded, vy: p.vel.y, state: sim.walker, firing: playing && fireHeldNow } : null, inWalker && ((settings.thirdPerson && boomDistance > BOOM.hideAt) || sim.cinema) && blinkOn);
   walkerModel.root.scale.setScalar(sim.sized);
-  cockpit.update(playing ? dt : 0, sim.walker, inWalker && !settings.thirdPerson && !sim.cinema && sim.dying === 0, Math.hypot(p.vel.x, p.vel.z), playing && fireHeldNow);
+  cockpit.update(playing ? dt : 0, sim.walker, inWalker && !settings.thirdPerson && !sim.cinema && !sim.finale && sim.dying === 0, Math.hypot(p.vel.x, p.vel.z), playing && fireHeldNow);
   if (outT !== null) beam.out(outT, sim.player.pos, performance.now() / 1000);
   else beam.update(inStage ? beamT : null, sim.player.pos, performance.now() / 1000);
   hero.update(playing || finishing ? dt : 0, {
@@ -6597,7 +6675,7 @@ function frame(now: number): void {
       dash: sim.clipDash.t,
       blade: hasBlade ? sim.blade : null,
     },
-  }, (inStage && !sim.walker && ((settings.thirdPerson && boomDistance > BOOM.hideAt) || !!fit || !!repair || sim.cinema) && formed) || !!finishing); // the credits end on him (and he's in the walker's cockpit, in it)
+  }, (inStage && !sim.walker && ((settings.thirdPerson && boomDistance > BOOM.hideAt) || !!fit || !!repair || sim.cinema || sim.finale) && formed) || !!finishing); // the credits end on him (and he's in the walker's cockpit, in it)
   // The sim aims along the camera's line in third person
   sim.thirdPerson = settings.thirdPerson;
   sim.viewOrigin = settings.thirdPerson ? { x: camera.position.x, y: camera.position.y, z: camera.position.z } : null;
@@ -6744,7 +6822,7 @@ function frame(now: number): void {
   if (wallFx && sim.mini) wallFx.update(sim.mini.state, sim.mini.wall, sim.wallLane(), dt, sim.time);
   setRumble(settings.vibration);
   {
-    const showUltra = inStageNow() && chapter !== 'hub' && chapter !== 'hauler' && !sim.viewports && !sim.cinema;
+    const showUltra = inStageNow() && chapter !== 'hub' && chapter !== 'hauler' && !sim.viewports && !sim.cinema && !sim.finale;
     const odLeft = sim.overdrive > 0 ? sim.overdrive / OVERDRIVE.time : null;
     feel.setUltra(showUltra, sim.ultra, odLeft);
     hud.setUltra(showUltra, sim.ultra, odLeft, ultraKey());
@@ -6757,6 +6835,15 @@ function frame(now: number): void {
   vertexMesh.sync(sim.boss, sim.time);
   tower?.sync(sim.time);
   edgeMesh.sync(sim.boss, sim.time);
+  if (playing && sim.finale && sim.boss!.fog && sim.boss!.t > 1.3 && sim.boss!.t < 4.4) {
+    // FOG, going on the wind
+    const c = bossCentre(sim.boss!);
+    particles.burst({ x: c.x + (Math.random() - 0.5) * 7, y: c.y + (Math.random() - 0.4) * 8, z: c.z + (Math.random() - 0.5) * 4 }, ['#e8f4ee', '#ffe8c0', '#ffffff'], 4, 2.4, 0.16, 1.8, -1.2);
+  }
+  {
+    const b = sim.boss, on = !!b && inStage, c = b ? bossCentre(b) : p.pos;
+    finale.update(on ? b : null, b && sim.finale ? b.t : null, playing ? dt : 0, on ? bossRoots(b) : [], b?.mesh ? { x: b.mesh.home.x, y: b.mesh.slabY + 4, z: b.mesh.home.z } : b?.cull?.full?.stage === 'inside' ? { x: b.pos.x, y: sim.player.pos.y + 7, z: b.pos.z } : c, sim.player.pos, floorUnder(c.x, c.y, c.z) ?? sim.player.pos.y, finaleCue);
+  }
   if (chapter === 'mission6') {
     const b = sim.boss;
     if (b?.normal && sim.cinema) {
@@ -6777,7 +6864,8 @@ function frame(now: number): void {
       dialogue.radio(MISSION6.plan, true);
     }
   }
-  document.body.classList.toggle('cinema', sim.cinema || !!repair);
+  document.body.classList.toggle('film', sim.finale);
+  document.body.classList.toggle('cinema', sim.cinema || sim.finale || !!repair);
   if (arenaMeshes && sim.arena && !finishing) {
     const b = sim.boss;
     const walls = sim.cinema && b ? Math.min(1, Math.max(0, (b.t - VOID.cine.wallsFrom) / (VOID.cine.wallsTo - VOID.cine.wallsFrom))) : sim.arena.broken ? 1 : 0;
