@@ -45,6 +45,7 @@ game pad connected to it works.
   - `enemies.ts`: drones (hover, eye glows, then fire a slow pink shot) and hoppers (chase on foot, hop, won't walk off ledges, bounce off after hitting you). All numbers in `DRONE` / `HOPPER`.
   - `pickups.ts`: health capsules, placed or dropped by enemies (small +4, big +10).
   - `sim.ts`: the whole game state and one fixed step: damage, blinking invulnerability, knockback, pits, checkpoints, death and respawn. Reports events (`fire`, `hurt`, `enemyKilled`...) for main.ts to show.
+  - `sim/`: the parts of a step, as functions of the sim (machines, bosses, champions, weapons, rails, rooms, tricks, town, weather, works, story), its events and its numbers.
   - `level.ts`: the level type (boxes, spawn, pit depth, checkpoints, enemies, pickups, doors, goal) and the hand-built PROVING GROUND the tests use.
   - `gridLevel.ts`: builds a level from a text map (below).
   - `doors.ts`: shutter doors: roll up as you walk up, shut and lock once you're through.
@@ -78,6 +79,7 @@ game pad connected to it works.
   game; `render_views.py` renders turnarounds and poses. See docs/models.md, "Working in Blender".
 - `src/render/`: Three.js. `world.ts` builds lit, world-aligned tiled blocks, sky, a sun whose shadows follow you, shutter doors and the goal; `viewmodel.ts` is the arm cannon (drawn in a second pass so it never clips into walls; recoil, sway, heat, venting, inspect); `post.ts` the bloom and outlines; `speedLines.ts` the streaks at speed; `effects.ts` has pellets, drones and particles.
 - `src/main.ts`: runs the sim at a fixed 120 Hz, turns its events into particles and banners, draws.
+- `src/play/`: the rest of what `main.ts` used to be: `stage.ts` (what's always there), `load.ts` (a level and all it brings), `flow.ts` (playing, paused, the title), `camera.ts`, `shots.ts` and `bossFilms.ts` (the films), `drawn.ts`, `readouts.ts`, `home.ts`, `bench.ts`, `story.ts`, `fly.ts`, `ending.ts`; and `cues/`, what every event looks, sounds and feels like, by where it happens.
 - `src/input.ts`, `src/hud.ts`: keyboard/mouse with pointer lock; DOM HUD (life, weapon energy and boss bars, weapon card, crosshair, FPS, enemy count).
 - `src/audio.ts`: music and sound effects (Web Audio), plus a synthesized charge hum. M mutes (remembered).
 - `public/audio/`: the 2D game's ElevenLabs-generated tracks and effects that this game uses (copied from
@@ -645,3 +647,4 @@ Mistakes (uneven rows, unknown characters, no spawn) throw with the row and colu
 207. THE BACKS OF THINGS: the ending's played. A desk in a white nowhere, a page to turn over, and CULL, smaller than it was; then the credits, off the Hauler's back ramp: the whole world going by blank, for you to finish by looking at it. A photograph, and home, with CULL sat by the water.
 208. **Music for the champions, and sound for the places** (`docs/boss-polish.md`; src/game/score.ts, src/band.ts, src/ambience.ts, src/play/soundscape.ts): twelve themes played live that heat up with the fight, a background for every stage, and a mix that listens. New briefs for nine rebuilt stages' tracks: `node scripts/music.mjs new_mission1 …`
 209. **HATCH** (`docs/boss-polish.md`; src/game/kin.ts, src/levels/cast.ts): DEPTH OF FIELD's own machine, a flying hole with a boxing glove at the other end of it
+210. **main.ts and sim.ts in pieces** (`docs/boss-polish.md`; src/play/, src/game/sim/): 7,600 lines to about 500, and 6,500 to about 1,900. Nothing plays differently

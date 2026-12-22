@@ -2897,6 +2897,16 @@ six lines. Now (`src/game/home.ts`; words in `src/story/home.ts`):
 - Its fist hits whatever's there: stand so that's one of the others. One in Returns, one down on the gallery's floor. It comes
   down to your level: there's no blaster in there, so EDGE's blade has to reach.
 
+## Round 210: main.ts and sim.ts in pieces
+
+- `src/main.ts` was 7,600 lines; it's about 500: it starts things and runs a frame. The rest is in `src/play/`, a file for each
+  thing it did, and what every event looks and sounds like is in `src/play/cues/`, by where it happens.
+- `src/game/sim.ts` was 6,500; it's about 1,900. The parts of a step are in `src/game/sim/`, as functions of the sim.
+- Moved whole, by a script, not rewritten. Checked: every test; every chapter loaded and run on screen; and the old sim and the
+  new run side by side with the same random play in every chapter but the sortie (which has its own), the same all the way.
+- Something that several files change (`shake`, `hitStop`...) is on `view` (`src/play/stage.ts`); anything else has one owner,
+  and a `set...` beside it for the odd change from elsewhere.
+
 ## Next
 
 <!-- Add notes here as you play. -->
