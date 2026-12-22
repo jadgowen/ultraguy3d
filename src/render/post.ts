@@ -102,6 +102,14 @@ export class PostFx {
     r.setRenderTarget(was);
   }
 
+  /** ...and one picture of it drawn into this, for nobody to see. */
+  once(scene: THREE.Scene, camera: THREE.Camera, straight: boolean): void {
+    const r = this.renderer, was = r.getRenderTarget();
+    r.setRenderTarget(straight ? null : this.target);
+    r.render(scene, camera);
+    r.setRenderTarget(was);
+  }
+
   /** Keeps the targets the size of the canvas (call after renderer.setSize / setPixelRatio). */
   resize(): void {
     this.renderer.getDrawingBufferSize(this.size);

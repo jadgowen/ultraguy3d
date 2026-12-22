@@ -3,9 +3,10 @@ import { describe, expect, it } from 'vitest';
 import { type Box, type Vec3, v3 } from '../src/game/collision';
 import { DEPTH, QUARTERS, depthAct, depthTop, eyeAt, hatchOpen, lensAt } from '../src/game/depth';
 import { type SimEvent, type SimInput, Sim } from '../src/game/sim';
+import { aimViewport } from '../src/game/viewport';
 import { FOCUS, LIGHT, castLight, shotThrough } from '../src/game/sorter';
 import type { ToolId } from '../src/game/tools';
-import { CEILING_TILES, CHUTES, CRANES, CUBE_HOMES, DEPTH_POS, HALL, HALL_FLOOR, HALL_OVER, HALL_WALLS, C, D, E, F, G, H, I, MISSION8_DEPTH, PANELS, SORTER } from '../src/levels/depthworks';
+import { CEILING_TILES, CHUTES, CRANES, CUBE_HOMES, DEPTH_POS, HALL, HALL_FLOOR, HALL_OVER, HALL_WALLS, C, D, E, F, G, H, I, MISSION8_DEPTH, PANELS, SORTER, WORKS } from '../src/levels/depthworks';
 import { CHAPTERS } from '../src/levels/index';
 import { DEPTHWORKS } from '../src/story/script';
 
@@ -162,9 +163,28 @@ describe('the Viewport Gun in the Depth Works', () => {
     expect(placed(shoot(sim, mid(crane), 1), 1)).toBe(true);
     for (let i = 0; i < 2400 && mid(crane).z > -135; i++) run(sim, DT);
     expect(sim.viewports!.ports[1]!.at.z).toBeCloseTo(-135, 0);
-    expect(went(walkTo(sim, v3(-9.6, 0, -92), 4, 0.05))).toBe(true);
+    expect(went(walkTo(sim, v3(mid(PANELS.craneIn).x, 0, -97), 4, 0.05))).toBe(true);
     run(sim, 1);
     expect(sim.player.pos.y).toBeCloseTo(C.two.y, 1);
+    expect(sim.player.pos.z).toBeLessThan(C.two.z0);
+    // (Down where it lights up)
+    const land = WORKS.sort.signal.land;
+    expect(sim.player.pos.x).toBeGreaterThan(land.min.x);
+    expect(sim.player.pos.x).toBeLessThan(land.max.x);
+  });
+
+  it("C2. ...and there's no way round it: neither of the pit's panels can be got at from the first island, a jump off it, or falling past", () => {
+    const sim = quiet(), got = new Set<string>(), t = [0.1, 0.3, 0.5, 0.7, 0.9];
+    for (const x of [-9.2, -3, 3, 9.2]) for (const z of [C.one.z0, C.one.z1, C.one.z1 - 6, C.one.z1 - 12, C.one.z1 - 17]) for (const y of [8, 4, 1.6, -2, -5, -9, -14, -20, -27, -34]) {
+      if (y < 1.6 && z > C.one.z1 - 1) continue;
+      const e = v3(x, C.one.y + y, z);
+      for (const [name, b] of [['back', PANELS.deepBack], ['in', PANELS.deepIn]] as const) for (const u of t) for (const w of t) for (const face of [b.min.y, b.max.y]) {
+        const d = v3(b.min.x + (b.max.x - b.min.x) * u - e.x, face - e.y, b.min.z + (b.max.z - b.min.z) * w - e.z), l = Math.hypot(d.x, d.y, d.z);
+        const r = aimViewport(e, v3(d.x / l, d.y / l, d.z / l), sim.solids, null);
+        if (r.ok && Math.abs(r.port.host.min.y - b.min.y) < 0.01 && r.port.n.y) got.add(`${name} from ${e.x},${e.y},${e.z}`);
+      }
+    }
+    expect([...got]).toEqual([]);
   });
 
   it('C3. the last fling: into the pit, out of the panel as it lines up with the window, and through', () => {

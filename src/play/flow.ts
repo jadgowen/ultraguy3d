@@ -12,7 +12,8 @@ import { type Slot, currentSlot, emptySave, loadSave, pickSlot, storeSave } from
 import { type Difficulty } from '../game/difficulty';
 import { dialogue, feel, hud, input, save, settings, sound, titleScene } from './stage';
 import { book, bookOpen, boutBegins, boutName } from './bout';
-import { bossTheme, bout, chapter, loadChapter, replaying, setBeamT, setStarted, sim, stage, started } from './load';
+import { goTo } from './loading';
+import { bossTheme, bout, chapter, replaying, setBeamT, setStarted, sim, stage, started } from './load';
 import { menus, suits } from './menus';
 import { dress, startRepair, useKey } from './bench';
 
@@ -29,7 +30,7 @@ export let toldNotYet = false;
 let arriving: Chapter | null = null;
 
 // --- Title, playing, paused ---
-type Mode = 'title' | 'playing' | 'paused' | 'crawl' | 'missions' | 'bench' | 'sketchbook';
+type Mode = 'title' | 'playing' | 'paused' | 'crawl' | 'missions' | 'bench' | 'sketchbook' | 'loading';
 
 export let mode: Mode = 'title';
 export let playing = false;
@@ -181,8 +182,7 @@ export function newGame(slot: Slot, difficulty: Difficulty): void {
   sound.music(null);
   setMode('crawl');
   dialogue.crawl(CRAWL, () => {
-    loadChapter('prologue');
-    play();
+    goTo('prologue');
   });
 }
 
@@ -196,17 +196,7 @@ function openFile(slot: Slot): void {
 
 export function continueGame(slot?: Slot): void {
   if (slot) openFile(slot);
-  loadChapter(save.chapter ?? 'prologue');
-  play();
-  curtain();
-}
-
-/** The title goes to black for a moment, and the game comes up out of it. */
-export function curtain(): void {
-  const el = document.getElementById('curtain')!;
-  el.classList.remove('go');
-  void el.offsetWidth;
-  el.classList.add('go');
+  goTo(save.chapter ?? 'prologue');
 }
 
 /** Aboard the Hauler: Act 1 is over. A card on black, then the new home base. */
@@ -220,8 +210,7 @@ export function endAct1(): void {
   if (document.pointerLockElement) document.exitPointerLock();
   dialogue.crawl(ACT2_CRAWL, () => {
     arriving = 'homecoming';
-    loadChapter('hauler');
-    play();
+    goTo('hauler');
   });
 }
 
@@ -232,8 +221,7 @@ export function endAct2(): void {
   setMode('crawl');
   if (document.pointerLockElement) document.exitPointerLock();
   dialogue.crawl(ACT3_CRAWL, () => {
-    loadChapter('mission5');
-    play();
+    goTo('mission5');
   });
 }
 
@@ -244,15 +232,13 @@ export function startAct4(): void {
   setMode('crawl');
   if (document.pointerLockElement) document.exitPointerLock();
   dialogue.crawl(ACT4_CRAWL, () => {
-    loadChapter('mission8');
-    play();
+    goTo('mission8');
   });
 }
 
 /** CULL is seen. Out of its lens, and into the white place where it was all drawn (src/play/ending.ts). */
 export function ending(): void {
-  loadChapter('finish');
-  play();
+  goTo('finish', { name: '', back: '#fff' }); // (white into white)
 }
 
 /** The last card: what Pip took, and who finished what. Then home. */
@@ -273,8 +259,7 @@ export function lastCard(photo: string, you: number, cull: number, all: number):
 
 function goHome(): void {
   arriving = replaying ? null : 'mission9';
-  loadChapter('hub');
-  play();
+  goTo('hub');
 }
 
 /** Out to the title screen. */

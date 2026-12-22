@@ -11,9 +11,10 @@ import { storeSave } from '../save';
 import { padTurnRate } from '../settings';
 import { rumble } from '../gamepad';
 import { camera, debug, dialogue, drawFrame, flightHud, hud, input, renderer, save, settings, sound, speedLines, veil } from './stage';
-import { bout, heroGltf, loadChapter, replaying, said, stageRoot } from './load';
+import { bout, heroGltf, replaying, said, stageRoot } from './load';
 import { boutLine, boutTime, finishBout, resetBout, rulesNow } from './bout';
-import { pause, play, playing, setArriving } from './flow';
+import { goTo } from './loading';
+import { pause, playing, setArriving } from './flow';
 import { menuInput } from './menus';
 import { fov } from './camera';
 
@@ -123,8 +124,7 @@ export function flightFrame(dt: number): void {
       save.chapter = 'hub';
       storeSave(save);
       setArriving(replaying ? null : 'sortie');
-      loadChapter('hub');
-      play();
+      goTo('hub');
       return;
     }
   }
@@ -175,8 +175,7 @@ function fallFrame(dt: number): void {
     storeSave(save);
     setArriving('sortie');
     dialogue.clear();
-    loadChapter('hub');
-    play();
+    goTo('hub', { name: '', back: '#000' }); // (out of the black, as Rivet starts talking)
     return;
   }
   drawFrame(() => {

@@ -5,7 +5,8 @@
 //   B. Up. A ledge too high to jump: in through the floor, out of the wall.
 //   C. The Sort. The whole world going by on belts, in one great hall. Three ways over it:
 //      1. off the gantry, down into a panel far below, out of the wall over your head: a fling.
-//      2. a panel on a crane: put one on it as it's near, and step out of it when it's far.
+//      2. a panel on a crane, and one stood next to it: a viewport on each, and walk in when the crane's over the far
+//         island (its lamps go green, and where you'll land lights up).
 //      3. a fling again, out of a panel that comes and goes: only lined up with the window now and then.
 //   D. Returns. A floor full of machines, and no blaster. Their shots go through viewports too (and come out yours);
 //      so do they, and there's a panel in the ceiling over the hole in the floor. The door opens when they're gone.
@@ -138,7 +139,7 @@ export const PANELS = {
   // The Sort: over the way in; the deck under the gantry; on the first island; the second's pit
   flingOut: box(-3, 13, C.z0 - 0.2, 3, 18, C.z0),
   flingIn: box(-3, C.deck.y - 0.3, -64, 3, C.deck.y + 0.02, -58),
-  craneIn: box(-9, C.one.y, -95, -8.8, C.one.y + 5, -89),
+  craneIn: box(1.5, C.one.y, -95.8, 6.5, C.one.y + 5, -95.6),
   deepIn: box(-3, C.deep.y - 0.3, -150.5, 3, C.deep.y + 0.02, -144.5),
   /** Missed, and down in the pit: up over the second island, to come back by. */
   deepBack: box(5.5, C.two.y + 9.8, -137.5, 8.5, C.two.y + 10, -134.5),
@@ -183,7 +184,7 @@ export const CRANES = {
   gallery: target(box(G.w - 0.6, G.y + G.high - 2, -299, G.w - 0.4, G.y + G.high + 2, -295)),
 };
 const movers: MoverSpec[] = [
-  { boxes: [CRANES.far], by: v(0, 0, -31), time: 4.2, wait: 2.2 },
+  { boxes: [CRANES.far], by: v(0, 0, -31), time: 4, wait: 3.4 },
   { boxes: [CRANES.side], by: v(12.5, 0, 0), time: 2.4, wait: 2.4 },
   { boxes: [CRANES.gallery], by: v(0, 0, -40), time: 11, wait: 1.8 },
 ];
@@ -239,9 +240,9 @@ const blocks: Block[] = [
   floor(C.deck.z0, C.deck.z1, C.deck.y, -5, 5),
   target(PANELS.flingIn),
   target(PANELS.flingOut),
-  //    2. The first island, a panel standing at its side
+  //    2. The first island, a panel standing at the end of it (so what's in the viewport on it is what the crane's over)
   floor(C.one.z0, C.one.z1, C.one.y, -9.5, 9.5),
-  block('block', box(-9.5, C.one.y, -95.3, -9, C.one.y + 5.3, -88.7)),
+  block('block', box(1.2, C.one.y, -96.3, 6.8, C.one.y + 5.3, -95.8)),
   screen(PANELS.craneIn),
   //    3. The second, the deck a long way under it, the wall past with a window in it
   floor(C.two.z0, C.two.z1, C.two.y, -9.5, 9.5),
@@ -249,6 +250,12 @@ const blocks: Block[] = [
   target(PANELS.deepIn),
   target(PANELS.deepBack),
   block('wall', box(6.6, C.two.y + 10, -136.4, 7.4, C.top, -135.6)),
+  //    (Neither of the pit's panels is to be seen from the first island, or going by under it: a hood round the one over your
+  //    head, open to the pit; and the second island goes down as far as the pit does)
+  block('block', box(5, C.two.y + 7.6, -134.4, 9, C.two.y + 10.2, -134)),
+  block('block', box(5, C.two.y + 7.6, -138, 5.4, C.two.y + 10.2, -134.4)),
+  block('block', box(8.6, C.two.y + 7.6, -138, 9, C.two.y + 10.2, -134.4)),
+  block('wall', box(-9.5, C.deep.y - 1, C.two.z1, 9.5, C.two.y - 1, C.two.z1 + 0.6)),
   block('wall', box(-C.half, C.floor, C.window.z - 1, -C.window.x, C.top, C.window.z)),
   block('wall', box(C.window.x, C.floor, C.window.z - 1, C.half, C.top, C.window.z)),
   block('wall', box(-C.window.x, C.floor, C.window.z - 1, C.window.x, C.window.y0, C.window.z)),
@@ -395,6 +402,8 @@ export const WORKS = {
   /** The Sort (src/render/sorthall.ts): its size, what you stand on in it, the flights over it (and over the far dark). */
   sort: {
     hall: { z0: C.z0, z1: C.z1, half: C.half, floor: C.floor, top: C.top },
+    mouth: { x: (E.glassX - W) / 2, y: E.y, z: E.z0, wide: 3.6, high: 1.9 },
+    walls: [[C.window.z, C.window.z - 1]] as [number, number][],
     decks: [
       floor(C.z0, C.gantry.lip, C.gantry.y), floor(C.deck.z0, C.deck.z1, C.deck.y, -5, 5), floor(C.one.z0, C.one.z1, C.one.y, -9.5, 9.5),
       floor(C.two.z0, C.two.z1, C.two.y, -9.5, 9.5), floor(C.deep.z0, C.deep.z1, C.deep.y, -6, 6), floor(C.three.z0, C.z1, C.three.y, -10, 10),
@@ -405,6 +414,8 @@ export const WORKS = {
       floor(D.hole.z0, D.hole.z1, D.y, -D.hole.x, D.hole.x), floor(H.z0, H.one, H.y), floor(H.two.z0, H.two.z1, H.y), floor(H.pit.z0, H.pit.z1, H.pit.y, -4, 4),
       floor(H.three.z0, H.three.z1, H.y), floor(H.four, H.z1, H.y),
     ],
+    /** The crane over the Sort: which mover, over where you walk in, and where it'll put you down. */
+    signal: { mover: 0, over: v(4, C.one.y + 5.3, -95.6), land: floor(-131.2, -134.8, C.two.y, -7.2, -2.8) },
     flights: [
       { from: v(0, 15.5, C.z0), to: v(0, 0, C.one.z0 - 6), n: 5, w: 5, h: 5, drop: 13 },
       { from: v(0, C.two.y + 11.5, C.two.z0), to: v(0, 0, C.window.z + 1), n: 5, w: 5, h: 5, drop: 10 },

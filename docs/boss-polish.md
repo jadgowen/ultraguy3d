@@ -2940,6 +2940,21 @@ six lines. Now (`src/game/home.ts`; words in `src/story/home.ts`):
   can be dodged and every round cleared; how hard it *feels* wants a person.
 - Jacks go round what's in their way now (they used to hop at it for ever), in the campaign too.
 
+## Round 213: the crane, the hatches, LURE behind you, and LOADING
+
+- **DEPTH OF FIELD, the panel on the crane** (the Sort's second crossing): the panel you walk into stands at the far end of the
+  island now, next to the crane, facing you: so what's in the viewport on it is what the crane's over. Lamps on both go green (and
+  an arrow comes down) once it's over the next island, and where you'll land lights up. It stays there longer. Rivet says it
+  plainer, and again if you've been stood there a while (`src/play/nudge.ts`).
+- **No way round it:** you could put a viewport on the panels for the pit past it from there. There's a hood round the one over
+  the second island, and that island goes down as far as the pit.
+- **Belts:** every one goes in and out of the walls by a hatch, dark inside, rubber strips in the top. What's on them fits (square
+  to the belt, no bigger than the hatch), none of them cross, and nothing hangs down through one.
+- **LURE** goes as far up the tunnels as you've got, never past you, and leaves its line for you when you're near. Over a bite, it
+  drops back. It's out in the last hall only once you are.
+- **LOADING** (`src/play/loading.ts`, `src/render/ready.ts`): over everything, whenever you go anywhere. Behind it the place is built,
+  its pictures, shapes and shaders sent to the graphics card, all of it drawn once (bosses too), and it's off when frames run evenly.
+
 ## Next
 
 <!-- Add notes here as you play. -->

@@ -21,6 +21,12 @@ export interface SortLayout {
   decks: Box[];
   /** ...and lit edges with nothing else to them. */
   edges: Box[];
+  /** The crane's lamps: lit green while it's over somewhere to stand. */
+  signal: { mover: number; over: Vec3; land: Box };
+  /** Walls across the hall that its belts go through (z, z). */
+  walls: [number, number][];
+  /** The cube's belt: where it comes out of the wall, how wide, how high. */
+  mouth: { x: number; y: number; z: number; wide: number; high: number };
   /** Hoops of light on the air: from, to, how many, how big; each along `from` to `to`, sagging by `drop`. */
   flights: { from: Vec3; to: Vec3; n: number; w: number; h: number; drop: number }[];
 }
@@ -88,6 +94,11 @@ const THINGS: (() => THREE.BufferGeometry)[] = [
   // A rock with a flag in it
   () => mergeGeometries([new THREE.IcosahedronGeometry(1.4, 0).scale(1.2, 0.8, 1).translate(0, 0.9, 0), cone(0.05, 2, 5, 2.6, 0.05), b3(0.9, 0.5, 0.04, 0.45, 3.3)])!,
 ];
+/** The biggest that'll go through a hatch: across the belt, and up. */
+const HATCH = { wide: 4.5, high: 4.8 };
+/** How far past a wall they go before they're back at the other end (out of sight, all of them). */
+const OUT = 4.5;
+const SIZES = THINGS.map((make) => { const g = make(); g.computeBoundingBox(); const s = g.boundingBox!.getSize(new THREE.Vector3()); g.dispose(); return s; });
 const TINTS = ['#ffd9b0', '#c4ecc0', '#ffc9a0', '#cfe4ff', '#fff2c0', '#e4dcf4'];
 
 interface BeltRun { x: number; y: number; z: number; along: 'x' | 'z'; len: number; speed: number; wide: number; things: { mesh: THREE.InstancedMesh; i: number; at: number; turn: number; size: number }[] }
@@ -97,6 +108,7 @@ export class SortHall {
   private readonly belts: BeltRun[] = [];
   private readonly wheels: { g: THREE.Object3D; speed: number }[] = [];
   private readonly cranes: { g: THREE.Group; spec: MoverSpec; home: Vec3 }[] = [];
+  private readonly go: { lamps: THREE.MeshBasicMaterial; arrow: THREE.Object3D; pad: THREE.MeshBasicMaterial };
   private readonly frames: { mats: THREE.MeshBasicMaterial[] }[] = [];
   private readonly beams: Beam[];
   private readonly eyes: { lid: THREE.Group; blades: THREE.Object3D[]; mat: THREE.MeshBasicMaterial; glow: THREE.MeshBasicMaterial; at: number }[] = [];
@@ -113,6 +125,7 @@ export class SortHall {
     this.dressDecks();
     for (const f of L.flights) this.flight(f);
     for (const m of movers) this.crane(m, screenMat);
+    this.go = this.signal();
     // The lamps in the wall, and the eyes
     for (const l of spec.lights) {
       const g = new THREE.Group();
@@ -174,19 +187,22 @@ export class SortHall {
     const H = this.L.hall, mid = (H.z0 + H.z1) / 2, long = H.z0 - H.z1;
     const runs: Omit<BeltRun, 'things'>[] = [];
     // Along it, either side and under; across it, over and under
-    for (const s of [-1, 1]) for (const [x, y, sp] of [[19, 8, 2.6], [25, -4, -3.4], [20, -17, 4.2], [26, 18, -2.2], [12, -36, 3]] as const) runs.push({ x: s * x, y, z: mid, along: 'z', len: long - 4, speed: sp * s, wide: 5 });
-    [[-58, 23], [-72, -30], [-88, 24], [-104, -24], [-116, 25], [-132, -34], [-146, 23], [-172, 22]].forEach(([z, y], i) => runs.push({ x: 0, y, z, along: 'x', len: H.half * 2 - 2, speed: (i % 2 ? 1 : -1) * (3 + (i % 3)), wide: 5 }));
+    for (const s of [-1, 1]) for (const [x, y, sp] of [[19, 8, 2.6], [25, -4, -3.4], [20, -17, 4.2], [26, 16, -2.2], [12, -36, 3]] as const) runs.push({ x: s * x, y, z: mid, along: 'z', len: long, speed: sp * s, wide: 5 });
+    [[-58, 23], [-72, -29.6], [-88, 24], [-101, -24], [-116, 25], [-127, -28], [-141, 23], [-172, 22]].forEach(([z, y], i) => runs.push({ x: 0, y, z, along: 'x', len: H.half * 2, speed: (i % 2 ? 1 : -1) * (3 + (i % 3)), wide: 5 }));
     const slab = paint('#20242a', { metal: 0.6, worn: 0.4 }), rail = paint('#c58a24', { metal: 0.4, worn: 0.6 }), strut = paint('#2c323a', { metal: 0.6, worn: 0.4 });
     const bars: THREE.Matrix4[] = [], q = new THREE.Quaternion(), put = (x: number, y: number, z: number, w: number, h: number, d: number) => bars.push(new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(w, h, d)));
     const counts = THINGS.map(() => 0);
     let k = 0;
     const plan = runs.map((r) => {
       const list: { kind: number; at: number; turn: number; size: number }[] = [];
-      for (let at = 2 + (k % 3); at < r.len - 1; at += 6.2 + ((k * 7) % 5)) {
+      for (let at = 2 + (k % 3); at < r.len + 2 * OUT - 4; at += 6.2 + ((k * 7) % 5)) {
         k++;
         const kind = (k * 5 + (k >> 2)) % THINGS.length;
         counts[kind]++;
-        list.push({ kind, at, turn: ((k * 13) % 8) * (Math.PI / 4), size: 0.75 + ((k * 3) % 4) * 0.12 });
+        // (Square to the belt, its long side along it, and no bigger than the hatches it's to go through)
+        const s = SIZES[kind], quarter = (k * 13) % 4, long = s.x > HATCH.wide || s.z > HATCH.wide, side = long ? (s.x > s.z) === (r.along === 'x') : quarter % 2 === 0;
+        const size = Math.min(0.75 + ((k * 3) % 4) * 0.12, HATCH.high / s.y, HATCH.wide / (side === (r.along === 'x') ? s.z : s.x));
+        list.push({ kind, at, turn: (side ? 0 : Math.PI / 2) + (quarter > 1 ? Math.PI : 0), size });
       }
       return list;
     });
@@ -208,11 +224,14 @@ export class SortHall {
       for (let a = -r.len / 2 + 8; a < r.len / 2; a += 18) for (const s of [-1, 1]) {
         const px = x ? r.x + a : r.x + (s * r.wide) / 2, pz = x ? r.z + (s * r.wide) / 2 : r.z + a, up = r.y > 0;
         const y0 = up ? r.y - 0.5 : H.floor, y1 = up ? H.top : r.y - 0.5;
+        // (Not down through another belt, and what's on it)
+        if (runs.some((o) => o !== r && Math.abs(px - o.x) < (o.along === 'x' ? o.len : o.wide) / 2 + 0.3 && Math.abs(pz - o.z) < (o.along === 'x' ? o.wide : o.len) / 2 + 0.3 && o.y + 5 > y0 && o.y - 0.5 < y1)) continue;
         put(px, (y0 + y1) / 2, pz, 0.22, y1 - y0, 0.22);
       }
       const run: BeltRun = { ...r, things: plan[n].map((t) => ({ mesh: meshes[t.kind], i: used[t.kind]++, at: t.at, turn: t.turn, size: t.size })) };
       this.belts.push(run);
     });
+    this.hatches(runs);
     // Ribs down the walls
     for (let z = H.z0 - 8; z > H.z1; z -= 14) for (const s of [-1, 1]) put(s * (H.half - 0.4), (H.floor + H.top) / 2, z, 0.9, H.top - H.floor, 1.4);
     const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), strut, bars.length);
@@ -243,6 +262,52 @@ export class SortHall {
   }
   private kindOf(m: THREE.InstancedMesh): number {
     return Math.max(0, this.things.children.indexOf(m));
+  }
+
+  /** A hatch wherever a belt meets a wall: a frame proud of it, dark inside, rubber strips hanging in the top of it. */
+  private hatches(runs: readonly Omit<BeltRun, 'things'>[]): void {
+    const H = this.L.hall, frame: THREE.BufferGeometry[] = [], dark: THREE.BufferGeometry[] = [], strips: THREE.BufferGeometry[] = [];
+    // `out`: which way it faces, along the belt
+    const hatch = (r: Pick<BeltRun, 'x' | 'y' | 'z' | 'along' | 'wide'>, at: number, out: 1 | -1, h = 5.3) => {
+      const w = r.wide + 0.3, hang = h * 0.32, put = (list: THREE.BufferGeometry[], u: number, y: number, d: number, su: number, sy: number, sd: number) => {
+        const g = r.along === 'z' ? new THREE.BoxGeometry(su, sy, sd).translate(r.x + u, r.y + y, at + out * d) : new THREE.BoxGeometry(sd, sy, su).translate(at + out * d, r.y + y, r.z + u);
+        list.push(g);
+      };
+      put(dark, 0, h / 2 - 0.3, 0.02, w, h + 0.6, 0.04);
+      for (const s of [-1, 1]) put(frame, s * (w / 2 + 0.17), h / 2 - 0.3, 0.3, 0.34, h + 1.3, 0.6);
+      put(frame, 0, h + 0.17, 0.3, w + 0.68, 0.34, 0.6);
+      put(frame, 0, -0.75, 0.3, w + 0.68, 0.34, 0.6);
+      for (let i = 0; i < 9; i++) put(strips, (i - 4) * (w / 9), h - hang / 2 + (i % 3) * 0.07, 0.34 + (i % 2) * 0.05, w / 9 - 0.05, hang, 0.03);
+    };
+    for (const r of runs) {
+      if (r.along === 'x') { hatch(r, r.x - H.half, 1); hatch(r, r.x + H.half, -1); continue; }
+      hatch(r, H.z0, -1);
+      hatch(r, H.z1, 1);
+      for (const [a, b] of this.L.walls) { hatch(r, Math.max(a, b), 1); hatch(r, Math.min(a, b), -1); }
+    }
+    const M = this.L.mouth;
+    hatch({ ...M, along: 'z' }, M.z, -1, M.high);
+    const add = (g: THREE.BufferGeometry[], m: THREE.Material) => this.root.add(new THREE.Mesh(mergeGeometries(g)!, m));
+    add(frame, paint('#c58a24', { metal: 0.4, worn: 0.6 }));
+    add(dark, new THREE.MeshBasicMaterial({ color: '#040506' }));
+    add(strips, new THREE.MeshStandardMaterial({ color: '#15181c', roughness: 0.6 }));
+  }
+
+  /** The crane's lamps, on it and over where you walk in; an arrow down at that; and a square of light where you'll come down. */
+  private signal(): SortHall['go'] {
+    const S = this.L.signal, lamps = lamp('#ff9a3a'), bar = (p: THREE.Object3D, x: number, y: number, z: number) => {
+      for (const s of [-1, 0, 1]) p.add(new THREE.Mesh(new THREE.BoxGeometry(1, 0.26, 0.2).translate(x + s * 1.3, y, z), lamps));
+    };
+    bar(this.root, S.over.x, S.over.y + 0.25, S.over.z);
+    const c = this.cranes[S.mover], b = c.spec.boxes[0];
+    bar(c.g, 0, (b.max.y - b.min.y) / 2 + 0.36, 0.3);
+    const tip = new THREE.Shape([new THREE.Vector2(0, -0.8), new THREE.Vector2(0.8, 0.1), new THREE.Vector2(0.3, 0.1), new THREE.Vector2(0.3, 0.9), new THREE.Vector2(-0.3, 0.9), new THREE.Vector2(-0.3, 0.1), new THREE.Vector2(-0.8, 0.1)]);
+    const arrow = new THREE.Mesh(new THREE.ShapeGeometry(tip), lamp('#5cff9a'));
+    arrow.position.set(S.over.x, S.over.y + 1.5, S.over.z);
+    this.root.add(arrow);
+    const pad = haze('#9adfff', 0.22), { min: p, max: q } = S.land, y = q.y + 0.03, t = 0.14;
+    for (const [x0, z0, x1, z1] of [[p.x, p.z, q.x, p.z + t], [p.x, q.z - t, q.x, q.z], [p.x, p.z, p.x + t, q.z], [q.x - t, p.z, q.x, q.z]]) this.box({ min: { x: x0, y: y - 0.02, z: z0 }, max: { x: x1, y, z: z1 } }, pad);
+    return { lamps, arrow, pad };
   }
 
   /** What you stand on: a line of light round its edge, legs down into the dark. */
@@ -309,11 +374,10 @@ export class SortHall {
     if (seen) {
       const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3();
       for (const r of this.belts) for (const t of r.things) {
-        const at = (((t.at + time * r.speed) % r.len) + r.len) % r.len - r.len / 2;
-        // (In and out at the ends: they rise out of the belt, and sink into it)
-        const end = Math.min(1, (r.len / 2 - Math.abs(at)) / 3);
+        // (In at one wall and out at the other: round again from behind it, where there's nobody to see)
+        const l = r.len + 2 * OUT, at = (((t.at + time * r.speed) % l) + l) % l - l / 2;
         p.set(r.along === 'x' ? r.x + at : r.x, r.y, r.along === 'x' ? r.z : r.z - at);
-        t.mesh.setMatrixAt(t.i, m.compose(p, q.setFromAxisAngle(up, t.turn), sc.set(t.size, t.size * Math.max(0.01, end), t.size)));
+        t.mesh.setMatrixAt(t.i, m.compose(p, q.setFromAxisAngle(up, t.turn), sc.setScalar(t.size)));
       }
       for (const c of this.things.children) (c as THREE.InstancedMesh).instanceMatrix.needsUpdate = true;
       for (const w of this.wheels) w.g.rotation.y += w.speed * dt;
@@ -323,6 +387,13 @@ export class SortHall {
       const k = s.movers[i]?.at ?? 0;
       c.g.position.set(c.home.x + c.spec.by.x * k, c.home.y + c.spec.by.y * k, c.home.z + c.spec.by.z * k);
     });
+    // The crane's lamps: amber, and green (with an arrow, for anybody who can't tell) once there's floor under it
+    const over = (s.movers[this.L.signal.mover]?.at ?? 0) > 0.93, blink = 0.75 + 0.25 * Math.sin(time * 9);
+    this.go.lamps.color.set(over ? '#5cff9a' : '#ff9a3a').multiplyScalar(over ? blink : 0.55);
+    this.go.arrow.visible = over;
+    this.go.arrow.position.y = this.L.signal.over.y + 1.5 + Math.sin(time * 6) * 0.15;
+    this.go.pad.color.set(over ? '#5cff9a' : '#9adfff');
+    this.go.pad.opacity = over ? blink * 0.8 : 0.22;
     this.beams.forEach((b, i) => b.sync(s.lights[i]?.segs ?? null, 0.16, time));
     this.eyes.forEach((e, i) => {
       const k = s.eyes[i] ?? 0;

@@ -326,8 +326,17 @@
       #menu .row.toggle input:checked { background: var(--gold); }
       #menu .row.toggle input:checked::after { transform: translateX(22px); background: var(--ink); }
       #curtain { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 4; }
-      #curtain.go { animation: curtain 0.7s ease-in; }
-      @keyframes curtain { 0%, 25% { opacity: 1; } 100% { opacity: 0; } }
+      /* Going somewhere: over everything till it's built and running smoothly (src/play/loading.ts) */
+      #loading { position: fixed; inset: 0; z-index: 9; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; box-sizing: border-box; padding: 0 clamp(24px, 7vw, 120px) clamp(48px, 11vh, 120px);
+        background: linear-gradient(160deg, #0b1026, #04060f 70%); color: #fff; opacity: 0; visibility: hidden; transition: opacity 0.35s, visibility 0s 0.35s; }
+      #loading.on { opacity: 1; visibility: visible; transition: none; }
+      #loading .over { font-size: 15px; letter-spacing: 5px; color: var(--c); }
+      #loading .name { font-size: clamp(34px, 6vw, 84px); line-height: 1; font-weight: 900; letter-spacing: -0.01em; transform: skewX(-8deg); transform-origin: 0 100%; }
+      #loading .bar { position: relative; height: 4px; margin-top: 18px; overflow: hidden; background: #ffffff1f; }
+      #loading .bar i { position: absolute; inset: 0 70% 0 0; background: var(--c); animation: loading 1s ease-in-out infinite alternate; will-change: transform; }
+      #loading .word { font-size: 13px; letter-spacing: 6px; color: #9fb4d8; }
+      #loading.bare > * { visibility: hidden; }
+      @keyframes loading { from { transform: translateX(0); } to { transform: translateX(233%); } }
       body.on-title #game::after { opacity: 0 !important; }
       @media (max-width: 700px) {
         #menu { align-items: flex-end; }
@@ -336,7 +345,7 @@
         #menu .row { grid-template-columns: 1fr 100px 56px; gap: 10px; font-size: 13px; }
       }
       @media (max-height: 620px) { #menu .buttons button { padding-top: 7px; padding-bottom: 7px; font-size: 16px; } #menu .buttons button.big { font-size: 20px; } }
-      @media (prefers-reduced-motion: reduce) { #menu .screen.open > *, #menu .screen.title.open h1 > *, #curtain.go { animation: none !important; } #menu .buttons button, #menu .buttons button::before { transition: none; } }
+      @media (prefers-reduced-motion: reduce) { #menu .screen.open > *, #menu .screen.title.open h1 > * { animation: none !important; } #menu .buttons button, #menu .buttons button::before { transition: none; } }
       #menu .phone-note { display: none; max-width: 30em; margin: 12px 0 0; padding: 10px 14px; border: 2px solid #ff8a70; color: #ffd8cc; background: #2a0e0ac0; font-size: 13px; line-height: 1.5; letter-spacing: 0.04em; }
       #menu .phone-note b { display: block; color: #ff8a70; letter-spacing: 0.12em; margin-bottom: 4px; }
       body.phone #menu .phone-note { display: block; }
@@ -516,6 +525,7 @@
     <div id="crawl"></div>
     <div id="menu"></div>
     <div id="curtain"></div>
+    <div id="loading"><div class="over"></div><div class="name"></div><div class="bar"><i></i></div><div class="word">LOADING</div></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

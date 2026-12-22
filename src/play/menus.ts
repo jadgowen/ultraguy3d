@@ -8,7 +8,8 @@ import { SLOTS, currentSlot, emptySave, loadSave, storeSave } from '../save';
 import { storeSettings } from '../settings';
 import { comfort, dialogue, input, save, settings, sound } from './stage';
 import type { Fighter } from '../levels/bouts';
-import { bout, chapter, loadChapter, sim } from './load';
+import { bout, chapter, sim } from './load';
+import { goTo } from './loading';
 import { againBout, closeBook, leaveBout, startRematch, startSurvival } from './bout';
 import { continueGame, mode, newGame, play, toTitle } from './flow';
 import { dress } from './bench';
@@ -59,14 +60,13 @@ export const menus = new Menus(document.getElementById('menu')!, settings, {
   },
   pickMission: (id) => {
     dialogue.clear();
-    loadChapter(id as Chapter);
-    play();
+    goTo(id as Chapter);
   },
   resume: play,
   restart: () => {
     if (bout) return againBout();
-    if (chapter) loadChapter(chapter);
-    play();
+    if (chapter) goTo(chapter);
+    else play();
   },
   quit: toTitle,
   survival: startSurvival,

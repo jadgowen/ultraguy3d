@@ -169,6 +169,44 @@ describe('the deep', () => {
     expect(Math.hypot(l().pos.x - sim.player.pos.x, l().pos.z - sim.player.pos.z)).toBeGreaterThan(3.5);
   });
 
+  it("LURE's behind you, whatever you do: stop, go back, take your time; it's never through the tunnels before you are", () => {
+    const go = (plan: (t: number, len: number) => number) => {
+      const sim = dive(14, -45.9, 250);
+      sim.player.pos = { x: 0, y: -40, z: 246 };
+      run(sim, 0.1);
+      const l = sim.deep!.lure!;
+      let ahead = 0, bites = 0, first = '', most = 0;
+      for (let t = 0; t < 60; t += DT) {
+        const s = plan(t, l.track.length), was = { ...l.pos };
+        // (At the end of it, out into the hall)
+        sim.player.pos = s >= l.track.length ? { x: 15, y: -20, z: 95 } : { ...alongTrack(l.track, s).pos };
+        sim.player.vel = { x: 0, y: 0, z: 0 };
+        sim.hp = sim.maxHp;
+        const after = l.mode === 'chase';
+        const ev = run(sim, DT);
+        if (after) bites += ev.filter((e) => e.type === 'deep' && e.what === 'bite').length;
+        if (after) most = Math.max(most, Math.hypot(l.pos.x - was.x, l.pos.y - was.y, l.pos.z - was.z) / DT);
+        if (l.mode === 'chase') ahead = Math.max(ahead, l.s - s);
+        else if (l.mode !== 'wake' && !first) first = `${l.mode} ${s >= l.track.length - 1}`;
+      }
+      return { ahead, bites, first, most };
+    };
+    // Stood still halfway: it comes for you, again and again, and never by you
+    const still = go((t) => Math.min(70, 30 + t * 8));
+    expect(still.ahead).toBeLessThan(1);
+    expect(still.bites).toBeGreaterThan(4);
+    expect(still.first).toBe('');
+    // Up, back, and on: it's back after you, and out in the hall only once you are
+    const back = go((t, len) => (t < 6 ? 30 + t * 8 : t < 10 ? 78 - (t - 6) * 8 : Math.min(len, 46 + (t - 10) * 8)));
+    expect(back.ahead).toBeLessThan(12);
+    expect(back.first).toBe('circle true');
+    // Flat out: always just behind
+    const off = go((t, len) => Math.min(len, 20 + t * 9.5));
+    expect(off.bites).toBeLessThan(2);
+    expect(off.first).toBe('circle true');
+    for (const r of [still, back, off]) expect(r.most).toBeLessThan(24);
+  });
+
   it("three charges into FACE's gate, and it's gone, with LURE stuck in it; charges anywhere else don't count", () => {
     const sim = dive(15, -16, 72);
     const l = sim.deep!.lure!;

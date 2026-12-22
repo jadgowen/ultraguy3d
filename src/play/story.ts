@@ -11,8 +11,9 @@ import {
 } from '../story/script';
 import { storeSave } from '../save';
 import { camera, dialogue, hud, particles, save, sound, view } from './stage';
-import { chapter, hanging, hauler, loadChapter, setHauler, setStarted, setStation, sim, station, storyMeshes, theEnd } from './load';
-import { endAct1, endAct2, play, setArriving, setMode, setToldNotYet, startAct4, toldNotYet } from './flow';
+import { goTo } from './loading';
+import { chapter, hanging, hauler, setHauler, setStation, sim, station, storyMeshes, theEnd } from './load';
+import { endAct1, endAct2, setArriving, setMode, setToldNotYet, startAct4, toldNotYet } from './flow';
 import { earnOnce, hangNext, latest, pipTaken, trophyWall } from './home';
 
 export const USE_LABELS: Record<string, string> = {
@@ -144,8 +145,7 @@ export function interact(id: string): void {
       sound.play('select', { volume: 0.4 });
       const brief = next === 'mission3' ? HAULER.table : next === 'mission4' ? HAULER.table4 : next === 'mission6' ? HAULER.table6 : next === 'sortie' ? HAULER.tableSortie : next === 'mission9' ? HAULER.table9 : next === 'depthworks' ? HAULER.tableDepth : next === 'walker' ? HAULER.tableWalker : next === 'vantage' ? HAULER.tableVantage : next === 'railyard' ? HAULER.tableRail : HAULER.table7;
       dialogue.talk(renumber(brief, next), () => {
-        loadChapter(next);
-        play();
+        goTo(next);
       });
       return;
     }
@@ -155,16 +155,14 @@ export function interact(id: string): void {
       // The mission starts when the briefing ends
       sound.play('select', { volume: 0.4 });
       dialogue.talk(HUB.table, () => {
-        loadChapter('mission1');
-        play();
+        goTo('mission1');
       });
       return;
     }
     if (!save.done.includes('mission2')) {
       sound.play('select', { volume: 0.4 });
       dialogue.talk(HUB.table2, () => {
-        loadChapter('mission2');
-        play();
+        goTo('mission2');
       });
       return;
     }
@@ -238,9 +236,7 @@ export function storyTrigger(id: string): void {
   }
   if (id === 'arrive') {
     setArriving('prologue');
-    setStarted(false);
-    loadChapter('hub');
-    play();
+    goTo('hub');
     return;
   }
   const lines = PROLOGUE[id];

@@ -12,10 +12,11 @@ import { storeSave } from '../../save';
 import { rumble } from '../../gamepad';
 import { dialogue, hero, hud, input, particles, save, sound, view } from '../stage';
 import {
-  bossTheme, chapter, cutCity, enemyMeshes, loadChapter, miniMeshes, rampage, replaying, said, scenery, shaking, sim, springTown, stage,
+  bossTheme, chapter, cutCity, enemyMeshes, miniMeshes, rampage, replaying, said, scenery, shaking, sim, springTown, stage,
   storyMeshes,
 } from '../load';
-import { ending, play, setArriving, setBeamHome, toTitle } from '../flow';
+import { ending, setArriving, setBeamHome, toTitle } from '../flow';
+import { goTo } from '../loading';
 import { toolHow } from '../bench';
 import { interact, storyTrigger } from '../story';
 import type { Heard } from './heard';
@@ -174,8 +175,7 @@ export function stageCues(ev: SimEvent, { gotWeapon, ear }: Heard): boolean {
       if (chapter === 'mission1' || chapter === 'mission2' || chapter === 'mission3' || chapter === 'mission4' || chapter === 'mission5' || chapter === 'mission6' || chapter === 'mission7' || chapter === 'depthworks' || chapter === 'mission8' || chapter === 'walker' || chapter === 'vantage' || chapter === 'railyard') {
         setArriving(replaying ? null : chapter);
         setBeamHome(true); // (he beamed out: he beams in)
-        loadChapter('hub');
-        play();
+        goTo('hub');
       } else toTitle();
       break;
     case 'toolGot': {

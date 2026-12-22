@@ -26,7 +26,7 @@ export function tuneNow(sim: Pick<Sim, 'champ' | 'mini' | 'deep'>): { id: TuneId
 }
 
 export function soundscape(sound: Sound, sim: Sim, h: Hearing): void {
-  const on = h.mode !== 'title' && h.mode !== 'crawl', tune = on && !h.flying && sim.dying <= 0 ? tuneNow(sim) : null;
+  const on = h.mode !== 'title' && h.mode !== 'crawl' && h.mode !== 'loading', tune = on && !h.flying && sim.dying <= 0 ? tuneNow(sim) : null;
   const won = sim.champ?.state === 'dying' || sim.champ?.state === 'done' || sim.mini?.state === 'done' || sim.deep?.lure?.mode === 'stuck';
   // (He's down: it waits where it is, rather than starting again as he gets up)
   if (tune || !(on && sim.dying > 0 && tuneNow(sim))) sound.champion(tune?.id ?? null, tune?.hot, on && won);

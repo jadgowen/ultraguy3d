@@ -1040,8 +1040,10 @@ export const DEPTHWORKS: Record<string, Line[]> = {
   ],
   flung: [
     R("WHEEEE! Sorry. That was me."),
-    R("Next one's on a crane! It comes, it goes. Put one on it while it's near, wait till it's over the far side, and walk through this one by you."),
+    R("Two panels! One stood in front of you, and one on that crane, and it's off across to the next bit. A viewport on each!"),
+    R("Then you come out wherever the crane IS. So don't go yet. Look through this one till there's floor on the other side. The lights go green."),
   ],
+  craneHelp: [R("One viewport on the crane, one on the panel next to you. When the crane's all the way over there and the lights are green, walk in!")],
   crane: [
     R("Okay, same trick, but it won't hold still. Pale floor down in that pit. And a panel over your head, going side to side."),
     R("Whatever way it's lined up when you come out, that's the way you fly. You want the window. You do NOT want the wall."),

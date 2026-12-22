@@ -24,6 +24,10 @@ export const DEEP = {
     speed: 8,
     far: { gap: 17, speed: 15 },
     near: { gap: 7, speed: 6.4 },
+    /** Over a bite, it drops back this far behind you, this fast; and it never swims faster than this much over its speed. */
+    hang: 10,
+    drop: 5,
+    dart: 5,
     /** This near, it bites; then it hangs back. */
     bite: 3.4,
     damage: 5,
@@ -180,7 +184,7 @@ export function resetDeep(d: DeepState, feet: Vec3): void {
   if (l.mode === 'wake' || l.mode === 'chase') {
     setLure(l, 'chase');
     l.s = Math.max(0, nearTrack(l.track, feet).s - 20);
-    l.sulk = 1.2;
+    l.sulk = 2;
     const a = alongTrack(l.track, l.s);
     l.pos = a.pos;
     l.dir = a.dir;
@@ -270,20 +274,25 @@ function stepLure(d: DeepState, l: LureState, dt: number, c: DeepCtx, out: DeepO
       }
       break;
     case 'chase': {
-      const you = nearTrack(l.track, c.chest).s, lead = you - l.s;
+      // It's you it's after: up the tunnels as far as you've got and never past you (go back, and it comes back)
+      const you = nearTrack(l.track, c.chest).s;
       l.sulk = Math.max(0, l.sulk - dt);
-      const v = l.sulk > 0 ? 2.5 : lead > L.far.gap ? L.far.speed : lead < L.near.gap ? L.near.speed : L.speed;
-      l.s = Math.min(l.track.length, l.s + v * dt);
+      const lead = (l.sulk > 0 ? Math.max(0, you - L.hang) : you) - l.s;
+      const v = l.sulk > 0 ? L.drop : lead > L.far.gap ? L.far.speed : Math.abs(lead) < L.near.gap ? L.near.speed : L.speed;
+      l.s += Math.max(-v * dt, Math.min(v * dt, lead));
       const a = alongTrack(l.track, l.s);
-      // (Out of its lair and onto the line smoothly; near you, it's you it's after)
-      const k = Math.min(1, dt * 5), aim = gap < 9 && l.sulk === 0 ? 0.35 : 0;
-      for (const ax of ['x', 'y', 'z'] as const) l.pos[ax] += (a.pos[ax] + (c.chest[ax] - a.pos[ax]) * aim - l.pos[ax]) * k;
-      turn(a.dir, 5);
+      // (Out of its lair and onto the line smoothly; the nearer you are along it, the more it leaves the line for you)
+      const k = Math.min(1, dt * 5), aim = l.sulk > 0 ? 0 : 0.9 * Math.max(0, 1 - Math.abs(lead) / 9), at = { ...l.pos };
+      for (const ax of ['x', 'y', 'z'] as const) at[ax] += (a.pos[ax] + (c.chest[ax] - a.pos[ax]) * aim - l.pos[ax]) * k;
+      const far = Math.hypot(at.x - l.pos.x, at.y - l.pos.y, at.z - l.pos.z), slow = Math.min(1, ((v + L.dart) * dt) / (far || 1));
+      for (const ax of ['x', 'y', 'z'] as const) l.pos[ax] += (at[ax] - l.pos[ax]) * slow;
+      turn(gap < 14 || lead < 0 ? toward(l.pos, c.chest) : a.dir, 5);
       if (gap < L.bite && l.sulk === 0 && !c.safe) {
         out.hurt = { ...l.pos };
         l.sulk = L.sulk;
         cue('bite', c.chest);
       }
+      // (You're out in the last hall, and here it is behind you)
       if (l.s >= l.track.length - 0.5) {
         setLure(l, 'circle');
         cue('hall');

@@ -13,8 +13,9 @@ import { MISSIONS } from '../levels';
 import type { BookPage } from '../menu';
 import { storeSave } from '../save';
 import { dialogue, hud, particles, save, sound } from './stage';
-import { type Bout, bout, enemyMeshes, loadBout, loadChapter, sim } from './load';
-import { curtain, play, setArriving, setMode } from './flow';
+import { type Bout, bout, enemyMeshes, loadBout, sim } from './load';
+import { goThrough, goTo, isLoading } from './loading';
+import { play, setArriving, setMode } from './flow';
 
 /** Done once CULL's seen. */
 export const bookOpen = (): boolean => save.done.includes('mission9');
@@ -38,16 +39,17 @@ export function rulesNow(): Rules {
   return r;
 }
 
-function go(b: Bout): void {
+function go(b: Bout, after?: () => void): void {
   dialogue.clear();
-  loadBout(b);
-  last = downed = 0;
-  result = null;
-  play();
-  curtain();
+  goThrough({ name: b.who ? `${nameOf(b.who)}${b.ex ? ' EX' : ''}` : 'SURVIVAL', over: b.run ? `ROUND ${b.run.round}` : 'THE SKETCHBOOK', colour: b.who ? MISSIONS.find((m) => m.id === chapterOf(b.who!))?.colour : undefined }, () => {
+    loadBout(b);
+    last = downed = 0;
+    result = null;
+  }, () => { play(); after?.(); });
 }
-export const startRematch = (who: Fighter, ex: boolean): void => go({ who, ex, t: 0, hits: 0, run: null, over: false });
-export const startSurvival = (): void => go({ who: null, ex: false, t: 0, hits: 0, run: startRun(beaten(), Math.random), over: false });
+// (Functions, not consts: the menus are handed them while this file's still waiting its turn to run)
+export function startRematch(who: Fighter, ex: boolean): void { go({ who, ex, t: 0, hits: 0, run: null, over: false }); }
+export function startSurvival(): void { go({ who: null, ex: false, t: 0, hits: 0, run: startRun(beaten(), Math.random), over: false }); }
 /** The same again, from the start. */
 export function againBout(): void {
   if (!bout) return;
@@ -126,12 +128,14 @@ function runCue(e: RunEvent): boolean {
 /** It's down (or, in the ring, you are). */
 export function finishBout(): void {
   const b = bout!;
-  if (b.over) return;
+  if (b.over || isLoading()) return;
   if (b.run && sim.dying <= 0 && b.who && b.run.phase !== 'over') {
     // SURVIVAL: back to the ring, patched up, something to pick
-    go({ ...b, who: null, ex: false });
-    bossDown(b.run, sim, Math.random);
-    hud.note('PICK ONE', 'walk into it: it’s yours till you go down', 3.4, '#ffd23f');
+    const run = b.run;
+    go({ ...b, who: null, ex: false }, () => {
+      bossDown(run, sim, Math.random);
+      hud.note('PICK ONE', 'walk into it: it’s yours till you go down', 3.4, '#ffd23f');
+    });
     return;
   }
   b.over = true;
@@ -173,11 +177,10 @@ export function closeBook(): void {
 export function leaveBout(): void {
   result = null;
   setArriving(null);
-  loadChapter('hub');
-  sim.player.pos = { x: BOOK_AT.x - Math.sin(BOOK_AT.yaw) * -2.2, y: sim.player.pos.y, z: BOOK_AT.z + Math.cos(BOOK_AT.yaw) * 2.2 };
-  sim.player.yaw = BOOK_AT.yaw;
-  play();
-  curtain();
+  goTo('hub', {}, () => {
+    sim.player.pos = { x: BOOK_AT.x - Math.sin(BOOK_AT.yaw) * -2.2, y: sim.player.pos.y, z: BOOK_AT.z + Math.cos(BOOK_AT.yaw) * 2.2 };
+    sim.player.yaw = BOOK_AT.yaw;
+  });
 }
 
 /** Up in the corner. */

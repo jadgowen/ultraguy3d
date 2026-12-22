@@ -42,6 +42,8 @@ import { aimHeld, aimK, boomDistance, placeCamera, setAimHeld, setNear, sideK } 
 import { flight, flightFrame } from './play/fly';
 import { readouts } from './play/readouts';
 import { drawn } from './play/drawn';
+import { goTo, loadingFrame } from './play/loading';
+import { nudge } from './play/nudge';
 import { boutFrame, closeBook, rulesNow } from './play/bout';
 import { bossFilms } from './play/bossFilms';
 import { haulerComing } from './play/hauler';
@@ -132,7 +134,7 @@ if (import.meta.env.DEV) {
     __ug: {
       get stills() { return stills; },
       get sim() { return sim; }, // the current stage's (it changes when you pick another)
-      debug, get end() { return theEnd; }, renderer, scene, sound, settings, save, hero, post, start: play, pause, loadChapter, dialogue, toTitle, titleScene, setMode, get flight() { return flight; },
+      debug, get end() { return theEnd; }, renderer, scene, sound, settings, save, hero, post, start: play, pause, loadChapter, goTo, dialogue, toTitle, titleScene, setMode, get flight() { return flight; },
     },
   });
 }
@@ -143,6 +145,7 @@ function frame(now: number): void {
   if (!frameDue(settings.frameCap, now, last)) return;
   const dt = Math.min(0.1, (now - last) / 1000), went = (now - last) / 1000;
   last = now;
+  loadingFrame();
   if (mode === 'playing' && !document.hidden) setRows(rowsNow, settings.autoRes ? sharpness.frame(went, 1 / (settings.frameCap || 60)) : 1);
   renderer.shadowMap.needsUpdate = true;
   hud.tick(dt);
@@ -271,6 +274,7 @@ function frame(now: number): void {
   }
   present();
   boutFrame();
+  if (playing) nudge(dt);
   view.shake = Math.max(0, view.shake - dt);
   readouts(dt);
   // The Edge Blade: on pads, RB swings it; on phones, a CUT button
