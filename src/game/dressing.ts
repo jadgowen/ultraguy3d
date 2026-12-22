@@ -7,6 +7,7 @@
 //  - one whose floor has gone (cut away, folded up) has gone with it
 //  - one stood on something that moves goes with it
 //  - only what's near you is looked at, a step at a time
+import { wallRibs } from './miniboss';
 import { boxesOverlap } from './collision';
 import type { Box } from './collision';
 import type { Block, Level, Placed } from './level';
@@ -27,24 +28,26 @@ export const post = (p: Placed): Box => ({
 /** Everybody who's standing about in a level. */
 export const standing = (level: Level): Placed[] => [...(level.npcs ?? []).filter((n) => !RESTLESS.has(n.id)), ...(level.props ?? []).filter((p) => p.id.startsWith('watcher:'))];
 
-export interface Dressing { box: Box; /** What it stands on, if that can go. */ on: Block[]; /** ...or which of the level's movers. */ rides: number }
+export interface Dressing { box: Box; /** What it stands on, if that can go. */ on: Block[]; /** ...or which of the level's movers. */ rides: number; /** ...or the ribs of a wall machine (gone when it is). */ wall?: boolean }
 
 /** A level's dressing, each with what's under it. */
 export function dressingOf(level: Level): Dressing[] {
   const loose = level.blocks.filter((b) => b.group);
-  return [...(level.dressing ?? []), ...standing(level).map(post)].map((box) => {
+  const ribs = level.miniboss?.wall ? wallRibs(level.miniboss) : [];
+  return [...ribs.map((box): Dressing => ({ box, on: [], rides: -1, wall: true })), ...[...(level.dressing ?? []), ...standing(level).map(post)].map((box): Dressing => {
     const x = (box.min.x + box.max.x) / 2, z = (box.min.z + box.max.z) / 2;
     const under = (b: Box) => x > b.min.x && x < b.max.x && z > b.min.z && z < b.max.z && Math.abs(b.max.y - box.min.y) < 0.35;
     return { box, on: loose.filter(under), rides: (level.movers ?? []).findIndex((m) => m.boxes.some(under)) };
-  });
+  })];
 }
 
 /** What of it's solid to a body here, now. */
-export function dressingNow(all: readonly Dressing[], body: Box, solids: readonly Box[], movers: readonly { spec: MoverSpec; at: number }[] = []): Box[] {
+export function dressingNow(all: readonly Dressing[], body: Box, solids: readonly Box[], movers: readonly { spec: MoverSpec; at: number }[] = [], wall = true): Box[] {
   const s = 0.01, a = body.min, b = body.max;
   const inside: Box = { min: { x: a.x + s, y: a.y + s, z: a.z + s }, max: { x: b.x - s, y: b.y - s, z: b.z - s } };
   const out: Box[] = [];
-  for (const { box, on, rides } of all) {
+  for (const { box, on, rides, wall: rib } of all) {
+    if (rib && !wall) continue;
     let k = box;
     if (rides >= 0 && movers[rides]?.at) {
       const { spec, at } = movers[rides], q = spec.by;

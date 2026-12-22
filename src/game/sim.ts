@@ -259,7 +259,7 @@ export class Sim {
     /** Tools he has (default: everything so far) and notes already found. */
     opts: { tools?: readonly ToolId[]; notes?: readonly string[]; upgrades?: readonly UpgradeId[]; levels?: Readonly<Levels>; bolts?: boolean } = {},
   ) {
-    this.dressing = level.walker ? [] : dressingOf(level);
+    this.dressing = dressingOf(level);
     // In the walker you've none of your own kit: it's the walker's guns and feet
     this.tools = new Set(level.walker ? [] : opts.tools ?? ALL_TOOLS);
     this.upgrades = new Set(opts.upgrades ?? []);
@@ -1564,7 +1564,7 @@ export class Sim {
     if (!carried && !this.line && this.tools.has('clipDash') && tryClipDash(this.clipDash, p, input)) this.emit({ type: 'clipDash', at: { ...p.pos } });
     let mine = phasing(this.clipDash) && this.glitchNow.length ? solids.filter((b) => !(b as Block).glitch) : solids;
     if (this.cubes.length) mine = [...mine, ...this.cubes.filter((c) => !c.held && c.away <= 0).map(cubeBox)];
-    if (this.dressing.length) mine = [...mine, ...dressingNow(this.dressing, bodyBox(p.pos, bodyOf(p)), solids, this.movers)];
+    if (this.dressing.length) mine = [...mine, ...dressingNow(this.dressing, bodyBox(p.pos, bodyOf(p)), solids, this.movers, this.mini?.state !== 'done')];
     const wire = (this.web || this.boss?.mesh) && !carried ? wirePlate(this, dt) : null;
     if (wire) mine = [...mine, wire.plate];
     const before = { ...p.pos };

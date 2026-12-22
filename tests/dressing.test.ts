@@ -4,6 +4,7 @@ import { type Box, type Vec3, bodyBox, boxesOverlap } from '../src/game/collisio
 import { dressingNow, dressingOf } from '../src/game/dressing';
 import { buildGridLevel } from '../src/game/gridLevel';
 import { neighboursHome } from '../src/game/home';
+import { wallRibs } from '../src/game/miniboss';
 import type { Level } from '../src/game/level';
 import { PLAYER_BODY, TUNING } from '../src/game/player';
 import { Sim } from '../src/game/sim';
@@ -74,6 +75,20 @@ describe('dressing', () => {
     expect(sim.player.pos.x).toBeLessThan(rack[0]);
     expect(sim.player.pos.x).toBeGreaterThan(rack[0] - 0.6);
     expect(sim.solids.some((b) => b.min.x === rack[0] && b.min.z === rack[2])).toBe(false);
+  });
+
+  it("MISSION 6's wall machine has ribs you can't walk through, till it's beaten", () => {
+    const level = CHAPTERS.mission6.level, m = level.miniboss!, all = dressingOf(level), ribs = wallRibs(m), r = ribs[1];
+    const me = bodyBox({ x: (r.min.x + r.max.x) / 2, y: m.at.y, z: r.max.z + 0.5 }, PLAYER_BODY);
+    expect(ribs).toHaveLength(4);
+    expect(dressingNow(all, me, level.blocks, [], true)).toContainEqual(r);
+    expect(dressingNow(all, me, level.blocks, [], false)).not.toContainEqual(r);
+  });
+
+  it("you can still swim in and out of FACE's submarine, end to end", () => {
+    const level = CHAPTERS.mission3.level, all = [...dressingOf(level).map((d) => d.box), ...level.blocks];
+    const clear = (x: number, y: number, z: number) => expect(all.some((b) => boxesOverlap(bodyBox({ x, y, z }, PLAYER_BODY), b)), `${x} ${y} ${z}`).toBe(false);
+    for (let x = -3; x < 18; x += 0.5) clear(x, -39.5, 398);
   });
 
   it('never keeps you: in one, you walk out of it', () => {

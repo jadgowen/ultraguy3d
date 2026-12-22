@@ -2918,7 +2918,11 @@ six lines. Now (`src/game/home.ts`; words in `src/story/home.ts`):
   Still jumps, on purpose: anything with a drop between (the ledges round the outside of the lighthouse, FOG's boards, CLIP's roofs).
 - He keeps his feet on them going down too, and the view goes up and down them smoothly, not a step at a time.
 - A map can ask for its steps to be eased: `ease` in a grid level (`src/game/gridLevel.ts`).
-- Not gone over for props: MISSION 6's turning rooms, the night line, BEHIND EVERYTHING, POINT OF VIEW, the walker, FACE's coral.
+- The rest, gone over after: the submarine's stern and the rocks round FACE's pylons, the ribs up DEPTH's hall, the chains and
+  the wall machine's ribs in MISSION 6, the railway tunnel's posts in the toy town. Nothing on the night line, or in
+  BEHIND EVERYTHING or POINT OF VIEW, needed it.
+- Soft on purpose: coral and weed (they're growing), the toy town's trees, cars and fences (you're a walker: you tread on
+  them), the rails you grind, VANTAGE's bits of stair before they line up.
 
 ## Next
 

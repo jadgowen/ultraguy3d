@@ -2,7 +2,7 @@
 // up out of the floor when it starts (and sinking when it's done), bands of light running up it, brightest at the
 // floor where a glowing ring marks its foot.
 import * as THREE from 'three';
-import { MINI, type MinibossSpec, WALL, wallBox, wallLanes } from '../game/miniboss';
+import { MINI, type MinibossSpec, WALL, wallBox, wallLanes, wallRibs } from '../game/miniboss';
 import { beat, throb } from './calm';
 
 function stripes(): THREE.CanvasTexture {
@@ -175,8 +175,8 @@ export class WallFx {
     const front = w.face * (D / 2);
     // Buttresses between the lanes, and at its ends
     const lanes = wallLanes(spec);
-    const xs = [b.min.x + 0.4, ...lanes.slice(0).sort((p, q) => p.min.x - q.min.x).slice(1).map((l) => l.min.x), b.max.x - 0.4];
-    for (const x of xs) {
+    for (const q of wallRibs(spec)) {
+      const x = q.min.x + 0.4;
       const rib = new THREE.Mesh(new THREE.BoxGeometry(0.8, H - 0.6, 0.9), dark);
       rib.position.set(x - (b.min.x + W / 2), -0.3, front + w.face * 0.45);
       rib.castShadow = true;

@@ -67,6 +67,13 @@ export function wallBox(m: MinibossSpec): Box {
   return { min: v3(w.x0, m.at.y - 1, Math.min(w.z, back)), max: v3(w.x1, m.at.y + w.height, Math.max(w.z, back)) };
 }
 
+/** The buttresses up its front: between its lanes, and at its ends. */
+export function wallRibs(m: MinibossSpec): Box[] {
+  const b = wallBox(m), f = m.wall!.face, front = f > 0 ? b.max.z : b.min.z;
+  const xs = [b.min.x + 0.4, ...[...wallLanes(m)].sort((p, q) => p.min.x - q.min.x).slice(1).map((l) => l.min.x), b.max.x - 0.4];
+  return xs.map((x) => ({ min: v3(x - 0.4, b.min.y, Math.min(front, front + f * 0.9)), max: v3(x + 0.4, b.max.y - 0.6, Math.max(front, front + f * 0.9)) }));
+}
+
 /** Its eyes, placed (machines of their own: 'eye'), facing the field. */
 export function eyeSpawns(m: MinibossSpec): EnemySpawn[] {
   const w = m.wall;
