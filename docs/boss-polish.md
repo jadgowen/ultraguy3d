@@ -2666,6 +2666,17 @@ you in), and settles down again if you walk off. Each has one soft part, and one
 - **THE CURSOR** (STRUCK): it clicks, it selects, it deletes, it throws windows; then it isn't responding.
 - SURFACE TENSION has none now: LURE's the one. (The Dry Well's waves are gone.)
 
+## Round 194: surfaces: what the world's made of
+
+Asked for: more realism and polish in the surfaces. (src/render/surfaces.ts; src/render/world.ts uses it.)
+
+- Every surface (28 of them) is now worked out from a height map of its own: grooves, grain, pits, bolts, polyps. Out of that come
+  its bumps, the dirt in its low places, how shiny each bit of it is and how much of it's bare metal. 256 pixels a metre (it was 16).
+- The world's plain floor, wall, block and platform edge are slabs, squared stone, pressed steel and worn paint.
+- Big slow stains lie over all of it, so you can't count the tiles.
+- Metal and polish reflect the stage's own sky and sun (`skyLight`).
+- They're made once and kept: a stage's first load is a tenth to half a second longer, and after that not at all.
+
 ## Next
 
 <!-- Add notes here as you play. -->

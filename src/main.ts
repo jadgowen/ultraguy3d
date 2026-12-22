@@ -12,7 +12,7 @@ import { applyLook, eyeHeight, inWater, lookDir } from './game/player';
 import type { ChampKind } from './game/champion';
 import { CLEAR_TIME, CORE, DEATH_TIME, SHELL, Sim, type SimEvent, VICTORY_TIME } from './game/sim';
 import { WEAPONS, type WeaponId } from './game/weapons';
-import { DEFAULT_THEME, type Level } from './game/level';
+import { DEFAULT_THEME, type Level, type Theme } from './game/level';
 import { hitAngle, Hud } from './hud';
 import { Feel } from './feel';
 import { OVERDRIVE } from './game/overdrive';
@@ -108,7 +108,7 @@ import { BEAM_TOTAL, beamHolds, beamOutAt, beamsIn, beamsOut, heroFormed, heroSt
 import { type AbilityId, abilityViews } from './game/abilities';
 import { StoryMeshes } from './render/story';
 import { type Scenery, buildScenery } from './render/scenery';
-import { COLLAPSE_PLANE, DoorMeshes, GoalMesh, buildWorld, disposeTree, mistSky, glitchFlicker, waterSeenFrom } from './render/world';
+import { COLLAPSE_PLANE, DoorMeshes, GoalMesh, buildWorld, disposeTree, mistSky, skyLight, glitchFlicker, waterSeenFrom } from './render/world';
 import { chipWall } from './render/walls';
 import { ACT2_CRAWL, ACT3_CRAWL, ACT4_CRAWL, CORE_BROKEN, CRAWL, FIT, HAULER, HINTS, HOMECOMING, HUB, type Line, DEPTHWORKS, CHAMPS, MISSION1, MISSION2, MISSION3, MISSION4, MISSION5, MISSION6, MISSION7, MISSION8, MISSION9, SORTIE, WALKER, VANTAGE, RAILYARD, ENDING_CRAWL, MACHINES, NOTES, OVERDRIVE_LINES, PROLOGUE } from './story/script';
 import { RAMP_GROUP, WORKSHOP_GROUP } from './levels/homecoming';
@@ -500,6 +500,15 @@ function updateLead(time: number): void {
   vertexMesh.lead({ x: s.pos.x, y: s.pos.y + hop, z: s.pos.z }, yaw, squash, !!s.air || hop > 0.05, time);
 }
 
+let reflected: THREE.WebGLRenderTarget | null = null;
+/** Metal and polish have this stage's sky in them. */
+function reflectSky(theme: Theme): void {
+  reflected?.dispose();
+  reflected = skyLight(renderer, theme);
+  scene.environment = reflected.texture;
+  scene.environmentIntensity = 0.38;
+}
+
 function build(info: { level: Level; music: MusicName }, s: Sim): void {
   if (stageRoot) {
     scene.remove(stageRoot);
@@ -513,6 +522,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   const root = (stageRoot = new THREE.Group());
   scene.add(root);
   followSun = buildWorld(root, scene, info.level);
+  reflectSky(info.level.theme ?? DEFAULT_THEME);
   skyMesh = root.getObjectByName('sky') as THREE.Mesh | undefined ?? null;
   if (skyMesh && info.level.cosmos) skyMesh.visible = false; // (the stars instead)
   whiteK = 0;

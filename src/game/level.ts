@@ -62,7 +62,7 @@ export interface Block extends Box {
   unseen?: boolean;
   /** A barrier over a rail (a grind run's): grind into it and you crash through it (hurt, and slowed). */
   crash?: boolean;
-  /** Drawn as this natural surface, not its kind's tiles (src/render/world.ts naturalTexture). */
+  /** Drawn as this natural surface, not its kind's tiles (src/render/surfaces.ts). */
   look?: 'sand' | 'coral' | 'rock' | 'rust' | 'asphalt' | 'paving' | 'marble' | 'gravel' | 'boxcar' | 'girder' | 'planks' | 'mud' | 'bark' | 'reeds' | 'cobbles' | 'carpet' | 'fabric' | 'wood' | 'rack' | 'leaves' | 'concrete' | 'lab' | 'plate' | 'hazard';
 }
 
@@ -118,7 +118,7 @@ export interface Theme {
   edges?: string;
   /** The sun, if not the usual high white noon: its colour, strength, and where it is from you (x, y, z). */
   sun?: { colour: string; intensity: number; from: [number, number, number] };
-  /** Natural surfaces in place of the tiles: sand underfoot, rock for the walls (pixel art, like the tiles). */
+  /** Natural surfaces in place of the tiles: sand underfoot, rock for the walls (src/render/surfaces.ts). */
   surfaces?: { floor?: 'sand'; wall?: 'rock' };
   /** The sky's and the ground's light, if not the usual. */
   ambient?: { sky: string; ground: string; intensity: number };

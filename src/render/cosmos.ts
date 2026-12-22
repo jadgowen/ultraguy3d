@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import type { Level } from '../game/level';
 import { type CosmosState, frameAt, shutterNow } from '../game/cosmos';
 import type { Sim } from '../game/sim';
-import { naturalTexture } from './world';
+import { type Surface, surfaceMaterial } from './surfaces';
 import { PanelMeshes } from './panels';
 
 /** A sky of stars, all the way round. Goes where the camera goes. */
@@ -121,12 +121,11 @@ export class Heavens {
 }
 
 const own = new Map<string, THREE.Material>();
-const LOOK: Record<string, [string, number]> = { asphalt: ['#4c4c54', 0.9], cobbles: ['#6a6a78', 0.8], paving: ['#b8b0a0', 0.85], gravel: ['#8a8078', 0.9], boxcar: ['#8a3a2a', 0.6], girder: ['#9a3a28', 0.6], planks: ['#8a6a48', 0.9], marble: ['#e6e2da', 0.3], coral: ['#d88a78', 0.9], rock: ['#6a6e64', 0.9], wood: ['#8a5a3a', 0.5], lab: ['#525a66', 0.5], plate: ['#5c636c', 0.45], concrete: ['#9a968e', 0.9] };
+const LOOK: Record<string, string> = { asphalt: '#4c4c54', cobbles: '#6a6a78', paving: '#b8b0a0', gravel: '#8a8078', boxcar: '#8a3a2a', girder: '#9a3a28', planks: '#8a6a48', marble: '#e6e2da', coral: '#d88a78', rock: '#6a6e64', wood: '#8a5a3a', lab: '#525a66', plate: '#5c636c', concrete: '#9a968e' };
 function surface(look: string): THREE.Material {
   let m = own.get(look);
   if (!m) {
-    const [c, r] = LOOK[look];
-    m = new THREE.MeshStandardMaterial({ map: naturalTexture(look as 'rock', c), roughness: r, metalness: look === 'plate' || look === 'lab' ? 0.35 : 0 });
+    m = surfaceMaterial(look as Surface, LOOK[look]);
     own.set(look, m);
   }
   return m;

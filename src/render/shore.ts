@@ -13,7 +13,8 @@
 //    banks behind and to the sides (dunes, grass, palms), and the sea out to the horizon in front.
 // One with `userData.update(t, dt)` moves (the story meshes run it each frame).
 import * as THREE from 'three';
-import { WATER_OPACITY, naturalTexture } from './world';
+import { surfaceTexture } from './surfaces';
+import { WATER_OPACITY } from './world';
 
 const mats = new Map<string, THREE.MeshStandardMaterial>();
 const mat = (color: string, extra: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial => {
@@ -211,8 +212,7 @@ function driftwood(): THREE.Group {
 /** The sand going on behind the beach: wide, dunes, grass, palms, out to the water. */
 function spit(): THREE.Group {
   const root = new THREE.Group();
-  const sandTex = naturalTexture('sand', '#d8c088').clone();
-  sandTex.needsUpdate = true;
+  const sandTex = surfaceTexture('sand', '#d8c088');
   sandTex.repeat.set(40, 20);
   const sand = new THREE.MeshStandardMaterial({ map: sandTex, roughness: 0.95 });
   const W = 120, D = 70;
@@ -253,8 +253,7 @@ function spit(): THREE.Group {
 
 function surround(width: number, shore: number, end: number): THREE.Group {
   const root = new THREE.Group();
-  const sandTex = naturalTexture('sand', '#d8c088').clone();
-  sandTex.needsUpdate = true;
+  const sandTex = surfaceTexture('sand', '#d8c088');
   sandTex.wrapS = sandTex.wrapT = THREE.RepeatWrapping;
   const sand = new THREE.MeshStandardMaterial({ map: sandTex, roughness: 0.95 });
   const R = 220; // how far it all goes
