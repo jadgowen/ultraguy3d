@@ -15,12 +15,14 @@
 //  - the roll: a barrel roll that knocks shots aside (back the way they came, to hit what fired them)
 //    and throws you sideways.
 //  - boost and brake, off one meter that fills back up.
+//  - its guns: every third ring hots them up (GUNS): one wing at a time, then both, then both and hotter. A
+//    crash costs you a step.
 //  - its shield: hits take it down, rings put it back up. Out of shield, you crash, and fly again from
 //    the start of the leg you were on.
 // After SKYBOX: CULL's ambush (src/flight/ambush.ts), which can't be won; the glider goes down for good.
 import type { Vec3 } from '../game/collision';
 import { AMBUSH, type AmbushState, createAmbush } from './ambush';
-import { BOSS_D, BOX, CUES, type CraftKind, LEGS, type LegId, type Pattern, RINGS, RING_RADIUS, SOLIDS, type Solid, WAVES, type Wave, railPoint, railSlope, railX, solidAt } from './course';
+import { BOSS_D, BOX, CUES, type CraftKind, LEGS, type LegId, type Pattern, RINGS, RING_RADIUS, SHIP, SOLIDS, type Solid, WAVES, type Wave, railPoint, railSlope, railX, solidAt } from './course';
 import { SKYBOX, type Skybox, type SkyboxEvent, coreAt, createSkybox, fighting, hitCore, hitStar, netCovers, skyboxHp, skyboxMax, hitTile, openTileAt, starAt, stepSkybox, tileAt } from './skybox';
 
 export const FLIGHT_STEP = 1 / 120;
@@ -48,8 +50,12 @@ export const GLIDER = {
   damage: { solid: 15, shot: 8, craft: 12, panel: 14, seeker: 10 },
   ring: 20,
   /** Hits for an ACE (a medal, and Rivet notices). */
-  ace: 130,
+  ace: 150,
 } as const;
+
+/** The lasers, hotted up by rings (`rings` of them a step): one wing at a time; both together; both, and hotter
+ *  (`damage` to a machine, `size` of the bolt). */
+export const GUNS = { rings: 3, top: 3, step: [{ every: 0.085, both: false, damage: 1, size: 0.6 }, { every: 0.1, both: true, damage: 1, size: 0.7 }, { every: 0.09, both: true, damage: 2, size: 1.1 }] } as const;
 
 /** Lock-on: hold the Blast's button past `tap` and it paints a target every `every` s (in `cone` of the nose,
  *  `range` off), up to `max` (SKYBOX's targets can be painted more than once); let go and a missile goes for
@@ -78,6 +84,7 @@ export const CRAFT: Record<FlyerKind, { hp: number; radius: number; fire: number
   strip: { hp: 1, radius: 1.5, fire: 0, points: 1 },
   seeker: { hp: 2, radius: 1.4, fire: 0, points: 1 },
   carrier: { hp: 16, radius: 6, fire: 2.2, points: 6 },
+  heart: { hp: 36, radius: 4.2, fire: 1.5, points: 12 },
   panel: { hp: SKYBOX.panel.hp, radius: 3.4, fire: 0, points: 1 },
 };
 
@@ -168,6 +175,8 @@ export interface Bolt {
   pos: Vec3;
   vel: Vec3;
   life: number;
+  /** Which step of your guns fired it (1..3). */
+  gun: number;
 }
 
 export interface Missile {
@@ -249,6 +258,10 @@ export type FlightEvent =
   | { type: 'swatted'; at: Vec3 }
   /** A carrier's let out its darts. */
   | { type: 'launch'; at: Vec3 }
+  /** Your guns are up a step (to `gun`, 1..3). */
+  | { type: 'guns'; gun: number }
+  /** The Collector's heart is broken: down it goes. */
+  | { type: 'shipDown'; at: Vec3 }
   | SkyboxEvent;
 
 const ahead = (w: Wave): number => (w.pattern === 'fixed' ? w.d - 240 : w.d);
@@ -292,6 +305,11 @@ export class FlightSim {
   /** The course's solids, where they are now (the pipeline's move). */
   readonly solids: Solid[] = SOLIDS.map((x) => ({ ...x }));
   private events: FlightEvent[] = [];
+  /** Your guns: which step (1..3), and rings toward the next. */
+  gun = 1;
+  charge = 0;
+  /** When the Collector's heart broke (null: it hasn't). */
+  shipDown: number | null = null;
   /** Nothing hurts you (tests and the debug hooks). */
   invulnerable = false;
 
@@ -334,6 +352,8 @@ export class FlightSim {
     this.strips.clear();
     this.chain = 0;
     this.boss = d >= BOSS_D ? createSkybox(200) : null;
+    if (leg === 0) this.shipDown = null;
+    this.moveSolids();
     this.waveAt = QUEUE.findIndex((w) => ahead(w) >= d);
     if (this.waveAt < 0) this.waveAt = QUEUE.length;
     this.cueAt = CUES.findIndex((c) => c.d >= d);
@@ -396,6 +416,8 @@ export class FlightSim {
       g.y = Math.max(0, g.y - 12 * dt);
       this.stepShots(dt);
       if (g.crashed >= GLIDER.crash) {
+        this.gun = Math.max(1, this.gun - 1);
+        this.charge = 0;
         this.startFrom(this.leg);
         this.emit({ type: 'respawned' });
       }
@@ -423,10 +445,10 @@ export class FlightSim {
     }
   }
 
-  /** The pipeline's solids, where they've moved to. */
+  /** What moves in the lane (the pipeline's, and what comes in as you near it), where it is now. */
   private moveSolids(): void {
     SOLIDS.forEach((x, i) => {
-      if (x.move) solidAt(x, this.time, this.solids[i]);
+      if (x.move || x.near) solidAt(x, this.time, this.solids[i], this.glider.d);
     });
   }
 
@@ -614,7 +636,7 @@ export class FlightSim {
           }
           break;
         case 'fixed':
-          fires = c.kind === 'pylon' && c.d - g.d < 150 && c.d - g.d > 25;
+          fires = (c.kind === 'pylon' || c.kind === 'heart') && c.d - g.d < 150 && c.d - g.d > 25;
           break;
         case 'snake': {
           // Down the lane toward you, winding, each where the one before it was a moment ago
@@ -688,7 +710,7 @@ export class FlightSim {
           const am = this.ambush?.arrived;
           c.fireWait = CRAFT[c.kind].fire * (0.8 + this.rand() * 0.5) * (am ? AMBUSH.armyFire : 1);
           this.shootAt(c.pos, am ? (this.rand() - 0.5) * 0.05 : 0);
-          if (c.kind === 'kite') {
+          if (c.kind === 'kite' || c.kind === 'heart') {
             this.shootAt(c.pos, -0.07);
             this.shootAt(c.pos, 0.07);
           }
@@ -731,12 +753,15 @@ export class FlightSim {
     g.fireWait = Math.max(0, g.fireWait - dt);
     const at = this.gliderPos();
     if (input.fireHeld && g.fireWait <= 0) {
-      g.fireWait = GLIDER.fire.every;
+      const G = GUNS.step[this.gun - 1];
+      g.fireWait = G.every;
       g.wing = g.wing === 1 ? -1 : 1;
       const dir = this.aim();
-      const from = { x: at.x + g.wing * GLIDER.fire.wing, y: at.y - 0.1, z: at.z - 0.6 };
-      this.bolts.push({ pos: from, vel: add(scale(dir, GLIDER.fire.speed), { x: 0, y: 0, z: -g.speed }), life: GLIDER.fire.life });
-      this.emit({ type: 'fire', at: from });
+      for (const wing of G.both ? [-1, 1] : [g.wing]) {
+        const from = { x: at.x + wing * GLIDER.fire.wing, y: at.y - 0.1, z: at.z - 0.6 };
+        this.bolts.push({ pos: from, vel: add(scale(dir, GLIDER.fire.speed), { x: 0, y: 0, z: -g.speed }), life: GLIDER.fire.life, gun: this.gun });
+        if (wing === g.wing) this.emit({ type: 'fire', at: from });
+      }
     }
     // The Blast's button: a tap's the Ultra Blast; held, it paints, and let go, the volley
     if (input.blastPressed && g.blastWait <= 0 && !this.painting) this.painting = { held: 0, locks: [], wait: LOCK.tap };
@@ -882,7 +907,8 @@ export class FlightSim {
     for (const s of this.bolts) {
       s.life -= dt;
       s.pos = add(s.pos, scale(s.vel, dt));
-      if (this.hitSomething(s.pos, 0.6, GLIDER.fire.damage, 'bolt')) s.life = 0;
+      const G = GUNS.step[s.gun - 1];
+      if (this.hitSomething(s.pos, G.size, G.damage, 'bolt')) s.life = 0;
     }
     this.bolts = this.bolts.filter((s) => s.life > 0);
   }
@@ -1040,6 +1066,13 @@ export class FlightSim {
     this.score(CRAFT[c.kind].points);
     this.emit({ type: 'craftKilled', at: { ...c.pos }, kind: c.kind });
     this.killed(c);
+    if (c.kind === 'heart') {
+      // Down goes the Collector: nothing of it's in your way any more, and its guns stop
+      this.shipDown = this.time;
+      this.emit({ type: 'shipDown', at: { ...c.pos } });
+      for (const k of this.crafts) if (k.alive && k.kind === 'pylon' && k.d > SHIP.d0 && k.d < SHIP.d1) this.hurtCraft(k, 99);
+      this.shots = [];
+    }
   }
 
   /** A kill: the chain, and a strip's bonus if it was the last of them. */
@@ -1115,7 +1148,7 @@ export class FlightSim {
       }
       if (r > CRAFT[c.kind].radius + GLIDER.radius) continue;
       this.hurt(c.kind === 'panel' ? GLIDER.damage.panel : c.kind === 'seeker' ? GLIDER.damage.seeker : GLIDER.damage.craft, c.pos);
-      if (c.kind !== 'pylon' && c.kind !== 'carrier') this.hurtCraft(c, 99);
+      if (c.kind !== 'pylon' && c.kind !== 'carrier' && c.kind !== 'heart') this.hurtCraft(c, 99);
     }
     // The solids: a scrape, and pushed off; close by and not touching, a near miss (once you're past)
     const skim = GLIDER.radius + NEAR.band;
@@ -1147,6 +1180,12 @@ export class FlightSim {
       this.rings.add(i);
       g.shield = Math.min(GLIDER.shield, g.shield + GLIDER.ring);
       this.emit({ type: 'ring', at: railPoint(r.d, r.ox, r.oy) });
+      // Every third one hots your guns up
+      if (this.gun < GUNS.top && ++this.charge >= GUNS.rings) {
+        this.charge = 0;
+        this.gun++;
+        this.emit({ type: 'guns', gun: this.gun });
+      }
     });
   }
 
@@ -1175,13 +1214,13 @@ export class FlightSim {
   /** Solids near you. */
   private near(): Solid[] {
     const d = this.glider.d;
-    return this.solids.filter((s) => -s.max.z - 2 <= d && -s.min.z + 2 >= d);
+    return this.solids.filter((s) => -s.max.z - 2 <= d && -s.min.z + 2 >= d && !(s.ship && this.shipDown !== null));
   }
 
   private inSolid(p: Vec3, r: number): boolean {
     const d = -p.z;
     for (const s of this.solids) {
-      if (-s.max.z - 2 > d || -s.min.z + 2 < d) continue;
+      if (-s.max.z - 2 > d || -s.min.z + 2 < d || (s.ship && this.shipDown !== null)) continue;
       if (p.x > s.min.x - r && p.x < s.max.x + r && p.y > s.min.y - r && p.y < s.max.y + r && p.z > s.min.z - r && p.z < s.max.z + r) return true;
     }
     return false;
@@ -1378,6 +1417,12 @@ export class FlightSim {
     c.fireWait = 0.4 + this.rand() * 1.2;
     c.pos = railPoint(c.d, c.ox, c.oy);
     this.crafts.push(c);
+  }
+
+  /** The Collector's heart, while you can see it and it's beating (for its bar). */
+  heartBar(): { hp: number; max: number } | null {
+    const h = this.crafts.find((c) => c.alive && c.kind === 'heart');
+    return h ? { hp: h.hp, max: CRAFT.heart.hp } : null;
   }
 
   /** The bar: SKYBOX's health, once it's fighting. */

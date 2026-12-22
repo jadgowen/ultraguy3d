@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Vec3 } from '../src/game/collision';
-import { BOSS_D, BOX, LEGS, PIPE, RINGS, RING_RADIUS, SOLIDS, type Solid, WAVES, moveOff, railPoint, railX, solidAt } from '../src/flight/course';
-import { CRAFT, FLIGHT_STEP, type FlightEvent, type FlightInput, FlightSim, GLIDER, MACHINES, NEAR, NO_INPUT } from '../src/flight/flight';
+import { BOSS_D, BOX, LEGS, PIPE, RINGS, RING_RADIUS, SHIP, SOLIDS, type Solid, WAVES, moveOff, nearOff, railPoint, railX, solidAt } from '../src/flight/course';
+import { CRAFT, FLIGHT_STEP, type FlightEvent, type FlightInput, FlightSim, GLIDER, GUNS, MACHINES, NEAR, NO_INPUT } from '../src/flight/flight';
 import { AMBUSH } from '../src/flight/ambush';
 import { SKYBOX, createSkybox, hitCore, hitStar, hitTile, netCovers, starAt, stepSkybox, tileAt, tileOn } from '../src/flight/skybox';
 
@@ -428,6 +428,75 @@ describe('the machines', () => {
       expect(CRAFT[k].hp).toBeGreaterThan(0);
       expect(CRAFT[k].radius).toBeGreaterThan(1);
     }
+  });
+});
+
+describe('the Collector', () => {
+  /** A pilot in it, a way down the middle. */
+  const down = (fire: boolean, seed = 5): { sim: FlightSim; ev: FlightEvent[] } => {
+    const sim = new FlightSim(seeded(seed));
+    sim.glider.d = 1440;
+    const ev: FlightEvent[] = [];
+    for (let i = 0; i < 120 * 14; i++) {
+      const at = { ...pilot(sim), fireHeld: fire, blastPressed: fire && sim.lockOn() !== null };
+      // (going for the heart: past the strut, up over the last beam, and down the middle at it)
+      const g = sim.glider;
+      if (fire && g.d > 1642 && g.d < SHIP.heart.d - 20) [at.steerX, at.steerY] = [Math.max(-1, Math.min(1, (1 - g.x - g.vx * 0.15) * 0.35)), Math.max(-1, Math.min(1, (SHIP.heart.oy - g.y - g.vy * 0.15) * 0.35))];
+      sim.step(at, DT);
+      ev.push(...sim.drain());
+    }
+    return { sim, ev };
+  };
+
+  it('lies straight, and the rail runs down the middle of it, clear of its walls', () => {
+    for (let d: number = SHIP.d0; d <= SHIP.d1; d += 5) expect(Math.abs(railX(d) - SHIP.x) + BOX.x + 1).toBeLessThan(SHIP.wall);
+  });
+
+  it('break its heart and it goes down: none of it is in your way, and its guns stop', () => {
+    const { sim, ev } = down(true);
+    expect(ev.filter((e) => e.type === 'shipDown')).toHaveLength(1);
+    expect(sim.shipDown).not.toBeNull();
+    expect(sim.crafts.some((c) => c.kind === 'pylon' && c.d > SHIP.d0 && c.d < SHIP.d1)).toBe(false);
+  });
+
+  it("leave it be and you can still get through, and it's still there", () => {
+    const { sim, ev } = down(false);
+    expect(ev.some((e) => e.type === 'shipDown')).toBe(false);
+    expect(ev.some((e) => e.type === 'crashed')).toBe(false);
+    expect(sim.glider.d).toBeGreaterThan(SHIP.d1);
+  });
+});
+
+describe('what comes in as you near it, and the guns', () => {
+  it("blocks and clamps are out of the way far off, and home well before you're there", () => {
+    const ins = SOLIDS.filter((s) => s.near);
+    expect(ins.length).toBeGreaterThan(6);
+    for (const s of ins) {
+      expect(Math.abs(nearOff(s, s.d - 200))).toBeGreaterThan(15);
+      // (a second's flying to spare, flat out)
+      expect(Math.abs(nearOff(s, s.d - 48))).toBeLessThan(0.01);
+    }
+  });
+
+  it('every third ring hots your guns up, to a point; a crash costs you a step', () => {
+    const sim = new FlightSim(seeded(3));
+    sim.invulnerable = true;
+    const ups: number[] = [];
+    for (const r of RINGS.slice(0, 8)) {
+      Object.assign(sim.glider, { d: r.d - 1, x: r.ox, y: r.oy, vx: 0, vy: 0 });
+      for (const e of run(sim, 0.08)) if (e.type === 'guns') ups.push(e.gun);
+    }
+    expect(ups).toEqual([2, 3]);
+    expect(sim.gun).toBe(GUNS.top);
+    // Both wings at once
+    sim.bolts = [];
+    sim.glider.fireWait = 0;
+    run(sim, DT, { fireHeld: true });
+    expect(sim.bolts).toHaveLength(2);
+    sim.invulnerable = false;
+    Object.assign(sim.glider, { crashed: 0.01 });
+    run(sim, GLIDER.crash + 0.1);
+    expect(sim.gun).toBe(2);
   });
 });
 

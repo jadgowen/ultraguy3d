@@ -2744,6 +2744,24 @@ the words.
 - CULL plays back DEPTH, not VOLT (who isn't in this game); the cores it calls in are the ones you've met.
 - Rivet says how he knows its name.
 
+## Round 199: machines, built as machines
+
+- A kit for armour (src/render/armour.ts): bevelled plate, worn paint, pistons, hoses, bolts, glass. Every machine of
+  CULL's is made with it, with legs that step and joints that bend.
+- FOG is a drowned thing in a hood, Pip caged in its ribs, forty feet of it over the grove. CULL is a camera with a
+  real lens, an iris, barn doors it scowls with, and two hands to frame you in.
+- VERTEX, EDGE, FACE, DEPTH, RAY, SPLINE, NORMAL, SCALE and CLIP the same: plate over frame, and what works them showing.
+
+## Round 200: the long way round, again
+
+- The world runs out of paint (src/render/flight/unmade.ts): square by square, sea, cliff and sky, along the end of the
+  coast. The sky was always a box with pictures on.
+- A sea, cliffs, clouds; the Collector to fly through and bring down (src/render/flight/ship.ts); two whales.
+- The backface is a city painted at the bottom and only lines at the top; blocks drop into the lane.
+- The pipeline is eight-sided, each stage in its own way. The void is full of places you've been.
+- Every third ring makes the guns better: both wings, then hyper. A crash costs a step.
+- The glider, the machines and SKYBOX rebuilt.
+
 ## Next
 
 <!-- Add notes here as you play. -->

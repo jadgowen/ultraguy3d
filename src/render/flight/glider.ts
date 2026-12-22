@@ -4,6 +4,7 @@
 // and two engines that burn mint. Its air brakes stand up off the wing when you brake.
 // It faces -z; about 5.6 m across and 5.4 m long.
 import * as THREE from 'three';
+import { chamfer, hose, paint, parts, plate, rod, turned, wear } from '../armour';
 import { pip, type PipRig } from '../characters';
 
 const ORANGE = '#f28c28';
@@ -43,10 +44,7 @@ export class GliderModel {
   constructor(parent: THREE.Object3D) {
     parent.add(this.root);
     this.root.add(this.body);
-    const orange = new THREE.MeshStandardMaterial({ color: ORANGE, roughness: 0.45, metalness: 0.25, flatShading: true });
-    const light = new THREE.MeshStandardMaterial({ color: LIGHT, roughness: 0.4, metalness: 0.3, flatShading: true });
-    const metal = new THREE.MeshStandardMaterial({ color: '#7d8396', roughness: 0.35, metalness: 0.6, flatShading: true, side: THREE.DoubleSide });
-    const plum = new THREE.MeshStandardMaterial({ color: PLUM, roughness: 0.6, flatShading: true });
+    const orange = paint(ORANGE, { metal: 0.25, rough: 0.75, worn: 0.45 }), light = paint(LIGHT, { metal: 0.3, rough: 0.7, worn: 0.4 }), metal = paint('#6d7384', { metal: 0.7, rough: 0.75, worn: 0.5 }), plum = paint(PLUM, { metal: 0.4, rough: 0.8, worn: 0.4 });
     const glass = new THREE.MeshStandardMaterial({ color: '#9ff8e0', roughness: 0.05, metalness: 0.2, transparent: true, opacity: 0.45, emissive: '#1a6a5a', emissiveIntensity: 0.4 });
     this.nozzleMat = new THREE.MeshStandardMaterial({ color: '#1a2a28', emissive: MINT, emissiveIntensity: 1.6 });
     const add = (geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0, to: THREE.Object3D = this.body): THREE.Mesh => {
@@ -56,12 +54,37 @@ export class GliderModel {
       return mesh;
     };
 
-    // The fuselage: a long eight-sided body, its nose a gunmetal cone
-    add(new THREE.CylinderGeometry(0.42, 0.62, 3.4, 8).rotateX(Math.PI / 2), orange, 0, 0, 0.2);
-    add(new THREE.ConeGeometry(0.42, 1.5, 8).rotateX(-Math.PI / 2), metal, 0, 0, -2.2);
-    add(new THREE.SphereGeometry(0.1, 8, 6), this.nozzleMat, 0, 0, -2.95); // (its nose light)
-    // A plum stripe down its back
-    add(new THREE.BoxGeometry(0.24, 0.06, 3.0), plum, 0, 0.55, 0.3);
+    // Its frame and its skin: a long keel, orange plate over gunmetal, a needle of a nose with an intake under it,
+    // broad swept wings in panels with their tips bent down, a gun on each, two fat engines slung under the roots
+    wear(this.body, parts('glider', (f) => {
+      const F = Math.PI / 2;
+      f.put('metal', chamfer(0.86, 0.72, 4.0, 0.16, { tz: 0.96 }), 0, -0.06, 0.4).put('metal', turned([[0, 0], [0.4, 0], [0.33, 0.7], [0.2, 1.3], [0.09, 1.75], [0.05, 2.3], [0, 2.3]], 18), 0, -0.02, -1.55, -F);
+      f.put('plum', turned([[0.41, 0], [0.44, 0.04], [0.42, 0.22], [0.38, 0.24]], 20), 0, -0.02, -1.5, -F).put('dark', chamfer(0.5, 0.2, 0.7, 0.06), 0, -0.46, -0.95).put('orange', chamfer(0.66, 0.1, 1.1, 0.04), 0, -0.6, -0.7, 0.05);
+      // (its back: a spine, panels falling away either side)
+      f.put('plum', chamfer(0.22, 0.1, 1.5, 0.03), 0, 0.44, 1.55).put('dark', chamfer(0.3, 0.05, 1.0, 0.02), 0, 0.46, 1.5);
+      f.twice(() => {
+        f.put('orange', plate([[0.02, 1.9], [0.24, 1.7], [0.46, 0.4], [0.5, -2.3], [0.16, -2.4], [0.08, -0.2]], 0.1, 0.03), 0.0, 0.3, 0.05, -F, 0, -0.5).put('orange', chamfer(0.12, 0.42, 2.6, 0.04, { tz: 0.9 }), 0.46, -0.04, 0.7).put('light', chamfer(0.05, 0.1, 2.0, 0.02), 0.54, 0.04, 0.6);
+        f.put('orange', plate([[0.02, 1.5], [0.2, 1.2], [0.36, 0], [0.02, 0]], 0.08, 0.025), 0, 0.2, -1.45, -F, 0, -0.42);
+        // Wing: panels over a spar, a gap between each, an orange leading edge, flaps
+        f.put('metal', plate([[0.35, 1.35], [2.95, -0.95], [2.95, -1.5], [0.35, -1.75]], 0.09, 0.03), 0, -0.06, 0, -F, 0, 0);
+        for (const [a, b] of [[0.62, 1.3], [1.38, 2.05], [2.13, 2.78]]) { const y = (x: number) => 1.12 - (x - 0.35) * 0.885; f.put('light', plate([[a, y(a) - 0.16], [b, y(b) - 0.16], [b, -1.08], [a, -1.16]], 0.06, 0.02), 0, 0.02, 0, -F, 0, 0).put('dark', plate([[a, -1.2], [b, -1.12], [b, -1.42], [a, -1.56]], 0.07, 0.02), 0, -0.0, 0, -F, 0, 0); }
+        f.put('orange', chamfer(0.2, 0.2, 3.5, 0.06), 1.66, -0.05, -0.24, 0, 0.847, 0).put('plum', plate([[1.0, 0.3], [1.22, 0.1], [1.22, -1.02], [1.0, -1.05]], 0.1, 0.02), 0, 0.02, 0, -F, 0, 0);
+        for (let i = 0; i < 4; i++) f.put('steel', rod(0.022, 0.03, 6), 0.75 + i * 0.6, 0.06, 0.95 - i * 0.02);
+        // Its tip, bent down, and its gun
+        f.put('orange', plate([[-0.42, 0], [0.5, 0], [0.62, -1.0], [0.1, -1.02]], 0.08, 0.03), 2.98, 0.0, 1.2, 0, -F, 0.0).put('light', plate([[0.3, -0.7], [0.58, -0.7], [0.63, -1.06], [0.24, -1.08]], 0.1, 0.02), 2.98, 0, 1.2, 0, -F, 0);
+        f.put('plum', turned([[0, -0.9], [0.12, -0.9], [0.19, -0.7], [0.2, 0.5], [0.13, 0.7], [0, 0.7]], 16), 2.95, 0.04, 0.55, -F).put('steel', turned([[0, 0], [0.09, 0], [0.09, 0.5], [0.06, 0.52], [0.06, 0.95], [0.1, 0.97], [0.1, 1.15], [0.05, 1.15], [0.04, 0.9], [0, 0.9]], 12), 2.95, 0.04, -0.12, -F).put('light', chamfer(0.44, 0.06, 0.5, 0.02), 2.95, 0.04, 0.5);
+        // The engine: a cowl, a ring, a nozzle of petals, pipes into it
+        f.put('metal', turned([[0, -0.95], [0.24, -0.95], [0.34, -0.7], [0.36, 0.5], [0.3, 0.86], [0, 0.86]], 22), 0.85, -0.24, 1.35, F).put('orange', turned([[0.35, -0.5], [0.41, -0.46], [0.42, 0.1], [0.36, 0.16]], 22), 0.85, -0.24, 1.35, F).put('dark', turned([[0.2, 0], [0.3, 0], [0.33, 0.05], [0.27, 0.34], [0.22, 0.34], [0.24, 0.06]], 18), 0.85, -0.24, 2.18, F);
+        for (let i = 0; i < 10; i++) f.at(0.85, -0.24, 2.3, () => f.put('steel', chamfer(0.13, 0.03, 0.36, 0.01), 0, 0.31, 0, 0.14), 0, 0, (i * Math.PI) / 5);
+        f.put('orange', chamfer(0.12, 0.34, 1.0, 0.04), 0.85, 0.1, 1.25).put('dark', hose([[0.5, -0.2, 0.4], [0.7, -0.44, 0.7], [0.85, -0.5, 1.2]], 0.035, 12)).put('dark', chamfer(0.36, 0.3, 0.1, 0.04), 0.85, -0.24, 0.42);
+        // A small canted fin either side of the tail
+        f.put('orange', plate([[-0.3, 0], [0.5, 0], [0.75, 0.75], [0.4, 0.8]], 0.06, 0.02), 0.42, 0.2, 1.75, 0, -F, -0.5);
+      });
+      // The big fin
+      f.put('orange', plate([[-0.7, 0], [0.75, 0], [1.05, 1.2], [0.62, 1.25]], 0.1, 0.03), 0, 0.42, 1.35, 0, -F, 0).put('light', plate([[0.52, 1.0], [0.98, 1.0], [1.08, 1.32], [0.66, 1.34]], 0.13, 0.03), 0, 0.42, 1.35, 0, -F, 0).put('plum', plate([[0.55, 0.12], [0.76, 0.12], [0.98, 0.94], [0.78, 0.94]], 0.12, 0.02), 0, 0.42, 1.35, 0, -F, 0);
+      f.put('metal', chamfer(0.7, 0.5, 0.3, 0.1), 0, -0.04, 2.45).put('steel', turned([[0.38, 0], [0.42, 0.02], [0.42, 0.06], [0.36, 0.08]], 24), 0, 0.42, 0.75).put('metal', chamfer(0.5, 0.12, 0.1, 0.03), 0, 0.42, 0.32);
+    }, 1.1), { orange, light, metal, plum });
+    add(new THREE.SphereGeometry(0.06, 10, 8), this.nozzleMat, 0, -0.02, -3.86); // (its nose light)
     // The canopy, and him in it
     add(new THREE.SphereGeometry(0.5, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.9, 0.8, 1.8), glass, 0, 0.35, -0.6);
     const head = add(new THREE.SphereGeometry(0.27, 12, 10), orange, 0, 0.55, -0.45);
@@ -73,44 +96,16 @@ export class GliderModel {
     this.pip.root.position.set(0, 0.45, 0.75);
     this.body.add(this.pip.root);
 
-    // The wing: a broad delta, swept back, its tips bent down; an orange edge along the front
-    const wing = new THREE.Shape();
-    wing.moveTo(0, -1.3);
-    wing.lineTo(2.4, 0.9);
-    wing.lineTo(2.4, 1.55);
-    wing.lineTo(0, 1.6);
-    const wingGeo = new THREE.ExtrudeGeometry(wing, { depth: 0.1, bevelEnabled: false }).rotateX(Math.PI / 2);
     for (const side of [1, -1]) {
-      add(wingGeo.clone().scale(side, 1, 1), metal, side * 0.45, -0.05, 0);
-      // Leading edge
-      const edge = add(new THREE.BoxGeometry(0.12, 0.13, 3.25), orange, side * 1.65, -0.02, -0.2);
-      edge.rotation.y = side * 0.83;
-      // Tips bent down, and the laser pods on them
-      const tip = add(new THREE.BoxGeometry(0.08, 0.9, 0.75).translate(0, -0.45, 0), light, side * 2.85, 0, 1.22);
-      tip.rotation.z = side * 0.35;
-      add(new THREE.CylinderGeometry(0.14, 0.16, 1.6, 8).rotateX(Math.PI / 2), plum, side * 2.85, 0.02, 0.5);
-      add(new THREE.CylinderGeometry(0.05, 0.05, 0.6, 6).rotateX(Math.PI / 2), metal, side * 2.85, 0.02, -0.55);
-      this.muzzles.push(add(new THREE.SphereGeometry(0.22, 8, 6), new THREE.MeshBasicMaterial({ color: '#c8fff0', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }), side * 2.85, 0.02, -0.9));
+      this.muzzles.push(add(new THREE.SphereGeometry(0.24, 10, 8), new THREE.MeshBasicMaterial({ color: '#c8fff0', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }), side * 2.95, 0.04, -1.3));
       // An air brake, flat on the wing till you brake
-      const brake = add(new THREE.BoxGeometry(0.8, 0.05, 0.45).translate(0, 0, 0.22), plum, side * 1.4, 0.06, 0.8);
-      this.brakes.push(brake);
-      // The engine, under the wing's root
-      add(new THREE.CylinderGeometry(0.3, 0.34, 1.7, 10).rotateX(Math.PI / 2), metal, side * 0.85, -0.2, 1.4);
-      add(new THREE.CylinderGeometry(0.24, 0.24, 0.1, 10).rotateX(Math.PI / 2), this.nozzleMat, side * 0.85, -0.2, 2.27);
-      add(new THREE.BoxGeometry(0.1, 0.42, 0.8), orange, side * 0.85, 0.12, 1.2); // its pylon
+      this.brakes.push(add(chamfer(0.7, 0.05, 0.4, 0.015).translate(0, 0, 0.2), light, side * 1.72, 0.1, 0.62));
+      add(new THREE.CylinderGeometry(0.21, 0.21, 0.06, 16).rotateX(Math.PI / 2), this.nozzleMat, side * 0.85, -0.24, 2.24);
     }
-    // One fin, swept, orange with a light tip
-    const fin = new THREE.Shape();
-    fin.moveTo(0, 0);
-    fin.lineTo(1.3, 0);
-    fin.lineTo(1.4, 1.1);
-    fin.lineTo(1.0, 1.15);
-    add(new THREE.ExtrudeGeometry(fin, { depth: 0.08, bevelEnabled: false }).rotateY(-Math.PI / 2).translate(0.04, 0, 0), orange, 0, 0.35, 0.6);
-    add(new THREE.BoxGeometry(0.1, 0.1, 0.45), light, 0, 1.47, 1.82);
     // Flames
     this.flameMat = new THREE.MeshBasicMaterial({ color: MINT, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false });
     for (const side of [1, -1]) {
-      const f = add(new THREE.ConeGeometry(0.22, 1, 10).rotateX(Math.PI / 2).translate(0, 0, 0.5), this.flameMat, side * 0.85, -0.2, 2.3);
+      const f = add(new THREE.ConeGeometry(0.22, 1, 10).rotateX(Math.PI / 2).translate(0, 0, 0.5), this.flameMat, side * 0.85, -0.24, 2.36);
       this.flames.push(f);
     }
     this.body.traverse((o) => {
@@ -121,8 +116,8 @@ export class GliderModel {
   /** Where its two engines' nozzles are, in the world (for the trails). */
   engines(left: THREE.Vector3, right: THREE.Vector3): void {
     this.root.updateMatrixWorld(true);
-    this.body.localToWorld(left.set(-0.85, -0.2, 2.35));
-    this.body.localToWorld(right.set(0.85, -0.2, 2.35));
+    this.body.localToWorld(left.set(-0.85, -0.24, 2.5));
+    this.body.localToWorld(right.set(0.85, -0.24, 2.5));
   }
 
   update(dt: number, p: GliderPose): void {

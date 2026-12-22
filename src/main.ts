@@ -19,7 +19,7 @@ import { OVERDRIVE } from './game/overdrive';
 import { type FrameInput, Input } from './input';
 import { BOSS_THEMES, CHAPTERS, type Chapter } from './levels';
 import { BOSS_D, LEGS } from './flight/course';
-import { FLIGHT_STEP, type FlightEvent, FlightSim, GLIDER } from './flight/flight';
+import { FLIGHT_STEP, type FlightEvent, FlightSim, GLIDER, GUNS } from './flight/flight';
 import { FlightView } from './render/flight/view';
 import { FALL, FallScene, fallLines } from './render/fall';
 import { skinLook } from './render/skins';
@@ -5921,7 +5921,8 @@ function flightFrame(dt: number): void {
   // SKYBOX unfolded into its net: its last stand, and its music's
   if (fs.boss?.phase === 'net') sound.lastPhase();
   // (CULL's bar: full, and it stays full)
-  hud.setBoss(bar ? { name: 'SKYBOX', ...bar } : am?.arrived && am.down <= 0 ? { name: 'CULL', hp: 1, max: 1 } : null);
+  const heart = fs.heartBar();
+  hud.setBoss(bar ? { name: 'SKYBOX', ...bar } : heart ? { name: 'THE COLLECTOR', ...heart } : am?.arrived && am.down <= 0 ? { name: 'CULL', hp: 1, max: 1 } : null);
   // (Drawn where things will be by now, between the sim's steps: smooth whatever the screen's rate)
   fl.view.frame(fs, playing ? dt : 0, fs.time, camera, playing && !talking ? fl.acc : 0);
   // The glider's boost: its cruise is no lines, its full boost is all of them
@@ -6095,6 +6096,19 @@ function flightEvent(e: FlightEvent): void {
     case 'ring':
       sound.play('pickup', { volume: 0.7, rate: 1.3 });
       hud.say('+SHIELD', 0.8);
+      break;
+    // Rings do your guns good: every third one, they're up a step
+    case 'guns':
+      hud.say(e.gun >= GUNS.top ? 'LASERS: HYPER!' : 'LASERS: TWIN!', 1.4);
+      sound.play('checkpoint', { volume: 0.7, rate: 1.3 });
+      if (!said.has('guns')) { said.add('guns'); say(SORTIE.guns); }
+      break;
+    case 'shipDown':
+      hud.say('COLLECTOR DOWN!', 2.2);
+      sound.play('explode', { volume: 1, rate: 0.5 });
+      sound.play('crumble', { volume: 0.9, rate: 0.5 });
+      rumble(input.padDevice, 700, 0.8, 0.8);
+      say(SORTIE.shipDown, true);
       break;
     case 'cue': say(SORTIE[e.id]); break;
     case 'leg': hud.note(e.name, '', 2.5, '#8cc8ff'); break;

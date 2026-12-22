@@ -8,9 +8,12 @@
 //
 // Five legs:
 //  - THE COAST (the finished world, the last of it): a blue sea, cliffs either side, rock arches and sea
-//    stacks to weave through, darts coming head on, across and from behind.
+//    stacks to weave through, darts coming head on, across and from behind. Then THE COLLECTOR (SHIP): the
+//    great twin-hulled thing CULL's pieces go home in, that you fly down the middle of, its guns on you and
+//    its heart at the far end. Break the heart and it goes down.
 //  - THE BACKFACE: the world's unfinished back, grey and untextured, a city of blank blocks. Towers in
-//    the lane, walkways across it, gates with a hole in them; pylons on the roofs, kites behind you.
+//    the lane, walkways across it, gates with a hole in them; pylons on the roofs, kites behind you. Blocks
+//    drop into the lane ahead of you (Solid.near).
 //  - THE PIPELINE: under the backface, where the world is drawn, every frame: a long square tunnel, its
 //    stages painted on its walls (VERTEX, RASTER, FRAGMENT). Things in it move: pistons out of the walls,
 //    a gate whose hole slides, raster bars sweeping up and down, crushers from above and below. Strips
@@ -69,8 +72,13 @@ export function legAt(d: number): (typeof LEGS)[number] {
  * strip: a snake of triangles, one after another down the same winding way (1 each; all of them, a bonus).
  * seeker: a mine that homes in on you, slowly (2); a roll knocks it away (it's done for).
  * carrier: a big slow ship that gets ahead of you and paces you, launching darts and firing fans (16).
+ * heart: the Collector's, hung in the middle of it at its far end: break it and the whole ship goes down (36).
  */
-export type CraftKind = 'dart' | 'kite' | 'spinner' | 'pylon' | 'strip' | 'seeker' | 'carrier';
+export type CraftKind = 'dart' | 'kite' | 'spinner' | 'pylon' | 'strip' | 'seeker' | 'carrier' | 'heart';
+
+/** THE COLLECTOR: where it lies (d), the line its twin hulls keep either side of (world x: the rail hardly
+ *  swings there), how far off that line their inner walls are, and where its heart hangs. */
+export const SHIP = { d0: 1500, d1: 1880, x: -15.5, wall: 26, heart: { d: 1846, oy: 19 } } as const;
 
 /**
  * How a wave flies.
@@ -103,11 +111,26 @@ export interface Solid {
   min: Vec3;
   max: Vec3;
   /** What it looks like (src/render/flight/world.ts). */
-  look: 'rock' | 'arch' | 'tower' | 'walk' | 'gate' | 'slab' | 'stack' | 'piston' | 'bar';
+  look: 'rock' | 'arch' | 'tower' | 'walk' | 'gate' | 'slab' | 'stack' | 'piston' | 'bar' | 'hull' | 'block';
   d: number;
   /** It moves (the pipeline's): along `axis`, between 0 and `amp` metres from where it's put, and back, every
    *  `period` seconds (`phase`, 0..1, where in that it starts). */
   move?: { axis: 'x' | 'y'; amp: number; period: number; phase: number };
+  /** It isn't there yet: it comes in along `axis` from `from` metres off as you near it, setting off when you're
+   *  `at` metres short of it and home (where it's put) by `by`. */
+  near?: { axis: 'x' | 'y'; from: number; at: number; by: number };
+  /** Part of the Collector: gone when it goes down. */
+  ship?: boolean;
+  /** (On a gate's first wall) the hole in it: its middle and size, in rail offsets. */
+  hole?: { cx: number; cy: number; w: number; h: number };
+}
+
+/** How far a solid that comes in as you near it still is from home, with you at `d` (0: home, or not that sort). */
+export function nearOff(s: Solid, d: number): number {
+  const n = s.near;
+  if (!n) return 0;
+  const k = Math.max(0, Math.min(1, (n.at - (s.d - d)) / (n.at - n.by)));
+  return n.from * (1 - k * k); // (faster and faster: it's falling)
 }
 
 /** How far a moving solid is from where it's put, at time t (0 if it doesn't move). */
@@ -117,10 +140,10 @@ export function moveOff(s: Solid, t: number): number {
   return m.amp * (0.5 - 0.5 * Math.cos(((t / m.period + m.phase) % 1) * Math.PI * 2));
 }
 
-/** Where a solid is at time t (into `out`). */
-export function solidAt(s: Solid, t: number, out: Solid): Solid {
-  const o = moveOff(s, t);
-  const dx = s.move?.axis === 'x' ? o : 0, dy = s.move?.axis === 'y' ? o : 0;
+/** Where a solid is at time t, with you at `d` (left out: come and gone, everything's home), into `out`. */
+export function solidAt(s: Solid, t: number, out: Solid, d = Infinity): Solid {
+  const o = moveOff(s, t), n = d === Infinity ? 0 : nearOff(s, d);
+  const dx = (s.move?.axis === 'x' ? o : 0) + (s.near?.axis === 'x' ? n : 0), dy = (s.move?.axis === 'y' ? o : 0) + (s.near?.axis === 'y' ? n : 0);
   out.min = { x: s.min.x + dx, y: s.min.y + dy, z: s.min.z };
   out.max = { x: s.max.x + dx, y: s.max.y + dy, z: s.max.z };
   out.look = s.look;
@@ -168,8 +191,17 @@ function gate(d: number, cx: number, cy: number, w: number, h: number, look: Sol
     box(look, d - 1.5, d + 1.5, cx + w / 2, X, B, T),
     box(look, d - 1.5, d + 1.5, cx - w / 2, cx + w / 2, B, cy - h / 2),
     box(look, d - 1.5, d + 1.5, cx - w / 2, cx + w / 2, cy + h / 2, T),
-  ].map((s) => ({ ...s, move }));
+  ].map((s, i) => (i ? { ...s, move } : { ...s, move, hole: { cx, cy, w, h } }));
 }
+
+/** A span of the Collector, wall to wall (it's straight: the rail's swing taken out), or part of the way. */
+function span(d: number, depth: number, x0: number, x1: number, y0: number, y1: number, near?: Solid['near']): Solid {
+  return { look: 'hull', ship: true, d, min: { x: SHIP.x + x0, y: y0, z: -d - depth / 2 }, max: { x: SHIP.x + x1, y: y1, z: -d + depth / 2 }, near };
+}
+
+/** Blocks that drop out of the sky as you come, and leave a way through: each [ox0, ox1, oy0, oy1]. */
+const drop = (d: number, blocks: [number, number, number, number][]): Solid[] =>
+  blocks.map(([x0, x1, y0, y1], i) => ({ ...box('block', d - 6, d + 6, x0, x1, y0, y1), near: { axis: 'y', from: 90, at: 150 - i * 14, by: 74 - i * 12 } }));
 
 /** A piston: a block out of a wall (`from`), pushing `reach` metres into the lane and back. */
 function piston(d: number, from: 'left' | 'right' | 'floor' | 'ceiling', reach: number, period: number, phase: number, depth = 8): Solid {
@@ -203,7 +235,15 @@ export const SOLIDS: Solid[] = [
   box('stack', 1350, 1358, -2, 6, 0, 30),
   box('stack', 1400, 1408, -16, -9, 0, 30),
   box('stack', 1400, 1408, 9, 16, 0, 30),
-  ...arch(1700, 0, 18, 10),
+  // The Collector: beams over and under you between its hulls, struts, and clamps that come out of its walls
+  span(1545, 9, -SHIP.wall, SHIP.wall, 0, 8),
+  span(1592, 9, -SHIP.wall, SHIP.wall, 17, 23),
+  span(1636, 8, -4, 4, 0, 40),
+  span(1688, 12, -SHIP.wall, -6, 0, 40, { axis: 'x', from: -20, at: 130, by: 55 }),
+  span(1688, 12, 8, SHIP.wall, 0, 40, { axis: 'x', from: 20, at: 130, by: 55 }),
+  span(1738, 9, -SHIP.wall, SHIP.wall, 11, 15.5),
+  span(1786, 8, -13, -5, 0, 40),
+  span(1786, 8, 6, 14, 0, 40),
   // The backface: towers in the lane, walkways across it, gates
   box('tower', 2150, 2162, -20, -6, 0, 60),
   box('tower', 2250, 2262, 6, 20, 0, 60),
@@ -215,10 +255,12 @@ export const SOLIDS: Solid[] = [
   box('tower', 2900, 2912, -20, -2, 0, 60),
   box('tower', 2960, 2972, 2, 20, 0, 60),
   box('tower', 3020, 3032, -20, -2, 0, 60),
+  ...drop(3116, [[-24, -5, 0, 26], [6, 24, 0, 34]]),
   ...gate(3200, 8, 8, 10, 9),
   ...gate(3260, -6, 18, 10, 9),
   box('walk', 3420, 3426, -30, 30, 11, 14),
   box('tower', 3560, 3572, -4, 6, 0, 60),
+  ...drop(3700, [[-24, 24, 0, 8], [-24, 24, 18, 36]]),
   ...gate(3800, 0, 13, 12, 10),
   // The pipeline. VERTEX: pistons out of the walls, then the floor
   piston(4260, 'left', 17, 3.6, 0),
@@ -246,6 +288,8 @@ export const SOLIDS: Solid[] = [
   box('slab', 5920, 5932, -16, -4, 4, 18),
   box('slab', 5960, 5972, 4, 16, 9, 23),
   box('slab', 6200, 6212, -8, 8, 8, 14),
+  { ...box('slab', 6320, 6334, -30, -7, 0, 28), near: { axis: 'x', from: -30, at: 160, by: 60 } },
+  { ...box('slab', 6320, 6334, 7, 30, 0, 28), near: { axis: 'x', from: 30, at: 160, by: 60 } },
   ...gate(6450, 0, 13, 14, 12, 'slab'),
   box('slab', 6600, 6612, -16, -5, 3, 24),
   box('slab', 6660, 6672, 5, 16, 3, 24),
@@ -256,7 +300,8 @@ export const RINGS: Ring[] = [
   { d: 420, ox: 0, oy: 8 },
   { d: 860, ox: -10, oy: 18 },
   { d: 1200, ox: 8, oy: 6 },
-  { d: 1700, ox: 0, oy: 5 },
+  { d: 1569, ox: 2, oy: 13 },
+  { d: 1712, ox: 3, oy: 20 },
   { d: 2356 + 15, ox: 0, oy: 5 },
   { d: 2760, ox: -8, oy: 12 },
   { d: 3200, ox: 8, oy: 8 },
@@ -283,8 +328,15 @@ export const WAVES: Wave[] = [
   { d: 1160, kind: 'dart', pattern: 'cross', n: 5, oy: 9, dir: -1 },
   { d: 1240, kind: 'kite', pattern: 'chase', n: 1, ox: 0, oy: 12 },
   { d: 1480, kind: 'dart', pattern: 'headon', n: 5, ox: 4, oy: 15, spread: 5 },
-  { d: 1560, kind: 'dart', pattern: 'dive', n: 3, ox: 6, oy: 8, spread: 6 },
-  { d: 1820, kind: 'dart', pattern: 'cross', n: 6, oy: 12, dir: 1 },
+  // (the Collector's guns, on its walls, and its heart)
+  { d: 1566, kind: 'pylon', pattern: 'fixed', ox: -17, oy: 15 },
+  { d: 1614, kind: 'pylon', pattern: 'fixed', ox: 17, oy: 9 },
+  { d: 1660, kind: 'pylon', pattern: 'fixed', ox: -17, oy: 18 },
+  { d: 1714, kind: 'pylon', pattern: 'fixed', ox: 18, oy: 12 },
+  { d: 1762, kind: 'pylon', pattern: 'fixed', ox: -15, oy: 8 },
+  { d: 1762, kind: 'pylon', pattern: 'fixed', ox: 18, oy: 20 },
+  { d: SHIP.heart.d, kind: 'heart', pattern: 'fixed', ox: 0, oy: SHIP.heart.oy },
+  { d: 1900, kind: 'dart', pattern: 'cross', n: 6, oy: 12, dir: 1 },
   // The backface
   { d: 2156, kind: 'pylon', pattern: 'fixed', ox: -5, oy: 16 },
   { d: 2256, kind: 'pylon', pattern: 'fixed', ox: 5, oy: 10 },
@@ -333,11 +385,14 @@ export const WAVES: Wave[] = [
 export const CUES: Cue[] = [
   { d: 60, id: 'launch' },
   { d: 400, id: 'arches' },
+  { d: 700, id: 'whale' },
   { d: 830, id: 'behind' },
   { d: 1250, id: 'kite' },
-  { d: 1950, id: 'backface' },
+  { d: 1395, id: 'collector' },
+  { d: 1960, id: 'backface' },
   { d: 2140, id: 'pylons' },
   { d: 2730, id: 'gate' },
+  { d: 2985, id: 'blocks' },
   { d: 3460, id: 'spinners' },
   { d: 3930, id: 'pipeline' },
   { d: 4100, id: 'strips' },
@@ -346,6 +401,7 @@ export const CUES: Cue[] = [
   { d: 4900, id: 'carrier' },
   { d: 5090, id: 'crushers' },
   { d: 5410, id: 'void' },
-  { d: 5900, id: 'deep' },
+  { d: 5660, id: 'pieces' },
+  { d: 6090, id: 'deep' },
   { d: 6700, id: 'ahead' },
 ];

@@ -13,7 +13,7 @@ import { CraftMeshes, ShotMeshes } from './craft';
 import { GliderModel } from './glider';
 import { LOOKS, SkyDome, blendLook } from './sky';
 import { SkyboxMesh } from './skybox';
-import { CourseScenery } from './world';
+import { CourseScenery, shipFire } from './world';
 
 /** How far the sky takes to change, either side of a leg's start. */
 const BLEND = 220;
@@ -27,6 +27,7 @@ const SPARKS: Record<string, string[]> = {
   strip: ['#3cf0ff', '#ff6ad8', '#ffffff'],
   seeker: ['#ff3a3a', '#ffb040', '#23252f', '#ffffff'],
   carrier: ['#ffb040', '#8ad8ff', '#4a4f60', '#ffffff', '#ff3a5a'],
+  heart: ['#ffb040', '#ffffff', '#ff6a20', '#ff3a5a'],
 };
 
 const sameTarget = (a: Target, b: Target): boolean =>
@@ -124,8 +125,10 @@ export class FlightView {
   private readonly lookAtV = new THREE.Vector3();
   private readonly cam = new THREE.Vector3();
   private readonly you = new THREE.Vector3();
+  private readonly here = new THREE.Vector3();
   private readonly look = new THREE.Vector3();
   private placed = false;
+  private env: THREE.WebGLRenderTarget | null = null;
   private shake = 0;
   private fired = 0;
   /** The camera's d, held still while you crash. */
@@ -197,11 +200,17 @@ export class FlightView {
           this.fired = sim.glider.wing;
           break;
         case 'craftKilled':
-          if (e.kind === 'carrier') {
-            for (let i = 0; i < 3; i++) this.particles.burst(e.at, SPARKS.carrier, 40, 10 + i * 8, 0.5, 1.4, 2);
+          if (e.kind === 'carrier' || e.kind === 'heart') {
+            for (let i = 0; i < 3; i++) this.particles.burst(e.at, SPARKS[e.kind], 40, 10 + i * 8, 0.5, 1.4, 2);
             this.shake = Math.max(this.shake, 0.5);
           } else this.particles.burst(e.at, SPARKS[e.kind], e.kind === 'panel' ? 40 : 26, 14, 0.35, 0.9, 4);
           this.impacts.spawn(e.at, '#ffb040');
+          break;
+        case 'shipDown':
+          this.shake = 1;
+          break;
+        case 'guns':
+          this.particles.burst(sim.gliderPos(), ['#ffffff', '#ffd060', '#7dffd8'], 34, 9, 0.18, 0.7, 0);
           break;
         case 'stripClear':
           this.particles.burst(e.at, ['#3cf0ff', '#ff6ad8', '#ffffff', '#ffe060'], 50, 18, 0.4, 1.1, 0);
@@ -326,7 +335,7 @@ export class FlightView {
    * stutters the first time it shows.
    */
   warm(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera): void {
-    const kinds = ['dart', 'kite', 'spinner', 'pylon', 'panel', 'strip', 'seeker', 'carrier'] as const;
+    const kinds = ['dart', 'kite', 'spinner', 'pylon', 'panel', 'strip', 'seeker', 'carrier', 'heart'] as const;
     const roots = this.crafts.warm(kinds);
     for (const r of roots) this.world.add(r);
     const shown: THREE.Object3D[] = [];
@@ -336,6 +345,15 @@ export class FlightView {
         o.visible = true;
       }
     });
+    // Something for all that metal to reflect: its own sky
+    const only = new THREE.Scene(), was = this.sky.root.parent!, pmrem = new THREE.PMREMGenerator(renderer);
+    only.add(this.sky.root);
+    this.sky.set(blendLook(LOOKS.coast, LOOKS.coast, 0), new THREE.Vector3());
+    this.env ??= pmrem.fromScene(only, 0.02, 1, 900);
+    pmrem.dispose();
+    was.add(this.sky.root);
+    this.scene.environment = this.env.texture;
+    this.scene.environmentIntensity = 0.45;
     renderer.compile(this.scene, camera);
     for (const o of shown) o.visible = false;
     for (const r of roots) this.world.remove(r);
@@ -363,11 +381,13 @@ export class FlightView {
     this.fog.far = look.far;
     this.sun.color.copy(look.sun);
     this.sun.intensity = look.sunI;
-    this.sun.position.set(at.x + 80, at.y + 160, at.z + 60);
+    // (off the coast it's where you can see it, more or less: round to the side, so what faces you is lit)
+    this.sun.position.set(at.x + 130, at.y + 110, at.z + 40);
     this.sun.target.position.copy(at);
     this.hemi.color.copy(look.sky);
     this.hemi.groundColor.copy(look.ground);
     this.scene.background = look.fog;
+    this.scene.environmentIntensity = 0.45 * (1 - 0.6 * look.stars);
     // The glider
     const slope = railSlope(g.d);
     const spin = g.roll > 0 ? g.rollDir * -(1 - g.roll / GLIDER.roll.time) * Math.PI * 2 : 0;
@@ -383,7 +403,15 @@ export class FlightView {
     });
     this.fired = 0;
     // The rest
-    this.scenery.update(time, shownD, sim.rings, sim.time + ahead);
+    const sunk = sim.shipDown === null ? -1 : sim.time + ahead - sim.shipDown;
+    this.scenery.update(time, shownD, sim.rings, sim.time + ahead, this.fog, this.here.set(at.x, at.y, at.z), sunk);
+    // The Collector going down: fires all along it, and what it had aboard blown out into the sky
+    if (sunk >= 0 && sunk < 9 && dt > 0 && Math.random() < dt * 9) {
+      const f = shipFire(Math.random, sunk);
+      this.particles.burst(f, ['#ff6a20', '#ffb040', '#ffffff', '#3a3440'], 26, 20, 1.3, 1.6, 3);
+      this.impacts.spawn(f, '#ffb040');
+      this.shake = Math.max(this.shake, 0.18);
+    }
     this.crafts.sync(sim.crafts, this.you.set(at.x, at.y, at.z), time, dt, ahead);
     this.shots.sync(sim, time, ahead);
     const b = sim.boss;
@@ -467,11 +495,11 @@ export class FlightView {
       camera.fov += (fov - camera.fov) * Math.min(1, dt * 5);
       camera.updateProjectionMatrix();
     }
-    if (camera.far < 600) {
-      camera.far = 600;
+    if (camera.far < 700) {
+      camera.far = 700;
       camera.updateProjectionMatrix();
     }
-    this.sky.set(look, camera.position);
+    this.sky.set(look, camera.position, shownD, time);
     // The reticle: down the lasers' line; red when it's on something
     const aim = sim.aim();
     const nose = sim.nose();
@@ -516,6 +544,7 @@ export class FlightView {
   }
 
   dispose(): void {
+    this.env?.dispose();
     this.scene.traverse((o) => {
       const m = o as THREE.Mesh;
       m.geometry?.dispose?.();

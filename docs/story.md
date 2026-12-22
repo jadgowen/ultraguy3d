@@ -288,14 +288,17 @@ nothing left but thread. The first time in, a cinematic: an empty hall, and then
 walk on, so Rivet builds the **UltraGlider** out of the Hauler's spare parts: orange, a mint canopy, a delta wing
 with its tips bent down. Pip rides in the bubble behind you. An on-rails flight, a nod to the old rail
 shooters the way the first UltraGuy game nodded to the old games:
-- *The coast,* the last of the finished world: sea, cliffs, rock arches and sea stacks, darts head on, across
-  and from behind. *The backface:* grey blocks, missing-texture checks, buildings that are only their edges,
-  towers, walkways and gates in the lane, guns on the towers, kites. *The void:* slabs adrift, spinners sown
-  like mines, lit frames across the lane. Between the backface and the void, *the pipeline:* a square tunnel where
-  the world is drawn, its stages painted on its walls, with pistons, raster bars and crushers going in and out of
-  the lane; strips of triangles snake through it, seekers home in, and a carrier lets out darts.
+- *The coast,* the last of the finished world: sea, cliffs, cottages, rock arches and sea stacks, a whale. A square
+  of it here and there has no paint on it, then a dozen, sky and all; and where they start to spread, *the
+  Collector:* CULL's ship, twin hulls full of the pieces it's taken, that you fly down the middle of. Put out
+  the light at its far end and it goes down.
+- *The backface:* a city nobody finished, painted at the bottom, clay above, lines at the top; gates and
+  walkways, blocks that drop in front of you. *The pipeline:* where the world is drawn, each stage of it in its own
+  way: VERTEX's nets, RASTER's squares, FRAGMENT's running colour, OUTPUT a picture of the sky you left. *The
+  void:* pieces of the places you've been, adrift, and another whale, who only ever got her lines.
 - Lasers (hold fire), the Ultra Blast as a homing bolt, a barrel roll that knocks shots back, boost and brake,
-  a shield that rings top back up, HITS counted (130 is an ACE). Hits become bolts.
+  a shield that rings top back up, guns that every third ring makes better, HITS counted (150 is an ACE). Hits
+  become bolts.
 - *Boss: SKYBOX,* the box the sky is painted on. A cube 26 m on a side, day outside and night inside, keeping
   ahead of you. Its near face is nine tiles of one picture: the outer ones slide open on guns (shoot them open)
   and it flings panels of sky. Break five and the face falls away: inside is its sun, drawing horizons at you
