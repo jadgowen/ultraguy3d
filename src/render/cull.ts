@@ -1,9 +1,9 @@
-// CULL, drawn: the camera itself, come to look for you. A dark, glossy housing traced in white light, a lens
-// barrel at its front with knurled rings, a glass eye and an iris of eight blades round a pupil that glows,
-// red as it winds up. Out of the lens reaches its view: a frustum of thin light lines with a near plane that
-// keeps sweeping out along it to the far one. Viewfinder brackets hang round it, a red REC lamp blinks on
-// top, bits of the world it's culled orbit it as little cubes, and under it hangs a shroud of black slats
-// that sway: it hovers, it doesn't stand.
+// CULL, drawn: the camera itself, come to look for you. A tall black machine with a cinema camera for a head: two film
+// magazines up behind, their reels turning; a barrel of knurled rings, coated glass, an iris of nine blades round a pupil that
+// glows, red as it winds up; and four barn doors round that, which it scowls with. Under it a chest of plate, two long arms,
+// a cape of black slats that sways, and a folded tripod: it hovers, it doesn't stand. As it lines you up, its hands come up
+// either side of its lens and frame you between them. Out of the lens reaches its view: a frustum of thin light, a near plane
+// sweeping out along it to the far one. A red REC lamp blinks; bits of the world it's culled orbit it as little cubes.
 // Round it goes its armour: six panels of dark glass, one gone for every one it's thrown. Open, it flickers, grey.
 // Its pictures of itself are just that, flat; its great form is itself, many times the size; and in through that
 // one's lens there's a round floor of glass, its iris closing in over it, and its heart, a light with nothing round it.
@@ -18,10 +18,12 @@ import { DepthMesh } from './depth';
 import { EdgeMesh } from './edge';
 import { VertexMesh } from './vertex';
 import { PanelMeshes } from './panels';
+import { type Finish, chamfer, drumPlate, hoop, hose, paint, parts, pipe, plate, ball, ballPlate, rod, turned, wear } from './armour';
+import { rimLight } from './enemyModels';
 import { type PipRig, animatePip, pip } from './characters';
 
 const WARM = new THREE.Color('#ffd8a0');
-const BLACK = new THREE.Color('#0a0a12');
+const BLACK = new THREE.Color('#1b1c24');
 const GREY = new THREE.Color('#8a8a96');
 const WHITE = new THREE.Color('#f4f4ff');
 const RED = new THREE.Color('#ff2a3a');
@@ -30,7 +32,9 @@ const TEAL = new THREE.Color('#9af0e0');
 const CY = CULL.centreY + 0.1;
 const SLATS = 16;
 const BITS = 10;
-const BLADES = 8;
+const BLADES = 9;
+/** Its arms: how long, shoulder to elbow and elbow to wrist. */
+const ARM = 0.86;
 
 const damp = (a: number, b: number, rate: number, dt: number) => b + (a - b) * Math.exp(-rate * dt);
 
@@ -52,22 +56,91 @@ function frame(w: number, h: number, r: number, m: THREE.Material): THREE.Group 
   return g;
 }
 
-/** A box with rounded edges, centred. */
-function roundedBox(w: number, h: number, d: number, r: number): THREE.BufferGeometry {
-  const s = new THREE.Shape();
-  const x = -w / 2 + r, y = -h / 2 + r, iw = w - 2 * r, ih = h - 2 * r;
-  s.moveTo(x, y - r);
-  s.lineTo(x + iw, y - r);
-  s.quadraticCurveTo(x + iw + r, y - r, x + iw + r, y);
-  s.lineTo(x + iw + r, y + ih);
-  s.quadraticCurveTo(x + iw + r, y + ih + r, x + iw, y + ih + r);
-  s.lineTo(x, y + ih + r);
-  s.quadraticCurveTo(x - r, y + ih + r, x - r, y + ih);
-  s.lineTo(x - r, y);
-  s.quadraticCurveTo(x - r, y - r, x, y - r);
-  const g = new THREE.ExtrudeGeometry(s, { depth: d - 2 * r, bevelEnabled: true, bevelThickness: r, bevelSize: 0, bevelSegments: 3, curveSegments: 4 });
-  g.translate(0, 0, -(d - 2 * r) / 2);
-  return g;
+const v3 = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+/** A limb's length from `a` to `b` (it's built down its own -y), its front (-z) turned to `front`. */
+function along(g: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3, front: THREE.Vector3): void {
+  const y = a.clone().sub(b).normalize(), z = front.clone().negate().addScaledVector(y, front.dot(y)).normalize();
+  g.position.copy(a);
+  g.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(y, z), y, z));
+}
+/** Where an elbow goes: `a` to `b`, both halves `l` long, bending towards `out`. */
+function elbow(a: THREE.Vector3, b: THREE.Vector3, l: number, out: THREE.Vector3): THREE.Vector3 {
+  const d = b.clone().sub(a), n = Math.min(d.length(), l * 1.98), way = d.normalize();
+  const side = out.clone().addScaledVector(way, -out.dot(way)).normalize();
+  return a.clone().addScaledVector(way, n / 2).addScaledVector(side, Math.sqrt(l * l - (n * n) / 4));
+}
+
+/** Its head: the camera (its lens looks along -z, from its middle). */
+const camera = () => parts('cullHead', (f) => {
+  // The body of it: a deep box, stepped, plates over plates
+  f.put('hull', chamfer(0.72, 0.74, 0.92, 0.09), 0, 0, 0.3).put('steel', chamfer(0.78, 0.42, 0.62, 0.05), 0, -0.02, 0.32).put('frame', chamfer(0.56, 0.6, 0.3, 0.05, { tx: 0.86, tz: 0.8 }), 0, -0.02, 0.86);
+  f.put('hull', chamfer(0.86, 0.2, 0.78, 0.06, { tx: 0.8, tz: 0.84 }), 0, 0.38, 0.22).put('hull', chamfer(0.8, 0.16, 0.7, 0.05, { tx: 1.1 }), 0, -0.38, 0.26);
+  f.twice(() => {
+    f.put('hull', plate([[-0.42, -0.24], [0.26, -0.3], [0.42, -0.08], [0.42, 0.18], [0.2, 0.3], [-0.42, 0.24]], 0.06, 0.02), 0.41, 0, 0.3, 0, Math.PI / 2, 0);
+    f.put('edge', new THREE.BoxGeometry(0.012, 0.018, 0.5), 0.446, 0.13, 0.3).put('dark', new THREE.BoxGeometry(0.02, 0.07, 0.34), 0.437, -0.1, 0.36);
+    for (let i = 0; i < 6; i++) f.put('steel', new THREE.BoxGeometry(0.018, 0.075, 0.018), 0.445, -0.1, 0.22 + i * 0.055, 0.4);
+    f.put('steel', rod(0.055, 0.05, 14), 0.45, 0.0, 0.62, 0, 0, Math.PI / 2).put('chrome', rod(0.022, 0.08, 10), 0.46, 0.0, 0.62, 0, 0, Math.PI / 2);
+    // Little eyes beside the big one: a rangefinder, a meter
+    f.put('steel', rod(0.075, 0.2, 16), 0.45, 0.26, -0.14, Math.PI / 2).put('dark', rod(0.056, 0.03, 16), 0.45, 0.26, -0.24, Math.PI / 2).put('glass', ball(0.052, 12), 0.45, 0.26, -0.225, 0, 0, 0, [1, 1, 0.5]);
+    f.put('steel', rod(0.05, 0.16, 14), 0.46, -0.24, -0.16, Math.PI / 2).put('glass', ball(0.036, 10), 0.46, -0.24, -0.235, 0, 0, 0, [1, 1, 0.5]);
+    f.put('rubber', hose([[0.26, -0.36, 0.7], [0.36, -0.5, 0.86], [0.28, -0.62, 0.62], [0.16, -0.66, 0.4]], 0.032, 18)).put('rubber', hose([[0.16, 0.3, 0.96], [0.3, 0.05, 1.1], [0.24, -0.4, 1.0], [0.12, -0.66, 0.6]], 0.026, 20));
+    // The rails under it, for its barrel
+    f.put('chrome', rod(0.022, 0.86, 10), 0.2, -0.5, -0.26, Math.PI / 2);
+  });
+  f.put('frame', chamfer(0.5, 0.05, 0.1, 0.015), 0, -0.5, -0.56).put('frame', chamfer(0.5, 0.05, 0.1, 0.015), 0, -0.5, -0.1);
+  // The two magazines, up behind: round ends, a strap between them, a bolt in the middle of each
+  for (const [y, z, q] of [[0.64, 0.02, 0.29], [0.6, 0.62, 0.27]] as const) f.put('hull', turned([[0, -0.13], [q - 0.03, -0.13], [q, -0.1], [q, 0.1], [q - 0.03, 0.13], [0, 0.13]], 36), 0, y, z, 0, 0, Math.PI / 2).put('steel', hoop(q + 0.004, 0.012, 40), 0, y, z, 0, Math.PI / 2).put('chrome', rod(0.04, 0.33, 12), 0, y, z, 0, 0, Math.PI / 2);
+  f.put('frame', chamfer(0.2, 0.3, 0.7, 0.05), 0, 0.5, 0.34).put('steel', hose([[0, 0.92, 0.06], [0, 1.0, 0.28], [0, 0.97, 0.46], [0, 0.87, 0.58]], 0.024, 16));
+  // Its barrel: stepped, ringed; a deep black throat with glass down it
+  f.put('steel', turned([[0.3, 0.12], [0.44, 0.1], [0.47, 0.06], [0.47, -0.02], [0.4, -0.06], [0.4, -0.3], [0.44, -0.32], [0.46, -0.36], [0.46, -0.42], [0.43, -0.46], [0.4, -0.46], [0.36, -0.34], [0.34, -0.18]].map(([q, z]) => [q, -z] as [number, number]), 48), 0, 0, -0.24, -Math.PI / 2);
+  f.put('dark', new THREE.CircleGeometry(0.36, 40).rotateY(Math.PI), 0, 0, -0.44);
+  f.round(4, () => f.put('chrome', rod(0.018, 0.06, 8), 0.45, 0, -0.33, Math.PI / 2), Math.PI / 4);
+  f.put('edge', hoop(0.415, 0.009, 56), 0, 0, -0.7).put('chrome', hoop(0.385, 0.012, 56), 0, 0, -0.69);
+  // The hood over it
+  f.put('hull', drumPlate(0.54, 0.58, -62, 62, -0.24, 0.16, 0.035, 0.012, 16, 2), 0, 0, -0.38, Math.PI / 2, 0, 0);
+  f.mark('cull', 0.4, 0.447, 0.0, 0.08, 0, Math.PI / 2, 0).mark('nine', 0.13, -0.447, -0.0, 0.1, 0, -Math.PI / 2, 0);
+  f.grille(0.36, 0.3, 6, 0, -0.02, 1.02);
+});
+/** What the camera stands on: a collar, a chest, a waist, a spine; and a tripod, folded. */
+const torso = () => parts('cullBody', (f) => {
+  f.put('frame', rod(0.15, 0.3, 16), 0, 1.34, 0.36).put('steel', turned([[0.2, -0.05], [0.27, -0.05], [0.3, 0], [0.27, 0.05], [0.2, 0.05]], 24), 0, 1.34, 0.36);
+  f.put('hull', chamfer(1.0, 0.36, 0.58, 0.1, { tx: 0.72, tz: 0.8 }), 0, 1.14, 0.4).put('hull', chamfer(0.52, 0.3, 0.3, 0.07, { tx: 1.4, tz: 0.8 }), 0, 1.02, 0.12, -0.12).put('frame', chamfer(0.5, 0.34, 0.4, 0.08, { tx: 1.5 }), 0, 0.84, 0.42);
+  f.put('edge', new THREE.BoxGeometry(0.2, 0.014, 0.012), 0, 1.06, -0.052, -0.12).put('steel', chamfer(0.3, 0.05, 0.05, 0.014), 0, 0.92, -0.02);
+  f.twice(() => {
+    f.put('hull', plate([[0.05, -0.16], [0.4, -0.02], [0.47, 0.17], [0.3, 0.2], [0.08, 0.14]], 0.07, 0.022), 0.03, 1.08, 0.08, 0, Math.PI, 0);
+    for (let i = 0; i < 3; i++) f.put('steel', hose([[0.05, 0.98 - i * 0.075, 0.18], [0.27 - i * 0.03, 0.95 - i * 0.075, 0.24], [0.33 - i * 0.04, 0.93 - i * 0.075, 0.46], [0.16, 0.96 - i * 0.075, 0.66]], 0.024, 12));
+    f.piston([0.26, 1.0, 0.62], [0.13, 0.62, 0.52], 0.035);
+    f.put('frame', ball(0.17, 16), 0.6, 1.2, 0.38);
+  });
+  for (let i = 0; i < 6; i++) f.put('frame', chamfer(0.2 - i * 0.012, 0.075, 0.2, 0.025), 0, 0.98 - i * 0.092, 0.58 - i * 0.016).put('steel', chamfer(0.06, 0.07, 0.12, 0.014, { tz: 0.5 }), 0, 0.99 - i * 0.092, 0.71 - i * 0.018, -0.35);
+  f.put('steel', turned([[0, 0.42], [0.12, 0.42], [0.2, 0.48], [0.22, 0.56], [0.18, 0.64], [0, 0.64]], 24), 0, 0, 0.42).put('hull', turned([[0.2, 0.47], [0.25, 0.49], [0.26, 0.55], [0.22, 0.6]], 24), 0, 0, 0.42);
+});
+const upperArm = () => parts('cullUpper', (f) => {
+  f.put('hull', ballPlate(0.27, 0.24, 0.27, -100, 100, -28, 82, 0.045, 0.016, 14, 7), 0, 0.02, 0).put('steel', ball(0.13, 14)).put('edge', new THREE.TorusGeometry(0.235, 0.007, 6, 30, 2.6), 0, -0.07, 0, Math.PI / 2, 0, -2.87);
+  f.put('frame', chamfer(0.11, ARM - 0.12, 0.13, 0.03), 0, -ARM / 2, 0).put('hull', chamfer(0.17, 0.4, 0.19, 0.045, { tx: 1.15 }), 0, -0.4, 0);
+  f.piston([0, -0.12, 0.1], [0, -ARM + 0.08, 0.07], 0.034).put('steel', rod(0.085, 0.2, 18), 0, -ARM, 0, 0, 0, Math.PI / 2).put('chrome', rod(0.035, 0.23, 12), 0, -ARM, 0, 0, 0, Math.PI / 2);
+});
+const foreArm = () => parts('cullFore', (f) => {
+  f.twice(() => f.put('frame', chamfer(0.05, ARM - 0.14, 0.09, 0.018), 0.052, -ARM / 2, 0));
+  f.put('hull', chamfer(0.19, 0.5, 0.17, 0.05, { tx: 1.25, tz: 1.15 }), 0, -0.36, -0.02).put('hull', plate([[-0.06, -0.3], [0.06, -0.3], [0.1, 0.2], [0, 0.34], [-0.1, 0.2]], 0.04, 0.014), 0, -0.3, -0.12, 0, Math.PI, 0).put('edge', new THREE.BoxGeometry(0.012, 0.3, 0.01), 0, -0.34, -0.146);
+  f.put('steel', turned([[0.05, -0.06], [0.075, -0.05], [0.08, 0], [0.075, 0.05], [0.05, 0.06]], 16), 0, -ARM + 0.06, 0).put('rubber', hose([[0.05, -0.1, 0.09], [0.08, -0.4, 0.12], [0.03, -ARM + 0.08, 0.06]], 0.02, 14));
+});
+/** A hand, its palm to -z, its fingers down -y; its first finger and thumb make an L. */
+const palm = () => parts('cullPalm', (f) => f.put('frame', chamfer(0.17, 0.17, 0.07, 0.025, { tx: 0.8 }), 0, -0.1, 0).put('hull', chamfer(0.18, 0.15, 0.04, 0.016, { tx: 0.8 }), 0, -0.1, 0.05).put('steel', ball(0.05, 10)));
+const finger = () => parts('cullFinger', (f) => f.put('steel', ball(0.026, 8)).put('hull', chamfer(0.04, 0.17, 0.046, 0.012, { sz: 0 }), 0, -0.095, 0));
+const fingertip = () => parts('cullTip', (f) => f.put('steel', ball(0.022, 8)).put('frame', chamfer(0.032, 0.15, 0.036, 0.01), 0, -0.08, 0).put('steel', turned([[0, -0.26], [0.013, -0.2], [0.015, -0.14], [0, -0.14]], 8)));
+const tripodLeg = () => parts('cullLeg', (f) => f.put('steel', rod(0.045, 0.1, 12), 0, 0, 0, 0, 0, Math.PI / 2).put('hull', chamfer(0.075, 0.34, 0.075, 0.02), 0, -0.18, 0).put('chrome', rod(0.02, 0.36, 10), 0, -0.44, 0).put('frame', chamfer(0.05, 0.05, 0.05, 0.012), 0, -0.36, 0).put('steel', turned([[0, -0.74], [0.012, -0.7], [0.028, -0.6], [0, -0.6]], 8)));
+/** One slat of its cape, a metre long: three plates, one over the next, and a lit tip. */
+const slat = () => parts('cullSlat', (f) => {
+  for (let i = 0; i < 3; i++) f.put('hull', plate([[-0.075 - i * 0.012, -0.36], [0, -0.41], [0.075 + i * 0.012, -0.36], [0.085, 0], [-0.085, 0]], 0.02, 0.007), 0, -i * 0.31, i * 0.012, 0.05);
+  f.put('edge', new THREE.BoxGeometry(0.1, 0.008, 0.026), 0, -0.985, 0.02);
+});
+/** One blade of its iris, pinned at its rim: a long thin crescent. */
+function crescent(): THREE.BufferGeometry {
+  const s = new THREE.Shape(), n = 20, a1 = 2.5;
+  for (let i = 0; i <= n; i++) { const a = -0.12 + (i / n) * a1, q = 0.372; if (i) s.lineTo(Math.cos(a) * q, Math.sin(a) * q); else s.moveTo(Math.cos(a) * q, Math.sin(a) * q); }
+  for (let i = n; i >= 0; i--) { const a = -0.12 + (i / n) * a1, q = 0.372 - 0.15 * Math.sin(Math.min(1, (i / n) * 3 + 0.25) * Math.PI / 2) * (i === n ? 0.3 : 1); s.lineTo(Math.cos(a) * q, Math.sin(a) * q); }
+  return new THREE.ExtrudeGeometry(s, { depth: 0.004, bevelEnabled: false }).translate(-0.36, 0, 0);
 }
 
 export class CullMesh {
@@ -84,7 +157,17 @@ export class CullMesh {
   private readonly lensMat: THREE.MeshBasicMaterial;
   private readonly recMat: THREE.MeshBasicMaterial;
   private readonly lens: THREE.Mesh;
-  private readonly blades: THREE.Group[] = [];
+  private readonly coat: THREE.ShaderMaterial;
+  /** Its iris: each blade turns on its own pin. */
+  private readonly blades: THREE.Mesh[] = [];
+  /** Its barn doors (top, bottom, sides), its focus ring, its reels, its arms, its legs. */
+  private readonly doors: THREE.Group[] = [];
+  private readonly ring = new THREE.Group();
+  private readonly reels: THREE.Group[] = [];
+  private readonly arms: { side: number; upper: THREE.Group; fore: THREE.Group; hand: THREE.Group; fingers: { a: THREE.Group; b: THREE.Group; thumb: boolean }[] }[] = [];
+  private readonly legs: THREE.Group[] = [];
+  private readonly bracketMat: THREE.MeshBasicMaterial;
+  private framing = 0;
   private readonly slats: THREE.Group[] = [];
   private readonly bits: THREE.Group[] = [];
   private readonly brackets = new THREE.Group();
@@ -124,7 +207,8 @@ export class CullMesh {
   private readonly plates: THREE.Group[] = [];
   private readonly out = [0, 0, 0, 0, 0, 0];
   private readonly plateMat = new THREE.MeshStandardMaterial({ color: '#141a34', emissive: '#1a2a70', emissiveIntensity: 0.5, metalness: 0.6, roughness: 0.25, transparent: true, opacity: 0.85 });
-  private readonly plateLine = new THREE.LineBasicMaterial({ color: '#9ab8ff' });
+  private readonly shellMat = paint('#262b3c', { metal: 0.7, rough: 0.7, worn: 0.18 });
+  private readonly plateLine = new THREE.MeshBasicMaterial({ color: '#9ab8ff' });
   private readonly pictures: THREE.Mesh[] = [];
   private readonly pictureMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, alphaTest: 0.05, side: THREE.DoubleSide });
   private readonly panels: PanelMeshes;
@@ -143,92 +227,111 @@ export class CullMesh {
       this.fades.push({ m, base: m.opacity });
       return m;
     };
-    this.hull = fade(new THREE.MeshStandardMaterial({ color: BLACK, emissive: '#000000', metalness: 0.65, roughness: 0.22 }));
-    const glass = fade(new THREE.MeshStandardMaterial({ color: '#04040a', metalness: 0.9, roughness: 0.05, emissive: '#10101c' }));
-    const steel = fade(new THREE.MeshStandardMaterial({ color: '#2a2a36', metalness: 0.85, roughness: 0.3 }));
+    this.hull = fade(paint('#1b1c24', { metal: 0.7, rough: 0.62, worn: 0.1, bump: 0.6 }));
     this.edge = fade(new THREE.MeshBasicMaterial({ color: WHITE }));
-    this.view = fade(new THREE.MeshBasicMaterial({ color: WHITE, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
-    this.viewFill = fade(new THREE.MeshBasicMaterial({ color: WHITE, opacity: 0.035, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.bracketMat = fade(new THREE.MeshBasicMaterial({ color: WHITE }));
+    this.view = fade(new THREE.MeshBasicMaterial({ color: WHITE, opacity: 0.26, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.viewFill = fade(new THREE.MeshBasicMaterial({ color: WHITE, opacity: 0.03, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }));
     this.lensMat = fade(new THREE.MeshBasicMaterial({ color: WHITE }));
     this.recMat = fade(new THREE.MeshBasicMaterial({ color: RED }));
+    const steel = fade(paint('#5c616c', { metal: 0.9, rough: 0.6, worn: 0.5, bump: 0.5 }));
+    const mats: Finish = {
+      hull: this.hull, steel, edge: this.edge, frame: fade(paint('#33363f', { metal: 0.75, rough: 0.7, worn: 0.2, bump: 0.6 })),
+      chrome: fade(new THREE.MeshStandardMaterial({ color: '#d4d8de', metalness: 1, roughness: 0.16 })), rubber: fade(new THREE.MeshStandardMaterial({ color: '#0e0f12', roughness: 0.8 })),
+      dark: fade(new THREE.MeshStandardMaterial({ color: '#020203', roughness: 1 })), glass: fade(new THREE.MeshStandardMaterial({ color: '#1a0508', roughness: 0.05, metalness: 0.6, emissive: '#ff2a3a', emissiveIntensity: 0.35, envMapIntensity: 2 })),
+      decal: fade((wear(new THREE.Group(), parts('cullMark', (f) => f.mark('eye', 0.1, 0, 0, 0))).decal.material as THREE.MeshStandardMaterial).clone()),
+    };
 
-    // The housing: dark and glossy, traced along every edge in light
-    const W = 1.3, H = 0.95, D = 1.0, ZH = 0.3;
+    // (a cold light along its edges, so it's never lost against the dark)
+    for (const k of ['hull', 'steel', 'frame'] as const) rimLight(mats[k] as THREE.MeshStandardMaterial, new THREE.Color('#9ab4ff'), 0.4, 2.8);
+    // Its head, and what moves on it
     this.head.position.y = CY;
     this.head.scale.setScalar(1.2);
-    const housing = new THREE.Mesh(roundedBox(W, H, D, 0.1), this.hull);
-    housing.position.z = ZH;
-    this.head.add(housing);
-    const hx = W / 2 + 0.005, hy = H / 2 + 0.005, hz = D / 2 + 0.005;
-    const corners = [-1, 1].flatMap((x) => [-1, 1].flatMap((y) => [-1, 1].map((z) => new THREE.Vector3(x * hx, y * hy, ZH + z * hz))));
-    for (const a of corners)
-      for (const b of corners) {
-        const diff = [a.x !== b.x, a.y !== b.y, a.z !== b.z].filter(Boolean).length;
-        if (diff === 1 && (a.x < b.x || a.y < b.y || a.z < b.z)) this.head.add(strut(a, b, 0.016, this.edge));
-      }
-    // Its sides: two swept panels, a lit stripe on each
-    for (const s of [-1, 1]) {
-      const p = new THREE.Group();
-      p.position.set(s * (W / 2 + 0.1), 0, ZH + 0.1);
-      p.rotation.set(0, s * 0.3, s * -0.12);
-      p.add(new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.78, 0.9), this.hull));
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.05, 0.8), this.edge);
-      stripe.position.y = 0.22;
-      p.add(stripe);
-      const stripe2 = stripe.clone();
-      stripe2.position.y = -0.22;
-      p.add(stripe2);
-      this.head.add(p);
+    wear(this.head, camera(), mats);
+    for (const [y, z, q] of [[0.64, 0.02, 0.29], [0.6, 0.62, 0.27]] as const) for (const x of [-1, 1]) {
+      const g = new THREE.Group();
+      g.position.set(x * 0.136, y, z);
+      g.scale.setScalar(q / 0.29);
+      wear(g, parts('cullReel', (f) => f.put('steel', turned([[0.05, -0.012], [0.24, -0.012], [0.25, 0], [0.24, 0.012], [0.05, 0.012]], 32), 0, 0, 0, 0, 0, Math.PI / 2).round(5, () => f.put('dark', rod(0.045, 0.03, 14), 0, 0.15, 0, 0, 0, Math.PI / 2)))
+        , mats);
+      this.reels.push(g);
+      this.head.add(g);
     }
-    // A vented back plate, faintly lit
-    for (let i = 0; i < 5; i++) {
-      const v = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.04, 0.03), this.view);
-      v.position.set(0, -0.28 + i * 0.14, ZH + D / 2 + 0.02);
-      this.head.add(v);
-    }
-    // On top: a carrying arc, and the REC lamp
-    const arc = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.03, 8, 24, Math.PI), steel);
-    arc.position.set(0, H / 2, ZH);
-    arc.rotation.y = Math.PI / 2;
-    this.head.add(arc);
-    const rec = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 8), this.recMat);
-    rec.position.set(0.42, H / 2 + 0.04, ZH - 0.3);
+    const rec = new THREE.Mesh(new THREE.SphereGeometry(0.045, 12, 8), this.recMat);
+    rec.position.set(0.3, 0.5, -0.12);
     this.head.add(rec);
-
-    // The lens: a barrel, knurled rings, a glass eye, an iris round a pupil
-    const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.46, 0.42, 32, 1), steel);
-    barrel.rotation.x = Math.PI / 2;
-    barrel.position.z = -0.38;
-    this.head.add(barrel);
-    for (const [r, z] of [[0.52, -0.22], [0.5, -0.56], [0.44, -0.66]] as const) {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.035, 8, 40), z === -0.56 ? this.edge : this.hull);
-      ring.position.z = z;
-      this.head.add(ring);
-    }
-    for (let i = 0; i < 28; i++) {
-      const a = (i / 28) * Math.PI * 2;
-      const k = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.03, 0.14), steel);
-      k.position.set(Math.cos(a) * 0.5, Math.sin(a) * 0.5, -0.4);
-      k.rotation.z = a;
-      this.head.add(k);
-    }
-    const eye = new THREE.Mesh(new THREE.CircleGeometry(0.42, 32), glass);
-    eye.position.z = -0.6;
-    eye.rotation.y = Math.PI;
-    this.head.add(eye);
+    wear(this.ring, parts('cullRing', (f) => { f.put('frame', turned([[0.41, -0.08], [0.475, -0.08], [0.485, -0.06], [0.485, 0.06], [0.475, 0.08], [0.41, 0.08]], 48), 0, 0, 0, Math.PI / 2); f.round(40, () => f.put('rubber', new THREE.BoxGeometry(0.028, 0.02, 0.12), 0, 0.488, 0)).put('edge', new THREE.BoxGeometry(0.01, 0.01, 0.05), 0, 0.5, -0.07); }), mats);
+    this.ring.position.z = -0.42;
+    this.head.add(this.ring);
+    const blade = crescent();
     for (let i = 0; i < BLADES; i++) {
-      const pivot = new THREE.Group();
-      pivot.position.z = -0.62;
+      const pivot = new THREE.Group(), pin = new THREE.Mesh(blade, steel);
+      pivot.position.z = -0.52 - i * 0.0045;
       pivot.rotation.z = (i / BLADES) * Math.PI * 2;
-      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.16, 0.012), steel);
-      blade.rotation.z = 0.5;
-      pivot.add(blade);
-      this.blades.push(pivot);
+      pin.position.x = 0.36;
+      pivot.add(pin);
+      this.blades.push(pin);
       this.head.add(pivot);
     }
-    this.lens = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 10), this.lensMat);
-    this.lens.position.z = -0.6;
+    this.lens = new THREE.Mesh(new THREE.SphereGeometry(0.14, 20, 14), this.lensMat);
+    this.lens.position.z = -0.47;
     this.head.add(this.lens);
+    // Glass over it, coated: violet and green at its edges, its own little window of light
+    const coat = fade(new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { k: { value: 1 } },
+      vertexShader: /* glsl */ `varying vec3 vN; varying vec3 vV; varying vec3 vP; void main(){ vec4 m = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = normalize(-m.xyz); vP = position; gl_Position = projectionMatrix * m; }`,
+      fragmentShader: /* glsl */ `uniform float k; varying vec3 vN; varying vec3 vV; varying vec3 vP; void main(){
+        float f = 1.0 - abs(dot(normalize(vN), normalize(vV))); vec3 r = reflect(-vV, normalize(vN));
+        vec3 c = mix(vec3(0.05,0.32,0.22), vec3(0.42,0.1,0.75), smoothstep(0.15, 0.75, f)) * (0.1 + 0.9 * f * f);
+        float w = smoothstep(0.1, 0.02, abs(r.x + 0.28)) * smoothstep(0.3, 0.12, abs(r.y - 0.42)) + 0.35 * smoothstep(0.05, 0.0, length(r.xy - vec2(0.4, -0.35)));
+        gl_FragColor = vec4((c + w * vec3(0.85, 0.92, 1.0)) * k, 1.0);
+        #include <colorspace_fragment>
+      }`,
+    }));
+    const front = new THREE.Mesh(new THREE.SphereGeometry(0.62, 40, 12, 0, Math.PI * 2, 0, 0.67).rotateX(-Math.PI / 2), coat);
+    front.position.z = -0.14;
+    this.coat = coat;
+    this.head.add(front);
+    // Its barn doors, hinged round the end of its barrel
+    for (let i = 0; i < 4; i++) {
+      const turn = new THREE.Group(), door = new THREE.Group(), wide = i % 2 === 0;
+      turn.rotation.z = (i * Math.PI) / 2;
+      door.position.set(0, 0.47, -0.66);
+      wear(door, parts(wide ? 'cullDoor' : 'cullDoorSide', (f) => { const w = wide ? 0.42 : 0.3; f.put('hull', plate([[-w, 0], [w, 0], [w * 0.8, 0.4], [w * 0.55, 0.46], [-w * 0.55, 0.46], [-w * 0.8, 0.4]], 0.022, 0.008), 0, 0, 0).put('steel', rod(0.022, w * 1.7, 10), 0, 0, 0, 0, 0, Math.PI / 2).put('steel', chamfer(w * 1.1, 0.03, 0.03, 0.008), 0, 0.2, 0.02).put('edge', new THREE.BoxGeometry(w * 0.9, 0.006, 0.026), 0, 0.452, 0); }), mats);
+      turn.add(door);
+      this.doors.push(door);
+      this.head.add(turn);
+    }
+    // What it's on: its chest, its arms, its legs
+    wear(this.body, torso(), mats);
+    for (const side of [1, -1]) {
+      const upper = new THREE.Group(), fore = new THREE.Group(), hand = new THREE.Group(), fingers: { a: THREE.Group; b: THREE.Group; thumb: boolean }[] = [];
+      wear(upper, upperArm(), mats);
+      wear(fore, foreArm(), mats);
+      wear(hand, palm(), mats);
+      for (let i = 0; i < 5; i++) {
+        const a = new THREE.Group(), t = new THREE.Group(), thumb = i === 4;
+        a.position.set(thumb ? -side * 0.09 : side * (i - 1.5) * 0.048, thumb ? -0.06 : -0.185, 0);
+        t.position.y = -0.18;
+        a.add(t);
+        wear(a, finger(), mats);
+        wear(t, fingertip(), mats);
+        hand.add(a);
+        fingers.push({ a, b: t, thumb });
+      }
+      this.body.add(upper, fore, hand);
+      this.arms.push({ side, upper, fore, hand, fingers });
+    }
+    for (let i = 0; i < 3; i++) {
+      const turn = new THREE.Group(), leg = new THREE.Group();
+      turn.position.set(0, 0.5, 0.42);
+      turn.rotation.y = (i / 3) * Math.PI * 2;
+      leg.position.z = -0.11;
+      wear(leg, tripodLeg(), mats);
+      turn.add(leg);
+      this.legs.push(leg);
+      this.body.add(turn);
+    }
 
     // Its view: a frustum of light lines out of the lens, toward you, a near plane sweeping out along it
     const FAR = -2.2, near = new THREE.Vector2(0.34, 0.24), far = new THREE.Vector2(1.05, 0.72);
@@ -251,38 +354,28 @@ export class CullMesh {
     // Viewfinder brackets round it
     for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
       const c = new THREE.Vector3(x * 1.25, y * 1.05, 0);
-      this.brackets.add(strut(c, c.clone().add(new THREE.Vector3(-x * 0.38, 0, 0)), 0.02, this.edge));
-      this.brackets.add(strut(c, c.clone().add(new THREE.Vector3(0, -y * 0.38, 0)), 0.02, this.edge));
+      this.brackets.add(strut(c, c.clone().add(new THREE.Vector3(-x * 0.38, 0, 0)), 0.014, this.bracketMat));
+      this.brackets.add(strut(c, c.clone().add(new THREE.Vector3(0, -y * 0.38, 0)), 0.014, this.bracketMat));
     }
     this.brackets.position.set(0, CY, 0.1);
 
-    // The shroud: black slats hanging round its back and sides, swaying
+    // Its cape: black slats hanging round its back and sides, swaying
     for (let i = 0; i < SLATS; i++) {
-      const a = -Math.PI * 0.85 + (i / (SLATS - 1)) * Math.PI * 1.7; // round the back (+Z), open at the front
-      const len = 1.15 + 0.35 * Math.sin(i * 2.3) ** 2;
-      const pivot = new THREE.Group();
-      pivot.position.set(Math.sin(a) * 0.62, CY - 0.4, ZH + Math.cos(a) * 0.56);
+      const a = -Math.PI * 0.68 + (i / (SLATS - 1)) * Math.PI * 1.36; // round the back (+Z), open at the front
+      const pivot = new THREE.Group(), long = 1.0 + 0.3 * Math.sin(i * 2.3) ** 2 + 0.15 * Math.cos(a);
+      pivot.position.set(Math.sin(a) * 0.55, 1.2 - 0.1 * Math.abs(Math.sin(a)), 0.4 + Math.cos(a) * 0.36);
       pivot.rotation.order = 'YXZ';
       pivot.rotation.y = a;
-      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.24, len, 0.025), this.hull);
-      slat.position.y = -len / 2;
-      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.03, 0.03), this.edge);
-      tip.position.y = -len;
-      pivot.add(slat, tip);
+      pivot.scale.set(1.15, long, 1);
+      wear(pivot, slat(), mats);
       this.slats.push(pivot);
       this.body.add(pivot);
     }
-    // A collar where the shroud hangs from
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.05, 8, 32), steel);
-    collar.rotation.x = Math.PI / 2;
-    collar.scale.set(1, 0.9, 1);
-    collar.position.set(0, CY - 0.4, ZH);
-    this.body.add(collar);
 
     // Bits of the world it's culled, orbiting it
-    const bitGeo = new THREE.BoxGeometry(0.14, 0.14, 0.14);
-    const bitEdges = new THREE.EdgesGeometry(bitGeo);
-    const bitLines = fade(new THREE.LineBasicMaterial({ color: WHITE }));
+    const bitGeo = chamfer(0.13, 0.13, 0.13, 0.02);
+    const bitEdges = new THREE.EdgesGeometry(new THREE.BoxGeometry(0.16, 0.16, 0.16));
+    const bitLines = fade(new THREE.LineBasicMaterial({ color: WHITE, opacity: 0.45 }));
     for (let i = 0; i < BITS; i++) {
       const g = new THREE.Group();
       g.add(new THREE.Mesh(bitGeo, this.hull), new THREE.LineSegments(bitEdges, bitLines));
@@ -394,12 +487,19 @@ export class CullMesh {
     scene.add(this.shine);
 
     // Its armour: six panels, round it
-    const plateGeo = new THREE.BoxGeometry(1.35, 2.9, 0.1);
     for (let i = 0; i < 6; i++) {
-      const q = new THREE.Mesh(plateGeo, this.plateMat);
-      q.add(new THREE.LineSegments(new THREE.EdgesGeometry(plateGeo), this.plateLine));
       const g = new THREE.Group();
-      g.add(q);
+      wear(g, parts('cullShield', (f) => {
+        // (a tall curved shield: a frame, dark glass in it, ribs and a grip behind; its front's away from CULL)
+        const bow = (a0: number, a1: number, y0: number, y1: number, q: number, thick: number) => drumPlate(q, q, a0, a1, y0, y1, thick, 0.02, 10, 2);
+        f.at(0, 0, 1.95, () => {
+          f.put('glass', bow(-19, 19, -1.3, 1.3, 1.96, 0.05));
+          for (const s of [-1, 1]) f.put('shell', bow(s > 0 ? 16 : -21, s > 0 ? 21 : -16, -1.42, 1.42, 2.0, 0.11)).put('shell', bow(-19, 19, s > 0 ? 1.2 : -1.45, s > 0 ? 1.45 : -1.2, 2.0, 0.11));
+          f.put('shell', bow(-17, 17, -0.09, 0.09, 1.99, 0.07)).put('shell', bow(-2, 2, -1.3, 1.3, 1.99, 0.07));
+        });
+        f.round(6, () => f.put('chrome', turned([[0.13, -0.03], [0.17, -0.03], [0.19, 0], [0.17, 0.03], [0.13, 0.03]], 20), 0, 0, -0.1, Math.PI / 2)).put('line', hoop(0.14, 0.014, 24), 0, 0, -0.13);
+        for (const x of [-1, 1]) for (const y of [-1, 1]) f.put('line', new THREE.BoxGeometry(0.2, 0.014, 0.014), x * 0.3, y * 1.12, -0.06, 0, -x * 0.15, 0).put('chrome', rod(0.035, 0.05, 8), x * 0.62, y * 1.32, 0.02, Math.PI / 2, 0, 0);
+      }), { glass: this.plateMat, shell: this.shellMat, line: this.plateLine });
       this.plates.push(g);
       this.armour.add(g);
     }
@@ -414,6 +514,8 @@ export class CullMesh {
     }
     this.panels = new PanelMeshes(scene);
     this.lensRoom = new LensRoom(scene);
+    this.pose(2, 1 / 60, 0, 0, 0, 1);
+    this.bits.forEach((g, i) => g.position.set(Math.cos(i) * 1.6, CY + Math.sin(i * 2) * 0.5, Math.sin(i) * 1.3));
   }
 
   /** Takes its picture: what its flats have on them (`renderer`: the game's own). */
@@ -474,9 +576,9 @@ export class CullMesh {
     this.hull.emissive.set('#000000');
     this.edge.color.copy(WHITE);
     this.aperture = damp(this.aperture, 1 - charge * 0.75, 10, 1 / 60);
-    for (const p of this.blades) p.children[0].position.set(0.12 + this.aperture * 0.2, 0.1 + this.aperture * 0.06, 0);
+    this.pose(time, 1 / 60, charge, 0, 0, shown);
     this.lensMat.color.copy(WHITE).lerp(RED, charge);
-    this.lens.scale.setScalar(1 + charge * 0.9 * (1 + Math.sin(time * 40) * 0.2));
+    this.lens.scale.setScalar(1 + charge * 0.5 * (1 + Math.sin(time * 40) * 0.2));
     this.light.color.copy(this.lensMat.color);
     this.light.intensity = (2 + charge * 10) * shown;
     this.recMat.opacity = (Math.floor(time * 2) % 2 ? 1 : 0.15) * shown;
@@ -495,6 +597,48 @@ export class CullMesh {
       g.position.set(Math.cos(a) * 1.6, CY + Math.sin(a * 2 + i) * 0.5, Math.sin(a) * 1.3);
       g.rotation.set(time * 0.9 + i, time * 0.7 + i * 2, 0);
     }
+  }
+
+  /**
+   * What moves on it: its iris and its doors (`aperture` 0..1.25), its ring and reels; its arms, `frame` (0..1) up either side
+   * of its lens, making a frame of you; `slack` (0..1) hanging; its legs, `stand` (0..1) let down.
+   */
+  private pose(time: number, dt: number, frame: number, slack: number, stand: number, alpha: number): void {
+    const wide = Math.max(0, Math.min(1, (1.25 - this.aperture) / 1.05));
+    for (const p of this.blades) p.rotation.z = 0.05 + wide * 0.62;
+    // (top and bottom come down over its eye as it winds up; thrown open, struck)
+    this.doors.forEach((d, i) => { d.rotation.x = -(i % 2 ? 0.75 : 0.5 + wide * 0.75) - (slack ? -0.5 * slack : 0) + Math.sin(time * 1.3 + i) * 0.02; });
+    this.ring.rotation.z = this.aperture * 2.4 + Math.sin(time * 0.6) * 0.2;
+    this.reels.forEach((g, i) => { g.rotation.x = -time * (1.1 + frame * 5) * (i < 2 ? 1 : 1.12) * (1 - slack * 0.8); });
+    this.coat.uniforms.k.value = alpha;
+    this.framing = damp(this.framing, frame, 9, dt);
+    const k = this.framing * this.framing * (3 - 2 * this.framing);
+    for (const a of this.arms) {
+      const s = a.side, t = time * 1.3 + s;
+      const from = v3(s * 0.62, 1.2, 0.38);
+      // Down in front, working; or up by its lens; or hanging
+      const rest = v3(s * (0.92 + Math.sin(t) * 0.05), 0.72 + Math.sin(t * 0.8) * 0.06, -0.5 + Math.cos(t * 0.7) * 0.07).lerp(v3(s * 0.8, -0.2, 0.25 + Math.sin(t) * 0.1), slack);
+      const to = rest.lerp(v3(s * 1.12, CY - s * 0.62, -0.92), k);
+      const e = elbow(from, to, ARM, v3(s * 1, 0.1 - k * 0.5, 0.75 - k * 0.3).normalize());
+      const out = v3(s * 0.7, 0.2, 0.7);
+      along(a.upper, from, e, out);
+      along(a.fore, e, to, out);
+      a.hand.position.copy(to);
+      // (one's fingers up and one's down, each palm to you: an L and an L)
+      const low = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.9 - slack * 1.1, s * 0.3, s * 0.15)), up = new THREE.Quaternion().setFromEuler(new THREE.Euler(s < 0 ? 0 : Math.PI, 0, 0));
+      a.hand.quaternion.copy(low.slerp(up, k));
+      a.fingers.forEach((f, i) => {
+        const w = Math.sin(time * 2.1 + i * 0.9 + s) * 0.12 * (1 - k);
+        if (f.thumb) { f.a.rotation.set(0.2 * (1 - k), 0, -s * (0.75 + k * 0.82)); f.b.rotation.x = 0.35 * (1 - k); return; }
+        // (up, its first finger's straight and the rest are shut)
+        const shut = i === 0 ? 0 : 1.5;
+        f.a.rotation.x = (0.35 + w) * (1 - k) + shut * k;
+        f.b.rotation.x = (0.55 + w) * (1 - k) + shut * k;
+        f.a.rotation.z = s * (i - 1.5) * 0.1 * (1 - k);
+      });
+    }
+    this.legs.forEach((l, i) => { l.rotation.x = 0.06 + stand * 0.5 + Math.sin(time * 1.6 + i * 2) * 0.03; });
+    this.bracketMat.opacity = Math.min(1, frame * 1.2) * alpha;
   }
 
   /** Its final form's parts in the world; its lieutenants' cores coming in as it rises. */
@@ -631,7 +775,7 @@ export class CullMesh {
         this.out[i] = damp(this.out[i], i < c.plates ? 0 : 1, 6, dt);
         const a = time * 1.1 + (i / 6) * Math.PI * 2, r = 1.95 + this.out[i] * 14;
         g.position.set(Math.sin(a) * r, Math.sin(time * 2 + i) * 0.12 + this.out[i] * 5, Math.cos(a) * r);
-        g.rotation.y = a;
+        g.rotation.y = a + Math.PI;
         g.visible = this.out[i] < 0.97;
         g.scale.setScalar(1 - this.out[i] * 0.3);
       });
@@ -721,14 +865,11 @@ export class CullMesh {
     // The iris: shut down to a pinhole as it winds up; thrown wide open, or beaten
     const open = b.mode === 'dazed' || dying ? 1.25 : 1 - b.charge * 0.75;
     this.aperture = damp(this.aperture, open, 10, dt);
-    for (const p of this.blades) {
-      const blade = p.children[0];
-      blade.position.set(0.12 + this.aperture * 0.2, 0.1 + this.aperture * 0.06, 0);
-    }
+    this.pose(time, dt, dying || b.mode === 'dazed' ? 0 : Math.min(1, b.charge * 1.6), dying || b.mode === 'dazed' || (c.full && c.full.dazed > 0) ? 1 : 0, dying ? Math.min(1, b.t / 2) : 0, alpha);
     // The lens: white, going red as it winds up; it pulses fast before a strike
     this.lensMat.color.copy(WHITE).lerp(RED, b.charge);
     const pulse = strike ? 1 + Math.sin(time * 40) * 0.2 : 1;
-    this.lens.scale.setScalar((1 + b.charge * 0.9) * pulse);
+    this.lens.scale.setScalar((1 + b.charge * 0.5) * pulse);
     this.light.color.copy(this.lensMat.color);
     this.light.intensity = (2 + b.charge * 10) * alpha;
     this.recMat.opacity = (Math.floor(time * 2) % 2 ? 1 : 0.15) * alpha;
@@ -794,7 +935,7 @@ class LensRoom {
   private readonly rim: THREE.Mesh;
   private readonly heart = new THREE.Group();
   private readonly core = new THREE.MeshBasicMaterial({ color: '#ffffff' });
-  private readonly shells: THREE.Mesh[] = [];
+  private readonly shells: THREE.Object3D[] = [];
   private readonly light = new THREE.PointLight('#ffffff', 0, 50, 1.4);
   private readonly hoops: THREE.Mesh[] = [];
   constructor(scene: THREE.Object3D) {
@@ -814,9 +955,10 @@ class LensRoom {
     this.root.add(floor);
     // Its iris: blades lying over the floor, each a big plate whose straight edge comes in to the middle
     const shape = new THREE.Shape([new THREE.Vector2(0, -8), new THREE.Vector2(14, -10), new THREE.Vector2(14, 12), new THREE.Vector2(0, 8)]);
-    const bladeMat = new THREE.MeshStandardMaterial({ color: '#1a1420', metalness: 0.85, roughness: 0.3, side: THREE.DoubleSide, emissive: '#3a0410', emissiveIntensity: 0.6 });
+    const bladeMat = paint('#2a2230', { metal: 0.85, rough: 0.6, worn: 0.5, side: THREE.DoubleSide, emissive: '#3a0410', emissiveIntensity: 0.5 }), bladeGeo = new THREE.ShapeGeometry(shape);
+    { const uv = bladeGeo.getAttribute('uv'); for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 0.4, uv.getY(i) * 0.4); }
     for (let i = 0; i < 10; i++) {
-      const b = new THREE.Mesh(new THREE.ShapeGeometry(shape), bladeMat);
+      const b = new THREE.Mesh(bladeGeo, bladeMat);
       b.rotation.order = 'YXZ';
       b.rotation.x = -Math.PI / 2;
       this.blades.push(b);
@@ -834,7 +976,13 @@ class LensRoom {
     }
     this.heart.add(new THREE.Mesh(new THREE.IcosahedronGeometry(INSIDE.heartRadius * 0.62, 3), this.core));
     for (let i = 0; i < 3; i++) {
-      const q = new THREE.Mesh(new THREE.TorusGeometry(INSIDE.heartRadius * (1.05 + i * 0.28), 0.05, 6, 56), new THREE.MeshStandardMaterial({ color: '#c8d0e8', metalness: 0.9, roughness: 0.2 }));
+      // (gimbal rings: channelled, bolted, a lens held in each)
+      const R = INSIDE.heartRadius * (1.05 + i * 0.28), q = new THREE.Group();
+      wear(q, parts(`cullGimbal${i}`, (f) => {
+        f.put('steel', turned([[R - 0.05, -0.07], [R + 0.03, -0.09], [R + 0.07, -0.07], [R + 0.04, 0], [R + 0.07, 0.07], [R + 0.03, 0.09], [R - 0.05, 0.07]], 64), 0, 0, 0, Math.PI / 2);
+        f.round(8 + i * 2, () => f.put('frame', chamfer(0.16, 0.14, 0.24, 0.03), 0, R + 0.02, 0).put('chrome', rod(0.03, 0.26, 8), 0, R + 0.03, 0, Math.PI / 2));
+        f.put('steel', pipe(0.2, 0.2, 0.04, 24), 0, R, 0).put('glass', ball(0.15, 16), 0, R, 0, 0, 0, 0, [1, 0.4, 1]);
+      }));
       this.shells.push(q);
       this.heart.add(q);
     }

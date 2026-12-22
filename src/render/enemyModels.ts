@@ -59,21 +59,25 @@ export const RIM = { strength: 0.75, power: 4.2 };
 export function roleRim(mat: THREE.MeshStandardMaterial, kind: Enemy['kind']): void {
   const colour = new THREE.Color(ROLES[roleOf(kind)].colour);
   mat.userData.rim = colour;
+  rimLight(mat, colour);
+}
+/** A rim of light round anything, where it turns away from you. */
+export function rimLight(mat: THREE.MeshStandardMaterial, colour: THREE.Color, strength = RIM.strength, power = RIM.power): void {
   const paint = mat.onBeforeCompile, key = mat.customProgramCacheKey(); // (its paint's own shader, if it has one, goes first)
   mat.onBeforeCompile = (shader, r) => {
     paint.call(mat, shader, r);
     shader.uniforms.rimColour = { value: colour };
-    shader.uniforms.rimStrength = { value: RIM.strength };
+    shader.uniforms.rimStrength = { value: strength };
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec3 rimColour;\nuniform float rimStrength;')
       .replace(
         '#include <emissivemap_fragment>',
         `#include <emissivemap_fragment>
         float rimEdge = 1.0 - max(0.0, dot(nonPerturbedNormal, normalize(vViewPosition)));
-        totalEmissiveRadiance += rimColour * pow(rimEdge, ${RIM.power.toFixed(2)}) * rimStrength;`,
+        totalEmissiveRadiance += rimColour * pow(rimEdge, ${power.toFixed(2)}) * rimStrength;`,
       );
   };
-  mat.customProgramCacheKey = () => `role-rim|${key}`;
+  mat.customProgramCacheKey = () => `role-rim${power}|${key}`;
 }
 
 // --- shared bits ---------------------------------------------------------------------------------------
