@@ -33,6 +33,7 @@ import { type PadState, type RoomState, SEAL, TURN, type Turn, applyTurn, create
 import { type Box, type Vec3, bodyBox, boxesOverlap, moveAndCollide, rayVsBox, v3 } from './collision';
 import { type Door, createDoor, doorSolid, stepDoor } from './doors';
 import { type Enemy, type EnemyShot, COLLECTOR, DRONE, EYE, HEAVY, MINE, TURNS, eyeOpen, heavyBeamFrom, heavyBeamHits, ringHits as heavyRingHits, contactDamage, splitPieces, WARP_IN, createEnemy, damageEnemy, rammed, recoil, stepEnemy, stepEnemyShot, touches } from './enemies';
+import { KIN_WALKS } from './kin';
 import type { Block, Checkpoint, Level } from './level';
 import { currentOn } from './level';
 import { FULL, INSIDE, atLens, edgesLit, insideFloor, isEdge } from './cullFull';
@@ -448,6 +449,8 @@ export type SimEvent =
    *  knocked into a wall (pinned), spiked into the floor. */
   | { type: 'staggered'; at: Vec3; key: unknown }
   /** A heavy (src/game/enemies.ts HEAVY): its eye burning (aim), its beam starting, its fists going up, the slam. */
+  /** One of the stages' own machines (src/game/kin.ts): what it did. */
+  | { type: 'kin'; kind: Enemy['kind']; what: string; at: Vec3 }
   | { type: 'heavy'; what: 'aim' | 'sweep' | 'lift' | 'slam'; at: Vec3 }
   | { type: 'launched'; at: Vec3 }
   /** A drone in your sights jinked aside. */
@@ -3833,7 +3836,7 @@ export class Sim {
     const fl = Math.hypot(look.x, look.z) || 1;
     const f = { x: look.x / fl, y: 0, z: look.z / fl };
     const ground: Enemy['kind'][] = ['hopper', 'rammer', 'sentry', 'warden', 'splitter', 'burrower'];
-    const y = ground.includes(e.kind) ? p.y + (e.kind === 'warden' ? 0.8 : 0.6) : p.y + 1;
+    const y = ground.includes(e.kind) || KIN_WALKS(e.kind) ? p.y + (e.kind === 'warden' ? 0.8 : 0.6) : p.y + 1;
     // Out in front of you, but short of a wall if there's one closer
     let reach = LINE.yankTo;
     for (const b of this.solids) {
@@ -6014,7 +6017,11 @@ export class Sim {
         this.enemyShots.push(shot);
         this.emit({ type: 'enemyFire', at: { ...shot.pos } });
       }
-      if (e.kind === 'heavy') this.heavyAttacks(e, pbox);
+      if (e.cue) {
+        this.emit({ type: 'kin', kind: e.kind, what: e.cue, at: { ...e.pos } });
+        e.cue = undefined;
+      }
+      if (e.kind === 'heavy' || e.rings?.length) this.heavyAttacks(e, pbox);
       if (e.volley) {
         for (const v of e.volley) v.from = e;
         this.enemyShots.push(...e.volley);

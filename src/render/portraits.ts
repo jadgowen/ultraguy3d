@@ -10,7 +10,6 @@ import { CullMesh } from './cull';
 import { EdgeMesh } from './edge';
 import { FaceMesh } from './face';
 import { FogMesh } from './fog';
-import { MeshBossMesh } from './meshboss';
 import { NormalMesh } from './normal';
 import { RayMesh } from './ray';
 import { SkyboxMesh } from './flight/skybox';
@@ -47,6 +46,16 @@ function bossRoot(m: object): THREE.Object3D {
   return root;
 }
 
+/** MESH: a head in wire, its one gold heart showing through. (There's no body to it: it's made of whatever it's being.) */
+function wireHead(): THREE.Object3D {
+  const g = new THREE.Group(), head = new THREE.IcosahedronGeometry(0.8, 1).scale(0.85, 1.1, 0.9);
+  g.add(new THREE.Mesh(head, new THREE.MeshStandardMaterial({ color: '#1a2150', roughness: 0.6, flatShading: true, transparent: true, opacity: 0.75 })));
+  g.add(new THREE.LineSegments(new THREE.EdgesGeometry(head, 1), new THREE.LineBasicMaterial({ color: '#8ab0ff' })));
+  g.add(new THREE.Mesh(new THREE.OctahedronGeometry(0.22), new THREE.MeshBasicMaterial({ color: '#ff9a40' })));
+  for (const s of [-1, 1]) { const e = new THREE.Mesh(new THREE.OctahedronGeometry(0.13), new THREE.MeshBasicMaterial({ color: '#ffffff' })); e.position.set(s * 0.3, 0.2, -0.72); g.add(e); }
+  return g;
+}
+
 const SHOTS: Partial<Record<Speaker, Shot>> = {
   RIVET: { build: () => rivet().root, top: 0.5 },
   PIP: { build: () => pip().root, turn: 0.3 },
@@ -59,7 +68,7 @@ const SHOTS: Partial<Record<Speaker, Shot>> = {
   NORMAL: { build: (s) => bossRoot(new NormalMesh(s)), top: 0.85, turn: 0.6 },
   CLIP: { build: (s) => new ClipMesh(s).portrait(), top: 0.6, turn: 0.3 },
   DEPTH: { build: (s) => bossRoot(new DepthMesh(s)), top: 0.4, turn: 0.4 },
-  MESH: { build: (s) => bossRoot(new MeshBossMesh(s)), top: 0.6 },
+  MESH: { build: () => wireHead(), top: 0.9 },
   CULL: { build: (s) => bossRoot(new CullMesh(s)) },
   SKYBOX: { build: (s) => bossRoot(new SkyboxMesh(s)), turn: 0.6 },
   SCALE: { build: (s) => bossRoot(new ScaleMesh(s)), turn: 0.5 },

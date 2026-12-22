@@ -11,12 +11,13 @@
 // reel, but don't move); burrowers and hollows don't react. Pure logic.
 import { type Body, type Box, type Vec3, moveAndCollide, v3 } from './collision';
 import { type Enemy, BOMBER, HOPPER, RAMMER, SPLITTER, WARDEN } from './enemies';
+import { KIN_WALKS, kinOf, reelKin } from './kin';
 
 export type Blow = 'bolt' | 'blast' | 'cut' | 'launch' | 'spike' | 'lunge';
 
 export const REACT = {
   /** Damage it takes, within a moment, to stagger it; poise ebbs at `ebb` a second. */
-  poise: { drone: 1.5, hopper: 2, collector: 1.5, sentry: 2.5, rammer: 3, mine: 1, warden: 5, bomber: 2, splitter: 2.5, burrower: Infinity, hollow: Infinity, heavy: 9, eye: Infinity } as Record<Enemy['kind'], number>,
+  poise: { drone: 1.5, hopper: 2, collector: 1.5, sentry: 2.5, rammer: 3, mine: 1, warden: 5, bomber: 2, splitter: 2.5, burrower: Infinity, hollow: Infinity, heavy: 9, eye: Infinity } as Partial<Record<Enemy['kind'], number>>,
   ebb: 2,
   /** A poise break: reeling this long. */
   stagger: 0.45,
@@ -47,8 +48,9 @@ export const REACT = {
 const MASS: Partial<Record<Enemy['kind'], number>> = { rammer: 1.6, warden: 2.2, splitter: 1.4, sentry: Infinity, heavy: Infinity };
 
 /** Machines that walk (fall when knocked up) and those that fly (drift and stop). */
-const WALKS = new Set<Enemy['kind']>(['hopper', 'rammer', 'warden', 'splitter']);
-const FLIES = new Set<Enemy['kind']>(['drone', 'bomber', 'mine', 'collector']);
+const ON_FOOT = new Set<Enemy['kind']>(['hopper', 'rammer', 'warden', 'splitter']), IN_AIR = new Set<Enemy['kind']>(['drone', 'bomber', 'mine', 'collector']);
+const WALKS = { has: (k: Enemy['kind']) => ON_FOOT.has(k) || KIN_WALKS(k) };
+const FLIES = { has: (k: Enemy['kind']) => IN_AIR.has(k) || (!!kinOf(k) && !KIN_WALKS(k)) };
 
 function bodyFor(e: Enemy): Body {
   if (e.kind === 'hopper') return HOPPER.body;
@@ -56,6 +58,8 @@ function bodyFor(e: Enemy): Body {
   if (e.kind === 'warden') return WARDEN.body;
   if (e.kind === 'splitter') return e.small ? SPLITTER.small.body : SPLITTER.body;
   if (e.kind === 'bomber') return BOMBER.body;
+  const kin = kinOf(e.kind);
+  if (kin) return kin.body;
   const r = e.radius * 0.8;
   return { lo: v3(-r, -r, -r), hi: v3(r, r, r) };
 }
@@ -85,7 +89,7 @@ export function takeBlow(e: Enemy, blow: Blow, dir: Vec3, damage: number): { sta
   const b = REACT.blows[blow];
   e.poise = (e.poise ?? 0) + damage;
   let reel = b.stagger;
-  if (e.poise >= (REACT.poise[e.kind] ?? 2)) {
+  if (e.poise >= (kinOf(e.kind)?.poise ?? REACT.poise[e.kind] ?? 2)) {
     e.poise = 0;
     reel = Math.max(reel, REACT.stagger);
   }
@@ -117,6 +121,7 @@ export function takeBlow(e: Enemy, blow: Blow, dir: Vec3, damage: number): { sta
   e.stagger = Math.max(e.stagger ?? 0, reel);
   e.telegraph = 0;
   e.burst = 0;
+  reelKin(e);
   if (e.state === 'wind' || e.state === 'charge' || e.state === 'bash' || e.state === 'aim' || e.state === 'sweep' || e.state === 'lift') {
     e.state = 'idle';
     e.timer = Math.max(e.timer, 0.6);

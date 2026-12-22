@@ -1,9 +1,11 @@
 // Enemies: hovering drones that shoot, and hoppers that chase you on foot. CULL's newer machines (from
 // Mission 6 on): sentries (gun posts that fire bursts), rammers (bull bots that wind up and charge in a
 // straight line, and stun themselves on walls) and seeker mines (drift at you, blow up). Pure logic.
+// The stages' own machines, one kind each, are in src/game/kin.ts; they run through here.
 import { type Body, type Box, type Vec3, boxesOverlap, bodyBox, moveAndCollide, normalize, rayVsBox, v3 } from './collision';
+import { type KinKind, type KinState, freshKin, kinOf } from './kin';
 
-export type EnemyKind = 'drone' | 'hopper' | 'collector' | 'sentry' | 'rammer' | 'mine' | 'warden' | 'bomber' | 'splitter' | 'burrower' | 'hollow' | 'heavy' | 'eye';
+export type EnemyKind = 'drone' | 'hopper' | 'collector' | 'sentry' | 'rammer' | 'mine' | 'warden' | 'bomber' | 'splitter' | 'burrower' | 'hollow' | 'heavy' | 'eye' | KinKind;
 
 export interface EnemySpawn {
   kind: EnemyKind;
@@ -363,6 +365,9 @@ export interface Enemy {
   beamHit?: boolean;
   rings?: Ring[];
   did?: 'aim' | 'sweep' | 'lift' | 'slam';
+  /** One of the stages' own (src/game/kin.ts): what it's up to; and what it did this step (for sounds and sparks). */
+  k?: KinState;
+  cue?: string;
   /** Drone: jinking aside (seconds left, how fast), till it may again, and that it did this step (a sound). */
   dodge?: number;
   dodgeVel?: Vec3;
@@ -413,13 +418,15 @@ export interface EnemyContext {
   look?: Vec3;
 }
 
-const STATS: Record<EnemyKind, { hp: number; radius: number }> = {
+const STATS: Record<Exclude<EnemyKind, KinKind>, { hp: number; radius: number }> = {
   drone: DRONE, hopper: HOPPER, collector: COLLECTOR, sentry: SENTRY, rammer: RAMMER, mine: MINE,
   warden: WARDEN, bomber: BOMBER, splitter: SPLITTER, burrower: BURROWER, hollow: HOLLOW, heavy: HEAVY, eye: EYE,
 };
 
 /** Damage from touching it. */
 export function contactDamage(e: Enemy): number {
+  const kin = kinOf(e.kind);
+  if (kin) return kin.contact(e, e.k!);
   if (e.kind === 'rammer') return e.state === 'charge' ? RAMMER.chargeDamage : RAMMER.contactDamage;
   if (e.kind === 'hopper') return HOPPER.contactDamage;
   if (e.kind === 'collector') return COLLECTOR.contactDamage;
@@ -437,14 +444,14 @@ export function contactDamage(e: Enemy): number {
 export const WARP_IN = 0.9;
 
 export function createEnemy(spawn: EnemySpawn, phase = 0): Enemy {
-  const kind = spawn.kind;
+  const kind = spawn.kind, stats = kinOf(kind) ?? STATS[kind as Exclude<EnemyKind, KinKind>];
   const e: Enemy = {
     kind,
     spawn: { ...spawn.pos },
     pos: { ...spawn.pos },
     vel: v3(),
-    radius: spawn.small ? SPLITTER.small.radius : STATS[kind].radius,
-    hp: spawn.small ? SPLITTER.small.hp : STATS[kind].hp,
+    radius: spawn.small ? SPLITTER.small.radius : stats.radius,
+    hp: spawn.small ? SPLITTER.small.hp : stats.hp,
     alive: true,
     flash: 0,
     yaw: 0,
@@ -462,6 +469,7 @@ export function createEnemy(spawn: EnemySpawn, phase = 0): Enemy {
     grounded: false,
     phase,
   };
+  if (kinOf(kind)) e.k = freshKin(kind as KinKind, phase);
   if (spawn.small) e.small = true;
   if (spawn.chase) e.chase = { side: spawn.pos.x >= 0 ? 1 : -1, left: CHASER.time };
   // Placed by its old size: lifted so its feet are where they were
@@ -492,6 +500,8 @@ export function createEnemy(spawn: EnemySpawn, phase = 0): Enemy {
  * Only from in front, and not while the shield's down after a bash.
  */
 export function guards(e: Enemy, dir: Vec3): boolean {
+  const kin = kinOf(e.kind);
+  if (kin) return !!kin.guard?.(e, e.k!, dir);
   if (e.kind !== 'warden' || !e.alive || e.state === 'open') return false;
   const l = Math.hypot(dir.x, dir.z);
   if (l < 1e-6) return false;
@@ -506,6 +516,7 @@ export function damageEnemy(e: Enemy, amount: number, dir?: Vec3): 'hit' | 'kill
     e.aware = true;
     return 'guarded';
   }
+  amount *= kinOf(e.kind)?.soft?.(e, e.k!) ?? 1;
   // A stunned rammer's open: double
   e.hp -= e.kind === 'rammer' && e.state === 'stunned' ? amount * 2 : amount;
   e.flash = 0.12;
@@ -531,7 +542,7 @@ export function groundAt(x: number, y: number, z: number, solids: readonly Box[]
   return solids.some((s) => x > s.min.x && x < s.max.x && z > s.min.z && z < s.max.z && y > s.min.y - 0.05 && y < s.max.y + 0.6);
 }
 
-function senses(e: Enemy, ctx: EnemyContext, range: number): boolean {
+export function senses(e: Enemy, ctx: EnemyContext, range: number): boolean {
   const dist = Math.hypot(ctx.target.x - e.pos.x, ctx.target.y - e.pos.y, ctx.target.z - e.pos.z);
   return dist < range && lineOfSight(e.pos, ctx.target, ctx.solids);
 }
@@ -584,7 +595,7 @@ export function leadAim(from: Vec3, target: Vec3, vel: Vec3 | undefined, speed: 
   return normalize({ x: aim.x - from.x, y: aim.y - from.y, z: aim.z - from.z });
 }
 
-function face(e: Enemy, target: Vec3): void {
+export function face(e: Enemy, target: Vec3): void {
   // yaw 0 faces -Z, as for the player
   e.yaw = Math.atan2(-(target.x - e.pos.x), -(target.z - e.pos.z));
 }
@@ -708,6 +719,12 @@ function stepHopper(e: Enemy, dt: number, ctx: EnemyContext): void {
 export function stepEnemy(e: Enemy, dt: number, ctx: EnemyContext): EnemyShot | null {
   if (!e.alive) return null;
   e.flash = Math.max(0, e.flash - dt);
+  const kin = kinOf(e.kind);
+  if (kin) {
+    e.k!.t += dt;
+    e.k!.cool = Math.max(0, e.k!.cool - dt);
+    return kin.step(e, e.k!, dt, ctx);
+  }
   if (e.kind === 'drone') return stepDrone(e, dt, ctx);
   if (e.kind === 'collector') {
     stepCollector(e, dt, ctx);
@@ -916,6 +933,7 @@ function stepCollector(e: Enemy, dt: number, ctx: EnemyContext): void {
 
 /** A hopper (or splitter) that just hit you bounces back off, so it can't pin you against a wall. */
 export function recoil(e: Enemy, from: Vec3): void {
+  kinOf(e.kind)?.got?.(e, e.k!);
   if (e.kind === 'warden' && e.state === 'bash') {
     // The bash lands: it stops there, shield down
     e.state = 'open';
@@ -934,7 +952,9 @@ export function recoil(e: Enemy, from: Vec3): void {
 
 /** Does this enemy's body touch the player's box? */
 export function touches(e: Enemy, playerBox: Box): boolean {
-  if (!e.alive) return false;
+  if (!e.alive || e.under) return false;
+  const kin = kinOf(e.kind);
+  if (kin && (kin.contact(e, e.k!) <= 0 || kin.also?.(e, e.k!, playerBox))) return kin.contact(e, e.k!) > 0;
   if (e.kind === 'hopper') return boxesOverlap(bodyBox(e.pos, HOPPER.body), playerBox);
   if (e.kind === 'rammer') return boxesOverlap(bodyBox(e.pos, RAMMER.body), playerBox);
   if (e.kind === 'warden') return boxesOverlap(bodyBox(e.pos, WARDEN.body), playerBox);
@@ -975,7 +995,7 @@ export function stepEnemyShot(s: EnemyShot, dt: number, solids: readonly Box[], 
 }
 
 /** Turns a yaw toward another by at most `step` (the short way round). */
-function turnToward(from: number, to: number, step: number): number {
+export function turnToward(from: number, to: number, step: number): number {
   let d = to - from;
   while (d > Math.PI) d -= Math.PI * 2;
   while (d < -Math.PI) d += Math.PI * 2;
@@ -983,7 +1003,7 @@ function turnToward(from: number, to: number, step: number): number {
 }
 
 /** Moves a walker under gravity; returns what it hit. */
-function walk(e: Enemy, dt: number, ctx: EnemyContext, body: Body, gravity: number) {
+export function walk(e: Enemy, dt: number, ctx: EnemyContext, body: Body, gravity: number) {
   e.vel.y -= gravity * dt;
   const hit = moveAndCollide(e.pos, body, { x: e.vel.x * dt, y: e.vel.y * dt, z: e.vel.z * dt }, ctx.solids);
   if (hit.hitX) e.vel.x = 0;

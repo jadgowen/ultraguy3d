@@ -1597,6 +1597,35 @@ function machineTips(): void {
 const machineWas = new WeakMap<object, { state?: string; telegraph: number; dig: number }>();
 const bombsHeard = new WeakSet<object>();
 
+/** The stages' own machines (src/game/kin.ts): what each does, heard, and a bit of it seen. */
+function kinCue(ev: { kind: string; what: string; at: Vec3 }): void {
+  const at = ev.at, o = { at, listener: camera.position };
+  const puff = (c: string[], n: number, v = 4, size = 0.07) => particles.burst({ x: at.x, y: at.y - 0.4, z: at.z }, c, n, v, size, 0.5, 8);
+  switch (`${ev.kind} ${ev.what}`) {
+    case 'jack wind': sound.play('ready', { volume: 0.5, rate: 1.7, ...o }); break;
+    case 'jack pop': sound.synth('pop', { volume: 1, ...o }); sound.play('jump', { volume: 0.7, rate: 0.7, ...o }); particles.burst({ x: at.x, y: at.y + 0.5, z: at.z }, ['#ffcf3a', '#2a5ac8', '#d8364a', '#ffffff'], 16, 6, 0.08, 0.7, 9); break;
+    case 'jack shut': sound.play('door', { volume: 0.4, rate: 2, ...o }); break;
+    case 'jack hop': case 'thumper drop': sound.play('whoosh', { volume: ev.what === 'drop' ? 0.8 : 0.2, rate: ev.what === 'drop' ? 0.6 : 1.4, ...o }); break;
+    case 'ripsaw wind': sound.play('chargeShot', { volume: 0.55, rate: 1.5, ...o }); break;
+    case 'ripsaw cut': sound.play('zap', { volume: 0.6, rate: 0.5, ...o }); puff(['#ffb040', '#ffffff', '#ff7a20'], 16, 7, 0.05); break;
+    case 'ripsaw clang': case 'ripsaw jam': sound.synth('clang', { volume: 0.7, ...o }); puff(['#ffb040', '#ffffff'], 14, 6, 0.05); break;
+    case 'puffer wind': sound.play('bubble', { volume: 0.8, rate: 0.6, ...o }); break;
+    case 'puffer burst': sound.synth('pop', { volume: 1, ...o }); particles.burst(at, ['#ffffff', '#bfe8ff', '#e8a23a'], 18, 5, 0.08, 0.6, 1); break;
+    case 'moth wind': case 'crane wind': sound.play('select', { volume: 0.5, rate: ev.kind === 'moth' ? 2 : 1.3, ...o }); break;
+    case 'moth dive': case 'crane dart': case 'needle sew': case 'moon throw': sound.play('whoosh', { volume: 0.7, rate: ev.kind === 'needle' ? 1.7 : 1.2, ...o }); break;
+    case 'crane stick': sound.play('punchBlock', { volume: 0.5, rate: 1.6, ...o }); puff(['#ffffff', '#f0a8c0'], 8, 3); break;
+    case 'wisp out': case 'wisp lit': sound.play('select', { volume: 0.35, rate: ev.what === 'lit' ? 0.7 : 0.45, ...o }); particles.burst(at, ['#4affb0', '#a8ffdc'], 12, 2, 0.06, 0.6, -1); break;
+    case 'wisp wind': case 'needle wind': case 'moon wind': sound.play('chargeShot', { volume: 0.4, rate: 1.3, ...o }); break;
+    case 'thumper wind': case 'tank wind': sound.play('ready', { volume: 0.6, rate: ev.kind === 'tank' ? 1.3 : 0.5, ...o }); break;
+    case 'thumper slam': bossBlow(at, { power: 0.45, colour: '#b080ff' }); puff(['#6a6478', '#9a94a8', '#e0b040'], 18, 6, 0.1); break;
+    case 'stutter mark': sound.play('glitch', { volume: 0.35, rate: 1.4, ...o }); break;
+    case 'stutter snap': sound.play('glitch', { volume: 0.7, rate: 0.8, ...o }); particles.burst(at, ['#30ffd0', '#ff40c0'], 12, 5, 0.09, 0.35, 0); break;
+    case 'tank fire': sound.play('explode', { volume: 0.35, rate: 1.9, ...o }); particles.burst({ x: at.x, y: at.y + 0.8, z: at.z }, ['#ffffff', '#c8c8c8', '#ffcf3a'], 10, 3, 0.1, 0.5, -1); break;
+    case 'needle tight': sound.play('zap', { volume: 0.4, rate: 1.8, ...o }); break;
+    case 'moon plates': sound.synth('clang', { volume: 0.4, ...o }); break;
+  }
+}
+
 /** The newer machines' sounds, from what they're doing (src/audio.ts synth). */
 function machineSounds(): void {
   if (!playing) return;
@@ -3895,6 +3924,7 @@ function present(): void {
         else if (ev.what === 'lift') sound.synth('bash', { volume: 0.7, at: ev.at, listener: camera.position });
         else bossBlow(ev.at, { power: 0.75, colour: '#ff6a1f' });
         break;
+      case 'kin': kinCue(ev); break;
       // Machines taking a hit (src/game/react.ts)
       case 'staggered':
         particles.burst(ev.at, ['#ffffff', '#ffd23f'], 5, 4, 0.04, 0.2, 2);

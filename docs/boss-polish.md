@@ -2677,6 +2677,28 @@ Asked for: more realism and polish in the surfaces. (src/render/surfaces.ts; src
 - Metal and polish reflect the stage's own sky and sun (`skyLight`).
 - They're made once and kept: a stage's first load is a tenth to half a second longer, and after that not at all.
 
+## Round 195: a machine or two of its own for every stage
+
+"fighting the same enemies in each level is more an exercise in redundancy than anything." Eleven new ones
+(`src/game/kin.ts`, drawn in `src/render/kinModels.ts`), each out of what its stage is made of. All of them show what
+they're about to do, do it, and are open for a moment after.
+
+- **JACK** (SPRING LOADED; also POINT OF VIEW, STRUCK): a toy box that hops. Shut, shots bounce off it. Its crank winds,
+  the lid flies up and out he comes on a spring; then he's hanging there, and that's when.
+- **RIPSAW** (CUTTING EDGE; STRUCK): rolls round you, revs, and cuts straight through where you were. In a wall, it's stuck.
+- **PUFFER** (SURFACE TENSION): blows up, then lets every spine go. Between two spines is a place to be.
+- **MOTH** (LINE OF SIGHT): comes for your light: flutters, folds, dives.
+- **WISP** (DRAW DISTANCE; STRUCK): a flame with no lantern. Goes out, and lights somewhere else.
+- **THUMPER** (WHICH WAY IS UP): hangs over your head, then doesn't. A ring where it'll land; a wave to jump after.
+- **STUTTER** (NEAR PLANE; STRUCK): only there now and then. It draws where it'll be next before it is.
+- **TANK** (OUT OF PROPORTION): clockwork. Lobs shells; a ring shows where each will land.
+- **CRANE** (POINT OF VIEW; STRUCK): folds itself into a dart, and sticks in what it hits.
+- **NEEDLE** (BEHIND EVERYTHING): sews past you, and leaves its red thread across the way.
+- **MOON** (STRUCK): plates go round it. Shoot between them; it throws them, and then it's bare.
+- `src/levels/cast.ts` says who's where: every stage has its own mix, and none of the old machines has gone (burrowers
+  have moved into DRAW DISTANCE's mud, and there are fewer of the plain drones and hoppers everywhere).
+- MESH's picture on the radio had been missing since its rebuild; drawn again.
+
 ## Next
 
 <!-- Add notes here as you play. -->

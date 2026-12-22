@@ -1,4 +1,6 @@
 // Shot pellets, drone meshes, and particle bursts.
+import { KIN_MODELS } from './kinModels';
+import { KIN_WALKS, kinOf } from '../game/kin';
 import * as THREE from 'three';
 import type { Vec3 } from '../game/collision';
 import { ENEMY_SHOT, type Enemy, WARP_IN, sizeOf } from '../game/enemies';
@@ -208,8 +210,9 @@ export class RingMeshes {
 type EnemyMesh = EnemyModel;
 
 
-const MESHES = MODELS as Record<Enemy['kind'], (e: Enemy) => EnemyMesh>;
+const MESHES = { ...MODELS, ...KIN_MODELS } as Record<Enemy['kind'], (e: Enemy) => EnemyMesh>;
 
+const KIN_FLIES = (k: string) => !!kinOf(k) && !KIN_WALKS(k);
 const WARP_COLOUR = new THREE.Color('#ff3b9a');
 const warpColumnGeo = (() => {
   const g = new THREE.CylinderGeometry(0.85, 0.85, 3.6, 28, 1, true);
@@ -360,7 +363,7 @@ export class EnemyMeshes {
       m.root.scale.setScalar(size);
       if (warp > 0) {
         const k = 1 - warp / WARP_IN;
-        fx?.update(k, e.pos, e.kind === 'drone' || e.kind === 'collector' || e.kind === 'mine' || e.kind === 'bomber' ? 1.2 : e.kind === 'warden' ? 0.75 * size : e.kind === 'heavy' ? 1.4 : 0, time);
+        fx?.update(k, e.pos, (KIN_FLIES(e.kind)) || e.kind === 'drone' || e.kind === 'collector' || e.kind === 'mine' || e.kind === 'bomber' ? 1.2 : e.kind === 'warden' ? 0.75 * size : e.kind === 'heavy' ? 1.4 : 0, time);
         const f = Math.max(0, (k - 0.35) / 0.65);
         m.root.visible = f > 0 && !(f < 0.75 && Math.floor(time * 34 + i) % 3 === 0);
         m.root.scale.set((0.15 + 0.85 * f * f) * size, (0.25 + 0.75 * f) * size, (0.15 + 0.85 * f * f) * size);

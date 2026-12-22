@@ -46,15 +46,15 @@ export function flashable(color: string, extra: THREE.MeshStandardMaterialParame
 /** Each machine's role, readable at a glance (as in Overwatch): its rim light shows it whatever the lighting. */
 export const ROLES = {
   /** Shoots you: keep moving. */
-  shooter: { colour: '#ff3b30', kinds: ['drone', 'sentry', 'bomber'] },
+  shooter: { colour: '#ff3b30', kinds: ['drone', 'sentry', 'bomber', 'wisp', 'tank'] },
   /** Comes at you: back off, or meet it. */
-  charger: { colour: '#ff9a1f', kinds: ['hopper', 'rammer', 'burrower', 'splitter'] },
+  charger: { colour: '#ff9a1f', kinds: ['hopper', 'rammer', 'burrower', 'splitter', 'ripsaw', 'moth', 'stutter', 'crane'] },
   /** Shielded: get round it. */
-  guard: { colour: '#3ad8ff', kinds: ['warden'] },
+  guard: { colour: '#3ad8ff', kinds: ['warden', 'jack', 'moon'] },
   /** Armoured, and it holds ground: aim for its head or its back; jump its beam and its slam. */
   heavy: { colour: '#ff6a1f', kinds: ['heavy', 'eye'] },
   /** Blows up: keep clear, or shoot it from afar. */
-  hazard: { colour: '#ffe23a', kinds: ['mine'] },
+  hazard: { colour: '#ffe23a', kinds: ['mine', 'puffer', 'needle', 'thumper'] },
   /** Calls the others, or carries things off: get it first. */
   support: { colour: '#c27bff', kinds: ['collector'] },
   /** CULL's: deleted, back as a wireframe. Only moves while you aren't looking. */
@@ -93,41 +93,41 @@ export function roleRim(mat: THREE.MeshStandardMaterial, kind: Enemy['kind']): v
 // --- shared bits ---------------------------------------------------------------------------------------
 
 const geos = new Map<string, THREE.BufferGeometry>();
-function geo<T extends THREE.BufferGeometry>(key: string, make: () => T): T {
+export function geo<T extends THREE.BufferGeometry>(key: string, make: () => T): T {
   let g = geos.get(key);
   if (!g) geos.set(key, (g = make()));
   return g as T;
 }
 
 const mats = new Map<string, THREE.Material>();
-function std(color: string, extra: THREE.MeshStandardMaterialParameters = {}, key = ''): THREE.MeshStandardMaterial {
+export function std(color: string, extra: THREE.MeshStandardMaterialParameters = {}, key = ''): THREE.MeshStandardMaterial {
   const k = `${color}|${key}|${JSON.stringify(extra)}`;
   let m = mats.get(k);
   if (!m) mats.set(k, (m = new THREE.MeshStandardMaterial({ color, roughness: 0.5, ...extra })));
   return m as THREE.MeshStandardMaterial;
 }
-const STEEL = () => std('#8a929c', { metalness: 0.75, roughness: 0.32 });
-const DARK = () => std('#2a2e36', { metalness: 0.6, roughness: 0.45 });
-const RUBBER = () => std('#1a1b1f', { roughness: 0.85 });
+export const STEEL = () => std('#8a929c', { metalness: 0.75, roughness: 0.32 });
+export const DARK = () => std('#2a2e36', { metalness: 0.6, roughness: 0.45 });
+export const RUBBER = () => std('#1a1b1f', { roughness: 0.85 });
 
-function add(parent: THREE.Object3D, g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
+export function add(parent: THREE.Object3D, g: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh {
   const mesh = new THREE.Mesh(g, m);
   mesh.position.set(x, y, z);
   parent.add(mesh);
   return mesh;
 }
 
-function group(parent: THREE.Object3D, x = 0, y = 0, z = 0): THREE.Group {
+export function group(parent: THREE.Object3D, x = 0, y = 0, z = 0): THREE.Group {
   const g = new THREE.Group();
   g.position.set(x, y, z);
   parent.add(g);
   return g;
 }
 
-const box = (w: number, h: number, d: number) => geo(`box${w},${h},${d}`, () => new THREE.BoxGeometry(w, h, d));
-const rbox = (w: number, h: number, d: number, r: number) => geo(`rbox${w},${h},${d},${r}`, () => new RoundedBoxGeometry(w, h, d, 2, r));
-const cyl = (rt: number, rb: number, h: number, n = 12) => geo(`cyl${rt},${rb},${h},${n}`, () => new THREE.CylinderGeometry(rt, rb, h, n));
-const sph = (r: number, w = 16, h = 12) => geo(`sph${r},${w},${h}`, () => new THREE.SphereGeometry(r, w, h));
+export const box = (w: number, h: number, d: number) => geo(`box${w},${h},${d}`, () => new THREE.BoxGeometry(w, h, d));
+export const rbox = (w: number, h: number, d: number, r: number) => geo(`rbox${w},${h},${d},${r}`, () => new RoundedBoxGeometry(w, h, d, 2, r));
+export const cyl = (rt: number, rb: number, h: number, n = 12) => geo(`cyl${rt},${rb},${h},${n}`, () => new THREE.CylinderGeometry(rt, rb, h, n));
+export const sph = (r: number, w = 16, h = 12) => geo(`sph${r},${w},${h}`, () => new THREE.SphereGeometry(r, w, h));
 
 /** A coil spring along +Y, `h` tall, centred. */
 class Helix extends THREE.Curve<THREE.Vector3> {
@@ -139,11 +139,11 @@ class Helix extends THREE.Curve<THREE.Vector3> {
     return out.set(Math.cos(a) * this.r, (t - 0.5) * this.h, Math.sin(a) * this.r);
   }
 }
-const spring = (r: number, h: number, turns: number, wire: number) =>
+export const spring = (r: number, h: number, turns: number, wire: number) =>
   geo(`spring${r},${h},${turns},${wire}`, () => new THREE.TubeGeometry(new Helix(r, h, turns), turns * 12, wire, 5, false));
 
 /** A square bar from one point to another. */
-function strut(parent: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3, w: number, m: THREE.Material): THREE.Mesh {
+export function strut(parent: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3, w: number, m: THREE.Material): THREE.Mesh {
   const d = b.clone().sub(a);
   const mesh = add(parent, box(w, 1, w), m, (a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
   mesh.scale.y = d.length();
@@ -152,7 +152,7 @@ function strut(parent: THREE.Object3D, a: THREE.Vector3, b: THREE.Vector3, w: nu
 }
 
 /** A ring of bolt heads on a face (in the XY plane at z), for plates. */
-function bolts(parent: THREE.Object3D, pts: [number, number][], z: number, r = 0.025): void {
+export function bolts(parent: THREE.Object3D, pts: [number, number][], z: number, r = 0.025): void {
   const g = geo(`bolt${r}`, () => new THREE.CylinderGeometry(r, r, 0.02, 6).rotateX(Math.PI / 2));
   for (const [x, y] of pts) add(parent, g, STEEL(), x, y, z);
 }
@@ -183,7 +183,7 @@ const hazardTex = (() => {
     return t;
   };
 })();
-const HAZARD = () => {
+export const HAZARD = () => {
   const k = 'hazard';
   let m = mats.get(k);
   if (!m) mats.set(k, (m = new THREE.MeshStandardMaterial({ map: hazardTex(), roughness: 0.6 })));
@@ -191,7 +191,7 @@ const HAZARD = () => {
 };
 
 /** Blink helper: on for `on` of every `period` seconds. */
-const blink = (time: number, period: number, on: number, off = 0) => ((time + off) % period) < on;
+export const blink = (time: number, period: number, on: number, off = 0) => ((time + off) % period) < on;
 
 /** Seconds since this model last animated (for things that build up: rolls, spins). */
 function clock() {
@@ -1266,7 +1266,7 @@ export class BombMeshes {
   }
 
   /** `floor`: the height of the ground under a point (or null if there's none). */
-  sync(bombs: readonly { pos: { x: number; y: number; z: number }; vel: { y: number } }[], time: number, floor: (x: number, y: number, z: number) => number | null): void {
+  sync(bombs: readonly { pos: { x: number; y: number; z: number }; vel: { y: number }; mark?: { x: number; y: number; z: number } }[], time: number, floor: (x: number, y: number, z: number) => number | null): void {
     this.pool.forEach((g, k) => {
       const b = bombs[k];
       g.visible = !!b;
@@ -1275,11 +1275,11 @@ export class BombMeshes {
       g.position.set(b.pos.x, b.pos.y, b.pos.z);
       g.rotation.y = time * 3;
       this.lights[k].color.set(Math.floor(time * 12) % 2 ? '#ff3030' : '#401010');
-      const y = floor(b.pos.x, b.pos.y, b.pos.z);
+      const y = b.mark ? b.mark.y - 0.1 : floor(b.pos.x, b.pos.y, b.pos.z);
       if (y !== null) {
         const m = this.marks[k];
         m.visible = true;
-        m.position.set(b.pos.x, y + 0.03, b.pos.z);
+        m.position.set(b.mark?.x ?? b.pos.x, y + 0.03, b.mark?.z ?? b.pos.z); // (lobbed: where it's coming down)
         const close = Math.max(0, Math.min(1, 1 - (b.pos.y - y) / 8));
         m.scale.setScalar(2.6 * (1.1 - close * 0.3) / 0.9);
       }

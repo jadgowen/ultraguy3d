@@ -5,6 +5,7 @@
 // Pure logic: src/game/sim.ts runs it (Sim.stepMini), src/render/miniboss.ts draws the field.
 import { type Box, type Vec3, v3 } from './collision';
 import { type EnemyKind, type EnemySpawn, BOMBER, GROWN, BURROWER, HEAVY, HOPPER, RAMMER, SPLITTER, WARDEN } from './enemies';
+import { KIN_WALKS } from './kin';
 
 export interface MinibossSpec {
   /** What it's called (on screen when it starts). */
@@ -170,6 +171,7 @@ export function standHeight(kind: EnemyKind): number {
   if (kind === 'warden') return -WARDEN.body.lo.y / GROWN;
   if (kind === 'splitter') return -SPLITTER.body.lo.y;
   if (kind === 'burrower') return -BURROWER.body.lo.y;
+  if (KIN_WALKS(kind)) return 0.5;
   if (kind === 'bomber') return 6 + BOMBER.body.hi.y;
   if (kind === 'mine') return 1.4;
   return 3; // drones, and the rest that fly
