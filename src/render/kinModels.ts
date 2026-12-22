@@ -1,4 +1,5 @@
-// The stages' own machines (src/game/kin.ts), built out of what each stage is made of. All face -Z.
+// The stages' own machines (src/game/kin.ts), built out of what each stage is made of, but by the same hands as the rest of
+// CULL's (src/render/armour.ts): plate, bolts, worn paint. All face -Z.
 //   JACK: a toy box, stars on it, a crank at its side; the lid flies up and out comes a grin on a spring.
 //   RIPSAW: a toothed steel disc with one eye in its hub, running on its edge, sparks coming off it.
 //   PUFFER: a round tin fish, spines folded flat; blown up, it's nearly all spine.
@@ -13,7 +14,8 @@
 import * as THREE from 'three';
 import { type Enemy } from '../game/enemies';
 import { CRANE, JACK, MOON, NEEDLE, PUFFER, STUTTER, THUMPER, type KinKind, jackHead, moonPlate } from '../game/kin';
-import { type EnemyModel, DARK, RUBBER, STEEL, add, bolts, box, cyl, flashable, geo, group, rbox, sph, spring, std } from './enemyModels';
+import { type EnemyModel, STEEL, add, box, cyl, flashable, geo, group, sph, spring, std } from './enemyModels';
+import { ball, ballPlate, chamfer, drumPlate, hoop, hose, paint, painted, parts, pipe, plate, rod, turned, wear } from './armour';
 
 const glow = (c: string, o = 1) => new THREE.MeshBasicMaterial({ color: c, transparent: o < 1, opacity: o, depthWrite: o === 1 });
 const light = (c: string, o: number) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
@@ -24,37 +26,52 @@ const cut = (key: string, pts: readonly [number, number][], thick = 0.02) => geo
   const s = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
   return new THREE.ExtrudeGeometry(s, { depth: thick, bevelEnabled: false }).translate(0, 0, -thick / 2);
 });
+const Q = Math.PI / 2;
 const star = (r: number): [number, number][] => Array.from({ length: 10 }, (_, i) => { const a = (i / 10) * Math.PI * 2 + Math.PI / 2, q = i % 2 ? r * 0.42 : r; return [Math.cos(a) * q, Math.sin(a) * q]; });
 /** Triangles, flat. */
 const tris = (key: string, pts: readonly number[]) => geo(`tris${key}`, () => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([...pts], 3)); g.computeVertexNormals(); return g; });
 
 function jack(): EnemyModel {
-  const root = new THREE.Group(), shell = flashable('#d8364a', { roughness: 0.42 }), trim = std('#ffcf3a', { roughness: 0.35, metalness: 0.2 }), blue = std('#2a5ac8', { roughness: 0.45 });
+  const root = new THREE.Group(), shell = painted('#a82a34'), face = painted('#ddd0b4', { worn: 0.35, metal: 0.05 }), blue = paint('#26407e'), eyes = glow('#ffd040');
+  const mats = { shell: shell.mat, face: face.mat, blue, iris: eyes };
+  // A tin toy the size of you: panels in a brass frame, a star riveted to each, a hatch for a lid
   const b = group(root);
-  add(b, rbox(0.94, 0.86, 0.94, 0.06), shell.mat, 0, -0.05, 0);
-  for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) add(b, box(0.1, 0.9, 0.1), trim, x * 0.45, -0.05, z * 0.45);
-  for (let i = 0; i < 4; i++) { const f = group(b); f.rotation.y = (i * Math.PI) / 2; add(f, cut('jackstar', star(0.27)), i % 2 ? blue : trim, 0, -0.05, -0.48); }
-  // Its crank
+  wear(b, parts('jackBox', (f) => {
+    f.put('frame', chamfer(0.84, 0.82, 0.84, 0.03), 0, -0.05, 0);
+    for (let i = 0; i < 4; i++) f.at(0, -0.05, 0, () => {
+      f.put(i % 2 ? 'blue' : 'shell', chamfer(0.7, 0.66, 0.06, 0.025), 0, 0, -0.42).put('brass', plate(star(0.25), 0.045, 0.014), 0, 0, -0.465).put('steel', ball(0.03, 8), 0, 0, -0.49);
+      for (const y of [-0.4, 0.38]) f.put('brass', chamfer(0.82, 0.09, 0.08, 0.02), 0, y, -0.435);
+      f.put('brass', chamfer(0.11, 0.92, 0.11, 0.025), 0.42, 0, -0.42);
+      f.bolts([[-0.29, 0.27], [0.29, 0.27], [-0.29, -0.27], [0.29, -0.27], [0, 0.38], [0, -0.4], [-0.25, 0.38], [0.25, 0.38], [-0.25, -0.4], [0.25, -0.4]], -0.482, 0.018);
+      f.put('frame', chamfer(0.14, 0.08, 0.14, 0.02), 0.4, -0.45, -0.4);
+    }, 0, i * Q, 0);
+    f.put('steel', turned([[0, 0], [0.12, 0], [0.13, 0.02], [0.1, 0.05], [0, 0.06]], 16), 0.44, -0.02, 0, 0, 0, -Q);
+    f.mark('eye', 0.15, 0.2, 0.17, -0.455).mark('code', 0.2, -0.18, -0.29, -0.455);
+  }), mats);
   const crank = group(b, 0.5, -0.02, 0);
-  add(crank, cyl(0.035, 0.035, 0.16, 8), STEEL()).rotation.z = Math.PI / 2;
-  add(crank, box(0.04, 0.26, 0.05), STEEL(), 0.08, 0.12, 0);
-  add(crank, sph(0.055, 10, 8), trim, 0.13, 0.24, 0);
+  wear(crank, parts('jackCrank', (f) => f.put('steel', rod(0.035, 0.18, 10), 0.02, 0, 0, 0, 0, Q).put('steel', chamfer(0.035, 0.3, 0.06, 0.012), 0.1, 0.11, 0).put('rubber', rod(0.04, 0.14, 12), 0.18, 0.24, 0, 0, 0, Q).put('steel', ball(0.03, 8), 0.26, 0.24, 0)));
   const lid = group(b, 0, 0.4, 0.45);
-  add(lid, rbox(1, 0.1, 1, 0.04), blue, 0, 0.03, -0.45);
-  // Him
-  const out = group(root), face = flashable('#f6ead2', { roughness: 0.55 }), coil = add(out, spring(0.2, 1, 9, 0.035), STEEL()), head = group(out);
-  add(head, sph(0.36, 20, 16), face.mat);
-  add(head, sph(0.085, 12, 10), std('#e0303a', { roughness: 0.3 }), 0, -0.02, -0.38);
-  for (const s of [-1, 1]) {
-    add(head, sph(0.075, 10, 8), glow('#101018'), s * 0.14, 0.09, -0.31).scale.set(1, 1.5, 0.5);
-    add(head, geo('jackcheek', () => new THREE.CircleGeometry(0.06, 14).rotateY(Math.PI)), std('#ff8a8a'), s * 0.21, -0.08, -0.31).lookAt(new THREE.Vector3(s * 0.8, -0.2, -1));
-    const horn = group(head, s * 0.2, 0.26, 0);
-    horn.rotation.z = -s * 0.75;
-    add(horn, cyl(0.02, 0.15, 0.42, 10), s > 0 ? shell.mat : blue, 0, 0.18, 0);
-    add(horn, sph(0.06, 10, 8), trim, 0, 0.42, 0);
-  }
-  const grin = add(head, geo('jackgrin', () => new THREE.TorusGeometry(0.19, 0.028, 6, 18, Math.PI).rotateZ(Math.PI)), glow('#7a1020'), 0, -0.08, -0.31);
-  add(head, geo('jackruff', () => new THREE.CylinderGeometry(0.2, 0.42, 0.12, 12, 1)), trim, 0, -0.34, 0);
+  wear(lid, parts('jackLid', (f) => {
+    f.put('blue', chamfer(0.98, 0.1, 0.98, 0.035, { tx: 0.92, tz: 0.92 }), 0, 0.035, -0.45).put('brass', chamfer(1.0, 0.04, 1.0, 0.012), 0, -0.01, -0.45).put('shell', chamfer(0.5, 0.05, 0.5, 0.02), 0, 0.1, -0.45);
+    f.at(0, 0.128, -0.45, () => f.put('brass', plate(star(0.18), 0.03, 0.01), 0, 0, 0, Q));
+    for (const x of [-0.3, 0.3]) f.put('steel', rod(0.035, 0.16, 12), x, 0, 0.02, 0, 0, Q).put('steel', chamfer(0.12, 0.03, 0.18, 0.01), x, 0.09, -0.08);
+  }), mats);
+  // Him: a tin face in two halves, on a coil
+  const out = group(root), coil = add(out, spring(0.2, 1, 9, 0.035), STEEL()), head = group(out);
+  wear(head, parts('jackHead', (f) => {
+    f.put('frame', ball(0.32, 18), 0, 0, 0.02).put('shell', ball(0.075, 14), 0, 0.0, -0.375);
+    f.twice(() => {
+      f.put('face', ballPlate(0.37, 0.38, 0.38, 2, 176, 22, 84, 0.045, 0.014)).put('face', ballPlate(0.37, 0.38, 0.38, 40, 176, -34, 19, 0.045, 0.014));
+      f.put('face', ballPlate(0.365, 0.38, 0.38, 2, 14, -14, 20, 0.045, 0.012)).put('dark', ball(0.105, 14), 0.15, 0.06, -0.26).put('iris', ball(0.045, 10), 0.145, 0.055, -0.345);
+      f.put('shell', plate([[0, -0.05], [0.035, 0], [0, 0.17], [-0.035, 0]], 0.02, 0.006), 0.15, 0.17, -0.345, 0.5, -0.4, 0).put('blue', chamfer(0.17, 0.045, 0.07, 0.015), 0.15, 0.165, -0.32, 0.3, -0.35, 0.36);
+      for (let i = 0; i < 5; i++) f.put(i % 2 ? 'brass' : 'shell', turned([[0, 0], [0.105 - i * 0.017, 0], [0.11 - i * 0.017, 0.02], [0.1 - i * 0.017, 0.085], [0, 0.09]], 12), 0.2 + i * 0.058, 0.27 + i * 0.05 - i * i * 0.006, 0.02, 0, 0, -0.7 - i * 0.16);
+      f.put('brass', ball(0.045, 10), 0.51, 0.4, 0.02).put('steel', rod(0.05, 0.05, 12), 0.36, -0.02, 0.02, 0, 0, Q);
+    });
+    f.round(12, (i) => f.put(i % 2 ? 'brass' : 'blue', plate([[-0.03, 0], [0.03, 0], [0.085, 0.24], [0, 0.29], [-0.085, 0.24]], 0.02, 0.006), 0, -0.28, -0.1, -Q - 0.3));
+    for (let i = 0; i < 7; i++) f.at(0, -0.02, 0, () => f.put('steel', chamfer(0.055, 0.07, 0.03, 0.01, { fy: 0.6 }), 0, -0.085, -0.355), 0, (i - 3) * 0.17, 0);
+  }), mats);
+  const grin = group(head, 0, -0.06, 0.02);
+  wear(grin, parts('jackJaw', (f) => { f.put('face', ballPlate(0.37, 0.36, 0.385, -39, 39, -46, -8, 0.05, 0.016)); f.twice(() => f.put('face', ballPlate(0.37, 0.36, 0.38, 40, 60, -40, -4, 0.04, 0.012))); for (let i = 0; i < 6; i++) f.at(0, 0, 0, () => f.put('steel', chamfer(0.055, 0.07, 0.03, 0.01, { fy: 0.6 }), 0, -0.05, -0.35), 0, (i - 2.5) * 0.17, 0); }), mats);
   const up = new THREE.Vector3(0, 1, 0), d = new THREE.Vector3();
   return {
     root, flashMats: [shell, face],
@@ -76,31 +93,36 @@ function jack(): EnemyModel {
       coil.scale.set(1, l, 1);
       coil.quaternion.setFromUnitVectors(up, d.divideScalar(l));
       head.rotation.set(m === 'open' ? 0.35 + Math.sin(time * 9) * 0.2 * (1 - through(e, JACK.open)) : 0, Math.atan2(-k.dir.x, -k.dir.z), Math.sin(time * 7) * 0.2 * (m === 'open' ? 1 : 0));
-      grin.scale.y = m === 'open' ? 0.5 : 1.2;
+      grin.rotation.x = m === 'open' ? 0.12 + Math.sin(time * 23) * 0.06 : 0.42;
+      eyes.color.set(m === 'pop' ? '#ff3020' : '#ffd040').multiplyScalar(1.6);
     },
   };
 }
 
 function ripsaw(): EnemyModel {
-  const root = new THREE.Group(), lean = group(root), wheel = group(lean), shell = flashable('#b8c0c8', { metalness: 0.6, roughness: 0.3 });
-  const teeth = geo('ripteeth', () => {
-    const s = new THREE.Shape(), n = 16;
-    for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, b = ((i + 0.72) / n) * Math.PI * 2; if (!i) s.moveTo(0.5, 0); else s.lineTo(Math.cos(a) * 0.5, Math.sin(a) * 0.5); s.lineTo(Math.cos(b) * 0.66, Math.sin(b) * 0.66); }
-    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + 0.4, h = new THREE.Path(); h.absarc(Math.cos(a) * 0.36, Math.sin(a) * 0.36, 0.07, 0, Math.PI * 2, true); s.holes.push(h); }
-    return new THREE.ExtrudeGeometry(s, { depth: 0.05, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 1 }).translate(0, 0, -0.025).rotateY(Math.PI / 2);
-  });
-  add(wheel, teeth, shell.mat);
-  const red = std('#c82a34', { roughness: 0.4 });
-  add(wheel, geo('ripring', () => new THREE.TorusGeometry(0.44, 0.02, 6, 32).rotateY(Math.PI / 2)), red);
-  // Its hub keeps still, with an eye each side
+  const root = new THREE.Group(), lean = group(root), wheel = group(lean), shell = painted('#8d949c', { metal: 0.8, worn: 0.6 }), guard = painted('#a82c30');
+  const blade: [number, number][] = [];
+  for (let i = 0; i < 20; i++) { const a = (i / 20) * Math.PI * 2, b = ((i + 0.78) / 20) * Math.PI * 2, c = ((i + 0.86) / 20) * Math.PI * 2; blade.push([Math.cos(a) * 0.52, Math.sin(a) * 0.52], [Math.cos(b) * 0.665, Math.sin(b) * 0.665], [Math.cos(c) * 0.63, Math.sin(c) * 0.63]); }
+  wear(wheel, parts('ripBlade', (f) => f.at(0, 0, 0, () => {
+    f.put('shell', plate(blade, 0.055, 0.016)).put('frame', turned([[0, -0.05], [0.34, -0.05], [0.36, -0.035], [0.36, 0.035], [0.34, 0.05], [0, 0.05]], 36), 0, 0, 0, Q);
+    for (const z of [-1, 1]) for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; f.at(0, 0, 0, () => { f.put('steel', chamfer(0.07, 0.24, 0.03, 0.01), 0, 0.3, z * 0.052).put('steel', new THREE.CylinderGeometry(0.02, 0.022, 0.03, 6), 0, 0.42, z * 0.045, Q).put('dark', new THREE.CylinderGeometry(0.045, 0.045, 0.012, 12), 0.13, 0.3, z * 0.052, Q); }, 0, 0, a); }
+    f.put('steel', hoop(0.47, 0.012, 40), 0, 0, 0.03).put('steel', hoop(0.47, 0.012, 40), 0, 0, -0.03);
+  }, 0, Q, 0)), { shell: shell.mat });
+  // Its hub keeps still: a motor each side, a fork over the top, an eye each side and one ahead
   const hub = group(lean), eye = new THREE.MeshBasicMaterial({ color: '#ff5030' });
-  add(hub, cyl(0.2, 0.2, 0.26, 20), DARK()).rotation.z = Math.PI / 2;
-  for (const s of [-1, 1]) { add(hub, geo('ripeye', () => new THREE.CylinderGeometry(0.1, 0.1, 0.02, 16).rotateZ(Math.PI / 2)), eye, s * 0.135, 0, 0); bolts(hub, [], 0); }
-  add(hub, box(0.18, 0.05, 0.18), eye, 0, 0, -0.16);
+  wear(hub, parts('ripHub', (f) => {
+    f.twice(() => {
+      f.put('frame', turned([[0, 0.06], [0.2, 0.06], [0.22, 0.08], [0.22, 0.15], [0.17, 0.2], [0.13, 0.21]], 24), 0, 0, 0, 0, 0, -Q).put('shell', turned([[0.13, 0.17], [0.19, 0.16], [0.2, 0.19], [0.15, 0.235], [0.12, 0.225]], 24), 0, 0, 0, 0, 0, -Q);
+      f.put('glass', ball(0.12, 14), 0.17, 0, 0, 0, 0, 0, [0.5, 1, 1]).put('iris', new THREE.RingGeometry(0.035, 0.06, 18).rotateY(Q), 0.234, 0, 0);
+      f.put('shell', plate([[-0.09, 0.05], [0.09, 0.05], [0.13, 0.5], [0.05, 0.76], [-0.08, 0.76], [-0.13, 0.5]], 0.05, 0.016), 0.12, 0, 0.02, 0, Q, 0).put('frame', chamfer(0.06, 0.4, 0.07, 0.015), 0.09, 0.42, 0.02);
+      f.put('rubber', hose([[0.18, 0.1, 0.12], [0.24, 0.3, 0.2], [0.14, 0.6, 0.16]], 0.022));
+    });
+    f.put('shell', chamfer(0.34, 0.12, 0.36, 0.04, { tx: 0.7, tz: 0.75 }), 0, 0.78, 0).put('frame', chamfer(0.14, 0.1, 0.08, 0.02), 0, 0.77, -0.2).put('iris', new THREE.BoxGeometry(0.1, 0.03, 0.02), 0, 0.775, -0.245).mark('stripes', 0.26, 0, 0.72, -0.181);
+  }), { shell: guard.mat, iris: eye });
   const hot = light('#ffb040', 0), ring = add(lean, geo('riphot', () => new THREE.TorusGeometry(0.62, 0.05, 6, 32).rotateY(Math.PI / 2)), hot);
   void ring;
   return {
-    root, noShadow: [ring], flashMats: [shell],
+    root, noShadow: [ring], flashMats: [shell, guard],
     animate(e, time) {
       const m = e.k!.mode, w = m === 'wind' ? through(e, 0.75) : 0;
       root.rotation.y = e.yaw;
@@ -114,17 +136,22 @@ function ripsaw(): EnemyModel {
 }
 
 function puffer(): EnemyModel {
-  const root = new THREE.Group(), body = group(root), shell = flashable('#e8a23a', { roughness: 0.35, metalness: 0.25 }), belly = std('#f6ecd0', { roughness: 0.5 }), spine = std('#5a3a1a', { roughness: 0.5 });
-  add(body, sph(0.42, 22, 16), shell.mat);
-  add(body, sph(0.4, 18, 12), belly, 0, -0.06, 0).scale.set(0.98, 0.98, 0.98);
-  for (let i = 0; i < 9; i++) { const a = i * 2.4; add(body, geo('pufspot', () => new THREE.CircleGeometry(0.06, 12)), spine, Math.cos(a) * 0.3, 0.3, Math.sin(a) * 0.3).lookAt(Math.cos(a) * 3, 2.6, Math.sin(a) * 3); }
+  const root = new THREE.Group(), body = group(root), shell = painted('#b8782a', { metal: 0.45 }), belly = paint('#cfc6ac', { worn: 0.6 }), spine = std('#8a9098', { metalness: 0.85, roughness: 0.28 });
+  // A tin fish: hoops of plate over a boiler
+  wear(body, parts('pufTin', (f) => {
+    f.put('frame', ball(0.385, 20));
+    f.twice(() => { for (const [a, c] of [[4, 44], [47, 88], [91, 132], [135, 177]]) f.put('shell', ballPlate(0.425, 0.42, 0.425, a, c, -4, 68, 0.04, 0.012, 6, 6)).put('trim', ballPlate(0.42, 0.42, 0.42, a, c, -72, -8, 0.035, 0.012, 6, 6)); });
+    f.put('brass', turned([[0, 0.44], [0.1, 0.43], [0.13, 0.41], [0.12, 0.37]], 14)).put('steel', pipe(0.035, 0.12, 0.012, 10), 0, 0.48, 0.02);
+    f.round(24, () => f.put('steel', new THREE.CylinderGeometry(0.012, 0.014, 0.02, 6), 0, -0.035, -0.405, -Q));
+  }), { shell: shell.mat, trim: belly });
+  for (let i = 0; i < 9; i++) { const a = i * 2.4; add(body, geo('pufspot', () => new THREE.CylinderGeometry(0.03, 0.036, 0.03, 8).rotateX(Q)), spine, Math.cos(a) * 0.31, 0.3, Math.sin(a) * 0.31).lookAt(Math.cos(a) * 3, 2.6, Math.sin(a) * 3); }
   const lids: THREE.Mesh[] = [];
   for (const s of [-1, 1]) {
-    add(body, sph(0.13, 14, 12), std('#ffffff', { roughness: 0.1 }), s * 0.24, 0.13, -0.29);
-    add(body, sph(0.065, 10, 8), glow('#14141c'), s * 0.26, 0.13, -0.385);
+    add(body, sph(0.13, 18, 14), std('#0a0c10', { roughness: 0.06, metalness: 0.4 }), s * 0.24, 0.13, -0.29);
+    add(body, geo('pufiris', () => new THREE.RingGeometry(0.035, 0.06, 20).rotateY(Math.PI)), glow('#ffd23f'), s * 0.252, 0.13, -0.421);
     lids.push(add(body, geo('puflid', () => new THREE.SphereGeometry(0.14, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2)), shell.mat, s * 0.24, 0.14, -0.29));
   }
-  add(body, geo('pufmouth', () => new THREE.TorusGeometry(0.075, 0.03, 8, 14)), std('#d86a4a'), 0, -0.07, -0.42);
+  add(body, geo('pufmouth', () => new THREE.TorusGeometry(0.075, 0.03, 8, 14)), STEEL(), 0, -0.07, -0.42);
   const fins = [-1, 1].map((s) => { const f = group(body, s * 0.38, 0, 0.05); add(f, cut('puffin', [[0, -0.1], [0.28, -0.18], [0.34, 0], [0.26, 0.16], [0, 0.1]]), std('#d8702a', { side: THREE.DoubleSide })).scale.x = s; return f; });
   const tail = group(body, 0, 0, 0.4);
   add(tail, cut('puftail', [[0, -0.05], [0.26, -0.2], [0.2, 0], [0.26, 0.2], [0, 0.05]]), std('#d8702a')).rotation.y = -Math.PI / 2;
@@ -155,9 +182,9 @@ function puffer(): EnemyModel {
 }
 
 function moth(): EnemyModel {
-  const root = new THREE.Group(), body = group(root), shell = flashable('#8a7a5a', { roughness: 0.9 }), wing = flashable('#e8d8a8', { roughness: 0.85, side: THREE.DoubleSide, transparent: true, opacity: 0.94 }), dark = std('#4a3a28', { roughness: 0.9, side: THREE.DoubleSide });
+  const root = new THREE.Group(), body = group(root), shell = painted('#7a6a48', { metal: 0.5 }), wing = flashable('#e8d8a8', { roughness: 0.85, side: THREE.DoubleSide, transparent: true, opacity: 0.94 }), dark = std('#4a3a28', { roughness: 0.9, side: THREE.DoubleSide });
   const lamp = new THREE.MeshBasicMaterial({ color: '#ffe9a0' }), halo = light('#ffd060', 0.25);
-  add(body, sph(0.13, 14, 12), shell.mat, 0, 0.02, -0.08).scale.set(1, 1, 1.3);
+  wear(body, parts('mothBody', (f) => { f.put('shell', chamfer(0.24, 0.22, 0.32, 0.07, { tx: 0.7, tz: 0.8 }), 0, 0.02, -0.08).put('frame', chamfer(0.17, 0.1, 0.24, 0.03), 0, -0.1, -0.06).put('brass', turned([[0.1, 0], [0.125, 0], [0.135, 0.02], [0.125, 0.04], [0.1, 0.04]], 18), 0, -0.02, 0.05, Q); f.twice(() => { f.put('steel', ball(0.035, 10), 0.1, 0.07, -0.05); f.put('steel', hose([[0.06, -0.14, -0.1], [0.14, -0.2, -0.16], [0.13, -0.32, -0.12]], 0.011, 8)); f.put('steel', hose([[0.06, -0.14, 0], [0.15, -0.2, 0.04], [0.14, -0.31, 0.1]], 0.011, 8)); f.bolts([[0.05, 0.09], [0.08, 0.0]], -0.245, 0.01); }); }), { shell: shell.mat });
   const ab = add(body, sph(0.12, 14, 12), lamp, 0, -0.02, 0.2);
   ab.scale.set(1, 1, 1.9);
   for (let i = 0; i < 4; i++) add(body, geo('mothrib', () => new THREE.TorusGeometry(0.12, 0.012, 5, 16)), dark, 0, -0.02, 0.06 + i * 0.09).scale.setScalar(1 - Math.abs(i - 1.4) * 0.12);
@@ -221,24 +248,26 @@ function wisp(): EnemyModel {
 }
 
 function thumper(): EnemyModel {
-  const root = new THREE.Group(), body = group(root), shell = flashable('#6a6478', { roughness: 0.85 }), gold = std('#e0b040', { metalness: 0.5, roughness: 0.32 }), dark = std('#2a2634', { roughness: 0.9 });
-  add(body, rbox(1.12, 1.02, 1.12, 0.09), shell.mat);
-  for (const y of [-0.38, 0.4]) add(body, rbox(1.18, 0.12, 1.18, 0.03), gold, 0, y, 0);
-  const lit = new THREE.MeshBasicMaterial({ color: '#b080ff' }), brows: THREE.Mesh[] = [];
-  // A face on every side: it's looking at you whichever way it turns
+  const root = new THREE.Group(), body = group(root), shell = painted('#5a5468', { metal: 0.15 }), lit = new THREE.MeshBasicMaterial({ color: '#b080ff' }), brows: THREE.Object3D[] = [];
+  // A press's hammer: a block of iron-shod stone, banded, with a face on every side (it's looking at you whichever way it turns)
+  wear(body, parts('thumper', (f) => {
+    f.put('frame', chamfer(1.0, 0.98, 1.0, 0.05)).put('shell', chamfer(1.02, 0.1, 1.02, 0.035, { tx: 0.86, tz: 0.86 }), 0, 0.51, 0).put('steel', turned([[0, 0.55], [0.2, 0.55], [0.23, 0.58], [0.2, 0.64], [0.12, 0.66], [0, 0.66]], 8));
+    for (let i = 0; i < 4; i++) f.at(0, 0, 0, () => {
+      for (const y of [-0.4, 0.4]) f.put('brass', chamfer(1.14, 0.15, 0.1, 0.03), 0, y, -0.535).bolts([[-0.42, y], [-0.21, y], [0, y], [0.21, y], [0.42, y]], -0.59, 0.026);
+      f.put('steel', chamfer(0.13, 1.06, 0.13, 0.035), 0.53, 0, -0.53);
+      f.put('shell', chamfer(0.94, 0.14, 0.09, 0.03), 0, 0.27, -0.51).put('shell', chamfer(0.2, 0.28, 0.12, 0.04, { fx: 0.6 }), 0, 0.05, -0.53).put('shell', chamfer(0.94, 0.1, 0.09, 0.03), 0, -0.31, -0.51);
+      f.twice(() => {
+        f.put('shell', chamfer(0.13, 0.5, 0.09, 0.03), 0.42, 0, -0.51).put('dark', new THREE.BoxGeometry(0.28, 0.2, 0.02), 0.24, 0.1, -0.5).put('iris', chamfer(0.13, 0.075, 0.03, 0.01), 0.22, 0.08, -0.515);
+        f.put('shell', chamfer(0.28, 0.05, 0.08, 0.018), 0.24, -0.025, -0.51);
+      });
+      f.put('dark', new THREE.BoxGeometry(0.66, 0.2, 0.02), 0, -0.15, -0.5);
+      for (let t = 0; t < 6; t++) f.put('steel', chamfer(0.085, 0.12, 0.07, 0.02, { tx: t % 2 ? 1 : 0.6 }), -0.25 + t * 0.1, t % 2 ? -0.2 : -0.11, -0.525);
+    }, 0, i * Q, 0);
+  }), { shell: shell.mat, iris: lit });
   for (let i = 0; i < 4; i++) {
     const f = group(body);
-    f.rotation.y = (i * Math.PI) / 2;
-    for (const s of [-1, 1]) {
-      add(f, box(0.26, 0.17, 0.06), dark, s * 0.25, 0.1, -0.55);
-      add(f, box(0.13, 0.09, 0.05), lit, s * 0.22, 0.08, -0.57);
-      const b = add(f, box(0.34, 0.08, 0.1), shell.mat, s * 0.25, 0.24, -0.57);
-      b.rotation.z = s * 0.32;
-      b.userData.s = s;
-      brows.push(b);
-    }
-    add(f, box(0.56, 0.14, 0.06), dark, 0, -0.19, -0.55);
-    for (let t = 0; t < 5; t++) add(f, box(0.075, 0.1, 0.05), std('#e8e2d0'), -0.2 + t * 0.1, t % 2 ? -0.21 : -0.17, -0.57);
+    f.rotation.y = i * Q;
+    for (const s of [-1, 1]) { const b = group(f, s * 0.24, 0.215, -0.575); wear(b, parts('thumpBrow', (q) => q.put('shell', chamfer(0.34, 0.09, 0.12, 0.03))), { shell: shell.mat }); b.userData.s = s; brows.push(b); }
   }
   // What holds it up: a violet light under it, and teeth to land on
   const jet = light('#a070ff', 0.4), jets = add(body, geo('thumpjet', () => new THREE.CylinderGeometry(0.36, 0.08, 0.9, 16, 1, true)), jet, 0, -0.95, 0);
@@ -267,17 +296,28 @@ function thumper(): EnemyModel {
 }
 
 function stutter(): EnemyModel {
-  const root = new THREE.Group(), body = group(root), a = flashable('#30ffd0', { roughness: 0.3, emissive: '#0a4a3a' }), b = flashable('#ff40c0', { roughness: 0.3, emissive: '#4a0a34' }), dark = std('#141824', { roughness: 0.4 });
-  // A man, in slices
+  const root = new THREE.Group(), body = group(root), a = painted('#2aa88c', { worn: 0.5 }), b = painted('#b02c84', { worn: 0.5 }), dark = paint('#1c2230', { worn: 0.5, metal: 0.6 });
+  // A trooper, in slices: each one true, none of them quite lined up, and the cut faces of them lit
   const SLICES: [number, number, number, number][] = [[0.95, 0.3, 0.34, 0], [0.72, 0.2, 0.28, 0], [0.5, 0.62, 0.36, 0], [0.28, 0.5, 0.34, 0], [0.08, 0.42, 0.3, 0], [-0.14, 0.5, 0.3, 1], [-0.36, 0.46, 0.28, 1]];
-  const slices = SLICES.map(([y, w, d, legs], i) => {
+  const cutMat = new THREE.MeshBasicMaterial({ color: '#60ffe0' }), slices = SLICES.map(([y, w, d, legs], i) => {
     const g = group(body, 0, y - 0.12, 0);
-    if (legs) for (const s of [-1, 1]) add(g, box(0.18, 0.19, d), i % 2 ? a.mat : dark, s * 0.15, 0, 0);
-    else { add(g, box(w, 0.19, d), i % 3 === 1 ? dark : i % 2 ? b.mat : a.mat); if (i === 2 || i === 3) for (const s of [-1, 1]) add(g, box(0.15, 0.19, 0.2), i === 2 ? b.mat : a.mat, s * 0.44, 0, 0); }
+    const main = i % 3 === 1 ? dark : i % 2 ? b.mat : a.mat, side = i === 2 ? b.mat : a.mat;
+    wear(g, parts(`stutter${i}`, (f) => {
+      const cutFace = (x: number, cw: number, cd: number) => { for (const q of [-1, 1]) f.put('cut', new THREE.BoxGeometry(cw * 0.8, 0.006, cd * 0.76), x, q * 0.092, 0); };
+      if (legs) f.twice(() => { f.put('shell', chamfer(0.18, 0.17, d, 0.04), 0.15, 0, 0).put('frame', chamfer(0.12, 0.185, d * 0.7, 0.02), 0.15, 0, 0.01).put('steel', chamfer(0.12, 0.1, 0.05, 0.02), 0.15, 0, -d / 2); if (i === 6) f.put('frame', chamfer(0.19, 0.07, 0.36, 0.025), 0.15, -0.055, -0.05); cutFace(0.15, 0.18, d); });
+      else {
+        f.put('shell', chamfer(w, 0.17, d, 0.045)).put('frame', chamfer(w * 0.8, 0.185, d * 0.8, 0.02));
+        cutFace(0, w, d);
+        if (i === 0) f.put('glass', chamfer(0.25, 0.08, 0.06, 0.02), 0, 0.01, -0.16).put('shell', chamfer(0.05, 0.1, 0.3, 0.015), 0, 0.11, 0.02);
+        if (i === 2) { f.twice(() => { f.put('side', chamfer(0.22, 0.2, 0.3, 0.055, { tx: 0.75 }), 0.43, 0.02, 0); f.put('steel', chamfer(0.16, 0.1, 0.06, 0.02), 0.14, 0.0, -d / 2); }); f.mark('nine', 0.12, 0.17, 0.0, -d / 2 - 0.033); }
+        if (i === 3) f.twice(() => { f.put('side', chamfer(0.13, 0.17, 0.17, 0.035), 0.44, 0, 0); f.put('frame', chamfer(0.09, 0.1, 0.4, 0.02), 0.44, -0.06, -0.16); f.put('cut', plate([[-0.02, 0], [0.02, 0], [0.0, 0.42]], 0.012, 0.003), 0.44, -0.06, -0.34, -Q); });
+        if (i === 4) for (const x of [-0.12, 0, 0.12]) f.put('steel', chamfer(0.08, 0.1, 0.06, 0.02), x, 0, -d / 2);
+      }
+    }), { shell: legs && i % 2 === 0 ? dark : main, side, cut: cutMat });
     return g;
   });
   const eye = new THREE.MeshBasicMaterial({ color: '#ffffff' });
-  add(slices[0], box(0.24, 0.055, 0.02), eye, 0, 0.01, -0.18);
+  add(slices[0], box(0.19, 0.022, 0.01), eye, 0, 0.012, -0.193);
   const blade = add(body, geo('stutarc', () => new THREE.RingGeometry(0.7, STUTTER.reach, 28, 1, 0, Math.PI * 2).rotateX(-Math.PI / 2)), light('#60ffe0', 0));
   // Where it'll be next
   const next = group(root), wire = new THREE.LineBasicMaterial({ color: '#60ffe0', transparent: true, opacity: 0.9 });
@@ -291,6 +331,7 @@ function stutter(): EnemyModel {
       body.rotation.y = e.yaw;
       slices.forEach((g, i) => { const h = Math.sin(tick * 91.7 + i * 47.3) * 43758.5, r = h - Math.floor(h), off = r > (m === 'lag' ? 0.8 : 0.45) ? (r - 0.7) * (0.35 + w * 0.8) : 0; g.position.x = off; g.position.z = -off * 0.4; g.visible = !(w > 0.75 && r > 0.5); });
       next.visible = m === 'mark';
+      cutMat.color.set(m === 'swipe' || w > 0.6 ? '#ffffff' : tick % 5 ? '#60ffe0' : '#ff40c0').multiplyScalar(1.3);
       if (next.visible) { next.position.set(k.at.x - e.pos.x, k.at.y - e.pos.y, k.at.z - e.pos.z); next.rotation.y = e.yaw; wire.opacity = Math.floor(time * 18) % 2 ? 0.95 : 0.35 + w * 0.4; spot.scale.setScalar(1.5 - w * 0.5); }
       (blade.material as THREE.MeshBasicMaterial).opacity = m === 'swipe' ? 0.75 : m === 'lag' && k.t < 0.18 ? 0.75 * (1 - k.t / 0.18) : 0;
       blade.position.y = -0.1;
@@ -299,27 +340,46 @@ function stutter(): EnemyModel {
 }
 
 function tank(): EnemyModel {
-  const root = new THREE.Group(), hull = group(root), shell = flashable('#6a7a3a', { roughness: 0.4, metalness: 0.3 }), red = std('#c83a2a', { roughness: 0.4 }), brass = std('#d8a83a', { metalness: 0.6, roughness: 0.3 });
-  add(hull, rbox(0.66, 0.26, 0.98, 0.05), shell.mat, 0, -0.12, 0);
-  add(hull, box(0.7, 0.05, 1.02), red, 0, -0.02, 0);
-  for (const s of [-1, 1]) {
-    add(hull, rbox(0.2, 0.34, 1.12, 0.1), RUBBER(), s * 0.42, -0.31, 0);
-    for (let i = 0; i < 4; i++) add(hull, geo('tankwheel', () => new THREE.CylinderGeometry(0.11, 0.11, 0.05, 14).rotateZ(Math.PI / 2)), i % 2 ? brass : red, s * 0.53, -0.32, -0.38 + i * 0.25);
-  }
-  const treads = [-1, 1].flatMap((s) => Array.from({ length: 7 }, (_, i) => ({ m: add(hull, box(0.22, 0.03, 0.06), DARK(), s * 0.42, -0.13, 0), i })));
-  const key = group(hull, 0, 0.06, 0.56);
-  add(key, cyl(0.03, 0.03, 0.22, 8), brass).rotation.x = Math.PI / 2;
-  for (const s of [-1, 1]) add(key, geo('tankkey', () => new THREE.TorusGeometry(0.1, 0.03, 6, 16)), brass, s * 0.1, 0, 0.12);
-  const turret = group(root, 0, 0.18, 0);
-  add(turret, cyl(0.24, 0.3, 0.24, 18), shell.mat);
-  add(turret, cyl(0.12, 0.12, 0.08, 14), red, 0.04, 0.15, 0.05);
-  add(turret, cut('tankstar', star(0.09)), std('#f4f0e0'), 0.29, 0, 0).rotation.y = Math.PI / 2;
-  const gun = group(turret, 0, 0.03, -0.2), barrel = add(gun, cyl(0.07, 0.085, 0.62, 14), DARK(), 0, 0, -0.3);
-  barrel.rotation.x = -Math.PI / 2;
-  add(gun, geo('tankmuz', () => new THREE.TorusGeometry(0.08, 0.025, 6, 16)), red, 0, 0, -0.6);
-  const lampM = new THREE.MeshBasicMaterial({ color: '#ff4030' }), lamp = add(turret, sph(0.05, 10, 8), lampM, -0.12, 0.16, 0.05);
+  const root = new THREE.Group(), hull = group(root), shell = painted('#5a6634'), red = paint('#9c2f24'), mats = { shell: shell.mat, trim: red };
+  wear(hull, parts('tankHull', (f) => {
+    f.put('shell', chamfer(0.6, 0.26, 0.98, 0.06, { tx: 0.86, tz: 0.84 }), 0, -0.1, 0).put('shell', chamfer(0.58, 0.17, 0.3, 0.05, { tz: 0.4, sz: 0.06 }), 0, -0.14, -0.48).put('frame', chamfer(0.5, 0.2, 0.9, 0.04), 0, -0.27, 0);
+    f.twice(() => {
+      // Guards over the tracks, stowage on them, wheels, a sprocket each end
+      f.put('shell', chamfer(0.24, 0.035, 1.16, 0.014), 0.42, -0.085, 0).put('trim', chamfer(0.24, 0.03, 0.12, 0.01), 0.42, -0.1, -0.62, -0.5).put('trim', chamfer(0.16, 0.09, 0.24, 0.025), 0.42, -0.03, 0.22).put('steel', rod(0.045, 0.26, 12), 0.42, -0.03, -0.12, Q);
+      for (let i = 0; i < 5; i++) f.put('trim', turned([[0, -0.05], [0.085, -0.05], [0.1, -0.035], [0.1, 0.035], [0.085, 0.05], [0.06, 0.03], [0, 0.03]], 16), 0.43, -0.37, -0.36 + i * 0.18, 0, 0, -Q).put('steel', rod(0.03, 0.13, 8), 0.44, -0.37, -0.36 + i * 0.18, 0, 0, Q);
+      for (const z of [-0.5, 0.5]) f.put('steel', turned([[0, -0.05], [0.1, -0.05], [0.115, 0], [0.1, 0.05], [0, 0.05]], 9), 0.42, -0.28, z, 0, 0, Q);
+      f.put('steel', pipe(0.045, 0.1, 0.012, 12), 0.2, -0.05, -0.54, Q).put('frame', pipe(0.04, 0.26, 0.012, 10), 0.24, 0.0, 0.48, -Q);
+      f.bolts([[0.1, -0.02], [0.2, -0.02], [0.24, -0.12]], -0.545, 0.014);
+    });
+    f.at(0, -0.1, 0.49, () => f.grille(0.3, 0.13, 4), 0, Math.PI, 0);
+    f.mark('unit', 0.17, 0.0, 0.034, -0.3, Q).mark('stripes', 0.4, 0, -0.2, -0.632);
+  }), mats);
+  const LINKS = 26, link = parts('tankLink', (f) => f.put('frame', chamfer(0.2, 0.035, 0.085, 0.01)).put('frame', chamfer(0.17, 0.02, 0.04, 0.006), 0, 0.02, 0))[0][1];
+  const treads = new THREE.InstancedMesh(link, wear(new THREE.Group(), parts('tankLink', () => {})).frame.material as THREE.Material, LINKS * 2), at = new THREE.Object3D();
+  treads.frustumCulled = false;
+  hull.add(treads);
+  /** A place along a track, `q` of the way round it: over the top, down round a sprocket, back along the ground. */
+  const track = (m: THREE.Object3D, q: number) => {
+    const L = 1.0, R = 0.145, long = 2 * L + 2 * Math.PI * R, d = (((q % 1) + 1) % 1) * long, mid = -0.31;
+    if (d < L) { m.position.y = mid + R; m.position.z = 0.5 - d; m.rotation.x = 0; }
+    else if (d < L + Math.PI * R) { const a = (d - L) / R; m.position.y = mid + Math.cos(a) * R; m.position.z = -0.5 - Math.sin(a) * R; m.rotation.x = -a; }
+    else if (d < 2 * L + Math.PI * R) { m.position.y = mid - R; m.position.z = -0.5 + (d - L - Math.PI * R); m.rotation.x = Math.PI; }
+    else { const a = (d - 2 * L - Math.PI * R) / R; m.position.y = mid - Math.cos(a) * R; m.position.z = 0.5 + Math.sin(a) * R; m.rotation.x = Math.PI - a; }
+  };
+  const key = group(hull, 0, 0.0, 0.56);
+  wear(key, parts('tankKey', (f) => { f.put('brass', rod(0.03, 0.22, 10), 0, 0, 0, Q).put('brass', turned([[0, -0.03], [0.05, -0.03], [0.055, 0], [0, 0.03]], 12), 0, 0, 0.02, Q); f.twice(() => f.put('brass', new THREE.TorusGeometry(0.1, 0.026, 8, 22), 0.1, 0, 0.13)); }));
+  const turret = group(root, 0, 0.14, 0);
+  wear(turret, parts('tankTurret', (f) => {
+    f.put('steel', turned([[0, -0.12], [0.28, -0.12], [0.3, -0.1], [0.28, -0.07], [0, -0.07]], 24)).put('shell', chamfer(0.5, 0.24, 0.56, 0.07, { tx: 0.72, tz: 0.72, fx: 0.72 }), 0, 0.04, 0.02).put('shell', chamfer(0.34, 0.13, 0.2, 0.035), 0, 0.03, 0.36);
+    f.put('trim', turned([[0, 0.15], [0.12, 0.15], [0.13, 0.17], [0.12, 0.22], [0.09, 0.235], [0, 0.235]], 16), 0.07, 0, 0.06).put('steel', hose([[0.02, 0.24, 0.02], [0.07, 0.28, 0.02], [0.12, 0.24, 0.02]], 0.009, 8)).put('steel', rod(0.008, 0.4, 5, 0.003), 0.18, 0.32, 0.2);
+    f.twice(() => { f.put('brass', plate(star(0.075), 0.016, 0.004), 0.227, 0.05, 0.04, 0, -Q, 0.0); f.put('steel', pipe(0.03, 0.07, 0.01, 10), 0.23, 0.02, -0.17, Q).put('steel', pipe(0.03, 0.07, 0.01, 10), 0.23, 0.08, -0.15, Q); });
+    f.put('frame', chamfer(0.22, 0.17, 0.1, 0.035), 0, 0.03, -0.24);
+  }), mats);
+  const gun = group(turret, 0, 0.03, -0.2);
+  wear(gun, parts('tankGun', (f) => { f.put('frame', ball(0.1, 12)).put('steel', rod(0.05, 0.56, 14), 0, 0, -0.32, Q).put('shell', rod(0.068, 0.2, 14), 0, 0, -0.16, Q).put('frame', pipe(0.078, 0.15, 0.024, 16), 0, 0, -0.6, Q).put('trim', hoop(0.079, 0.012, 18), 0, 0, -0.55); }), mats);
+  const lampM = new THREE.MeshBasicMaterial({ color: '#ff4030' }), lamp = add(turret, sph(0.035, 10, 8), lampM, -0.11, 0.18, 0.05);
   void lamp;
-  let kick = 0, was = '';
+  let kick = 0, was = '', roll = 0;
   return {
     root, flashMats: [shell],
     animate(e, time) {
@@ -330,7 +390,9 @@ function tank(): EnemyModel {
       hull.rotation.y = e.yaw;
       hull.position.y = Math.sin(time * 24) * 0.012 * (run ? 1 : 0.3);
       hull.rotation.x = kick * 0.12;
-      for (const { m: t, i } of treads) { const q = ((i / 7 + time * run * 0.35) % 1) - 0.5; t.position.z = -q; }
+      for (let i = 0; i < LINKS * 2; i++) { at.position.x = i < LINKS ? -0.42 : 0.42; track(at, i / LINKS + roll); at.updateMatrix(); treads.setMatrixAt(i, at.matrix); }
+      treads.instanceMatrix.needsUpdate = true;
+      roll -= run / 60 / 2.9;
       key.rotation.z = time * (run ? 5 : 1.5);
       turret.rotation.y = Math.atan2(-k.dir.x, -k.dir.z);
       gun.rotation.x = 0.35 + w * 0.5;
@@ -382,15 +444,16 @@ function crane(): EnemyModel {
 }
 
 function needle(): EnemyModel {
-  const root = new THREE.Group(), body = group(root), shell = flashable('#c8d4f0', { metalness: 0.55, roughness: 0.2 }), wire = new THREE.LineBasicMaterial({ color: '#8aa8ff', transparent: true, opacity: 0.7 });
+  const root = new THREE.Group(), body = group(root), shell = painted('#9aa4b8', { metal: 0.95, worn: 0.3, rough: 0.6 }), wire = new THREE.LineBasicMaterial({ color: '#8aa8ff', transparent: true, opacity: 0.7 });
   // Lying along the way it goes, point first
   const g0 = geo('needle', () => new THREE.CylinderGeometry(0.075, 0.004, 1.3, 8).rotateX(Math.PI / 2).translate(0, 0, -0.35));
-  add(body, g0, shell.mat);
+  add(body, geo('needle8', () => new THREE.CylinderGeometry(0.073, 0.004, 1.3, 24).rotateX(Q).translate(0, 0, -0.35)), shell.mat);
+  wear(body, parts('needleFit', (f) => { for (const [z, r] of [[0.2, 0.085], [0.02, 0.075], [-0.16, 0.066]]) f.put('frame', turned([[0, -0.03], [r, -0.03], [r + 0.012, -0.015], [r + 0.012, 0.015], [r, 0.03], [0, 0.03]], 18), 0, 0, z, Q); f.twice(() => f.put('shell', plate([[0, -0.1], [0.05, -0.14], [0.17, 0.08], [0, 0.12]], 0.02, 0.006), 0.05, 0, 0.2, Q)); f.put('brass', hoop(0.1, 0.012, 20), 0, 0, 0.44, 0, Q); }), { shell: shell.mat });
   body.add(new THREE.LineSegments(geo('needlee', () => new THREE.EdgesGeometry(g0, 20)), wire));
   const eye = add(body, geo('needleeye', () => new THREE.TorusGeometry(0.13, 0.045, 8, 20).scale(0.7, 1.35, 1).rotateY(Math.PI / 2)), shell.mat, 0, 0, 0.44);
   void eye;
   const look = new THREE.MeshBasicMaterial({ color: '#ff3a50' });
-  add(body, sph(0.07, 12, 10), look, 0, 0, 0.44);
+  add(body, sph(0.05, 12, 10), look, 0, 0, 0.44);
   // The tail of thread through its eye
   const red = new THREE.MeshBasicMaterial({ color: '#ff3048' }), tails = Array.from({ length: 9 }, () => add(body, geo('needletail', () => new THREE.CylinderGeometry(0.018, 0.018, 0.17, 5).rotateX(Math.PI / 2)), red));
   // What it's sewn (it stays where it was put, not with the needle)
@@ -431,13 +494,21 @@ function moon(): EnemyModel {
   add(ball, geo('moonball', () => { const g = new THREE.IcosahedronGeometry(0.5, 4), p = g.getAttribute('position'), v = new THREE.Vector3(); const pits = Array.from({ length: 13 }, (_, i) => { const y = 1 - ((i + 0.5) / 13) * 2, a = i * 2.4, r = Math.sqrt(1 - y * y); return { n: new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r), r: 0.16 + ((i * 37) % 11) * 0.022 }; }); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).normalize(); let h = 0; for (const q of pits) { const d = v.angleTo(q.n) / q.r; if (d < 1.25) h += d < 0.85 ? -0.055 : 0.03 * (1 - Math.abs(d - 1) / 0.25); } v.multiplyScalar(0.5 + h); p.setXYZ(i, v.x, v.y, v.z); } g.computeVertexNormals(); return g; }), shell.mat);
   // A door, open a crack, and somebody in
   const front = group(root), lit = new THREE.MeshBasicMaterial({ color: '#ffd23f' });
-  add(front, geo('moondoor', () => new THREE.CylinderGeometry(0.21, 0.24, 0.12, 20).rotateX(Math.PI / 2)), dark, 0, 0.03, -0.44);
+  wear(front, parts('moonDoor', (f) => { f.put('frame', turned([[0.15, -0.09], [0.17, -0.11], [0.22, -0.11], [0.26, -0.07], [0.27, 0.06], [0, 0.06]], 24), 0, 0.03, -0.4, Q); for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + 0.2; f.put('steel', chamfer(0.06, 0.05, 0.06, 0.014), Math.cos(a) * 0.235, 0.03 + Math.sin(a) * 0.235, -0.48, 0, 0, a); } }));
+  void dark;
   add(front, geo('moonglow', () => new THREE.CircleGeometry(0.16, 20).rotateY(Math.PI)), lit, 0, 0.03, -0.505);
   const pupil = add(front, geo('moonpupil', () => new THREE.CircleGeometry(0.06, 14).rotateY(Math.PI)), glow('#1a1420'), 0, 0.03, -0.51);
+  const plateMat = paint('#3c5490'), cellMat = new THREE.MeshBasicMaterial({ color: '#8ab0ff' });
   const plates = Array.from({ length: MOON.plates }, () => {
-    const g = group(root), s = add(g, geo('moonplate', () => new THREE.CylinderGeometry(MOON.out, MOON.out, 0.86, 14, 1, true, -MOON.cover, MOON.cover * 2)), std('#5a7ad8', { metalness: 0.5, roughness: 0.3, side: THREE.DoubleSide, emissive: '#10204a' }));
-    for (const y of [-0.4, 0.4]) add(g, geo('moonrim', () => new THREE.CylinderGeometry(MOON.out + 0.015, MOON.out + 0.015, 0.07, 14, 1, true, -MOON.cover, MOON.cover * 2)), std('#ffd23f', { metalness: 0.5, roughness: 0.3, side: THREE.DoubleSide, emissive: '#4a3400' }), 0, y, 0);
-    void s;
+    const g = group(root), c = (MOON.cover * 180) / Math.PI;
+    wear(g, parts('moonPlate', (f) => {
+      f.at(0, 0, 0, () => {
+        for (const [y0, y1] of [[-0.36, -0.02], [0.02, 0.36]]) { f.put('shell', drumPlate(MOON.out, MOON.out, -c, -1.2, y0, y1, 0.05, 0.018, 7, 1)); f.put('shell', drumPlate(MOON.out, MOON.out, 1.2, c, y0, y1, 0.05, 0.018, 7, 1)); }
+        f.put('frame', drumPlate(MOON.out - 0.035, MOON.out - 0.035, -c, c, -0.4, 0.4, 0.03, 0.01, 12, 1));
+        for (const y of [-0.41, 0.41]) f.put('brass', drumPlate(MOON.out + 0.015, MOON.out + 0.015, -c - 1, c + 1, y - 0.04, y + 0.04, 0.07, 0.015, 14, 1));
+        f.put('steel', chamfer(0.12, 0.3, 0.05, 0.02), 0, 0, -MOON.out - 0.01).put('cell', new THREE.BoxGeometry(0.03, 0.2, 0.02), 0, 0, -MOON.out - 0.036);
+      }, 0, Math.PI, 0);
+    }), { shell: plateMat, cell: cellMat });
     return g;
   });
   return {

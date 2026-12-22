@@ -11,7 +11,9 @@ export type Surface =
   | 'sand' | 'rock' | 'coral' | 'rust' | 'asphalt' | 'paving' | 'marble' | 'gravel' | 'boxcar' | 'girder' | 'planks' | 'mud' | 'bark' | 'reeds'
   | 'cobbles' | 'carpet' | 'fabric' | 'wood' | 'rack' | 'leaves' | 'concrete' | 'lab' | 'plate' | 'hazard'
   // (What a block with no look of its own gets, by its kind: src/render/world.ts materials)
-  | 'tile' | 'blockwork' | 'panel' | 'stripes';
+  | 'tile' | 'blockwork' | 'panel' | 'stripes'
+  // (What machines are plated with: `armourMaps`)
+  | 'armour';
 
 /** Pixels across one. */
 const N = 512;
@@ -141,6 +143,45 @@ const bolt = (u: number, v: number, x: number, y: number, r: number) => { const 
 
 /** Each surface: what it's like at (u, v) metres. Built when it's first wanted (its noise with it). */
 const PAINT: Record<Surface, () => Paint> = {
+  // A machine's plating: cut into panels of every size, some with their corners off, some with a hatch or a slot in them;
+  // bolts in the corners; paint chipped at the seams and scratched by things going past. (`a` is how much paint's gone.)
+  armour: () => {
+    const r = rng(77), panels: { x: number; y: number; w: number; h: number; c: number; id: number; kind: number }[] = [];
+    const split = (x: number, y: number, w: number, h: number, deep: number) => {
+      const long = Math.max(w, h);
+      if (deep > 1 && (long < 0.34 || (long < 0.7 && r() < 0.28))) { panels.push({ x, y, w, h, c: r() < 0.4 ? 0.03 + r() * 0.05 : 0, id: r(), kind: r() }); return; }
+      const k = 0.3 + r() * 0.4;
+      if (w > h) { split(x, y, w * k, h, deep + 1); split(x + w * k, y, w * (1 - k), h, deep + 1); } else { split(x, y, w, h * k, deep + 1); split(x, y + h * k, w, h * (1 - k), deep + 1); }
+    };
+    split(0, 0, SPAN, SPAN, 0);
+    const which = new Int16Array(N * N);
+    panels.forEach((q, i) => { for (let y = Math.floor(q.y * PX); y < (q.y + q.h) * PX && y < N; y++) for (let x = Math.floor(q.x * PX); x < (q.x + q.w) * PX && x < N; x++) which[y * N + x] = i; });
+    const big = cloud(5, 5, 5, 71), fine = cloud(40, 40, 3, 72), hair = cloud(6, 150, 3, 73), chip = cloud(26, 26, 4, 74), streak = cloud(60, 5, 3, 75);
+    return (p, u, v, o) => {
+      const q = panels[which[o]], x = u - q.x, y = v - q.y, ex = Math.min(x, q.w - x), ey = Math.min(y, q.h - y);
+      let d = Math.min(ex, ey);
+      if (q.c) d = Math.min(d, (ex + ey - q.c) * 0.707);
+      const groove = 1 - ramp(0.003, 0.0105, d);
+      let h = -groove * 5 + (q.id - 0.5) * 2, dark = groove * 0.55;
+      const mx = Math.abs(x - q.w / 2), my = Math.abs(y - q.h / 2);
+      if (q.kind < 0.22 && q.w > 0.2 && q.h > 0.2) { // a hatch
+        const e = Math.max(mx - q.w * 0.28, my - q.h * 0.28), l = 1 - ramp(0.002, 0.008, Math.abs(e));
+        h -= l * 3; dark += l * 0.35;
+      } else if (q.kind < 0.38 && mx < q.w * 0.3 && my < q.h * 0.3) { // slots
+        const t = wrap(y, 0.034) / 0.034, l = ramp(0.3, 0.45, t) * (1 - ramp(0.8, 0.95, t)) * ramp(q.w * 0.3, q.w * 0.3 - 0.01, mx);
+        h -= l * 6; dark += l * 0.6;
+      } else if (q.kind > 0.6) { // bolted
+        const b = bolt(Math.min(x, q.w - x), Math.min(y, q.h - y), 0.03, 0.03, 0.009);
+        if (b) { h += b * 0.6; dark -= 0.12; }
+      }
+      const near = ramp(0.05, 0.006, d), flake = ramp(0.775, 0.8, chip[o] + near * 0.17), scratch = ramp(0.75, 0.8, hair[o] * 0.85 + big[o] * 0.15);
+      const gone = clamp(Math.max(flake, scratch * 0.7) * (1 - groove));
+      p.h = h + (fine[o] - 0.5) * 0.5 - gone * 0.7;
+      p.k = -dark + (q.id - 0.5) * 0.12 + (big[o] - 0.5) * 0.3 - near * 0.22 * big[o] - ramp(0.55, 0.8, streak[o]) * 0.16;
+      p.r = 0.44 + (fine[o] - 0.5) * 0.25 + (big[o] - 0.5) * 0.3 + groove * 0.3;
+      p.m = 0; p.c = STEEL; p.a = gone; p.e = 0;
+    };
+  },
   // The world's plain floor: metre slabs, close set, worn smooth in the middle
   tile: () => {
     const big = cloud(3, 3, 5, 2), fine = cloud(48, 48, 3, 3), pit = cloud(96, 96, 2, 4), chip = cloud(20, 20, 3, 5);
@@ -566,4 +607,23 @@ float wNoise(vec3 x) {
   diffuseColor.rgb *= mix(vec3(1.0), vec3(1.05, 1.0, 0.94), clamp(wAll * 1.6, -1.0, 1.0));`);
   };
   mat.customProgramCacheKey = () => `weather${much}`;
+}
+
+let plating: { map: THREE.DataTexture; normal: THREE.DataTexture; rough: THREE.DataTexture } | null = null;
+/**
+ * A machine's plating (`armour`), as the paint uses it (src/render/armour.ts): no colour of its own, only light and dark (it's
+ * laid over any), and in its alpha, where there's no paint left. One set, for every machine there is. Laid a metre to the
+ * square, not two: machines are looked at closer than floors.
+ */
+export function armourMaps(): { map: THREE.DataTexture; normal: THREE.DataTexture; rough: THREE.DataTexture } {
+  if (plating) return plating;
+  const s = shapeOf('armour'), grey = new Uint8Array(N * N * 4);
+  for (let o = 0; o < N * N; o++) {
+    const q = o * 4, l = clamp(0.8 * (1 + s.k[o]) * (0.6 + 0.4 * (s.orm[q] / 255))) * 255;
+    grey[q] = grey[q + 1] = grey[q + 2] = l;
+    grey[q + 3] = s.tint[q + 3];
+  }
+  plating = { map: texture(grey, false), normal: texture(s.normal, false), rough: texture(s.orm, false) };
+  for (const t of Object.values(plating)) { t.repeat.set(1, 1); t.userData.keep = true; }
+  return plating;
 }

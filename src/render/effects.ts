@@ -8,7 +8,8 @@ import { PICKUP, type Pickup } from '../game/pickups';
 import { RING, type SparkRing, sparkPositions } from '../game/ring';
 import { SHOT } from '../game/shots';
 import type { Debris } from './debris';
-import { type EnemyModel, MODELS, roleRim } from './enemyModels';
+import { type EnemyModel, roleRim } from './enemyModels';
+import { MODELS } from './machines';
 
 function glowTexture(inner: string, mid: string, outer: string): THREE.Texture {
   const c = document.createElement('canvas');
