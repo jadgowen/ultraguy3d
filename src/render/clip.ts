@@ -10,6 +10,7 @@
 // Also the edge of the world (Mission 7): a wall of glitching grid where the collapse has got to, and CLIP
 // showing up for a moment when it leaves a wall across your way.
 import * as THREE from 'three';
+import { chamfer, paint, parts, plate, turned, wear } from './armour';
 import type { Boss } from '../game/boss';
 import { CLIP, clipDrawn } from '../game/clip';
 import type { CollapseState } from '../game/collapse';
@@ -58,7 +59,9 @@ class Figure {
   readonly root = new THREE.Group();
   private readonly slices: Slice[] = [];
   private readonly arms: THREE.Group[] = [];
-  private readonly core: THREE.MeshBasicMaterial;
+  private readonly core: THREE.MeshStandardMaterial;
+  /** What's between its plates (the real one's only: its copies are all one colour). */
+  private readonly dark: THREE.MeshStandardMaterial;
   private readonly echoA: THREE.MeshBasicMaterial;
   private readonly echoB: THREE.MeshBasicMaterial;
   private readonly eyes: THREE.MeshBasicMaterial;
@@ -69,14 +72,21 @@ class Figure {
   private wired = false;
 
   constructor(scene: THREE.Object3D, copy: boolean) {
-    this.core = new THREE.MeshBasicMaterial({ color: copy ? MAGENTA : MINT, transparent: true });
+    this.core = paint(copy ? '#b02a86' : '#2fae90', { metal: 0.45, rough: 0.6, worn: 0.35, emissive: copy ? MAGENTA : MINT, emissiveIntensity: 0.38, transparent: true });
+    this.dark = copy ? this.core : paint('#12202a', { metal: 0.7, rough: 0.7, worn: 0.3, transparent: true });
     this.echoA = new THREE.MeshBasicMaterial({ color: copy ? MINT : MAGENTA, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
     this.echoB = new THREE.MeshBasicMaterial({ color: BLUE, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
     this.eyes = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true });
+    const mats = { core: this.core, dark: this.dark, lit: this.core };
+    // A slice of it: a dark board, a plate over its front and its back, one down each side, all bevelled; a rib of contacts
     const slice = (w: number, d: number) => {
-      const g = new THREE.Group();
+      const g = new THREE.Group(), a = new THREE.Group();
       const geo = new THREE.BoxGeometry(w, SLICE_H, d);
-      const a = new THREE.Mesh(geo, this.core);
+      wear(a, parts(`clip${w},${d}`, (f) => {
+        const h = SLICE_H;
+        f.put('dark', chamfer(w * 0.86, h * 1.15, d * 0.8, 0.02)).put('core', chamfer(w, h * 0.62, d, 0.03, { tx: 0.92, tz: 0.9 }), 0, 0.012, 0).put('core', chamfer(w * 0.55, h * 0.8, d * 0.22, 0.02), 0, 0, -d * 0.46).put('core', chamfer(w * 0.34, h * 0.9, d * 0.24, 0.02), 0, 0, d * 0.48);
+        if (w > 0.35) f.twice(() => f.put('dark', new THREE.BoxGeometry(w * 0.1, h * 0.3, 0.012), w * 0.36, 0.01, -d * 0.49).put('core', chamfer(0.04, h * 0.95, d * 0.5, 0.012), w * 0.49, 0, 0));
+      }, 0.3), mats);
       const b = new THREE.Mesh(geo, this.echoA);
       const c = new THREE.Mesh(geo, this.echoB);
       b.position.x = 0.06;
@@ -94,6 +104,14 @@ class Figure {
           eye.position.set(x, 0.01, -0.23);
           g.add(eye);
         }
+        // (a hood of plates round it, a jaw, a crest: src/render/armour.ts)
+        const hood = new THREE.Group();
+        wear(hood, parts('clipHood', (f) => {
+          f.put('core', plate([[-0.25, 0.1], [0.25, 0.1], [0.2, 0.28], [0.07, 0.34], [-0.07, 0.34], [-0.2, 0.28]], 0.06, 0.02), 0, 0, -0.24, 0.2).put('dark', chamfer(0.44, 0.14, 0.05, 0.015), 0, 0.01, -0.21);
+          f.twice(() => f.put('core', plate([[-0.16, -0.3], [0.1, -0.22], [0.2, 0.12], [0.05, 0.3], [-0.16, 0.2]], 0.045, 0.015), 0.255, 0, 0, 0, Math.PI / 2, 0).put('core', chamfer(0.05, 0.16, 0.05, 0.012), 0.13, -0.17, -0.23, 0, 0, 0.35).put('core', plate([[0, 0], [0.16, 0], [0.34, 0.14], [0.05, 0.1]], 0.03, 0.01), 0.09, 0.24, 0.0, 0, -1.35, 0));
+          f.put('core', turned([[0, 0.1], [0.05, 0.08], [0.07, 0], [0, 0]].reverse() as [number, number][], 8), 0, -0.26, -0.2);
+        }, 0.3), mats);
+        g.add(hood);
         // A scanline across its face
         const scan = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.012, 0.02), this.eyes);
         scan.position.set(0, -0.05, -0.23);
@@ -112,9 +130,11 @@ class Figure {
         this.slices.push({ g, base: g.position.clone(), rank: 3 + i * 2 });
       });
       // Its point
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.6, 4), this.core);
-      tip.position.y = -1.25;
-      tip.rotation.x = Math.PI;
+      const tip = new THREE.Group();
+      wear(tip, parts('clipBlade', (f) => {
+        f.put('dark', chamfer(0.12, 0.12, 0.12, 0.025), 0, -0.98, 0).put('core', plate([[-0.045, 0], [0.05, 0.02], [0.02, -0.62], [-0.005, -0.72], [-0.06, -0.3]], 0.035, 0.012), 0, -1.0, 0, 0, Math.PI / 2, 0);
+        f.twice(() => f.put('core', plate([[-0.025, 0], [0.025, 0], [0.012, -0.32], [-0.004, -0.38]], 0.025, 0.008), 0.055, -0.99, -0.02, 0.12, Math.PI / 2, 0.18));
+      }, 0.3), mats);
       arm.add(tip);
       this.arms.push(arm);
       this.root.add(arm);
@@ -181,7 +201,7 @@ class Figure {
       a.rotation.z = side * (0.12 + raise * 1.1) + Math.sin(time * 2 + i) * 0.05;
       a.rotation.x = -raise * 0.5;
     });
-    this.core.opacity = alpha;
+    this.core.opacity = this.dark.opacity = alpha;
     // (as lines, its other colours washed it out to white: the real one's mint, a copy's magenta, and you should see which)
     this.echoA.opacity = alpha * (this.wired ? 0.08 : 0.7);
     this.echoB.opacity = alpha * (this.wired ? 0.08 : 0.5);

@@ -19,7 +19,8 @@ import * as THREE from 'three';
 import type { Boss } from '../game/boss';
 import type { EnemyShot } from '../game/enemies';
 import { AXES, type Axis, SCALE, handlePos, scaleCentre, scaleOpen } from '../game/scale';
-import { HammerMeshes } from './proportion';
+import { type Finish, ball, chamfer, paint, parts, plate, rod, turned, wear } from './armour';
+import { HammerMeshes, armRod, handleBlock } from './proportion';
 import { ShockRing } from './shockring';
 
 const AXIS_COLOUR: Record<Axis, string> = { x: '#ff4040', y: '#40e060', z: '#4080ff' };
@@ -33,10 +34,10 @@ const DIR: Record<Axis, THREE.Vector3> = { x: new THREE.Vector3(1, 0, 0), y: new
 
 interface Arm {
   pivot: THREE.Group;
-  shaft: THREE.Mesh;
-  handle: THREE.Mesh;
+  shaft: THREE.Group;
+  handle: THREE.Group;
   mat: THREE.MeshStandardMaterial;
-  stub: THREE.Mesh;
+  stub: THREE.Group;
   reach: number;
 }
 
@@ -66,12 +67,11 @@ export class ScaleMesh {
   readonly root = new THREE.Group();
   /** At its size, turned to its yaw. */
   private readonly body = new THREE.Group();
-  private readonly core: THREE.Mesh;
-  private readonly coreMat = new THREE.MeshStandardMaterial({ color: PALE, roughness: 0.35, metalness: 0.2, emissive: '#ffffff', emissiveIntensity: 0 });
+  private readonly coreMat = paint(PALE, { rough: 0.75, metal: 0.2, worn: 0.6, bump: 0.6, emissive: '#ffffff', emissiveIntensity: 0 });
+  private readonly faceMat = new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.25, emissive: '#ffffff', emissiveIntensity: 0 });
   private readonly seamMat = new THREE.MeshBasicMaterial({ color: '#ffa040', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
-  private readonly eyeMat = new THREE.MeshBasicMaterial({ color: '#202838' });
   private readonly pupilMat = new THREE.MeshBasicMaterial({ color: '#ffe8a0' });
-  private readonly pupil: THREE.Mesh;
+  private readonly pupil: THREE.Object3D;
   private readonly arms = {} as Record<Axis, Arm>;
   private readonly light = new THREE.PointLight('#ffb070', 0, 30, 1.6);
   private readonly rings: ShockRing[] = [];
@@ -79,13 +79,13 @@ export class ScaleMesh {
   private readonly tilt = new THREE.Group();
   private readonly hammers: HammerMeshes;
   /** The blue arm, out along its line; and where it (or the red arm, or the fall, or the wall) is going to be. */
-  private readonly lance: THREE.Mesh;
-  private readonly lanceHead: THREE.Mesh;
+  private readonly lance: THREE.Group;
+  private readonly lanceHead: THREE.Group;
   private readonly mark: THREE.Mesh;
   private readonly markMat = new THREE.MeshBasicMaterial({ color: '#4080ff', transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
   /** Stretched: a handle on each end of it. */
-  private readonly caps: THREE.Mesh[] = [];
-  private readonly capMat = new THREE.MeshStandardMaterial({ color: '#40e060', emissive: '#40e060', emissiveIntensity: 0.6, roughness: 0.4 });
+  private readonly caps: THREE.Group[] = [];
+  private readonly capMat = paint('#40e060', { rough: 0.7, emissive: '#40e060', emissiveIntensity: 0.6 });
   private readonly arrow: THREE.Mesh;
   private thud = 0;
   private readonly cubes: THREE.Mesh[] = [];
@@ -101,46 +101,61 @@ export class ScaleMesh {
     if (lit) this.root.add(this.light);
     this.tilt.add(this.body);
     this.hammers = new HammerMeshes(this.world);
-    const blue = new THREE.MeshStandardMaterial({ color: AXIS_COLOUR.z, emissive: AXIS_COLOUR.z, emissiveIntensity: 0.6, roughness: 0.4 });
-    this.lance = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 1, 12).translate(0, 0.5, 0), blue);
-    this.lanceHead = new THREE.Mesh(new THREE.BoxGeometry(3.1, 3.1, 3.1), blue);
-    this.lance.castShadow = this.lanceHead.castShadow = true;
+    const blue = paint(AXIS_COLOUR.z, { rough: 0.7, emissive: AXIS_COLOUR.z, emissiveIntensity: 0.6 });
+    this.lance = armRod(blue);
+    this.lanceHead = handleBlock(blue);
+    this.lanceHead.scale.setScalar(3.1);
     this.mark = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5), this.markMat);
     this.arrow = new THREE.Mesh(new THREE.ConeGeometry(0.5, 1.1, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: '#ff5a3a', depthTest: false, transparent: true }));
     this.arrow.renderOrder = 6;
     this.world.add(this.lance, this.lanceHead, this.mark, this.arrow);
     for (let i = 0; i < 2; i++) {
-      const c = new THREE.Mesh(new THREE.BoxGeometry(3, 3, 3), this.capMat);
-      c.castShadow = true;
+      const c = handleBlock(this.capMat);
+      c.scale.setScalar(3);
       this.caps.push(c);
       this.tilt.add(c);
     }
-    // The cube: bevelled with a glowing seam round each edge when it's open
-    this.coreMat.map = ruled();
-    this.core = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), this.coreMat);
-    this.core.castShadow = true;
-    this.body.add(this.core);
+    // The cube: a frame of beams and corner castings round six faces, each ruled along its edges and sunk in; seams that
+    // glow round them when it's open; and an eye, a lens behind a slot
+    this.faceMat.map = ruled();
+    const mats: Finish = { pale: this.coreMat };
+    for (const m of Object.values(wear(this.body, parts('scaleCube', (f) => {
+      const sides: [number, number][] = [[0, 0], [0, Math.PI / 2], [0, Math.PI], [0, -Math.PI / 2], [Math.PI / 2, 0], [-Math.PI / 2, 0]];
+      f.put('dark', new THREE.BoxGeometry(1.8, 1.8, 1.8));
+      sides.forEach(([rx, ry], i) => f.at(0, 0, 0, () => {
+        for (let k = 0; k < 4; k++) f.at(0, 0, 0, () => {
+          f.put('pale', chamfer(1.36, 0.22, 0.2, 0.045), 0, 0.89, -0.91).put('steel', chamfer(0.5, 0.07, 0.05, 0.02), 0, 0.86, -1.0);
+          for (const x of [-0.5, 0.5]) f.put('chrome', rod(0.028, 0.03, 6), x, 0.89, -1.012, Math.PI / 2);
+          f.put('pale', plate([[-0.13, -0.13], [0.13, -0.13], [0.13, 0.13], [-0.13, 0.13]], 0.05, 0.02), 0.56, 0.56, -0.96, 0, 0, Math.PI / 4);
+        }, 0, 0, (k * Math.PI) / 2);
+        // (where an arm goes in: its right, its top, its front)
+        if (i === 3 || i === 4 || i === 0) f.put('steel', turned([[0.2, -0.04], [0.42, -0.04], [0.45, 0], [0.42, 0.08], [0.3, 0.12], [0.2, 0.12]], 28), 0, i ? 0 : -0.45, -0.95, -Math.PI / 2, 0, 0, i ? 1 : 0.8);
+        if (i === 2) { f.put('frame', chamfer(1.1, 0.9, 0.12, 0.04), 0, 0, -0.98).grille(0.8, 0.6, 7, 0, 0, -1.05); }
+      }, rx, ry));
+      for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) f.put('steel', chamfer(0.34, 0.34, 0.34, 0.08), x * 0.85, y * 0.85, z * 0.85).put('pale', ball(0.075, 10), x * 0.985, y * 0.985, z * 0.985);
+      // The eye's socket
+      f.put('frame', plate([[-0.76, -0.3], [0.76, -0.3], [0.82, 0], [0.76, 0.42], [-0.76, 0.42], [-0.82, 0]], 0.12, 0.03), 0, 0.4, -1.0).put('pale', chamfer(1.5, 0.12, 0.16, 0.04, { tx: 0.9 }), 0, 0.86, -1.08).put('dark', chamfer(1.3, 0.5, 0.06, 0.02), 0, 0.44, -1.05);
+      f.twice(() => f.put('steel', chamfer(0.12, 0.56, 0.1, 0.03), 0.7, 0.43, -1.07));
+    }, 0.5), mats))) m.castShadow = true;
+    const ruler = new THREE.PlaneGeometry(1.62, 1.62).rotateY(Math.PI).translate(0, 0, -0.93);
+    for (const [rx, ry] of [[0, Math.PI / 2], [0, Math.PI], [0, -Math.PI / 2], [0, 0], [Math.PI / 2, 0], [-Math.PI / 2, 0]]) { const m = new THREE.Mesh(ruler, this.faceMat); m.rotation.set(rx, ry, 0); this.body.add(m); }
     const seams = new THREE.Mesh(new THREE.BoxGeometry(2.06, 2.06, 2.06), this.seamMat);
     this.body.add(seams);
-    const edge = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(2.02, 2.02, 2.02)), new THREE.LineBasicMaterial({ color: '#8890a0' }));
-    this.body.add(edge);
-    // Its eye: a dark square on the front, a bright pupil that tracks
-    const eye = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 0.86), this.eyeMat);
-    eye.position.set(0, 0.42, -1.015);
-    eye.rotation.y = Math.PI;
-    this.body.add(eye);
-    this.pupil = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.42), this.pupilMat);
-    this.pupil.position.set(0, 0.42, -1.03);
-    this.pupil.rotation.y = Math.PI;
+    this.pupil = new THREE.Group();
+    wear(this.pupil, parts('scalePupil', (f) => f.put('steel', turned([[0.2, -0.04], [0.25, -0.04], [0.26, 0.03], [0.22, 0.05], [0.19, 0.02]], 28), 0, 0, 0, -Math.PI / 2).put('pupil', new THREE.CircleGeometry(0.2, 28).rotateY(Math.PI), 0, 0, 0.0).put('dark', new THREE.RingGeometry(0.07, 0.1, 24).rotateY(Math.PI), 0, 0, -0.008), 0.5), { pupil: this.pupilMat });
+    this.pupil.position.set(0, 0.43, -1.1);
     this.body.add(this.pupil);
     // Three arms and their handles
     for (const a of AXES) {
       const pivot = new THREE.Group();
-      const mat = new THREE.MeshStandardMaterial({ color: AXIS_COLOUR[a], roughness: 0.4, metalness: 0.3, emissive: AXIS_COLOUR[a], emissiveIntensity: 0.35 });
-      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, SCALE.arm, 10), mat);
-      const handle = new THREE.Mesh(new THREE.BoxGeometry(SCALE.handle * 2, SCALE.handle * 2, SCALE.handle * 2), mat);
-      handle.castShadow = true;
-      const stub = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.12, 0.6, 8), new THREE.MeshStandardMaterial({ color: '#505868', roughness: 0.7 }));
+      const mat = paint(AXIS_COLOUR[a], { rough: 0.7, metal: 0.3, worn: 0.9, emissive: AXIS_COLOUR[a], emissiveIntensity: 0.35 });
+      const shaft = new THREE.Group(), rodded = armRod(mat), handle = handleBlock(mat), stub = new THREE.Group();
+      rodded.scale.set(0.36, SCALE.arm, 0.36);
+      rodded.position.y = -SCALE.arm / 2;
+      shaft.add(rodded);
+      handle.scale.setScalar(SCALE.handle * 2);
+      // (snapped off: a torn sleeve, wires)
+      wear(stub, parts('scaleStub', (f) => { f.put('steel', turned([[0.1, -0.3], [0.2, -0.3], [0.2, 0.1], [0.13, 0.16], [0.1, 0.1]], 9)); f.round(5, (i) => f.bar('rubber', [0.06, 0.05, 0], [0.1 + 0.03 * i, 0.3 + (i % 3) * 0.08, 0.02 * i], 0.014)); }, 0.5));
       // Lay each along its axis from the cube's face
       const d = DIR[a];
       const reach = SCALE.core + SCALE.arm;
@@ -163,9 +178,9 @@ export class ScaleMesh {
     // Its rings (a few at once)
     for (let i = 0; i < 6; i++) this.rings.push(new ShockRing(this.world));
     // Its cubes in flight
-    const cubeGeo = new THREE.BoxGeometry(1, 1, 1);
+    const cubeGeo = chamfer(1, 1, 1, 0.09);
     for (let i = 0; i < CUBES; i++) {
-      const m = new THREE.Mesh(cubeGeo, new THREE.MeshStandardMaterial({ color: AXIS_COLOUR[AXES[i % 3]], roughness: 0.4, emissive: AXIS_COLOUR[AXES[i % 3]], emissiveIntensity: 0.4 }));
+      const m = new THREE.Mesh(cubeGeo, paint(AXIS_COLOUR[AXES[i % 3]], { rough: 0.7, emissive: AXIS_COLOUR[AXES[i % 3]], emissiveIntensity: 0.4 }));
       m.visible = false;
       m.castShadow = true;
       this.world.add(m);
@@ -271,7 +286,7 @@ export class ScaleMesh {
       const tip = handlePos(b, 'z'), from = new THREE.Vector3(c.x, c.y, c.z), to = new THREE.Vector3(tip.x, tip.y, tip.z), d = to.clone().sub(from), n = d.length() || 1;
       this.lance.position.copy(from);
       this.lance.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
-      this.lance.scale.set(1, n, 1);
+      this.lance.scale.set(1.3, n, 1.3);
       this.lanceHead.position.copy(to);
       this.lanceHead.rotation.y = b.yaw;
     }
@@ -296,7 +311,7 @@ export class ScaleMesh {
     this.arrow.position.set(b.pos.x, s.floorY + 2.1 + Math.sin(time * 7) * 0.25, b.pos.z);
     this.arrow.rotation.y = time * 3;
     // Its cube: white flash when hit; seams and eye blaze when it's open
-    this.coreMat.emissiveIntensity = b.flash > 0 ? 0.9 : open ? 0.15 + 0.1 * Math.sin(time * 12) : 0;
+    this.faceMat.emissiveIntensity = this.coreMat.emissiveIntensity = b.flash > 0 ? 0.9 : open ? 0.15 + 0.1 * Math.sin(time * 12) : 0;
     this.seamMat.opacity = open ? 0.35 + 0.25 * Math.sin(time * 10) : this.spark * 0.6;
     this.pupilMat.color.set(open ? '#ff4030' : '#ffe8a0');
     this.pupil.scale.setScalar(open ? 1.5 : 1);

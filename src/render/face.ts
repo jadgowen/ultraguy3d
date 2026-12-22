@@ -14,6 +14,7 @@
 //    up in the shape of a face, its core in the mouth of it, and the wall of cells it sends down the hall.
 // Its pulses run out along the floor as rings. Also the reef's shield cores: little glowing hex crystals.
 import * as THREE from 'three';
+import { type Finish, ball as sphere, ballPlate, chamfer, drumPlate, hose, paint, parts, plate, rod, turned, wear } from './armour';
 import type { Boss } from '../game/boss';
 import type { Box, Vec3 } from '../game/collision';
 import { FACE, type FaceState, faceCentre, panelBuilt, panelWorld } from '../game/face';
@@ -93,10 +94,10 @@ export class FaceMesh {
   private readonly shell = new THREE.Group();
   private readonly core = new THREE.Group();
   private readonly coreMat = new THREE.MeshStandardMaterial({ color: '#142a34', emissive: '#0a5a70', emissiveIntensity: 0.8, metalness: 0.75, roughness: 0.3, flatShading: true });
-  private readonly armourMat = new THREE.MeshStandardMaterial({ color: '#c8d8e0', metalness: 0.7, roughness: 0.25 });
+  private readonly armourMat = paint('#aebdc6', { metal: 0.45, rough: 0.7, worn: 0.7 });
   private readonly glowMat = new THREE.MeshBasicMaterial({ color: CYAN, toneMapped: false });
   private readonly eyeMat = new THREE.MeshBasicMaterial({ color: CYAN, toneMapped: false });
-  private readonly ringMat = new THREE.MeshStandardMaterial({ color: '#7a8a94', emissive: CYAN, emissiveIntensity: 0.4, metalness: 0.85, roughness: 0.25 });
+  private readonly ringMat = paint('#66757e', { metal: 0.8, rough: 0.7, worn: 0.4, emissive: CYAN, emissiveIntensity: 0.16 });
   private readonly gyros: THREE.Group[] = [];
   private readonly eyes: THREE.Mesh[] = [];
   private readonly lens: THREE.Mesh;
@@ -113,9 +114,9 @@ export class FaceMesh {
   private cells: [number, number][] = [];
   private readonly rings: THREE.Mesh[] = [];
   private readonly pods: PodMesh[] = [];
-  private readonly podBody = new THREE.MeshStandardMaterial({ color: '#2a3a44', metalness: 0.8, roughness: 0.3 });
-  private readonly podShell = new THREE.MeshStandardMaterial({ color: '#9ab8c4', emissive: '#0a5a70', emissiveIntensity: 0.6, metalness: 0.6, roughness: 0.3 });
-  private readonly anchorShell = new THREE.MeshStandardMaterial({ color: '#d8b050', emissive: '#8a5a00', emissiveIntensity: 0.8, metalness: 0.7, roughness: 0.3 });
+  private readonly podBody = paint('#2a3a44', { metal: 0.7 });
+  private readonly podShell = paint('#9ab8c4', { metal: 0.4, emissive: '#0a5a70', emissiveIntensity: 0.4 });
+  private readonly anchorShell = paint('#d8a838', { metal: 0.4, emissive: '#8a5a00', emissiveIntensity: 0.6 });
   private readonly tetherMat = new THREE.MeshBasicMaterial({ color: '#ffd060', transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
   /** The scan: its sheet of light (eye to floor) and its line on the floor, per beam. */
   private readonly beams: { sheet: THREE.Mesh; line: THREE.Mesh }[] = [];
@@ -144,63 +145,45 @@ export class FaceMesh {
     this.core.add(ball);
     const seams = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(FACE.core * 1.01, 1)), new THREE.LineBasicMaterial({ color: CYAN, transparent: true, opacity: 0.55, toneMapped: false }));
     this.core.add(seams);
-    // Armour caps, top and bottom, and a band round its middle
-    for (const s of [1, -1]) {
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(FACE.core * 1.06, 18, 6, 0, Math.PI * 2, 0, Math.PI * 0.28), this.armourMat);
-      if (s < 0) cap.rotation.x = Math.PI;
-      this.core.add(cap);
-    }
-    const band = new THREE.Mesh(new THREE.TorusGeometry(FACE.core * 1.04, 0.06, 6, 36), this.armourMat);
-    band.rotation.x = Math.PI / 2;
-    band.position.y = -0.38;
-    this.core.add(band);
-    // Fins round the back of its head, like a collar
-    for (let i = 0; i < 6; i++) {
-      const a = -1.1 + (i / 5) * 2.2; // round the back (+z: it looks down -z)
-      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.9, 0.5), this.armourMat);
-      fin.position.set(Math.sin(a) * FACE.core * 1.02, 0.1, Math.cos(a) * FACE.core * 1.02);
-      fin.rotation.set(0.35, a, 0);
-      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.12, 0.4), this.glowMat);
-      tip.position.y = 0.48;
-      fin.add(tip);
-      this.core.add(fin);
-    }
-    // Its face: a flat hexagonal mask with a brow, two slit eyes, a lens between them that opens to scan
-    const mask = new THREE.Mesh(new THREE.CylinderGeometry(FACE.core * 0.8, FACE.core * 0.72, 0.16, 6), new THREE.MeshStandardMaterial({ color: '#eef6fa', metalness: 0.3, roughness: 0.2 }));
-    mask.rotation.x = Math.PI / 2;
-    mask.rotation.y = Math.PI / 6;
-    mask.position.z = -FACE.core * 0.8;
-    this.core.add(mask);
-    const maskRim = new THREE.LineSegments(new THREE.EdgesGeometry(mask.geometry), new THREE.LineBasicMaterial({ color: CYAN, toneMapped: false }));
-    maskRim.rotation.copy(mask.rotation);
-    maskRim.position.copy(mask.position);
-    this.core.add(maskRim);
-    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.06, 0.08), this.armourMat);
-    brow.position.set(0, 0.3, -FACE.core * 0.9);
-    this.core.add(brow);
+    // Its head: armour over that, plate over plate: a crown, cheeks, a jaw; a fan of vanes round the back like a collar;
+    // and its face, a hexagon of white plates round a brow, two slits, and a lens between that opens to scan
+    const C = FACE.core, mats: Finish = { armour: this.armourMat, white: paint('#dfe9ee', { metal: 0.15, rough: 0.6, worn: 0.45 }), glow: this.glowMat };
+    for (const m of Object.values(wear(this.core, parts('faceHead', (f) => {
+      f.put('armour', ballPlate(C * 1.05, C * 1.05, C * 1.05, -178, 178, 58, 88, 0.05, 0.02, 34, 5)).put('armour', ballPlate(C * 1.05, C * 1.05, C * 1.05, -178, 178, -88, -58, 0.05, 0.02, 34, 5)).put('frame', turned([[0.1, 0], [0.3, 0], [0.34, 0.06], [0.2, 0.12], [0.16, 0.24], [0.1, 0.24]], 20), 0, C * 1.03, 0);
+      for (let i = 0; i < 7; i++) { const a = 72 + i * 36; f.put('armour', ballPlate(C * 1.05, C * 1.05, C * 1.05, a - 16, a + 16, 14, 54, 0.05, 0.02, 6, 6)).put('armour', ballPlate(C * 1.05, C * 1.05, C * 1.05, a - 16, a + 16, -54, -22, 0.05, 0.02, 6, 5)); }
+      f.put('frame', drumPlate(C * 1.08, C * 1.08, 44, 316, -0.1, 0.1, 0.08, 0.02, 44, 2), 0, -0.06, 0);
+      for (let i = 0; i < 20; i++) { const a = 0.85 + i * 0.241; f.put('steel', chamfer(0.09, 0.14, 0.07, 0.015), Math.sin(a) * C * 1.13, -0.06, -Math.cos(a) * C * 1.13, 0, -a, 0); }
+      for (let i = 0; i < 8; i++) f.at(0, 0, 0, () => f.put('armour', plate([[-0.24, -0.5], [0.16, -0.36], [0.34, 0.5], [0.14, 0.72], [-0.12, 0.42]], 0.045, 0.016), 0, 0.14, C * 1.24, 0, -Math.PI / 2, 0).put('glow', new THREE.BoxGeometry(0.02, 0.34, 0.02), 0, 0.56, C * 1.5, 0.2).put('steel', chamfer(0.09, 0.24, 0.16, 0.02), 0, -0.1, C * 1.1), 0, -1.22 + i * 0.349, 0);
+      f.at(0, 0, -C * 0.86, () => {
+        const hex = (q: number): [number, number][] => [0, 1, 2, 3, 4, 5].map((k) => [Math.cos((k * Math.PI) / 3) * q, Math.sin((k * Math.PI) / 3) * q]);
+        f.put('frame', plate(hex(0.84), 0.14, 0.03), 0, 0, 0.02).put('glow', plate(hex(0.79), 0.02, 0.004), 0, 0, -0.06).put('dark', plate(hex(0.68), 0.03, 0.006), 0, 0, -0.075);
+        for (let k = 0; k < 6; k++) f.at(0, 0, 0, () => f.put('white', plate([[-0.34, 0.45], [0.34, 0.45], [0.42, 0.665], [-0.42, 0.665]], 0.09, 0.025), 0, 0, -0.09).put('chrome', rod(0.018, 0.03, 8), 0.27, 0.58, -0.14, Math.PI / 2), 0, 0, (k * Math.PI) / 3);
+        // (cheeks in from either side, a nose guard down to the lens, a mouth of slats)
+        f.twice(() => f.put('white', plate([[0.1, 0.24], [0.52, 0.34], [0.6, 0.16], [0.13, 0.2]], 0.1, 0.02), 0, 0.03, -0.12).put('white', plate([[0.24, 0.02], [0.62, 0.05], [0.42, -0.36], [0.26, -0.3]], 0.08, 0.02), 0, 0, -0.11).put('steel', chamfer(0.03, 0.2, 0.03, 0.008), 0.07, -0.42, -0.1).put('steel', chamfer(0.03, 0.17, 0.03, 0.008), 0.15, -0.41, -0.1));
+        f.put('white', plate([[-0.08, 0.36], [0.08, 0.36], [0.05, 0.1], [-0.05, 0.1]], 0.12, 0.02), 0, 0.04, -0.13).put('steel', turned([[0.14, -0.05], [0.21, -0.05], [0.23, 0], [0.21, 0.05], [0.16, 0.05]], 24), 0, -0.12, -0.12, -Math.PI / 2);
+      });
+      f.twice(() => f.put('rubber', hose([[C * 0.75, -0.5, -0.5], [C * 1.05, -0.62, -0.2], [C * 0.95, -0.55, 0.45]], 0.04, 14)));
+    }, 0.5), mats))) m.castShadow = true;
     for (const s of [-1, 1]) {
       const eye = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.07, 0.05), this.eyeMat);
-      eye.position.set(s * 0.3, 0.12, -FACE.core * 0.9);
+      eye.position.set(s * 0.33, 0.11, -FACE.core * 0.86 - 0.12);
       eye.rotation.z = s * -0.12;
       this.core.add(eye);
       this.eyes.push(eye);
     }
-    this.lens = new THREE.Mesh(new THREE.CircleGeometry(0.16, 6), this.eyeMat);
-    this.lens.position.set(0, -0.12, -FACE.core * 0.9 - 0.02);
+    this.lens = new THREE.Mesh(new THREE.CircleGeometry(0.14, 24), this.eyeMat);
+    this.lens.position.set(0, -0.12, -FACE.core * 0.86 - 0.15);
     this.lens.rotation.y = Math.PI;
     this.core.add(this.lens);
     // Gyro rings: three, each turning on its own axis
     [1.45, 1.7, 1.95].forEach((r, i) => {
       const g = new THREE.Group();
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(FACE.core * r, 0.045, 6, 48), this.ringMat);
-      g.add(ring);
-      // Studs on it
-      for (let k = 0; k < 4; k++) {
-        const stud = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.12), this.glowMat);
-        const a = (k / 4) * Math.PI * 2 + i;
-        stud.position.set(Math.cos(a) * FACE.core * r, Math.sin(a) * FACE.core * r, 0);
-        g.add(stud);
-      }
+      const R = FACE.core * r;
+      wear(g, parts(`faceGyro${i}`, (f) => {
+        f.put('ring', turned([[R - 0.05, -0.05], [R + 0.02, -0.07], [R + 0.05, -0.05], [R + 0.03, 0], [R + 0.05, 0.05], [R + 0.02, 0.07], [R - 0.05, 0.05]], 88), 0, 0, 0, Math.PI / 2);
+        for (let k = 0; k < 4; k++) { const a = (k / 4) * Math.PI * 2 + i; f.at(Math.cos(a) * R, Math.sin(a) * R, 0, () => f.put('ring', chamfer(0.17, 0.3, 0.22, 0.04)).put('glow', new THREE.BoxGeometry(0.03, 0.17, 0.23), 0.02, 0, 0).put('steel', rod(0.05, 0.27, 12), 0, 0, 0, Math.PI / 2), 0, 0, a); }
+        for (let k = 0; k < 36; k++) { const a = (k / 36) * Math.PI * 2; f.put('steel', new THREE.BoxGeometry(0.02, 0.035, 0.1), Math.cos(a) * (R - 0.055), Math.sin(a) * (R - 0.055), 0, 0, 0, a); }
+      }, 0.5), { ring: this.ringMat, glow: this.glowMat });
       this.gyros.push(g);
       this.root.add(g);
     });
@@ -318,21 +301,12 @@ export class FaceMesh {
     if (p) return p;
     const g = new THREE.Group();
     // Built facing +y (its normal), then turned onto the wall
-    const body = new THREE.Mesh(new THREE.SphereGeometry(0.34, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2), this.podShell);
-    body.position.y = 0.12;
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.42, 0.12, 6), this.podBody);
-    base.position.y = 0.06;
-    g.add(body, base);
-    for (let k = 0; k < 3; k++) {
-      const a = (k / 3) * Math.PI * 2;
-      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.03, 0.55, 5), this.podBody);
-      leg.position.set(Math.cos(a) * 0.4, -0.02, Math.sin(a) * 0.4);
-      leg.rotation.set(Math.sin(a) * 1.1, 0, -Math.cos(a) * 1.1);
-      const foot = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 4), this.glowMat);
-      foot.position.y = -0.27;
-      leg.add(foot);
-      g.add(leg);
-    }
+    const shape = parts('facePod', (f) => {
+      f.round(5, () => f.put('shell', ballPlate(0.34, 0.3, 0.34, -32, 32, 4, 62, 0.045, 0.014, 6, 5), 0, 0.12, 0));
+      f.put('body', turned([[0, 0], [0.42, 0], [0.44, 0.03], [0.4, 0.1], [0.3, 0.14], [0.27, 0.3], [0, 0.34]], 24)).put('steel', turned([[0.1, 0.34], [0.16, 0.36], [0.17, 0.42], [0.13, 0.46], [0.1, 0.42]], 20));
+      f.round(3, () => f.at(0, 0.03, -0.38, () => f.put('body', chamfer(0.1, 0.09, 0.34, 0.025, { tx: 0.7 }), 0, 0, -0.12, -0.35).put('steel', rod(0.045, 0.14, 10), 0, 0.02, 0.02, 0, 0, Math.PI / 2).put('steel', turned([[0, -0.2], [0.014, -0.16], [0.04, 0], [0, 0.02]], 8), 0, -0.05, -0.27, 0.2).put('glow', sphere(0.022, 8), 0, 0.055, -0.2)));
+    }, 0.4), worn = wear(g, shape, { shell: this.podShell, body: this.podBody, glow: this.glowMat });
+    g.userData.shell = worn.shell;
     const eyeMat = new THREE.MeshBasicMaterial({ color: CYAN, toneMapped: false });
     const eye = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), eyeMat);
     eye.position.y = 0.42;
@@ -367,7 +341,7 @@ export class FaceMesh {
         m.g.quaternion.copy(q);
       }
       m.g.scale.setScalar(pod.anchor ? 1.7 : 1);
-      (m.g.children[0] as THREE.Mesh).material = pod.anchor ? this.anchorShell : this.podShell;
+      (m.g.userData.shell as THREE.Mesh).material = pod.anchor ? this.anchorShell : this.podShell;
       // Its eye: dim while it warms up, bright when live, white and blinking before a shot
       const aiming = pod.telegraph > 0 && Math.floor(time * 18) % 2 === 0;
       m.eyeMat.color.set(pod.anchor ? '#ffd060' : aiming ? '#ffffff' : pod.state === 'warm' ? '#1a5a70' : '#ff4a6a');

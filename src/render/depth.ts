@@ -11,6 +11,7 @@
 //   quarters, the hatch quarter marked, sliding open and glowing gold when it's open. Its rings across the floor,
 //   its marks and their columns of light.
 import * as THREE from 'three';
+import { chamfer, hose, paint, parts, plate, rod, turned, wear } from './armour';
 import type { Boss } from '../game/boss';
 import { DEPTH, QUARTERS, eyeIn, hatchOpen, lidIn, plateIn, shed } from '../game/depth';
 import type { Vec3 } from '../game/collision';
@@ -417,15 +418,27 @@ export class CubeMeshes {
 }
 
 /** DEPTH: its tower, its eye, its hatch, its rings and columns. */
+/** One of DEPTH's sorting plates, a metre a side and `h` high: castings at its corners, a stage let into each side of it. */
+const sorter = (h: number, odd: boolean) => parts(`depthPlate${odd}`, (f) => {
+  f.put('grey', chamfer(0.94, h * 0.72, 0.94, 0.03)).put('grey', chamfer(1, h * 0.18, 1, 0.022), 0, h * 0.4, 0).put('grey', chamfer(1, h * 0.18, 1, 0.022), 0, -h * 0.4, 0);
+  f.round(4, (i) => {
+    f.put('grey', chamfer(0.13, h * 0.94, 0.13, 0.03), 0.435, 0, 0.435).put('steel', rod(0.018, h * 1.0, 8), 0.47, 0, 0.47);
+    if ((i % 2 === 0) === odd) f.put('dark', new THREE.BoxGeometry(0.52, h * 0.4, 0.02), 0, 0, -0.472).round(1, () => { for (let k = 0; k < 7; k++) f.put('steel', chamfer(0.035, h * 0.38, 0.03, 0.006), -0.21 + k * 0.07, 0, -0.48, 0, 0.5, 0); });
+    else f.put('steel', chamfer(0.44, h * 0.44, 0.03, 0.01), 0, 0, -0.475).put('grey', plate([[-0.18, -h * 0.13], [0.14, -h * 0.13], [0.18, 0], [0.14, h * 0.13], [-0.18, h * 0.13]], 0.03, 0.008), 0, 0, -0.495, 0, Math.PI, 0).put('lit', new THREE.BoxGeometry(0.1, h * 0.03, 0.008), 0.08, h * 0.18, -0.494);
+    for (const x of [-0.3, 0.3]) f.put('chrome', rod(0.012, 0.02, 6), x, h * 0.4, -0.505, Math.PI / 2).put('chrome', rod(0.012, 0.02, 6), x, -h * 0.4, -0.505, Math.PI / 2);
+    f.put('rubber', hose([[0.3, h * 0.36, -0.49], [0.35, h * 0.1, -0.52], [0.33, -h * 0.36, -0.49]], 0.011, 10));
+  });
+}, 0.35);
+
 export class DepthMesh {
   private readonly root = new THREE.Group();
-  private readonly plates: THREE.Mesh[] = [];
+  private readonly plates: THREE.Group[] = [];
   private readonly seams: THREE.Mesh[] = [];
   private readonly seamMat = new THREE.MeshBasicMaterial({ color: '#9adfff', transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false });
   private readonly eyeRing = new THREE.Group();
   private readonly eye: THREE.Mesh;
   private readonly eyeMat = new THREE.MeshBasicMaterial({ color: '#dff6ff' });
-  private readonly quarters: THREE.Mesh[] = [];
+  private readonly quarters: { g: THREE.Group; mat: THREE.MeshStandardMaterial }[] = [];
   private readonly hatchGlow: THREE.Mesh;
   private readonly hatchMat = new THREE.MeshBasicMaterial({ color: '#ffc040', transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
   private readonly light: THREE.PointLight;
@@ -454,12 +467,12 @@ export class DepthMesh {
     this.root.add(this.slot);
     for (let i = 0; i < n; i++) {
       const k = i / (n - 1);
-      const grey = new THREE.Color().setScalar(0.04 + 0.62 * k);
+      const grey = new THREE.Color().setScalar(0.008 + 0.3 * k * k);
       const w = DEPTH.half * 2 * (1 - 0.04 * ((i * 3) % 4));
-      const m = new THREE.Mesh(new THREE.BoxGeometry(w, ph - gap, w), new THREE.MeshStandardMaterial({ color: grey, roughness: 0.4, metalness: 0.5 }));
+      const m = new THREE.Group();
+      for (const q of Object.values(wear(m, sorter(ph - gap, i % 2 === 1), { grey: paint(`#${grey.getHexString()}`, { rough: 0.75, metal: 0.45, worn: 0.6, bump: 0.7 }), lit: this.seamMat }))) q.castShadow = q.receiveShadow = true;
+      m.scale.set(w, 1, w);
       m.position.y = i * ph + ph / 2;
-      m.castShadow = true;
-      m.receiveShadow = true;
       this.root.add(m);
       this.plates.push(m);
       this.spin.push((i % 2 ? 1 : -1) * (0.15 + 0.07 * i));
@@ -471,30 +484,37 @@ export class DepthMesh {
       }
     }
     // The eye on its ring
-    const band = new THREE.Mesh(new THREE.TorusGeometry(DEPTH.half * 1.5, 0.08, 6, 48), new THREE.MeshStandardMaterial({ color: '#1a1e24', metalness: 0.8, roughness: 0.3 }));
-    band.rotation.x = Math.PI / 2;
-    this.eyeRing.add(band);
-    const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.8, 0.5, 20), new THREE.MeshStandardMaterial({ color: '#15181e', metalness: 0.7, roughness: 0.3 }));
-    housing.rotation.x = Math.PI / 2;
-    housing.position.z = -DEPTH.half * 1.5;
-    this.eye = new THREE.Mesh(new THREE.CircleGeometry(0.5, 24), this.eyeMat);
-    this.eye.position.z = -DEPTH.half * 1.5 - 0.26;
+    const R = DEPTH.half * 1.5;
+    this.eye = new THREE.Mesh(new THREE.RingGeometry(0.17, 0.5, 36), this.eyeMat);
+    this.eye.position.z = -R - 0.3;
     this.eye.rotation.y = Math.PI;
-    const pupil = new THREE.Mesh(new THREE.CircleGeometry(0.18, 16), new THREE.MeshBasicMaterial({ color: '#05080c' }));
-    pupil.position.z = 0.01; // (in front of the eye's face: the eye's turned round to look out)
-    this.eye.add(pupil);
-    this.eyeRing.add(housing, this.eye);
+    wear(this.eyeRing, parts('depthEye', (f) => {
+      // A rail round it, geared underneath, a carriage on that, and the eye: a big stepped lens in it
+      f.put('frame', turned([[R - 0.1, -0.12], [R + 0.08, -0.12], [R + 0.12, -0.06], [R + 0.12, 0.06], [R + 0.08, 0.12], [R - 0.1, 0.12]], 72));
+      f.round(48, () => f.put('steel', new THREE.BoxGeometry(0.1, 0.07, 0.12), 0, -0.15, -R));
+      f.round(12, () => f.put('chrome', rod(0.04, 0.05, 8), 0, 0.13, -R));
+      f.at(0, 0, -R, () => {
+        f.put('hull', chamfer(1.7, 0.8, 0.5, 0.12, { tx: 0.86 }), 0, 0, 0.02).put('hull', plate([[-1.1, -0.2], [1.1, -0.2], [0.8, 0.24], [-0.8, 0.24]], 0.3, 0.05), 0, 0.42, 0.02).put('steel', turned([[0.5, -0.2], [0.72, -0.2], [0.78, -0.12], [0.78, 0.16], [0.7, 0.28], [0.62, 0.34], [0.56, 0.32], [0.53, 0.2]], 40), 0, 0, -0.1, -Math.PI / 2).put('dark', new THREE.CircleGeometry(0.56, 32).rotateY(Math.PI), 0, 0, -0.24);
+        f.round(10, () => f.put('chrome', rod(0.03, 0.05, 6), 0, 0.68, -0.4, Math.PI / 2));
+        f.twice(() => f.put('rubber', hose([[0.7, 0.2, 0], [1.1, 0.35, 0.1], [1.3, 0.05, 0.3]], 0.05, 12)).put('steel', rod(0.13, 0.5, 14), 0.78, -0.22, -0.16, Math.PI / 2));
+      });
+    }, 0.5), { hull: paint('#3a424e', { metal: 0.6, worn: 0.6 }) });
+    const glass = new THREE.Mesh(new THREE.SphereGeometry(0.95, 32, 10, 0, Math.PI * 2, 0, 0.6).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#9adfff', roughness: 0.04, metalness: 0.2, transparent: true, opacity: 0.22, depthWrite: false, envMapIntensity: 2.5 }));
+    glass.position.z = -R + 0.42;
+    this.eyeRing.add(this.eye, glass);
     this.eyeRing.position.y = DEPTH.centreY;
     this.root.add(this.eyeRing);
     // The top: four armour quarters, the hatch's glow under
     const top = DEPTH.height;
-    const armour = new THREE.MeshStandardMaterial({ color: '#c8ccd2', roughness: 0.35, metalness: 0.6 });
     for (const q of QUARTERS) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(DEPTH.half - 0.08, 0.5, DEPTH.half - 0.08), armour.clone());
+      const m = new THREE.Group(), mat = paint('#b9bec6', { metal: 0.45, worn: 0.7 }), w = DEPTH.half - 0.08;
+      for (const o of Object.values(wear(m, parts('depthLid', (f) => {
+        f.put('frame', chamfer(w, 0.3, w, 0.05), 0, -0.08, 0).put('armour', chamfer(w * 0.94, 0.2, w * 0.94, 0.07, { tx: 0.9, tz: 0.9 }), 0, 0.13, 0).put('armour', chamfer(w * 0.4, 0.1, w * 0.4, 0.03), 0, 0.24, 0);
+        f.round(4, () => f.put('chrome', rod(0.05, 0.06, 8), w * 0.34, 0.23, w * 0.34).put('steel', chamfer(0.5, 0.06, 0.1, 0.02), 0, 0.23, -w * 0.33));
+      }, 0.5), { armour: mat }))) o.castShadow = true;
       m.position.set(q.x, top - 0.25, q.z);
-      m.castShadow = true;
       this.root.add(m);
-      this.quarters.push(m);
+      this.quarters.push({ g: m, mat });
     }
     this.hatchGlow = new THREE.Mesh(new THREE.PlaneGeometry(DEPTH.half - 0.2, DEPTH.half - 0.2), this.hatchMat);
     this.hatchGlow.rotation.x = -Math.PI / 2;
@@ -558,8 +578,7 @@ export class DepthMesh {
     this.eyeRing.visible = shed(Math.max(0, dt0), 5) <= 0 && (cine ? b.t >= DEPTH.cine.lidAt : intro > 0.5);
     // The hatch: its quarter marked, slid open while it's open
     const open = hatchOpen(b);
-    this.quarters.forEach((m, i) => {
-      const mat = m.material as THREE.MeshStandardMaterial;
+    this.quarters.forEach(({ g: m, mat }, i) => {
       const hatch = i === d.hatch;
       mat.emissive.set(hatch ? '#ffa020' : '#000000');
       mat.emissiveIntensity = hatch ? (open ? 0.6 : 0.15 + 0.1 * Math.sin(time * 4)) : 0;

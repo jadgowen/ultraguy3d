@@ -5,6 +5,7 @@
 // grows you back; and act 3's country, with its hills no higher than your chest, its clouds round your waist and an
 // aeroplane or two that wishes you'd mind.
 import * as THREE from 'three';
+import { chamfer, hoop, paint, parts, rod, turned, wear } from './armour';
 import type { Vec3 } from '../game/collision';
 import { type Axis, EXPRESS, type Express, HAMMER, type Hammer, type ProportionSpec, type Stretch, hammerHeight, stretchHandle, stretchLive, stretchWay } from '../game/proportion';
 import { type ScaleRing, SCALE } from '../game/scale';
@@ -82,18 +83,41 @@ class Gizmo {
 const flat = (colour: string, opacity: number) => new THREE.MeshBasicMaterial({ color: colour, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
 
 /** SCALE's three handles as hammers: each a cube the size of a house on an arm that goes up out of sight, and its shadow. */
+/** One of SCALE's handles, a metre a side: a solid block in its axis's colour, steel at its corners, a face to hit with. */
+export function handleBlock(mat: THREE.Material): THREE.Group {
+  const g = new THREE.Group();
+  for (const m of Object.values(wear(g, parts('scaleHandle', (f) => {
+    f.put('frame', chamfer(0.9, 0.9, 0.9, 0.06));
+    for (const [rx, rz] of [[0, 0], [Math.PI / 2, 0], [Math.PI, 0], [-Math.PI / 2, 0], [0, Math.PI / 2], [0, -Math.PI / 2]] as const) f.at(0, 0, 0, () => {
+      f.put('axis', chamfer(0.72, 0.09, 0.72, 0.03, { tx: 0.86, tz: 0.86 }), 0, 0.452, 0).put('axis', chamfer(0.36, 0.05, 0.36, 0.02, { tx: 0.8, tz: 0.8 }), 0, 0.5, 0).put('steel', hoop(0.12, 0.014, 24), 0, 0.522, 0, Math.PI / 2);
+      f.round(4, () => f.put('chrome', rod(0.026, 0.04, 6), 0.28, 0.5, 0.28).put('dark', new THREE.BoxGeometry(0.16, 0.012, 0.022), 0, 0.499, 0.255).put('dark', new THREE.BoxGeometry(0.16, 0.012, 0.022), 0, 0.499, 0.215));
+    }, rx, 0, rz);
+    for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) f.put('steel', chamfer(0.2, 0.2, 0.2, 0.055), x * 0.4, y * 0.4, z * 0.4);
+  }, 0.5), { axis: mat }))) m.castShadow = true;
+  return g;
+}
+/** An arm of it, a metre long up from its foot, a metre across: a ram's rod in sleeves, pipes down it. */
+export function armRod(mat: THREE.Material): THREE.Group {
+  const g = new THREE.Group();
+  for (const m of Object.values(wear(g, parts('scaleRod', (f) => {
+    f.put('steel', rod(0.36, 1, 20), 0, 0.5, 0);
+    for (let i = 0; i < 4; i++) f.put('axis', turned([[0.36, -0.06], [0.48, -0.055], [0.5, -0.04], [0.5, 0.04], [0.48, 0.055], [0.36, 0.06]], 20), 0, 0.125 + i * 0.25, 0);
+    f.round(3, () => f.put('rubber', rod(0.05, 1, 8), 0, 0.5, -0.41));
+  }, 0.5), { axis: mat }))) m.castShadow = true;
+  return g;
+}
+
 export class HammerMeshes {
   private readonly root = new THREE.Group();
-  private readonly each: { axis: Axis; head: THREE.Mesh; mat: THREE.MeshStandardMaterial; arm: THREE.Mesh; shade: THREE.Mesh; shadeMat: THREE.MeshBasicMaterial; rim: THREE.Mesh; rimMat: THREE.MeshBasicMaterial }[];
+  private readonly each: { axis: Axis; head: THREE.Group; mat: THREE.MeshStandardMaterial; arm: THREE.Group; shade: THREE.Mesh; shadeMat: THREE.MeshBasicMaterial; rim: THREE.Mesh; rimMat: THREE.MeshBasicMaterial }[];
   constructor(scene: THREE.Object3D) {
     scene.add(this.root);
     const size = HAMMER.half * 2, disc = new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2), ring = new THREE.RingGeometry(0.93, 1, 56).rotateX(-Math.PI / 2);
     this.each = (['x', 'y', 'z'] as const).map((axis) => {
-      const colour = AXIS_COLOUR[axis], mat = new THREE.MeshStandardMaterial({ color: colour, emissive: colour, emissiveIntensity: 0.3, roughness: 0.4 });
-      const head = new THREE.Mesh(new THREE.BoxGeometry(size, size, size), mat);
-      head.castShadow = true;
-      head.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(size * 1.01, size * 1.01, size * 1.01)), new THREE.LineBasicMaterial({ color: '#ffffff' })));
-      const arm = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 1, 14).translate(0, 0.5, 0), mat);
+      const colour = AXIS_COLOUR[axis], mat = paint(colour, { rough: 0.7, metal: 0.3, worn: 0.9, emissive: colour, emissiveIntensity: 0.3 });
+      const head = handleBlock(mat);
+      head.scale.setScalar(size);
+      const arm = armRod(mat);
       const shadeMat = flat('#100810', 0.5), rimMat = flat(colour, 0.9);
       const shade = new THREE.Mesh(disc, shadeMat), rim = new THREE.Mesh(ring, rimMat);
       this.root.add(head, arm, shade, rim);
@@ -114,7 +138,7 @@ export class HammerMeshes {
       const d = top.clone().sub(e.head.position), l = d.length();
       e.arm.position.copy(e.head.position);
       e.arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
-      e.arm.scale.set(1, l, 1);
+      e.arm.scale.set(2.2, l, 2.2);
       e.mat.emissiveIntensity = h.phase === 'down' ? 0.7 + 0.3 * Math.sin(time * 9) + flash * 6 : 0.3;
       const k = h.phase === 'aim' ? Math.min(1, h.t / HAMMER.aim) : 1, locked = h.phase === 'fall' || h.t > HAMMER.aim - HAMMER.lock;
       e.shade.position.set(h.at.x, h.at.y + 0.07, h.at.z);

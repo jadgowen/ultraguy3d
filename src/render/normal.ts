@@ -18,6 +18,7 @@ import * as THREE from 'three';
 import type { Boss } from '../game/boss';
 import { NORMAL, normalOpen } from '../game/normal';
 import type { RoomState } from '../game/turn';
+import { type Finish, ball, chamfer, hose, paint, parts, plate, rod, turned, wear } from './armour';
 import { turnNow } from './turn';
 
 const VIOLET = '#b080ff';
@@ -34,18 +35,6 @@ const BACK = 4;
 
 const damp = (a: number, b: number, rate: number, dt: number) => b + (a - b) * Math.exp(-rate * dt);
 const Y = new THREE.Vector3(0, 1, 0);
-
-function fin(): THREE.ExtrudeGeometry {
-  const s = new THREE.Shape();
-  s.moveTo(0, -0.15);
-  s.lineTo(0.9, -0.6);
-  s.lineTo(0.72, 0.03);
-  s.lineTo(0.08, 0.9);
-  s.closePath();
-  const g = new THREE.ExtrudeGeometry(s, { depth: 0.08, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 1 });
-  g.translate(0, 0, -0.04);
-  return g;
-}
 
 export class NormalMesh {
   readonly root = new THREE.Group();
@@ -81,25 +70,25 @@ export class NormalMesh {
   private readonly held = new THREE.Quaternion();
 
   constructor(scene: THREE.Object3D) {
-    this.hull = new THREE.MeshStandardMaterial({ color: '#8a68d8', metalness: 0.55, roughness: 0.3, emissive: '#000000', flatShading: true });
-    this.dark = new THREE.MeshStandardMaterial({ color: '#251c3c', metalness: 0.75, roughness: 0.4, emissive: '#000000', flatShading: true });
+    this.hull = paint('#6d4cc0', { metal: 0.4, rough: 0.7, worn: 0.8 });
+    this.dark = paint('#2a2340', { metal: 0.7, rough: 0.75, worn: 0.5 });
     this.glow = new THREE.MeshBasicMaterial({ color: VIOLET });
     this.eyeMat = new THREE.MeshBasicMaterial({ color: VIOLET });
     this.coreMat = new THREE.MeshBasicMaterial({ color: VIOLET });
     this.baseGlow = new THREE.MeshBasicMaterial({ color: VIOLET });
     this.backMat = new THREE.MeshBasicMaterial({ color: '#3a2a60' });
-    const edgeMat = new THREE.LineBasicMaterial({ color: VIOLET, transparent: true, opacity: 0.9 });
+    const mats: Finish = { hull: this.hull, frame: this.dark, glow: this.glow, eye: this.eyeMat, base: this.baseGlow, back: this.backMat };
 
-    // The base: a heavy hex slab, lit round the rim, the core in a well in its middle under six plates
-    const slab = new THREE.Mesh(new THREE.CylinderGeometry(1.45, 1.7, 0.5, 6), this.dark);
-    slab.position.y = 0.25;
-    const rim = new THREE.LineSegments(new THREE.EdgesGeometry(slab.geometry), edgeMat);
-    rim.position.copy(slab.position);
-    const inlay = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.05, 4, 6), this.baseGlow);
-    inlay.rotation.x = Math.PI / 2;
-    inlay.rotation.z = Math.PI / 6;
-    inlay.position.y = 0.38;
-    this.body.add(slab, rim, inlay);
+    // The base: a heavy hex casting, stepped, lit round the rim, clamps at its corners, the core in a well under six plates
+    wear(this.body, parts('normalBase', (f) => {
+      f.put('frame', turned([[0.62, 0.0], [1.62, 0.0], [1.7, 0.06], [1.66, 0.2], [1.5, 0.26], [1.5, 0.36], [1.42, 0.5], [0.7, 0.5], [0.62, 0.4]], 6), 0, 0, 0, 0, Math.PI / 6).put('frame', rod(0.7, 0.12, 24), 0, 0.12, 0);
+      f.put('base', turned([[1.4, 0.28], [1.53, 0.28], [1.53, 0.34], [1.4, 0.34]], 6), 0, 0, 0, 0, Math.PI / 6);
+      f.round(6, () => {
+        f.put('hull', chamfer(0.62, 0.3, 0.34, 0.07, { tx: 0.7, tz: 0.6, sz: 0.05 }), 0, 0.15, -1.52).put('chrome', rod(0.05, 0.08, 8), -0.2, 0.32, -1.46).put('chrome', rod(0.05, 0.08, 8), 0.2, 0.32, -1.46);
+        f.at(0, 0, 0, () => { f.put('steel', rod(0.1, 0.4, 14), 0, 0.2, -1.62).put('steel', chamfer(0.5, 0.1, 0.24, 0.03), 0, 0.05, -1.68).piston([0, 0.42, -1.3], [0, 0.3, -1.62], 0.05); }, 0, Math.PI / 6, 0);
+      });
+      f.round(12, () => f.put('steel', chamfer(0.09, 0.16, 0.12, 0.02), 0, 0.44, -0.66));
+    }, 0.6), mats);
     this.core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 0), this.coreMat);
     this.core.position.y = 0.55;
     this.body.add(this.core);
@@ -108,11 +97,12 @@ export class NormalMesh {
       g.rotation.y = (i / 6) * Math.PI * 2;
       const hinge = new THREE.Group();
       hinge.position.set(0, 0.5, 1.15);
-      const p = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.16, 1.0), this.hull);
-      p.position.set(0, 0.08, -0.5);
-      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.04, 0.12), this.baseGlow);
-      stripe.position.set(0, 0.17, -0.8);
-      hinge.add(p, stripe);
+      wear(hinge, parts('normalPetal', (f) => {
+        f.put('frame', plate([[-0.62, 0], [0.62, 0], [0.2, -0.98], [-0.2, -0.98]], 0.1, 0.02), 0, 0.03, 0, -Math.PI / 2, 0, 0, [1, -1, 1]);
+        f.put('hull', plate([[-0.55, -0.06], [0.55, -0.06], [0.36, -0.5], [-0.36, -0.5]], 0.09, 0.03), 0, 0.12, 0, -Math.PI / 2, 0, 0, [1, -1, 1]).put('hull', plate([[-0.31, -0.56], [0.31, -0.56], [0.15, -0.92], [-0.15, -0.92]], 0.09, 0.03), 0, 0.12, 0, -Math.PI / 2, 0, 0, [1, -1, 1]);
+        f.put('base', new THREE.BoxGeometry(0.44, 0.03, 0.03), 0, 0.13, -0.53).put('steel', rod(0.05, 1.0, 12), 0, 0.02, 0.02, 0, 0, Math.PI / 2);
+        for (const x of [-0.36, 0.36]) f.put('chrome', rod(0.03, 0.05, 8), x, 0.17, -0.16);
+      }, 0.6), mats);
       g.add(hinge);
       this.body.add(g);
       this.plates.push(hinge);
@@ -121,13 +111,16 @@ export class NormalMesh {
 
     // The shaft: segments, light in the joints
     for (const y of SEGS) {
-      const seg = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, SEG_LEN, 8), this.hull);
-      seg.position.y = y + SEG_LEN / 2;
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.12, 8), this.dark);
-      band.position.y = y + 0.08;
+      const seg = new THREE.Group();
+      seg.position.y = y;
+      wear(seg, parts('normalSegment', (f) => {
+        f.put('frame', turned([[0, 0], [0.33, 0], [0.38, 0.04], [0.38, 0.13], [0.33, 0.18], [0.22, 0.2], [0.2, SEG_LEN - 0.06], [0.25, SEG_LEN], [0, SEG_LEN]], 24));
+        f.round(4, () => f.put('hull', chamfer(0.3, SEG_LEN * 0.68, 0.12, 0.04, { tx: 0.8, tz: 0.7, sz: 0.03 }), 0, SEG_LEN * 0.57, -0.23).put('steel', rod(0.022, SEG_LEN * 0.8, 8), 0.19, SEG_LEN * 0.55, -0.19), Math.PI / 4);
+        f.round(8, () => f.put('chrome', rod(0.022, 0.04, 6), 0, 0.085, -0.385, Math.PI / 2));
+      }, 0.6), mats);
       const joint = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.1, 8), this.glow);
       joint.position.y = y + SEG_LEN + 0.05;
-      this.lean.add(seg, band, joint);
+      this.lean.add(seg, joint);
       this.joints.push(joint);
     }
     // Armour down its back (+x): plates that split open on hinges, glowing underneath
@@ -138,9 +131,8 @@ export class NormalMesh {
       for (const side of [-1, 1]) {
         const hinge = new THREE.Group();
         hinge.position.set(0.3, 1.0 + i * 0.65 + 0.3, side * 0.28);
-        const p = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.58, 0.3), this.hull);
-        p.position.set(0.04, 0, -side * 0.15);
-        hinge.add(p);
+        wear(hinge, parts('normalBack', (f) => f.put('hull', chamfer(0.13, 0.56, 0.3, 0.035), 0.05, 0, 0).put('hull', chamfer(0.08, 0.3, 0.18, 0.025), 0.12, 0.05, 0).put('steel', chamfer(0.05, 0.05, 0.2, 0.012), 0.12, -0.19, 0), 0.6), mats);
+        for (const o of hinge.children) o.position.z = -side * 0.15;
         hinge.userData.side = side;
         this.lean.add(hinge);
         this.backs.push(hinge);
@@ -148,15 +140,12 @@ export class NormalMesh {
     }
 
     // Fins at the foot of the shaft
-    const finGeo = fin();
     for (let i = 0; i < 3; i++) {
       const g = new THREE.Group();
       g.rotation.y = (i / 3) * Math.PI * 2 + Math.PI / 2;
       const pivot = new THREE.Group();
       pivot.position.set(0.25, 1.2, 0);
-      const f = new THREE.Mesh(finGeo, this.hull);
-      const edge = new THREE.LineSegments(new THREE.EdgesGeometry(finGeo, 30), edgeMat);
-      pivot.add(f, edge);
+      wear(pivot, parts('normalFin', (f) => f.put('hull', plate([[0, -0.15], [0.9, -0.6], [0.94, -0.42], [0.72, 0.05], [0.08, 0.9]], 0.1, 0.03)).put('frame', plate([[0.1, -0.08], [0.62, -0.34], [0.5, 0.02], [0.12, 0.5]], 0.15, 0.02)).put('glow', new THREE.BoxGeometry(0.02, 0.42, 0.16), 0.3, 0.02, 0, 0, 0, 0.6).put('steel', chamfer(0.12, 0.3, 0.2, 0.03), 0.9, -0.5, 0), 0.6), mats);
       g.add(pivot);
       this.lean.add(g);
       this.fins.push(pivot);
@@ -164,29 +153,27 @@ export class NormalMesh {
 
     // The head, on its hinge: a collar, a four-sided arrowhead with a lit edge, a slit of an eye, a tip
     this.head.position.y = HEAD_Y;
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.38, 12, 8), this.dark);
-    const collar = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 0.55, 0.26, 8), this.dark);
-    collar.position.y = 0.15;
-    const collarGlow = new THREE.Mesh(new THREE.TorusGeometry(1.02, 0.04, 6, 8), this.glow);
-    collarGlow.rotation.x = Math.PI / 2;
-    collarGlow.position.y = 0.27;
-    const headGeo = new THREE.ConeGeometry(HEAD_R, HEAD_LEN, 4, 1);
-    headGeo.rotateY(Math.PI / 4);
-    const arrow = new THREE.Mesh(headGeo, this.hull);
-    arrow.position.y = 0.28 + HEAD_LEN / 2;
-    const arrowEdge = new THREE.LineSegments(new THREE.EdgesGeometry(headGeo), edgeMat);
-    arrowEdge.position.copy(arrow.position);
-    const slope = Math.atan2(HEAD_R * Math.SQRT1_2, HEAD_LEN);
-    const eh = 0.4;
-    const eye = new THREE.Mesh(new THREE.BoxGeometry(0.85, 0.13, 0.04), this.eyeMat);
-    eye.position.set(0, 0.28 + eh, -(HEAD_R * Math.SQRT1_2) * (1 - eh / HEAD_LEN) - 0.015);
-    eye.rotation.x = -slope;
-    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.08, 0.07), this.dark);
-    brow.position.set(0, 0.28 + eh + 0.15, -(HEAD_R * Math.SQRT1_2) * (1 - (eh + 0.15) / HEAD_LEN) - 0.012);
-    brow.rotation.x = -slope;
+    const slope = Math.atan2(HEAD_R * Math.SQRT1_2, HEAD_LEN), side = HEAD_R * Math.SQRT1_2;
+    wear(this.head, parts('normalHead', (f) => {
+      f.put('steel', ball(0.36, 20)).put('frame', turned([[0.34, 0.0], [0.6, 0.02], [0.86, 0.12], [1.0, 0.2], [0.98, 0.29], [0.4, 0.29]], 8), 0, 0, 0, 0, Math.PI / 8).put('glow', turned([[0.8, 0.13], [0.89, 0.115], [0.91, 0.14], [0.8, 0.16]], 8), 0, 0, 0, 0, Math.PI / 8);
+      // Four faces, each three plates over a dark core, a glow in the joints between; edges of steel up its corners
+      f.put('frame', new THREE.ConeGeometry(HEAD_R * 0.94, HEAD_LEN * 0.96, 4, 1).rotateY(Math.PI / 4), 0, 0.28 + HEAD_LEN * 0.48, 0).put('glow', new THREE.ConeGeometry(HEAD_R * 0.955, HEAD_LEN * 0.7, 4, 1).rotateY(Math.PI / 4), 0, 0.3 + HEAD_LEN * 0.36, 0);
+      const long = Math.hypot(side, HEAD_LEN);
+      f.round(4, (i) => f.at(0, 0.28, -side, () => {
+        const w = (t: number) => side * (1 - t) - 0.035;
+        const row = (t0: number, t1: number, d: number) => f.put('hull', plate([[-w(t0), t0 * long], [w(t0), t0 * long], [w(t1), t1 * long], [-w(t1), t1 * long]], d, 0.028), 0, 0, -0.01);
+        if (i) { row(0.01, 0.3, 0.09); row(0.325, 0.6, 0.11); f.put('steel', chamfer(0.5, 0.06, 0.06, 0.015), 0, 0.2, -0.07); for (const x of [-0.42, 0.42]) f.put('chrome', rod(0.03, 0.04, 8), x, 0.12, -0.06, Math.PI / 2); }
+        // (the front: a brow over a slit, a jaw)
+        else { row(0.01, 0.17, 0.1); row(0.36, 0.6, 0.13); f.put('frame', chamfer(1.0, 0.12, 0.1, 0.03), 0, 0.33, -0.02).put('eye', new THREE.BoxGeometry(0.86, 0.1, 0.05), 0, 0.42, -0.03).put('steel', chamfer(1.04, 0.09, 0.16, 0.03), 0, 0.53, -0.07).put('steel', chamfer(0.4, 0.06, 0.08, 0.02), 0, 0.16, -0.07); }
+        row(0.625, 0.93, 0.08);
+        f.put('steel', chamfer(0.07, long * 0.96, 0.09, 0.02), side * 0.5, long * 0.5, 0.0, 0, 0, Math.atan2(side, long) * 0.98);
+      }, slope, 0, 0));
+      f.put('steel', turned([[0.1, -0.1], [0.16, -0.08], [0.12, 0.05], [0.05, 0.12]], 12), 0, 0.28 + HEAD_LEN, 0);
+      f.put('rubber', hose([[0.2, -0.4, 0.2], [0.42, -0.1, 0.4], [0.34, 0.2, 0.5]], 0.04, 12)).put('rubber', hose([[-0.2, -0.4, 0.2], [-0.42, -0.1, 0.4], [-0.34, 0.2, 0.5]], 0.04, 12));
+    }, 0.6), mats);
     this.tip = new THREE.Mesh(new THREE.OctahedronGeometry(0.17), this.eyeMat);
     this.tip.position.y = 0.28 + HEAD_LEN + 0.18;
-    this.head.add(ball, collar, collarGlow, arrow, arrowEdge, eye, brow, this.tip);
+    this.head.add(this.tip);
     this.lean.add(this.head);
 
     this.body.traverse((o) => { o.castShadow = (o as THREE.Mesh).isMesh && (o as THREE.Mesh).material !== this.glow; });

@@ -5,6 +5,7 @@
 // points and their handles hanging round it; a rail in danger glows hot, an erased piece flickers out. What it draws:
 // knots, lashes, beams. Its own line: gold, gold nodes on it, arrows across to it where you get on.
 import * as THREE from 'three';
+import { ball, chamfer, paint, parts, plate, rod, turned, wear } from './armour';
 import type { Boss } from '../game/boss';
 import type { Vec3 } from '../game/collision';
 import { GRIND } from '../game/grind';
@@ -28,11 +29,11 @@ export class SplineMesh {
   private readonly mats: THREE.Material[] = [];
   // Its head
   private readonly head = new THREE.Group();
-  private readonly core: THREE.Mesh;
+  private readonly core = new THREE.Group();
   private readonly eye: THREE.Mesh;
   private readonly halo: THREE.Mesh;
   private readonly target: THREE.Mesh;
-  private readonly coreMat = this.mat(new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#6fe8ff', emissiveIntensity: 0.7, roughness: 0.25, metalness: 0.5 }));
+  private readonly coreMat = this.mat(paint('#dce8f4', { metal: 0.35, rough: 0.6, worn: 0.5, emissive: '#6fe8ff', emissiveIntensity: 0.18 }));
   private readonly wire = this.mat(new THREE.MeshBasicMaterial({ color: '#6fe8ff' }));
   private readonly eyeMat = this.mat(new THREE.MeshBasicMaterial({ color: '#ff2f6e' }));
   private readonly knobs: THREE.Mesh[] = [];
@@ -77,8 +78,23 @@ export class SplineMesh {
     scene.add(this.root);
     this.root.visible = false;
     this.root.add(this.light, this.head, this.hazards);
-    this.core = new THREE.Mesh(this.geo(new THREE.OctahedronGeometry(1.5, 0)), this.coreMat);
-    this.core.castShadow = true;
+    // (an octahedron still: eight plates of white armour on a dark frame, jointed along its edges, a node at each corner; its
+    // eye's a lamp in a stepped socket, like the front of an engine)
+    for (const m of Object.values(wear(this.core, parts('splineHead', (f) => {
+      const R = 1.5, q = R / Math.sqrt(3), a = (R * Math.SQRT2) / Math.sqrt(3);
+      f.put('frame', new THREE.OctahedronGeometry(1.36, 0)).put('line', new THREE.OctahedronGeometry(1.39, 0));
+      for (let i = 0; i < 8; i++) {
+        const n = new THREE.Vector3(i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1).normalize(), up = new THREE.Vector3(0, i & 2 ? R : -R, 0).sub(n.clone().multiplyScalar(q)).normalize(), e = new THREE.Euler().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(up, n), up, n), 'ZYX');
+        f.at(n.x * q, n.y * q, n.z * q, () => {
+          const tri = (k: number, y0 = -0.5, y1 = 1): [number, number][] => { const w = (y: number) => ((1 - y) / 1.5) * a * k * 0.866; return y1 > 0.9 ? [[-w(y0), y0 * a * k], [w(y0), y0 * a * k], [0.06, y1 * a * k], [-0.06, y1 * a * k]] : [[-w(y0), y0 * a * k], [w(y0), y0 * a * k], [w(y1), y1 * a * k], [-w(y1), y1 * a * k]]; };
+          f.put('white', plate(tri(0.9, -0.5, 0.05), 0.12, 0.04)).put('white', plate(tri(0.9, 0.1, 1), 0.12, 0.04)).put('steel', plate(tri(0.42, -0.4, 0.05), 0.1, 0.02), 0, -0.05, 0.06);
+          for (const x of [-0.6, 0.6]) f.put('chrome', rod(0.035, 0.05, 8), x, -0.42, 0.07, Math.PI / 2);
+        }, e.x, e.y, e.z);
+      }
+      for (const [x, y, z] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, -1]] as const) f.put('steel', chamfer(0.34, 0.34, 0.34, 0.09), x * 1.46, y * 1.46, z * 1.46).put('line', ball(0.12, 10), x * 1.66, y * 1.66, z * 1.66);
+      f.at(0, 0, 1.0, () => { f.put('steel', turned([[0.5, -0.3], [0.78, -0.2], [0.84, 0], [0.76, 0.14], [0.68, 0.18], [0.62, 0.12], [0.56, -0.1]], 36), 0, 0, 0, Math.PI / 2); f.round(10, () => f.put('chrome', rod(0.035, 0.05, 8), 0, 0.76, 0.16, Math.PI / 2)); });
+      f.twice(() => f.put('white', plate([[0, -0.16], [1.5, 0.35], [1.7, 0.62], [0.2, 0.2]], 0.08, 0.03), 0.9, 0.5, -0.5, 0, 0.5, 0.1));
+    }, 0.5), { white: this.coreMat, line: this.wire }))) m.castShadow = true;
     this.eye = new THREE.Mesh(this.geo(new THREE.SphereGeometry(0.5, 16, 12)), this.eyeMat);
     this.eye.position.z = 1.05;
     this.halo = new THREE.Mesh(this.geo(new THREE.TorusGeometry(2.1, 0.05, 6, 48)), this.wire);
