@@ -10,6 +10,8 @@
 //    in to their places; the shell seals with a flash and its eyes light;
 //  - its pods: little domes on three legs, latched onto the walls with an eye that glows before each shot;
 //    anchors, bigger and gold, tethered to it by a beam.
+//  - rolling, its shell's drawn in tight to a ball, hot, turning over as it comes; and at the last, THE MASK: its panels
+//    up in the shape of a face, its core in the mouth of it, and the wall of cells it sends down the hall.
 // Its pulses run out along the floor as rings. Also the reef's shield cores: little glowing hex crystals.
 import * as THREE from 'three';
 import type { Boss } from '../game/boss';
@@ -29,6 +31,8 @@ const C_BRIGHT = new THREE.Color('#bff8ff');
 const C_GOLD_DIM = new THREE.Color('#6a4a08');
 const C_GOLD = new THREE.Color('#ffe08a');
 const C_WHITE = new THREE.Color('#ffffff');
+const C_HOT_DIM = new THREE.Color('#7a1a10');
+const C_HOT = new THREE.Color('#ffc09a');
 const BLACK = new THREE.Color('#000000');
 /** A honeycomb cell's radius. */
 const CELL = 0.2;
@@ -119,6 +123,15 @@ export class FaceMesh {
   private readonly warnMat = new THREE.MeshBasicMaterial({ color: '#ff3a6a', transparent: true, opacity: 0.8, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
   private readonly lineMat = new THREE.MeshBasicMaterial({ color: '#e8ffff', transparent: true, opacity: 0.95, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false });
   private readonly scene: THREE.Object3D;
+  /** The mask: where each panel goes in it, its eyes, the lips round its mouth; the wall it sends; the way through it, lit. */
+  private spots: THREE.Vector3[] = [];
+  private readonly maskEyes: THREE.Mesh[] = [];
+  private readonly lips: THREE.Mesh;
+  private readonly press: THREE.Mesh;
+  private readonly lane: THREE.Mesh;
+  private readonly pressMat: THREE.ShaderMaterial;
+  private readonly hotMat = new THREE.MeshBasicMaterial({ color: '#ff5a3a', transparent: true, opacity: 0.9, side: THREE.DoubleSide, toneMapped: false });
+  private readonly laneMat = new THREE.MeshBasicMaterial({ color: '#7affc8', transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
   private flashT = 99;
   private tumble = 0;
   private lastT = 0;
@@ -191,6 +204,38 @@ export class FaceMesh {
       this.gyros.push(g);
       this.root.add(g);
     });
+    for (const s of [-1, 1]) {
+      const e = new THREE.Mesh(new THREE.CircleGeometry(1.05, 6).scale(1.25, 0.55, 1), this.hotMat);
+      e.position.set(s * 2.9, 2.9, 0.35);
+      this.maskEyes.push(e);
+      this.root.add(e);
+    }
+    this.lips = new THREE.Mesh(new THREE.RingGeometry(1.75, 2.1, 6), this.hotMat);
+    this.lips.position.z = 0.5;
+    this.root.add(this.lips);
+    this.pressMat = new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      uniforms: { uT: { value: 0 }, uGap: { value: new THREE.Vector3(0, FACE.mask.gap.half, FACE.mask.gap.high) }, uK: { value: 1 } },
+      vertexShader: 'varying vec2 vP; void main() { vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: `varying vec2 vP; uniform float uT, uK; uniform vec3 uGap;
+        float hexEdge(vec2 p, out vec2 id) { vec2 r = vec2(1.0, 1.7320508), h = r * 0.5; vec2 a = mod(p, r) - h, b = mod(p - h, r) - h; vec2 g = dot(a, a) < dot(b, b) ? a : b; id = p - g; g = abs(g); return 0.5 - max(dot(g, normalize(r)), g.x); }
+        void main() {
+          vec2 id; float e = hexEdge(vP / 0.9, id);
+          vec2 c = vec2(vP.x - uGap.x, vP.y - uGap.z * 0.5) / vec2(uGap.y, uGap.z * 0.56);
+          float m = max(abs(c.x) * 0.92 + abs(c.y) * 0.3, abs(c.y));
+          if (m < 1.0) discard;
+          float line = smoothstep(0.1, 0.02, e), wave = 0.5 + 0.5 * sin(id.y * 1.2 - uT * 9.0 + id.x * 0.4), rim = smoothstep(1.14, 1.0, m);
+          vec3 col = vec3(1.0, 0.32, 0.2) * (0.22 + wave * 0.3 + line * 0.8) + vec3(0.5, 1.0, 0.8) * rim * 1.4;
+          gl_FragColor = vec4(col, (0.5 + line * 0.4 + rim) * uK);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    });
+    this.press = new THREE.Mesh(new THREE.PlaneGeometry(28, 12).translate(0, 6, 0), this.pressMat);
+    this.press.renderOrder = 3;
+    this.lane = new THREE.Mesh(new THREE.PlaneGeometry(FACE.mask.gap.half * 2, 1).rotateX(-Math.PI / 2), this.laneMat);
+    this.press.visible = this.lane.visible = this.lips.visible = false;
+    scene.add(this.press, this.lane);
     this.root.add(this.core, this.shell, this.light);
     this.root.visible = false;
     scene.add(this.root);
@@ -245,6 +290,14 @@ export class FaceMesh {
       this.shell.add(base, rim);
       this.panels.push({ base, rim });
     }
+    // Its place in the mask: hexes, edge to edge, as near the middle of the face as they'll go; none over its eyes or its mouth
+    const at: THREE.Vector3[] = [];
+    for (let i = -6; i <= 6; i++) for (let j = -5; j <= 6; j++) {
+      const s = r * 0.97, q = new THREE.Vector3(i * 1.5 * s, j * Math.sqrt(3) * s + (i % 2 ? (Math.sqrt(3) / 2) * s : 0) + 0.4, 0);
+      if (Math.hypot(q.x, q.y) < 1.5 + r * 0.45 || Math.hypot((Math.abs(q.x) - 2.9) / 1.25, (q.y - 2.9) / 0.8) < 0.75 || q.y < -3.4 + r * 0.6) continue;
+      at.push(q);
+    }
+    this.spots = at.sort((a, b) => Math.hypot(a.x * 0.85, a.y - 1.2) - Math.hypot(b.x * 0.85, b.y - 1.2)).slice(0, n);
     // The honeycomb over each: flat-topped cells in the panel's plane (its corners point along x, as the
     // cylinder's do)
     this.cells = cellsIn(r * 0.96).map(([x, z]) => [x, z]);
@@ -337,6 +390,7 @@ export class FaceMesh {
     const f = b?.face;
     for (const r of this.rings) r.visible = false;
     for (const bm of this.beams) bm.sheet.visible = bm.line.visible = false;
+    this.press.visible = this.lane.visible = false;
     if (!b || !f || b.mode === 'dead') {
       this.root.visible = false;
       for (const p of this.pods) p.g.visible = p.tether.visible = false;
@@ -349,16 +403,16 @@ export class FaceMesh {
     this.flashT += 1 / 60;
     const dying = b.mode === 'dying';
     const burst = b.mode === 'dazed';
-    const fort = f.fortified;
+    const fort = f.fortified, mk = f.mask, hotK = mk > 0 || (b.mode === 'roll' && b.t > 0.2);
     // The core turns to face you, and bobs; burst open, it lolls
     this.core.rotation.set(burst ? Math.sin(time * 2.2) * 0.35 + 0.3 : 0, b.yaw, burst ? Math.sin(time * 1.7) * 0.25 : 0);
     this.core.position.y = Math.sin(time * 1.3) * 0.15;
     this.core.visible = dying ? Math.random() < 0.5 : true;
     const hot = b.mode === 'pulse' || b.mode === 'deploy';
     this.coreMat.emissiveIntensity = hot ? 1.6 + Math.sin(time * 30) * 0.4 : burst ? 1.2 + Math.sin(time * 8) * 0.5 : 0.8;
-    this.coreMat.emissive.set(fort ? '#7a5000' : '#0a5a70');
-    this.ringMat.emissive.set(fort ? '#ffb030' : CYAN);
-    this.light.color.set(fort ? '#ffc040' : CYAN);
+    this.coreMat.emissive.set(fort ? '#7a5000' : hotK ? '#a02010' : '#0a5a70');
+    this.ringMat.emissive.set(fort ? '#ffb030' : hotK ? '#ff5a3a' : CYAN);
+    this.light.color.set(fort ? '#ffc040' : hotK ? '#ff7a4a' : CYAN);
     this.light.intensity = b.mode === 'dormant' ? 3 : burst ? 9 : 6;
     // The gyros: steady, faster fortified, tumbling when it's burst
     this.tumble += (burst ? 1 : 0) - this.tumble * 0.05;
@@ -383,6 +437,37 @@ export class FaceMesh {
     if (cine && this.lastT < FACE.cine.sealAt && b.t >= FACE.cine.sealAt) this.flashT = 0;
     this.lastT = b.t;
 
+    // Drawn in to a ball, and turning over as it goes
+    const ball = f.tucked;
+    this.shell.scale.setScalar(mk > 0 ? 1 : 1 - (1 - (FACE.roll.radius * 1.02) / FACE.shell) * ball);
+    this.shell.quaternion.setFromAxisAngle(new THREE.Vector3(f.roll.axis.x, 0, f.roll.axis.z), mk > 0 ? 0 : (f.roll.far / FACE.roll.radius) * (ball > 0.05 ? 1 : 0));
+    for (const g of this.gyros) g.visible = mk < 0.3 && ball < 0.5;
+    // The mask: its eyes come on, its mouth
+    const angry = b.mode === 'press' && f.press && b.t < FACE.mask.warn;
+    for (const [i, e] of this.maskEyes.entries()) {
+      e.visible = mk > 0.8 && !dying;
+      e.rotation.z = (i ? 1 : -1) * (angry ? 0.42 : 0.22);
+      e.scale.y = b.mode === 'shout' ? 1.3 : angry ? 0.6 : Math.sin(time * 0.9) > 0.985 ? 0.1 : 0.9;
+    }
+    this.lips.visible = mk > 0.8 && !dying;
+    this.lips.scale.set(1 + f.mouth * 0.12, 0.35 + f.mouth * 0.75, 1);
+    this.hotMat.color.set(angry ? '#ffffff' : '#ff6a3a');
+    if (mk > 0.5) this.core.scale.setScalar(0.35 + f.mouth * 0.9);
+    else this.core.scale.setScalar(1);
+    const w = f.press;
+    if (w) {
+      this.press.visible = this.lane.visible = true;
+      const forming = Math.min(1, b.t / FACE.mask.warn);
+      this.press.position.set(f.base.x, f.floorY, w.z);
+      this.press.scale.y = 0.02 + 0.98 * forming * forming;
+      this.pressMat.uniforms.uT.value = time;
+      (this.pressMat.uniforms.uGap.value as THREE.Vector3).x = w.x - f.base.x;
+      const z1 = f.hall.max.z + 3, long = Math.max(0.1, z1 - w.z);
+      this.lane.position.set(w.x, f.floorY + 0.05, w.z + long / 2);
+      this.lane.scale.z = long;
+      this.laneMat.opacity = 0.2 + 0.18 * Math.abs(Math.sin(time * 9));
+    }
+
     const q = new THREE.Quaternion();
     // How close the camera is: from 3 m off the shell (nothing) to inside it (all of it faint)
     const toEye = eye ? new THREE.Vector3(eye.x - c.x, eye.y - c.y, eye.z - c.z) : null;
@@ -395,10 +480,10 @@ export class FaceMesh {
     const lay = new THREE.Matrix4().makeRotationX(-Math.PI / 2);
     const col = new THREE.Color(), fillCol = new THREE.Color();
     const zero = new THREE.Matrix4().makeScale(0, 0, 0);
-    const dim = fort ? C_GOLD_DIM : C_DIM, bright = fort ? C_GOLD : C_BRIGHT;
-    this.rimMat.color.set(fort ? '#ffe08a' : '#bff4ff');
+    const dim = fort ? C_GOLD_DIM : hotK ? C_HOT_DIM : C_DIM, bright = fort ? C_GOLD : hotK ? C_HOT : C_BRIGHT;
+    this.rimMat.color.set(fort ? '#ffe08a' : hotK ? '#ffb08a' : '#bff4ff');
     this.rimNearMat.color.copy(this.rimMat.color);
-    this.baseMat.color.set(fort ? '#d0901a' : '#2aa8d0');
+    this.baseMat.color.set(fort ? '#d0901a' : hotK ? '#d0401a' : '#2aa8d0');
     this.baseMat.opacity = fort ? 0.18 : 0.12 + flash * 0.25;
     const nc = this.cells.length;
     f.panels.forEach((p, i) => {
@@ -428,9 +513,20 @@ export class FaceMesh {
         o.quaternion.copy(q);
         o.scale.setScalar(grow);
       }
+      if (mk > 0) {
+        // Over to its place in the mask, one after another
+        const k = Math.max(0, Math.min(1, mk * 1.6 - (i / f.panels.length) * 0.6)), at = this.spots[i] ?? this.spots[this.spots.length - 1], flat = new THREE.Quaternion().setFromUnitVectors(UP, new THREE.Vector3(0, 0, 1));
+        // (A breath going through it; a shout blows it back)
+        const sway = Math.sin(time * 1.6 + at.x * 0.5 + at.y * 0.4) * 0.12 - f.mouth * 0.25 * Math.abs(at.x) * 0.2;
+        for (const o of [base, rim]) {
+          o.position.lerp(new THREE.Vector3(at.x, at.y, sway - Math.abs(at.x) * 0.12), k);
+          o.quaternion.slerp(flat, k);
+        }
+        q.copy(base.quaternion);
+      }
       panelM.compose(base.position, q, new THREE.Vector3(grow, grow, grow));
       // Facing the camera (or all round it, from inside), and the camera close: faint
-      const near = toEye !== null && close > 0 && (eyeDist < FACE.shell + 0.3 || d.dot(toEye) > 0.55 - close * 0.4);
+      const near = mk === 0 && toEye !== null && close > 0 && (eyeDist < FACE.shell + 0.3 || d.dot(toEye) > 0.55 - close * 0.4);
       const primed = p.primed && Math.floor(time * 16) % 2 === 0;
       base.material = primed ? this.primedMat : near ? this.baseNearMat : this.baseMat;
       rim.material = near ? this.rimNearMat : this.rimMat;

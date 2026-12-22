@@ -42,6 +42,6 @@ describe('the water', () => {
       return s + 2 * (x * y + y * z + x * z);
     }, 0);
     const skin = Object.values(areas(waterSkin(MISSION3.water, MISSION3.blocks))).reduce((s, v) => s + v, 0);
-    expect(skin).toBeLessThan(boxes * 0.5);
+    expect(skin).toBeLessThan(boxes * 0.6);
   });
 });

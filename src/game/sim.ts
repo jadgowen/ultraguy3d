@@ -8,7 +8,7 @@ import { BLADE, type BladeState, PARRY, createBlade, inCut, parrying, type Slash
 import { EDGE, bitHits, breakerReady, edgeCentre as edgeCentreOf, edgeParried, hitBit, islandLive, islandMid, islandOf, lineHits, lungeHits, ringCatches, slamHits, slashHits, throwBreaker, waveCatches } from './edge';
 import { type SweepState, along, createSweep, resetSweep, stepSweep } from './sweep';
 import { LOOSE, SLICE, type SliceNow, sliceAt, sliceCatches } from './slices';
-import { FACE, type Pod, createFace, popPod } from './face';
+import { FACE, type FaceCue, type Pod, createFace, popPod } from './face';
 import { RAY, type RayCue, lastSunNear, popReflection, raySunned, sendLastSun } from './ray';
 import { type MoverSpec, type Sight, WATCH, type SeenState, createSeen, hitWatcher, moverAt, stepSeen, turnMirror, watcherEye } from './watch';
 import { LINE, type LinePull, SWING, clearLine, hookLock, lineTarget } from './line';
@@ -22,7 +22,8 @@ import { COLLAPSE, type CollapseState, clipBox, createCollapse, pastFront, reset
 import { type ClipDashState, createClipDash, ghosted, phasing, stepClipDash, tryClipDash } from './clipdash';
 import { CLIP, type ClipOut, type ClipWhat, LAST, LAST_EDGE, RUN as SCRAPS, cageBox, clipReturn, handleLive, onIsland, shoveClip } from './clip';
 import { SHEET, type Sheet, createSheet, cutBlock, resetSheet, shoveSheet, stepSheet } from './sheets';
-import { MESH, type MeshForm, type MeshShape, meshRip, meshRowHits, meshShard, meshSpikeHits, meshTorn } from './meshboss';
+import { type MeshCue, meshCentre, meshFloor, meshLoose } from './meshboss';
+import { type ClothSpec, WEB, type WebCue, type WebState, clothHeight, createWeb, looseThreads, stepWeb, webPoints, webSurface, webWalls } from './web';
 import { CULL, cullRidden, strikeReaches } from './cull';
 import { FIELD_MIDDLE, VOID, type VoidOut, type VoidPhase, type VoidState, type VoidTile, breakAtOnce, createVoid, emptyVoidOut, inVoid, isVoidLevel, resetHall, stepBreak, stepVoid, tileSolid, tileUnder, zapHits } from './cullArena';
 import { type PadState, type RoomState, SEAL, TURN, type Turn, applyTurn, createRoom, inRoomNow, padPivot, padTurn, quarterPoint, resetRoom, rotatePoint, startTurn, turnEase } from './turn';
@@ -34,10 +35,11 @@ import { currentOn } from './level';
 import { FULL, atLens, edgesLit, isEdge } from './cullFull';
 import { type Pickup, healAmount, placedPickup, rollDrop, stepPickup, touchesPlayer } from './pickups';
 import { type DriftSpec, driftAt } from './drift';
+import { DEEP, type DeepCue, type DeepState, createDeep, resetDeep, stepDeep } from './deep';
 import { SPRINGS, type SpringState, createSprings, resetSprings, stepSprings, throwOf } from './springs';
 import { RANGE, type RangeState, createRange, hitRange, startRange, stepRange, targetsLeft } from './range';
 import { BOLTS, UPGRADE, type UpgradeId, boltValue, plated, rollBolts } from './upgrades';
-import { PLAYER_BODY, SLIDE_BODY, type PlayerState, TUNING, type Tuning, bodyOf, createPlayer, eyeHeight, lookDir, stepPlayer, wishDir } from './player';
+import { PLAYER_BODY, SLIDE_BODY, type PlayerState, type StepEvents, TUNING, type Tuning, bodyOf, createPlayer, eyeHeight, lookDir, stepPlayer, wishDir } from './player';
 import { type WatchState, createWatch, seesBox, stepWatch } from './culling';
 import { BUBBLE, type BubbleBomb, createBubble, splashed, stepBubble } from './bubble';
 import { type SparkRing, RING, createRing, ringMayHit, ringTouches, stepRing, throwRing } from './ring';
@@ -151,6 +153,10 @@ export type SimEvent =
   | { type: 'rangeGo' }
   /** Caught by one of NORMAL's gravity bands (a lift, or one that pushes you along it). */
   | { type: 'drift'; at: Vec3; lift: boolean }
+  /** Mission 3's deep: a kick or a jet, swimming; a skin let go; the flood, and LURE (src/game/deep.ts). */
+  | { type: 'swim'; what: 'kick' | 'jet'; at: Vec3 }
+  | { type: 'skin'; group: string; at: Vec3 }
+  | { type: 'deep'; what: DeepCue; at: Vec3 }
   /** Mission 1's springs: a coil gave under you, and threw you (a big throw: from the beam); and VERTEX, on ahead:
    *  off it goes, down it comes (`heavy`: something breaks), a stomp and its shockwave; the sign starts to go, and is down. */
   | { type: 'coil'; what: 'press' | 'throw' | 'fling' | 'down'; at: Vec3 }
@@ -280,7 +286,7 @@ export type SimEvent =
   | { type: 'interact'; id: string }
   /** Mission 3: a shield core shot (and how many hits it has left); shot to pieces; a collector got one first. */
   | { type: 'coreHit'; at: Vec3; left: number }
-  | { type: 'coreBroken'; at: Vec3; broken: number; total: number }
+  | { type: 'coreBroken'; at: Vec3; broken: number; total: number; index: number }
   | { type: 'coreLost'; at: Vec3; lost: number }
   /** FACE: a panel took a hit, broke, or a pulse went out along the floor. */
   | { type: 'panelHit'; at: Vec3 }
@@ -297,6 +303,7 @@ export type SimEvent =
   | { type: 'faceScan'; at: Vec3 }
   | { type: 'faceSweep'; at: Vec3 }
   | { type: 'faceScanHit'; at: Vec3 }
+  | { type: 'faceCue'; what: FaceCue; at: Vec3 }
   /** The Aegis Shell took (some of) a hit; it's full again. */
   | { type: 'shellHit'; amount: number; broke: boolean }
   | { type: 'shellFull' }
@@ -449,23 +456,14 @@ export type SimEvent =
   /** One of its sheets, shoved by its handle; or gone as far as it goes. */
   | { type: 'sheet'; what: 'shove' | 'end'; at: Vec3 }
   /** MESH: it changed into another lieutenant; landed from a hop (a shockwave); RAY's beam fired. */
-  | { type: 'meshShift'; at: Vec3; form: MeshShape }
+  | { type: 'mesh'; what: MeshCue; at: Vec3 }
+  /** The wire (Mission 8): points lit, faces filled and undone, threads pulled, the sheet and what's under it. */
+  | { type: 'web'; what: WebCue; at: Vec3 }
   /** A boss fight started: the machines still about left (so nothing wanders into the arena). */
   | { type: 'arenaCleared'; n: number }
   /** MESH: EDGE's line drawn on the floor, and the lunge down it; NORMAL's dive landing; a row of floor up. */
-  | { type: 'meshLine'; from: Vec3; to: Vec3 }
-  | { type: 'meshLunge'; at: Vec3 }
-  | { type: 'meshDive'; at: Vec3; hit: boolean }
-  | { type: 'meshRow'; box: Box }
   /** MESH tore open (a shard hanging out), stitched itself back up, or had a shard ripped out (by the Ray Line or a full charge). */
-  | { type: 'meshTore'; at: Vec3; form: MeshForm }
-  | { type: 'meshStitched'; at: Vec3; form: MeshForm }
-  | { type: 'meshRipped'; at: Vec3; form: MeshForm; left: number; line: boolean }
   /** MESH's cinematic: a trophy torn off the wall; it's woven whole. */
-  | { type: 'meshTrophy'; at: Vec3; i: number }
-  | { type: 'meshWoven'; at: Vec3 }
-  | { type: 'meshLand'; at: Vec3 }
-  | { type: 'meshParting'; at: Vec3; form: MeshForm }
   | { type: 'tileZapMarked'; at: Vec3 }
   /** The Viewport Gun: a viewport put up (or a shot that didn't take), you or a cube through one. */
   | { type: 'viewportPlaced'; id: PortId; port: Viewport }
@@ -510,8 +508,6 @@ export type SimEvent =
   | { type: 'depthDown'; at: Vec3 }
   | { type: 'tileZapped'; at: Vec3 }
   | { type: 'tileZapHit'; at: Vec3 }
-  | { type: 'meshCamped'; at: Vec3 }
-  | { type: 'meshSnipe'; from: Vec3; to: Vec3; hit: boolean }
   /** CULL: looked at and gone; back (behind you); winding up a volley or a strike; caught mid-strike; Pip's beep; its strike. */
   | { type: 'cullGone'; at: Vec3 }
   | { type: 'cullBack'; at: Vec3 }
@@ -565,6 +561,9 @@ export class Sim {
   drift: DriftSpec | null = null;
   /** Mission 1: the coils, VERTEX leading you on, its shockwaves (src/game/springs.ts). */
   springs: SpringState | null = null;
+  /** Mission 3: the caves (src/game/deep.ts), and all the water there is now (the flood's too). */
+  deep: DeepState | null = null;
+  water: Box[] = [];
   /** Rivet's upgrades, fitted (src/game/upgrades.ts). */
   readonly upgrades: Set<UpgradeId>;
   /** Machines drop bolts (the story). */
@@ -672,6 +671,9 @@ export class Sim {
   grip: Grip = null;
   /** The world's edge, on a level where it collapses (Mission 7). */
   collapse: CollapseState | null = null;
+  /** The wire (Mission 8), the cloth you're on of it, and how fast it's rising under you. */
+  web: WebState | null = null;
+  private onCloth: ClothSpec | null = null;
   /** CLIP's sheets across the stage (its own two, on its island, are its). */
   sheets: Sheet[] = [];
   /** The Clip Dash. */
@@ -726,6 +728,8 @@ export class Sim {
     this.sheets = (level.sheets ?? []).map((q) => createSheet(q));
     this.sweep = level.sweep ? createSweep(level.sweep) : null;
     this.startSprings();
+    this.startDeep();
+    this.web = level.web ? createWeb(level.web) : null;
     if (level.viewports) this.viewports = createViewports();
     this.watching = level.watch ? createSeen(level.watch) : null;
     this.glow = level.glow ? createGlow(level.glow) : null;
@@ -1216,6 +1220,8 @@ export class Sim {
       const cage = this.boss?.clip ? cageBox(this.boss) : null;
       if (cage) this.solidsNow.push(cage);
     }
+    // The wire's walls, till their threads are pulled
+    if (this.web) this.solidsNow.push(...webWalls(this.web));
     // The world's edge: nothing south of it
     const c = this.collapse;
     if (c?.on) this.solidsNow = this.solidsNow.map((b) => clipBox(c, b)).filter((b): b is Box => !!b);
@@ -1578,6 +1584,12 @@ export class Sim {
   private bossExtras(): { pos: Vec3; radius: number; alive: boolean; key: unknown; hit: (dmg: number) => boolean }[] {
     const b = this.boss;
     const out: { pos: Vec3; radius: number; alive: boolean; key: unknown; hit: (dmg: number) => boolean }[] = [];
+    // The wire's points
+    if (this.web) for (const q of webPoints(this.web)) out.push({ pos: q.pos, radius: q.radius, alive: q.alive, key: q.key, hit: () => {
+      const what = q.hit();
+      if (what) this.emit({ type: 'web', what, at: { ...q.pos } });
+      return !!what;
+    } });
     // SCALE's handles, while it's big: break one and it shrinks
     const sc = b?.scale;
     if (sc && b) {
@@ -1679,6 +1691,12 @@ export class Sim {
       return true;
     } });
     for (const pod of b?.face?.pods ?? []) out.push({ pos: pod.pos, radius: pod.anchor ? FACE.anchorRadius : FACE.pods.radius, alive: pod.alive, key: pod, hit: () => this.hitPod(pod) });
+    // LURE: all scales. Shots ring off it
+    const lure = this.deep?.lure;
+    if (lure && (!b || b.mode === 'dormant')) out.push({ pos: lure.pos, radius: DEEP.lure.radius * 0.85, alive: lure.mode !== 'sleep', key: lure, hit: () => {
+      this.emit({ type: 'shotWall', at: { ...lure.pos } });
+      return false;
+    } });
     // FOG's marsh: its lanterns, its lures, the bell
     const g = this.glow;
     if (g && (!b || b.mode === 'dormant')) {
@@ -1748,7 +1766,6 @@ export class Sim {
       this.emit({ type: 'guarded', at, dir, power: damage });
     }
     if (r === 'deflected') this.emit({ type: 'deflected', at, dir, power: damage });
-    if (r === 'ripped' && b.mesh) this.emit({ type: 'meshRipped', at: meshShard(b), form: b.mesh.ripped.at(-1)!, left: b.mesh.shards.length, line: false });
     if (r === 'hit' || r === 'weak' || r === 'killed') this.chargeUltra(damage * OVERDRIVE.perDamage);
     if (r === 'hit' || r === 'weak') this.emit({ type: 'bossHit', at, weak: r === 'weak', dmg: damage });
     if (b.ray && b.mode === 'dazed' && (mode === 'gaze' || mode === 'hunt')) this.emit({ type: 'ray', what: mode === 'gaze' ? 'blink' : 'ambush', at: bossCentre(b) });
@@ -2134,6 +2151,8 @@ export class Sim {
     p.pitch = 0;
     p.stun = 0;
     if (this.springs) resetSprings(this.springs);
+    if (this.deep) resetDeep(this.deep, p.pos);
+    if (this.web?.hunter && this.web.hunter.mode !== 'gone' && this.web.hunter.mode !== 'sleep') Object.assign(this.web.hunter, { mode: 'stalk', t: 0, x: p.pos.x, z: p.pos.z - 14, a: 0 });
     if (this.glow) resetGlow(this.glow);
     for (const c of this.cubes) c.held = false;
     if (this.collapse?.on) {
@@ -2330,6 +2349,90 @@ export class Sim {
     }
   }
   private looseBlocks: Block[] | undefined;
+
+  /** The wire's surface under your feet (a cloth, a face, MESH's sheet): a small plate of it to stand on. */
+  private wirePlate(dt: number): { plate: Block; lift: number } | null {
+    const p = this.player, w = this.web, b = this.boss;
+    let s = w ? webSurface(w, p.pos) : null;
+    let lift = 0;
+    if (w && s?.cloth) {
+      const t = w.t;
+      w.t = t - 0.02;
+      lift = (s.y - clothHeight(w, s.cloth, p.pos.x, p.pos.z)) / 0.02;
+      w.t = t;
+    }
+    if (b?.mesh) {
+      const y = meshFloor(b, p.pos.x, p.pos.z);
+      if (y !== null && y <= p.pos.y + WEB.under) s = { y, vy: 0, cloth: null };
+    }
+    this.onCloth = s?.cloth && p.pos.y - s.y < 0.7 ? s.cloth : null;
+    if (!s) return null;
+    if (p.pos.y < s.y || (p.grounded && p.vel.y <= 0.01 && p.pos.y - s.y < WEB.stick)) p.pos.y = s.y;
+    void dt;
+    return { plate: { kind: 'platform', unseen: true, min: { x: p.pos.x - 0.5, y: s.y - 0.3, z: p.pos.z - 0.5 }, max: { x: p.pos.x + 0.5, y: s.y, z: p.pos.z + 0.5 } }, lift };
+  }
+  private throwUp(v: number): void {
+    const p = this.player;
+    p.vel.y = Math.max(p.vel.y, v);
+    p.grounded = false;
+    p.coyote = 0;
+    p.slide = 0;
+  }
+  private updateWeb(dt: number): void {
+    const w = this.web, p = this.player;
+    if (!w || (this.boss && this.boss.mode !== 'dormant')) return;
+    const walls = webWalls(w).length;
+    const o = stepWeb(w, dt, { feet: p.pos, on: this.onCloth, fired: (id) => this.fired.has(id), safe: this.dying > 0 });
+    if (webWalls(w).length !== walls) this.updateSolids();
+    for (const c of o.cues) this.emit({ type: 'web', what: c.what, at: c.at });
+    if (o.hit) {
+      this.hurt(WEB.hunter.damage, o.hit);
+      if (this.dying <= 0) this.throwUp(o.throw);
+    }
+  }
+
+  private startDeep(): void {
+    this.deep = this.level.deep ? createDeep(this.level.deep) : null;
+    this.water = this.level.water;
+  }
+
+  /** The deep: skins letting go, the flood coming up, slipstreams, LURE. */
+  private updateDeep(dt: number, mine: readonly Box[]): void {
+    const d = this.deep, p = this.player;
+    if (!d || (this.boss && this.boss.mode !== 'dormant')) return;
+    const down = (i: number) => this.cores[i]?.state === 'broken';
+    // (Not while the ring's up: it waits for that)
+    const rode = d.push;
+    const o = stepDeep(d, dt, { feet: p.pos, chest: this.chest(), wet: p.inWater, safe: this.invuln > 0 || this.dying > 0, down: (i) => down(i) && !(d.spec.flood?.core === i && this.mini?.state === 'on'), fired: (id) => this.fired.has(id), rng: this.rng });
+    if (d.water && this.water === this.level.water) {
+      this.water = [...this.level.water, d.water];
+      if (this.mini?.state === 'waiting') this.mini.state = 'done'; // (no fight at the bottom of that)
+    }
+    for (const g of o.opened) {
+      const b = d.spec.skins.find((k) => k.group === g)!.box;
+      this.cullGroup(g, 'lifted');
+      this.emit({ type: 'skin', group: g, at: { x: (b.min.x + b.max.x) / 2, y: (b.min.y + b.max.y) / 2, z: (b.min.z + b.max.z) / 2 } });
+    }
+    if (o.lift > 0 && p.inWater) {
+      p.vel.y = Math.max(p.vel.y, o.lift);
+      p.grounded = false;
+    }
+    d.push = o.push;
+    if (rode && !o.push && !p.inWater && !p.grounded) {
+      // Out of the end of a slipstream, into the air: it throws you
+      p.vel = { x: rode.x * 1.15, y: Math.max(p.vel.y, rode.y + 3), z: rode.z * 1.15 };
+      p.flung = true;
+      this.emit({ type: 'swim', what: 'jet', at: { ...p.pos } });
+    }
+    if (o.push && this.dying <= 0) {
+      // Carried: the sinking stops, the stick still leans you about
+      if (p.vel.y < 0) p.vel.y *= Math.max(0, 1 - dt * 12);
+      moveAndCollide(p.pos, bodyOf(p), { x: o.push.x * dt, y: o.push.y * dt, z: o.push.z * dt }, mine);
+    }
+    if (o.broke) this.cullGroup(o.broke, 'broken', { ...d.lure!.pos });
+    for (const c of o.cues) this.emit({ type: 'deep', what: c.what, at: c.at });
+    if (o.hurt) this.hurt(DEEP.lure.damage, o.hurt);
+  }
 
   private startSprings(): void {
     const spec = this.level.springs;
@@ -2771,6 +2874,8 @@ export class Sim {
     this.glow = this.level.glow ? createGlow(this.level.glow) : null;
     this.looseAt.clear();
     this.startSprings();
+    this.web = this.level.web ? createWeb(this.level.web) : null;
+    this.startDeep();
     // (From the start again: the miniboss is there to beat again too)
     if (this.mini?.state === 'done') this.mini.state = 'waiting';
     this.resetActors();
@@ -2838,7 +2943,7 @@ export class Sim {
 
   /** The top of the water at this spot (or the spot's own height if it's dry). */
   waterSurfaceAt(at: Vec3): number {
-    const w = this.level.water.find((b) => at.x > b.min.x && at.x < b.max.x && at.z > b.min.z && at.z < b.max.z);
+    const w = this.water.find((b) => at.x > b.min.x && at.x < b.max.x && at.z > b.min.z && at.z < b.max.z);
     return w ? w.max.y : at.y;
   }
 
@@ -3218,7 +3323,7 @@ export class Sim {
     const targets = this.hittables();
     for (let i = this.bubbles.length - 1; i >= 0; i--) {
       const b = this.bubbles[i];
-      if (!stepBubble(b, dt, this.solids, targets, this.level.water)) continue;
+      if (!stepBubble(b, dt, this.solids, targets, this.water)) continue;
       this.bubbles.splice(i, 1);
       this.emit({ type: 'bubbleBurst', at: { ...b.pos } });
       for (const k of splashed(b.pos, targets)) this.hitTarget(k, BUBBLE.damage, 'bubble', { ...b.pos });
@@ -3287,6 +3392,7 @@ export class Sim {
   private retune(): void {
     this.tuning = this.upgrades.has('springCoils') && this.tools.has('springBoots') ? { ...TUNING, airJumpSpeed: UPGRADE.airJumpSpeed } : TUNING;
     if (this.level.viewports || this.level.rails) this.tuning = { ...this.tuning, airKeep: true }; // (the Viewport Gun's flings, flying off rails)
+    if (this.level.deep) this.tuning = { ...this.tuning, swim: true, airKeep: true };
     if (this.level.walker) {
       // Rivet's walker: heavy (slow to get going, slow to stop), a short hop, steps up kerbs
       const W = WALKER;
@@ -3305,7 +3411,8 @@ export class Sim {
     const small = this.enemies.filter((e) => e.alive && !e.under);
     const points = [...anchors, ...small.map((e) => ({ x: e.pos.x, y: e.pos.y + 0.5, z: e.pos.z }))];
     const b = this.boss;
-    if (b?.mesh && meshTorn(b)) points.push(meshShard(b)); // MESH, torn open: its shard, to rip out
+    points.push(b && meshLoose(b) ? meshCentre(b) : { x: 0, y: -1e4, z: 0 }); // MESH's loose end
+    if (this.web) for (const k of looseThreads(this.web)) points.push(k.spec.thread); // a knit wall's
     const eye0 = this.eye(), look = lookDir(this.player.yaw, this.player.pitch);
     // A machine (or MESH's shard) right in your sights first; then a hook: locked (sticky), or the wide cone
     const i = lineTarget(eye0, look, points, this.solids, this.lineRange);
@@ -3362,13 +3469,20 @@ export class Sim {
       this.emit({ type: 'lineFired', from: eye, to: { ...anchors[i] }, yank: false });
       return;
     }
-    // MESH's shard: ripped out
-    const b = this.boss;
-    if (i === anchors.length + small.length && b?.mesh) {
-      const at = meshShard(b);
-      const form = meshRip(b);
+    // MESH's loose end: a good pull on it
+    const b = this.boss, ends = i - anchors.length - small.length;
+    if (ends === 0 && b) {
+      const at = meshCentre(b);
       this.emit({ type: 'lineFired', from: eye, to: at, yank: true });
-      if (form) this.emit({ type: 'meshRipped', at, form, left: b.mesh.shards.length, line: true });
+      this.hitBoss(99, 'buster', at);
+      return;
+    }
+    // A knit wall's: all of it comes undone
+    if (ends > 0) {
+      const k = looseThreads(this.web!)[ends - 1];
+      k.pulled = 0;
+      this.emit({ type: 'lineFired', from: eye, to: { ...k.spec.thread }, yank: true });
+      this.emit({ type: 'web', what: 'pulled', at: { ...k.spec.thread } });
       return;
     }
     // A machine: yanked to you
@@ -3558,7 +3672,7 @@ export class Sim {
       return false;
     }
     c.state = 'broken';
-    this.emit({ type: 'coreBroken', at: { ...c.pos }, broken: this.coresBroken, total: this.cores.length });
+    this.emit({ type: 'coreBroken', at: { ...c.pos }, broken: this.coresBroken, total: this.cores.length, index: this.cores.indexOf(c) });
     // One less feeding FACE: its shell's two panels thinner (while it's still asleep: awake, it has what it has)
     const b = this.boss;
     if (b?.face && b.mode === 'dormant' && this.level.boss) b.face = createFace(this.level.boss, this.coresStanding + this.coresLost);
@@ -4440,11 +4554,13 @@ export class Sim {
     }
     if (input.linePressed) this.fireLine();
     const carried = !!this.carry?.chest || !!this.carry?.pad;
-    const still = { jumped: false, airJumped: false, landed: false, landSpeed: 0, slid: false, splash: null };
+    const still = { jumped: false, airJumped: false, landed: false, landSpeed: 0, slid: false, splash: null, stroked: false, jetted: false };
     // The Clip Dash: slide in mid-air. Glitch barriers aren't there for you while it lasts.
     if (!carried && !this.line && this.tools.has('clipDash') && tryClipDash(this.clipDash, p, input)) this.emit({ type: 'clipDash', at: { ...p.pos } });
     let mine = phasing(this.clipDash) && this.glitchNow.length ? solids.filter((b) => !(b as Block).glitch) : solids;
     if (this.cubes.length) mine = [...mine, ...this.cubes.filter((c) => !c.held && c.away <= 0).map(cubeBox)];
+    const wire = (this.web || this.boss?.mesh) && !carried ? this.wirePlate(dt) : null;
+    if (wire) mine = [...mine, wire.plate];
     const before = { ...p.pos };
     const rails = this.rails();
     if (this.grind && !rails.includes(this.grind.rail)) this.leaveRail(false); // (its rail's gone from under you)
@@ -4460,7 +4576,12 @@ export class Sim {
       p.vel.x = ride.vx + w.x * SPRINGS.lean;
       p.vel.z = ride.vz + w.z * SPRINGS.lean;
     }
-    const ev = grinding ? this.rideRail(input, dt) : carried ? still : this.line ? this.pullLine(input, dt) : stepPlayer(p, ride ? { ...held, moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false } : held, dt, mine, ride ? { ...this.tuning, airAccel: 0 } : this.tuning, this.level.water);
+    const ev: StepEvents = grinding ? this.rideRail(input, dt) : carried ? still : this.line ? this.pullLine(input, dt) : stepPlayer(p, ride ? { ...held, moveX: 0, moveZ: 0, jumpHeld: false, jumpPressed: false } : held, dt, mine, ride ? { ...this.tuning, airAccel: 0 } : this.tuning, this.water);
+    if (ev.stroked) this.emit({ type: 'swim', what: 'kick', at: { ...p.pos } });
+    if (ev.jetted) this.emit({ type: 'swim', what: 'jet', at: { ...p.pos } });
+    if (ev.jumped && wire && wire.lift > 0) p.vel.y += Math.min(WEB.lift, wire.lift); // (off the front of a swell: up you go)
+    this.updateWeb(dt);
+    if (this.deep && !carried && !this.line) this.updateDeep(dt, mine);
     if (ride) {
       ride.t += dt;
       if (p.grounded || ride.t > ride.time + 2 || (Math.abs(p.vel.x) + Math.abs(p.vel.z) < 0.01 && Math.abs(ride.vx) + Math.abs(ride.vz) > 1)) {
@@ -4558,7 +4679,7 @@ export class Sim {
     if (ev.airJumped) this.emit({ type: 'airJump', at: { ...p.pos } });
     if (ev.landed) this.emit({ type: 'land', speed: ev.landSpeed });
 
-    if (p.grounded || (this.grind && this.level.grindRun)) { // (a grind run's checkpoints are over its rails)
+    if (p.grounded || (this.grind && this.level.grindRun) || (this.deep && p.inWater)) { // (a grind run's checkpoints are over its rails)
       for (const cp of this.level.checkpoints) {
         const a = cp.area;
         if (cp === this.checkpoint || !a) continue;
@@ -4692,12 +4813,12 @@ export class Sim {
           this.fogSeen = true;
         }
         if (b.mesh) {
-          b.mesh.cinematic = !this.meshSeen; // the first time: it's woven out of the trophies on the wall
+          b.mesh.cinematic = !this.meshSeen; // the first time: the floor gets up
           this.meshSeen = true;
           if (b.mesh.cinematic) {
             // In off the threshold, facing it (the camera's on you to start)
             const dx = p.pos.x - b.pos.x, dz = p.pos.z - b.pos.z, l = Math.hypot(dx, dz) || 1;
-            p.pos = { x: b.pos.x + (dx / l) * 12, y: b.mesh.floorY, z: b.pos.z + (dz / l) * 12 };
+            p.pos = { x: b.pos.x + (dx / l) * 14, y: b.mesh.floorY + 0.4, z: b.pos.z + (dz / l) * 14 };
             p.vel = { x: 0, y: 0, z: 0 };
             p.yaw = Math.atan2(dx / l, dz / l);
           }
@@ -4904,6 +5025,8 @@ export class Sim {
         if (fc.burst) this.emit({ type: 'faceBurst', at: c });
         if (fc.scanAim) this.emit({ type: 'faceScan', at: c });
         if (fc.scanGo) this.emit({ type: 'faceSweep', at: c });
+        for (const q of fc.cues) this.emit({ type: 'faceCue', what: q.what, at: q.at });
+        if (fc.pressHit) this.hurt(FACE.mask.damage, { x: p.pos.x, y: p.pos.y, z: b.face.home.z });
         if (fc.scanHit) {
           this.emit({ type: 'faceScanHit', at: { ...p.pos } });
           this.hurt(FACE.scanDamage, { x: b.face.home.x, y: p.pos.y, z: b.face.home.z });
@@ -5004,49 +5127,10 @@ export class Sim {
       }
       const mo = out.mesh;
       if (mo && b.mesh) {
-        if (mo.shifted) this.emit({ type: 'meshShift', at: bossCentre(b), form: mo.shifted });
-        if (mo.lined && b.mesh.line) this.emit({ type: 'meshLine', from: { ...b.mesh.line.from }, to: { ...b.mesh.line.to } });
-        if (mo.lunged) this.emit({ type: 'meshLunge', at: bossCentre(b) });
-        if (mo.dived) {
-          // Head first, where you were: it catches you if you're still there
-          const hit = Math.hypot(p.pos.x - mo.dived.x, p.pos.z - mo.dived.z) < MESH.diveRadius && p.pos.y < mo.dived.y + 2;
-          this.emit({ type: 'meshDive', at: mo.dived, hit });
-          if (hit) this.hurt(MESH.diveDamage, mo.dived);
-        }
-        if (mo.rowUp) this.emit({ type: 'meshRow', box: mo.rowUp });
-        if (mo.tore) this.emit({ type: 'meshTore', at: meshShard(b), form: mo.tore });
-        if (mo.stitched) this.emit({ type: 'meshStitched', at: bossCentre(b), form: mo.stitched });
-        if (mo.trophy >= 0) this.emit({ type: 'meshTrophy', at: { ...(b.mesh.trophies[mo.trophy] ?? bossCentre(b)) }, i: mo.trophy });
-        if (mo.woven) this.emit({ type: 'meshWoven', at: bossCentre(b) });
-        for (const r of b.mesh.rows) {
-          if (meshRowHits(r, p.pos)) {
-            r.hit = true;
-            this.hurt(MESH.rowDamage, null);
-          }
-        }
-        if (mo.landed) this.emit({ type: 'meshLand', at: mo.landed });
-        for (const at of mo.markedAt) this.emit({ type: 'spikeMarked', at });
-        if (mo.parting) this.emit({ type: 'meshParting', at: bossCentre(b), form: mo.parting });
-        if (mo.camped) this.emit({ type: 'meshCamped', at: { ...p.pos } });
-        for (const at of mo.rose) this.emit({ type: 'spikes', at });
-        if (mo.phased) this.emit({ type: 'clipFlicker', at: bossCentre(b), out: true });
-        if (mo.surfaced) this.emit({ type: 'clipFlicker', at: bossCentre(b), out: false });
-        if (mo.snipe) {
-          this.emit({ type: 'meshSnipe', ...mo.snipe });
-          if (mo.snipe.hit) this.hurt(MESH.snipeDamage, mo.snipe.from);
-        }
-        for (const s of b.mesh.spikes) {
-          if (meshSpikeHits(s, p.pos)) {
-            s.hit = true;
-            this.hurt(MESH.spikeDamage, null);
-          }
-        }
-        for (const w of b.mesh.waves) {
-          if (waveHits(w, p.pos)) {
-            w.hit = true;
-            this.hurt(MESH.waveDamage, w.centre);
-          }
-        }
+        for (const c of mo.cues) this.emit({ type: 'mesh', what: c.what, at: c.at });
+        if (mo.drag && this.dying <= 0) moveAndCollide(p.pos, bodyOf(p), { x: mo.drag.x * dt, y: 0, z: mo.drag.z * dt }, this.solids);
+        if (mo.hurt && this.invuln <= 0) this.hurt(mo.hurt.damage, mo.hurt.from);
+        if (mo.hurt?.throw && this.dying <= 0) this.throwUp(mo.hurt.throw);
       }
       const uo = out.cull;
       if (uo && b.cull) {

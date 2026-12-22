@@ -10,9 +10,14 @@
 //  - pulse: the shell flares, then a ring runs out along the floor. Jump it.
 //  - scan: its eyes draw a beam along the floor, out to the walls, and it sweeps round the room. Jump it as
 //    it comes, or get a pylon between you and it. At half health, two beams.
-//  - fortify (at half health, and again at a quarter): its shell locks solid (nothing breaks a panel), and
+//  - roll (once it's hurt): its shell shuts tight, drops to the floor and comes at you like a ball, straight, off the
+//    walls and at you again. It can't turn. Stand in front of a pylon, and don't be there when it comes: it cracks open.
+//  - fortify (at half health): its shell locks solid (nothing breaks a panel), and
 //    it tethers itself to anchors, big pods high on the walls. Shoot every anchor down and the shell bursts:
 //    it sags, open all round, for a few seconds.
+//  - THE MASK (its last stand): no more shell. Its panels fly up to the end of the hall and make a face, as tall as
+//    the hall, with its core behind the mouth. It PRESSES: a wall of panels as wide as the room comes down the hall,
+//    with one mouth-shaped way through. Then it SHOUTS: its mouth opens, shards come out of it, and shots go in.
 // Its intro, the first time you walk in, is a cinematic: the hall dark, its bare core hanging in the middle;
 // the pylons light one by one and the force field rolls on overhead; its panels fly in from the walls and
 // lock together round it; the shell seals with a flash, its eyes open, and it says its piece.
@@ -69,8 +74,8 @@ export const FACE = {
     boost: 0.35,
   },
   /** Fortify: at these health (each once), this many anchors; the burst after: open this long, sagging this far. */
-  fortifyAt: [14, 7],
-  anchors: [3, 4],
+  fortifyAt: [14],
+  anchors: [3],
   anchorRadius: 0.7,
   exposedTime: 4.5,
   sag: 2.0,
@@ -84,6 +89,29 @@ export const FACE = {
   scanReach: 18,
   scanDamage: 4,
   contactDamage: 4,
+  /** The roll: from this health; it shuts and drops (`tuck`), comes at you this fast, off this many walls, then goes home.
+   *  Into a pylon, and it's open this long. */
+  roll: { from: 20, tuck: 1.1, radius: 2.3, speed: [11.5, 13.5], bounces: [3, 4], pause: 0.35, open: 3.4, home: 7 },
+  /** The mask: at this health. Its panels take this long to get there. */
+  mask: {
+    at: 8,
+    form: 2.6,
+    /** Its mouth: this high over the floor, this far off the end wall. */
+    high: 3.6,
+    off: 3.4,
+    radius: 1.7,
+    /** A press: the way through lit up this long, then it comes, this fast. The way through is this wide and this high. */
+    warn: 1.15,
+    speed: 8.5,
+    gap: { half: 2.3, high: 3.4 },
+    damage: 4,
+    /** This many, then it shouts: this long, this many shards at a time, this often. */
+    presses: 2,
+    shout: 4.2,
+    fan: 5,
+    every: 1.15,
+    shardSpeed: 9,
+  },
   dyingTime: 2.8,
 };
 
@@ -120,7 +148,27 @@ export interface Pod {
   alive: boolean;
 }
 
+/** What it's up to, for the sounds and the lines. */
+export type FaceCue = 'tuck' | 'roll' | 'bounce' | 'crack' | 'mask' | 'made' | 'aim' | 'press' | 'pressed' | 'shout' | 'fan' | 'shut';
+
 export interface FaceState {
+  /** The middle of its hall, its pylons and its floor. */
+  base: Vec3;
+  pillars: Vec3[];
+  hall: Box;
+  /** The roll: which way (flat, unit), walls so far, the pause after one; how far it's rolled; seconds it's had. */
+  roll: { dir: { x: number; z: number }; bounces: number; wait: number; far: number; axis: { x: number; z: number } };
+  rolls: number;
+  /** How far it's drawn in to a ball (0 .. 1). */
+  tucked: number;
+  /** The mask: how far it's made (0: there isn't one), and how far its mouth's open. */
+  mask: number;
+  mouth: number;
+  presses: number;
+  /** The wall coming down the hall: how far it's got, where the way through is, and whether it's been past you. */
+  press: { z: number; x: number; hit: boolean } | null;
+  /** How long this burst lasts. */
+  openFor: number;
   panels: Panel[];
   /** How far the shell has turned. */
   turn: number;
@@ -163,6 +211,9 @@ export interface FaceOut {
   scanGo: boolean;
   /** The scan caught you. */
   scanHit: boolean;
+  /** A press did. */
+  pressHit: boolean;
+  cues: { what: FaceCue; at: Vec3 }[];
 }
 
 const half = (b: Boss) => b.hp <= FACE.hp / 2;
@@ -191,7 +242,19 @@ export function panelDirs(n: number): Vec3[] {
 /** `lost`: cores it got to before you did. */
 export function createFace(spawn: BossSpawn, lost = 0): FaceState {
   const n = FACE.panels + FACE.perCore * lost;
+  const p = spawn.pos;
   return {
+    base: { x: p.x, y: p.y + FACE.hover, z: p.z },
+    pillars: spawn.pillars ?? [],
+    hall: spawn.hall ?? { min: { x: p.x - 11, y: p.y, z: p.z - 9 }, max: { x: p.x + 11, y: p.y + 14, z: p.z + 9 } },
+    roll: { dir: { x: 0, z: 1 }, bounces: 0, wait: 0, far: 0, axis: { x: 1, z: 0 } },
+    rolls: 0,
+    tucked: 0,
+    mask: 0,
+    mouth: 0,
+    presses: 0,
+    press: null,
+    openFor: FACE.exposedTime,
     panels: panelDirs(n).map((dir) => ({ dir, hp: FACE.panelHp, regrow: 0, primed: false })),
     turn: 0,
     home: { x: spawn.pos.x, y: spawn.pos.y + FACE.hover, z: spawn.pos.z },
@@ -255,7 +318,13 @@ export function domePower(b: Boss | null): number {
 /** Its middle (sagging, burst open). */
 export const faceCentre = (b: Boss): Vec3 => {
   const f = b.face!;
-  return { x: f.home.x, y: f.home.y - FACE.sag * f.sag, z: f.home.z };
+  return { x: f.home.x, y: Math.max(Math.min(f.home.y, f.floorY + 1.7), f.home.y - FACE.sag * f.sag), z: f.home.z };
+};
+
+/** How big it is to shoot: its shell; drawn in to a ball; or just its mouth. */
+export const faceRadius = (b: Boss): number => {
+  const f = b.face!;
+  return f.mask > 0 ? FACE.mask.radius : FACE.shell + (FACE.roll.radius - FACE.shell) * f.tucked;
 };
 
 export const faceTangible = (b: Boss) => b.mode !== 'dormant' && b.mode !== 'intro' && b.mode !== 'dying' && b.mode !== 'dead';
@@ -270,12 +339,13 @@ export const livePods = (f: FaceState) => f.pods.filter((p) => p.alive);
  */
 export function hitShell(b: Boss, damage: number, at: Vec3, dir?: Vec3): 'panel' | 'broke' | 'core' | 'missed' | 'guarded' {
   const f = b.face!;
+  if (f.mask > 0) return b.mode === 'shout' && f.mouth > 0.4 ? 'core' : 'guarded';
   const c = faceCentre(b);
   const dx = at.x - c.x, dy = at.y - c.y, dz = at.z - c.z;
   const l = Math.hypot(dx, dy, dz) || 1;
   const p = panelAt(f, { x: dx / l, y: dy / l, z: dz / l });
   if (p && p.regrow === 0) {
-    if (f.fortified) return 'guarded';
+    if (f.fortified || f.tucked > 0.5) return 'guarded';
     p.hp -= damage;
     if (p.hp > 0) return 'panel';
     p.hp = 0;
@@ -298,7 +368,7 @@ export function faceTouches(b: Boss, box: Box): boolean {
   const x = Math.max(box.min.x, Math.min(c.x, box.max.x));
   const y = Math.max(box.min.y, Math.min(c.y, box.max.y));
   const z = Math.max(box.min.z, Math.min(c.z, box.max.z));
-  return Math.hypot(x - c.x, y - c.y, z - c.z) < (b.mode === 'dazed' ? FACE.core + 0.3 : FACE.shell - 0.2);
+  return Math.hypot(x - c.x, y - c.y, z - c.z) < (b.mode === 'dazed' ? FACE.core + 0.3 : faceRadius(b) - 0.2);
 }
 
 /** A pod was shot: it pops. */
@@ -365,11 +435,18 @@ function crossed(from: number, to: number, a: number): boolean {
 
 export function stepFace(b: Boss, dt: number, ctx: BossContext): FaceOut {
   const f = b.face!;
-  const out: FaceOut = { shots: [], pulse: null, regrown: 0, launched: [], latched: [], podAim: null, fortify: false, burst: false, scanAim: false, scanGo: false, scanHit: false };
+  const out: FaceOut = { shots: [], pulse: null, regrown: 0, launched: [], latched: [], podAim: null, fortify: false, burst: false, scanAim: false, scanGo: false, scanHit: false, pressHit: false, cues: [] };
+  const cue = (what: FaceCue, at: Vec3 = f.home) => out.cues.push({ what, at: { ...at } });
   const P = FACE.pods;
   f.turn += (f.fortified ? FACE.fortifiedSpin : pick(b, FACE.spin)) * dt * (b.mode === 'dormant' ? 0.3 : 1);
   b.pos = { x: f.home.x, y: f.floorY, z: f.home.z };
   b.yaw = Math.atan2(-(ctx.feet.x - f.home.x), -(ctx.feet.z - f.home.z));
+  // Drawn in to roll; back out, and home to the middle of its hall, when it isn't
+  f.tucked += ((b.mode === 'roll' ? 1 : 0) - f.tucked) * Math.min(1, dt * 7);
+  if (b.mode !== 'roll' && b.mode !== 'dazed' && f.mask === 0) {
+    const dx = f.base.x - f.home.x, dy = f.base.y - f.home.y, dz = f.base.z - f.home.z, l = Math.hypot(dx, dy, dz), m = Math.min(1, (FACE.roll.home * dt) / (l || 1));
+    f.home = { x: f.home.x + dx * m, y: f.home.y + dy * m, z: f.home.z + dz * m };
+  }
   f.sag += ((b.mode === 'dazed' ? 1 : 0) - f.sag) * Math.min(1, dt * (b.mode === 'dazed' ? 6 : 2));
   const live = livePods(f);
   // Its pods speed its repairs (the turrets, not the anchors)
@@ -449,11 +526,27 @@ export function stepFace(b: Boss, dt: number, ctx: BossContext): FaceOut {
       p.regrow = FACE.exposedTime + 0.5 + ctx.rng() * 1.5;
     }
     f.scan = null;
+    f.openFor = FACE.exposedTime;
     setMode(b, 'dazed');
+  }
+  // Nearly done for: no more shell. THE MASK
+  if (fighting && f.mask === 0 && b.hp <= FACE.mask.at && b.mode !== 'fortify' && !f.fortified) {
+    f.scan = null;
+    f.waves = [];
+    f.mask = 0.001;
+    f.turn %= Math.PI * 2;
+    for (const p of f.pods) p.alive = false;
+    for (const p of f.panels) {
+      p.primed = false;
+      p.hp = FACE.panelHp;
+      p.regrow = 0;
+    }
+    cue('mask');
+    setMode(b, 'mask');
   }
   // Down to the next mark: it fortifies (unless it's already burst open)
   const mark = FACE.fortifyAt[f.fortifies];
-  if (fighting && mark !== undefined && b.hp <= mark && b.mode !== 'fortify' && b.mode !== 'dazed' && !f.fortified) {
+  if (fighting && mark !== undefined && b.hp <= mark && b.mode !== 'fortify' && b.mode !== 'dazed' && b.mode !== 'roll' && f.mask === 0 && !f.fortified) {
     f.fortifies++;
     f.fortified = true;
     f.scan = null;
@@ -468,6 +561,9 @@ export function stepFace(b: Boss, dt: number, ctx: BossContext): FaceOut {
     setMode(b, 'fortify');
   }
   f.launchIn = Math.max(0, f.launchIn - dt);
+
+  f.mouth += ((b.mode === 'shout' ? 1 : 0) - f.mouth) * Math.min(1, dt * 8);
+  if (f.mask > 0) b.yaw = Math.PI;
 
   switch (b.mode) {
     case 'dormant':
@@ -497,9 +593,17 @@ export function stepFace(b: Boss, dt: number, ctx: BossContext): FaceOut {
         const options: BossMode[] = [];
         if (intact > 4 && !f.fortified) options.push('volley');
         options.push('pulse', 'scan');
+        if (b.hp <= FACE.roll.from && !f.fortified) options.push('roll');
         const fresh = options.filter((m) => m !== b.last);
-        const choice = (fresh.length ? fresh : options)[Math.floor(ctx.rng() * (fresh.length ? fresh : options).length)];
+        const pickd = (fresh.length ? fresh : options)[Math.floor(ctx.rng() * (fresh.length ? fresh : options).length)];
+        // (The first time it can, it does)
+        const choice = b.hp <= FACE.roll.from && !f.fortified && f.rolls === 0 ? 'roll' : pickd;
         setMode(b, choice);
+        if (choice === 'roll') {
+          f.rolls++;
+          f.roll = { dir: { x: 0, z: 1 }, bounces: 0, wait: 0, far: 0, axis: { x: 1, z: 0 } };
+          cue('tuck');
+        }
         f.pulsesSent = 0;
         if (choice === 'volley') for (const p of facing(f, ctx.chest).slice(0, pick(b, FACE.volleyCount))) p.primed = true;
         if (choice === 'scan') {
@@ -527,8 +631,122 @@ export function stepFace(b: Boss, dt: number, ctx: BossContext): FaceOut {
       break;
     case 'dazed':
       // Burst open: sagging, every panel gone. Hit the core!
-      if (b.t >= FACE.exposedTime) setMode(b, 'idle');
+      if (b.t >= f.openFor) setMode(b, 'idle');
       break;
+    case 'roll': {
+      const R = FACE.roll, r = f.roll, low = f.floorY + R.radius;
+      const aim = () => {
+        const x = ctx.feet.x - f.home.x, z = ctx.feet.z - f.home.z, l = Math.hypot(x, z) || 1;
+        r.dir = { x: x / l, z: z / l };
+        r.axis = { x: r.dir.z, z: -r.dir.x };
+      };
+      if (b.t < R.tuck) {
+        // Shut, and down
+        const k = Math.min(1, b.t / (R.tuck * 0.7));
+        f.home = { ...f.home, y: f.home.y + (low - f.home.y) * k * k };
+        break;
+      }
+      if (b.t - dt < R.tuck) {
+        f.home = { ...f.home, y: low };
+        aim();
+        cue('roll');
+      }
+      if (r.wait > 0) {
+        // Off a wall: a breath, and at you again
+        r.wait -= dt;
+        if (r.wait <= 0) {
+          aim();
+          cue('roll');
+        }
+        break;
+      }
+      const m = pick(b, R.speed) * dt, to = { x: f.home.x + r.dir.x * m, y: low, z: f.home.z + r.dir.z * m };
+      r.far += m;
+      const post = f.pillars.find((p) => Math.hypot(Math.max(0, Math.abs(p.x - to.x) - 1), Math.max(0, Math.abs(p.z - to.z) - 1)) < R.radius && (p.x - to.x) * r.dir.x + (p.z - to.z) * r.dir.z > 0);
+      if (post) {
+        // Into a pylon: open like an egg
+        cue('crack', { x: (post.x + to.x) / 2, y: low, z: (post.z + to.z) / 2 });
+        for (const p of f.panels) {
+          p.primed = false;
+          p.hp = 0;
+          p.regrow = R.open + 0.4 + ctx.rng() * 1.4;
+        }
+        f.openFor = R.open;
+        setMode(b, 'dazed');
+        break;
+      }
+      const h = f.hall, off = (Math.abs(to.x - f.base.x) + Math.abs(to.z - f.base.z)) > (h.max.x - h.min.x) / 2 + 2;
+      if (to.x < h.min.x + R.radius || to.x > h.max.x - R.radius || to.z < h.min.z + R.radius || to.z > h.max.z - R.radius || off) {
+        r.bounces++;
+        cue('bounce', to);
+        if (r.bounces >= pick(b, R.bounces)) setMode(b, 'idle');
+        else r.wait = R.pause;
+        break;
+      }
+      f.home = to;
+      break;
+    }
+    case 'mask': {
+      const M = FACE.mask, k = Math.min(1, b.t / M.form), e = k * k * (3 - 2 * k), at = { x: f.base.x, y: f.floorY + M.high, z: f.hall.min.z - 4 + M.off };
+      const m = Math.min(1, dt * 3.5);
+      f.home = { x: f.home.x + (at.x - f.home.x) * m, y: f.home.y + (at.y - f.home.y) * m, z: f.home.z + (at.z - f.home.z) * m };
+      f.mask = Math.max(0.001, e);
+      if (k >= 1) {
+        f.mask = 1;
+        f.home = at;
+        f.presses = 0;
+        cue('made');
+        setMode(b, 'press');
+      }
+      break;
+    }
+    case 'press': {
+      const M = FACE.mask;
+      if (!f.press) {
+        // A way through (never behind a pylon), not where you are, but not so far you can't get there
+        const spots = [-9, -2.5, 0, 2.5, 9].map((x) => f.base.x + x).filter((x) => Math.abs(x - ctx.feet.x) > 3 && Math.abs(x - ctx.feet.x) < 11);
+        f.press = { z: f.home.z + 1, x: spots[Math.floor(ctx.rng() * spots.length)] ?? f.base.x, hit: false };
+        b.t = 0;
+        cue('aim');
+        break;
+      }
+      if (b.t < M.warn) break;
+      if (b.t - dt < M.warn) cue('press');
+      const w = f.press, was = w.z;
+      w.z += M.speed * dt;
+      if (!w.hit && ctx.feet.z > was - 0.3 && ctx.feet.z <= w.z + 0.3) {
+        w.hit = true;
+        if (Math.abs(ctx.feet.x - w.x) > M.gap.half - 0.25 || ctx.feet.y > f.floorY + M.gap.high - 0.6) out.pressHit = true;
+        else cue('pressed', ctx.feet);
+      }
+      if (w.z > f.hall.max.z + 4) {
+        f.press = null;
+        f.presses++;
+        if (f.presses >= M.presses) {
+          f.presses = 0;
+          cue('shout');
+          setMode(b, 'shout');
+        } else b.t = 0;
+      }
+      break;
+    }
+    case 'shout': {
+      const M = FACE.mask;
+      if (b.t >= 0.7 && b.t < M.shout - 0.5 && Math.floor((b.t - 0.7) / M.every) !== Math.floor((b.t - dt - 0.7) / M.every)) {
+        // Shards, in a fan, at you
+        const dx = ctx.chest.x - f.home.x, dy = ctx.chest.y - f.home.y, dz = ctx.chest.z - f.home.z, l = Math.hypot(dx, dz) || 1, a = Math.atan2(dx, dz);
+        for (let i = 0; i < M.fan; i++) {
+          const q = a + (i - (M.fan - 1) / 2) * 0.24;
+          out.shots.push({ pos: { x: f.home.x, y: f.home.y, z: f.home.z + 1.4 }, vel: { x: Math.sin(q) * M.shardSpeed, y: (dy / l) * M.shardSpeed, z: Math.cos(q) * M.shardSpeed }, life: ENEMY_SHOT.life, look: 'shard', damage: FACE.shardDamage });
+        }
+        cue('fan');
+      }
+      if (b.t >= M.shout) {
+        cue('shut');
+        setMode(b, 'press');
+      }
+      break;
+    }
     case 'volley': {
       if (b.t >= pick(b, FACE.volleyWarn)) {
         // The glowing panels fly at you as shards, leaving gaps
@@ -599,6 +817,7 @@ export function stepFace(b: Boss, dt: number, ctx: BossContext): FaceOut {
       break;
     }
     case 'dying':
+      f.press = null;
       f.waves = [];
       f.scan = null;
       for (const p of f.pods) p.alive = false;

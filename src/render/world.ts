@@ -575,6 +575,14 @@ export function mistSky(sky: THREE.Mesh, k: number, colour: THREE.Color): void {
  * Builds the static world under `root` (fog goes on `scene`). Returns a function that keeps the
  * sun's shadow box around the player.
  */
+let LIGHTS: { sun: THREE.DirectionalLight; hemi: THREE.HemisphereLight; sunK: number; hemiK: number } | null = null;
+/** Daylight, by where you are (Mission 3's caves): how much of the sun gets there, and of the sky. */
+export function daylight(sun: number, sky: number): void {
+  if (!LIGHTS) return;
+  LIGHTS.sun.intensity = LIGHTS.sunK * sun;
+  LIGHTS.hemi.intensity = LIGHTS.hemiK * sky;
+}
+
 export function buildWorld(root: THREE.Object3D, scene: THREE.Scene, level: Level): (focus: THREE.Vector3) => void {
   const theme = level.theme ?? DEFAULT_THEME;
   // The sky goes where you go (a long stage would run out past its edge)
@@ -596,6 +604,7 @@ export function buildWorld(root: THREE.Object3D, scene: THREE.Scene, level: Leve
   sun.shadow.normalBias = 0.03;
   sun.layers.enableAll();
   root.add(sun, sun.target);
+  LIGHTS = { sun, hemi, sunK: sun.intensity, hemiK: hemi.intensity };
 
   const mats = materials(theme);
   // Blocks with a look of their own (Mission 3's coral, its rock, the wreck's rusted plates): one material each
@@ -642,7 +651,7 @@ export function buildWorld(root: THREE.Object3D, scene: THREE.Scene, level: Leve
       mats[k] = new THREE.MeshStandardMaterial({ color: theme[k], roughness: 1, flatShading: true });
     }
   }
-  const edgeMat = new THREE.LineBasicMaterial({ color: '#d8dcff', transparent: true, opacity: 0.4 });
+  const edgeMat = new THREE.LineBasicMaterial({ color: theme.edges ?? '#d8dcff', transparent: true, opacity: theme.edges ? 0.95 : 0.4 });
   const clip = level.collapse ? [COLLAPSE_PLANE] : null;
   // The Depth Works (Mission 8): pale gridded screen panels the Viewport Gun takes, and glass
   const screenMat = level.blocks.some((b) => b.screen) ? new THREE.MeshStandardMaterial({ map: screenTexture(), emissive: '#ffffff', emissiveMap: screenTexture(), emissiveIntensity: 0.32, roughness: 0.7 }) : null;
@@ -692,7 +701,7 @@ export function buildWorld(root: THREE.Object3D, scene: THREE.Scene, level: Leve
   });
   if (level.collapse) waterMat.clippingPlanes = [COLLAPSE_PLANE];
   if (level.water.length) {
-    const skin = new THREE.Mesh(waterSkin(level.water, level.blocks), waterMat);
+    const skin = new THREE.Mesh(waterSkin(level.deep ? level.water.filter((w) => !level.deep!.columns.includes(w)) : level.water, level.blocks), waterMat);
     skin.renderOrder = 1;
     root.add(skin);
   }

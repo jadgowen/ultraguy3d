@@ -63,9 +63,9 @@ import { CHUTES as DEPTH_CHUTES, HALL as DEPTH_HALL, WORKS } from './levels/dept
 import { WorksDressing } from './render/works';
 import { VIEWPORT, aimViewport } from './game/viewport';
 import { DEPTH } from './game/depth';
-import { WorkshopDressing } from './render/workshop';
-import { FORMS as FORMS_ORDER, MESH } from './game/meshboss';
-import { ARENA as WORKSHOP, HIGH as BACKFACE_HIGH, CASES as WORKSHOP_CASES, GALLERY, HALL, PILLARS as WORKSHOP_COLUMNS, TROPHY_BOARD } from './levels/mission8';
+import { WebMesh } from './render/web';
+import { MESH, type MeshCue } from './game/meshboss';
+
 import { CullMesh, PipBuddy } from './render/cull';
 import { VoidMeshes } from './render/cullArena';
 import { FIELD_MIDDLE, VOID, WALL_GROUP } from './game/cullArena';
@@ -118,6 +118,7 @@ import { SIGN } from './levels/mission1';
 import { TowerDressing } from './render/tower';
 import { SpringTown } from './render/springtown';
 import { DomeDressing } from './render/faceDome';
+import { Undersea, deepAir } from './render/undersea';
 import { SpikeMeshes } from './render/spikes';
 import { FACE, domePower, panelBuilt } from './game/face';
 import { VERTEX } from './game/vertex';
@@ -324,6 +325,8 @@ let tower: TowerDressing | null = null;
 let springTown: SpringTown | null = null;
 /** Mission 3: FACE's dome, dressed (its force field, plates, pylons). */
 let dome: DomeDressing | null = null;
+/** Mission 3's caves: the rock, FACE's skins, LURE, all that lives there. */
+let undersea: Undersea | null = null;
 /** FACE's cinematic: how many of its panels have locked into place (a click each). */
 let faceLocked = 0;
 /** Mission 5: FOG's marsh, dressed (what's drawn and what isn't, its lanterns, the ferry, the bell, over the top of it). */
@@ -400,8 +403,8 @@ let sheetMeshes: SheetMeshes | null = null;
 /** A sheet's handle was hit: how high it rings (each hit on the run, a bit higher). */
 let shoveRing = 0;
 let meshBossMesh!: MeshBossMesh;
-/** Mission 8: the backface of Rivet's workshop, dressed (the floor's triangles, the columns, the trophy board). */
-let workshop: WorkshopDressing | null = null;
+/** Mission 8: the back of the world, all of it wire (src/render/web.ts). */
+let webMesh: WebMesh | null = null;
 /** Mission 8: the Depth Works (the viewports and the views through them, the cubes and plates, DEPTH). */
 let viewportMeshes: ViewportMeshes | null = null;
 let cubeMeshes: CubeMeshes | null = null;
@@ -520,6 +523,7 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   edgeMesh = new EdgeMesh(root);
   faceMesh = new FaceMesh(root);
   dome = info.level.boss?.kind === 'face' ? new DomeDressing(root, info.level.boss.pos) : null;
+  undersea = info.level.deep && info.level.caves ? new Undersea(root, info.level, info.level.caves) : null;
   faceLocked = 0;
   coreMeshes = new CoreMeshes(root, sim.cores);
   new SpikeMeshes(root, info.level.spikes ?? []);
@@ -541,24 +545,8 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   edgeFront = new EdgeFront(root);
   island = info.level.boss?.kind === 'clip' ? new IslandDressing(root, info.level.boss.pos) : null;
   sheetMeshes = info.level.sheets ? new SheetMeshes(root, info.level.blocks, sim.sheetsNow()) : null;
-  meshBossMesh = new MeshBossMesh(root, info.level.boss?.trophies ?? []);
-  workshop =
-    info.level.boss?.kind === 'mesh'
-      ? new WorkshopDressing(
-          root,
-          WORKSHOP,
-          BACKFACE_HIGH,
-          WORKSHOP_COLUMNS.map(([x, z]) => ({ min: { x: x - 0.75, y: BACKFACE_HIGH, z: z - 0.75 }, max: { x: x + 0.75, y: BACKFACE_HIGH + 4, z: z + 0.75 } })),
-          info.level.boss.trophies ?? [],
-          TROPHY_BOARD,
-          [
-            { min: { x: HALL.x0, y: BACKFACE_HIGH, z: GALLERY.z0 }, max: { x: WORKSHOP.x0, y: BACKFACE_HIGH + GALLERY.height, z: GALLERY.z1 } },
-            { min: { x: WORKSHOP.x1, y: BACKFACE_HIGH, z: GALLERY.z0 }, max: { x: HALL.x1, y: BACKFACE_HIGH + GALLERY.height, z: GALLERY.z1 } },
-          ],
-          WORKSHOP_CASES,
-          HALL,
-        )
-      : null;
+  meshBossMesh = new MeshBossMesh(root, info.level.boss?.kind === 'mesh' ? heroGltf : null);
+  webMesh = info.level.web ? new WebMesh(root, sim) : null;
   viewportMeshes?.dispose();
   viewportMeshes = sim.viewports ? new ViewportMeshes(root) : null;
   works = info.level.boss?.kind === 'depth' ? new WorksDressing(root, WORKS, info.level.blocks, info.level.fields ?? []) : null;
@@ -665,7 +653,7 @@ const TROPHIES: [Chapter, string][] = [
   ['walker', "SCALE's red handle, still a bit too big for its hook"],
   ['mission7', 'a flicker of CLIP, in a jar'],
   ['vantage', "a corner of VANTAGE that doesn't meet, from any side"],
-  ['mission8', "a grey stitch off MESH"],
+  ['mission8', "a length of thread off MESH"],
 ];
 
 /** The trophy wall (CULL's not beaten): what's on it, and how many spaces are left (the middle one's CULL's). */
@@ -701,7 +689,7 @@ function beginChapter(): void {
     sim.startSweep();
   } else if (chapter === 'mission3') {
     dialogue.radio(MISSION3.start);
-    hud.note(`MISSION ${missionNumber('mission3')}`, 'break the shield cores before FACE takes them', 4, '#5fe0ff');
+    hud.note(`MISSION ${missionNumber('mission3')}`, 'down through the sea caves to its dome · every power pylon you break thins its shell', 4, '#5fe0ff');
   } else if (chapter === 'mission4') {
     dialogue.radio(MISSION4.start);
     hud.note(`MISSION ${missionNumber('mission4')}`, "go up in the dark: stay out of the light", 4, '#ffcf3a');
@@ -728,7 +716,7 @@ function beginChapter(): void {
     hud.note(`MISSION ${missionNumber('depthworks')}`, 'fire: the green viewport · blast: the magenta one · only on the pale panels', 6, '#9adfff');
   } else if (chapter === 'mission8') {
     dialogue.radio(MISSION8.start);
-    hud.note(`MISSION ${missionNumber('mission8')}`, 'through the crack, and behind everything', 5, '#d8dcff');
+    hud.note(`MISSION ${missionNumber('mission8')}`, 'through the crack, and behind everything · nothing back here but wire', 5, '#9fb0ff');
   } else if (chapter === 'sortie') {
     dialogue.radio(SORTIE.start);
     hud.note(`MISSION ${missionNumber('sortie')}`, 'across the void, the long way round', 5, '#8cc8ff');
@@ -1358,6 +1346,7 @@ if (new URLSearchParams(location.search).get('model') !== 'simple') {
       pmrem.dispose();
     }
     heroGltf = gltf;
+    if (gltf && sim.boss?.kind === 'mesh') meshBossMesh.useModel(gltf); // (the stage was up before he was)
     menus.setLoading(false);
   });
 }
@@ -1398,6 +1387,75 @@ const SLIDE_SPARKS = 70;
 const CLIP_DASH_BURST = { reach: 1.9, jet: false };
 /** And the view, thrown wider by this many degrees as he goes, easing back. */
 const CLIP_DASH_FOV = 12;
+/** Which note the next point you light plays (they go up). */
+let webNote = 0;
+/** What MESH does, seen and heard. */
+function meshCue(what: MeshCue, at: { x: number; y: number; z: number }, ear: THREE.Vector3): void {
+  const near = Math.max(0, 1 - Math.hypot(at.x - ear.x, at.y - ear.y, at.z - ear.z) / 45), m = sim.boss!.mesh!, tint = MESH_COLOURS[m.form];
+  const once = (id: string) => { if (chapter === 'mission8' && !said.has(`mesh-${id}`)) { said.add(`mesh-${id}`); dialogue.radio(MISSION8[id], true); } };
+  const boom = (colours: string[], n: number, k: number) => { particles.burst({ ...at, y: at.y + 0.3 }, colours, n, 11, 0.13, 0.8, 6); shake = Math.max(shake, k * (0.4 + near)); };
+  const from = { at, listener: ear, reach: 45 };
+  switch (what) {
+    case 'mark': sound.synth('whistle', { volume: 0.7, rate: 0.4, ...from }); rumble(input.padDevice, 300, 0.4, 0.8); once('under'); break;
+    case 'up': boom(['#ff3b5a', '#ffffff', '#7f93ff', tint], 60, 0.4); sound.play('explode', { volume: 0.9, rate: 0.7, ...from }); break;
+    case 'shape': boom([tint, '#ffffff'], 26, 0.12); sound.play('glitch', { volume: 0.8, rate: 0.7 + Math.random() * 0.5 }); break;
+    case 'thorns': sound.play('whoosh', { volume: 0.8, rate: 1.1, ...from }); once('vertex'); break;
+    case 'land': bossBlow(at, { power: m.act === 2 ? 1 : 0.8, colour: '#ff5a1f', ring: false }); sound.play('punch', { volume: 1, rate: m.act === 2 ? 0.35 : 0.6, ...from }); break;
+    case 'line': sound.play('chargeShot', { volume: 0.7, rate: 1.4, ...from }); once('edge'); break;
+    case 'lunge': sound.play('whoosh', { volume: 1, rate: 0.7, ...from }); break;
+    case 'look': sound.synth('whistle', { volume: 0.5, rate: 0.9, ...from }); once('ray'); break;
+    case 'shot': sound.play('zap', { volume: 0.7, rate: 0.9, ...from }); break;
+    case 'stuck': sound.play('glitch', { volume: 0.5, rate: 1.4, ...from }); break;
+    case 'under': sound.play('door', { volume: 0.7, rate: 0.6, ...from }); break;
+    case 'drain':
+      sound.play('crumble', { volume: 1, rate: 0.4 });
+      sound.synth('bay', { volume: 0.8, rate: 0.4, ...from });
+      hud.note('THE PLUGHOLE', 'run up out of it · shoot the heart', 2.6, '#ff5a7a');
+      once('drain');
+      break;
+    case 'maw': boom(['#ff3b5a', '#ffffff'], 50, 0.6); sound.play('punch', { volume: 1, rate: 0.5 }); break;
+    case 'gather':
+      sound.play('crumble', { volume: 1, rate: 0.35 });
+      sound.play('whoosh', { volume: 1, rate: 0.3 });
+      shake = Math.max(shake, 0.5);
+      hitStop = WEAK_HIT_STOP;
+      dialogue.radio(MISSION8.gather, true);
+      break;
+    case 'stands':
+      sound.synth('bay', { volume: 1, rate: 0.3, ...from });
+      shake = Math.max(shake, 0.6);
+      rumble(input.padDevice, 900, 0.9, 0.7);
+      hud.note('MESH IS YOU', 'your buster · your boots · your blade', 4, '#9fb0ff');
+      break;
+    case 'step': sound.play('punch', { volume: 0.5 + near * 0.4, rate: 0.3, ...from }); shake = Math.max(shake, 0.12 * near); break;
+    case 'aim': sound.play('chargeShot', { volume: 0.9, rate: 0.45, ...from }); once('buster'); break;
+    case 'beam': sound.play('explode', { volume: 1, rate: 0.8 }); sound.play('zap', { volume: 1, rate: 0.4 }); shake = Math.max(shake, 0.45); break;
+    case 'crouch': sound.play('door', { volume: 0.9, rate: 0.4, ...from }); once('boots'); break;
+    case 'raise': sound.synth('whistle', { volume: 0.7, rate: 0.6, ...from }); once('blade'); break;
+    case 'sweep': sound.play('whoosh', { volume: 1, rate: 0.45 }); break;
+    case 'tired': sound.play('land', { volume: 0.8, rate: 0.5, ...from }); once('tired'); break;
+    case 'net':
+      boom(['#8fa6ff', '#ffffff', '#ffb02e'], 90, 0.5);
+      sound.play('crumble', { volume: 1, rate: 0.6 });
+      sound.play('glitch', { volume: 1, rate: 0.4 });
+      hitStop = WEAK_HIT_STOP;
+      dialogue.radio(MISSION8.net, true);
+      break;
+    case 'closed': hud.note('THE LOOSE END', 'Ray Line it · pull', 3.4, '#ffc24a'); break;
+    case 'pull': {
+      boom(['#ffc24a', '#ffffff', '#8fa6ff'], 70, 0.6);
+      sound.play('weakHit');
+      sound.play('whoosh', { volume: 1, rate: 1.2 });
+      hitStop = WEAK_HIT_STOP;
+      hud.say(m.pulls >= 2 ? 'ONCE MORE!' : 'PULL!', 1.6);
+      if (m.pulls >= 2) once('last');
+      break;
+    }
+    case 'needle': sound.synth('whistle', { volume: 0.3, rate: 1.6, ...from }); break;
+    case 'stitch': sound.play('punchBlock', { volume: 0.7, rate: 1.4, ...from }); particles.burst({ ...at, y: at.y + 0.1 }, ['#dfe6ff', '#ff3b4a'], 12, 6, 0.08, 0.4, 6); shake = Math.max(shake, 0.12 * near); break;
+  }
+}
+
 let dashKick = 0;
 /**
  * A boss's heavy blows (slams, landings, bursts, strikes), and how hard each lands (1: the heaviest) in the boss's
@@ -1408,8 +1466,7 @@ const BOSS_BLOWS: Partial<Record<SimEvent['type'], { power: number; colour: stri
   vertexWave: { power: 0.8, colour: '#ff5a1f', ring: false },
   edgeSlam: { power: 1, colour: '#ff5a6a' }, edgeLunge: { power: 0.6, colour: '#ff5a6a' }, edgeSlash: { power: 0.45, colour: '#ff5a6a' },
   faceBurst: { power: 1, colour: '#5fe0ff' },
-  meshDive: { power: 1, colour: '#c08aff' }, meshLand: { power: 0.8, colour: '#c08aff' },
-  depthBurst: { power: 1, colour: '#5fb4ff' }, depthColumn: { power: 0.7, colour: '#5fb4ff' },
+   depthBurst: { power: 1, colour: '#5fb4ff' }, depthColumn: { power: 0.7, colour: '#5fb4ff' },
   scaleSlam: { power: 1, colour: '#ffd23f' },
   cullStrike: { power: 1, colour: '#ffffff' }, echoStrike: { power: 0.8, colour: '#ffffff' }, floorCracked: { power: 1, colour: '#ffffff' },
 };
@@ -1854,7 +1911,7 @@ function present(): void {
         // VERTEX, the first time: quiet till it lands
         // FACE, the first time: quiet till its shell seals
         // FOG, the first time: quiet till it sinks back under
-        // MESH, the first time: quiet till it's woven whole
+        // MESH, the first time: quiet till it's up out of the floor
         sound.music(chapter === 'mission9' ? (sim.cinema ? 'cullrise' : 'finalboss') : (chapter === 'mission1' || chapter === 'mission2' || chapter === 'mission3' || chapter === 'mission4' || chapter === 'mission5' || chapter === 'mission6' || chapter === 'mission7' || chapter === 'depthworks' || chapter === 'mission8' || chapter === 'walker' || chapter === 'vantage' || chapter === 'railyard') && sim.cinema ? null : bossTheme());
         if (chapter === 'railyard' && !sim.cinema) dialogue.radio(RAILYARD.retry, true);
         if (chapter === 'vantage' && !sim.cinema) dialogue.radio(VANTAGE.retry, true);
@@ -2684,81 +2741,63 @@ function present(): void {
           dialogue.radio(MISSION9.ring, true);
         }
         break;
-      case 'meshShift':
-        particles.burst(ev.at, ['#ffffff', '#d8dcff', MESH_COLOURS[ev.form]], 30, 6, 0.1, 0.5, 0);
-        sound.play('glitch', { volume: 0.7, rate: 0.7, at: ev.at, listener: ear });
-        workshop?.ripple();
-        if (chapter === 'mission8' && !said.has(`form:${ev.form}`)) {
-          said.add(`form:${ev.form}`);
-          dialogue.radio(MISSION8[ev.form], true);
+      case 'web': {
+        const near = Math.max(0, 1 - Math.hypot(ev.at.x - ear.x, ev.at.y - ear.y, ev.at.z - ear.z) / 40);
+        const once = (id: string, lines: (typeof MISSION8)[string]) => { if (!said.has(`web-${id}`)) { said.add(`web-${id}`); dialogue.radio(lines, true); } };
+        if (ev.what === 'lit') {
+          particles.burst(ev.at, ['#ffc24a', '#ffffff', '#8ff0ff'], 18, 6, 0.09, 0.5, 0);
+          sound.play('pickup', { volume: 0.7, rate: 1.5 + (webNote++ % 6) * 0.13 });
+        } else if (ev.what === 'filled') {
+          particles.burst(ev.at, ['#8ff0ff', '#5a7cff', '#ffffff'], 14, 5, 0.08, 0.45, 0);
+          sound.play('door', { volume: 0.25 + near * 0.35, rate: 1.7 });
+        } else if (ev.what === 'undone') {
+          particles.burst(ev.at, ['#ff3b5a', '#8ff0ff'], 16, 6, 0.08, 0.5, 5);
+          sound.play('glitch', { volume: 0.2 + near * 0.4, rate: 1.6 });
+        } else if (ev.what === 'pulled') {
+          sound.play('whoosh', { volume: 1, rate: 1.4 });
+          sound.play('glitch', { volume: 0.7, rate: 0.8 });
+          hud.say('UNRAVELLED!', 1.4);
+          shake = Math.max(shake, 0.25);
+        } else if (ev.what === 'unravelled') sound.play('crumble', { volume: 0.7, rate: 1.6 });
+        else if (ev.what === 'wake') {
+          sound.synth('bay', { volume: 0.9, rate: 0.4, at: ev.at, listener: ear, reach: 60 });
+          shake = Math.max(shake, 0.35);
+          rumble(input.padDevice, 600, 0.7, 0.5);
+          hud.note("IT'S UNDER YOU", 'three pins hold the sheet up · shoot them out', 4, '#ff5a7a');
+          dialogue.radio(MISSION8.awake, true);
+          sound.music('chase');
+        } else if (ev.what === 'mark') {
+          sound.synth('whistle', { volume: 0.6, rate: 0.4, at: ev.at, listener: ear, reach: 40 });
+          rumble(input.padDevice, 300, 0.4, 0.8);
+        } else if (ev.what === 'burst') {
+          particles.burst(ev.at, ['#ff3b5a', '#ffffff', '#7f93ff'], 50, 12, 0.12, 0.8, 8);
+          sound.play('explode', { volume: 0.9, rate: 0.7, at: ev.at, listener: ear, reach: 40 });
+          shake = Math.max(shake, 0.2 + near * 0.35);
+        } else if (ev.what === 'pin') {
+          const left = sim.web!.pins.filter((q) => !q).length;
+          particles.burst(ev.at, ['#ffc24a', '#ffffff'], 40, 9, 0.12, 0.8, 4);
+          sound.play('explode', { volume: 0.8, rate: 1.3 });
+          sound.play('whoosh', { volume: 0.8, rate: 0.7 });
+          shake = Math.max(shake, 0.35);
+          hud.say(left ? `${left} PIN${left > 1 ? 'S' : ''} LEFT` : 'THAT WAS THE LAST ONE · ONTO THE SHEET', left ? 1.6 : 3);
+          if (!left) dialogue.radio(MISSION8.loose, true);
+        } else if (ev.what === 'drop') {
+          sound.play('crumble', { volume: 1, rate: 0.5 });
+          sound.play('whoosh', { volume: 1, rate: 0.3 });
+          sound.synth('bay', { volume: 1, rate: 0.35, at: ev.at, listener: ear, reach: 80 });
+          shake = Math.max(shake, 0.6);
+          rumble(input.padDevice, 1600, 0.7, 0.6);
+          hud.say('HOLD ON', 2.4);
+        } else if (ev.what === 'down') {
+          sound.play('punch', { volume: 1, rate: 0.4 });
+          shake = Math.max(shake, 0.5);
+          dialogue.radio(MISSION8.down, true);
+          sound.music('backface');
         }
+        if (ev.what === 'undone') once('undone', MISSION8.undone);
         break;
-      case 'meshLine':
-        sound.play('chargeShot', { volume: 0.6, rate: 1.4, at: ev.from, listener: ear });
-        break;
-      case 'meshLunge':
-        sound.play('whoosh', { volume: 1, rate: 0.7, at: ev.at, listener: ear });
-        break;
-      case 'meshDive':
-        particles.burst({ ...ev.at, y: ev.at.y + 0.2 }, [MESH_COLOURS.normal, '#ffffff', '#7a7a84'], 30, 8, 0.1, 0.6, 6);
-        sound.play('punch', { volume: 1, rate: 0.5, at: ev.at, listener: ear });
-        shake = Math.max(shake, ev.hit ? 0.45 : 0.25);
-        break;
-      case 'meshRow':
-        particles.burst({ x: (ev.box.min.x + ev.box.max.x) / 2, y: ev.box.max.y, z: (ev.box.min.z + ev.box.max.z) / 2 }, ['#e8e8f0', '#8a8a92'], 10, 4, 0.08, 0.4, 4);
-        sound.play('punchBlock', { volume: 0.5, rate: 0.7 });
-        workshop?.ripple();
-        shake = Math.max(shake, 0.1);
-        break;
-      case 'meshTore':
-        particles.burst(ev.at, [MESH_COLOURS[ev.form], '#ffffff', '#ff3a4a'], 36, 7, 0.1, 0.6, 0);
-        sound.play('crumble', { volume: 1, rate: 1.2, at: ev.at, listener: ear });
-        sound.play('glitch', { volume: 0.8, rate: 0.5 });
-        hud.note('TORN OPEN!', 'Ray Line the piece out of it', 1.8, MESH_COLOURS[ev.form]);
-        shake = Math.max(shake, 0.25);
-        if (!said.has('tore')) {
-          said.add('tore');
-          dialogue.radio(MISSION8.tore, true);
-        }
-        break;
-      case 'meshStitched':
-        sound.play('glitch', { volume: 0.6, rate: 1.4, at: ev.at, listener: ear });
-        if (!said.has('stitched')) {
-          said.add('stitched');
-          dialogue.radio(MISSION8.stitched, true);
-        }
-        break;
-      case 'meshRipped':
-        particles.burst(ev.at, [MESH_COLOURS[ev.form], '#ffffff', '#ffd23f'], 50, 9, 0.12, 0.8, 0);
-        sound.play('weakHit');
-        sound.play('pickup', { volume: 0.8, rate: 0.6 });
-        hud.note('RIPPED OUT!', ev.left ? `${ev.left} left in it` : 'nothing left to hide in', 1.8, MESH_COLOURS[ev.form]);
-        shake = Math.max(shake, 0.4);
-        hitStop = WEAK_HIT_STOP;
-        if (ev.left === 0) dialogue.radio(MISSION8.bare, true);
-        else if (!said.has('ripped')) {
-          said.add('ripped');
-          dialogue.radio(MISSION8.ripped, true);
-        }
-        break;
-      case 'meshTrophy':
-        // The cinematic: torn off the wall on a thread
-        particles.burst(ev.at, [MESH_COLOURS[FORMS_ORDER[ev.i]], '#ffffff'], 16, 4, 0.08, 0.5, 0);
-        sound.play('door', { volume: 0.5, rate: 1.4 + ev.i * 0.1, at: ev.at, listener: ear });
-        break;
-      case 'meshWoven':
-        particles.burst(ev.at, ['#ffffff', '#d8dcff', MESH_COLOURS.vertex], 40, 8, 0.1, 0.6, 0);
-        sound.play('glitch', { volume: 0.9, rate: 0.6 });
-        shake = Math.max(shake, 0.3);
-        break;
-      case 'meshParting':
-        particles.burst(ev.at, [MESH_COLOURS[ev.form], '#ffffff'], 20, 7, 0.08, 0.4, 0);
-        sound.play('glitch', { volume: 0.6, rate: 1.1, at: ev.at, listener: ear });
-        if (chapter === 'mission8' && !said.has('parting')) {
-          said.add('parting');
-          dialogue.radio(MISSION8.parting, true);
-        }
-        break;
+      }
+      case 'mesh': meshCue(ev.what, ev.at, ear); break;
       case 'viewportPlaced': {
         const c = VIEWPORT.colours[ev.id];
         // The shot: the arm kicks and flashes its colour, a bolt and a spiral to the panel, a ring opens there
@@ -2932,27 +2971,6 @@ function present(): void {
           dialogue.radio(DEPTHWORKS.clang, true);
         }
         break;
-      case 'meshCamped':
-        hud.say('MOVE!');
-        if (chapter === 'mission8' && !said.has('camped')) {
-          said.add('camped');
-          dialogue.radio(MISSION8.camped, true);
-        }
-        break;
-      case 'meshLand': {
-        const p = sim.player.pos;
-        const d = Math.hypot(p.x - ev.at.x, p.z - ev.at.z);
-        shake = Math.max(shake, 0.3 * Math.max(0.2, 1 - d / 14));
-        particles.burst({ ...ev.at, y: ev.at.y + 0.2 }, ['#c8f040', '#ffffff', '#7a7a84'], 24, 8, 0.1, 0.5, 6);
-        sound.play('punch', { volume: 0.9, rate: 0.6, at: ev.at, listener: ear });
-        break;
-      }
-      case 'meshSnipe':
-        rayMesh.snipe(ev.from, ev.to);
-        particles.burst(ev.to, ['#ffffff', '#ffcf3a', '#ff8a3a'], 16, 7, 0.08, 0.4, 2);
-        sound.play('zap', { volume: 1, rate: 0.5 });
-        shake = Math.max(shake, ev.hit ? 0.4 : 0.15);
-        break;
       case 'strikeMarked': particles.burst({ ...ev.at, y: ev.at.y + 0.1 }, ZAP, 6, 2, 0.05, 0.3, 0); break;
       case 'bolt': {
         particles.burst({ ...ev.at, y: ev.at.y + 0.2 }, ZAP, 18, 7, 0.08, 0.5, 6);
@@ -2982,6 +3000,75 @@ function present(): void {
         particles.burst(ev.at, WATER, 14, 4, 0.07, 0.5, 8);
         sound.play('splash', { volume: 0.5 });
         break;
+      case 'swim': {
+        const jet = ev.what === 'jet', at = { x: ev.at.x, y: ev.at.y + 0.6, z: ev.at.z };
+        particles.burst(at, WATER, jet ? 26 : 5, jet ? 5 : 1.6, jet ? 0.08 : 0.06, jet ? 0.7 : 0.6, -3);
+        sound.play(jet ? 'whoosh' : 'bubble', { volume: jet ? 0.65 : 0.22, rate: jet ? 0.7 : 0.75 + Math.random() * 0.2 });
+        if (jet) {
+          dashKick = Math.max(dashKick, 9);
+          speedLines.burst(0.7);
+          rumble(input.padDevice, 120, 0.3, 0.5);
+        }
+        break;
+      }
+      case 'skin':
+        // One of FACE's, letting go: hexes, and the dark behind it
+        particles.burst(ev.at, ['#5fe0ff', '#bff4ff', '#ffffff'], 60, 9, 0.12, 1, 0);
+        sound.play('crumble', { volume: 0.9, rate: 1.5, at: ev.at, listener: ear, reach: 30 });
+        sound.play('glitch', { volume: 0.5, rate: 1.3 });
+        if (ev.group === 'skin1') dialogue.radio(MISSION3.opened, true);
+        break;
+      case 'deep': {
+        const near = Math.max(0, 1 - Math.hypot(ev.at.x - ear.x, ev.at.y - ear.y, ev.at.z - ear.z) / 50);
+        if (ev.what === 'wake') {
+          sound.synth('bay', { volume: 1, rate: 0.5, at: ev.at, listener: ear, reach: 30 });
+          sound.play('die', { volume: 0.7, rate: 0.35 });
+          shake = Math.max(shake, 0.5);
+          rumble(input.padDevice, 700, 0.9, 0.7);
+          hud.note('LURE', 'that was never a pylon · swim', 3, '#c8ff4a');
+          dialogue.radio(MISSION3.lure, true);
+          sound.music('chase');
+        } else if (ev.what === 'bite') {
+          sound.play('punch', { volume: 1, rate: 0.6 });
+          shake = Math.max(shake, 0.5);
+          rumble(input.padDevice, 300, 1, 0.7);
+        } else if (ev.what === 'hall') dialogue.radio(MISSION3.charge, true);
+        else if (ev.what === 'aim') sound.synth('whistle', { volume: 0.5, rate: 0.5, at: ev.at, listener: ear, reach: 40 });
+        else if (ev.what === 'charge') {
+          sound.synth('bay', { volume: 1, rate: 0.8, at: ev.at, listener: ear, reach: 40 });
+          sound.play('whoosh', { volume: 1, rate: 0.4 });
+        } else if (ev.what === 'miss' || ev.what === 'gate') {
+          const gate = ev.what === 'gate';
+          particles.burst(ev.at, gate ? ['#ffb84a', '#ffe8b0', '#ffffff'] : ['#7c93a0', '#c8b48a', '#ffffff'], 50, 10, 0.14, 0.9, 2);
+          sound.play('explode', { volume: 1, rate: gate ? 0.6 : 0.45, at: ev.at, listener: ear, reach: 40 });
+          if (gate) {
+            sound.play('crumble', { volume: 0.9, rate: 1.3 });
+            undersea?.struck();
+            hud.say(sim.deep!.lure!.hits === 1 ? "THE GATE'S CRACKED" : 'ONE MORE', 1.6);
+          } else if (!said.has('miss')) {
+            said.add('miss');
+            dialogue.radio(MISSION3.miss, true);
+          }
+          shake = Math.max(shake, 0.2 + near * 0.5);
+          rumble(input.padDevice, 350, 0.9, 0.5);
+        } else if (ev.what === 'stuck') {
+          particles.burst(ev.at, ['#ffb84a', '#ffe8b0', '#5fe0ff', '#ffffff'], 120, 14, 0.16, 1.4, 2);
+          sound.play('explode', { volume: 1, rate: 0.4 });
+          sound.play('crumble', { volume: 1, rate: 0.8 });
+          shake = Math.max(shake, 0.8);
+          hitStop = Math.max(hitStop, 0.08);
+          rumble(input.padDevice, 600, 1, 0.8);
+          dialogue.radio(MISSION3.stuck, true);
+          sound.music('reef');
+        } else if (ev.what === 'flood') {
+          sound.synth('rumble', { volume: 1 });
+          sound.play('splash', { volume: 1, rate: 0.35 });
+          shake = Math.max(shake, 0.6);
+          rumble(input.padDevice, 900, 0.8, 0.6);
+          dialogue.radio(MISSION3.flood, true);
+        } else if (ev.what === 'full') sound.play('splash', { volume: 0.8, rate: 0.5 });
+        break;
+      }
       case 'bubbleBurst':
         particles.burst(ev.at, WATER, 12, 5, 0.07, 0.35, 0);
         sound.play('bubble', { volume: 0.7, rate: 0.8, at: ev.at, listener: ear });
@@ -3230,6 +3317,7 @@ function present(): void {
         sound.play('glitch', { volume: 0.4, rate: 1.6 });
         shake = Math.max(shake, 0.15);
         hud.say(`PYLON DOWN ${ev.broken}/${ev.total}`, 1.4);
+        if (sim.deep?.spec.skins.some((k) => k.core === ev.index)) break; // (what it was holding shut says more)
         dialogue.radio(sim.coresStanding === 0 && sim.coresLost === 0 ? MISSION3.all : CORE_BROKEN[Math.floor(Math.random() * CORE_BROKEN.length)]);
         break;
       case 'coreLost':
@@ -3291,6 +3379,57 @@ function present(): void {
           dialogue.radio(MISSION3.burst, true);
         }
         break;
+      case 'faceCue': {
+        const w = ev.what, hot = ['#ff5a3a', '#ffb08a', '#ffffff'];
+        if (w === 'tuck') {
+          sound.synth('clang', { volume: 0.7, rate: 0.6, at: ev.at, listener: ear, reach: 20 });
+          if (!said.has('roll')) {
+            said.add('roll');
+            dialogue.radio(MISSION3.roll, true);
+          }
+        } else if (w === 'roll') sound.synth('rumble', { volume: 0.8, at: ev.at, listener: ear, reach: 20 });
+        else if (w === 'bounce') {
+          particles.burst(ev.at, hot, 18, 7, 0.09, 0.5, 4);
+          sound.play('land', { volume: 1, rate: 0.5, at: ev.at, listener: ear, reach: 20 });
+          shake = Math.max(shake, 0.25);
+        } else if (w === 'crack') {
+          particles.burst(ev.at, ['#5fe0ff', '#bff4ff', '#ffffff'], 70, 12, 0.13, 1, 4);
+          sound.play('crumble', { volume: 1, rate: 0.8 });
+          sound.synth('clang', { volume: 0.9 });
+          shake = Math.max(shake, 0.6);
+          hitStop = Math.max(hitStop, 0.07);
+          rumble(input.padDevice, 350, 0.9, 0.7);
+          hud.note('CRACKED OPEN', '', 1.4, '#5fe0ff');
+          if (!said.has('cracked')) {
+            said.add('cracked');
+            dialogue.radio(MISSION3.cracked, true);
+          }
+        } else if (w === 'mask') {
+          sound.play('glitch', { volume: 0.9, rate: 0.5 });
+          sound.synth('rumble', { volume: 1 });
+          particles.burst(ev.at, hot, 60, 12, 0.12, 1, 0);
+          shake = Math.max(shake, 0.4);
+          dialogue.radio(MISSION3.mask, true);
+        } else if (w === 'made') {
+          sound.synth('horn', { volume: 0.8, rate: 0.6 });
+          shake = Math.max(shake, 0.5);
+          hud.note('THE MASK', 'through the gap · then its mouth', 2.6, '#ff6a3a');
+        } else if (w === 'aim') sound.play('ready', { volume: 0.7, rate: 0.6 });
+        else if (w === 'press') sound.play('whoosh', { volume: 1, rate: 0.45 });
+        else if (w === 'pressed') {
+          sound.play('whoosh', { volume: 0.7, rate: 1.5 });
+          speedLines.burst(0.5);
+        } else if (w === 'shout') {
+          sound.synth('bay', { volume: 0.9, rate: 0.9, at: ev.at, listener: ear, reach: 30 });
+          shake = Math.max(shake, 0.35);
+          if (!said.has('shout')) {
+            said.add('shout');
+            dialogue.radio(MISSION3.shout, true);
+          }
+        } else if (w === 'fan') sound.play('enemyShot', { volume: 0.9, rate: 0.6, at: ev.at, listener: ear, reach: 20 });
+        else sound.synth('clang', { volume: 0.5, rate: 0.7, at: ev.at, listener: ear, reach: 20 });
+        break;
+      }
       case 'faceScan':
         sound.play('ready', { volume: 0.6, rate: 0.7, at: ev.at, listener: ear });
         if (!said.has('scan')) {
@@ -4480,11 +4619,6 @@ function fogShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null 
 }
 
 /**
- * MESH's cinematic, filmed: over your shoulder at the trophy wall beyond it; low along the wall as the
- * trophies are torn off on their threads and fly in; circling close as it's woven out of them; out in front
- * as it tries on their shapes; in close from your side as it settles and talks; then back to you.
- */
-/**
  * DEPTH's cinematic, filmed: over your shoulder at the empty seam in the floor; low at its foot, looking up as
  * the plates stack, rising with them; high over the top as its armour closes; in close on its eye as it opens;
  * from behind you as it sorts you (the column beside you); then back to you.
@@ -4539,53 +4673,39 @@ function depthShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | nul
   ]);
 }
 
+/**
+ * MESH's cinematic, filmed: over your shoulder at a hall with nobody in it; low over the floor as it humps up and
+ * something stands up out of it; round it as it tries on all six; in close as it talks; and high up, looking down
+ * on you, very small, as it goes back under you.
+ */
 function meshShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null {
-  const b = sim.boss!;
-  const m = b.mesh!;
-  const c = MESH.cine;
-  if (t >= c.end - 1.5) return null;
-  const you = cine!;
-  const p = sim.player.pos;
-  const centre = new THREE.Vector3(b.pos.x, b.pos.y + MESH.centreY, b.pos.z);
-  const wall = m.trophies.length
-    ? m.trophies.reduce((a: THREE.Vector3, q) => a.add(new THREE.Vector3(q.x, q.y, q.z)), new THREE.Vector3()).multiplyScalar(1 / m.trophies.length)
-    : centre.clone().setZ(centre.z - 6);
-  const fwd = new THREE.Vector3(-Math.sin(you.yaw), 0, -Math.cos(you.yaw));
-  const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
-  const toYou = new THREE.Vector3(p.x - centre.x, 0, p.z - centre.z).normalize();
-  const side = new THREE.Vector3(-toYou.z, 0, toYou.x);
-  const k = (a: number, z: number) => Math.min(1, Math.max(0, (t - a) / (z - a)));
-  const ease = (x: number) => x * x * (3 - 2 * x);
-  const floor = m.floorY;
+  const b = sim.boss!, m = b.mesh!, c = MESH.cine;
+  if (t >= c.end - 1.2) return null;
+  const p = sim.player.pos, you = cine!, floor = m.floorY;
+  const centre = new THREE.Vector3(m.home.x, floor + 3.4, m.home.z);
+  const fwd = new THREE.Vector3(-Math.sin(you.yaw), 0, -Math.cos(you.yaw)), right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+  const toYou = new THREE.Vector3(p.x - centre.x, 0, p.z - centre.z).normalize(), side = new THREE.Vector3(-toYou.z, 0, toYou.x);
+  const k = (a: number, z: number) => Math.min(1, Math.max(0, (t - a) / (z - a))), ease = (x: number) => x * x * (3 - 2 * x);
   return crossfade(t, [
     [0, () => {
-      // Over your shoulder: the trophy wall, across the room
-      const e = ease(k(0, c.tearFrom + 1));
-      const pos = new THREE.Vector3(p.x, p.y + 2.3, p.z).addScaledVector(fwd, -1.4 + e * 1.5).addScaledVector(right, 0.9);
-      return { pos, look: wall.clone().lerp(centre, e * 0.3) };
+      const e = ease(k(0, c.rise));
+      return { pos: new THREE.Vector3(p.x, p.y + 2.4, p.z).addScaledVector(fwd, -2 + e).addScaledVector(right, 1), look: centre.clone().setY(floor + 1.2) };
     }],
-    [c.tearFrom + 0.6, () => {
-      // Low along the wall, the pieces torn off it one after another
-      const e = ease(k(c.tearFrom + 0.6, c.weaveFrom));
-      const pos = wall.clone().addScaledVector(toYou, 4.5).addScaledVector(side, 7 - e * 3).setY(floor + 1.3);
-      return { pos, look: wall.clone().lerp(centre, 0.3 + e * 0.5) };
+    [c.rise - 0.4, () => {
+      const e = ease(k(c.rise - 0.4, c.shapes));
+      return { pos: centre.clone().addScaledVector(toYou, 9.5 - e * 1.5).addScaledVector(side, 3).setY(floor + 1.5), look: centre.clone().setY(floor + 1.6 + e * 2) };
     }],
-    [c.weaveFrom - 0.2, () => {
-      // Circling close as it's woven
-      const e = k(c.weaveFrom - 0.2, c.flickFrom);
-      const a = -1.2 + e * 1.6;
-      const dir = toYou.clone().multiplyScalar(Math.cos(a)).addScaledVector(side, Math.sin(a));
-      return { pos: centre.clone().addScaledVector(dir, 6 - e * 1.2).add(new THREE.Vector3(0, 1.4 - e * 0.8, 0)), look: centre };
+    [c.shapes - 0.1, () => {
+      const e = k(c.shapes, c.talk), a = 0.35 - e * 1.5;
+      return { pos: centre.clone().addScaledVector(toYou, Math.cos(a) * 8.5).addScaledVector(side, Math.sin(a) * 8.5).setY(floor + 2.6 + e), look: centre.clone().setY(floor + 3.6) };
     }],
-    [c.flickFrom - 0.1, () => {
-      // Out in front: shape after shape
-      const e = ease(k(c.flickFrom, c.settle));
-      return { pos: centre.clone().addScaledVector(toYou, 7 - e * 0.8).addScaledVector(side, 1.5).setY(floor + 1.2), look: centre.clone().setY(centre.y + 0.4) };
+    [c.talk - 0.1, () => {
+      const e = ease(k(c.talk, c.sink));
+      return { pos: centre.clone().addScaledVector(toYou, 10.5 - e * 2).addScaledVector(side, -1.2).setY(floor + 2.4), look: centre.clone().setY(floor + 4) };
     }],
-    [c.settle - 0.1, () => {
-      // In close from your side: whole, talking
-      const e = ease(k(c.settle, c.end - 1.5));
-      return { pos: centre.clone().addScaledVector(toYou, 5 - e * 1).addScaledVector(side, -0.8).add(new THREE.Vector3(0, 0.5, 0)), look: centre };
+    [c.sink - 0.2, () => {
+      const e = ease(k(c.sink, c.end - 1.2)), you3 = new THREE.Vector3(p.x, p.y + 1, p.z);
+      return { pos: you3.clone().addScaledVector(toYou, 5 - e * 1.5).setY(floor + 11 - e * 5), look: you3.lerp(centre, 0.45 - e * 0.2) };
     }],
   ]);
 }
@@ -5619,6 +5739,13 @@ function airFog(): typeof AIR {
   AIR.colour.set(theme.fog);
   AIR.sky = 0;
   AIR.rate = 0.8;
+  if (undersea && !sim.cinema) {
+    const a = deepAir(camera.position, false);
+    AIR.near = a.near;
+    AIR.far = a.far;
+    AIR.colour.copy(a.colour);
+    AIR.rate = 3;
+  }
   if (!g) return AIR;
   // FOG's marsh: you see as far as your light goes
   AIR.sky = 1;
@@ -5645,8 +5772,16 @@ function underwater(under: boolean, dt: number): void {
     // (A deeper shade of the water's colour: things fade into blue depth, not a bright cyan wash)
     scene.fog = under ? new THREE.Fog(new THREE.Color(theme.water).lerp(new THREE.Color('#062a40'), 0.45), 2, 42) : new THREE.Fog(air.colour, air.near, air.far);
   }
-  // In the air, the fog eases to where it should be
   const fog = scene.fog;
+  undersea?.light(camera.position, under);
+  if (undersea && under && fog instanceof THREE.Fog) {
+    // The deep: how far you see, and its colour, by which cave you're in
+    const a = deepAir(camera.position, true), k = Math.min(1, dt * 3);
+    fog.near += (a.near - fog.near) * k;
+    fog.far += (a.far - fog.far) * k;
+    fog.color.lerp(a.colour, k);
+  }
+  // In the air, the fog eases to where it should be
   if (!under && fog instanceof THREE.Fog) {
     const air = airFog();
     const k = Math.min(1, dt * air.rate);
@@ -6054,7 +6189,7 @@ function frame(now: number): void {
     return i < 0 || handleLive(sim.boss!, i as 0 | 1);
   });
   meshBossMesh.sync(sim.boss, sim.time, playing ? dt : 0);
-  workshop?.sync(sim.boss?.mesh?.ripped ?? [], sim.time, dt, sim.boss?.mesh && sim.boss.mode !== 'intro' ? sim.boss.mesh.form : null);
+  webMesh?.sync(sim, playing ? dt : 0);
   cullMesh.sync(sim.boss, sim.time, sim.player.pos);
   syncWhiteout(dt);
   viewportMeshes?.sync(sim.viewports, sim.time, playing ? dt : 0);
@@ -6110,6 +6245,7 @@ function frame(now: number): void {
   lighthouse?.sync(sim, sim.time, playing ? dt : 0, camera);
   cutCity?.sync(sim.time, playing ? dt : 0, sim.sweep, camera.position);
   springTown?.sync(sim, playing ? dt : 0, camera.position);
+  undersea?.sync(sim, playing ? dt : 0, camera, wasUnder);
   sliceMeshes?.sync(sim.sliceNow, sim.time);
   square?.sync(sim.boss, sim.time, playing ? dt : 0, arcs, sim.player.pos);
   gridCuts?.sync(sim.boss?.mode !== 'dormant' ? sim.boss?.edge : null, sim.time);
@@ -6345,28 +6481,22 @@ function frame(now: number): void {
   }
   if (chapter === 'mission8' && sim.boss?.mesh) {
     const b = sim.boss;
-    const m = b.mesh!;
     if (sim.cinema) {
       // MESH's cinematic: a line to each beat; the music as it's whole
       const c = MESH.cine;
-      [0.4, c.weaveFrom, c.flickFrom, c.settle + 0.1].forEach((at, i) => {
+      [0.3, c.rise + 0.4, c.shapes + 1.2, c.talk].forEach((at, i) => {
         if (b.t >= at && !said.has(`mcine${i}`)) {
           said.add(`mcine${i}`);
           dialogue.radio([MISSION8.intro[i]], true);
         }
       });
-      if (b.t >= c.settle && !said.has('mcineWhole')) {
+      if (b.t >= c.talk && !said.has('mcineWhole')) {
         said.add('mcineWhole');
         sound.music(bossTheme());
       }
     } else if (said.has('mcine0') && !said.has('mcineEnd')) {
       said.add('mcineEnd');
       dialogue.radio(MISSION8.plan, true);
-    }
-    // Half its pieces gone
-    if (m.shards.length === 3 && b.mode !== 'dying' && b.mode !== 'dead' && !said.has('half')) {
-      said.add('half');
-      dialogue.radio(MISSION8.half, true);
     }
   }
   if (chapter === 'mission7') {
@@ -6508,7 +6638,7 @@ function frame(now: number): void {
   goalMesh?.update(sim.time);
   scenery?.update(sim.time, camera.position);
   followSun(camera.position);
-  underwater(inWater(camera.position.x, camera.position.y, camera.position.z, sim.level.water), dt);
+  underwater(inWater(camera.position.x, camera.position.y, camera.position.z, sim.water), dt);
 
   // World first, then the arm on a cleared depth buffer so it never sinks into walls.
   viewportMeshes?.renderViews(renderer, scene, camera, sim.viewports);

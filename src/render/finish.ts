@@ -1,4 +1,4 @@
-// The credits: the backface being finished. The camera drifts back along Mission 9, from MESH's workshop
+// The credits: the backface being finished. The camera drifts back along Mission 9, from where you came in
 // to the middle of everything, and ahead of it, one at a time, every grey block takes on a real surface
 // (bricks, tiles, stripes), its drawn edges go, and the sky behind turns to day. By the time the credits
 // end it's a real place, with UltraGuy standing in the middle of it.

@@ -251,36 +251,34 @@ export const MISSION2: Record<string, Line[]> = {
 /** Mission 3: SURFACE TENSION, the salvage dive (src/levels/mission3.ts), by trigger and event. */
 export const MISSION3: Record<string, Line[]> = {
   start: [
-    R("Okay, I'm on the radio from the Hauler. The reef's right off the beach. Walk in, you'll sink. You're heavy."),
-    R("FACE has put seven power pylons down there, bolted to the reef. Big cables off them, straight into the rock. That's its power."),
+    R("Okay, I'm on the radio from the Hauler. See the dark patch in the shallows? That's a hole, and it goes a long way down. FACE is at the other end of it."),
+    R("It's put seven power pylons in the caves down there, with big cables running off them. That's its power."),
     R("Every one still standing makes its shell thicker. So shoot them down. Each one you take out, it's that much weaker."),
     R("Or leave them, if you want FACE with a shell like a bank vault. Your call."),
   ],
   reef: [J('He can breathe under there, right? Rivet? He can breathe?'), R("He's a robot, Jared."), J('That is NOT a yes, man.')],
-  deep: [R("That's the deep reef. See the light on that pylon? That's FACE's power, going down those cables. Shoot the crystal at the top.")],
-  harbour: [
-    R("That's the old navy harbour. It sank with the sea wall. Those round things over the basin are mines, and they've noticed you."),
-    R("The pier still goes across, mostly. Or stay on the quay, but the guns on it still work."),
-    J("Who mines their own harbour, man?"),
+  hole: [R("That's the blue hole. It goes straight down. Let yourself sink. Hold jump and you'll kick back up. Slide, and those boots will jet you along.")],
+  cathedral: [
+    R("Look at the SIZE of it. Pip's sonar never even found the walls."),
+    R("There's a door on the far side with one of FACE's skins across it. Follow the cable. Whatever's feeding it, break that."),
+    J("Is that a SUBMARINE? Somebody parked a SUBMARINE down there?"),
   ],
-  vents: [
-    R("Vents! Hot water coming up out of the rock. Get in one and it'll carry you up. It comes and goes, though."),
-    R("When it stops, you sink. Spikes all along the bottom, vents and all. Ride one up, then get to a ledge before it stops."),
+  skin: [R("Shots won't do it. It's all surface, that thing. Find its pylon: up on top of the broken column.")],
+  opened: [R("The skin's down! Swim through. Careful: I can hear water moving on the other side. A LOT of water.")],
+  pocket: [R("Air! Well, you don't need it. But it's nice to know it's there.")],
+  slip: [R("Slipstream! Don't fight it, steer. It'll take you wherever it's going."), J("And where is it GOING, Rivet?"), R('...Forwards!')],
+  well: [
+    R("It's pushed the sea out. The whole hall, bone dry, and all that water just... standing there, waiting."),
+    R("The way on's up near the roof. The pylon up there is holding the sea back. I'm not saying break it. I'm saying it's right there."),
   ],
-  village: [
-    R("There's a whole village down here. The sea took it before the wall went up. The roofs are gone."),
-    J("Is that a church? Is there a gun on the church?"),
-    R("There's a gun on the church."),
-  ],
-  seawall: [
-    R("That's the old sea wall. FACE has stuck one of its pylons right up on that tower, I'd bet."),
-    R("And careful: those gun posts on top still work. Nobody told them the war's over."),
-    J("Nobody tells me anything either, man. I relate to the guns."),
-  ],
-  current: [R("Feel that? There's a current, and it runs hard, straight into a sinkhole. There are spikes at the bottom! Get behind the rocks: it can't push you there.")],
-  tunnel: [R("The only way on is under the ridge. Caves, and they go deep. It's dark down there: there's a chasm in the big one, spikes at the bottom. And I'm reading a pylon in there somewhere. Hanging from the ceiling? Look up.")],
-  wreck: [R("There's an old wreck there. Something's glowing inside it. Another pylon. Find the way in.")],
-  trench: [R("A trench! Don't fall in. There's a bed of spikes down there. Old sea defences, I think.")],
+  column: [R("Those pillars are water. Walk in and swim up. Come out of the side at the top.")],
+  flood: [R("HERE IT COMES! Stay on top of it! It'll carry you up to the way out!")],
+  black: [R("I've lost the picture. It's too dark. You've only got your own light down there."), R('There is something glowing. A pylon, maybe? Go and have a look.')],
+  lure: [R("THAT'S NOT A PYLON. SWIM! SWIM SWIM SWIM!"), J("WHAT IS THAT? WHAT IS THAT, MAN?")],
+  hall: [R("That's FACE's front door. And that's the thickest skin I've ever seen. You haven't got anything that'll go through that."), J("The FISH might, man.")],
+  charge: [R("It's lining up on you! It can't turn once it's going. Get in front of FACE's gate... and then don't be there.")],
+  miss: [R("Straight past the gate! Float right in front of it, and move when it goes.")],
+  stuck: [R("It went straight THROUGH! It's stuck fast! Go on, under its chin, quick!"), J("Good fish! GOOD FISH!")],
   dome: [R("That's it. FACE's dome. Whatever's in there, it's been waiting for you.")],
   lost: [R("A collector got one! That's going to show up on FACE's shell.")],
   all: [R("That's all seven pylons down! FACE has no power left. Go and knock on its door.")],
@@ -297,6 +295,10 @@ export const MISSION3: Record<string, Line[]> = {
   again: [F('AGAIN. I REINFORCE. I ALWAYS REINFORCE.')],
   burst: [R("That's the last one! Its shell blew. It's wide open. Hit it, hit it now!")],
   scan: [R("Beam! It's sweeping the floor. Jump over it, or get a pylon between you and it.")],
+  roll: [R("It's shutting up tight... it's going to ROLL! It can't turn! Get in front of one of its own pylons, and then jump clear!")],
+  cracked: [F('MY OWN FURNITURE.'), R("Cracked it right open! Hit the core!")],
+  mask: [F('ENOUGH. NO MORE SIDES. ONE FACE.'), F('LOOK AT IT. LOOK. AT. IT.')],
+  shout: [R("Its mouth's open! That's the core in there! Shoot it in the mouth!"), J('That is so RUDE, man.')],
   hint: [R("Its panels break! Make a hole and shoot the core through it, before it grows back.")],
   won: [
     F('...I HAVE BEEN... SEEN THROUGH.'),
@@ -991,76 +993,63 @@ export const MISSION8: Record<string, Line[]> = {
     R("That crack in the edge: Pip says there's something BEHIND it. Behind the world. I didn't know the world HAD a behind."),
     R("CLIP's wall's in the way. Good thing you've got CLIP's trick now. Jump, and dash right through."),
   ],
-  crack: [P('bweeee... (very quietly)')],
-  vertexEcho: [
-    V('boing... boing... (an echo, from somewhere above)'),
-    R("That's... Downtown? Upside down, and grey, and hanging off nothing. Those planks are CULL's: look at them or they're gone."),
+  crack: [
+    P('bweeee... (very quietly)'),
+    R("Oh. Oh, wow. There's nothing back here. It's just... wire. Points and lines. This is what it's all hung on."),
   ],
-  rayEcho: [
-    Y('I... SEE... (it sounds a long way off)'),
-    R("The canyon, or the back of it. Climb the stripes, then swing the gap. There's an anchor over it."),
+  sheet: [R("It holds you! It's moving, but it holds you. It's like walking on a... Hang on. Did something just go by under there?")],
+  swell: [
+    R("Those walls are three times too tall for you. But look at the size of that swell! Get up on top of one, ride it in, and jump off the top."),
+    J("Surf's up, man. At the back of the world. I'm so jealous I could cry."),
   ],
-  faceEcho: [
-    F('NOTHING... GETS... PAST... (from under the water)'),
-    R("It's the reef, flooded, grey, all of it. There's a wall across the water. You'll have to go down and under it."),
+  stair: [R("No floor at all. Just points. Shoot one! ...It lights up. Get three in a triangle lit and I bet you there's a face to stand on.")],
+  basted: [R("These ones are only tacked together. They'll hold a few seconds, then they come undone. Shoot, step, shoot, step, don't stop!")],
+  undone: [P('bwee! (it is looking at where you just were)')],
+  knit: [R("A wall. Somebody KNITTED a wall. And they've left a thread hanging. You know what I always say about loose threads? Ray Line it.")],
+  hunted: [R("It's quiet. Those blocks are solid, at least. I don't love the rest of it.")],
+  awake: [
+    M('WHO. IS. WALKING. ON. US.'),
+    R("It's not UNDER the sheet, it IS the sheet! When it dips, get off that spot! And there's three pins holding this whole thing up. Their hoods open when you're close. Shoot them out!"),
   ],
-  edgeEcho: [
-    E('cut... cut... (an echo, sharp)'),
-    R("Barricades, like on the road. Shoot them down, or cut them, and mind the big bot between them."),
+  loose: [R("That's all three! It's letting go! Get down on the sheet and hold on to your boots!")],
+  down: [R("You're alive! You're, uh, a long way down. There's something ahead. It looks like... streets?")],
+  remake: [
+    M('WE REMEMBER. A STREET. A CANYON. A SEA. WE REMEMBER IT WRONG.'),
+    R("It's making it up as you go! And it's coming undone behind you! RUN! There's one of CLIP's walls at the end, dash through it!"),
   ],
-  fogEcho: [
-    G('YOU... CAME... A LONG WAY... (from out of the murk)'),
-    R("FOG's marsh. Grey, and no fog, which is somehow worse. Wade the shallows, hop the posts over the deep bit. Mines in the murk."),
-  ],
-  hanging: [
-    R("Those upside-down buildings hang lower here. Low enough to grab: their roofs are striped. Jump, hold on, hand over hand."),
-    J("Like monkey bars, man. Over the abyss. Monkey bars over the abyss."),
-  ],
-  unravel: [
-    K('b-b-bye!'),
-    R("It's the edge again! Behind you! It's cutting the back of the world away too. RUN for that wall!"),
-  ],
-  caught: [R("Cut away! I've got you back. Go again, and don't stop this time!")],
-  normalEcho: [
-    N('WHICH... WAY...'),
-    R("One of NORMAL's rooms! A wall too tall to jump. You know what to do: up the side, and round it."),
-  ],
-  outRoom: [R("Ha! Still got it. Your stomach okay? Mine's not, and I'm in the Hauler.")],
-  clipEcho: [
-    K('n-n-not again...'),
-    R("Machines, and another of CLIP's walls at the end. Clear the way, then dash through."),
-  ],
-  // The cinematic, a line to each beat: the trophies torn off the wall; the weave; trying on their shapes; whole
+  caught: [R("Undone! I've got you back. Go again, and don't stop this time!")],
+  loom: [R("There's a hall. Big one. Nobody in it. Just a floor. ...Why don't I like that floor?")],
+  // The cinematic, a line to each beat: nobody there; the floor gets up; all six of them; what it is
   intro: [
-    R("That's my trophy wall. Upside down, grey... but those are the bits we took off all of them. Why's it all... moving?"),
-    M('WE ARE WHAT WAS LEFT.'),
-    M('A SPRING. A BLADE. A SHELL. A LENS. AN ARROW. A FLICKER. HE WOVE US TOGETHER.'),
-    M('WE CAN BE ANY OF US. WE CAN BE ALL OF US.'),
+    R("Hello? ...Pip says there's nobody there. Pip says it very quietly."),
+    M('YOU ARE STANDING ON US.'),
+    M('A SPRING. A BLADE. A SHELL. A LENS. AN ARROW. A FLICKER. WHAT WAS LEFT OF THEM, HE WOVE.'),
+    M('WE HAVE NO SHAPE. SO WE WILL HAVE YOURS.'),
   ],
   // After the cinematic, and on a retry
-  plan: [R("It's not wearing them, it IS them: points and edges, held in shape by those six pieces. Break whatever shape it's in, then Ray Line the piece right out of it!")],
-  retry: [M('YOU AGAIN. WE HAVE SEWN OURSELVES BACK.'), R("Break its shape, then rip the piece out. Ray Line, or an Ultra Blast.")],
-  vertex: [V('BOING. BOING. (it hops like VERTEX, more than once: jump each shockwave, then hit it while it\'s stuck!)')],
-  edge: [E('EN GARDE. AND AGAIN. (it draws its line first, then another back through you: step off them, and it staggers at the end)')],
-  face: [F('NOTHING GETS IN. (except through the gap in its shell, when it turns to fire)')],
-  ray: [Y('I SEE YOU. (it has to open its eye to look at you: hit it then)')],
-  normal: [N('DOWN IS WHERE I SAY. (keep moving: then it dives at you, and sticks in the floor)')],
-  clip: [K("c-can't hide from this one. (its shots go through the columns: dodge, then hit it while it lags)")],
-  tore: [R("It's torn open! That's the piece, hanging out! Ray Line it, NOW!")],
-  stitched: [R("Too slow! It sewed itself back up, and that shockwave was it showing off. Break it again!")],
-  /** It changes shape, and the one it's leaving takes a parting shot (the first time). */
-  parting: [R("Watch it when it changes! Whatever it's leaving gets one last go at you on the way out.")],
-  /** A spike under you for standing still (the first time). */
-  camped: [R("It's marking where you stand! Don't plant your feet in there: up on the galleries, round the columns, anywhere, just keep moving.")],
-  ripped: [R("Got it! That's one of them out of it for good. It goes back on the wall, where it belongs.")],
-  bare: [
-    M('NOTHING. WE ARE NOTHING NOW. THEN WE WILL BE THE FLOOR.'),
-    R("It's just wire now, and it's pulling up the floor! Jump the rows as they come up, and hit it: it's got nothing left to hide in!"),
+  plan: [R("It's the FLOOR! When it dips under you, get off that spot. It comes up as one of them, and that's when it's open: let it have it!")],
+  retry: [M('YOU AGAIN. WE HAVE SEWN OURSELVES BACK.'), R("When the floor dips, get off it. When it's up, hit it.")],
+  under: [R("It's dipping! MOVE!")],
+  vertex: [V('BOING. (it comes down like VERTEX: a ring of thorns goes out over the sheet, so jump it)')],
+  edge: [E('EN GARDE. (it draws its line first, then comes down it: be somewhere else)')],
+  ray: [Y('I SEE YOU. (it looks, then it fires: keep moving)')],
+  drain: [R("It's pulling the floor down like a plughole! Run UPHILL! And that's its heart, right there over the hole!")],
+  gather: [
+    M('WE TRIED BEING THEM. THEY LOST.'),
+    M('YOU DID NOT.'),
   ],
-  half: [M('WE ARE COMING APART. WE ARE NOT FINISHED.')],
+  buster: [R("It's... it's YOU. It's you, and it's thirty-five feet tall! That's your buster! Get out of the lit lane!")],
+  boots: [R("Your boots! It's going up! Get out from under it, and jump the ring when it lands!")],
+  blade: [R("That's your blade, and it's coming round at your ankles. All the way round. Jump!")],
+  tired: [R("It's run out of puff! Ha! It got THAT off you too. Its chest's open: hit it now!")],
+  net: [
+    M('THEN WE WILL BE ALL ROUND YOU.'),
+    R("It's come apart, it's closing in on you! But look, there's an end loose! You know what I always say! RAY LINE IT!"),
+  ],
+  last: [M('STOP. PULLING.'), R("One more! Pull it!")],
   won: [
     M('...NOBODY... FINISHED... US...'),
-    R("It's down. They're all down. And Pip's picking up something past that wall: a light. The middle of everything."),
+    R("All of that, off one thread. They're all down. And Pip's picking up something past that wall: a light. The middle of everything."),
     R("That's where CULL is. Come back to the Hauler first. We're not walking in there tired."),
   ],
 };
@@ -1353,8 +1342,8 @@ export const HAULER = {
     [J("Rivet let me plug the truck in. The fryer's never been so stable.")],
   ] as Line[][],
   table: [
-    { who: 'TABLE', text: 'ACT 2: SURFACES. MISSION 3: SURFACE TENSION. A sunken reef, just off this beach.' },
-    { who: 'TABLE', text: "Something called FACE has bolted power pylons all over the reef. Bring them down first." },
+    { who: 'TABLE', text: 'ACT 2: SURFACES. MISSION 3: SURFACE TENSION. The sea caves, just off this beach.' },
+    { who: 'TABLE', text: "Something called FACE has bolted power pylons all through the caves under it. Bring them down first." },
     R("Seven pylons. Shoot them down if you can. Every one still standing is another layer between you and FACE. Off you go, and don't track sand in when you're back!"),
   ] as Line[],
   wall3: [
@@ -1455,12 +1444,12 @@ export const HAULER = {
     P('bwee! (it bumps your arm: good luck)'),
   ] as Line[],
   back8: [
-    R("You're back! From BEHIND the world! It's all grey back there, isn't it? Pip showed me. Unfinished."),
+    R("You're back! From BEHIND the world! It's all wire back there, isn't it? Pip showed me. Nobody ever finished it."),
     R("CULL's in the middle of it. Inside the camera's own view, Pip says. When you're ready, the table."),
   ] as Line[],
   wall8: [
     { who: 'WALL', text: 'THE TROPHY WALL. A spring, a chip, a panel, a lens, the mist, an arrow, a flicker,' },
-    { who: 'WALL', text: "and a grey stitch off MESH, holding them all together. One space left: the middle one." },
+    { who: 'WALL', text: "and a length of thread off MESH, holding them all together. One space left: the middle one." },
   ] as Line[],
   tableSortie: [
     { who: 'TABLE', text: 'MISSION 10: THE LONG WAY ROUND. The middle of the backface is across the void. There is nothing to walk on.' },

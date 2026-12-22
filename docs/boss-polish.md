@@ -2537,6 +2537,46 @@ Mission 1, first roof to tower door, for an UltraGuy with nothing on him but a b
 - ☐ **Played by hand**: how often it stomps on the long roof (`every` in the level's `STANDS`; `SPRINGS.wave`), how hard the
   atrium's ambush is this early, and whether the green ring on the beam explains itself.
 
+## Round 188: SURFACE TENSION, rebuilt: a dive, all of it under water, and THE MASK
+
+You: a fun level whose ideas could be done better; more cavernous; a water level, all but the fight.
+
+- ☑ **Caves** (`src/game/cave.ts`, drawn by `src/render/cavern.ts`): the level says where the hollows are, and the
+rock round them's worked out, with nothing left open.
+- ☑ **He swims** (`src/game/player.ts`): jump held kicks him up, let go he sinks, slide off the bottom and he jets the
+way he looks. Out at the surface a kick's a leap. Only down here.
+- ☑ **The way** (`src/levels/mission3.ts`, `src/game/deep.ts`, `src/render/undersea.ts`): the blue hole, straight
+down; the Cathedral, a cavern with a submarine in it; the slipstream; the Dry Well, a hall FACE holds the sea out of,
+till you shoot its pylon and ride the flood up; the Black, and LURE, whose light looks like a pylon; and FACE's gate,
+that only LURE is heavy enough to break.
+- ☑ **The fight** (`src/game/face.ts`): two new things. THE ROLL: it shuts tight and comes at you like a ball; get a
+pylon in the way and it cracks open. THE MASK: at the end its panels make a face as tall as the hall. It presses a
+wall of them down the room with one way through, then shouts, and its mouth's where you shoot. One fortify now, not
+two.
+- ☑ **A bot dives it** (`tests/diveBot.ts`): 5 seeds of 5, about 2 min 35 s, no deaths.
+- ☐ **Played by hand**: how swimming feels (`SWIM` in player.ts), how close LURE keeps, whether the mask's way through
+is easy enough to read.
+
+## Round 189: BEHIND EVERYTHING, rebuilt from nothing: the back of the world is wire, and MESH is the floor
+
+You: scrap the whole thing and reimagine it. The echoes, the workshop and the trophy wall are gone.
+
+- ☑ **The wire** (`src/game/web.ts`, drawn by `src/render/web.ts`): sheets you walk on, that roll under you; points to
+light, three to a face, and then there's a face to stand on; a knitted wall with one loose thread (Ray Line it, and it
+all comes undone).
+- ☑ **The way** (`src/levels/mission8.ts`): the crack; the sheet; three walls too tall to jump but off the top of a
+swell; a stair up round an upside-down tower, a face at a time; one that comes undone behind you; the knitted wall and
+LOOSE ENDS (the miniboss); a sheet with something under it, held up by three pins: shoot them out and it all goes
+down, and you with it; and the remake, streets of wire going up either side as you run and undone behind you.
+- ☑ **MESH** (`src/game/meshboss.ts`, `src/render/meshboss.ts`), in three acts. THE FLOOR: you're stood on it. It
+dips, then comes up where you were as VERTEX, EDGE or RAY; and the middle goes down like a plughole. YOU: thirty-five
+feet of wire UltraGuy with your buster, your boots and your blade, that can only be hurt while it's out of breath. A
+NET: closing in all round you, with one end loose. Ray Line it, three times.
+- ☑ **Bots** (`tests/wireBot.ts`): the way in about 2 min 20 s with no deaths; the fight in about 1 min 50 s, and with
+nothing but the buster in 1 min 56 s.
+- ☐ **Played by hand**: the timing off the swells, how long a basted face lasts (`basted` in the level), and the net's
+speed (`MESH.net`).
+
 ## Next
 
 <!-- Add notes here as you play. -->

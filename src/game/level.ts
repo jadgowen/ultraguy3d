@@ -20,6 +20,8 @@ import type { MoverSpec, WatchSpec } from './watch';
 import type { GlowSpec } from './glow';
 import type { SheetSpec } from './sheets';
 import type { SpringSpec } from './springs';
+import type { DeepSpec } from './deep';
+import type { WebSpec } from './web';
 import type { TipSpec, WeightPlate, WeightSpec } from './weights';
 
 export type BlockKind = 'floor' | 'wall' | 'platform' | 'block';
@@ -108,6 +110,8 @@ export interface Theme {
   water: string;
   /** The backface (Mission 8): flat grey, no textures, every edge drawn. */
   untextured?: boolean;
+  /** ...in this (bright), if not the usual faint grey. */
+  edges?: string;
   /** The sun, if not the usual high white noon: its colour, strength, and where it is from you (x, y, z). */
   sun?: { colour: string; intensity: number; from: [number, number, number] };
   /** Natural surfaces in place of the tiles: sand underfoot, rock for the walls (pixel art, like the tiles). */
@@ -126,6 +130,18 @@ export const DEFAULT_THEME: Theme = {
   block: '#c9cfd8',
   water: '#2aa8c0',
 };
+
+/** Hollows in the rock (src/game/cave.ts), and what lights them. */
+export interface CaveSpec {
+  hollows: Box[];
+  /** Where the level's drawn some other way (the beach's map, the dome's): no cave rock. */
+  voids: Box[];
+  /** Rock left standing in them. */
+  solids: Box[];
+  lamps: { at: Vec3; colour: string; reach: number; power?: number }[];
+  /** How bright it is with no lamp near, by place: the first box you're in counts (0 black, 1 day). */
+  day: { box: Box; k: number }[];
+}
 
 /** Scenery round a stage (src/render/scenery.ts): nothing solid, all built from its blocks. */
 export interface SceneryPlan {
@@ -175,6 +191,10 @@ export interface SceneryPlan {
   cubes?: number;
   /** The street, far below everything, this high. */
   street?: { y: number; colour: string };
+  /** What the sea and the coast go round, if not the whole stage (Mission 3: its beach, not the caves under it). */
+  frame?: { x0: number; x1: number; z0: number; z1: number };
+  /** ...and another hole in the sea (its dome). */
+  dry?: { x0: number; x1: number; z0: number; z1: number };
   /** The open sea, out to the horizon all round the stage (not over it), at this height. */
   sea?: { y: number; colour: string };
   /** A rocky coast round the stage (Mission 3's reef): crags along its walls, islands, headlands (src/render/coast.ts). */
@@ -188,10 +208,6 @@ export interface SceneryPlan {
   /** The edge of the world round the way through (Mission 7's): torn-off scraps of the world near, and past
    *  them the world not drawn yet, in wireframe (src/render/worldedge.ts). */
   edge?: { clear: number; wire: string };
-  /** The back of the world round the way through (Mission 8's): flats seen from behind, propped on braces,
-   *  both sides; the world's underside for a ceiling, rods down from it to what hangs lower
-   *  (src/render/backface.ts). */
-  backface?: { clear: number; ceiling: number; hangs: { x: number; y: number; z: number }[] };
   /** The camera's view round the way, from the inside (Mission 9's): frames widening away from the eye, lines
    *  from it through their corners, the depth buffer's slices between (src/render/viewframe.ts). */
   view?: { clear: number; widen: number };
@@ -278,6 +294,12 @@ export interface Level {
   sheets?: SheetSpec[];
   /** VERTEX's springs, its chase, and the city it brings down (Mission 1: src/game/springs.ts). */
   springs?: SpringSpec;
+  /** The deep: slipstreams, FACE's skins, the flood, LURE; and you can swim (Mission 3: src/game/deep.ts). */
+  deep?: DeepSpec;
+  /** Mission 8's wire: cloths, strips of faces, knit walls (src/game/web.ts). */
+  web?: WebSpec;
+  /** Caves cut in the rock, for src/render/cavern.ts to draw: the hollows, what stands in them, the lights. */
+  caves?: CaveSpec;
   /** The cut: the city sliced away behind you, a section at a time (Mission 2: src/game/sweep.ts). */
   sweep?: SweepSpec;
   /** EDGE's cuts across the way (Mission 2: src/game/slices.ts). */

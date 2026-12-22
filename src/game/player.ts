@@ -22,6 +22,14 @@ export const TUNING = {
   waterGravity: 0.5,
   waterMaxFall: 8,
   waterRun: 0.85,
+  /** Deep water (Mission 3's caves): he can swim. Hold jump and he kicks, again and again, and up he goes; let go
+   *  and he sinks, slowly. Slide, off the bottom, is a jet: a quick burst the way he's looking. Near the surface a
+   *  kick's a leap, up out of it. */
+  swim: false,
+  swimRun: 1.08,
+  swimFall: 4.6,
+  stroke: { speed: 6.8, every: 0.32, leap: 10.4 },
+  jet: { speed: 15, time: 0.32, wait: 0.85 },
   /** Faster than you run, in the air, you keep it (steer, but only slow if you hold back): the Viewport Gun's
    *  flings (Mission 8). Off elsewhere. And the air's drag on it then (m/s²). */
   airKeep: false,
@@ -73,6 +81,11 @@ export interface PlayerState {
   /** Seconds of a lunge left (the Edge Blade's charged swing): a fast, straight dash, air or ground. */
   dash: number;
   dashVel: { x: number; z: number };
+  /** Swimming: seconds to his next kick; of a jet left; till he can jet again; and which way he jetted. */
+  kick?: number;
+  jet?: number;
+  jetWait?: number;
+  jetVel?: Vec3;
   /** Flung out of a viewport (Mission 8) and not down yet: the air keeps your speed (TUNING.airKeep). */
   flung?: boolean;
   /** In Rivet's walker: its body, its cockpit's height, its middle (src/game/walker.ts). */
@@ -87,6 +100,9 @@ export interface StepEvents {
   landed: boolean;
   /** Downward speed at the moment of landing. */
   landSpeed: number;
+  /** Swimming: a kick; a jet. */
+  stroked?: boolean;
+  jetted?: boolean;
   /** Went into the water, or came out of it, this step. */
   splash: 'in' | 'out' | null;
 }
@@ -171,6 +187,21 @@ export function stepPlayer(
   // Slide: on the ground, along the keys (or straight ahead).
   const wet = p.inWater;
   const wish = wishDir(p.yaw, input.moveX, input.moveZ);
+  const swim = t.swim && wet;
+  p.kick = Math.max(0, (p.kick ?? 0) - dt);
+  p.jet = Math.max(0, (p.jet ?? 0) - dt);
+  p.jetWait = Math.max(0, (p.jetWait ?? 0) - dt);
+  if (swim && input.slidePressed && !p.grounded && p.jetWait === 0) {
+    // The way the keys point, up or down with where he's looking
+    const l = Math.hypot(wish.x, wish.z), f = lookDir(p.yaw, p.pitch), flat = Math.hypot(f.x, f.z) || 1;
+    const ahead = l === 0 ? 1 : (wish.x * f.x + wish.z * f.z) / (l * flat);
+    const up = f.y * ahead, k = Math.sqrt(1 - up * up);
+    const d = l > 0 ? { x: wish.x / l, z: wish.z / l } : { x: f.x / flat, z: f.z / flat };
+    p.jetVel = { x: d.x * k * t.jet.speed, y: up * t.jet.speed, z: d.z * k * t.jet.speed };
+    p.jet = t.jet.time;
+    p.jetWait = t.jet.wait;
+    ev.jetted = true;
+  }
   if (input.slidePressed && p.grounded && p.slide === 0) {
     const l = Math.hypot(wish.x, wish.z);
     p.slideDir = l > 0 ? { x: wish.x / l, z: wish.z / l } : { x: -Math.sin(p.yaw), z: -Math.cos(p.yaw) };
@@ -180,14 +211,17 @@ export function stepPlayer(
   const sliding = p.slide > 0;
 
   // Run: move the ground velocity toward where the keys point.
-  const run = t.runSpeed * (wet ? t.waterRun : 1);
+  const run = t.runSpeed * (swim ? t.swimRun : wet ? t.waterRun : 1);
   const tx = wish.x * run, tz = wish.z * run;
   const holding = wish.x !== 0 || wish.z !== 0;
   // Knocked back: the shove carries you; your keys don't.
   const rate = stunned ? 0 : (p.grounded ? (holding ? t.groundAccel : t.groundDecel) : t.airAccel) * dt;
   const dx = tx - p.vel.x, dz = tz - p.vel.z;
   const gap = Math.hypot(dx, dz);
-  if (p.dash > 0) {
+  if (p.jet > 0 && p.jetVel) {
+    p.vel.x = p.jetVel.x;
+    p.vel.z = p.jetVel.z;
+  } else if (p.dash > 0) {
     p.vel.x = p.dashVel.x;
     p.vel.z = p.dashVel.z;
   } else if (sliding) {
@@ -217,6 +251,16 @@ export function stepPlayer(
     p.jumpBuffer = 0;
     p.coyote = 0;
     ev.jumped = true;
+    p.kick = t.stroke.every;
+  } else if (swim) {
+    if (input.jumpHeld && !stunned && !sliding && p.kick === 0) {
+      const top = !inWater(p.pos.x, p.pos.y + 1.7, p.pos.z, water) && !solids.some((s) => boxesOverlap(bodyBox({ ...p.pos, y: p.pos.y + 0.7 }, PLAYER_BODY), s));
+      p.vel.y = Math.max(p.vel.y, top ? t.stroke.leap : t.stroke.speed);
+      p.kick = t.stroke.every;
+      p.jumping = false;
+      p.jumpBuffer = 0;
+      ev.stroked = true;
+    }
   } else if (input.jumpPressed && !sliding && p.coyote === 0 && p.airJumps > 0 && p.maxAirJumps > 0) {
     // Double jump: a fresh press in mid-air (past coyote time) jumps again.
     p.vel.y = t.airJumpSpeed;
@@ -231,7 +275,8 @@ export function stepPlayer(
   }
 
   if (p.dash > 0) p.vel.y = Math.max(p.vel.y, 0); // a lunge holds you up
-  p.vel.y = Math.max(p.vel.y - t.gravity * (wet ? t.waterGravity : 1) * dt, -(wet ? t.waterMaxFall : t.maxFall));
+  p.vel.y = Math.max(p.vel.y - t.gravity * (wet ? t.waterGravity : 1) * dt, -(swim ? t.swimFall : wet ? t.waterMaxFall : t.maxFall));
+  if (p.jet > 0 && p.jetVel) p.vel.y = p.jetVel.y;
   const fallSpeed = -p.vel.y;
 
   const from = { ...p.pos };
@@ -263,6 +308,7 @@ export function stepPlayer(
   if (p.grounded) p.airJumps = Math.min(t.airJumps, p.maxAirJumps);
 
   const nowWet = inWater(p.pos.x, p.pos.y + 0.9, p.pos.z, water);
+  if (!nowWet) p.jet = 0;
   if (nowWet !== p.inWater) ev.splash = nowWet ? 'in' : 'out';
   p.inWater = nowWet;
 

@@ -1,33 +1,23 @@
-// MESH, drawn: a literal mesh. One sheet of 120 points on a grid (12 round, 10 up), joined by glowing edges,
-// with grey faces flickering between them, that flows from one lieutenant's shape to the next: VERTEX's ball,
-// EDGE's blade and body, FACE's hex shell (with its gap), RAY's tripod and telescope, NORMAL's arrow, CLIP's
-// slipping slices; bare, a jagged, shivering knot. The same points every time, so you watch it remesh.
-// Inside it, the shards it's woven round (one per lieutenant, a gem in their colour), orbiting; the one it's
-// being sits big in the middle. Torn open, the front of it splits and that shard hangs out on red stitches.
-// Ripped out, a shard flies back to its hook on the trophy wall. In the cinematic the trophies are pulled off
-// the wall on threads, and the mesh is woven out from them.
-// Also: its spike marks and shockwaves, RAY's beam, EDGE's line on the floor, NORMAL's dive mark, and the
-// rows of floor it sends up when it's bare.
+// MESH, drawn: wire (src/game/meshboss.ts). Under the sheet, a hump of it lit red; up out of it, a body of a hundred
+// and twenty points and the lines between them that flows from one of the six to the next. As you: UltraGuy's own
+// model, five times over, every triangle of it showing. As a net: a dome of wire, closing in, with one end loose.
+// Also what it does: thorns running over the sheet, the line it'll come down, the buster's lane, the blade at your
+// ankles, the ring where it'll land, needles, and at the end all of it going up one thread.
 import * as THREE from 'three';
+import type { GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js';
 import type { Boss } from '../game/boss';
-import { FORMS, MESH, type MeshForm, type MeshShape, cineShape, meshShard, trophyFlight } from '../game/meshboss';
+import { MESH, type MeshShape, drainK, meshCentre, meshFloor, meshLoose, meshMuzzle } from '../game/meshboss';
+import { HeroRig } from './animator';
+import { ShockRing } from './shockring';
+import { WireSheet, additive, glowTexture } from './web';
 
 export const MESH_COLOURS: Record<MeshShape, string> = {
-  vertex: '#c8f040',
-  edge: '#ff5a4a',
-  face: '#5fe0ff',
-  ray: '#ffcf3a',
-  normal: '#b080ff',
-  clip: '#40ffd0',
-  bare: '#e8e8f0',
+  vertex: '#c8f040', edge: '#ff5a4a', face: '#5fe0ff', ray: '#ffcf3a', normal: '#b080ff', clip: '#40ffd0', bare: '#c8d0ff',
 };
-const U = 12;
-const V = 10;
-const N = U * V;
-const SPIKES = 4;
-const WAVES = 3;
-const ROWS = 18;
-const TAU = Math.PI * 2;
+const U = 12, V = 10, N = U * V, TAU = Math.PI * 2, RINGS = 4, NEEDLES = 5;
+/** How big its body is against the shapes' own size. */
+const BODY = 1.25;
 
 /** Where point (u, v) of the sheet sits, being `form` (its own frame: feet at 0, -z its front). */
 function shapePoint(form: MeshShape, i: number, j: number, time: number, out: THREE.Vector3): THREE.Vector3 {
@@ -97,411 +87,370 @@ function shapePoint(form: MeshShape, i: number, j: number, time: number, out: TH
   }
 }
 
-/** A soft round dot (its points). */
-function dotTexture(): THREE.Texture {
-  const c = document.createElement('canvas');
-  c.width = c.height = 32;
-  const g = c.getContext('2d')!;
-  const grad = g.createRadialGradient(16, 16, 0, 16, 16, 16);
-  grad.addColorStop(0, 'rgba(255,255,255,1)');
-  grad.addColorStop(0.35, 'rgba(255,255,255,0.8)');
-  grad.addColorStop(1, 'rgba(255,255,255,0)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 32, 32);
-  return new THREE.CanvasTexture(c);
-}
 
-/** A gem. */
-function shardGeometry(): THREE.BufferGeometry {
-  return new THREE.OctahedronGeometry(0.22, 0).scale(1, 1.6, 1);
-}
-
-interface ShardView {
-  mesh: THREE.Mesh;
-  mat: THREE.MeshStandardMaterial;
-  /** When it was ripped out (sim time; null: still in it). */
-  ripped: number | null;
-  from: THREE.Vector3;
+/** UltraGuy as wire: dark, a net of lit lines drawn all over him (by where he's made of, so it moves as he does). */
+class WireGuy {
+  readonly group = new THREE.Group();
+  readonly rig: HeroRig;
+  readonly u = { wire: { value: new THREE.Color('#8fa6ff') }, power: { value: 1 }, cell: { value: 10 } };
+  constructor(gltf: GLTF) {
+    this.rig = new HeroRig({ ...gltf, scene: cloneSkinned(gltf.scene) as THREE.Group });
+    const skin = new THREE.MeshStandardMaterial({ color: '#10163a', roughness: 0.5, metalness: 0.4, emissive: '#1c2a80', emissiveIntensity: 0.3 });
+    skin.onBeforeCompile = (o) => {
+      Object.assign(o.uniforms, this.u);
+      o.vertexShader = o.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vMade;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMade = position;');
+      o.fragmentShader = o.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec3 vMade; uniform vec3 wire; uniform float power, cell;
+        float strand(float c) { float w = max(fwidth(c), 0.00001); return (1.0 - smoothstep(0.7, 1.9, abs(fract(c - 0.5) - 0.5) / w)) * (1.0 - smoothstep(0.25, 0.6, w)); }`)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        vec3 q = vMade * cell;
+        float l = max(strand(q.y), max(strand(q.x + q.z + q.y * 0.5), strand(q.x + q.z - q.y * 0.5)));
+        totalEmissiveRadiance += wire * l * power;`);
+    };
+    const box = new THREE.Box3(), found: THREE.Mesh[] = [];
+    this.rig.root.traverse((o) => { if ((o as THREE.Mesh).isMesh) found.push(o as THREE.Mesh); });
+    for (const m of found) {
+      // (what comes and goes, flashes and a shell, isn't him: only what's solid)
+      if ([m.material].flat().some((k) => (k as THREE.Material).transparent)) { m.visible = false; continue; }
+      m.material = skin;
+      m.castShadow = true;
+      if ((m as THREE.SkinnedMesh).isSkinnedMesh) { m.geometry.computeBoundingBox(); box.union(m.geometry.boundingBox!); }
+    }
+    const tall = box.isEmpty() ? 1.8 : Math.max(box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z);
+    this.u.cell.value = 17 / tall;
+    this.group.add(this.rig.root);
+    this.group.scale.setScalar(MESH.you.height / 1.8);
+  }
 }
 
 export class MeshBossMesh {
-  private readonly root = new THREE.Group();
+  private readonly body = new THREE.Group();
   private readonly pos = new Float32Array(N * 3);
   private readonly have = new Float32Array(N * 3);
-  private readonly edgeGeo = new THREE.BufferGeometry();
-  private readonly faceGeo = new THREE.BufferGeometry();
-  private readonly edgeMat = new THREE.LineBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
-  private readonly faceMat = new THREE.MeshStandardMaterial({ color: '#7a7a86', roughness: 0.8, flatShading: true, transparent: true, opacity: 0.4, side: THREE.DoubleSide, emissive: '#000000', depthWrite: false });
-  private readonly pointMat = new THREE.PointsMaterial({ color: '#ffffff', size: 0.2, map: dotTexture(), transparent: true, alphaTest: 0.05, depthWrite: false, blending: THREE.AdditiveBlending });
-  private readonly edges: THREE.LineSegments;
-  private readonly faceIndex: number[];
-  private readonly shards: Record<MeshForm, ShardView>;
-  /** Lights stay in the scene (turned down, never hidden: hiding one recompiles every material). */
-  private readonly light = new THREE.PointLight('#ffffff', 0, 12);
-  private readonly stitchMat = new THREE.LineBasicMaterial({ color: '#ff3a4a', transparent: true, opacity: 0.9 });
-  private readonly stitches: THREE.LineSegments;
-  private readonly threads: THREE.LineSegments;
-  private readonly marks: THREE.Group[] = [];
-  private readonly waves: THREE.Mesh[] = [];
+  private readonly edgeMat = additive('#ffffff', 0.95);
+  private readonly faceMat = new THREE.MeshStandardMaterial({ color: '#1a2150', roughness: 0.6, flatShading: true, transparent: true, opacity: 0.72, side: THREE.DoubleSide });
+  private readonly pointMat: THREE.PointsMaterial;
+  private readonly geo = new THREE.BufferGeometry();
+  private readonly heart: THREE.Sprite;
+  private readonly heartGem: THREE.Mesh;
+  private readonly light = new THREE.PointLight('#ffffff', 0, 26, 1.5);
+  private sheet: WireSheet | null = null;
+  private guy: WireGuy | null = null;
+  private readonly rings: ShockRing[] = [];
+  private readonly lane: THREE.Mesh;
   private readonly beam: THREE.Mesh;
-  private readonly lunge: THREE.Mesh;
-  private readonly diveMark: THREE.Mesh;
-  private readonly rows: THREE.Mesh[] = [];
+  private readonly blade: THREE.Mesh;
+  private readonly rod: THREE.Mesh;
+  private readonly target: THREE.Mesh;
+  private readonly dome: THREE.LineSegments;
+  private readonly domeEnd: number;
+  private readonly thread: THREE.Line;
+  private readonly needles: { mark: THREE.Mesh; pin: THREE.Mesh }[] = [];
+  private readonly funnel: THREE.Points;
+  private pit: WireSheet | null = null;
   private readonly tmp = new THREE.Vector3();
-  private seenRipped = 0;
+  private readonly col = new THREE.Color();
+  private slump = 0;
+  private lastStep: string = '';
 
-  constructor(scene: THREE.Object3D, private readonly trophies: readonly { x: number; y: number; z: number }[] = []) {
-    // The sheet: points, edges round and up (and one diagonal), faces between
-    const edgeIdx: number[] = [];
-    const faceIdx: number[] = [];
+  constructor(private readonly scene: THREE.Object3D, gltf: GLTF | null = null) {
+    const tex = glowTexture(), edges: number[] = [], faces: number[] = [];
     const at = (i: number, j: number) => j * U + (((i % U) + U) % U);
-    for (let j = 0; j < V; j++) {
-      for (let i = 0; i < U; i++) {
-        edgeIdx.push(at(i, j), at(i + 1, j));
-        if (j < V - 1) {
-          edgeIdx.push(at(i, j), at(i, j + 1));
-          if ((i + j) % 2 === 0) edgeIdx.push(at(i, j), at(i + 1, j + 1));
-          faceIdx.push(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j), at(i + 1, j + 1), at(i, j + 1));
-        }
+    for (let j = 0; j < V; j++) for (let i = 0; i < U; i++) {
+      edges.push(at(i, j), at(i + 1, j));
+      if (j < V - 1) {
+        edges.push(at(i, j), at(i, j + 1), at(i, j), at(i + 1, j + 1));
+        faces.push(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j), at(i + 1, j + 1), at(i, j + 1));
       }
     }
-    this.faceIndex = faceIdx;
-    const attr = new THREE.BufferAttribute(this.pos, 3);
-    attr.setUsage(THREE.DynamicDrawUsage);
-    this.edgeGeo.setAttribute('position', attr);
-    this.edgeGeo.setIndex(edgeIdx);
-    this.faceGeo.setAttribute('position', attr);
-    this.faceGeo.setIndex(faceIdx);
-    this.edges = new THREE.LineSegments(this.edgeGeo, this.edgeMat);
-    const faces = new THREE.Mesh(this.faceGeo, this.faceMat);
-    const points = new THREE.Points(this.edgeGeo, this.pointMat);
-    for (const o of [this.edges, faces, points]) o.frustumCulled = false;
-    faces.castShadow = true;
-    this.root.add(faces, this.edges, points);
-    // Start it as a ball
+    const attr = new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage);
+    this.geo.setAttribute('position', attr).setIndex(edges);
+    const fg = new THREE.BufferGeometry().setAttribute('position', attr).setIndex(faces);
+    this.pointMat = new THREE.PointsMaterial({ color: '#ffffff', size: 0.34, map: tex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
+    for (const o of [new THREE.Mesh(fg, this.faceMat), new THREE.LineSegments(this.geo, this.edgeMat), new THREE.Points(this.geo, this.pointMat)]) { o.frustumCulled = false; this.body.add(o); }
+    this.body.scale.setScalar(BODY);
     for (let j = 0; j < V; j++) for (let i = 0; i < U; i++) shapePoint('vertex', i, j, 0, this.tmp).toArray(this.have, (j * U + i) * 3);
+    this.heart = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, color: '#ffb02e', transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }));
+    this.heartGem = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 0), new THREE.MeshBasicMaterial({ color: '#fff0c0' }));
+    scene.add(this.body, this.heart, this.heartGem, this.light);
+    for (let i = 0; i < RINGS; i++) this.rings.push(new ShockRing(scene));
 
-    // Its shards (in the world, not its frame: they fly off to the wall)
-    const geo = shardGeometry();
-    this.shards = Object.fromEntries(
-      FORMS.map((f) => {
-        const mat = new THREE.MeshStandardMaterial({ color: MESH_COLOURS[f], emissive: MESH_COLOURS[f], emissiveIntensity: 0.6, roughness: 0.2, metalness: 0.4 });
-        const mesh = new THREE.Mesh(geo, mat);
-        mesh.visible = false;
-        scene.add(mesh);
-        const view: ShardView = { mesh, mat, ripped: null, from: new THREE.Vector3() };
-        return [f, view];
-      }),
-    ) as unknown as Record<MeshForm, ShardView>;
-
-    // The stitches its torn shard hangs on, and the cinematic's threads
-    this.stitches = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(6 * 6), 3)), this.stitchMat);
-    this.threads = new THREE.LineSegments(
-      new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(6 * 6), 3)),
-      new THREE.LineBasicMaterial({ color: '#ff5a6a', transparent: true, opacity: 0.8 }),
-    );
-    for (const o of [this.stitches, this.threads]) {
-      o.frustumCulled = false;
-      o.visible = false;
-      scene.add(o);
+    const flat = (w: number) => new THREE.PlaneGeometry(w, 1).rotateX(-Math.PI / 2).translate(0, 0, 0.5);
+    this.lane = new THREE.Mesh(flat(1), new THREE.ShaderMaterial({
+      uniforms: { k: { value: 0 }, t: { value: 0 }, lit: { value: 0 }, colour: { value: new THREE.Color('#ff3b4a') } },
+      vertexShader: 'varying vec2 vU; void main() { vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: /* glsl */ `
+        uniform float k, t, lit; uniform vec3 colour; varying vec2 vU;
+        void main() {
+          float e = smoothstep(0.42, 0.5, abs(vU.x - 0.5));
+          float fill = step(abs(vU.x - 0.5) * 2.0, k);
+          float dash = step(0.5, fract(vU.y * 14.0 + t * 3.0));
+          gl_FragColor = vec4(colour * (0.08 + fill * 0.22 + e * 1.1 + dash * 0.08) + vec3(1.4, 2.0, 2.6) * lit * (1.0 - smoothstep(0.3, 0.5, abs(vU.x - 0.5))), 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+    }));
+    this.beam = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 1, 18, 1, true).rotateX(Math.PI / 2).translate(0, 0, 0.5), new THREE.MeshBasicMaterial({ color: '#bfe4ff', transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
+    // The blade: a wedge of light laid out from its feet, brightest at its leading edge
+    this.blade = new THREE.Mesh(new THREE.CircleGeometry(1, 40, 0, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+      uniforms: { a: { value: 0.6 }, k: { value: 1 } },
+      vertexShader: 'varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: /* glsl */ `
+        uniform float a, k; varying vec3 vP;
+        void main() {
+          float r = length(vP.xz), w = atan(-vP.z, vP.x);
+          float lead = smoothstep(0.0, 1.0, w);
+          float edge = smoothstep(0.93, 0.995, w);
+          gl_FragColor = vec4((vec3(0.25, 0.5, 1.0) * max(lead, 0.0) * 0.5 + vec3(1.6, 2.2, 3.0) * edge) * smoothstep(0.04, 0.1, r) * k, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+    }));
+    this.rod = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.2, 1, 10).rotateX(-Math.PI / 2).translate(0, 0, -0.5), new THREE.MeshBasicMaterial({ color: '#d8f0ff' }));
+    this.target = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff3b4a', transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }));
+    // The net: a dome of it, wound from the floor up in one line (so it can come undone in one)
+    const d: number[] = [], A = 26, B = 9;
+    const pt = (i: number, j: number) => { const f = (j / B) * Math.PI * 0.5, a = ((i + (j % 2) / 2) / A) * TAU; return [Math.cos(a) * Math.cos(f), Math.sin(f), Math.sin(a) * Math.cos(f)]; };
+    for (let j = 0; j < B; j++) for (let i = 0; i < A; i++) d.push(...pt(i, j), ...pt(i + 1, j), ...pt(i, j), ...pt(i, j + 1), ...pt(i + (j % 2), j), ...pt(i, j + 1), ...pt(i + (j % 2 ? 1 : 0), j), ...pt(i + (j % 2 ? 1 : 0) + (j % 2 ? 0 : -1), j + 1));
+    this.dome = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(d, 3)), additive('#8fa6ff', 0.9));
+    this.domeEnd = d.length / 3;
+    this.thread = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(40 * 3), 3)), additive('#ffc24a'));
+    for (const o of [this.lane, this.beam, this.blade, this.rod, this.target, this.dome, this.thread]) { o.frustumCulled = false; o.visible = false; scene.add(o); }
+    for (let i = 0; i < NEEDLES; i++) {
+      const mark = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#ff3b4a', transparent: true, side: THREE.DoubleSide, depthWrite: false }));
+      mark.scale.setScalar(MESH.net.r);
+      const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.01, 9, 6).translate(0, 4.5, 0), new THREE.MeshStandardMaterial({ color: '#dfe6ff', metalness: 0.9, roughness: 0.2, emissive: '#5a70ff', emissiveIntensity: 0.5 }));
+      mark.visible = pin.visible = false;
+      scene.add(mark, pin);
+      this.needles.push({ mark, pin });
     }
-    this.root.visible = false;
-    scene.add(this.root, this.light);
+    this.funnel = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(120 * 3), 3)), new THREE.PointsMaterial({ color: '#ff5a7a', size: 0.5, map: tex, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.funnel.frustumCulled = false;
+    this.funnel.visible = false;
+    scene.add(this.funnel);
+    this.body.visible = this.heart.visible = this.heartGem.visible = false;
+    if (gltf) this.useModel(gltf);
+  }
 
-    for (let i = 0; i < SPIKES; i++) {
-      const g = new THREE.Group();
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(MESH.spikeRadius - 0.15, MESH.spikeRadius, 32),
-        new THREE.MeshBasicMaterial({ color: '#ff3b5a', transparent: true, opacity: 0.85, side: THREE.DoubleSide, depthWrite: false }),
-      );
-      ring.rotation.x = -Math.PI / 2;
-      ring.position.y = 0.04;
-      ring.name = 'ring';
-      const spikes = new THREE.Group();
-      spikes.name = 'spikes';
-      const sm = new THREE.MeshStandardMaterial({ color: '#d8d8e0', metalness: 0.6, roughness: 0.3, emissive: '#302848' });
-      for (let k = 0; k < 9; k++) {
-        const a = (k / 9) * TAU, r = k === 0 ? 0 : MESH.spikeRadius * (k % 2 ? 0.45 : 0.8);
-        const s = new THREE.Mesh(new THREE.ConeGeometry(0.22, MESH.spikeHeight, 6), sm);
-        s.position.set(Math.cos(a) * r, MESH.spikeHeight / 2, Math.sin(a) * r);
-        spikes.add(s);
+  /** THE LOOM: the pit's floor in wire, and the warp: threads up every wall and over your head to where they meet. */
+  private loom(home: { x: number; y: number; z: number }, floor: number): void {
+    const H = MESH.half, x0 = home.x - H, x1 = home.x + H, z0 = home.z - H, z1 = home.z + H;
+    this.pit = new WireSheet(this.scene, { x0, x1, z0, z1 }, 3.5, { line: '#4a5cc8', face: '#0b0e26', opacity: 1 });
+    this.pit.update(() => floor + 0.03, () => 0);
+    const pos: number[] = [], col: number[] = [], top = home.y + 15, cx = home.x, cz = home.z;
+    const a = new THREE.Color('#2a35a8'), z = new THREE.Color('#a88cff'), n = 30;
+    const line = (p: number[], q: number[], c0: THREE.Color, c1: THREE.Color, k0: number, k1: number) => { pos.push(...p, ...q); col.push(c0.r * k0, c0.g * k0, c0.b * k0, c1.r * k1, c1.g * k1, c1.b * k1); };
+    for (let i = 0; i <= n; i++) {
+      const e = i / n, x = x0 + (x1 - x0) * e, w = z0 + (z1 - z0) * e, k = i % 5 ? 0.45 : 1;
+      for (const [px, pz] of [[x, z0 + 0.12], [x, z1 - 0.12], [x0 + 0.12, w], [x1 - 0.12, w]]) {
+        line([px, floor, pz], [px, top, pz], a, z, k * 0.35, k);
+        line([px, top, pz], [cx + (px - cx) * 0.12, top + 17, cz + (pz - cz) * 0.12], z, z, k, k * 0.12);
       }
-      g.add(ring, spikes);
-      g.visible = false;
-      scene.add(g);
-      this.marks.push(g);
     }
-    for (let i = 0; i < WAVES; i++) {
-      const w = new THREE.Mesh(
-        new THREE.RingGeometry(0.3, 1, 64),
-        new THREE.MeshBasicMaterial({ color: MESH_COLOURS.vertex, transparent: true, opacity: 0.85, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false }),
-      );
-      w.rotation.x = -Math.PI / 2;
-      w.visible = false;
-      scene.add(w);
-      this.waves.push(w);
-    }
-    // RAY's beam (stretched along z)
-    const beamGeo = new THREE.CylinderGeometry(0.04, 0.04, 1, 6);
-    beamGeo.rotateX(Math.PI / 2);
-    beamGeo.translate(0, 0, 0.5);
-    this.beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: '#ff4040', transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));
-    this.beam.visible = false;
-    scene.add(this.beam);
-    // EDGE's line on the floor (a strip, stretched along z)
-    const lineGeo = new THREE.PlaneGeometry(1.4, 1);
-    lineGeo.rotateX(-Math.PI / 2);
-    lineGeo.translate(0, 0, 0.5);
-    this.lunge = new THREE.Mesh(lineGeo, new THREE.MeshBasicMaterial({ color: MESH_COLOURS.edge, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }));
-    this.lunge.visible = false;
-    scene.add(this.lunge);
-    // NORMAL's dive: where it'll come down
-    this.diveMark = new THREE.Mesh(
-      new THREE.RingGeometry(MESH.diveRadius - 0.2, MESH.diveRadius, 40),
-      new THREE.MeshBasicMaterial({ color: MESH_COLOURS.normal, transparent: true, opacity: 0.9, side: THREE.DoubleSide, depthWrite: false }),
-    );
-    this.diveMark.rotation.x = -Math.PI / 2;
-    this.diveMark.visible = false;
-    scene.add(this.diveMark);
-    // Bare: rows of floor (a unit box, scaled to each)
-    const rowGeo = new THREE.BoxGeometry(1, 1, 1);
-    rowGeo.translate(0, 0.5, 0);
-    for (let i = 0; i < ROWS; i++) {
-      const row = new THREE.Mesh(rowGeo, new THREE.MeshStandardMaterial({ color: '#8a8a92', emissive: '#ff3a4a', emissiveIntensity: 0, roughness: 0.8, flatShading: true }));
-      row.add(new THREE.LineSegments(new THREE.EdgesGeometry(rowGeo), new THREE.LineBasicMaterial({ color: '#e8e8f0' })));
-      row.visible = false;
-      scene.add(row);
-      this.rows.push(row);
-    }
+    const warp = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)).setAttribute('color', new THREE.Float32BufferAttribute(col, 3)), new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    warp.frustumCulled = false;
+    this.scene.add(warp);
+  }
+
+  /** UltraGuy's model, for when it's him. */
+  useModel(gltf: GLTF): void {
+    if (this.guy) return;
+    this.guy = new WireGuy(gltf);
+    this.guy.group.visible = false;
+    this.scene.add(this.guy.group);
   }
 
   sync(b: Boss | null, time: number, dt: number): void {
     const m = b?.mesh;
-    for (const k of this.marks) k.visible = false;
-    for (const w of this.waves) w.visible = false;
-    for (const r of this.rows) r.visible = false;
-    this.beam.visible = this.lunge.visible = this.diveMark.visible = this.stitches.visible = this.threads.visible = false;
-    if (!b || !m || b.mode === 'dormant' || b.mode === 'dead') {
-      this.root.visible = false;
-      this.light.intensity = 0;
-      for (const s of Object.values(this.shards)) s.mesh.visible = false;
-      this.seenRipped = 0;
-      for (const s of Object.values(this.shards)) s.ripped = null;
-      return;
-    }
-    const cine = b.mode === 'intro' && m.cinematic;
-    const shape: MeshShape = cine ? cineShape(b.t) ?? (b.t >= MESH.cine.settle ? m.form : 'bare') : m.form;
-    const colour = MESH_COLOURS[shape];
-    this.root.visible = true;
-    this.root.position.set(b.pos.x, b.pos.y, b.pos.z);
-    this.root.rotation.y = b.yaw;
+    if (!b || !m) return;
+    const dying = b.mode === 'dying', dead = b.mode === 'dead', gone = dying || dead;
+    // Its floor: the sheet over the pit
+    const H = MESH.half;
+    this.sheet ??= new WireSheet(this.scene, { x0: m.home.x - H, x1: m.home.x + H, z0: m.home.z - H, z1: m.home.z + H }, 1.55, { line: '#8494ff', face: '#0d1030', opacity: 0.93 });
+    if (!this.pit) this.loom(m.home, m.slabY);
+    this.pit!.mesh.visible = m.sunk > 0;
+    this.sheet.mesh.visible = m.sunk < 1;
+    const D = MESH.under, dk = drainK(m), k = m.what;
+    if (m.sunk < 1) this.sheet.update((x, z) => meshFloor(b, x, z) ?? m.slabY, (x, z) => {
+      let h = 0;
+      const d = Math.hypot(x - b.pos.x, z - b.pos.z);
+      if (k === 'mark') h = d < D.r + 0.8 ? 0.6 + 0.4 * Math.sin(time * 28) : 0;
+      else if (b.mode !== 'dormant' && m.act === 1 && k !== 'drain') h = 0.75 * m.swell * Math.exp(-((d / 3.2) ** 2));
+      if (dk > 0) h = Math.max(h, dk * Math.exp(-((Math.hypot(x - m.home.x, z - m.home.z) / 4.2) ** 2)) * 1.1);
+      const L = m.act === 1 ? m.line : null;
+      if (L) {
+        const s = (x - L.from.x) * L.dir.x + (z - L.from.z) * L.dir.z, o = Math.abs((x - L.from.x) * -L.dir.z + (z - L.from.z) * L.dir.x);
+        if (s > -1 && s < L.length + 1.5 && o < 1.9) h = 1;
+      }
+      return h;
+    });
 
-    // How much of it there is (the cinematic weaves it; dying, it comes apart)
-    const build = cine ? Math.min(1, Math.max(0, (b.t - MESH.cine.weaveFrom) / (MESH.cine.weaveTo - MESH.cine.weaveFrom))) : b.mode === 'intro' ? Math.min(1, b.t / 0.8) : 1;
-    const dying = b.mode === 'dying' ? Math.min(1, b.t / MESH.dyingTime) : 0;
-    const torn = b.mode === 'crack';
-    const shimmer = b.mode === 'dazed';
-    const gapLocal = (m.gap - b.yaw);
-    const flow = Math.min(1, dt * (shimmer || cine ? 14 : 8));
-    const c = this.tmp;
-    for (let j = 0; j < V; j++) {
-      for (let i = 0; i < U; i++) {
-        const n = j * U + i;
-        shapePoint(shape, i, j, time, c);
-        if (shape === 'face') {
-          // Its gap: the points there fold back in to the core
-          const a = Math.atan2(-c.x, -c.z);
-          const d = Math.atan2(Math.sin(a - gapLocal), Math.cos(a - gapLocal));
-          if (Math.abs(d) < MESH.gapHalf) c.set(c.x * 0.35, 1.6 + (c.y - 1.6) * 0.35, c.z * 0.35);
-        }
-        if (torn && c.z < 0.2) {
-          // Split open at the front
-          const s = c.x >= 0 ? 1 : -1;
-          c.x += s * 0.9 * (0.6 + 0.4 * Math.sin(time * 12 + j));
-          c.z -= 0.3;
-        }
-        if (shimmer) c.addScalar(Math.sin(time * 40 + n) * 0.12);
-        if (b.mode === 'hop' && b.charge < 1) c.y *= 1 - b.charge * 0.25;
-        // Flow towards it
-        const k = n * 3;
-        this.have[k] += (c.x - this.have[k]) * flow;
-        this.have[k + 1] += (c.y - this.have[k + 1]) * flow;
-        this.have[k + 2] += (c.z - this.have[k + 2]) * flow;
-        // Woven out from the middle (the cinematic); coming apart (dying): points drift off
-        const g = build * (1 - dying * 0.2);
-        const mid = 1.6;
-        this.pos[k] = this.have[k] * g + Math.sin(n * 2.3) * dying * dying * 4;
-        this.pos[k + 1] = mid + (this.have[k + 1] - mid) * g + dying * dying * (Math.cos(n * 1.7) * 3 + 1);
-        this.pos[k + 2] = this.have[k + 2] * g + Math.cos(n * 3.1) * dying * dying * 4;
+    // Up out of the sheet: whichever of them it is
+    const cine = b.mode === 'intro' && m.cinematic, on = m.act === 1 && (cine || (b.mode !== 'dormant' && b.mode !== 'intro' && ['up', 'vertex', 'edge', 'ray', 'stand', 'down'].includes(k)));
+    this.body.visible = on;
+    const tint = this.col.set(MESH_COLOURS[m.form]);
+    if (on) {
+      const e = 1 - Math.exp(-dt * 11);
+      for (let j = 0; j < V; j++) for (let i = 0; i < U; i++) {
+        const n = (j * U + i) * 3;
+        shapePoint(m.form, i, j, time, this.tmp);
+        this.have[n] += (this.tmp.x - this.have[n]) * e;
+        this.have[n + 1] += (this.tmp.y - this.have[n + 1]) * e;
+        this.have[n + 2] += (this.tmp.z - this.have[n + 2]) * e;
+        const sh = 0.03 + b.flash * 0.9;
+        this.pos[n] = this.have[n] + Math.sin(time * 31 + n) * sh;
+        this.pos[n + 1] = this.have[n + 1] + Math.sin(time * 27 + n * 2) * sh;
+        this.pos[n + 2] = this.have[n + 2] + Math.sin(time * 29 + n * 3) * sh;
+      }
+      this.geo.getAttribute('position').needsUpdate = true;
+      this.body.position.set(b.pos.x, b.pos.y, b.pos.z);
+      this.body.rotation.y = b.yaw;
+      this.body.scale.setScalar(BODY * (cine ? 1.9 : 1));
+      this.edgeMat.color.copy(tint).lerp(new THREE.Color('#ffffff'), b.flash > 0 ? 0.8 : 0.15);
+      this.pointMat.color.copy(tint);
+      this.faceMat.emissive.copy(tint);
+      this.faceMat.emissiveIntensity = 0.12 + b.flash * 3;
+    }
+
+    // As you
+    const g = this.guy, two = m.act === 2 || (m.act === 3 && k === 'close');
+    if (g) {
+      g.group.visible = two && !gone;
+      if (two) {
+        const G = MESH.you, up = m.act === 3 ? 1 - Math.min(1, m.t / (MESH.close * 0.7)) : k === 'gather' ? Math.min(1, Math.max(0, (m.t - 1.1) / (MESH.gather - 1.9))) : 1;
+        const rise = up * up * (3 - 2 * up);
+        if (k === 'tired') this.slump = Math.min(1, this.slump + dt * 4); else this.slump = Math.max(0, this.slump - dt * 4);
+        const crouch = k === 'leap' && m.t < G.crouch ? Math.sin((m.t / G.crouch) * Math.PI * 0.5) * 0.18 : 0, s = G.height / 1.8;
+        g.group.position.set(b.pos.x, b.pos.y - (1 - rise) * (G.height + 0.5) + (k === 'tired' ? Math.sin(time * 5) * 0.08 : 0), b.pos.z);
+        // (the model's turned, not what holds it: its arm aims by the world. Out of breath, it leans over forwards)
+        g.group.quaternion.setFromAxisAngle(this.tmp.set(Math.cos(b.yaw), 0, -Math.sin(b.yaw)), -0.3 * this.slump);
+        g.group.scale.set(s, s * (1 - crouch - this.slump * 0.07), s);
+        const step = `${k}${m.again}`;
+        if (step !== this.lastStep && k === 'fire') g.rig.fire(2);
+        this.lastStep = step;
+        const aiming = k === 'aim' || k === 'fire';
+        if (aiming) g.rig.fire(0);
+        g.rig.recoil = k === 'fire' ? Math.max(0, 1 - m.t * 3) : 0;
+        const walking = k === 'idle' && Math.hypot(b.pos.x - m.home.x, b.pos.z - m.home.z) > 0 && m.t > 0.15;
+        g.rig.update(dt, { pos: { x: 0, y: 0, z: 0 }, yaw: b.yaw + (k === 'sweep' && m.t > G.raise ? m.blade : 0), pitch: aiming ? -0.28 : 0, grounded: k !== 'leap' || m.t < G.crouch, vy: k === 'leap' && m.leap ? Math.cos(((m.t - G.crouch) / G.air) * Math.PI) * 8 : 0, speed: walking ? 2.4 : 0, sliding: false, down: false, chargeLevel: k === 'aim' ? 2 : 0, charge: k === 'aim' ? m.t + 0.2 : 0, time, move: { x: 0, z: -1 } }, true);
+        g.u.wire.value.set(k === 'tired' ? '#ffa040' : b.flash > 0 ? '#ffffff' : '#7f98ff');
+        g.u.power.value = (b.flash > 0 ? 2.2 : k === 'tired' ? 0.7 : 1.25) * rise;
       }
     }
-    (this.edgeGeo.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true;
-    this.faceGeo.computeVertexNormals();
-    // The weave: edges drawn in as it builds
-    this.edgeGeo.setDrawRange(0, Math.floor((this.edgeGeo.index!.count / 2) * build) * 2);
-    this.faceGeo.setDrawRange(0, build >= 1 ? this.faceIndex.length : Math.floor(this.faceIndex.length * Math.max(0, build * 1.4 - 0.4) / 3) * 3);
 
-    const flash = b.flash > 0;
-    const phasing = b.mode === 'phase';
-    const open = b.mode === 'stuck' || shape === 'bare';
-    this.edgeMat.color.set(flash ? '#ffffff' : colour);
-    this.edgeMat.opacity = (phasing ? 0.35 + Math.random() * 0.4 : 0.9) * (1 - dying * 0.6);
-    this.pointMat.color.set(colour);
-    this.pointMat.size = open ? 0.3 : 0.2;
-    this.faceMat.opacity = (phasing ? 0.08 : shape === 'bare' ? 0.15 : 0.55) * (0.75 + Math.sin(time * 5) * 0.25) * (1 - dying);
-    this.faceMat.emissive.set(flash ? '#ffffff' : open ? colour : '#000000');
-    this.faceMat.emissiveIntensity = open ? 0.25 + Math.sin(time * 10) * 0.1 : 1;
-    this.root.position.x += phasing ? (Math.random() - 0.5) * 0.5 : 0;
-    this.root.visible = !(b.mode === 'dying' && dying > 0.7 && Math.floor(time * 20) % 2 === 0);
-    this.light.color.set(colour);
-    this.light.intensity = (2.5 + b.charge * 6 + (open ? 2 : 0)) * build * (1 - dying);
-    this.light.position.set(b.pos.x, b.pos.y + MESH.centreY, b.pos.z);
-
-    this.syncShards(b, time, cine, shape);
-    this.syncHazards(b, time);
-  }
-
-  /** The shards: on the wall, flying in (the cinematic), inside it, hanging out of it, and back on the wall. */
-  private syncShards(b: Boss, time: number, cine: boolean, shape: MeshShape): void {
-    const m = b.mesh!;
-    const centre = new THREE.Vector3(b.pos.x, b.pos.y + MESH.centreY, b.pos.z);
-    // Ripped this step: it starts its flight home from where it hung
-    while (this.seenRipped < m.ripped.length) {
-      const f = m.ripped[this.seenRipped++];
-      const s = meshShard(b);
-      this.shards[f].ripped = time;
-      this.shards[f].from.set(s.x, s.y, s.z);
+    // What there is to hit: its heart (over the drain; in your chest, while it's getting its breath; the loose end)
+    const c = meshCentre(b), loose = meshLoose(b), tired = m.act === 2 && k === 'tired', drain = m.act === 1 && k === 'drain', whip = m.act === 3 && !gone;
+    const show = !gone && b.mode !== 'dormant' && b.mode !== 'intro' && (tired || drain || whip);
+    this.heart.visible = show;
+    this.heartGem.visible = show && !tired;
+    if (show) {
+      const s = tired ? 1.3 : 1, dim = whip && !loose ? 0.4 : 1;
+      this.heart.position.set(c.x, c.y, c.z);
+      if (tired) this.heart.position.add(this.tmp.set(-Math.sin(b.yaw), -0.3, -Math.cos(b.yaw)).multiplyScalar(1.2));
+      this.heart.scale.setScalar((5 + Math.sin(time * 9) * 0.8 + b.flash * 12) * s * dim);
+      this.heart.material.color.set(b.flash > 0 ? '#ffffff' : dim < 1 ? '#8fa6ff' : '#ffb02e');
+      this.heartGem.position.set(c.x, c.y, c.z);
+      this.heartGem.rotation.set(time * 2, time * 3, 0);
+      this.heartGem.scale.setScalar(1.5 * dim);
     }
-    const threads = this.threads.geometry.getAttribute('position') as THREE.BufferAttribute;
-    let anyThread = false;
-    FORMS.forEach((f, i) => {
-      const s = this.shards[f];
-      const hook = this.trophies[i] ? new THREE.Vector3(this.trophies[i].x, this.trophies[i].y, this.trophies[i].z) : centre.clone();
-      s.mesh.visible = true;
-      s.mesh.rotation.y = time * 1.5 + i;
-      let scale = 1;
-      let glow = 0.6;
-      if (s.ripped !== null) {
-        // Home to its hook, in an arc
-        const k = Math.min(1, (time - s.ripped) / 1.2);
-        const e = k * k * (3 - 2 * k);
-        s.mesh.position.lerpVectors(s.from, hook, e);
-        s.mesh.position.y += Math.sin(k * Math.PI) * 3;
-        scale = 1.6;
-        glow = 0.9 + (k >= 1 ? Math.sin(time * 3 + i) * 0.2 : 1 - k);
-      } else if (cine) {
-        const k = trophyFlight(b.t, i);
-        const ring = centre.clone().add(new THREE.Vector3(Math.cos((i / 6) * TAU + b.t * 0.6) * 1.4, 0.4 + Math.sin(i) * 0.3, Math.sin((i / 6) * TAU + b.t * 0.6) * 1.4));
-        const into = Math.min(1, Math.max(0, (b.t - MESH.cine.weaveTo) / 1.5));
-        const inside = centre.clone().add(new THREE.Vector3(Math.cos((i / 6) * TAU + time) * 0.45, Math.sin(time * 2 + i) * 0.25, Math.sin((i / 6) * TAU + time) * 0.45));
-        const e = k * k * (3 - 2 * k);
-        s.mesh.position.lerpVectors(hook, ring, e).lerp(inside, into);
-        s.mesh.position.y += Math.sin(k * Math.PI) * 1.5;
-        scale = 1.6 - into * 0.6;
-        glow = 0.4 + e * 0.6;
-        // The thread pulling it, from the dark overhead (while it's torn off and flying)
-        const tear = MESH.cine.tearFrom + i * MESH.cine.tearEvery;
-        if (b.t > tear - 0.5 && k < 1) {
-          threads.setXYZ(i * 2, s.mesh.position.x, s.mesh.position.y + 14, s.mesh.position.z + 2);
-          threads.setXYZ(i * 2 + 1, s.mesh.position.x, s.mesh.position.y, s.mesh.position.z);
-          anyThread = true;
-        } else {
-          threads.setXYZ(i * 2, 0, 0, 0);
-          threads.setXYZ(i * 2 + 1, 0, 0, 0);
-        }
-      } else if (b.mode === 'crack' && f === m.form) {
-        const at = meshShard(b);
-        s.mesh.position.set(at.x, at.y + Math.sin(time * 6) * 0.08, at.z);
-        scale = 2.2;
-        glow = 1.2 + Math.sin(time * 14) * 0.4;
-      } else if (b.mode === 'intro' && !m.cinematic) {
-        s.mesh.position.copy(centre);
-        scale = 0.6;
-      } else {
-        // Inside it: the one it's being, big in the middle; the rest orbiting, dull
-        const on = f === shape;
-        const k = m.shards.indexOf(f);
-        const a = (k / Math.max(1, m.shards.length)) * TAU + time * 1.2;
-        s.mesh.position.copy(centre).add(on ? new THREE.Vector3(0, 0, 0) : new THREE.Vector3(Math.cos(a) * 0.55, Math.sin(time * 2 + k) * 0.3, Math.sin(a) * 0.55));
-        scale = on ? 1.8 + b.charge * 0.5 : 0.7;
-        glow = on ? 0.9 + Math.sin(time * 8) * 0.2 : 0.2;
-        if (b.mode === 'dying') s.mesh.visible = false;
+    this.light.position.set(c.x, c.y + 0.5, c.z);
+    this.light.color.copy(two || m.act === 3 ? this.col.set(tired || loose ? '#ffb02e' : '#7f93ff') : tint);
+    this.light.intensity = b.mode === 'dormant' || gone ? 0 : on || show ? 120 : 0;
+
+    // Its rings, its lines, its lane, its blade
+    this.rings.forEach((r, i) => {
+      const q = m.rings[i];
+      if (!q || gone) { r.hide(); return; }
+      const y = m.act === 1 ? m.floorY + 0.25 : q.y;
+      r.show({ x: q.x, y, z: q.z }, Math.max(0.1, q.t * q.speed), MESH.vertex.reach + 8, MESH.vertex.thick, time, { x0: m.home.x - H, x1: m.home.x + H, z0: m.home.z - H, z1: m.home.z + H });
+    });
+    const L = m.act === 2 ? m.line : null, G = MESH.you;
+    this.lane.visible = !!L && !gone;
+    this.beam.visible = !!L && k === 'fire' && m.t < G.beam + 0.1;
+    if (L) {
+      const yaw = Math.atan2(L.dir.x, L.dir.z), u = (this.lane.material as THREE.ShaderMaterial).uniforms;
+      this.lane.position.set(L.from.x, m.slabY + 0.06, L.from.z);
+      this.lane.rotation.y = yaw;
+      this.lane.scale.set(G.lane * 2, 1, L.length);
+      u.k.value = k === 'aim' ? Math.min(1, m.t / G.aim) : 1;
+      u.t.value = time;
+      // (it rakes down the lane from its feet, and what it's gone over burns)
+      const rake = Math.min(1, m.t / 0.28);
+      u.lit.value = k === 'fire' ? Math.max(0, 1 - (m.t / (G.beam + 0.1)) ** 2) : 0;
+      if (this.beam.visible) {
+        const from = this.guy?.rig.muzzleWorld(new THREE.Vector3()) ?? meshMuzzle(b), far = 5 + (L.length - 5) * rake, to = this.tmp.set(L.from.x + L.dir.x * far, m.slabY + 0.4, L.from.z + L.dir.z * far);
+        this.beam.position.set(from.x, from.y, from.z);
+        const len = this.beam.position.distanceTo(to), f = Math.max(0.05, 1 - (m.t / (G.beam + 0.1)) ** 3);
+        this.beam.lookAt(to);
+        this.beam.scale.set(G.lane * 0.75 * f, G.lane * 0.75 * f, len);
       }
-      s.mesh.scale.setScalar(scale);
-      s.mat.emissiveIntensity = glow;
-    });
-    threads.needsUpdate = true;
-    this.threads.visible = anyThread;
-    // Torn: the stitches it hangs on
-    if (b.mode === 'crack' && m.form !== 'bare') {
-      const at = this.shards[m.form].mesh.position;
-      const st = this.stitches.geometry.getAttribute('position') as THREE.BufferAttribute;
-      for (let k = 0; k < 6; k++) {
-        const a = (k / 6) * TAU;
-        st.setXYZ(k * 2, at.x, at.y, at.z);
-        st.setXYZ(k * 2 + 1, centre.x + Math.cos(a) * 0.5, centre.y + Math.sin(a) * 0.6, centre.z + Math.sin(a + time) * 0.3);
-      }
-      st.needsUpdate = true;
-      this.stitches.visible = true;
-      this.stitchMat.opacity = 0.5 + 0.5 * Math.max(0, 1 - b.t / MESH.torn) * (Math.floor(time * 10) % 2 ? 1 : 0.6);
     }
-    void shape;
-  }
+    this.blade.visible = this.rod.visible = !gone && m.act === 2 && k === 'sweep';
+    if (this.blade.visible) {
+      const swing = m.t > G.raise, dir = m.again === 1 ? 1 : -1;
+      // (its geometry runs 0..1 rad: turned so its leading edge is where the blade is, mirrored if it's coming back)
+      this.rod.position.set(b.pos.x, m.slabY + 0.75, b.pos.z);
+      this.rod.rotation.y = b.yaw + m.blade;
+      this.rod.scale.set(1, 1, G.reach);
+      this.blade.position.set(b.pos.x, m.slabY + 0.75, b.pos.z);
+      this.blade.scale.set(G.reach, 1, G.reach * (dir > 0 ? 1 : -1));
+      this.blade.rotation.y = dir > 0 ? b.yaw + m.blade + Math.PI / 2 - 1 : b.yaw + m.blade + Math.PI / 2 + 1;
+      (this.blade.material as THREE.ShaderMaterial).uniforms.k.value = swing ? 1 : 0.25 + 0.25 * Math.sin(time * 30);
+    }
+    this.target.visible = !gone && m.act === 2 && k === 'leap' && !!m.leap;
+    if (this.target.visible) {
+      const q = m.leap!.to, near = Math.min(1, (m.t - G.crouch) / G.air);
+      this.target.position.set(q.x, m.slabY + 0.08, q.z);
+      this.target.scale.setScalar(G.land * (1.5 - 0.5 * near));
+      (this.target.material as THREE.MeshBasicMaterial).opacity = 0.5 + 0.5 * Math.sin(time * (14 + near * 20));
+    }
 
-  private syncHazards(b: Boss, time: number): void {
-    const m = b.mesh!;
-    m.spikes.slice(0, SPIKES).forEach((s, i) => {
-      const g = this.marks[i];
-      g.visible = true;
-      g.position.set(s.pos.x, s.pos.y, s.pos.z);
-      g.getObjectByName('ring')!.visible = s.warn > 0;
-      const spikes = g.getObjectByName('spikes')!;
-      spikes.visible = s.up > 0;
-      spikes.scale.y = s.up > 0 ? Math.min(1, (MESH.spikeUp - s.up) / 0.08 + 0.2) : 0.01;
-    });
-    m.waves.slice(0, WAVES).forEach((w, i) => {
-      const mesh = this.waves[i];
-      mesh.visible = true;
-      mesh.position.set(w.centre.x, w.centre.y + 0.06, w.centre.z);
-      mesh.scale.setScalar(1);
-      mesh.geometry.dispose();
-      mesh.geometry = new THREE.RingGeometry(Math.max(0, w.r - 0.7), w.r + 0.7, 64);
-      (mesh.material as THREE.MeshBasicMaterial).opacity = 0.9 * (1 - w.r / MESH.waveReach);
-    });
-    if (m.aim && b.mode === 'volley') {
-      const from = new THREE.Vector3(b.pos.x, b.pos.y + 2.3, b.pos.z);
-      const to = new THREE.Vector3(m.aim.x, m.aim.y, m.aim.z);
-      this.beam.visible = true;
-      this.beam.position.copy(from);
-      this.beam.lookAt(to);
-      this.beam.scale.set(1 + b.charge * 2, 1 + b.charge * 2, from.distanceTo(to));
-      (this.beam.material as THREE.MeshBasicMaterial).opacity = 0.4 + b.charge * 0.5 + (b.charge > 0.8 && Math.floor(time * 20) % 2 ? 0.3 : 0);
+    // The drain: points going down it
+    this.funnel.visible = drain && !gone;
+    if (drain) {
+      const P = this.funnel.geometry.getAttribute('position') as THREE.BufferAttribute;
+      for (let i = 0; i < 120; i++) {
+        const q = (time * 0.55 + i * 0.618) % 1, a = i * 2.4 + q * 5, r = 14 * (1 - q) ** 1.4 + 0.4;
+        const x = m.home.x + Math.cos(a) * r, z = m.home.z + Math.sin(a) * r;
+        P.setXYZ(i, x, (meshFloor(b, x, z) ?? m.slabY) + 0.35, z);
+      }
+      P.needsUpdate = true;
+      (this.funnel.material as THREE.PointsMaterial).opacity = dk;
     }
-    if (m.line && b.mode === 'dash') {
-      const from = new THREE.Vector3(m.line.from.x, m.line.from.y + 0.05, m.line.from.z);
-      const to = new THREE.Vector3(m.line.to.x, m.line.to.y + 0.05, m.line.to.z);
-      this.lunge.visible = true;
-      this.lunge.position.copy(from);
-      this.lunge.lookAt(to);
-      this.lunge.scale.set(1, 1, from.distanceTo(to));
-      (this.lunge.material as THREE.MeshBasicMaterial).opacity = 0.3 + b.charge * 0.5 + (Math.floor(time * 14) % 2 ? 0.15 : 0);
+
+    // The net, its needles, its loose end; and all of it coming undone
+    const three = m.act === 3;
+    this.dome.visible = three && !dead;
+    this.thread.visible = three && !dead;
+    if (three) {
+      const grow = k === 'close' ? Math.min(1, m.t / MESH.close) : 1, u = dying ? Math.min(1, b.t / (MESH.dyingTime - 1.6)) : 0;
+      this.dome.position.set(m.home.x, m.slabY, m.home.z);
+      this.dome.rotation.y = time * 0.08 + u * u * 9;
+      this.dome.scale.set(m.radius, 13 + m.radius * 0.35, m.radius);
+      const geo = this.dome.geometry, end = Math.floor(this.domeEnd * (dying ? 1 - u : grow));
+      geo.setDrawRange(0, end - (end % 2));
+      const hot = Math.max(0, 1 - (m.radius - MESH.net.to) / 6);
+      (this.dome.material as THREE.LineBasicMaterial).color.set('#8fa6ff').lerp(this.col.set('#ff3b5a'), dying ? 0 : hot * 0.85);
+      const T = this.thread.geometry.getAttribute('position') as THREE.BufferAttribute, top = m.slabY + this.dome.scale.y;
+      for (let i = 0; i < 40; i++) {
+        const e = i / 39, w = Math.sin(e * Math.PI);
+        const x = m.loose.x + (m.home.x - m.loose.x) * e, z = m.loose.z + (m.home.z - m.loose.z) * e, y = dying ? m.slabY + 2 + e * (30 + u * 30) : m.loose.y + (top - m.loose.y) * e * e;
+        T.setXYZ(i, x + Math.sin(e * 11 + time * 4) * w * (dying ? 2.5 * (1 - u) : 0.9), y, z + Math.cos(e * 9 + time * 3) * w * (dying ? 2.5 * (1 - u) : 0.9));
+      }
+      T.needsUpdate = true;
+      (this.thread.material as THREE.LineBasicMaterial).opacity = dying ? Math.max(0, 1 - (b.t - 3.6) / 1.4) : 1;
     }
-    if (b.mode === 'dive' && m.dive) {
-      this.diveMark.visible = true;
-      this.diveMark.position.set(m.dive.x, m.floorY + 0.06, m.dive.z);
-      this.diveMark.scale.setScalar(0.6 + 0.4 * Math.abs(Math.sin(time * 9)));
-    }
-    m.rows.slice(0, ROWS).forEach((r, i) => {
-      const row = this.rows[i];
-      // (Shown only once it's close: a band sweeping across the floor at you, not the whole floor at once)
-      row.visible = r.warn < 0.5;
-      const w = r.box.max.x - r.box.min.x, d = r.box.max.z - r.box.min.z;
-      // Warned: a glowing strip flush with the floor; up: a slab, popped up, then sinking
-      const up = r.warn > 0 ? 0.03 : Math.min(1, (MESH.rowUp - r.up) / 0.08) * Math.min(1, r.up / 0.15);
-      row.position.set((r.box.min.x + r.box.max.x) / 2, r.box.min.y - 0.02, (r.box.min.z + r.box.max.z) / 2);
-      row.scale.set(w - 0.06, Math.max(0.03, up * (r.box.max.y - r.box.min.y)), d - 0.06);
-      const mat = row.material as THREE.MeshStandardMaterial;
-      mat.emissiveIntensity = r.warn > 0 ? (1 - r.warn / 0.5) * (0.5 + (Math.floor(time * 14) % 2 ? 0.3 : 0)) : 0.15;
+    this.needles.forEach((o, i) => {
+      const n = m.needles[i];
+      o.mark.visible = !!n && !gone && n.t < MESH.net.warn;
+      o.pin.visible = !!n && !gone && n.t > MESH.net.warn - 0.12;
+      if (!n) return;
+      o.mark.position.set(n.x, m.slabY + 0.07, n.z);
+      o.mark.scale.setScalar(MESH.net.r * (1.6 - 0.6 * Math.min(1, n.t / MESH.net.warn)));
+      const t = n.t - MESH.net.warn;
+      o.pin.position.set(n.x, m.slabY + (t < 0 ? (-t / 0.12) * 14 : t < 0.7 ? 0 : (t - 0.7) * 30), n.z);
     });
   }
 }

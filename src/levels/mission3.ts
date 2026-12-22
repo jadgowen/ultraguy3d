@@ -1,116 +1,71 @@
-// MISSION 3: SURFACE TENSION (docs/story.md). A salvage dive, off the Hauler's beach. Read it bottom to
-// top, in from the beach:
-//  - Down into the shallows, and over the drop into the deep.
-//  - The sunken harbour: a basin deeper than a jump, sea mines over it, a pier across it (a gap, and a jog
-//    round a sunken patrol boat) or the east quay past its gun posts.
-//  - The old sea wall, the defences the cores came from: through its breach, past its gun posts (still
-//    firing), and up its tower for the core on top.
-//  - The current: it runs west across the reef, hard, into a sinkhole, spikes at its bottom. Rocks to shelter
-//    behind (there's no current in their lee), and a core on one of them, out in the middle.
-//  - The vents: a chasm, spikes all along its bottom (under the vents too), and vents in it that carry you up
-//    while they're on (a wave runs across them) and let you sink while they're off; rock ledges to rest on.
-//  - The deep reef: coral pillars, a high ledge, a sunken wreck.
-//  - The deep grotto, under the reef ridge: down a step at a time to 15 m below the reef, a cavern with a
-//    ceiling over all of it, a spiked chasm down its middle (rock columns in it), a low cave off its side with a
-//    pylon hanging from its ceiling, and up a step at a time into the village.
-//  - The drowned village, out of the tunnel: roofless cottages (lofts in them), a square, a gun up the church
-//    tower.
-//  - Across the trench on stepping-stones (spikes at the bottom: don't fall in), to FACE's dome: a tunnel
-//    into the reef wall whose floor steps up out of the sea, a dry landing over the waterline, and dry steps
-//    down the far side to the dome's door. It's pumped the dome dry: a hall of hex plates. Platforms in its corners,
-//    four pylons on the floor to hide behind, and walls its pods latch onto.
-// Sealed: the reef's walls go up (unseen) far over the water, nothing gets out over them; every pit has spikes on
-// its floor; nowhere's the floor under the kill line.
-// Seven power pylons, FACE's power, fixed to the reef ('core' things: on a floor, or hanging from a ceiling), cables
-// off them into the rock. Bringing them down is optional: shoot one's crystal (CORE.hp hits) and it's down. Each
-// one still standing when FACE wakes adds two panels to its shell. Nothing takes them.
-// Lines: MISSION3 in src/story/script.ts.
+// MISSION 3: SURFACE TENSION (docs/story.md). A dive, off the Hauler's beach: down a blue hole and through the caves under
+// the reef to FACE's dome. It's under water all the way (you can swim: src/game/player.ts) till FACE's own door.
+//  - The beach, the shallows, and in the middle of them THE BLUE HOLE: forty metres straight down, daylight at the top.
+//  - THE CATHEDRAL: a cavern the size of one, columns, shafts of light, a submarine that never came home. Its way out's
+//    closed with one of FACE's skins, fed by the pylon up on the broken column. An air pocket in its side.
+//  - THE SLIPSTREAM: the sea rushing down a winding tunnel, and you with it, out through a wall of standing water into
+//  - THE DRY WELL: a hall FACE has pushed the sea out of. The water stands up round it, and in columns: swim up one, out
+//    of the side of it, onto a ledge. THE DRY WELL's ambush on its floor. The pylon at the top holds the sea back; shoot
+//    it, and in it all comes, and carries you up to the way out.
+//  - THE BLACK: no light but one, and it isn't a pylon. It's LURE's. All the way down the tunnels it comes after you.
+//  - THE GATE: FACE's front door, too thick to shoot. But LURE can't stop.
+//  - Up a flooded shaft to a dry landing, down to FACE's dome: pumped dry, a hall of hex plates, corner platforms, four
+//    pylons to hide behind, walls its pods latch onto.
+// Seven power pylons, FACE's power. Two of them (the Cathedral's, the Dry Well's) are the way on; the rest are off the
+// way, and each one still standing when FACE wakes adds two panels to its shell.
+// The dome and the beach are text maps; the caves between are hollows cut in solid rock (src/game/cave.ts): nothing's open
+// that isn't one of them. Lines: MISSION3 in src/story/script.ts.
 import type { Box, Vec3 } from '../game/collision';
-import { type BlockSpec, type GridLevelSource, buildGridLevel } from '../game/gridLevel';
-import type { Level } from '../game/level';
+import { bx, carve, fillWater } from '../game/cave';
+import { type DeepSpec, alongTrack, track } from '../game/deep';
+import type { EnemyKind, EnemySpawn } from '../game/enemies';
+import { type BlockSpec, type GridLevelSource, PYLON_CORE, buildGridLevel } from '../game/gridLevel';
+import type { Block, CaveSpec, Checkpoint, Level, PickupSpawn, Placed, Trigger } from '../game/level';
 import type { PodSite } from '../game/face';
+
+const v = (x: number, y: number, z: number): Vec3 => ({ x, y, z });
 
 /** The sea's surface, all the way out. */
 export const SURFACE = -0.3;
-/** The current: which way it runs, and how hard (m/s). You wade at about 6. */
-export const CURRENT: Vec3 = { x: -4, y: 0, z: 0 };
-/** How far behind a rock (downstream, in cells) its lee goes. */
-const LEE = 2;
-/** The sea wall's top, out of the water; the tower's, under it. */
-export const SEA_WALL_TOP = 1.5;
-export const TOWER_TOP = -1.5;
 /** FACE's dome: its dry floor, and how tall its pylons are. */
 export const DOME_FLOOR = -8;
 export const PYLON = 5;
 /** The dome's rows (the doorway's the last). */
 export const DOME_ROWS = 15;
-/** The trench and the sinkhole: their bottom, and how tall the spikes on it are. */
-export const PIT_FLOOR = -13;
-export const SPIKE = 1.2;
-/** The deep grotto: its cavern's floor, and the bottom of the chasm in it (spikes). */
-export const GROTTO = -15;
-export const CAVE_PIT = -21;
-/** How high the reef's walls go (unseen over the water): nothing gets over them. */
+/** How high the walls go (unseen over the water): nothing gets over them. */
 const SEAL = 40;
-/** A cell of the deep grotto: its floor, the sea over it, and its ceiling (rock, up to the walls' tops). */
-const cave = (floor: number, roof: number): BlockSpec[] => [
-  { kind: 'floor', bottom: floor - 2, top: floor, look: 'rock' },
-  { kind: 'water', bottom: floor, top: SURFACE },
-  { kind: 'wall', bottom: roof, top: 6, look: 'rock' },
-];
 /** The tunnel into the dome: headroom over its floor. */
 const HEAD = 4.5;
 /** A cell of the tunnel: its floor, its roof, and the sea in it (`wet`: on the sea's side of the landing). */
 const tunnel = (floor: number, wet = false): BlockSpec[] => [
-  { kind: 'floor', bottom: floor - 2, top: floor },
+  { kind: 'floor', bottom: wet ? -40 : floor - 2, top: floor }, // (the sea's side goes all the way down: no swimming in under it)
   ...(wet ? [{ kind: 'water' as const, bottom: floor, top: SURFACE }] : []),
   { kind: 'wall', bottom: floor + HEAD, top: 6 },
 ];
-/** The harbour: its basin's floor (the quays are the reef's height), and the sunken boat's deck rail. */
-export const BASIN = -10;
-const HULL = -5;
-/** The vents: how fast they lift you, and their beat (on this long, every so often; a wave runs across them). */
-export const VENT = { lift: 6.5, every: 3.6, on: 2.2 };
-/** The drowned village: its cottages' walls (the roofs long gone), the lofts in them, the church tower. */
-export const COTTAGE = -1.5;
-const LOFT = -2.5;
-export const STEEPLE = 5;
-const sea = (floor: number, bottom = floor - 2): BlockSpec[] => [
-  { kind: 'floor', bottom, top: floor },
-  { kind: 'water', bottom: floor, top: SURFACE },
-];
 
+const THEME: NonNullable<Level['theme']> = {
+  skyTop: '#2a8ae8',
+  skyHorizon: '#c8f0ff',
+  fog: '#1c5a72', // the Dry Well's air (under the water it's the water's own colour)
+  fogNear: 30,
+  fogFar: 150,
+  floor: '#d8c088', // sand
+  wall: '#3a5a6a', // reef rock
+  platform: '#e86a8a', // coral
+  block: '#e07050',
+  water: '#2aa8c0',
+  surfaces: { floor: 'sand', wall: 'rock' },
+};
+const MAP = { cell: 2, killY: -90, spawnYaw: 0, doorHeight: 4, doorThickness: 0.6, theme: THEME };
+
+/** FACE's dome and the tunnel up out of the sea to it (z 0 to 48). */
 export const MISSION3_SOURCE: GridLevelSource = {
+  ...MAP,
   name: 'SURFACE TENSION',
-  theme: {
-    skyTop: '#2a8ae8',
-    skyHorizon: '#c8f0ff',
-    fog: '#3aa8c0', // under the water, mostly
-    floor: '#d8c088', // sand
-    wall: '#3a5a6a', // reef rock
-    platform: '#e86a8a', // coral
-    block: '#e07050', // coral heads; the wreck
-    water: '#2aa8c0',
-    surfaces: { floor: 'sand', wall: 'rock' }, // sand underfoot, the reef's rock (not tiles)
-  },
-  cell: 2,
-  killY: CAVE_PIT - 10,
-  spawnYaw: 0,
-  doorHeight: 4,
-  doorThickness: 0.6,
   terrain: {
-    '#': [{ kind: 'wall', bottom: -40, top: 6 }, { kind: 'wall', bottom: 6, top: SEAL, unseen: true }], // the reef's walls (sealed: nothing gets over them)
-    '.': [{ kind: 'floor', bottom: -3, top: 0 }], // the beach
-    s: sea(-2), // the shallows
-    r: sea(-6, PIT_FLOOR - 2), // the deep reef (solid down to the pits' bottoms: none goes under it from a vent or the basin)
-    p: [{ kind: 'block', bottom: -8, top: -3, look: 'coral' }, { kind: 'water', bottom: -3, top: SURFACE }], // coral pillars
-    P: [{ kind: 'block', bottom: -8, top: -1, look: 'coral' }, { kind: 'water', bottom: -1, top: SURFACE }], // the high ledge
-    h: [...sea(-6), { kind: 'wall', bottom: -6, top: -2.5, look: 'rust' }], // the wreck's hull
-    '~': [{ kind: 'floor', bottom: PIT_FLOOR - 2, top: PIT_FLOOR }, { kind: 'water', bottom: PIT_FLOOR, top: SURFACE }], // the trench: spikes at the bottom
-    '=': [{ kind: 'platform', bottom: -6.6, top: -6, look: 'coral' }, { kind: 'water', bottom: -6, top: SURFACE }], // stepping-stones (coral tables)
+    '#': [{ kind: 'wall', bottom: -40, top: 6 }, { kind: 'wall', bottom: 6, top: SEAL, unseen: true }],
     d: [{ kind: 'floor', bottom: -8, top: -6 }, { kind: 'wall', bottom: -2, top: 6 }], // the dome's doorway (dry)
-    // The tunnel to it: dry at the bottom by the door, steps up to a landing over the waterline, and down
-    // the far side into the sea (sea-side digits are wet)
+    // Dry at the bottom by the door, steps up to a landing over the waterline, and down the far side into the sea
     '0': tunnel(-6),
     '1': tunnel(-4.5),
     '2': tunnel(-3),
@@ -120,121 +75,19 @@ export const MISSION3_SOURCE: GridLevelSource = {
     '4': tunnel(-2.4, true),
     '5': tunnel(-3.6, true),
     '6': tunnel(-4.8, true),
-    // FACE's dome, pumped dry: its floor, the corner platforms and the steps up to them, the landing inside
-    // the doorway and the steps down from it, and its pylons
+    // The dome, pumped dry: its floor, the corner platforms and the steps up to them, the landing inside the doorway
+    // and the steps down from it, and its pylons
     f: [{ kind: 'floor', bottom: -10, top: DOME_FLOOR }],
     L: [{ kind: 'platform', bottom: -10, top: -5 }],
     l: [{ kind: 'platform', bottom: -10, top: -6.5 }],
     ':': [{ kind: 'platform', bottom: -10, top: -7 }],
     _: [{ kind: 'floor', bottom: -10, top: -6 }],
     Y: [{ kind: 'block', bottom: -10, top: DOME_FLOOR + PYLON }],
-    W: [{ kind: 'wall', bottom: -8, top: SEA_WALL_TOP }], // the old sea wall
-    B: [...sea(-6), { kind: 'block', bottom: -6, top: -4.8, look: 'rock' }], // rubble in its breach
-    T: [{ kind: 'block', bottom: -8, top: TOWER_TOP, look: 'rock' }, { kind: 'water', bottom: TOWER_TOP, top: SURFACE }], // its tower
-    q: sea(-6), // the current runs over these
-    x: [{ kind: 'wall', bottom: -8, top: -2.5 }, { kind: 'water', bottom: -2.5, top: SURFACE }], // rocks in the current
-    m: [...sea(-6), { kind: 'wall', bottom: -3, top: 6 }], // a roof over the reef floor
-    // The deep grotto, under the ridge: down a step at a time from the reef, a cavern (a spiked chasm down its
-    // middle, rock columns in it), a low cave off its side, and up a step at a time into the village
-    'Γ': cave(-7.5, -2.5),
-    'Δ': cave(-9, -3.5),
-    'Θ': cave(-10.5, -5),
-    'Λ': cave(-12, -6.5),
-    'Ξ': cave(-13.5, -8),
-    'Π': cave(GROTTO, -5),
-    'Σ': cave(CAVE_PIT, -5),
-    'Φ': [{ kind: 'block', bottom: CAVE_PIT - 2, top: GROTTO, look: 'rock' }, { kind: 'water', bottom: GROTTO, top: SURFACE }, { kind: 'wall', bottom: -5, top: 6 }],
-    'Ψ': cave(GROTTO, -9),
-    // The back of the beach: a low bank of rock (and over it, unseen, the stage's edge); past it, more sand
-    // and the Hauler (src/render/shore.ts)
-    '!': [{ kind: 'wall', bottom: -3, top: 1.2 }, { kind: 'wall', bottom: 1.2, top: SEAL, unseen: true }],
-    // The harbour: its quays, its basin (deeper than the reef), the pier over it, the sunken patrol boat
-    ',': [{ kind: 'floor', bottom: BASIN - 2, top: -6, look: 'concrete' }, { kind: 'water', bottom: -6, top: SURFACE }],
-    '%': sea(BASIN),
-    ';': [...sea(BASIN), { kind: 'platform', bottom: -6.5, top: -6, look: 'planks' }],
-    '|': [...sea(BASIN), { kind: 'wall', bottom: BASIN, top: HULL, look: 'rust' }],
-    // The vents: down in a chasm like the trench (but no spikes where a vent is), and rock ledges in it
-    '@': sea(PIT_FLOOR),
-    '"': [{ kind: 'block', bottom: PIT_FLOOR - 2, top: -2, look: 'rock' }, { kind: 'water', bottom: -2, top: SURFACE }],
-    // The drowned village: its lanes, its cottages' walls, their lofts, the church tower
-    '<': [{ kind: 'floor', bottom: -8, top: -6, look: 'cobbles' }, { kind: 'water', bottom: -6, top: SURFACE }],
-    '>': [{ kind: 'wall', bottom: -8, top: COTTAGE, look: 'cobbles' }, { kind: 'water', bottom: COTTAGE, top: SURFACE }],
-    // (the loft first: what's put on it stands on it, not on the lane under it)
-    '{': [{ kind: 'platform', bottom: LOFT - 0.5, top: LOFT, look: 'planks' }, { kind: 'floor', bottom: -8, top: -6, look: 'cobbles' }, { kind: 'water', bottom: -6, top: SURFACE }],
-    '}': [{ kind: 'wall', bottom: -8, top: STEEPLE, look: 'cobbles' }],
   },
   things: {
-    S: { on: '.', spawn: true },
-    // The beach (src/render/shore.ts): palms, an umbrella, crabs, boulders, driftwood, the surf; past its back,
-    // the sand going on and the Hauler, set down
-    '(': { on: '.', prop: 'palm' },
-    ')': { on: '.', prop: 'umbrella' },
-    '*': { on: '.', prop: 'crabs' },
-    '+': { on: '.', prop: 'boulders' },
-    '-': { on: '.', prop: 'driftwood' },
-    '/': { on: '.', prop: 'foam:26' },
-    '&': { on: '!', prop: 'spit' },
-    '$': { on: '!', prop: 'hauler-parked', yaw: Math.PI },
-    '?': { on: '!', prop: 'boulders' },
-    C: { on: 'r', checkpoint: true },
-    M: { on: 'r', checkpoint: true },
-    N: { on: 'r', checkpoint: true },
-    // FACE's power pylons
-    a: { on: 's', core: true },
-    b: { on: 'p', core: true },
-    e: { on: 'P', core: true },
-    g: { on: 'r', core: true }, // in the wreck
-    c: { on: '=', core: true }, // out over the trench
-    j: { on: 'T', core: true }, // on top of the sea wall's tower
-    i: { on: 'x', core: true }, // on a rock out in the current
-    z: { on: 'Ψ', core: true, hang: true }, // hanging from the ceiling of the deep grotto's low cave
-    E: { on: 'r', checkpoint: true },
-    Z: { on: 'W', enemy: 'sentry' }, // the old defences' gun posts
-    J: { on: 'Π', enemy: 'hopper' },
-    // The deep grotto: a drone in its cavern, something to pick up
-    ο: { on: 'Π', enemy: 'drone', height: 3 },
-    ω: { on: 'Π', pickup: 'small' },
-    H: { on: 'r', enemy: 'hopper' },
-    G: { on: 'r', enemy: 'drone', height: 3 },
-    k: { on: 'r', pickup: 'small' },
-    K: { on: 'r', pickup: 'big' },
-    n: { on: 'r', note: 'faces' },
+    S: { on: '^', spawn: true }, // (the maps each want one: the beach's is the one you start at)
     D: { on: 'd', door: true },
     F: { on: 'f', boss: 'face' },
-    // Story triggers
-    v: { on: 's', trigger: 'reef' },
-    u: { on: 'r', trigger: 'deep' },
-    U: { on: 'r', trigger: 'seawall' },
-    V: { on: 'r', trigger: 'current' },
-    X: { on: 'r', trigger: 'tunnel' },
-    w: { on: 'r', trigger: 'wreck' },
-    t: { on: 'r', trigger: 'trench' },
-    y: { on: 'r', trigger: 'dome' },
-    // The harbour
-    α: { on: ',', trigger: 'harbour' },
-    β: { on: ',', checkpoint: true },
-    γ: { on: '%', enemy: 'mine', height: 4 }, // sea mines, over the basin, level with the pier
-    δ: { on: ',', enemy: 'sentry' }, // on the east quay
-    ε: { on: '%', pickup: 'big' }, // in the sunken boat
-    ζ: { on: ',', prop: 'drums' },
-    η: { on: ',', pickup: 'small' },
-    θ: { on: '%', enemy: 'drone', height: 6 },
-    // The vents
-    ι: { on: 'r', trigger: 'vents' },
-    κ: { on: 'r', checkpoint: true },
-    λ: { on: '"', enemy: 'drone', height: 1.5 },
-    μ: { on: '"', enemy: 'hopper' },
-    ν: { on: '"', pickup: 'small' },
-    // The drowned village
-    ξ: { on: '<', trigger: 'village' },
-    π: { on: '<', checkpoint: true },
-    ρ: { on: '<', enemy: 'hopper' },
-    σ: { on: '<', enemy: 'splitter' },
-    τ: { on: '}', enemy: 'sentry' }, // up the church tower, out of the water
-    υ: { on: '<', enemy: 'drone', height: 4 },
-    φ: { on: '{', pickup: 'small' },
-    χ: { on: '{', pickup: 'big' },
-    ψ: { on: '<', enemy: 'burrower' },
   },
   rows: [
     '###############',
@@ -256,113 +109,53 @@ export const MISSION3_SOURCE: GridLevelSource = {
     '######111######',
     '######222######',
     '######333######',
-    '######^^^######',
+    '######^S^######',
     '######777######',
     '######444######',
     '######555######',
     '######666######',
-    '#rrrrryyyrrrrr#',
-    '#rrrrrrNrrrKrr#',
-    '#rrrrrrrrrrrrr#',
-    '#~~~~~~~~~~~~~#',
-    '#~~~~===~~~~~~#',
-    '#~~~~~~~~~~~~~#',
-    '#~~~~===~~~=c~#',
-    '#~~~~~~~~~~~~~#',
-    '#rrrtttttttrrr#',
-    '#rrrrrrrrrrrrr#',
-    '#<<<<<<<<<<<<<#', // the drowned village: cottages (no roofs), lofts, the church tower (its gun still up top), the square
-    '#>>>><<<<<>>>>#',
-    '#>{{><}}}<>{{>#',
-    '#>{φ<<}}}<<{{>#',
-    '#>>>><}τ}<>>>>#',
-    '#<ρ<<<<<<<<σ<<#',
-    '#<<<ψ<<<<<<<ρ<#',
-    '#>>>><<<<>>>>>#',
-    '#>{{<<<υ<<{{{>#',
-    '#>{χ><<<<>{φ{>#',
-    '#>>>><<<<>>>>>#',
-    '#<<<<<<π<<<<<<#',
-    '#ξξξξξξξξξξξξξ#',
-    '######<<#######', // the deep grotto: up out of it into the village
-    '######ΓΓ#######',
-    '#####ΔΔ########',
-    '####ΘΘ#########',
-    '###ΛΛ##########',
-    '###ΞΞ##########',
-    '##ΠΠΠΠΠοΠΠ#####', // its cavern: a spiked chasm down the middle, rock columns in it, a low cave off the west side
-    '#ΨΨΠΠΣΣΠΠΠΠ####',
-    '#ΨzΠΣΣΦΣΣΠΠΠ###', // (a pylon hanging from the low cave's ceiling)
-    '#ΨΨΠΣΦΣΣΦΣΠΠ###',
-    '##ΠΠΣΣΣΣΣΣΠJ###',
-    '##ΠΠΠΣΦΣΣΠωΠ###',
-    '###ΠΠΠΠΣΣΠΠΠ###',
-    '#######ΠΠΠΠΠ###',
-    '#########ΞΞ####', // down into it from the deep reef, a step at a time
-    '#########ΛΛ####',
-    '#########ΘΘ####',
-    '#########ΔΔ####',
-    '#########ΓΓ####',
-    '#rrrrrrrrrrrrr#',
-    '#XXXXXXXXXXXXX#',
-    '#rrrrrrMrrrGrr#',
-    '#rrrrrrrrhhhhh#',
-    '#rprrrrrrhrrgh#',
-    '#rpPerrrrhrrrh#',
-    '#rppprHrrhhrhh#',
-    '#rrbpprrrwwwrr#',
-    '#rrrrrrrrrrrrr#',
-    '#nrrrrCrrrrHkr#',
-    '#rrrrrrrrrrrrr#',
-    '#rr~~@@~~~@@rr#', // the vents: a chasm (spikes) with vents (bubbling up, on and off) and rock ledges
-    '#~~~~@~~~~~@~~#',
-    '#~@@~@~"ν~~@~~#',
-    '#~@~~@@λ"~@@~~#',
-    '#~@~~~~~~~@~~~#',
-    '#""~~~@@@@@~~~#',
-    '#""~~~@~~~~~@@#',
-    '#~@~~~@~~~~~@"#',
-    '#~@@@"μ~~~@@@λ#',
-    '#~~~@""~~~@~~~#',
-    '#rrr@~~~~~@rrr#',
-    '#rrrrrκrrrrrrr#',
-    '#ιιιιιιιιιιιιι#',
-    '#rrrrrrrrrrrrr#',
-    '#rrrrrrrrrrrrr#',
-    '#~~qqqqqqqqqqq#',
-    '#~~qqxxqqqxxqq#',
-    '#~~qqqqqqqqqqq#',
-    '#~~qqqqxiqqqqq#',
-    '#~~qqqqqqqqqqq#',
-    '#~~qxxqqqqqxxq#',
-    '#~~qqqqqqqqqqq#',
-    '#VVVVVVVVVVVVV#',
-    '#rrrkrrErrrrrr#',
-    '#rrrrrrrrrrrGr#',
-    '#WWWWWBBBWWWWW#',
-    '#WWZWWrrrWWWZW#',
-    '#rrTjrrrrrrrrr#',
-    '#rrTTrrrrrHrrr#',
-    '#rrrrrrrrrrrrr#',
-    '#UUUUUUUUUUUUU#',
-    '#,,,,,,,,,,,,,#', // the harbour: its north quay
-    '#,ζ,,,,,,,,ζ,,#',
-    '#%%%;%%%%%%%,,#', // its basin (deep), a pier across it, the east quay
-    '#%γ%;%%%%%%%,δ#',
-    '#%%%;;;%|||%,,#', // a sunken patrol boat, open at the stern
-    '#%%%%%;%|ε|%,,#',
-    '#%γ%%%;%|%|γ,,#',
-    '#%%%;;;%|%|%,,#',
-    '#%%%;%%%|%|%,δ#',
-    '#%%%;%%γ%%%%,,#',
-    '#%γ%%%%%%%θ%,,#',
-    '#%%%;%%%%%%%,,#', // its basin (deep), a pier across it, the east quay
-    '#,,,;,,η,,,,,,#',
-    '#ααααααβαααααα#', // the harbour: its south quay
-    '#rrrrrrrrrrrrr#',
-    '#uuuuuuuuuuuuu#',
+  ],
+};
+
+// --- The beach, the shallows, and the hole in them ---
+const SHORE = 434;
+const BEACH_SOURCE: GridLevelSource = {
+  ...MAP,
+  name: 'THE BEACH',
+  terrain: {
+    '#': [{ kind: 'wall', bottom: -4, top: 6 }, { kind: 'wall', bottom: 6, top: SEAL, unseen: true }],
+    '.': [{ kind: 'floor', bottom: -4, top: 0 }],
+    s: [{ kind: 'floor', bottom: -4, top: -2 }, { kind: 'water', bottom: -2, top: SURFACE }],
+    O: [{ kind: 'water', bottom: -4, top: SURFACE }], // the hole
+    '!': [{ kind: 'wall', bottom: -4, top: 1.2 }, { kind: 'wall', bottom: 1.2, top: SEAL, unseen: true }], // the bank at the back
+  },
+  things: {
+    S: { on: '.', spawn: true },
+    '(': { on: '.', prop: 'palm' },
+    ')': { on: '.', prop: 'umbrella' },
+    '*': { on: '.', prop: 'crabs' },
+    '+': { on: '.', prop: 'boulders' },
+    '-': { on: '.', prop: 'driftwood' },
+    '/': { on: '.', prop: 'foam:26' },
+    '&': { on: '!', prop: 'spit' },
+    '$': { on: '!', prop: 'hauler-parked', yaw: Math.PI },
+    '?': { on: '!', prop: 'boulders' },
+    v: { on: 's', trigger: 'reef' },
+  },
+  rows: [
+    '###############',
     '#sssssssssssss#',
     '#sssssssssssss#',
+    '#ssssOOOOOssss#',
+    '#sssOOOOOOOsss#',
+    '#sssOOOOOOOsss#',
+    '#sssOOOOOOOsss#',
+    '#sssOOOOOOOsss#',
+    '#sssOOOOOOOsss#',
+    '#ssssOOOOOssss#',
+    '#sssssssssssss#',
+    '#sssssssssssss#',
+    '#vvvvvvvvvvvvv#',
     '#sssssssssssss#',
     '#vvvvvvvvvvvvv#',
     '#(...../.....(#', // the surf along the shoreline; palms at the ends
@@ -373,72 +166,6 @@ export const MISSION3_SOURCE: GridLevelSource = {
     '#!?!!!&$!!!?!!#', // a low bank of rock; past it, the sand going on and the Hauler
   ],
 };
-
-/** Every pit's floor, by its cell: the trench and the sinkhole, the vents' chasm, the grotto's chasm. */
-const PITS: Record<string, number> = { '~': PIT_FLOOR, '@': PIT_FLOOR, Σ: CAVE_PIT };
-
-/**
- * The spikes: along the bottom of every pit (the trench, the sinkhole, the vents' chasm, under the vents too, and
- * the grotto's chasm), a box per run of them in a row. Touch them and it's as if you fell. No pit's without them.
- */
-export function spikeBeds(src: GridLevelSource): Box[] {
-  const out: Box[] = [];
-  const C = src.cell;
-  src.rows.forEach((row, r) => {
-    const cells = [...row];
-    let from = -1, at = 0;
-    for (let c = 0; c <= cells.length; c++) {
-      const ch = cells[c] === undefined ? undefined : src.things[cells[c]]?.on ?? cells[c];
-      const y = ch === undefined ? undefined : PITS[ch];
-      if (from >= 0 && y !== at) {
-        out.push({ min: { x: from * C, y: at, z: r * C }, max: { x: c * C, y: at + SPIKE, z: (r + 1) * C } });
-        from = -1;
-      }
-      if (y !== undefined && from < 0) {
-        from = c;
-        at = y;
-      }
-    }
-  });
-  return out;
-}
-
-/** Where the current runs: over every 'q' cell, but for the lee of a rock (the cells just downstream of one). */
-function currents(src: GridLevelSource): { box: Box; push: Vec3 }[] {
-  const out: { box: Box; push: Vec3 }[] = [];
-  const rock = (ch: string | undefined) => ch === 'x' || src.things[ch ?? '']?.on === 'x';
-  const dir = Math.sign(CURRENT.x); // which way along the row it runs
-  src.rows.forEach((row, r) => {
-    let from = -1;
-    for (let c = 0; c <= row.length; c++) {
-      const lee = Array.from({ length: LEE }, (_, k) => row[c - dir * (k + 1)]).some(rock);
-      const on = c < row.length && row[c] === 'q' && !lee;
-      if (on && from < 0) from = c;
-      if (!on && from >= 0) {
-        out.push({ box: { min: { x: from * src.cell, y: -6, z: r * src.cell }, max: { x: c * src.cell, y: SURFACE, z: (r + 1) * src.cell } }, push: { ...CURRENT } });
-        from = -1;
-      }
-    }
-  });
-  return [...out, ...vents(src)];
-}
-
-/**
- * The vents ('@'): each lifts you up from the chasm's bottom to the surface while it's on; off, you sink. They
- * come on in a wave across the chasm (from the west, and from the south).
- */
-export function vents(src: GridLevelSource): { box: Box; push: Vec3; pulse: { every: number; on: number; at: number } }[] {
-  const out: { box: Box; push: Vec3; pulse: { every: number; on: number; at: number } }[] = [];
-  const C = src.cell;
-  src.rows.forEach((row, r) => {
-    for (let c = 0; c < row.length; c++) {
-      if (row[c] !== '@') continue;
-      const at = (c * 0.32 + (src.rows.length - r) * 0.22) % VENT.every;
-      out.push({ box: { min: { x: c * C, y: PIT_FLOOR, z: r * C }, max: { x: (c + 1) * C, y: SURFACE, z: (r + 1) * C } }, push: { x: 0, y: VENT.lift, z: 0 }, pulse: { every: VENT.every, on: VENT.on, at } });
-    }
-  });
-  return out;
-}
 
 /** A face of the dome's walls or pylons turned to its hall: its middle (on the face, at the floor), which way it faces, the hall's floor in front of it. */
 export interface DomeFace {
@@ -504,25 +231,210 @@ export function podSites(src: GridLevelSource): PodSite[] {
   return out;
 }
 
-const BUILT = buildGridLevel(MISSION3_SOURCE);
+
+// --- The caves ---
+/** The blue hole: from the shallows' floor to the bottom. */
+export const HOLE = bx(8, 22, -42, -4, SHORE + 6, SHORE + 20);
+export const CATHEDRAL = bx(-12, 42, -42, -12, 372, 430);
+/** Its air pocket: a bay in the west wall, dry over its shelf. */
+export const POCKET = bx(-19, -12, -34, -28, 390, 408);
+/** The hall FACE holds dry, its ledges, and the columns of sea standing in it. */
+export const WELL = bx(-7, 37, -40, -5, 272, 312);
+export const LEDGES = [bx(-7, 1, -30, -28, 281, 306), bx(-7, 22, -20, -18, 272, 281), bx(22, 37, -12, -10, 272, 288)];
+export const COLUMNS = [bx(1, 5, -40, -26.6, 294, 298), bx(-6, -2, -28, -16.6, 281, 285), bx(18, 22, -18, -8.6, 273, 277)];
+export const BLACK = bx(-17, 45, -46, -20, 215, 262);
+export const GATE_HALL = bx(-12, 42, -36, -4, 62, 128);
+/** FACE's front door: its skin, over the way out of the last hall. */
+export const GATE = bx(8, 22, -18, -6, 60, 61);
+/** The slipstream, and the tunnels LURE hunts you down. */
+export const SLIP: Vec3[] = [v(15, -30, 369), v(15, -30, 362), v(27, -29, 352), v(27, -23, 340), v(8, -26, 330), v(6, -21, 322), v(13, -20, 313), v(16, -20, 304)];
+export const RUN: Vec3[] = [v(15, -36, 219), v(16, -35, 208), v(31, -30, 196), v(30, -38, 183), v(8, -40, 171), v(2, -29, 158), v(17, -21, 145), v(15, -20, 126)];
+/** A tunnel along a path, `half` each way. */
+const bore = (path: Vec3[], half: number, step = 3): Box[] => {
+  const t = track(path), out: Box[] = [];
+  for (let s = 0; s <= t.length + step; s += step) {
+    const p = alongTrack(t, s).pos, x = Math.round(p.x), y = Math.round(p.y), z = Math.round(p.z);
+    out.push(bx(x - half, x + half, y - half, y + half, z - 3, z + 3));
+  }
+  return out;
+};
+const HOLLOWS: Box[] = [
+  HOLE, bx(3, 27, -42, -30, 427, 456), // the hole, and its foot
+  bx(22, 32, -25, -17, SHORE + 9, SHORE + 17), // a hollow in its side
+  CATHEDRAL, bx(-19, -11, -42, -28, 390, 408), bx(10, 20, -35, -25, 361, 373),
+  ...bore(SLIP.slice(1), 5), bx(31, 45, -35, -25, 339, 351), // (the slipstream, and a side cave off its bend)
+  WELL, bx(10, 18, -14, -6, 261, 273), bx(9, 19, -30, -6, 252, 263),
+  BLACK, ...bore(RUN, 6),
+  GATE_HALL, bx(41, 54, -36, -28, 97, 109), bx(8, 22, -18, -6, 58, 63), bx(10, 20, -18, SURFACE, 48, 59),
+];
+/** Rock left standing: columns, ledges. */
+const STANDING: Box[] = [
+  // The Cathedral's: two to the roof, one broken off (the pylon's on it), a stump
+  bx(-3, 3, -42, -12, 408, 414), bx(27, 33, -42, -12, 412, 418), bx(24, 31, -42, -27, 386, 393), bx(3, 9, -42, -12, 380, 386), bx(35, 42, -42, -34, 395, 405),
+  bx(-19, -14, -42, -34, 390, 408), // the air pocket's shelf
+  ...LEDGES,
+  bx(6, 11, -46, -20, 238, 243), bx(27, 32, -46, -20, 244, 249), bx(-6, -1, -46, -20, 224, 229), // the Black's
+  bx(-3, 3, -36, -4, 92, 98), bx(28, 34, -36, -4, 86, 92), bx(12, 18, -36, -28, 78, 84), // the last hall's
+];
+const DOME_BOX = bx(0, 30, -60, 60, -4, 48), BEACH_BOX = bx(0, 30, -4, 60, SHORE, SHORE + 60);
+const rock = carve([...HOLLOWS], [DOME_BOX, BEACH_BOX]);
+const blocks: Block[] = [
+  ...rock.map((b): Block => ({ kind: 'wall', ...b, unseen: true, look: 'rock' })),
+  ...STANDING.map((b): Block => ({ kind: 'block', ...b, unseen: true, look: 'rock' })),
+];
+/** The submarine: its hull, open where her bow was. */
+export const SUB = { x0: -9, x1: 14, y: -42, high: 6.4, z0: 394.5, z1: 401.5 };
+{
+  const s = SUB, h = (b: Box) => blocks.push({ kind: 'wall', ...b, unseen: true, look: 'rust' });
+  h(bx(s.x0, s.x1, s.y + s.high - 0.6, s.y + s.high, s.z0, s.z1));
+  h(bx(s.x0, s.x1, s.y, s.y + s.high - 0.6, s.z0, s.z0 + 0.6));
+  h(bx(s.x0, s.x1, s.y, s.y + s.high - 0.6, s.z1 - 0.6, s.z1));
+  h(bx(s.x0 - 0.6, s.x0, s.y, s.y + s.high, s.z0, s.z1));
+  h(bx(-2, 3, s.y + s.high, s.y + s.high + 3.4, s.z0 + 1.6, s.z1 - 1.6)); // her tower
+}
+/** FACE's skins: shut till the pylon that feeds them is down. The gate takes something heavier. */
+const SKINS = [
+  { core: 1, group: 'skin1', box: bx(10, 20, -35, -25, 370, 370.6), cable: [v(27.5, -27, 389.5), v(27.5, -41.7, 386), v(20, -41.7, 380), v(20.4, -35, 372.4), v(20, -30, 371)] },
+  { core: 4, group: 'skin2', box: bx(10, 18, -14, -6, 269, 269.6), cable: [v(31, -10, 280), v(26, -9.8, 273), v(21, -8, 272.3), v(18, -10, 271)] },
+];
+for (const k of SKINS) blocks.push({ kind: 'wall', ...k.box, unseen: true, group: k.group });
+blocks.push({ kind: 'wall', ...GATE, unseen: true, group: 'gate' });
+
+// --- The pylons: in this order (src/game/deep.ts goes by it) ---
+const PYLONS: { base: Vec3; hang?: boolean }[] = [
+  { base: v(28, -25, SHORE + 13) }, // in the side of the blue hole
+  { base: v(27.5, -27, 389.5) }, // the Cathedral's: skin1
+  { base: v(-5.5, SUB.y, 398) }, // in the submarine
+  { base: v(41, -35, 345) }, // off the slipstream
+  { base: v(31, -10, 280) }, // the Dry Well's: the flood
+  { base: v(38, -20, 222), hang: true }, // on the Black's ceiling: a real one
+  { base: v(49, -36, 103) }, // off the last hall
+];
+const cores = PYLONS.map(({ base, hang }) => {
+  const up = hang ? -1 : 1, P = PYLON_CORE;
+  blocks.push({ kind: 'block', unseen: true, ...bx(base.x - P.column / 2, base.x + P.column / 2, base.y, base.y + up * P.columnHeight, base.z - P.column / 2, base.z + P.column / 2) });
+  return { base, pos: v(base.x, base.y + up * P.crystal, base.z) };
+});
+
+// --- Who's down there ---
+const enemies: EnemySpawn[] = [];
+const foe = (kind: EnemyKind, x: number, y: number, z: number) => enemies.push({ kind, pos: v(x, y, z) });
+const checkpoints: Checkpoint[] = [], pickups: PickupSpawn[] = [], triggers: Trigger[] = [];
+const save = (area: Box, spawn: Vec3, yaw = 0) => checkpoints.push({ area, spawn, yaw });
+const health = (x: number, y: number, z: number, big = false) => pickups.push({ pos: v(x, y + 0.6, z), big });
+const cue = (id: string, ...areas: Box[]) => triggers.push({ id, areas });
+
+cue('hole', bx(8, 22, -12, -2.2, SHORE + 6, SHORE + 20));
+foe('drone', 12, -16, SHORE + 10);
+health(25, -25, SHORE + 11);
+save(bx(3, 27, -43, -30, 427, 456), v(15, -41.95, 433));
+cue('cathedral', bx(-12, 42, -42, -12, 404, 428));
+foe('hopper', 8, -42, 421); foe('hopper', 21, -42, 409); foe('hopper', 33, -42, 408); foe('sentry', 38.5, -34, 400);
+foe('drone', 14, -30, 404); foe('drone', 34, -24, 398); foe('drone', 0, -26, 392); foe('mine', 18, -33, 396); foe('mine', 12, -28, 386);
+health(-16.5, -34, 395, true); health(12, -42, 392); health(37, -42, 378);
+cue('skin', bx(4, 26, -42, -22, 373, 380));
+cue('pocket', bx(-19, -13, -35, -28, 390, 408));
+save(bx(10, 20, -36, -25, 366, 369.5), v(15, -34.95, 368.5));
+cue('slip', bx(9, 21, -36, -24, 358, 369));
+foe('mine', 30, -26, 350); foe('mine', 24, -26, 337); foe('mine', 4, -24, 327); foe('drone', 38, -30, 343);
+health(36, -35, 348);
+
+save(bx(-7, 37, -41, -37, 296, 312), v(15, -39.95, 307));
+cue('well', bx(-7, 37, -41, -20, 272, 312));
+health(33, -40, 308, true); health(-4, -40, 276); health(-4, -28, 302);
+foe('drone', -2, -22, 296); foe('hopper', 8, -18, 276); foe('drone', 12, -12, 280); foe('hopper', 26, -10, 285);
+save(bx(-7, 17, -18.5, -14, 272, 281), v(12, -17.95, 277), Math.PI);
+cue('column', bx(-7, 6, -41, -36, 288, 302));
+
+save(bx(9, 19, -31, -6, 252, 264), v(14, -45.95, 250));
+cue('black', bx(9, 19, -26, -6, 252, 266));
+cue('bait', bx(-13, 4, -46, -28, 238, 260), bx(-17, 45, -46, -20, 215, 232));
+health(40, -46, 256, true); health(-14, -46, 218);
+
+save(bx(-12, 42, -36, -4, 104, 124), v(8, -35.95, 112));
+cue('hall', bx(-12, 42, -36, -4, 62, 122));
+health(-9, -36, 124, true); health(38, -36, 68, true); health(-9, -36, 66); health(38, -36, 122);
+cue('dome', bx(10, 20, -18, 1, 40, 57));
+save(bx(10, 20, -18, 3, 36, 57), v(15, 0.05, 39));
+
+/** Lights in the rock: glow-worms, vents, daylight down the hole. */
+const lamp = (x: number, y: number, z: number, colour: string, reach: number, power = 1) => ({ at: v(x, y, z), colour, reach, power });
+const WORM = '#4affc0', BLUE = '#4aa8ff', ROSE = '#ff5aa8', EMBER = '#ff8a3a', VIOLET = '#9a6aff';
+const along = (path: Vec3[], every: number, colours: string[], off: number, reach: number) => {
+  const t = track(path), out: CaveSpec['lamps'] = [];
+  for (let s = every / 2, i = 0; s < t.length; s += every, i++) {
+    const { pos } = alongTrack(t, s), a = i * 2.4;
+    out.push(lamp(pos.x + Math.cos(a) * off, pos.y + Math.sin(a) * off, pos.z, colours[i % colours.length], reach));
+  }
+  return out;
+};
+const caves: CaveSpec = {
+  // (Drawn on past where they meet the maps, and cut off there: src/render/cavern.ts)
+  hollows: [...HOLLOWS, bx(8, 22, -42, 6, SHORE + 6, SHORE + 20), bx(12, 18, -4.8, SURFACE, 40, 60)],
+  voids: [bx(-40, 70, -4, 40, SHORE, SHORE + 80), bx(-40, 70, -60, 60, -60, 48)],
+  solids: STANDING,
+  lamps: [
+    lamp(15, -2, SHORE + 13, '#d8fff4', 46, 1.7), lamp(27, -18, SHORE + 13, WORM, 13),
+    lamp(8, -40, 424, WORM, 15), lamp(-8, -40, 416, ROSE, 14), lamp(38, -40, 414, VIOLET, 16), lamp(30, -28, 390, '#5fe0ff', 15), lamp(-6, -38, 392, WORM, 13),
+    lamp(14, -14, 402, '#bff4ff', 30, 1.5), lamp(36, -14, 382, '#bff4ff', 24, 1.1), lamp(-8, -14, 380, '#bff4ff', 20), lamp(15, -30, 374, '#5fe0ff', 13), lamp(-17, -29, 399, '#ffd89a', 14, 1.4), lamp(38, -40, 376, ROSE, 13),
+    ...along(SLIP, 9, [BLUE, WORM, BLUE, VIOLET], 4.4, 13), lamp(41, -32, 345, '#5fe0ff', 14),
+    lamp(15, -38, 292, '#5fe0ff', 26, 1.1), lamp(30, -8, 280, '#5fe0ff', 18), lamp(-4, -26, 292, BLUE, 15), lamp(-2, -14, 275, BLUE, 15), lamp(33, -38, 276, EMBER, 13), lamp(15, -10, 270, '#5fe0ff', 12), lamp(14, -8, 262, BLUE, 12),
+    lamp(38, -23, 222, '#5fe0ff', 10, 0.8), lamp(-12, -45, 220, VIOLET, 7, 0.6),
+    ...along(RUN, 10, [WORM, WORM, EMBER], 5.2, 13),
+    lamp(-9, -34, 120, WORM, 15), lamp(38, -34, 118, VIOLET, 16), lamp(15, -12, 63, '#5fe0ff', 30, 1.6), lamp(-9, -34, 70, ROSE, 15), lamp(39, -33, 72, WORM, 15), lamp(49, -33, 103, '#5fe0ff', 13), lamp(15, -6, 108, BLUE, 18),
+    lamp(15, -3, 52, '#bff4ff', 16, 1.2),
+  ],
+  day: [{ box: bx(-20, 60, -60, 10, 212, 268), k: 0.02 }, { box: bx(-20, 60, -60, 10, 427, 470), k: 0.3 }, { box: bx(-20, 60, -60, 10, 366, 432), k: 0.17 }, { box: bx(-20, 60, -60, 10, 270, 314), k: 0.24 }, { box: bx(-20, 60, -60, 10, 40, 129), k: 0.15 }, { box: bx(-99, 99, -99, 99, -99, 999), k: 0.09 }],
+};
+
+/** LURE: where it lies, the light it holds out, the way it comes after you, and where it turns at the end. */
+export const LAIR = v(-9, -41, 253);
+export const BAIT = v(-3.5, -37.5, 246);
+const deep: DeepSpec = {
+  streams: [{ path: SLIP, r: 4.6, speed: 11 }, { path: RUN.slice(1), r: 5.6, speed: 3.6 }],
+  skins: SKINS,
+  flood: { core: 4, room: WELL },
+  columns: COLUMNS,
+  lure: { lair: LAIR, bait: BAIT, wakes: 'bait', path: [v(4, -38, 236), ...RUN], hall: GATE_HALL, perch: v(15, -14, 119), gate: { group: 'gate', box: GATE } },
+};
+
+const DOME = buildGridLevel(MISSION3_SOURCE);
+const BEACH = (() => {
+  const b = buildGridLevel(BEACH_SOURCE);
+  const move = <T extends Vec3>(p: T): T => ({ ...p, z: p.z + SHORE });
+  const box = <T extends Box>(q: T): T => ({ ...q, min: move(q.min), max: move(q.max) });
+  return { blocks: b.blocks.map(box), water: b.water.map(box), spawn: move(b.spawn), props: (b.props ?? []).map((p): Placed => ({ ...p, pos: move(p.pos) })), triggers: (b.triggers ?? []).map((t) => ({ ...t, areas: t.areas.map(box) })) };
+})();
+
+/** The dome's pylons, on its floor. */
+const PILLARS = MISSION3_SOURCE.rows.flatMap((row, r) => [...row].flatMap((ch, c) => (ch === 'Y' ? [v((c + 0.5) * 2, DOME_FLOOR, (r + 0.5) * 2)] : [])));
 
 export const MISSION3: Level = {
-  ...BUILT,
-  boss: BUILT.boss ? { ...BUILT.boss, sites: podSites(MISSION3_SOURCE) } : null,
-  spikes: spikeBeds(MISSION3_SOURCE),
-  currents: currents(MISSION3_SOURCE),
-  // Kelp and bubbles on the reef, the current streaming, the vents bubbling; the sea out to the horizon round
-  // it, and a rocky coast in it: crags along the walls, islands, headlands
+  ...DOME,
+  blocks: [...DOME.blocks, ...BEACH.blocks, ...blocks],
+  spawn: BEACH.spawn,
+  spawnYaw: 0,
+  water: [...DOME.water, ...BEACH.water, ...fillWater(HOLLOWS, SURFACE, [WELL, POCKET], COLUMNS)],
+  checkpoints,
+  enemies,
+  pickups,
+  triggers: [...BEACH.triggers, ...triggers],
+  props: BEACH.props,
+  notes: [{ id: 'faces', pos: v(-16.5, -33, 403), yaw: Math.PI / 2 }],
+  cores,
+  deep,
+  caves,
+  boss: DOME.boss ? { ...DOME.boss, sites: podSites(MISSION3_SOURCE), pillars: PILLARS, hall: bx(4, 26, DOME_FLOOR, 6, 6, 24) } : null,
   scenery: {
     seed: 3,
     wallsFrom: 99,
     skyline: false,
     mesas: false,
     birds: 6,
-    dust: '#d8fff8',
-    kelp: '#3a8a4a',
     reef: true,
     sea: { y: SURFACE, colour: '#2a98b8' },
-    coast: { shore: MISSION3_SOURCE.rows.findIndex((r) => r.includes('/')) * MISSION3_SOURCE.cell },
+    dry: { x0: 0, x1: 30, z0: 0, z1: 48 },
+    frame: { x0: 0, x1: 30, z0: SHORE, z1: SHORE + BEACH_SOURCE.rows.length * 2 },
+    coast: { shore: SHORE + BEACH_SOURCE.rows.findIndex((r) => r.includes('/')) * 2 },
   },
 };

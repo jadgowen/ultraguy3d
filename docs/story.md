@@ -188,16 +188,14 @@ building he was standing on slides in half behind him while he salutes.
 **3. SURFACE TENSION** (a sunken reef: the water we've built). **Salvage.** Dive for the shield cores FACE is
 built from, before it gets them first.
 *Boss: FACE, inside a dome of hexagonal force-field panels. You get: AEGIS SHELL.*
-*As built:* seven cores. From the beach into the shallows and over the drop; the old sea wall (through its breach,
-past gun posts that still fire, a core on its tower); a current running into a sinkhole lined with spikes (shelter behind
-the rocks, a core on one out in the middle); the coral pillars, the high ledge and the wreck; a dark tunnel through
-the reef ridge (a core down a side passage); the trench, and FACE's dome. Kelp, bubbles, the open sea all round.
-The trench and the sinkhole have spikes at the bottom. To get into FACE's dome, a tunnel climbs out of the sea to a dry
-landing and down to its door. FACE has pumped its dome dry: a hall of hex plates under a force field, with corner platforms and four pylons. Besides
-the shell, it sticks turret pods on the walls (each one left up speeds its repairs), sweeps a beam along the floor
-(jump it, or hide behind a pylon), and at half and a quarter health it fortifies: its shell locks gold, held by
-anchor pods on the walls. Shoot them all and the shell bursts, leaving it open. The first time in, a cinematic: the pylons
-light, the field comes on, and its shell builds round it panel by panel before it speaks.
+*As built (rebuilt, round 188):* a dive, under water all the way to FACE's own door. Down the blue hole; the
+Cathedral, a cavern with a lost submarine in it; the slipstream, the sea rushing down a tunnel with you in it; the Dry
+Well, a hall FACE has pushed the sea out of, till you shoot the pylon and it all comes back in and carries you up; the
+Black, where the one light isn't a pylon but LURE's; and FACE's gate, too thick to shoot, that LURE breaks for you if
+you're quick. Seven pylons: two are the way on, and each of the rest still up adds to FACE's shell. FACE's dome is
+pumped dry. It fights from inside its shell of panels: pods on the walls, a beam along the floor, a roll like a ball
+(put a pylon in its way), one fortify, held by anchors; and last THE MASK, its panels a face as tall as the hall,
+pressing walls down it at you with one way through, and shouting, with its mouth open to your shots.
 
 **4. DEPTH OF FIELD** (the Depth Works). **A puzzle.** FACE's last flash went back down the Ultra Gun's barrel and
 cooked its focus, and only
@@ -279,18 +277,16 @@ through the cage. Then the edge comes on again and it runs, pasting scraps of wo
 **9. BEHIND EVERYTHING.** Through a crack at the world's edge, into **the backface**: the unfinished inside-out
 back of the world, where the Creator never finished. Unlit, untextured, upside-down copies of every place you've
 been. Every tool together, and the lieutenants' last stands, rebuilt and remixed.
-*As built:* a dash through the crack, then the echoes, one after another: VERTEX's (watched planks), RAY's (a
-striped cliff, a Ray Line gap), FACE's (a flooded hall with a wall across it: go under), EDGE's (barricades to cut
-down), NORMAL's (a room to turn), CLIP's (a glitch wall). MESH waits in the backface of Rivet's workshop.
-*As built:* MESH is a literal mesh: one body of points and edges that CULL wove round six shards, one from
-each lieutenant (VERTEX, EDGE, FACE, RAY, NORMAL, CLIP), taken from Rivet's trophy wall. It reshapes itself into
-whichever it likes and fights like them, shut to you except where they were open. Break the shape it's in and
-it tears open with that shard hanging out: rip it out with the Ray Line (or a full charge) and that lieutenant
-is gone from it for good, back on the wall. Stripped bare, it pulls the workshop's floor up at you in rows.
-At full threat: it hops and lunges more than once, and every shape it leaves takes a parting shot at you;
-stand still and it spikes the spot, and stitching itself back up throws off a shockwave. The hall has CULL's
-gallery down each side, raised, with a case and a banner for each lieutenant (the one it's being flares).
-The first time in, a cinematic: it's woven out of the trophies on the wall in front of you.
+*As built (rebuilt, round 189):* the back of the world is only what it's hung on: wire. A dash through the crack onto
+a sheet of it that rolls like the sea; walls you can only clear off the top of a swell; a stair of points, three to a
+face, that's only there once you've lit it; a knitted wall with one loose thread. There's something under the sheet:
+shoot out the three pins that hold it up and it all goes down, and you with it, to where MESH is trying to remember
+the world, streets of wire going up as you run and coming undone behind you.
+*As built:* MESH is wire that CULL wove round what was left of the six it lost, with no shape of its own. In THE LOOM
+it's the floor, coming up where you stand as VERTEX, EDGE or RAY, and going down like a plughole in the middle. They
+lost, and you didn't: so next it's you, thirty-five feet tall, with your buster, your boots and your blade, and open
+only when it's out of breath. Last it's a net, closing in, with one end loose: Ray Line it, three times, and there's
+nothing left but thread. The first time in, a cinematic: an empty hall, and then the floor gets up.
 
 **10. THE LONG WAY ROUND** (the sortie). The middle of the backface is across the void, and there's nothing to
 walk on, so Rivet builds the **UltraGlider** out of the Hauler's spare parts: orange, a mint canopy, a delta wing

@@ -12,8 +12,8 @@ export const MINIBOSSES: Record<string, MinibossSpec> = {
   mission1: { name: 'THE ATRIUM', at: v3(0, ATRIUM.floor, -186), radius: 8, waves: [['hopper', 'hopper', 'hopper', 'drone', 'drone'], ['heavy']] },
   // Meridian Plaza, wall to wall: the cut waits for it, and so must you
   mission2: { name: 'MERIDIAN PLAZA', at: PLAZA, radius: 11, also: { min: { x: PLAZA.x - 13, y: -1, z: PLAZA.z - 1 }, max: { x: PLAZA.x + 13, y: 12, z: PLAZA.z + 1 } }, waves: [['hopper', 'hopper', 'hopper', 'drone', 'drone'], ['rammer', 'sentry', 'mine', 'mine'], ['heavy', 'drone', 'drone']] },
-  // Down on the sea floor, on the way to FACE's dome
-  mission3: { name: 'THE SEA FLOOR', at: v3(13, -6, 137), radius: 7, waves: [['splitter', 'drone', 'drone'], ['burrower', 'mine', 'mine'], ['heavy']] },
+  // On the floor of the hall FACE holds dry
+  mission3: { name: 'THE DRY WELL', at: v3(15, -40, 290), radius: 9, waves: [['splitter', 'drone'], ['burrower', 'mine', 'mine'], ['heavy']] },
   // The tower's lobby, before the climb
   mission4: { name: 'THE READING ROOM', at: READING, radius: 7, also: { min: { x: READING.x - 1.5, y: READING.y - 1, z: 0.6 }, max: { x: READING.x + 1.5, y: READING.y + 6, z: 16 } }, waves: [['hopper', 'hopper', 'hopper', 'drone', 'drone'], ['rammer', 'bomber'], ['heavy']] },
   // Up in the bell loft, over the top of the fog
@@ -38,7 +38,7 @@ export const MINIBOSSES: Record<string, MinibossSpec> = {
   vantage: { name: 'THE OVERLOOK', at: v3(107, 20, -277), radius: 7, waves: [['drone', 'drone', 'drone', 'drone'], ['hopper', 'hopper', 'hopper', 'bomber'], ['heavy']] },
   // The last of the yard before SPLINE
   // MESH's hall
-  mission8: { name: 'THE TROPHY HALL', at: v3(0, 8, -230), radius: 7, waves: [['warden', 'splitter', 'drone', 'drone'], ['burrower', 'mine', 'mine', 'bomber'], ['heavy', 'heavy']] },
+  mission8: { name: 'LOOSE ENDS', at: v3(0, 12, -263), radius: 9, waves: [['splitter', 'drone', 'hopper'], ['burrower', 'mine', 'mine', 'bomber'], ['heavy', 'drone']] },
   // CULL's last line
   mission9: { name: 'THE LAST LINE', at: v3(0, 0, -155), radius: 7, waves: [['drone', 'drone', 'drone', 'hopper', 'hopper', 'hopper'], ['warden', 'warden', 'bomber', 'mine', 'mine'], ['heavy', 'heavy', 'splitter']] },
 };

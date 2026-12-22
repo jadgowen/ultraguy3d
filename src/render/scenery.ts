@@ -13,7 +13,6 @@ import { buildCoast } from './coast';
 import { buildBog } from './bog';
 import { buildFortress } from './fortress';
 import { buildEdge } from './worldedge';
-import { buildBackface } from './backface';
 import { buildViewFrame } from './viewframe';
 import { buildViaduct } from './viaduct';
 import { buildCountryside } from './countryside';
@@ -281,6 +280,10 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
     lo.x = Math.min(lo.x, b.min.x); lo.z = Math.min(lo.z, b.min.z);
     hi.x = Math.max(hi.x, b.max.x); hi.z = Math.max(hi.z, b.max.z);
   }
+  if (plan.frame) {
+    lo.set(plan.frame.x0, 0, plan.frame.z0);
+    hi.set(plan.frame.x1, 0, plan.frame.z1);
+  }
   const rim = Math.max(...tall.map((b: Block) => b.max.y), 0);
   const skyline = new Batch(box, new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.95 }), true);
   const skyWin = new Batch(box, pane);
@@ -441,6 +444,8 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
     const shape = new THREE.Shape([new THREE.Vector2(-R, -R), new THREE.Vector2(R, -R), new THREE.Vector2(R, R), new THREE.Vector2(-R, R)]);
     // (The shape's y is the world's -z: it's laid flat by turning it about x)
     shape.holes.push(new THREE.Path([new THREE.Vector2(lo.x, -lo.z), new THREE.Vector2(lo.x, -hi.z), new THREE.Vector2(hi.x, -hi.z), new THREE.Vector2(hi.x, -lo.z)]));
+    const d = plan.dry;
+    if (d) shape.holes.push(new THREE.Path([new THREE.Vector2(d.x0, -d.z0), new THREE.Vector2(d.x0, -d.z1), new THREE.Vector2(d.x1, -d.z1), new THREE.Vector2(d.x1, -d.z0)]));
     const sea = new THREE.Mesh(new THREE.ShapeGeometry(shape), new THREE.MeshStandardMaterial({ color: plan.sea.colour, roughness: 0.2, metalness: 0.3 }));
     sea.rotation.x = -Math.PI / 2;
     sea.position.y = plan.sea.y;
@@ -451,7 +456,6 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
   if (plan.bog) buildBog(root, lo, hi, plan.bog, rand);
   if (plan.fortress) buildFortress(root, lo, hi, plan.fortress, rand);
   if (plan.edge) buildEdge(root, lo, hi, plan.edge, rand);
-  if (plan.backface) buildBackface(root, lo, hi, plan.backface, rand);
   if (plan.view) buildViewFrame(root, lo, hi, plan.view, rand);
   if (plan.viaduct) buildViaduct(root, lo, hi, plan.viaduct, rand, level.blocks);
   if (plan.countryside) buildCountryside(root, plan.countryside, rand);
@@ -681,6 +685,7 @@ export function buildScenery(root: THREE.Object3D, level: Level, plan: SceneryPl
   dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
   const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: plan.dust ?? '#fff0d0', size: 0.07, transparent: true, opacity: 0.55, depthWrite: false }));
   dust.frustumCulled = false;
+  dust.visible = !level.deep; // (the caves have their own: src/render/undersea.ts)
   root.add(dust);
 
   const sway = new THREE.Matrix4(), turn = new THREE.Matrix4();

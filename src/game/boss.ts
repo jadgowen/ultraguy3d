@@ -14,7 +14,7 @@ import type { Box, Vec3 } from './collision';
 import { ENEMY_SHOT, type EnemyShot } from './enemies';
 import { TIDE, type TideState, createTide, stepTide, tideCentre, tideTangible, tideTouches } from './tide';
 import type { ToolId } from './tools';
-import { FACE, type FaceOut, type FaceState, type PodSite, createFace, faceCentre, faceTangible, faceTouches, hitShell, stepFace } from './face';
+import { FACE, type FaceOut, type FaceState, type PodSite, createFace, faceCentre, faceRadius, faceTangible, faceTouches, hitShell, stepFace } from './face';
 import { EDGE, type EdgeOut, type EdgeState, createEdge, edgeBreak, edgeCentre, edgeGuards, edgeTangible, edgeTouches, stepEdge } from './edge';
 import { VERTEX, type VertexOut, type VertexState, createVertex, stepVertex, vertexCentre, vertexKnock, vertexOpen, vertexTangible, vertexTouches } from './vertex';
 import type { WeaponId } from './weapons';
@@ -22,7 +22,7 @@ import { RAY, type RayOut, type RayState, createRay, rayCentre, rayFloor, rayHur
 import type { Sight } from './watch';
 import { NORMAL, type NormalOut, type NormalState, createNormal, normalCentre, normalFloor, normalOpen, normalTangible, normalTouches, stepNormal } from './normal';
 import type { RoomSpec } from './turn';
-import { MESH, type MeshOut, type MeshState, createMesh, meshCentre, meshHurt, meshTakes, meshTangible, meshTouches, stepMesh } from './meshboss';
+import { MESH, type MeshOut, type MeshState, createMesh, meshCentre, meshHurt, meshOpen, meshRadius, meshTangible, meshTouches, stepMesh } from './meshboss';
 import { CULL, type CullOut, type CullState, createCull, cullCentre, cullHit, cullRise, cullTangible, cullTouches, stepCull } from './cull';
 import { FULL } from './cullFull';
 import { CLIP, type ClipOut, type ClipState, clipCentre, clipFloor, clipHurt, clipTangible, clipTouches, createClip, stepClip } from './clip';
@@ -44,10 +44,11 @@ export interface BossSpawn {
   room?: RoomSpec;
   /** FACE: where its pods can latch (walls, pylons). */
   sites?: PodSite[];
+  /** ...its hall's pylons, and its floor (where it can roll). */
+  pillars?: Vec3[];
+  hall?: Box;
   /** FOG: its grove's lanterns (where the flame is). (Its standing stones are its `perches`.) */
   lanterns?: Vec3[];
-  /** MESH: the trophy wall's hooks, one per lieutenant (its shards start there, in the cinematic). */
-  trophies?: Vec3[];
   /** EDGE: the roof he's up on, the first time. */
   perches?: Vec3[];
   /** Where you stand for its cinematic. */
@@ -128,7 +129,7 @@ export const VOLT = {
   dyingTime: 2.6,
 };
 
-export type BossMode = 'dormant' | 'intro' | 'idle' | 'warpOut' | 'warpIn' | 'orbs' | 'strike' | 'surface' | 'lunge' | 'bounce' | 'slam' | 'bank' | 'crack' | 'slash' | 'wave' | 'dash' | 'volley' | 'pulse' | 'hop' | 'dazed' | 'sink' | 'phase' | 'burst' | 'dive' | 'stuck' | 'reorient' | 'rain' | 'netted' | 'deploy' | 'scan' | 'fortify' | 'split' | 'merge' | 'echo' | 'grid' | 'pulled' | 'pinned' | 'focus' | 'caught' | 'counter' | 'siphon' | 'bits' | 'gaze' | 'arms' | 'flash' | 'suns' | 'hunt' | 'fade' | 'last' | 'gale' | 'sweep' | 'ring' | 'transform' | 'point' | 'heave' | 'fumble' | 'tear' | 'bolt' | 'hang' | 'drop' | 'plumb' | 'dying' | 'dead';
+export type BossMode = 'dormant' | 'intro' | 'idle' | 'warpOut' | 'warpIn' | 'orbs' | 'strike' | 'surface' | 'lunge' | 'bounce' | 'slam' | 'bank' | 'crack' | 'slash' | 'wave' | 'dash' | 'volley' | 'pulse' | 'hop' | 'dazed' | 'sink' | 'phase' | 'burst' | 'dive' | 'stuck' | 'reorient' | 'rain' | 'netted' | 'deploy' | 'scan' | 'fortify' | 'split' | 'merge' | 'echo' | 'grid' | 'pulled' | 'pinned' | 'focus' | 'caught' | 'counter' | 'siphon' | 'bits' | 'gaze' | 'arms' | 'flash' | 'suns' | 'hunt' | 'fade' | 'last' | 'gale' | 'sweep' | 'ring' | 'transform' | 'point' | 'heave' | 'fumble' | 'tear' | 'bolt' | 'hang' | 'roll' | 'mask' | 'press' | 'shout' | 'drop' | 'plumb' | 'dying' | 'dead';
 
 export interface Strike {
   pos: Vec3; // on the floor
@@ -289,7 +290,7 @@ export const bossCentre = (b: Boss): Vec3 =>
   b.tide ? tideCentre(b) : b.vertex ? vertexCentre(b) : b.edge ? edgeCentre(b) : b.face ? faceCentre(b) : b.ray ? rayCentre(b) : b.fog ? fogCentre(b) : b.normal ? normalCentre(b) : b.clip ? clipCentre(b) : b.mesh ? meshCentre(b) : b.depth ? depthCentre(b) : b.cull ? cullCentre(b) : b.scale ? scaleCentre(b) : b.penrose ? penroseCentre(b) : b.spline ? splineCentre(b) : { x: b.pos.x, y: b.pos.y + VOLT.centreY, z: b.pos.z };
 
 /** Size of the part you shoot: Volt's middle, Tide's head. */
-export const bossRadius = (b: Boss): number => (b.tide ? TIDE.headRadius : b.vertex ? VERTEX.radius : b.edge ? EDGE.radius : b.face ? FACE.shell : b.ray ? RAY.radius : b.fog ? fogRadius(b) : b.normal ? NORMAL.radius : b.clip ? CLIP.radius : b.mesh ? MESH.radius : b.depth ? DEPTH.half : b.cull ? (b.cull.full ? FULL.lensRadius : CULL.radius) : b.scale ? scaleRadius(b) : b.penrose ? PENROSE.radius : b.spline ? SPLINE.headRadius : VOLT.radius);
+export const bossRadius = (b: Boss): number => (b.tide ? TIDE.headRadius : b.vertex ? VERTEX.radius : b.edge ? EDGE.radius : b.face ? faceRadius(b) : b.ray ? RAY.radius : b.fog ? fogRadius(b) : b.normal ? NORMAL.radius : b.clip ? CLIP.radius : b.mesh ? meshRadius(b) : b.depth ? DEPTH.half : b.cull ? (b.cull.full ? FULL.lensRadius : CULL.radius) : b.scale ? scaleRadius(b) : b.penrose ? PENROSE.radius : b.spline ? SPLINE.headRadius : VOLT.radius);
 
 /** Can be touched and shot (not warping or under water, not in the intro, not dead). */
 export function tangible(b: Boss): boolean {
@@ -341,11 +342,7 @@ export function damageBoss(
   if (!tangible(b)) return 'ignored';
   if (b.cull?.full) return 'deflected'; // (its lens: only a ride up its edge gets to it)
   if (b.depth) return 'deflected'; // (nothing you have hurts it: only a cube dropped on its hatch, depthImpact)
-  if (b.mesh) {
-    // Shut but where its lieutenant was open; torn open, a full charge rips its shard out
-    const r = meshTakes(b, amount, at);
-    if (r !== 'take') return r;
-  }
+  if (b.mesh && !meshOpen(b)) return 'deflected'; // (as you: only while it's getting its breath)
   if (b.edge && at && edgeGuards(b, at) && !edgeBreak(b, amount)) return 'guarded'; // (a full charge knocks his guard aside)
   if (b.ray && !rayOpen(b)) return 'guarded'; // its lid's shut
   if (b.normal && !normalOpen(b)) return 'deflected'; // on its feet: nothing gets through
