@@ -35,6 +35,8 @@ export const SKYBOX = {
   /** Horizon lines: every (full, under half) seconds; how fast they come (m/s, toward you); how thick. */
   line: { every: [2.5, 2.0], speed: 50, half: 1.1, damage: 12 },
   spread: { every: [3.4, 2.6], n: 5, angle: 0.11 },
+  /** EX: its horizons come in blinds: how far apart across you, and one behind another. */
+  blinds: { step: 5.5, apart: 17 },
   darts: { every: 9 },
   /** The net: its health; a sky's size in it; the star (how often it hops, how big); the rush (how often, the
    *  glow before it, how fast it comes, how far back it goes after, what it does to you); how fast it turns
@@ -115,10 +117,16 @@ export interface Skybox {
   /** How hurt it's looked lately (a flash), 0..1. */
   flash: number;
   net: SkyNet;
+  /** As CULL's drawn it since (EX): three tiles at once, and the horizons in blinds; its net rushes twice. */
+  ex: boolean;
+  /** Rushed once; it's coming again. */
+  again: boolean;
 }
 
-export function createSkybox(ahead: number = SKYBOX.ahead[0]): Skybox {
+export function createSkybox(ahead: number = SKYBOX.ahead[0], ex = false): Skybox {
   return {
+    ex,
+    again: false,
     phase: 'approach',
     t: 0,
     age: 0,
@@ -357,7 +365,8 @@ function stepTiles(s: Skybox, h: SkyboxHooks, dt: number): void {
     if (s.pairWait <= 0) {
       s.pairWait = T.gap;
       const shut = s.tiles.map((t, i) => (t.state === 'shut' && i !== 4 ? i : -1)).filter((i) => i >= 0);
-      for (let k = 0; k < 2 && shut.length; k++) {
+      if (s.ex) blinds(s, h, 2);
+      for (let k = 0; k < (s.ex ? 3 : 2) && shut.length; k++) {
         const i = shut.splice(Math.floor(h.rand() * shut.length), 1)[0];
         const t = s.tiles[i];
         [t.state, t.t, t.fireWait] = ['opening', 0, 0.35 + k * 0.4];
@@ -375,6 +384,7 @@ function stepTiles(s: Skybox, h: SkyboxHooks, dt: number): void {
 
 /** A volley of horizons: one through where you are; under half, a second across it. */
 function drawHorizons(s: Skybox, h: SkyboxHooks, late: boolean): void {
+  if (s.ex) return blinds(s, h, late ? 4 : 3);
   const d = nearD(s);
   const first: HorizonLine = h.rand() < 0.5 ? { axis: 'h', at: h.you.y, d, past: false } : { axis: 'v', at: h.you.x, d, past: false };
   s.lines.push(first);
@@ -384,6 +394,13 @@ function drawHorizons(s: Skybox, h: SkyboxHooks, late: boolean): void {
     n++;
   }
   h.emit({ type: 'horizon', axis: first.axis, n });
+}
+
+/** EX: blinds. `n` lines all the one way, one behind another, stepping across you: thread them, or be off the end. */
+function blinds(s: Skybox, h: SkyboxHooks, n: number): void {
+  const axis = h.rand() < 0.5 ? 'h' as const : 'v' as const, way = h.rand() < 0.5 ? 1 : -1, you = axis === 'h' ? h.you.y : h.you.x;
+  for (let i = 0; i < n; i++) s.lines.push({ axis, at: you + way * i * SKYBOX.blinds.step, d: nearD(s) + i * SKYBOX.blinds.apart, past: false });
+  h.emit({ type: 'horizon', axis, n });
 }
 
 /** A hit on a tile (by shot or blast). Returns true if it broke. */
@@ -456,7 +473,7 @@ function stepNet(s: Skybox, h: SkyboxHooks, dt: number, was: number): number {
       const at = starAt(s);
       for (let i = 0; i < N.fire.n; i++) h.shoot(at, (i - (N.fire.n - 1) / 2) * N.fire.angle);
     }
-    if (late) {
+    if (late || s.ex) {
       n.lineWait -= dt;
       if (n.lineWait <= 0) {
         n.lineWait = N.lines;
@@ -493,7 +510,9 @@ function stepNet(s: Skybox, h: SkyboxHooks, dt: number, was: number): number {
     s.ahead = Math.max(S_AHEAD, s.ahead - N.rush.closing * dt);
     s.d = h.you.d + s.ahead;
     if (s.ahead <= S_AHEAD) {
-      [n.rush, n.rushT, n.rushWait] = ['idle', 0, N.rush.every[late ? 1 : 0]];
+      // (EX: twice, the second one hard on the first)
+      if (s.ex) s.again = !s.again;
+      [n.rush, n.rushT, n.rushWait] = ['idle', 0, s.ex && s.again ? 0.5 : N.rush.every[late ? 1 : 0]];
     }
   }
   return hurt;

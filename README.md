@@ -649,3 +649,5 @@ Mistakes (uneven rows, unknown characters, no spawn) throw with the row and colu
 209. **HATCH** (`docs/boss-polish.md`; src/game/kin.ts, src/levels/cast.ts): DEPTH OF FIELD's own machine, a flying hole with a boxing glove at the other end of it
 210. **main.ts and sim.ts in pieces** (`docs/boss-polish.md`; src/play/, src/game/sim/): 7,600 lines to about 500, and 6,500 to about 1,900. Nothing plays differently
 211. **Solid furniture, and stairs you walk up** (`docs/boss-polish.md`; src/game/dressing.ts, src/levels/dressing.json, src/game/gridLevel.ts): shelves, lampposts and people stop you; every flight of steps is walked, not jumped
+
+212. **THE SKETCHBOOK** (`docs/boss-polish.md` round 212; src/game/ex.ts, src/game/survival.ts, src/game/records.ts, src/levels/bouts.ts, src/play/bout.ts): after the ending, CULL draws them all again. Every boss you've beaten to fight once more, as it was or EX (quicker, with patterns of its own), against the clock; and SURVIVAL, round after round on one life, with a boss every third.

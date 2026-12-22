@@ -14,6 +14,7 @@ import { shoreProp } from './shore';
 import { COLLAPSE_PLANE } from './world';
 import { HAULER_HOLD } from '../levels/hauler';
 import { cullOnLog } from './credits';
+import { easel } from './sketchbook';
 import { haulerHold } from './haulerInside';
 import { type PipRig, type RivetRig, animatePip, animateRivet, pip, rivet } from './characters';
 import { type HomeLight, NEIGHBOUR_IDS, type NeighbourId } from '../game/home';
@@ -908,7 +909,7 @@ export class StoryMeshes {
         const o = place(it.id === 'radio' ? radioSet() : bell(), it);
         this.toys.set(it.id, o);
         this.shops.push(o.userData.update as (t: number, dt: number) => void);
-      }
+      } else if (it.id === 'sketchbook') this.shops.push(place(easel(), it).userData.update as (t: number, dt: number) => void);
     }
   }
 

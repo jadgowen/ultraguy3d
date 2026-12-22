@@ -29,6 +29,7 @@ export const PLACES: Partial<Record<Chapter, Bed>> = {
   depthworks: { air: [room(0.18)], hum: [{ f: 73, gain: 0.014 }, { f: 110.4, gain: 0.006 }], calls: [{ what: 'clunk', every: [3, 8], gain: 0.07 }, { what: 'bleep', every: [6, 14], gain: 0.015 }] },
   mission8: { air: [wind(0.07, 160)], hum: [{ f: 41, gain: 0.03 }], calls: [{ what: 'ping', every: [4, 10], gain: 0.045 }] },
   mission9: { air: [room(0.1)], hum: [{ f: 50, gain: 0.016 }], calls: [{ what: 'tick', every: [1, 1], gain: 0.022 }, { what: 'bleep', every: [9, 20], gain: 0.012 }] },
+  sketchbook: { air: [room(0.06), sea(0.03)], calls: [{ what: 'gull', every: [12, 30], gain: 0.012 }] },
   finish: { air: [wind(0.05, 600)], calls: [{ what: 'bird', every: [6, 14], gain: 0.02 }] },
 };
 

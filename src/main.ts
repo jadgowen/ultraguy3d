@@ -21,7 +21,6 @@ import { VIEW_LAYER } from './render/viewmodel';
 import { BEAM_TOTAL, beamHolds, beamOutAt, beamsOut, heroFormed, heroStays } from './game/beamin';
 import { HELD_TOOLS } from './game/tools';
 import { keysFor } from './keys';
-import { RULES } from './game/difficulty';
 import { frameDue, mouseSensitivity, padTurnRate, storeSettings } from './settings';
 import { setRumble } from './gamepad';
 import { beat } from './render/calm';
@@ -31,7 +30,7 @@ import {
   slashArc, slashWaves, sound, speedLines, titleScene, veil, view, walkerModel,
 } from './play/stage';
 import {
-  NOWHERE, arenaMeshes, beamT, beamedOut, build, chapter, fit, floorUnder, followSun, goalMesh, loadChapter, meshBossMesh, miniMeshes,
+  NOWHERE, arenaMeshes, beamT, beamedOut, bout, build, chapter, fit, floorUnder, followSun, goalMesh, loadChapter, meshBossMesh, miniMeshes,
   scenery, setBeamT, setBeamedOut, setHeroGltf, setWarming, sim, stage, stills, storyMeshes, theEnd, underwater, unfoldMeshes, updateLead,
   viewportMeshes, walkerToys, warming, wasUnder,
 } from './play/load';
@@ -43,6 +42,7 @@ import { aimHeld, aimK, boomDistance, placeCamera, setAimHeld, setNear, sideK } 
 import { flight, flightFrame } from './play/fly';
 import { readouts } from './play/readouts';
 import { drawn } from './play/drawn';
+import { boutFrame, closeBook, rulesNow } from './play/bout';
 import { bossFilms } from './play/bossFilms';
 import { haulerComing } from './play/hauler';
 import { blend, holdStep, stepFrom, stepView } from './play/steps';
@@ -100,6 +100,7 @@ document.getElementById('crawl')!.addEventListener('pointerdown', () => dialogue
 addEventListener('keydown', (e) => {
   if (mode === 'crawl' && !e.repeat && e.code !== 'Escape') dialogue.advance();
   if ((mode === 'missions' || mode === 'bench') && e.code === 'Escape') play();
+  if (mode === 'sketchbook' && e.code === 'Escape' && !e.repeat) closeBook();
 });
 
 input.onLockChange = (locked) => {
@@ -269,6 +270,7 @@ function frame(now: number): void {
     holdStep(); // (held: drawn where he is)
   }
   present();
+  boutFrame();
   view.shake = Math.max(0, view.shake - dt);
   readouts(dt);
   // The Edge Blade: on pads, RB swings it; on phones, a CUT button
@@ -359,10 +361,10 @@ function frame(now: number): void {
   arm.setBlade(hasBlade, sim.blade);
   arm.update(playing ? dt : 0, Math.hypot(p.vel.x, p.vel.z), p.grounded, p.vel.x * Math.cos(p.yaw) - p.vel.z * Math.sin(p.yaw), Math.hypot(p.vel.x, p.vel.z) < 0.3 && !fireHeldNow && !talking);
   // Blink while invulnerable after a hit, like the 2D game.
-  const inStage = mode === 'playing' || mode === 'paused' || mode === 'missions' || mode === 'bench';
+  const inStage = inStageNow();
   const blinkOn = sim.finale || (sim.invuln === 0 || beat(sim.time, 15) % 2 === 0);
   // Beaming out, the win's last moments: he goes up the beam, and home
-  const outT = inStage && beamsOut(chapter) ? beamOutAt(sim.winning) : null;
+  const outT = inStage && beamsOut(chapter) && !bout?.run ? beamOutAt(sim.winning) : null;
   const gone = outT !== null && !heroStays(outT);
   if (gone && !beamedOut) {
     setBeamedOut(true);
@@ -405,7 +407,7 @@ function frame(now: number): void {
     },
   }, (inStage && !sim.walker && ((settings.thirdPerson && boomDistance > BOOM.hideAt) || !!fit || !!repair || sim.cinema || sim.finale || !!theEnd?.film || (onPage && (settings.thirdPerson || sideK < 0.85))) && formed) || !!theEnd?.film); // (and he's in the walker's cockpit, in it)
   // The sim aims along the camera's line in third person
-  sim.rules = RULES[save.difficulty];
+  sim.rules = rulesNow();
   sim.thirdPerson = settings.thirdPerson && !onPage;
   hero.flatten(unfoldMeshes?.thick ?? 1);
   if (sim.unfold) unfoldMeshes?.sync(sim.unfold, sim.time, sim.culled);

@@ -11,10 +11,10 @@ import {
   ricochets, ringMeshes, rocketMeshes, scene, settings, shardMeshes, shotMeshes, voidMeshes,
 } from './stage';
 import {
-  anchorMeshes, blastMarks, chamber, champMeshes, chapter, clipMesh, coreMeshes, cosmosMeshes, cubeMeshes, cullMesh, cutCity, depthMesh,
-  dome, doorMeshes, driftMeshes, edgeFront, edgeMesh, enemyMeshes, faceMesh, floorUnder, fogMesh, gridCuts, heavyFx, illusionMeshes, island,
+  anchorMeshes, blastMarks, bout, chamber, champMeshes, chapter, clipMesh, coreMeshes, cosmosMeshes, cubeMeshes, cullMesh, cutCity, depthMesh,
+  dome, doorMeshes, driftMeshes, edgeFront, edgeMesh, enemyMeshes, exMeshes, faceMesh, floorUnder, fogMesh, gridCuts, heavyFx, illusionMeshes, island,
   lighthouse, marsh, meshBossMesh, miniField, nightLine, normalMesh, penroseMesh, pickupMeshes, pipBuddy, plunge, proportion, railMeshes,
-  rayMesh, roomMeshes, scaleMesh, setShoveRing, shaking, sheetMeshes, shoveRing, sim, sliceMeshes, sortHall, splineMesh, springTown, square,
+  rayMesh, roomMeshes, scaleMesh, setShoveRing, shaking, sheetMeshes, shoveRing, sim, sketchbook, sliceMeshes, sortHall, splineMesh, springTown, square,
   storyMeshes, strikeMeshes, tideMesh, tower, undersea, vantageMeshes, vertexMesh, viewportMeshes, voltMesh, wallFx, wasUnder, webMesh,
   weightMeshes, works,
 } from './load';
@@ -143,4 +143,6 @@ export function drawn(dt: number, inStage: boolean, between: boolean): void {
   vertexMesh.sync(sim.boss, sim.time);
   tower?.sync(sim.time);
   edgeMesh.sync(sim.boss, sim.time);
+  exMeshes?.sync(sim.ex, sim.time, sim.sized);
+  sketchbook?.update(sim.time, playing ? dt : 0, bout?.run?.phase === 'boons' ? bout.run.offer : [], camera.position);
 }

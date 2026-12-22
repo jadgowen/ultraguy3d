@@ -166,8 +166,13 @@ export const KIN: Record<KinKind, Kin> = {
           e.timer -= dt;
           if (sees && y.d < JACK.near && k.cool <= 0 && mayGo(ctx)) to(e, 'wind', 'wind');
           else if (e.timer <= 0 && y.d > 4 && !ledgeAt(e, y.x, y.z, 2, ctx)) {
-            // It has no legs: the whole box hops
-            e.vel.y = 6.5; vx = y.x * 4; vz = y.z * 4;
+            // It has no legs: the whole box hops. (Got nowhere last time: there's something in the way, so off to one side of it;
+            // nowhere that way either, the other)
+            const stuck = Math.hypot(e.pos.x - k.at.x, e.pos.z - k.at.z) < 0.5;
+            if (stuck && k.n < 0) k.side = -k.side as 1 | -1;
+            const x = stuck ? -y.z * k.side : y.x, z = stuck ? y.x * k.side : y.z, off = stuck && ledgeAt(e, x, z, 2, ctx);
+            k.n = stuck ? -1 : 0; k.at = { ...e.pos };
+            e.vel.y = 6.5; vx = off ? 0 : x * 4; vz = off ? 0 : z * 4;
             e.timer = 0.35 + ctx.rng() * 0.4;
             e.cue = 'hop';
           }

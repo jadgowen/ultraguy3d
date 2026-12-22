@@ -3,6 +3,7 @@ import { ALL_TOOLS, type ToolId } from './game/tools';
 import { SKINS, type SkinId } from './game/skins';
 import { type Levels, NO_LEVELS, UPGRADES, type UpgradeId, readLevels } from './game/upgrades';
 import { CHAPTERS, type Chapter } from './levels';
+import { NO_RECORDS, type Records, readRecords } from './game/records';
 import { type Difficulty, readDifficulty } from './game/difficulty';
 
 /** Three files. (The first's where the game's always kept it, so an old save is FILE 1.) */
@@ -55,10 +56,12 @@ export interface Save {
   /** Hide and seek with Pip (seconds), and how long the beach ball's stayed up (touches). */
   seekBest: number | null;
   ballBest: number;
+  /** The Sketchbook: every boss you've fought again, and SURVIVAL (src/game/records.ts). */
+  records: Records;
 }
 
 /** A file with nothing in it. */
-export const emptySave = (): Save => ({ difficulty: 'normal', chapter: null, notes: [], met: [], tools: [], fitting: [], done: [], bolts: 0, upgrades: [], levels: { ...NO_LEVELS }, skins: [], skin: 'classic', rangeBest: null, seekBest: null, ballBest: 0 });
+export const emptySave = (): Save => ({ difficulty: 'normal', chapter: null, notes: [], met: [], tools: [], fitting: [], done: [], bolts: 0, upgrades: [], levels: { ...NO_LEVELS }, skins: [], skin: 'classic', rangeBest: null, seekBest: null, ballBest: 0, records: NO_RECORDS() });
 
 export function loadSave(slot: Slot = currentSlot()): Save {
   try {
@@ -74,7 +77,7 @@ export function loadSave(slot: Slot = currentSlot()): Save {
     const kept = (raw as { beachBest?: unknown }).beachBest;
     const rangeBest = typeof kept === 'number' && Number.isFinite(kept) && kept > 0 ? kept : null;
     const over = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
-    return { difficulty: readDifficulty(raw.difficulty), chapter, notes: strings(raw.notes), met: strings(raw.met), tools, fitting, done: strings(raw.done), bolts, upgrades, levels: readLevels(raw.levels), skins, skin, rangeBest, seekBest: over(raw.seekBest), ballBest: Math.floor(over(raw.ballBest) ?? 0) };
+    return { difficulty: readDifficulty(raw.difficulty), chapter, notes: strings(raw.notes), met: strings(raw.met), tools, fitting, done: strings(raw.done), bolts, upgrades, levels: readLevels(raw.levels), skins, skin, rangeBest, seekBest: over(raw.seekBest), ballBest: Math.floor(over(raw.ballBest) ?? 0), records: readRecords(raw.records) };
   } catch {
     return emptySave();
   }

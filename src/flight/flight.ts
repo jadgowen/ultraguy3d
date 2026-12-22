@@ -272,6 +272,8 @@ const QUEUE = [...WAVES].sort((a, b) => ahead(a) - ahead(b));
 export class FlightSim {
   /** How hard it is (only what hits you: the rest's as it was made). */
   rules: Rules = RULES.normal;
+  /** Only SKYBOX, again (src/play/bout.ts): as it was, or as CULL's drawn it since. No ambush after. */
+  bout: 'plain' | 'ex' | null = null;
   glider!: Glider;
   crafts: Craft[] = [];
   bolts: Bolt[] = [];
@@ -316,7 +318,8 @@ export class FlightSim {
   /** Nothing hurts you (tests and the debug hooks). */
   invulnerable = false;
 
-  constructor(private readonly rand: () => number = Math.random, startLeg = 0) {
+  constructor(private readonly rand: () => number = Math.random, startLeg = 0, bout: 'plain' | 'ex' | null = null) {
+    this.bout = bout;
     this.startFrom(startLeg);
   }
 
@@ -344,6 +347,7 @@ export class FlightSim {
       blastWait: 0,
       crashed: 0,
     };
+    if (this.bout) this.gun = GUNS.top - 1; // (as you'd likely have it by then)
     this.hits = this.hitsAtLeg = leg === 0 ? 0 : this.hitsAtLeg;
     this.crafts = [];
     this.bolts = [];
@@ -354,7 +358,7 @@ export class FlightSim {
     this.shots = [];
     this.strips.clear();
     this.chain = 0;
-    this.boss = d >= BOSS_D ? createSkybox(200) : null;
+    this.boss = d >= BOSS_D ? createSkybox(200, this.bout === 'ex') : null;
     if (leg === 0) this.shipDown = null;
     this.moveSolids();
     this.waveAt = QUEUE.findIndex((w) => ahead(w) >= d);
@@ -1246,7 +1250,7 @@ export class FlightSim {
 
   private stepBoss(dt: number): void {
     const g = this.glider;
-    if (!this.boss && g.d >= BOSS_D - 200) this.boss = createSkybox();
+    if (!this.boss && g.d >= BOSS_D - 200) this.boss = createSkybox(undefined, this.bout === 'ex');
     const b = this.boss;
     if (!b || b.phase === 'dead') return;
     const hurt = stepSkybox(b, {
@@ -1287,7 +1291,7 @@ export class FlightSim {
     }
     if (e.type === 'skyboxGone') {
       this.won = true;
-      this.ambush = createAmbush();
+      if (!this.bout) this.ambush = createAmbush();
       this.emit({ type: 'won' });
     }
     this.emit(e);

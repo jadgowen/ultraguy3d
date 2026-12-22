@@ -60,6 +60,7 @@ import { type Rocket, WALKER, type WalkerState, createWalker, walkerHit } from '
 import { type GrindState, type Rail, tryCatch } from './grind';
 import { type RunHazard } from './runHazards';
 import { SPLINE, splineRails } from './spline';
+import type { ExState } from './ex';
 import { PENROSE, penroseInReach } from './penrose';
 import { type Fold, type Glass, type Model, type Toy, createFold, createGlass, createModel, toyAt } from './illusion';
 import { type ScaleRing } from './scale';
@@ -130,6 +131,15 @@ export class Sim {
   get power(): number { return powerAt(this.levels.damage) * this.rules.dealt; }
   /** How hard it is (src/game/difficulty.ts): the file's, and it can change as you play. */
   rules: Rules = RULES.normal;
+  /** A boss as CULL's drawn it since (src/game/ex.ts): whether this is one, and what it's drawn. */
+  exMode = false;
+  ex: ExState | null = null;
+  /** Goes down and gets straight back up, this many times (SURVIVAL's sticky tape). */
+  spare = 0;
+  /** The Ultra Blast's wait, times this (its sharpener). */
+  blastK = 1;
+  /** This many more of them at a time can go for you (SURVIVAL, as it goes on). */
+  bolder = 0;
   /** Health still to tick in from capsules. */
   healing = 0;
   invuln = 0;
@@ -682,6 +692,7 @@ export class Sim {
     this.enemies = this.enemies.filter((e) => e.kind !== 'hollow');
     if (this.boss?.cull) Object.assign(this.boss.cull, { resume: this.cullAct, inLens: this.cullIn });
     this.boots = null;
+    this.ex = null;
     this.updateSolids();
     this.line = null;
     this.collectorTimer = COLLECTORS.first;
@@ -1000,6 +1011,12 @@ export class Sim {
       p.jumping = false;
       p.stun = KNOCKBACK.stun;
     }
+    if (this.hp === 0 && this.spare > 0) {
+      this.spare--;
+      this.hp = Math.ceil(this.maxHp / 2);
+      this.invuln = 2.5;
+      this.emit({ type: 'spared', at: this.chest() });
+    }
     if (this.hp === 0) {
       endOverdrive(this);
       this.dying = DEATH_TIME;
@@ -1183,7 +1200,7 @@ export class Sim {
   /** The Ultra Blast's cooldown (shorter with the Charge Coil). */
   get blastCooldown(): number {
     if (this.walker) return WALKER.reload; // the walker's cannon
-    return BLAST.cooldown / (this.upgrades.has('chargeCoil') ? UPGRADE.chargeRate : 1);
+    return (BLAST.cooldown * this.blastK) / (this.upgrades.has('chargeCoil') ? UPGRADE.chargeRate : 1);
   }
 
   /** The top of the water at this spot (or the spot's own height if it's dry). */

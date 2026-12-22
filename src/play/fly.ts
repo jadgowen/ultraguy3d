@@ -8,11 +8,11 @@ import { SPEED_LINES } from '../render/speedLines';
 import { type Line, SORTIE } from '../story/script';
 import { keysFor } from '../keys';
 import { storeSave } from '../save';
-import { RULES } from '../game/difficulty';
 import { padTurnRate } from '../settings';
 import { rumble } from '../gamepad';
 import { camera, debug, dialogue, drawFrame, flightHud, hud, input, renderer, save, settings, sound, speedLines, veil } from './stage';
-import { heroGltf, loadChapter, replaying, said, stageRoot } from './load';
+import { bout, heroGltf, loadChapter, replaying, said, stageRoot } from './load';
+import { boutLine, boutTime, finishBout, resetBout, rulesNow } from './bout';
 import { pause, play, playing, setArriving } from './flow';
 import { menuInput } from './menus';
 import { fov } from './camera';
@@ -21,7 +21,7 @@ import { fov } from './camera';
 export let flight: { sim: FlightSim; view: FlightView; acc: number; roll: boolean; blast: boolean; wonAt: number | null; crashes: number; fall: FallScene | null; cue: number } | null = null;
 
 /** Into the UltraGlider (the sortie), or out of it. */
-export function setFlight(on: boolean): void {
+export function setFlight(on: boolean, only: 'plain' | 'ex' | null = null): void {
   if (on && !flight) {
     flight = { sim: new FlightSim(), view: new FlightView(), acc: 0, roll: false, blast: false, wonAt: null, crashes: 0, fall: null, cue: 0 };
     // Every shader made now, before take-off: nothing stutters the first time it shows
@@ -39,7 +39,8 @@ export function setFlight(on: boolean): void {
     camera.updateProjectionMatrix();
   }
   if (on && flight) {
-    flight.sim = new FlightSim();
+    // (SKYBOX again: only its leg)
+    flight.sim = only ? new FlightSim(Math.random, 4, only) : new FlightSim();
     flight.acc = 0;
     flight.wonAt = null;
     flight.crashes = 0;
@@ -58,7 +59,7 @@ export function flightFrame(dt: number): void {
   const fl = flight!;
   const fs = fl.sim;
   if (fl.fall) return fallFrame(dt);
-  fs.rules = RULES[save.difficulty];
+  fs.rules = rulesNow();
   if (playing) dialogue.tick(dt);
   const talking = playing && dialogue.talking;
   document.body.classList.toggle('talking', talking);
@@ -93,6 +94,10 @@ export function flightFrame(dt: number): void {
     fl.acc = 0;
   }
   const events = fs.drain();
+  if (bout) {
+    if (playing && fs.boss && !['approach', 'dying', 'dead'].includes(fs.boss.phase) && !fs.glider.crashed) boutTime(dt);
+    hud.setScore(boutLine());
+  }
   fl.view.events(events, fs);
   for (const e of events) flightEvent(e);
   // CULL's ambush: Rivet sees it going badly
@@ -110,7 +115,9 @@ export function flightFrame(dt: number): void {
   // Won: a moment flying on into the open, then home (but past SKYBOX there's CULL: the fall goes home instead)
   if (fl.wonAt !== null && playing && !fs.ambush) {
     fl.wonAt += dt;
-    if (fl.wonAt >= 7) {
+    if (bout) {
+      if (fl.wonAt >= 4) finishBout();
+    } else if (fl.wonAt >= 7) {
       if (!save.done.includes('sortie')) save.done.push('sortie');
       save.bolts += fs.hits;
       save.chapter = 'hub';
@@ -129,7 +136,7 @@ export function flightFrame(dt: number): void {
   if (fs.boss?.phase === 'net') sound.lastPhase();
   // (CULL's bar: full, and it stays full)
   const heart = fs.heartBar();
-  hud.setBoss(bar ? { name: 'SKYBOX', ...bar } : heart ? { name: 'THE COLLECTOR', ...heart } : am?.arrived && am.down <= 0 ? { name: 'CULL', hp: 1, max: 1 } : null);
+  hud.setBoss(bar ? { name: bout?.ex ? 'SKYBOX EX' : 'SKYBOX', ...bar } : heart ? { name: 'THE COLLECTOR', ...heart } : am?.arrived && am.down <= 0 ? { name: 'CULL', hp: 1, max: 1 } : null);
   // (Drawn where things will be by now, between the sim's steps: smooth whatever the screen's rate)
   fl.view.frame(fs, playing ? dt : 0, fs.time, camera, playing && !talking ? fl.acc : 0);
   // The glider's boost: its cruise is no lines, its full boost is all of them
@@ -212,6 +219,7 @@ function flightEvent(e: FlightEvent): void {
     case 'deflect': sound.play('deflect', { volume: 0.7 }); break;
     case 'clank': sound.play('punchBlock', { volume: 0.25, rate: 1.4 }); break;
     case 'hurt':
+      if (bout) bout.hits++;
       sound.play('hurt', { volume: 0.8 });
       flightHud.hurt();
       break;
@@ -241,7 +249,9 @@ function flightEvent(e: FlightEvent): void {
       sound.play('explode', { volume: 0.9, rate: 0.7 });
       say(SORTIE.crash, true);
       break;
-    case 'respawned': hud.note(LEGS[fl.sim.leg].name, 'go again', 2, '#8cc8ff'); break;
+    case 'respawned':
+      if (bout) resetBout();
+      hud.note(LEGS[fl.sim.leg].name, 'go again', 2, '#8cc8ff'); break;
     case 'ace':
       hud.say('ACE!', 2.5);
       sound.play('checkpoint', { volume: 0.8 });
@@ -349,7 +359,8 @@ function flightEvent(e: FlightEvent): void {
       break;
     case 'won':
       fl.wonAt = 0;
-      hud.say('MISSION COMPLETE!', 4);
+      hud.say(bout ? 'SKYBOX: BEATEN' : 'MISSION COMPLETE!', 4);
+      if (bout) break;
       hud.note('HITS', String(fl.sim.hits), 4, fl.sim.ace ? '#ffd23f' : '#8cc8ff');
       say(SORTIE.won);
       break;

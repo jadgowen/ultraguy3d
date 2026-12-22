@@ -309,6 +309,11 @@ export type SimEvent =
   | { type: 'spawned'; at: Vec3 }
   /** The miniboss (src/game/miniboss.ts): its field up (you walked in), a wave warping in (`n` of `of`), all cleared. */
   | { type: 'miniStart'; name: string; at: Vec3 }
+  /** EX (src/game/ex.ts): a pattern begins (its name, and the way out of it); something's drawn, goes off, is shot out. */
+  | { type: 'exCall'; name: string; how: string }
+  /** SURVIVAL: would have gone down, and got back up. */
+  | { type: 'spared'; at: Vec3 }
+  | { type: 'ex'; what: 'drawn' | 'struck' | 'popped'; at: Vec3 }
   | { type: 'miniWave'; n: number; of: number; at: Vec3 }
   | { type: 'miniDone'; name: string; at: Vec3 }
   /** A champion (src/game/champion.ts): start, dead, done, left, or something it did. */

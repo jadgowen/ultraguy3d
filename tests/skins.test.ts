@@ -16,7 +16,8 @@ describe('suits', () => {
     for (const id of SKIN_ORDER) {
       const k = SKINS[id];
       for (const c of [k.main, k.light, k.pattern?.colour ?? '#000000']) expect(c).toMatch(/^#[0-9a-f]{6}$/i);
-      if (id !== 'classic') expect(k.price).toBeGreaterThan(0);
+      if (k.earn) expect(skinState(id, 9999, [], 'classic')).toBe('locked'); // (won, never sold)
+      else if (id !== 'classic') expect(k.price).toBeGreaterThan(0);
     }
   });
 

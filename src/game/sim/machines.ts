@@ -20,7 +20,7 @@ export function stepMachines(sim: Sim, p: Sim['player'], input: SimInput, solids
   // Enemies
   // Only so many shooters wind up at once: those already at it hold turns; the rest wait theirs
   let turns = sim.enemies.filter((e) => e.alive && (e.telegraph > 0 || (e.burst ?? 0) > 0 || e.state === 'aim' || e.state === 'sweep')).length;
-  const mayAttack = () => (turns < (sim.walker ? TURNS * 2 : TURNS) ? (turns++, true) : false);
+  const mayAttack = () => (turns < (sim.walker ? TURNS * 2 : TURNS + sim.bolder) ? (turns++, true) : false);
   const ctx = { target: sim.chest(), targetVel: p.vel, firing: input.fireHeld || input.firePressed ? { from: sim.aimFrom(), dir: sim.aim() } : null, mayAttack, solids, time: sim.time, killY: sim.level.killY, rng: sim.rng, eye: sim.eye(), look: lookDir(p.yaw, p.pitch) };
   const pbox = bodyBox(p.pos, bodyOf(p));
   for (const e of sim.enemies) {

@@ -13,7 +13,16 @@ import { COLOUR_HELP, COLOUR_NAMES } from './render/colours';
 import { DIFFICULTIES, type Difficulty, RULES } from './game/difficulty';
 import type { Slot } from './save';
 
-export type Screen = 'title' | 'files' | 'level' | 'pause' | 'options' | 'controls' | 'missions' | 'bench';
+export type Screen = 'title' | 'files' | 'level' | 'pause' | 'options' | 'controls' | 'missions' | 'bench' | 'sketchbook';
+
+/** The Sketchbook's page: how the last one went, SURVIVAL's best, and everybody you've beaten. */
+export interface BookPage {
+  survival: { round: number; time: string } | null;
+  fighters: { id: string; name: string; colour: string; best: string | null; clean: boolean; ex: string | null; exClean: boolean }[];
+  result: { title: string; lines: string[]; record: boolean } | null;
+  /** You've just been in it: AGAIN's on it. */
+  again: boolean;
+}
 
 /** A file, as it's shown. */
 export interface FileCard {
@@ -45,6 +54,12 @@ export interface MenuHandlers {
   suit(id: SkinId): void;
   resume(): void;
   restart(): void;
+  /** The Sketchbook: SURVIVAL; a boss again (as it was, or EX); the same once more; shut it; out of a fight, home. */
+  survival(): void;
+  bout(who: string, ex: boolean): void;
+  again(): void;
+  closeBook(): void;
+  leave(): void;
   /** Pause menu: out to the title. */
   quit(): void;
   /** Moved to a control; pressed one. */
@@ -61,7 +76,7 @@ export interface MenuHandlers {
  * heading), the last its bottom.
  */
 function reveal(el: HTMLElement): void {
-  const row = el.closest<HTMLElement>('.item, .tile') ?? el;
+  const row = el.closest<HTMLElement>('.item, .tile, .fighter') ?? el;
   for (let box = el.parentElement; box; box = box.parentElement) {
     const o = getComputedStyle(box).overflowY;
     if ((o !== 'auto' && o !== 'scroll') || box.scrollHeight <= box.clientHeight + 1) continue;
@@ -110,13 +125,14 @@ export class Menus {
     this.screens.set('level', this.panel('level'));
     this.screens.set('missions', this.panel('missions'));
     this.screens.set('bench', this.panel('bench'));
+    this.screens.set('sketchbook', this.panel('sketchbook'));
     for (const el of this.screens.values()) root.append(el);
     this.hint = document.createElement('div');
     this.hint.className = 'hint';
     root.append(this.hint);
     // The mouse moves the same highlight the keys and pad do: only ever one lit
     root.addEventListener('pointerover', (e) => {
-      const b = (e.target as HTMLElement).closest?.<HTMLElement>('.buttons button, .tile, button.buy');
+      const b = (e.target as HTMLElement).closest?.<HTMLElement>('.buttons button, .tile, .fighter button, button.buy');
       if (!b || e.pointerType === 'touch' || this.listening || b === document.activeElement || (b as HTMLButtonElement).disabled) return;
       b.focus({ preventScroll: true });
       this.on.sound('move');
@@ -168,7 +184,7 @@ export class Menus {
       focused.dispatchEvent(new Event('input'));
       return;
     }
-    const grid = this.current === 'missions';
+    const grid = this.current === 'missions' || this.current === 'sketchbook';
     if ((dir === 'left' || dir === 'right') && !grid) return;
     if (grid && (dir === 'up' || dir === 'down') && focused) {
       // PLAY AGAIN's grid: the nearest one in the row above or below
@@ -217,6 +233,7 @@ export class Menus {
     } else if (this.current === 'level') this.showFiles('new');
     else if (this.current === 'files') this.show('title');
     else if (this.current === 'pause' || this.current === 'missions' || this.current === 'bench') this.on.resume();
+    else if (this.current === 'sketchbook') this.on.closeBook();
   }
 
   /** While models load, START waits (and says so). */
@@ -329,7 +346,7 @@ export class Menus {
     if (cls) b.className = cls;
     b.addEventListener('click', (e) => {
       e.stopPropagation();
-      if ((this.current === 'bench' || this.current === 'missions') && performance.now() - this.openedAt < GUARD_MS) return;
+      if ((this.current === 'bench' || this.current === 'missions' || this.current === 'sketchbook') && performance.now() - this.openedAt < GUARD_MS) return;
       this.on.sound('press');
       onClick();
     });
@@ -349,6 +366,45 @@ export class Menus {
     });
     el.querySelector('.buttons')!.append(this.button('BACK', () => this.on.resume()));
     this.show('missions');
+  }
+
+  /** In a bout: PAUSED can go home from it (and RESTART's only the fight's). */
+  setBout(on: boolean): void {
+    const el = this.screens.get('pause')!;
+    el.querySelector<HTMLElement>('[data-leave]')!.hidden = !on;
+    el.querySelector<HTMLElement>('[data-restart]')!.textContent = on ? 'START AGAIN' : 'RESTART CHAPTER';
+  }
+
+  /** The Sketchbook: SURVIVAL, and every boss you've beaten, as it was or EX. After a fight, how it went. */
+  showBook(p: BookPage): void {
+    const el = this.screens.get('sketchbook')!, r = p.result, star = '<em title="without a scratch">★</em>';
+    el.innerHTML = `<h2>${r ? r.title : 'THE SKETCHBOOK'}</h2><div class="sub">${r ? [...(r.record ? ['<b>A NEW BEST</b>'] : []), ...r.lines].join(' · ') : 'EVERYBODY, AGAIN'}</div><div class="buttons top"></div><div class="grid book"></div><div class="buttons end"></div>`;
+    const top = el.querySelector('.top')!;
+    const again = p.again ? this.button('AGAIN', () => this.on.again(), 'big') : null;
+    if (again) top.append(again);
+    const s = this.button('SURVIVAL', () => this.on.survival(), 'big');
+    s.dataset.sub = p.survival ? `BEST: ROUND ${p.survival.round} · ${p.survival.time}` : 'ONE LIFE · HOW FAR CAN YOU GET?';
+    top.append(s);
+    const grid = el.querySelector('.grid')!;
+    for (const f of p.fighters) {
+      const c = document.createElement('div');
+      c.className = 'fighter';
+      c.style.setProperty('--c', f.colour);
+      c.innerHTML = `<b>${f.name}</b>`;
+      const one = (ex: boolean, best: string | null, clean: boolean) => {
+        const b = this.button('', () => this.on.bout(f.id, ex), ex ? 'ex' : '');
+        b.innerHTML = `<b>${ex ? 'EX' : 'FIGHT'}</b><span>${best ?? '—'}${clean ? star : ''}</span>`;
+        b.setAttribute('aria-label', `${f.name}${ex ? ' EX' : ''}${best ? `, best ${best}` : ''}`);
+        c.append(b);
+      };
+      one(false, f.best, f.clean);
+      one(true, f.ex, f.exClean);
+      grid.append(c);
+    }
+    el.querySelector('.end')!.append(this.button(p.again ? 'HOME' : 'BACK', () => this.on.closeBook()));
+    this.show('sketchbook');
+    (again ?? s).focus({ preventScroll: true });
+    el.scrollTop = 0;
   }
 
   /**
@@ -407,10 +463,10 @@ export class Menus {
       const swatch = k.pattern
         ? `url(${(patternTexture(k.pattern.kind, k.main, k.pattern.colour).image as HTMLCanvasElement).toDataURL()}) 0 0 / 28px 28px`
         : `linear-gradient(135deg, ${k.main} 0 60%, ${k.light} 60% 100%)`;
-      row.innerHTML = `<i class="swatch${k.metal ? ' metal' : ''}${k.glow ? ' glow' : ''}" style="background: ${swatch}; --trim: ${k.light}"></i><div><b>${k.name}</b><span>${k.blurb}</span></div>`;
+      row.innerHTML = `<i class="swatch${k.metal ? ' metal' : ''}${k.glow ? ' glow' : ''}" style="background: ${swatch}; --trim: ${k.light}"></i><div><b>${k.name}</b><span>${state === 'locked' ? k.earn : k.blurb}</span></div>`;
       const b = this.button('', () => this.on.suit(id), 'buy');
-      b.innerHTML = state === 'wearing' ? 'WEARING' : state === 'owned' ? 'WEAR' : `<i class="nut"></i>${k.price}`;
-      b.disabled = state === 'short';
+      b.innerHTML = state === 'wearing' ? 'WEARING' : state === 'owned' ? 'WEAR' : state === 'locked' ? '—' : `<i class="nut"></i>${k.price}`;
+      b.disabled = state === 'short' || state === 'locked';
       b.classList.toggle('done', state === 'wearing');
       if (id === focus) keep = b;
       row.append(b);
@@ -456,10 +512,14 @@ export class Menus {
   private pause(): HTMLElement {
     const el = this.panel('pause');
     el.innerHTML = '<h2>PAUSED</h2><div class="sub"></div><div class="buttons"></div>';
+    const restart = this.button('RESTART CHAPTER', () => this.on.restart()), leave = this.button('LEAVE THE PAGE', () => this.on.leave());
+    restart.dataset.restart = leave.dataset.leave = '1';
+    leave.hidden = true;
     el.querySelector('.buttons')!.append(
       this.button('RESUME', () => this.on.resume(), 'big'),
       this.button('OPTIONS', () => this.show('options')),
-      this.button('RESTART CHAPTER', () => this.on.restart()),
+      restart,
+      leave,
       this.button('TITLE SCREEN', () => this.on.quit()),
     );
     return el;

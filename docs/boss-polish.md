@@ -2924,6 +2924,22 @@ six lines. Now (`src/game/home.ts`; words in `src/story/home.ts`):
 - Soft on purpose: coral and weed (they're growing), the toy town's trees, cars and fences (you're a walker: you tread on
   them), the rails you grind, VANTAGE's bits of stair before they line up.
 
+## Round 212: THE SKETCHBOOK (after the ending)
+
+- Once CULL's done there's an easel by it on the beach. In the book: every boss you've beaten, to fight again as it was or
+  **EX**, and **SURVIVAL**. Times are kept, with a star for not being hit. None of it touches the story's save.
+- **EX** is new. The same fight, 8% quicker (16% near the end), hits take 15% more and yours do 20% less, and three patterns
+  of its own drawn on top (`src/game/ex.ts`): the first at once, the second soon after, the last under 60%. SPLINE has three
+  new phrases on the rails instead (zip, crossfire, hopscotch); SKYBOX opens three tiles at once, its horizons come in
+  blinds and its net rushes twice. EX FACE has three pylons up.
+- **SURVIVAL** (`src/game/survival.ts`): machines, machines, a boss, and round again, on one life, in a ring CULL's drawn
+  (`src/levels/sketchbook.ts`). Bosses in their own places, any you've beaten but SCALE and SKYBOX; EX from the fourth on at
+  a toss-up, from the seventh always. One of three things to pick after the first round of each set, and after a boss.
+- **Pays:** bolts, and two suits that aren't for sale: INKED (everybody EX) and PAPER (round 12).
+- **To tune by playing:** all the numbers are in `EX` and `SURVIVAL` at the top of those two files. Bots proved every pattern
+  can be dodged and every round cleared; how hard it *feels* wants a person.
+- Jacks go round what's in their way now (they used to hop at it for ever), in the campaign too.
+
 ## Next
 
 <!-- Add notes here as you play. -->

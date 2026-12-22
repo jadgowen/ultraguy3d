@@ -54,6 +54,15 @@ export const PHOTO_LINES = [
   C('...HOLD STILL.'),
 ];
 
+/** The Sketchbook, on its easel: the first time. */
+export const BOOK_LINES: Line[] = [
+  C('I USED TO TAKE THINGS OUT. NOW I PUT THEM IN.'),
+  C('THIS IS EVERYONE YOU FOUGHT. I DREW THEM FROM MEMORY. THEY DO NOT MIND.'),
+  C('SOME I DREW AGAIN. HARDER. I WAS CURIOUS.'),
+  R("It's only paper, lad. You can't get hurt in it. Well. You can, but you get put back here after."),
+  C('THERE IS ALSO A PAGE THAT DOES NOT END. GO AS FAR AS YOU LIKE.'),
+];
+
 /** Sat with CULL, on the beach, after. */
 export const CULL_NOW: Line[][] = [
   [C('I AM LOOKING AT THE SEA.'), C('IT HAS NOT DONE ANYTHING. I AM STILL LOOKING AT IT.')],

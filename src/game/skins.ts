@@ -16,7 +16,9 @@ export type SkinId =
   | 'missing'
   | 'wireframe'
   | 'chrome'
-  | 'gold';
+  | 'gold'
+  | 'inked'
+  | 'paper';
 
 export type PatternKind = 'stripes' | 'checks' | 'camo' | 'dots' | 'bands' | 'grid';
 
@@ -34,6 +36,8 @@ export interface SkinDef {
   metal?: number;
   /** The trim glows. */
   glow?: boolean;
+  /** Not for sale: how you get it. */
+  earn?: string;
 }
 
 export const SKINS: Record<SkinId, SkinDef> = {
@@ -49,13 +53,16 @@ export const SKINS: Record<SkinId, SkinDef> = {
   wireframe: { name: 'WIREFRAME', blurb: 'Just his edges, in green, glowing. Before anyone painted him.', price: 60, main: '#0c140e', light: '#40ff80', pattern: { kind: 'grid', colour: '#40ff80' }, glow: true },
   chrome: { name: 'CHROME', blurb: 'Polished till you can see yourself in it. So can everything else.', price: 55, main: '#d8dce4', light: '#8890a0', metal: 1 },
   gold: { name: 'SOLID GOLD', blurb: "Every bolt you've got, melted down and poured on. Worth it.", price: 120, main: '#f0b830', light: '#fff0a0', metal: 1, glow: true },
+  inked: { name: 'INKED', blurb: 'Drawn over in black ink, by CULL. It went right up to the edges.', price: 0, main: '#14141a', light: '#ff4a4a', pattern: { kind: 'grid', colour: '#3a3a48' }, glow: true, earn: 'beat every boss EX, in the Sketchbook' },
+  paper: { name: 'PAPER', blurb: 'Folded, creased, and still going. Do not get it wet.', price: 0, main: '#f4ecd8', light: '#5a7ab8', pattern: { kind: 'bands', colour: '#a8bcdc' }, earn: 'get to round 12 of SURVIVAL, in the Sketchbook' },
 };
 
 export const SKIN_ORDER = Object.keys(SKINS) as SkinId[];
 
 /** What's on the bench for a suit: already yours (wearing it, or not), too dear, or yes. */
-export function skinState(id: SkinId, bolts: number, owned: readonly SkinId[], wearing: SkinId): 'wearing' | 'owned' | 'short' | 'ok' {
+export function skinState(id: SkinId, bolts: number, owned: readonly SkinId[], wearing: SkinId): 'wearing' | 'owned' | 'locked' | 'short' | 'ok' {
   if (id === wearing) return 'wearing';
   if (id === 'classic' || owned.includes(id)) return 'owned';
+  if (SKINS[id].earn) return 'locked';
   return bolts < SKINS[id].price ? 'short' : 'ok';
 }

@@ -56,9 +56,12 @@ export class Dialogue {
     return this.crawlDone !== null;
   }
 
+  /** Nobody's on the radio: a boss fought again, it's all been said (src/play/bout.ts). */
+  muted = false;
+
   /** Radio lines: shown one after another while you keep playing. `now`: they cut in (what's waiting is dropped). */
   radio(lines: Line[], now = false): void {
-    if (this.blocking) return;
+    if (this.blocking || this.muted) return;
     if (now) {
       this.queue = [...lines];
       this.next();

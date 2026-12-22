@@ -7,7 +7,7 @@ import type { Vec3 } from '../../game/collision';
 import { storeSave } from '../../save';
 import { rumble } from '../../gamepad';
 import { WEAK_HIT_STOP, airBursts, camera, dialogue, hud, input, particles, save, settings, sound, view } from '../stage';
-import { chapter, floorUnder, said, sayOnce, sim } from '../load';
+import { bout, chapter, floorUnder, said, sayOnce, sim } from '../load';
 import { playing } from '../flow';
 
 /** A kill freezes it a beat too (a CRIT or a blast's, longer); not again for a moment, so a rampage doesn't stutter. */
@@ -72,7 +72,7 @@ export function killFeel(big: boolean): void {
 
 /** The first time one of CULL's newer machines notices you, Rivet says how to beat it (once a save). */
 export function machineTips(): void {
-  if (!chapter || dialogue.talking) return;
+  if (!chapter || bout || dialogue.talking) return;
   const c = sim.chest();
   for (const e of sim.enemies) {
     if (!e.alive || !e.aware || !MACHINES[e.kind] || save.met.includes(`machine:${e.kind}`)) continue;

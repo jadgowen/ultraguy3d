@@ -11,7 +11,8 @@ import { keysFor } from '../keys';
 import { type Slot, currentSlot, emptySave, loadSave, pickSlot, storeSave } from '../save';
 import { type Difficulty } from '../game/difficulty';
 import { dialogue, feel, hud, input, save, settings, sound, titleScene } from './stage';
-import { bossTheme, chapter, loadChapter, replaying, setBeamT, setStarted, sim, stage, started } from './load';
+import { book, bookOpen, boutBegins, boutName } from './bout';
+import { bossTheme, bout, chapter, loadChapter, replaying, setBeamT, setStarted, sim, stage, started } from './load';
 import { menus, suits } from './menus';
 import { dress, startRepair, useKey } from './bench';
 
@@ -28,13 +29,13 @@ export let toldNotYet = false;
 let arriving: Chapter | null = null;
 
 // --- Title, playing, paused ---
-type Mode = 'title' | 'playing' | 'paused' | 'crawl' | 'missions' | 'bench';
+type Mode = 'title' | 'playing' | 'paused' | 'crawl' | 'missions' | 'bench' | 'sketchbook';
 
 export let mode: Mode = 'title';
 export let playing = false;
 
 /** In a stage (the action slots show): playing, or paused over it. */
-export const inStageNow = () => mode === 'playing' || mode === 'paused' || mode === 'missions' || mode === 'bench';
+export const inStageNow = () => mode === 'playing' || mode === 'paused' || mode === 'missions' || mode === 'bench' || mode === 'sketchbook';
 
 export function setMode(m: Mode): void {
   if (m === 'title') titleScene.begin(save.skin);
@@ -42,12 +43,14 @@ export function setMode(m: Mode): void {
   playing = m === 'playing';
   input.active = playing;
   document.body.classList.toggle('on-title', m === 'title' || m === 'crawl');
-  document.body.classList.toggle('paused', m === 'paused' || m === 'missions' || m === 'bench');
+  document.body.classList.toggle('paused', m === 'paused' || m === 'missions' || m === 'bench' || m === 'sketchbook');
+  menus.setBout(!!bout);
   if (m === 'missions') menus.showMissions();
+  else if (m === 'sketchbook') menus.showBook(book());
   else if (m === 'bench') menus.showBench(save.bolts, save.upgrades, save.levels, save.tools, suits());
   else menus.show(m === 'title' ? 'title' : m === 'paused' ? 'pause' : null);
   if (m === 'title') menus.setContinue(save.chapter !== null, save.chapter ? CHAPTERS[save.chapter].level.name : '');
-  if (m === 'paused') menus.setPlace(sim.level.name);
+  if (m === 'paused') menus.setPlace(bout ? boutName(bout) : sim.level.name);
 }
 
 /** Starts or resumes play. Called from a click or tap, which is what lets audio, pointer lock and fullscreen start. */
@@ -56,13 +59,14 @@ export function play(): void {
   input.requestLock();
   if (!started) {
     setStarted(true);
-    hud.say(sim.level.name, 2.2);
+    if (!bout) hud.say(sim.level.name, 2.2);
     sound.music(stage.music);
     sound.prefetch(bossTheme()); // (ready for the fight)
     sound.play('ready');
-    beginChapter();
+    if (bout) boutBegins();
+    else beginChapter();
     // A mission: READY, and he beams in, before anything moves
-    if (beamsIn(chapter) || beamHome) {
+    if (!bout && (beamsIn(chapter) || beamHome)) {
       setBeamT(0);
       hud.setReady(true);
     }
@@ -140,6 +144,7 @@ function beginChapter(): void {
     arriving = null;
     // CLIP's wall on the beach, once you can dash through it
     if (save.done.includes('mission7')) sim.restoreGroup('clipwallBeach');
+    if (bookOpen() && !save.met.includes('sketchbook')) hud.note('THE SKETCHBOOK', 'CULL has been drawing · it’s on an easel, down by the water', 7, '#ffd23f');
     if (!save.met.includes('hauler')) hud.note('THE HAULER', `the new home base · talk to Rivet with ${useKey()}`, 5, '#2aa8a0');
   } else if (chapter === 'hub') {
     welcome(arriving === 'prologue' ? HUB.arrive : []);
@@ -171,7 +176,7 @@ function welcome(lines: Line[]): void {
 export function newGame(slot: Slot, difficulty: Difficulty): void {
   openFile(slot);
   // From the very start: everything won in the story goes (the range's best time and the settings stay)
-  Object.assign(save, { ...emptySave(), difficulty, rangeBest: save.rangeBest, seekBest: save.seekBest, ballBest: save.ballBest, skins: save.skins, skin: save.skin });
+  Object.assign(save, { ...emptySave(), difficulty, rangeBest: save.rangeBest, seekBest: save.seekBest, ballBest: save.ballBest, records: save.records, skins: save.skins, skin: save.skin });
   storeSave(save);
   sound.music(null);
   setMode('crawl');
@@ -197,7 +202,7 @@ export function continueGame(slot?: Slot): void {
 }
 
 /** The title goes to black for a moment, and the game comes up out of it. */
-function curtain(): void {
+export function curtain(): void {
   const el = document.getElementById('curtain')!;
   el.classList.remove('go');
   void el.offsetWidth;
@@ -276,6 +281,7 @@ function goHome(): void {
 export function toTitle(): void {
   if (document.pointerLockElement) document.exitPointerLock();
   dialogue.clear();
+  dialogue.muted = false;
   feel.clear();
   sound.music('title');
   setMode('title');

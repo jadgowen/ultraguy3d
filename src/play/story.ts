@@ -1,5 +1,6 @@
 // What happens when you get somewhere, and what USE does when you're stood by something.
-import { CULL_NOW } from '../story/ending';
+import { BOOK_LINES, CULL_NOW } from '../story/ending';
+import { openBook } from './bout';
 import { CULL_GROUPS } from '../levels/prologue';
 import { nextMission, renumber } from '../story/order';
 import { NEIGHBOUR_IDS, type NeighbourId, STATIONS, nextStation, trophiesToHang, trophiesUp } from '../game/home';
@@ -18,6 +19,7 @@ export const USE_LABELS: Record<string, string> = {
   page: 'TURN IT OVER',
   home: 'TAKE US HOME',
   cull: 'SIT WITH CULL',
+  sketchbook: 'THE SKETCHBOOK',
   rivet: 'TALK TO RIVET',
   pip: 'TALK TO PIP',
   table: 'MISSION TABLE',
@@ -43,6 +45,11 @@ export function interact(id: string): void {
     else if (earnOnce(`met-${id}`)) lines = n.first;
     else lines = pick(save.done.includes('mission9') ? n.end : [...n.again, ...(n.later && save.done.includes(n.later.by) ? n.later.lines : [])]);
     storeSave(save);
+  } else if (id === 'sketchbook') {
+    if (!earnOnce('sketchbook')) return openBook();
+    storeSave(save);
+    dialogue.talk(BOOK_LINES, openBook);
+    return;
   } else if (id === 'cull') {
     lines = pick(CULL_NOW);
   } else if (id === 'radio') {

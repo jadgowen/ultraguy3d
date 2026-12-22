@@ -7,7 +7,9 @@ import { PAD_BUTTONS } from '../keys';
 import { SLOTS, currentSlot, emptySave, loadSave, storeSave } from '../save';
 import { storeSettings } from '../settings';
 import { comfort, dialogue, input, save, settings, sound } from './stage';
-import { chapter, loadChapter, sim } from './load';
+import type { Fighter } from '../levels/bouts';
+import { bout, chapter, loadChapter, sim } from './load';
+import { againBout, closeBook, leaveBout, startRematch, startSurvival } from './bout';
 import { continueGame, mode, newGame, play, toTitle } from './flow';
 import { dress } from './bench';
 
@@ -44,7 +46,7 @@ export const menus = new Menus(document.getElementById('menu')!, settings, {
   },
   suit: (id) => {
     const state = skinState(id, save.bolts, save.skins, save.skin);
-    if (state === 'wearing' || state === 'short') return;
+    if (state === 'wearing' || state === 'short' || state === 'locked') return;
     if (state === 'ok') {
       save.bolts -= SKINS[id].price;
       save.skins.push(id);
@@ -62,10 +64,16 @@ export const menus = new Menus(document.getElementById('menu')!, settings, {
   },
   resume: play,
   restart: () => {
+    if (bout) return againBout();
     if (chapter) loadChapter(chapter);
     play();
   },
   quit: toTitle,
+  survival: startSurvival,
+  bout: (who, ex) => startRematch(who as Fighter, ex),
+  again: againBout,
+  closeBook,
+  leave: leaveBout,
   sound: (kind) => (kind === 'move' ? sound.play('select', { volume: 0.16, rate: 1.7 }) : sound.play('select', { volume: 0.4, rate: 1.15 })),
   settingsChanged: (s) => {
     storeSettings(s);
@@ -76,7 +84,7 @@ export const menus = new Menus(document.getElementById('menu')!, settings, {
     input.capturing = on;
   },
   eraseSave: () => {
-    Object.assign(save, emptySave(), { difficulty: save.difficulty, rangeBest: save.rangeBest, seekBest: save.seekBest, ballBest: save.ballBest, skins: save.skins, skin: save.skin });
+    Object.assign(save, emptySave(), { difficulty: save.difficulty, rangeBest: save.rangeBest, seekBest: save.seekBest, ballBest: save.ballBest, records: save.records, skins: save.skins, skin: save.skin });
     storeSave(save);
     menus.setContinue(false);
     sim.equip('buster');
@@ -113,6 +121,7 @@ export function menuInput(dt: number): void {
     if (pp.has('B')) menus.back();
     if (pp.has('START')) {
       if (mode === 'paused' || mode === 'missions' || mode === 'bench') play();
+      else if (mode === 'sketchbook') closeBook();
       else if (mode === 'title') menus.activate();
     }
   }

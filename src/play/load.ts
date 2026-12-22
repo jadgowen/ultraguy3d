@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { type MusicName } from '../audio';
 import { Sim } from '../game/sim';
 import { DEFAULT_THEME, type Level, type Theme } from '../game/level';
-import { BOSS_THEMES, CHAPTERS, type Chapter } from '../levels';
+import { MISSIONS, BOSS_THEMES, CHAPTERS, type Chapter } from '../levels';
 import { Ending } from './ending';
 import { WalkerToys } from '../render/walkerToys';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -55,6 +55,10 @@ import { MiniMeshes } from '../render/minicity';
 import { trophiesUp } from '../game/home';
 import { HomeToys } from '../render/homeToys';
 import { haulerNow } from '../levels/hauler';
+import { type Fighter, boutLevel, chapterOf, toBoss } from '../levels/bouts';
+import { type Run, carryIn, runLevels } from '../game/survival';
+import { ExMeshes } from '../render/ex';
+import { SketchbookMeshes } from '../render/sketchbook';
 import { StoryMeshes } from '../render/story';
 import { type Scenery, buildScenery } from '../render/scenery';
 import { DoorMeshes, GoalMesh, buildWorld, disposeTree, mistSky, skyLight, screenTexture, waterSeenFrom } from '../render/world';
@@ -240,9 +244,49 @@ export let wasUnder = false;
 /** The loaded hero model (the fall's UltraGuy is a copy of it). */
 export let heroGltf: GLTF | null = null;
 
+/** A bout from the Sketchbook (src/play/bout.ts), if that's what this is. None of it's the story: nothing here's written down
+ *  as done, or where you're up to. */
+export interface Bout {
+  who: Fighter | null;
+  ex: boolean;
+  /** Fighting it, this long; hit, this many times. */
+  t: number;
+  hits: number;
+  /** SURVIVAL: how it's going. (null: one boss, and that's it.) */
+  run: Run | null;
+  /** It's over: only the page to look at. */
+  over: boolean;
+}
+export let bout: Bout | null = null;
+
+/** Straight to a boss, or (nobody) SURVIVAL's ring. */
+export function loadBout(b: Bout): void {
+  bout = b;
+  const who = b.who, id: Chapter = who ? chapterOf(who) : 'sketchbook', level = who && who !== 'skybox' ? boutLevel(who, b.ex) : CHAPTERS[id].level;
+  chapter = id;
+  replaying = true;
+  hauler = 'away';
+  build({ level, music: bossTheme() }, new Sim(level, Math.random, [], { tools: save.tools, notes: save.notes, upgrades: save.upgrades, levels: b.run ? runLevels(b.run, save.levels) : { ...save.levels }, bolts: false }));
+  dialogue.muted = true;
+  sim.exMode = b.ex;
+  if (who && who !== 'skybox') toBoss(sim, who);
+  if (b.run) {
+    carryIn(b.run, sim);
+    sim.blastK = 1 - 0.25 * (b.run.have.sharp ?? 0);
+  }
+  exMeshes = new ExMeshes(stageRoot!, MISSIONS.find((m) => m.id === id)?.colour ?? '#ff4a4a');
+  sketchbook = who ? null : new SketchbookMeshes(stageRoot!);
+  setFlight(who === 'skybox', b.ex ? 'ex' : 'plain');
+}
+/** What EX draws; and the ring, dressed (its pencils, what's in the air to pick). */
+export let exMeshes: ExMeshes | null = null;
+export let sketchbook: SketchbookMeshes | null = null;
+
 /** A chapter of the story: no boss weapons or tools yet (they're won in the missions). */
 export function loadChapter(id: Chapter): void {
   if (id === 'hub') id = homeBase();
+  bout = null;
+  dialogue.muted = false;
   chapter = id;
   if (id !== 'finish') replaying = (id.startsWith('mission') || id === 'sortie') && save.done.includes(id);
   hauler = 'away';
@@ -292,6 +336,7 @@ export function build(info: { level: Level; music: MusicName }, s: Sim): void {
   sim = s;
   dialogue.clear();
   sim.restartAfterClear = false; // a clear takes you home
+  exMeshes = sketchbook = null;
   const root = (stageRoot = new THREE.Group());
   stills = new Stills(root);
   scene.add(root);

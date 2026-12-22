@@ -9,7 +9,8 @@ import { abilityViews } from '../game/abilities';
 import { WALKER } from '../story/script';
 import { SeenHud } from '../seenHud';
 import { abilityKeys, camera, dialogue, hud, save, sound } from './stage';
-import { chapter, rampage, rangeMeshes, said, seekHold, sim } from './load';
+import { boutLine } from './bout';
+import { bout, chapter, rampage, rangeMeshes, said, seekHold, sim } from './load';
 import { rangeCount, rangeHold, setRangeCount, setRangeHold, updateHomeToys } from './home';
 import { inStageNow, playing } from './flow';
 
@@ -31,7 +32,7 @@ export function readouts(dt: number): void {
   // Its last phase: its music turns too (only a boss's own: src/audio.ts lastPhase)
   if (b && b.mode !== 'dormant' && b.mode !== 'intro' && b.mode !== 'dying' && b.mode !== 'dead' && phase2(b)) sound.lastPhase();
   const mini = sim.miniBar();
-  hud.setBoss(!b || b.mode === 'dormant' || b.mode === 'dead' ? mini : { name: b.cull?.full || b.mode === 'transform' ? 'CULL, FULL VIEW' : BOSS_DEFS[b.kind].name, hp: b.mode === 'intro' ? b.introFill * b.hp : b.hp, max: bossMax });
+  hud.setBoss(!b || b.mode === 'dormant' || b.mode === 'dead' ? mini : { name: b.cull?.full || b.mode === 'transform' ? `CULL, FULL VIEW${sim.exMode ? ' EX' : ''}` : BOSS_DEFS[b.kind].name + (sim.exMode ? ' EX' : ''), hp: b.mode === 'intro' ? b.introFill * b.hp : b.hp, max: bossMax });
   hud.setEnemies(sim.enemiesLeft, chapter ? 0 : sim.enemies.length); // the story doesn't count
   hud.setBolts(chapter ? save.bolts : null, chapter === 'hauler', dt);
   if (sim.viewports) {
@@ -96,4 +97,5 @@ export function readouts(dt: number): void {
     hud.setScore(rampage.t > 0 && rampage.n >= 3 ? `RAMPAGE ×${rampage.n}` : '');
   }
   if (sim.cores.length) hud.setScore(`PYLONS DOWN ${sim.coresBroken}/${sim.cores.length}${sim.coresStanding ? ` · FACE POWERED BY ${sim.coresStanding}` : ''}`);
+  if (bout) hud.setScore(boutLine());
 }

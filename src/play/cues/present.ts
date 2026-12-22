@@ -4,6 +4,7 @@ import type { SimEvent } from '../../game/sim';
 import { sim } from '../load';
 import { camera } from '../stage';
 import { bladeCues } from './blades';
+import { boutCues } from './bout';
 import { BOSS_BLOWS, bossBlow, machineSounds, machineTips } from './blows';
 import { cullCues } from './cull';
 import { darkCues } from './dark';
@@ -19,7 +20,7 @@ import { trickCues } from './tricks';
 import { turningCues } from './turning';
 
 /** Each says whether it was one of its own. */
-const CUES: readonly ((ev: SimEvent, heard: Heard) => boolean)[] = [fightCues, stageCues, bladeCues, railCues, trickCues, townCues, turningCues, cullCues, depthCues, reefCues, darkCues, homeCues];
+const CUES: readonly ((ev: SimEvent, heard: Heard) => boolean)[] = [boutCues, fightCues, stageCues, bladeCues, railCues, trickCues, townCues, turningCues, cullCues, depthCues, reefCues, darkCues, homeCues];
 
 export function present(): void {
   machineTips();

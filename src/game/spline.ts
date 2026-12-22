@@ -148,6 +148,8 @@ export interface SplineState {
   hold: number;
   /** The phrases left in the bag, and the last lane left clear. */
   bag: string[];
+  /** As CULL's drawn it since (src/game/ex.ts): it writes closer together, and has more to say. */
+  ex: boolean;
   charge: { lane: SLane; stage: 'mark' | 'run' | 'mark2' | 'overtake' | 'back'; t: number } | null;
   line: SplineLine | null;
   /** Its line's rail (as much as it's drawn), its nodes. */
@@ -281,7 +283,7 @@ export function createSpline(spawn: Vec3): SplineState {
     ps: -SPLINE.spur - 6, lat: 0, up: 0, lane: 0, speed: 0,
     act: 'wait', t: 0, phase: 0, hd, hlat: 0, hup: SPLINE.height, head: trackPoint(track, 0, 0, SPLINE.height),
     handles: [SPLINE.handle.hp, SPLINE.handle.hp], reach: [-SPLINE.handle.out, SPLINE.handle.out],
-    hazards: [], said: 0, nextAt: 24, hold: 0, bag: [], charge: null, line: null, rail: null, nodes: [], path: [], volley: SPLINE.patience,
+    hazards: [], said: 0, nextAt: 24, hold: 0, bag: [], ex: false, charge: null, line: null, rail: null, nodes: [], path: [], volley: SPLINE.patience,
   };
 }
 
@@ -446,10 +448,19 @@ const PHRASES: readonly string[][] = [
   ['charge2', 'weave', 'leap', 'beams', 'eraseLash'],
   ['weave', 'leap', 'knots'],
 ];
+/** EX: its own phrases on top, a new one each phase. */
+const EX_PHRASES: readonly string[][] = [
+  ['zip', 'lashes', 'knots', 'beams'],
+  ['crossfire', 'zip', 'charge', 'erase', 'weave'],
+  ['hopscotch', 'crossfire', 'charge2', 'zip', 'weave'],
+  ['hopscotch', 'zip', 'weave'],
+];
+/** How far apart the things it writes are. */
+const spaced = (s: SplineState): number => SPLINE.spacing[s.phase] * (s.ex ? 0.92 : 1);
 
 /** The next phrase, from `at` along the circuit: it says how far it goes, and how long it's held for. */
 function phrase(b: Boss, what: string, at: number, rng: () => number, out: SplineOut): void {
-  const s = b.spline!, gap = SPLINE.spacing[s.phase];
+  const s = b.spline!, gap = spaced(s);
   let end = at;
   let clear = s.lane;
   const row = (x: number) => {
@@ -486,6 +497,31 @@ function phrase(b: Boss, what: string, at: number, rng: () => number, out: Splin
       end = 0; // (it's the time that counts, not how far)
       break;
     }
+    // --- EX's own ---
+    // A zip: six rows, close: hop, hop, hop
+    case 'zip':
+      for (let i = 0; i < 6; i++) row(at + i * gap * 0.8);
+      out.events.push('knots');
+      break;
+    // Beams along the rails, and lashes across them, at once
+    case 'crossfire': {
+      const warn = SPLINE.beam.warn[s.phase], each = warn + SPLINE.beam.on + SPLINE.beam.rest;
+      for (let i = 0; i < 2; i++) s.hazards.push({ kind: 'beam', lanes: [], t: -0.2 - i * each, warn });
+      s.hold = 0.2 + 2 * each;
+      const first = rng() < 0.5;
+      for (let i = 0; i < 2; i++) lash(at + (i + 0.5) * gap * 1.5, i % 2 === 0 ? first : !first);
+      out.events.push('lash');
+      break;
+    }
+    // A gap in all three, and a row the other side of it; and again
+    case 'hopscotch':
+      for (let i = 0; i < 2; i++) {
+        const x = at + i * (gap * 2 + SPLINE.gap.leap);
+        s.hazards.push({ kind: 'gap', lanes: [...SLANES], from: x, to: x + SPLINE.gap.leap, t: 0 });
+        row(x + SPLINE.gap.leap + gap);
+      }
+      out.events.push('erase');
+      break;
     case 'erase':
     case 'eraseLash':
       clear = nextClear(clear, rng);
@@ -515,18 +551,19 @@ function phrase(b: Boss, what: string, at: number, rng: () => number, out: Splin
 }
 
 /** How far ahead of you the next thing goes: clear of what's there, and with time to see it. */
-const reachFrom = (s: SplineState): number => Math.max(s.nextAt + SPLINE.spacing[s.phase], s.ps + Math.max(SPLINE.reach, s.speed * SPLINE.reachTime));
+const reachFrom = (s: SplineState): number => Math.max(s.nextAt + spaced(s), s.ps + Math.max(SPLINE.reach, s.speed * SPLINE.reachTime));
 
 /** The next phrase from the bag (it says each before it says any again). */
 function nextPhrase(s: SplineState, rng: () => number): string {
   if (!s.bag.length) {
-    s.bag = [...PHRASES[s.phase]];
+    const says = (s.ex ? EX_PHRASES : PHRASES)[s.phase];
+    s.bag = [...says];
     for (let i = s.bag.length - 1; i > 0; i--) {
       const j = Math.min(i, Math.floor(rng() * (i + 1)));
       [s.bag[i], s.bag[j]] = [s.bag[j], s.bag[i]];
     }
     // (a new phase opens with its new trick)
-    const lead = PHRASES[s.phase][0];
+    const lead = says[0];
     s.bag = [...s.bag.filter((k) => k !== lead), lead];
   }
   return s.bag.pop()!;
@@ -703,7 +740,7 @@ export function stepSpline(b: Boss, dt: number, ctx: BossContext): SplineOut {
         s.said++;
         const what = nextPhrase(s, ctx.rng);
         // (a charge, or its handles, want the rails to themselves)
-        if ((what === 'beams' || what.startsWith('charge')) && s.ps < s.nextAt + 1) {
+        if ((what === 'beams' || what === 'crossfire' || what.startsWith('charge')) && s.ps < s.nextAt + 1) {
           s.bag.push(what);
           s.said--;
         } else phrase(b, what, reachFrom(s), ctx.rng, out);

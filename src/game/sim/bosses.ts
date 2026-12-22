@@ -9,9 +9,10 @@ import {
 import { FACE } from '../face';
 import { RAY, popReflection } from '../ray';
 import { WATCH, hitWatcher, turnMirror, watcherEye } from '../watch';
-import { type Boss, VOLT, bossCentre, bossDef, bossTouches, boltHits, startIntro, stepBoss } from '../boss';
+import { BOSS_DEFS, type Boss, VOLT, bossCentre, bossDef, bossTouches, boltHits, startIntro, stepBoss } from '../boss';
 import { FOG, handSolid, hitHand, lightLantern, popShape } from '../fog';
 import { GLOW, lightLamp, popLure } from '../glow';
+import { EX, type ExState, createEx, exTempo, hitSeeker, stepEx } from '../ex';
 import { NORMAL, breakLock, locksLeft } from '../normal';
 import { ghosted } from '../clipdash';
 import { handleLive, onIsland, shoveClip } from '../clip';
@@ -219,6 +220,12 @@ export function bossExtras(sim: Sim): { pos: Vec3; radius: number; alive: boolea
       return false;
     } });
   }
+  // EX: what's drifting at you
+  for (const m of sim.ex?.marks ?? []) if (m.kind === 'seeker') out.push({ pos: m.pos, radius: EX.seeker.radius + 0.2, alive: m.t >= 0 && m.t < m.life, key: m.key, hit: (dmg) => {
+    if (!hitSeeker(m, dmg)) return false;
+    sim.emit({ type: 'ex', what: 'popped', at: { ...m.pos } });
+    return true;
+  } });
   const f = b?.fog;
   if (f && b) {
     for (const i of [0, 1] as const) out.push({ pos: f.hands[i].pos, radius: FOG.hand.radius, alive: handSolid(b, i), key: f.hands[i], hit: (dmg) => {
@@ -242,6 +249,20 @@ export function bossExtras(sim: Sim): { pos: Vec3; radius: number; alive: boolea
     } }));
   }
   return out;
+}
+
+/** EX: what CULL's drawn on top of its fight (src/game/ex.ts). */
+function exDoes(sim: Sim, ex: ExState, b: Boss, dt: number): void {
+  const p = sim.player;
+  const o = stepEx(ex, dt, {
+    feet: p.pos, chest: sim.chest(), vel: p.vel, yaw: p.yaw, grounded: p.grounded, eye: sim.eye(), look: lookDir(p.yaw, p.pitch), rng: sim.rng,
+    safe: sim.invuln > 0 || sim.dying > 0 || ghosted(sim.clipDash),
+    floor: (x, z, y) => { const f = sim.floorAt(x, z, y + 1.2); return f !== null && Math.abs(f - y) < 1.3 ? f : null; },
+    aloft: sim.plunging || sim.tiled || !!sim.grind || !!sim.carry || b.clip?.act === 4 || b.cull?.full?.stage === 'inside',
+  }, BOSS_DEFS[b.kind].hp);
+  if (o.call) sim.emit({ type: 'exCall', ...o.call });
+  for (const e of o.events) sim.emit({ type: 'ex', what: e.what, at: { ...e.at } });
+  if (o.hurt) sim.hurt(o.hurt.damage, o.hurt.from);
 }
 
 /** One step of its fight. True when that's the end of it (you've won: nothing else happens this step). */
@@ -382,11 +403,16 @@ export function bossStep(sim: Sim, b: Boss, p: Sim['player'], dt: number, solids
   }
   const wasDying = b.mode === 'dying';
   if (b.spline) b.spline.on = !sim.grind ? null : sim.grind.rail === b.spline.rail ? 'line' : 'lane';
-  const out = stepBoss(b, dt, { feet: p.pos, chest: sim.chest(), rng: sim.rng, sight: (x, y) => sim.sight(x, y), eye: sim.eye(), look: lookDir(p.yaw, p.pitch), riding: !!sim.grind && isEdge(b.cull?.full, sim.grind.rail), body: bodyBox(p.pos, bodyOf(p)), grounded: p.grounded, hollows: sim.enemies.filter((e) => e.alive && e.kind === 'hollow').length, ghost: ghosted(sim.clipDash), safe: sim.invuln > 0 || sim.dying > 0, ...(b.cull && sim.arena ? { spots: sim.arena.tiles.filter((t) => t.state === 'here' && !t.dropped && !t.ringed && t.zap < 0 && !t.slide).map((t) => ({ ...t.at })) } : {}) });
+  if (sim.exMode && sim.ex?.boss !== b) {
+    sim.ex = createEx(b);
+    if (b.spline) b.spline.ex = true;
+  }
+  const out = stepBoss(b, sim.ex ? dt * exTempo(b, BOSS_DEFS[b.kind].hp) : dt, { feet: p.pos, chest: sim.chest(), rng: sim.rng, sight: (x, y) => sim.sight(x, y), eye: sim.eye(), look: lookDir(p.yaw, p.pitch), riding: !!sim.grind && isEdge(b.cull?.full, sim.grind.rail), body: bodyBox(p.pos, bodyOf(p)), grounded: p.grounded, hollows: sim.enemies.filter((e) => e.alive && e.kind === 'hollow').length, ghost: ghosted(sim.clipDash), safe: sim.invuln > 0 || sim.dying > 0, ...(b.cull && sim.arena ? { spots: sim.arena.tiles.filter((t) => t.state === 'here' && !t.dropped && !t.ringed && t.zap < 0 && !t.slide).map((t) => ({ ...t.at })) } : {}) });
   for (const s of out.shots) {
     sim.enemyShots.push(s);
     sim.emit({ type: 'enemyFire', at: { ...s.pos } });
   }
+  if (sim.ex) exDoes(sim, sim.ex, b, dt);
   if (out.marked) sim.emit({ type: 'strikeMarked', at: { ...b.strikes[b.strikes.length - 1].pos } });
   for (const bolt of out.bolts) {
     sim.emit({ type: 'bolt', at: { ...bolt.pos } });
