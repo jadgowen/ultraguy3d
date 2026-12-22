@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { BEAM_IN, BEAM_OUT, BEAM_OUT_TOTAL, BEAM_TOTAL, beamHolds, beamOutAt, beamOutPhase, beamPhase, beamsIn, beamsOut, heroFormed, heroStays } from '../src/game/beamin';
 import { SHELL, Sim, VICTORY_TIME } from '../src/game/sim';
 import { HAULER } from '../src/levels/hauler';
-import { ALL_TOOLS } from '../src/game/tools';
+import { ALL_TOOLS, WORN_TOOLS, type ToolId } from '../src/game/tools';
+import { stepForging } from '../src/render/kit';
 import { FIT } from '../src/story/script';
 
 describe('beaming in', () => {
@@ -66,5 +67,16 @@ describe("Rivet's fitting", () => {
     expect(sim.tools.has('springBoots')).toBe(true);
     sim.fitTool('aegisShell');
     expect(sim.shell).toBe(SHELL.max); // the shell comes on full
+  });
+});
+
+describe('forged onto him', () => {
+  it('ends, whatever it is: the ones with nothing to wear (the Vertex Boots, the Clip Dash) too', () => {
+    const forging = new Map<ToolId, number>(ALL_TOOLS.map((t) => [t, 0]));
+    const wears = (t: ToolId) => WORN_TOOLS.includes(t);
+    for (let i = 0; i < 300; i++) stepForging(forging, 1 / 60, wears);
+    expect(forging.has('springBoots')).toBe(false);
+    expect(forging.has('clipDash')).toBe(false);
+    expect(forging.has('edgeBlade')).toBe(true); // (its piece takes it off, when it's settled)
   });
 });

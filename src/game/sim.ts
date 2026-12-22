@@ -562,8 +562,8 @@ export type SimEvent =
   /** CULL called up a hollow. */
   | { type: 'hollowCalled'; at: Vec3 }
   /** FULL VIEW plays back one of its lieutenants (its ghost, where); VOLT's bolts or VERTEX's slam came down. */
-  | { type: 'cullEcho'; at: Vec3; kind: 'volt' | 'edge' | 'vertex' }
-  | { type: 'echoStrike'; at: Vec3; kind: 'volt' | 'edge' | 'vertex' }
+  | { type: 'cullEcho'; at: Vec3; kind: 'depth' | 'edge' | 'vertex' }
+  | { type: 'echoStrike'; at: Vec3; kind: 'depth' | 'edge' | 'vertex' }
   /** Down to its last: the stare. Your eyes came onto its lens, went off it; it jinked. */
   /** CULL's fight, a thing at a time (src/game/cull.ts CullCue); one of its panels caught you; its iris. */
   | { type: 'cull'; what: CullCue | 'panelHit' | 'iris' | 'irisWarn' | 'inside'; at: Vec3 }
@@ -591,7 +591,7 @@ export class Sim {
   readonly upgrades: Set<UpgradeId>;
   /** Machines drop bolts (the story). */
   private readonly boltDrops: boolean;
-  /** The player's movement, with the Spring Coils' higher double jump if fitted. */
+  /** The player's movement, with the High Kick' higher double jump if fitted. */
   private tuning: Tuning = TUNING;
   doors: Door[] = [];
   boss: Boss | null = null;
@@ -641,7 +641,7 @@ export class Sim {
   private healTimer = 0;
   private cleared = false;
   private solidsNow: Box[] = [];
-  /** Tools he has (the Spring Boots give the double jump). */
+  /** Tools he has (the Vertex Boots give the double jump). */
   readonly tools: Set<ToolId>;
   /** Watched ground's state, by block. */
   readonly watch = new Map<Block, WatchState>();
@@ -5885,7 +5885,7 @@ export class Sim {
         if (uo.risen) this.emit({ type: 'fullView', at: bossCentre(b) });
         if (uo.framed) this.emit({ type: 'cullFramed', at: { ...p.pos } });
         if (uo.echo) this.emit({ type: 'cullEcho', at: { ...b.cull.full!.echo!.ghost }, kind: uo.echo });
-        for (const at of uo.strikes) this.emit({ type: 'echoStrike', at, kind: b.cull.full?.echo?.kind ?? 'volt' });
+        for (const at of uo.strikes) this.emit({ type: 'echoStrike', at, kind: b.cull.full?.echo?.kind ?? 'depth' });
         if (uo.echoHurt) this.hurt(uo.echoHurt.damage, uo.echoHurt.at);
         if (uo.captured) {
           this.emit({ type: 'cullCaptured', at: { ...p.pos } });

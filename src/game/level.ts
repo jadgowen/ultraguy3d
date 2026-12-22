@@ -258,7 +258,7 @@ export interface Level {
   notes?: Placed[];
   /** Characters standing around (Rivet, Pip...). */
   npcs?: Placed[];
-  /** Scenery the story moves (Black Jared's food truck...). */
+  /** Scenery the story moves (Rivet's Hauler, his tow truck...). */
   props?: Placed[];
   /** Where enemies come from (FACE's collectors, from the deep). */
   spawners?: Vec3[];

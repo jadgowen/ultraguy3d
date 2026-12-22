@@ -128,7 +128,7 @@ import { Undersea, deepAir } from './render/undersea';
 import { SpikeMeshes } from './render/spikes';
 import { FACE, domePower, panelBuilt } from './game/face';
 import { VERTEX } from './game/vertex';
-import { TOOLS, type ToolId } from './game/tools';
+import { TOOLS, type ToolId, HELD_TOOLS } from './game/tools';
 import { FINALE, HAND_BACK } from './game/finale';
 import { Finale, type FinaleCue, STYLE } from './render/finale';
 import { NO_LEVELS, UPGRADES, canBuy, canLevel, levelPrice } from './game/upgrades';
@@ -311,8 +311,6 @@ let chapter: Chapter | null = null;
 /** This mission's boss's own music (its two phases), or the shared one. */
 const bossTheme = (): MusicName => (chapter && BOSS_THEMES[chapter]) || 'boss';
 let storyMeshes!: StoryMeshes;
-/** The Prologue: the street gets culled once Black Jared's truck is out of it. */
-let cullOnceParked = false;
 /** The end of Act 1: the Hauler isn't here yet, is flying in, or is down with its ramp out. */
 let hauler: 'away' | 'coming' | 'here' = 'away';
 /** It said "not yet" to you walking aboard early. */
@@ -475,7 +473,7 @@ function loadChapter(id: Chapter): void {
   hauler = 'away';
   save.chapter = id;
   storeSave(save);
-  build(CHAPTERS[id], new Sim(CHAPTERS[id].level, Math.random, [], { tools: save.tools.filter((t) => !save.fitting.includes(t)), notes: save.notes, upgrades: save.upgrades, levels: save.levels, bolts: true }));
+  build(CHAPTERS[id], new Sim(CHAPTERS[id].level, Math.random, [], { tools: save.tools.filter((t) => (!save.fitting.includes(t) || HELD_TOOLS.includes(t))), notes: save.notes, upgrades: save.upgrades, levels: save.levels, bolts: true }));
   setFlight(id === 'sortie');
   // Back from the Works: Rivet's Viewport Gun on his bench
   if (id === 'hauler') storyMeshes.setBenchGun(save.done.includes('depthworks'));
@@ -521,7 +519,6 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   stage = info;
   sim = s;
   dialogue.clear();
-  cullOnceParked = false;
   sim.restartAfterClear = false; // a clear takes you home
   const root = (stageRoot = new THREE.Group());
   scene.add(root);
@@ -782,7 +779,7 @@ function beginChapter(): void {
     hud.note('HOME', 'back to the workshop', 4, '#ffb070');
   } else if (chapter === 'hauler') {
     // (Back from a boss with something of theirs: Rivet fits it first, and says the rest after)
-    welcome(arriving === 'homecoming' ? HAULER.arrive : arriving === 'mission5' ? HAULER.back5 : arriving === 'depthworks' ? HAULER.backDepth : arriving === 'mission8' ? HAULER.back8 : arriving === 'walker' ? HAULER.backWalker : arriving === 'vantage' ? HAULER.backVantage : arriving === 'railyard' ? HAULER.backRail : arriving === 'mission9' ? HAULER.back9 : []);
+    welcome(arriving === 'homecoming' ? HAULER.arrive : arriving === 'mission3' ? HAULER.back3 : arriving === 'mission4' ? HAULER.back4 : arriving === 'mission6' ? HAULER.back6 : arriving === 'mission7' ? HAULER.back7 : arriving === 'mission5' ? HAULER.back5 : arriving === 'depthworks' ? HAULER.backDepth : arriving === 'mission8' ? HAULER.back8 : arriving === 'walker' ? HAULER.backWalker : arriving === 'vantage' ? HAULER.backVantage : arriving === 'railyard' ? HAULER.backRail : arriving === 'mission9' ? HAULER.back9 : []);
     if (arriving === 'sortie') startRepair();
     arriving = null;
     // CLIP's wall on the beach, once you can dash through it
@@ -796,7 +793,7 @@ function beginChapter(): void {
   }
 }
 
-/** Home: the welcome-back lines, or, with something to fit, he stands by Rivet and the lines wait for it. */
+/** Home: the welcome-back lines, or, with something to see to at the bench, he stands by Rivet and the lines wait for it. */
 function welcome(lines: Line[]): void {
   if (!save.fitting.length) {
     if (lines.length) dialogue.radio(lines);
@@ -861,7 +858,7 @@ function stepFit(dt: number): void {
     particles.burst(at, ['#ffffff', t.colour], 40, 5, 0.08, 0.6, 2);
     sound.play('checkpoint', { volume: 0.8 });
     sound.play('zap', { volume: 0.5, rate: 1.4 });
-    hud.say(`${t.name} FITTED`, 2.5);
+    hud.say(HELD_TOOLS.includes(tool) ? `${t.name}: MADE TO FIT` : `${t.name} FITTED`, 2.5);
   }
   if (fit.t >= FIT_SHOW) {
     fit = null;
@@ -928,7 +925,7 @@ const USE_LABELS: Record<string, string> = {
   range: 'START THE RANGE',
   wall: 'TROPHY WALL',
   notes: 'NOTES BOARD',
-  jared: 'TALK TO JARED',
+  truck: "RIVET'S TOW TRUCK",
 };
 
 /** Pressed the use button at something in the workshop. */
@@ -953,7 +950,7 @@ function interact(id: string): void {
       storeSave(save);
     }
   } else if (id === 'pip') lines = pick(chapter === 'hauler' ? (save.done.includes('mission5') ? HAULER.pipBack : HAULER.pip) : HUB.pip);
-  else if (id === 'jared') lines = pick(HAULER.jared);
+  else if (id === 'truck') lines = pick(HAULER.truck);
   else if (id === 'table' && chapter === 'hauler') {
     // (The Depth Works comes before RAY: a save that's already past RAY skips it, and it's on the missions list)
     // (In story order, src/story/order.ts: a save past where a new mission goes is offered it first)
@@ -1028,7 +1025,7 @@ function interact(id: string): void {
     lines = HUB.tableDone;
   } else if (id === 'wall') {
     lines = save.done.includes('mission1')
-        ? [{ who: 'WALL', text: `THE TROPHY WALL. One of VERTEX's springs hangs in the first space. ${TROPHIES.length - 1} to go.` }]
+        ? [{ who: 'WALL', text: `THE TROPHY WALL. VERTEX's great spring hangs in the first space. ${TROPHIES.length - 1} to go.` }]
         : HUB.wall;
   }
   else if (id === 'range') {
@@ -1200,13 +1197,8 @@ function storyTrigger(id: string): void {
   const hint = HINTS[id];
   if (hint) hud.note(...hint, 5, '#9fd8ff');
   if (id === 'cull') {
-    // The street goes the moment you're not looking (a truck on it, if there is one, gets out first)
-    const truck = sim.level.props?.find((p) => p.id === 'truck');
-    if (truck) {
-      const { x, y, z } = truck.pos;
-      storyMeshes.truckEscape([{ x, y, z: z - 6 }, { x: x - 3, y, z: z - 14 }]);
-      cullOnceParked = true;
-    } else sim.cullWhenUnseen('street');
+    // The street goes the moment you're not looking
+    sim.cullWhenUnseen('street');
     return;
   }
   if (id === 'arrive') {
@@ -2748,8 +2740,8 @@ function present(): void {
         particles.burst(ev.at, ['#ffffff', '#ff2a3a', ECHO_COLOURS[ev.kind]], 40, 6, 0.1, 0.6, 0);
         sound.play('glitch', { volume: 0.9, rate: 0.55 });
         sound.play('chargeShot', { volume: 0.6, rate: 0.7 });
-        hud.note(`ECHO: ${name}`, ev.kind === 'volt' ? 'KEEP MOVING' : 'JUMP IT', 1.4, ECHO_COLOURS[ev.kind]);
-        const key = ev.kind === 'volt' ? 'echoVolt' : ev.kind === 'edge' ? 'echoEdge' : 'echoVertex';
+        hud.note(`ECHO: ${name}`, ev.kind === 'depth' ? 'KEEP MOVING' : 'JUMP IT', 1.4, ECHO_COLOURS[ev.kind]);
+        const key = ev.kind === 'depth' ? 'echoDepth' : ev.kind === 'edge' ? 'echoEdge' : 'echoVertex';
         if (!said.has(key)) {
           said.add(key);
           dialogue.radio(MISSION9[key], true);
@@ -2758,7 +2750,7 @@ function present(): void {
       }
       case 'echoStrike':
         particles.burst(ev.at, ['#ffffff', ECHO_COLOURS[ev.kind]], 24, 6, 0.1, 0.5, 2);
-        sound.play(ev.kind === 'volt' ? 'zap' : 'punchBlock', { volume: 0.7, rate: ev.kind === 'volt' ? 0.8 : 0.5, at: ev.at, listener: ear, facing: sim.player.yaw });
+        sound.play(ev.kind === 'depth' ? 'zap' : 'punchBlock', { volume: 0.7, rate: ev.kind === 'depth' ? 0.8 : 0.5, at: ev.at, listener: ear, facing: sim.player.yaw });
         if (ev.kind === 'vertex') shake = Math.max(shake, 0.4);
         break;
       case 'tileWarn':
@@ -3292,8 +3284,8 @@ function present(): void {
         save.chapter = 'hub';
         storeSave(save);
         if (!chapter) hero.forge(ev.id);
-        hud.say(`YOU GOT ${t.name}`, VICTORY_TIME);
-        hud.note(t.blurb.toUpperCase(), chapter ? 'take it home: Rivet will fit it' : toolHow(ev.id), VICTORY_TIME, t.colour);
+        hud.say(HELD_TOOLS.includes(ev.id) ? `${t.name}: YOURS TO KEEP` : `YOU GOT ${t.name}`, VICTORY_TIME);
+        hud.note(t.blurb.toUpperCase(), chapter && !HELD_TOOLS.includes(ev.id) ? 'take it home: Rivet will fit it' : toolHow(ev.id), VICTORY_TIME, t.colour);
         dialogue.radio(chapter === 'mission7' ? MISSION7.won : chapter === 'mission6' ? MISSION6.won : chapter === 'mission5' ? MISSION5.won : chapter === 'mission4' ? MISSION4.won : chapter === 'mission3' ? MISSION3.won : chapter === 'mission2' ? MISSION2.won : MISSION1.won);
         if (ev.id === 'aegisShell') hud.setShell(sim.shell);
         break;
@@ -4212,7 +4204,7 @@ function setNear(n: number): void {
  */
 /** How long the cinematic that's playing runs. */
 /** FULL VIEW's echoes: each lieutenant's colour. */
-const ECHO_COLOURS = { volt: '#ffe23a', edge: '#ff5ae0', vertex: '#7cff6a' } as const;
+const ECHO_COLOURS = { depth: '#9adfff', edge: '#ff5ae0', vertex: '#7cff6a' } as const;
 
 /** What CULL does, seen and heard (src/game/cull.ts). */
 function cullCue(what: Extract<SimEvent, { type: 'cull' }>['what'], at: Vec3, ear: Vec3): void {
@@ -6668,7 +6660,7 @@ function frame(now: number): void {
     shown: blinkOn,
     time: sim.time - (1 - blend.at) * STEP, // (in between steps, as he's drawn)
     kit: {
-      tools: save.fitting.length ? new Set([...sim.tools].filter((t) => !save.fitting.includes(t))) : sim.tools, // (not on him till Rivet's fitted it)
+      tools: save.fitting.length ? new Set([...sim.tools].filter((t) => (!save.fitting.includes(t) || HELD_TOOLS.includes(t)))) : sim.tools, // (not on him till Rivet's fitted it)
       shell: sim.tools.has('aegisShell') ? sim.shell / sim.maxShell : 0,
       grip: sim.grip,
       lineTo: sim.line?.to ?? null,
@@ -7174,10 +7166,6 @@ function frame(now: number): void {
     sound.play('land', { volume: 1, rate: 0.5 });
     sound.play('door', { volume: 0.8 });
     dialogue.radio(HOMECOMING.ramp);
-  }
-  if (cullOnceParked && !storyMeshes.truckDriving) {
-    cullOnceParked = false;
-    sim.cullWhenUnseen('street');
   }
   const walkerUse = input.useAvailable ? sim.walkerUse : null;
   const toyUse = input.useAvailable ? sim.illusionUse : null;

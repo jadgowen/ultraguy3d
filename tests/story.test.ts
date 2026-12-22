@@ -70,7 +70,7 @@ describe('watched ground', () => {
 });
 
 describe('the Prologue', () => {
-  it('has its story beats, a note, the store and Rivet\'s garage (no Black Jared yet)', () => {
+  it('has its story beats, a note, the store and Rivet\'s garage', () => {
     const ids = PROLOGUE.triggers!.map((t) => t.id).sort();
     expect(ids).toEqual(['arrive', 'bridge', 'cull', 'jump', 'shoot', 'slide', 'workshop']);
     for (const id of ids) expect(LINES[id] || HINTS[id] || id === 'arrive').toBeTruthy();
@@ -84,7 +84,7 @@ describe('the Prologue', () => {
     expect(PROLOGUE.blocks.filter((b) => b.group === 'street').length).toBeGreaterThan(5);
   });
 
-  it('starts with no double jump (no Spring Boots yet)', () => {
+  it('starts with no double jump (no Vertex Boots yet)', () => {
     const sim = story();
     run(sim, 0.5);
     expect(sim.player.maxAirJumps).toBe(0);

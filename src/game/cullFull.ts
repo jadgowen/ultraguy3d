@@ -11,8 +11,8 @@
 //  - Hit, it's dazed: its edges go out a moment (you fall back to the middle), its frame stops.
 //  - It fires down at you from the lens now and then; and it keeps calling up its hollows (src/game/enemies.ts).
 //  - Shots glance off it: only a ride up its edge gets to the lens.
-//  - Its lieutenants' echoes: every so often it plays one of them back, a glitching ghost of VOLT, EDGE or
-//    VERTEX over the ring doing its signature move: VOLT's lightning marks round you (move off them), EDGE's
+//  - Its lieutenants' echoes: every so often it plays one of them back, a glitching ghost of DEPTH, EDGE or
+//    VERTEX over the ring doing its signature move: DEPTH's columns of light round you (move off them), EDGE's
 //    blade sweeping the ring (jump it), VERTEX slamming down on you and its shockwave rolling out (jump that).
 //  - Two rides, and it's down to its last third. Ride one up again, and this time you go through: into the lens. In
 //    there's a round floor of glass, its iris all round the edge of it, closing in and opening out again (be in the
@@ -67,13 +67,13 @@ export const ECHO = {
   first: 7,
   every: [12, 9],
   /** In this order, round and round. */
-  kinds: ['volt', 'edge', 'vertex'] as const,
+  kinds: ['depth', 'edge', 'vertex'] as const,
   /** How long each lasts. */
-  len: { volt: 4.4, edge: 5.2, vertex: 4.2 },
+  len: { depth: 4.4, edge: 5.2, vertex: 4.2 },
   damage: 6,
-  /** VOLT: rounds of marks (one on you, two round it); each strikes this long after it's marked. A bolt comes
+  /** DEPTH: rounds of marks (one on you, two round it); each strikes this long after it's marked. A column comes
    *  down from above: jumping doesn't help, moving does. */
-  volt: { rounds: 3, gap: 1.2, warn: 1.0, radius: 1.5, spread: 2.6 },
+  depth: { rounds: 3, gap: 1.2, warn: 1.0, radius: 1.5, spread: 2.6 },
   /** EDGE: a blade out from the middle, this long, sweeping the ring once round from behind you. Low: jump it. */
   edge: { warn: 1.2, reach: 15, spin: 1.75, width: 0.5, height: 0.9 },
   /** VERTEX: it slams down where you were (it marks it), and its shockwave rolls out over the ring. Jump it. */
@@ -130,7 +130,7 @@ export interface Echo {
   t: number;
   /** Where its ghost hangs. */
   ghost: Vec3;
-  /** VOLT's marks: where, when it was marked, whether it's struck yet. */
+  /** DEPTH's marks: where, when it was marked, whether it's struck yet. */
   marks: { at: Vec3; t: number; struck: boolean }[];
   rounds: number;
   /** EDGE's blade: its angle round the middle (radians, as atan2(x, z)). */
@@ -138,7 +138,7 @@ export interface Echo {
   /** VERTEX's slam: where; its shockwave's radius (once it's down). */
   slam: Vec3 | null;
   wave: number;
-  /** It's hit you (once an echo, the blade or the wave; VOLT once a round). */
+  /** It's hit you (once an echo, the blade or the wave; DEPTH once a round). */
   hit: boolean;
 }
 
@@ -181,7 +181,7 @@ export interface FullOut {
   framed: boolean;
   /** Hollows to call up, here. */
   summon: Vec3[];
-  /** An echo began; VOLT's bolts came down, VERTEX landed (where); you were hit (by what, where). */
+  /** An echo began; DEPTH's columns came down, VERTEX landed (where); you were hit (by what, where). */
   echo: EchoKind | null;
   strikes: Vec3[];
   hurt: { damage: number; at: Vec3 } | null;
@@ -335,8 +335,8 @@ function stepEcho(f: FullState, e: Echo, dt: number, ctx: FullContext, out: Full
   const hurt = (at: Vec3) => {
     if (!out.hurt) out.hurt = { damage: ECHO.damage, at };
   };
-  if (e.kind === 'volt') {
-    const V = ECHO.volt;
+  if (e.kind === 'depth') {
+    const V = ECHO.depth;
     // A round of marks: one where you are, two round it
     while (e.rounds < V.rounds && e.t >= e.rounds * V.gap) {
       const a = ctx.rng() * Math.PI * 2;

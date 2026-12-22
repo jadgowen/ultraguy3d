@@ -67,7 +67,7 @@ export interface PlayerState {
   jumpBuffer: number;
   /** Mid-air jumps left; refilled on landing. */
   airJumps: number;
-  /** Mid-air jumps he can make at all: 0 until he has the Spring Boots (the double jump). */
+  /** Mid-air jumps he can make at all: 0 until he has the Vertex Boots (the double jump). */
   maxAirJumps: number;
   /** Rising from a jump that can still be cut short. */
   jumping: boolean;

@@ -19,7 +19,7 @@ export interface UpgradeDef {
 
 export const UPGRADES: Record<UpgradeId, UpgradeDef> = {
   chargeCoil: { name: 'CHARGE COIL', blurb: 'The Ultra Blast is ready again in 2 seconds, not 3.', price: 30, needs: null, colour: '#9fd8ff' },
-  springCoils: { name: 'SPRING COILS', blurb: 'The double jump goes about 2 m up, not 1.35.', price: 30, needs: 'springBoots', colour: '#c8f040' },
+  springCoils: { name: 'HIGH KICK', blurb: 'The double jump goes about 2 m up, not 1.35.', price: 30, needs: 'springBoots', colour: '#c8f040' },
   aegisCells: { name: 'AEGIS CELLS', blurb: 'The shell starts refilling 1.5 seconds after a hit, not 3, and fills twice as fast.', price: 45, needs: 'aegisShell', colour: '#5fe0ff' },
   longLine: { name: 'LONG LINE', blurb: 'The Ray Line reaches 36 m, not 24: 50% further.', price: 40, needs: 'rayLine', colour: '#ffcf3a' },
   plating: { name: 'ARMOUR PLATING', blurb: 'Every hit does a quarter less damage.', price: 60, needs: null, colour: '#ffb070' },
@@ -73,7 +73,7 @@ export const UPGRADE_ORDER = Object.keys(UPGRADES) as UpgradeId[];
 export const UPGRADE = {
   /** Charge Coil: the charge builds this much faster. */
   chargeRate: 1.5,
-  /** Spring Coils: the double jump's speed (TUNING.airJumpSpeed is 9: about 1.35 m; this, about 2 m). */
+  /** High Kick: the double jump's speed (TUNING.airJumpSpeed is 9: about 1.35 m; this, about 2 m). */
   airJumpSpeed: 11,
   /** Aegis Cells: seconds without a hit before it refills (SHELL.wait is 3), and bars a second (SHELL.refill is 4). */
   shellWait: 1.5,

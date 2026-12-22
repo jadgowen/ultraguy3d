@@ -115,7 +115,7 @@ describe('the upgrades', () => {
     expect(time(['chargeCoil'])).toBeCloseTo(BLAST.cooldown / UPGRADE.chargeRate, 1);
   });
 
-  it('SPRING COILS: a higher double jump (with the Spring Boots)', () => {
+  it('HIGH KICK: a higher double jump (with the Vertex Boots)', () => {
     const peak = (ups: UpgradeId[]) => {
       const s = sim(ups);
       let top = 0;

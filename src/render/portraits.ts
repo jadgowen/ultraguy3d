@@ -1,5 +1,5 @@
 // Headshots for the dialogue cards: who's talking, at a glance. Each speaker's own model (Rivet, Pip,
-// Black Jared's truck, every one of CULL's lieutenants and CULL itself) rendered once, off screen, from a
+// every one of CULL's lieutenants and CULL itself) rendered once, off screen, from a
 // three-quarter view, lit warm from the front with a rim of their colour behind, and kept as an image.
 // The mission table, the trophy wall and the Creator's notes get little drawn icons instead.
 import * as THREE from 'three';
@@ -16,13 +16,13 @@ import { SkyboxMesh } from './flight/skybox';
 import { ScaleMesh } from './scale';
 import { PenroseMesh } from './penrose';
 import { SplineMesh } from './spline';
-import { pip, rivet, truck } from './story';
+import { pip, rivet } from './story';
 import { VertexMesh } from './vertex';
 import { disposeTree } from './world';
 
 /** Each speaker's colour (the card's): the rim light, and the drawn icons. */
 export const SPEAKER_COLOUR: Record<Exclude<Speaker, ''>, string> = {
-  RIVET: '#ff6a5a', PIP: '#9af0e0', JARED: '#ffd23f', CULL: '#ffffff', VERTEX: '#c8f040', EDGE: '#ff5a6a',
+  RIVET: '#ff6a5a', PIP: '#9af0e0', CULL: '#ffffff', VERTEX: '#c8f040', EDGE: '#ff5a6a',
   FACE: '#5fe0ff', RAY: '#ffcf3a', FOG: '#b8c8d8', NORMAL: '#8ab8ff', CLIP: '#40ffd0', DEPTH: '#9adfff', MESH: '#ff9a40', SKYBOX: '#8cc8ff', SCALE: '#ff8a3a', VANTAGE: '#f4b8d8', SPLINE: '#7af0ff',
   NOTE: '#ffd23f', TABLE: '#7fe8ff', WALL: '#c9a060',
 };
@@ -59,7 +59,6 @@ function wireHead(): THREE.Object3D {
 const SHOTS: Partial<Record<Speaker, Shot>> = {
   RIVET: { build: () => rivet().root, top: 0.5 },
   PIP: { build: () => pip().root, turn: 0.3 },
-  JARED: { build: () => truck(), turn: 0.7 },
   VERTEX: { build: (s) => bossRoot(new VertexMesh(s)) },
   EDGE: { build: (s) => bossRoot(new EdgeMesh(s)), top: 0.75, turn: 0.25 },
   FACE: { build: (s) => bossRoot(new FaceMesh(s)) },

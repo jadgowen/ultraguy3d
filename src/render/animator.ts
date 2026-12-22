@@ -68,7 +68,7 @@ const CHARGED_KICK = 0.8;
 export const RECOIL = { bolt: 0.35, charged: [0.7, 1] as const, settle: 14, arm: 0.38, lean: 0.16, twist: 0.16, shove: 0.06 };
 const HOLD: readonly BaseClip[] = ['jump', 'death']; // play once and hold the last frame
 const CHARGE_GLOW = new THREE.Color('#5fb4ff');
-/** The double jump lights his boots VERTEX's lime (the Spring Boots are in them), this long. */
+/** The double jump lights his boots VERTEX's lime (the Vertex Boots are in them), this long. */
 const BOOT_FLASH = 0.6;
 const SPRING = new THREE.Color(TOOLS.springBoots.colour);
 
@@ -318,7 +318,7 @@ export class HeroRig {
     this.overlay.get('land')?.reset().setEffectiveWeight(w).play();
   }
 
-  /** His boots flash lime for `seconds` (a double jump; the Spring Boots being fitted). */
+  /** His boots flash lime for `seconds` (a double jump; the Vertex Boots being fitted). */
   bootFlash(seconds = BOOT_FLASH): void {
     this.bootT = this.bootLen = seconds;
   }

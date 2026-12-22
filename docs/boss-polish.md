@@ -2728,6 +2728,22 @@ round it as it goes wrong, then behind you, watching. Nothing can hurt you; JUMP
 - CULL: no more fading to grey. Its light grows, the room you're in breaks up round you, and there are the stars.
 - SPLINE's is as it was: its last line, straight through its head, and you're the one riding it.
 
+## Round 198: the story, straightened out
+
+"Take Black Jared out… Rivet mentioning adding springs to the boots… You get the clip dash while fighting CLIP… I just
+want consistency and coherence." `docs/story.md` section 1 has the whole thing, start to finish; `src/story/script.ts`
+the words.
+
+- Black Jared's gone: his lines, his truck, his portrait. The homecoming's quiet now: Rivet on the radio, cut off in the
+  middle of a word, and then a hole. Out on the beach it's Rivet's old tow truck.
+- The Spring Boots are the VERTEX BOOTS: it's VERTEX's one point he brings home, and there's something to kick off
+  wherever that is. The SPRING COILS upgrade is HIGH KICK.
+- Rivet doesn't "fit" what he's been wearing since the fight. The Gravity Boots get their straps taken in; the Clip Dash
+  gets a catch put on it. Both work all the while (they used to stop working till the bench).
+- A thread from each mission to the next: CULL's parts list; RAY was its eye; blind, it takes Pip; Pip was listening.
+- CULL plays back DEPTH, not VOLT (who isn't in this game); the cores it calls in are the ones you've met.
+- Rivet says how he knows its name.
+
 ## Next
 
 <!-- Add notes here as you play. -->

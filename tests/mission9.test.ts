@@ -409,7 +409,7 @@ describe('CULL, FULL VIEW (its final form)', () => {
     expect(end.some((e) => e.type === 'toolGot')).toBe(false);
   });
 
-  it("its lieutenants' echoes, in turn: VOLT's bolts find you standing still; EDGE's blade, unless you jump it; VERTEX's slam where you were", () => {
+  it("its lieutenants' echoes, in turn: DEPTH's columns find you standing still; EDGE's blade, unless you jump it; VERTEX's slam where you were", () => {
     const sim = full();
     const b = sim.boss!;
     const f = b.cull!.full!;
@@ -423,7 +423,7 @@ describe('CULL, FULL VIEW (its final form)', () => {
     };
     const hurtBy = (kind: string, each: () => void) => {
       dealt = 0;
-      const ev = run(sim, ECHO.len[kind as 'volt'] + 0.2, {}, () => {
+      const ev = run(sim, ECHO.len[kind as 'depth'] + 0.2, {}, () => {
         each();
         f.away = 1; // (its frame isn't after you: only its echo)
         f.capture = 0;
@@ -435,9 +435,9 @@ describe('CULL, FULL VIEW (its final form)', () => {
     // VOLT: standing still, the bolts come down on you
     onTile(sim, 3, 3);
     f.echoIn = 0.01;
-    let r = hurtBy('volt', () => (sim.invuln = 0));
-    expect(r.ev.find((e) => e.type === 'cullEcho')).toMatchObject({ kind: 'volt' });
-    expect(r.ev.filter((e) => e.type === 'echoStrike').length).toBe(ECHO.volt.rounds * 3);
+    let r = hurtBy('depth', () => (sim.invuln = 0));
+    expect(r.ev.find((e) => e.type === 'cullEcho')).toMatchObject({ kind: 'depth' });
+    expect(r.ev.filter((e) => e.type === 'echoStrike').length).toBe(ECHO.depth.rounds * 3);
     expect(r.hurt).toBeGreaterThanOrEqual(ECHO.damage);
     // EDGE: on the ring, standing, its blade cuts you; held up off the floor, it goes under
     const ringTile = sim.arena!.tiles.find((t) => t.ringAt >= 0 && tileSolid(t))!;
@@ -491,7 +491,7 @@ describe('CULL, FULL VIEW (its final form)', () => {
   });
 
   it('has its lines: the hollows, the rise a line to a beat, its final form', () => {
-    for (const k of ['hollows', 'rise', 'cores', 'unfold', 'open', 'fullView', 'fullAgain', 'framed', 'captured', 'glance', 'lens1', 'lens2', 'inside', 'insideHalf', 'echoVolt', 'echoEdge', 'echoVertex']) expect(LINES[k]?.length, k).toBeGreaterThan(0);
+    for (const k of ['hollows', 'rise', 'cores', 'unfold', 'open', 'fullView', 'fullAgain', 'framed', 'captured', 'glance', 'lens1', 'lens2', 'inside', 'insideHalf', 'echoDepth', 'echoEdge', 'echoVertex']) expect(LINES[k]?.length, k).toBeGreaterThan(0);
     expect(LINES.open.map((l) => l.text).join(' ')).toContain('FULL VIEW');
   });
 

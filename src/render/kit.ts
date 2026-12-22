@@ -6,7 +6,7 @@
 //   AEGIS SHELL    FACE's hex panels, two on his chestplate and four on his back: lit as the shell is full
 //   RAY LINE       an emitter on top of his left wrist: the line leaves from there
 //   GRAVITY BOOTS  violet ankle bands and stripes down his boots (the stripes the grip walls have)
-// The Spring Boots and the Clip Dash wear nothing: the double jump lights his boots lime for a moment (and a ring
+// The Vertex Boots and the Clip Dash wear nothing: the double jump lights his boots lime for a moment (and a ring
 // on the air under him), the dash leaves its afterimages.
 //
 // And the moves, posed in code over whatever clip is playing: the blade's three cuts (two diagonals, then an
@@ -172,6 +172,15 @@ export function cutPose(c: Cut, t: number, start: THREE.Vector3): { blade: THREE
   const k = Math.min(1, (t - c.wind) / c.slash);
   const s = k * k * (3 - 2 * k); // fast through the middle, as a cut is
   return { blade: slerpDir(c.blade[0], c.blade[1], s), arm: c.arm[0].clone().lerp(c.arm[1], s).normalize(), k: s };
+}
+
+/** What's being forged onto him, a frame on. One with nothing to show is done when its time's up: gone, and not put
+ *  back (put back while it's being gone through, it comes round again, for ever, and the game stops). */
+export function stepForging(forging: Map<ToolId, number>, dt: number, shows: (tool: ToolId) => boolean): void {
+  for (const [tool, f] of [...forging]) {
+    if (f >= FORGE_TIME && !shows(tool)) forging.delete(tool);
+    else forging.set(tool, f + dt);
+  }
 }
 
 /**
@@ -626,12 +635,7 @@ export class HeroKit {
         h.scale.setScalar(scale);
       }
     }
-    for (const [tool, f] of this.forging) {
-      if (!this.pieces.has(tool)) {
-        if (f >= FORGE_TIME) this.forging.delete(tool);
-      }
-      this.forging.set(tool, f + dt);
-    }
+    stepForging(this.forging, dt, (tool) => this.pieces.has(tool));
     for (const [tool, mat] of this.mats) {
       const f = this.forging.get(tool);
       mat.emissiveIntensity = 0.4 + (f !== undefined ? 3 * Math.max(0, 1 - f / FORGE_TIME) : 0);

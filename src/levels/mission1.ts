@@ -10,7 +10,7 @@
 //   the site (a tower going up: girders, a load on a crane's hook, planks that give) →
 //   the beam (a girder over a pivot. You on the low end; VERTEX on the high one: over half of downtown) →
 //   the water tower, and the fight.
-// Every jump's a single one (1.67 m up, 4 m over): the Spring Boots are the prize at the end of it.
+// Every jump's a single one (1.67 m up, 4 m over): the Vertex Boots are the prize at the end of it.
 // Lines: MISSION1 in src/story/script.ts. Drawn (over the plain boxes) by src/render/springtown.ts.
 import type { Box, Vec3 } from '../game/collision';
 import type { EnemyKind, EnemySpawn } from '../game/enemies';

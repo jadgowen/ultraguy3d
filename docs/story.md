@@ -13,53 +13,50 @@ Everything here is a proposal. Strike through it, rename things, or tell me what
   UltraGuy can *do* (as Doom hands you new guns and gadgets), and later levels are built around what you have.
 - Three of those tools are yours: **a spring boss gives the double jump, a force-field boss gives rechargeable
   armour, a sword robot's sword becomes UltraGuy's melee.**
-- **The premise:** the world unfolded into 3D the morning after the Creator fell, and **CULL**, born in the
-  unfinished backs of things, deletes whatever isn't seen. The theme: what's unseen still matters.
+- **The premise:** the world unfolded into 3D one morning, and **CULL**, born in the unfinished backs of things,
+  deletes whatever isn't seen. The theme: what's unseen still matters.
 
 ---
 
-## 1. The idea: the world got deeper
+## 1. The story, start to finish
 
-The first game ended with UltraGuy beating THE CREATOR, the one who made him, and the whole world lighting up
-with every stage he'd crossed. It was a game about where games come from.
+*(Reworked, round 198: one thread all the way through, standing on its own. Nothing here needs the first game.)*
 
-The sequel is about what happened next in games: **the jump to 3D**. In the story, it really happens.
+**The world used to be flat.** Somebody drew it, all front, and always meant to come back and do the rest. The Creator
+never came back. Then one morning, with nobody at the desk, it **unfolded**: streets got sides, the sky got distance,
+and everything that had only ever had a front suddenly had a back. The backs were blank.
 
-> The morning after the Creator fell, the world **unfolded**.
-> Streets got sides. The sky got distance. Everything that had only ever had a front suddenly had a back.
+In a 3D game, whatever the camera can't see is thrown out every frame to save work: that's **culling**, and the far
+sides of things are **backfaces**. The Creator left that rule running. With all that blank behind everything, it woke up:
 
-Rivet calls it **the Unfolding**, and he loves it: more room for more workshop. Pip is terrified of stairs.
-UltraGuy just has to learn to look around.
+> **CULL.** IF IT IS NOT SEEN, IT IS NOT NEEDED.
 
-But something came with the depth. Think about how a 3D world is drawn: the game only draws what the camera can
-see. Whatever's behind you, behind a wall, or facing away is thrown out each frame to save work. Game makers call
-that **culling**, and the hidden back sides of things are **backfaces**.
+**The theme:** what's unseen still matters. Rivet looks after things. CULL deletes them. UltraGuy *looks*, and things
+stay put when he's about, which is why it's him.
 
-The Creator built the fronts of everything with care and never finished the backs. In those unfinished places,
-behind everything, something woke up that believes what it can't see doesn't deserve to exist:
+**What CULL's doing** (Rivet works it out on the Hauler): it isn't smashing the world, it's taking it to *pieces*, a
+part at a time, with a machine minding each: points, edges, faces, depth, light, lines, distance, direction, size, the
+near plane, the point of view. Beat the machine and that part goes back where it was.
 
-> **CULL.**
-> IF IT IS NOT SEEN, IT IS NOT NEEDED.
+**What leads to what:**
+1. *The Prologue.* A street goes while nobody's looking. A voice on Rivet's radio signs itself CULL.
+2. *VERTEX, EDGE.* While UltraGuy's in Meridian City, nobody's looking at the workshop. Home: a hole. Rivet and Pip got
+   out in the Hauler. (The radio cuts off in the middle of a sentence; then CULL; then, at last, Rivet.)
+3. *FACE, DEPTH.* The parts list. FACE's last flash cooks the Ultra Gun; DEPTH has the only crystals that'll mend it.
+4. *RAY.* It's CULL's **eye**: how it always knows where to send things. Put out, CULL's blind.
+5. *SPLINE.* Its line's how CULL moves its machines about.
+6. *FOG.* Blind, CULL wants another eye, and Pip sees everything. The fog comes in the back of the Hauler and takes it.
+   Bringing Pip home is the whole of the mission; and Pip's been *listening*. CULL's behind the world, past its edge.
+7. *NORMAL, SCALE, CLIP, VANTAGE.* The way there. NORMAL's sat across it. SCALE's town isn't on the way: they go
+   anyway, because it's somebody's street. CLIP's the edge. VANTAGE is what's between the edge and the crack in it.
+8. *MESH, SKYBOX.* Behind the world: what was left of the lieutenants, woven together. Then behind the sky, where CULL
+   meets them, and beats him without trying; Pip finds him in the dark and holds on.
+9. *CULL.* A living room, which is a set; and it's striking it. What it was all along is a camera. Put its light out,
+   and it's *seen*, for the first time, and finds that it's still there. Then they go and finish the backs of things.
 
-CULL is deleting the world, one unwatched piece at a time. Streets vanish when nobody's looking. People who walk
-out of sight don't come back. And CULL has built lieutenants from the world's own parts (the points, edges and
-faces everything is made of) to do it faster.
-
-**The theme:** what's unseen still matters. The backs of things, the people behind the scenes, the work nobody
-notices. It's a sequel to a game that was a love letter to the people who make games, so its villain is the idea
-that the parts nobody sees don't count.
-
-**Why this honours 3D:** the story's rules *are* 3D rules (depth, line of sight, what the camera sees, the backs
-of things, shadows), so the levels can play with them in ways a 2D game couldn't:
-- **Culled ground:** a bridge exists only while you look at it; look away and it's gone. Cross it facing it.
-- **Things that move when you don't watch them:** culled enemies close in only while they're off screen.
-- **The backface:** late levels take you behind the world, into the unfinished inside-out side of it.
-- **Third person as a tool:** some places are easier to read from behind UltraGuy, looking past him.
-
-### Title ideas
-- **ULTRAGUY 2: UNFOLDED** (my pick: it's the story's event)
-- ULTRAGUY 2: DEPTH
-- ULTRAGUY: BACKFACE
+**What he takes, and when it works.** What a boss leaves behind (VERTEX's point, EDGE's hilt, FACE's panels, RAY's
+beam), Rivet fits at home, and it works from then on. Two he gets in the middle of the fight, and has been using ever
+since: NORMAL's boots and CLIP's flicker. Rivet doesn't *give* him those: he takes in the straps, and puts a catch on it.
 
 ---
 
@@ -70,7 +67,6 @@ of things, shadows), so the levels can play with them in ways a 2D game couldn't
 | **UltraGuy** | The hero, orange armour and arm cannon | You |
 | **Pip** | Rivet's little drone, now with somewhere to go | Your companion in every mission: lights dark places, points out things to shoot or reach, and later scouts ahead. Kidnapped by CULL in Act 3 |
 | **Rivet** | Mechanic, shopkeeper, mentor | Runs the home base, builds your tools from what bosses leave behind, does most of the talking |
-| **Black Jared** | The first game's convenience-store boss | Comic relief. In the new world he's running a hot dog **food truck**, and keeps turning up in the wrong place at the wrong time |
 | **The Creator** | Gone, but not silent | Leaves **developer notes** hidden in the levels (the collectibles): his plans for the 3D world, what he never finished, and why |
 | **CULL** | The villain | Lives in the space behind everything. Speaks in flat, clipped, all-caps lines. Seen first after SKYBOX, when it shoots the UltraGlider down; fought only at the very end |
 | **The lieutenants** | CULL's bosses | Each named for what 3D worlds are built from (below) |
@@ -85,7 +81,7 @@ with **rays**, **fog**, **normals** (which way a surface faces) and **clipping**
 
 | # | Boss | What it is | The fight | You get |
 |---|---|---|---|---|
-| 1 | **VERTEX** | A single point given a body: a springy, ball-shaped bounder | Ricochets around a tall arena; you fight it on the way up, platform to platform | **SPRING BOOTS**: the double jump (later upgrades: a higher second jump, a wall bounce) |
+| 1 | **VERTEX** | A single point given a body: a springy, ball-shaped bounder | Ricochets around a tall arena; you fight it on the way up, platform to platform | **VERTEX BOOTS**: the double jump. VERTEX's one point, put under his heels for a blink, to kick off (no springs in them) |
 | 2 | **EDGE** | A sword robot: a duellist whose blade is a sharpened edge of the world | A duel among live pylons: get him to put his blade in one and he shorts out; at half health he cuts the square into four islands | **EDGE BLADE**: melee. A combo, a charged lunge, and a parry that sends shots back |
 | 3 | **FACE** | A force-field fortress: a robot inside a shell of glowing hexagonal panels | Break panels to make gaps, shoot through them before they regrow | **AEGIS SHELL**: rechargeable armour. A bar over your health that soaks hits and refills after a few seconds without being hit |
 | 4 | **RAY** | The great eye in the top of a lighthouse: everything its light touches, it sees | Line of sight: climb in the dark, stay out of the light, then stare it down in the lantern room | **RAY LINE**: a grapple. Pull yourself to anchor points; yank shields and small enemies to you |
@@ -143,13 +139,12 @@ Each mission has its own way to win. Rough length: 10 to 20 minutes each.
 - **The first culling:** a street behind UltraGuy blinks out of existence when he turns away.
 - Ends at Rivet's workshop: the home base, and the story so far. You walk in through its garage door, rolled up, with
   RIVET'S over it and the lights on inside.
-- Black Jared's only passing through: he gets his truck out just ahead of CULL, and turns up again with it later.
 
 ### Act 1: THE FRONT OF THE WORLD
 
 **1. SPRING LOADED** (Downtown rooftops). **A chase.** VERTEX is bouncing across the rooftops, culling as it goes.
 Keep up with it, over what it knocks down on the way, and corner it in a water tower.
-*Boss: VERTEX. You get: SPRING BOOTS.*
+*Boss: VERTEX. You get: VERTEX BOOTS.*
 *As built:* he has no tools yet, so the city throws him: the coils VERTEX sheds. Two roofs, then a coil over the
 avenue; a great FIZZ sign, whose one bolt VERTEX takes out, so it falls for a bridge; a long roof with VERTEX stomping
 at the end of it (jump the red shockwaves); a dead end on a skylight, which it comes down through with you on it;
@@ -325,7 +320,7 @@ shooters the way the first UltraGuy game nodded to the old games:
   of it, five of them only pictures; too slow finding it, and it takes yours. Beaten, it doesn't fall: it takes back
   everything it gave its lieutenants and it's the whole camera, over everything. Ride the edges of its view up into its
   lens; and the last time, go in through it. All there is in there is a light. Put it out.
-- Pip's there, watching your back. The fight's about looking round you: everything comes from somewhere.
+- Its echoes are DEPTH, EDGE and VERTEX. Pip's there, watching your back. The fight's about looking round you: everything comes from somewhere.
 
 **The ending.** Beaten, CULL doesn't explode. It's *seen*, fully, for the first time, and finds it still exists.
 The backs of things don't need to be deleted; they need finishing. The last developer note is the Creator's: he
@@ -341,7 +336,7 @@ backface being finished, room by room, into real places.
 | Engine, movement, slide, charge shot, third person, the art pipeline, menus, pad, phones | Kept: the base |
 | Text-map levels, doors, checkpoints | Kept, extended for new objectives (escort, chase, rotating rooms) |
 | Water and its physics | Kept: Mission 3 |
-| Double jump | Becomes the **Spring Boots** from VERTEX |
+| Double jump | Becomes the **Vertex Boots** from VERTEX |
 | Stage select, weakness loop, Volt, Tide, Spark Ring, Bubble Bomb | Retired (their code can be reused for new bosses and tools) |
 | Hoppers and drones | Reworked as CULL's machines |
 
@@ -353,7 +348,7 @@ backface being finished, room by room, into real places.
 2. **The title.**
 3. **The lieutenants' names** (the 3D-term theme), and their **order**: which tools should come first is mostly
    a level design question.
-4. **Black Jared:** comic relief only, or does he have a bigger part (does he get culled)?
+4. ~~**Black Jared**~~: out (round 198). He was a nod to the first game, and this one stands on its own.
 5. **Does UltraGuy talk?** The first game kept him quiet. Here, Rivet and Pip can carry the conversations.
 6. **Length:** 9 missions plus the Prologue is roughly 3 to 4 hours. Shorter, longer?
 
@@ -362,6 +357,6 @@ backface being finished, room by room, into real places.
 Rather than everything at once, a **vertical slice**: the Prologue, the home base and Mission 1, start to finish:
 1. Downtown in 3D, with the first culling (ground that vanishes when you look away).
 2. Rivet's workshop as a place you walk around, with the first conversation.
-3. SPRING LOADED: the rooftop chase and VERTEX, ending with the Spring Boots (moving the double jump behind them).
+3. SPRING LOADED: the rooftop chase and VERTEX, ending with the Vertex Boots (moving the double jump behind them).
 
 That proves the story, the culling idea, the hub and one boss-to-tool loop before building the rest.

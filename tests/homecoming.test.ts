@@ -64,23 +64,23 @@ describe('the way home', () => {
 });
 
 describe('the Hauler', () => {
-  it('has everyone and everything from the workshop, and Jared parked out the back', () => {
+  it('has everyone and everything from the workshop, and the tow truck out the back', () => {
     expect(HAULER.npcs!.map((n) => n.id).sort()).toEqual(['pip', 'rivet']);
-    expect(HAULER.interacts!.map((i) => i.id).sort()).toEqual(['bench', 'jared', 'notes', 'range', 'table', 'wall']);
+    expect(HAULER.interacts!.map((i) => i.id).sort()).toEqual(['bench', 'notes', 'range', 'table', 'truck', 'wall']);
     expect(HAULER.props!.some((p) => p.id === 'truck')).toBe(true);
     expect(HAULER.water.length).toBeGreaterThan(0);
     expect(HAULER_LINES.rivetFirst.length).toBeGreaterThan(0);
     expect(CHAPTERS.hauler.level).toBe(HAULER);
   });
 
-  it('you can walk out of the back onto the beach and talk to Jared', () => {
+  it('you can walk out of the back onto the beach, to the tow truck', () => {
     const sim = new Sim(HAULER, () => 0.5, [], { tools: ['springBoots', 'edgeBlade'] });
-    const jared = HAULER.interacts!.find((i) => i.id === 'jared')!;
+    const truck = HAULER.interacts!.find((i) => i.id === 'truck')!;
     sim.player.yaw = Math.PI; // facing the open back
     run(sim, 0.2);
     // Out of the back (down the ramp to the range's board), then round the hold to the truck beside it
     const ramp = HAULER.interacts!.find((i) => i.id === 'range')!.pos;
-    for (const to of [ramp, { x: jared.pos.x, z: ramp.z }, jared.pos]) {
+    for (const to of [ramp, { x: truck.pos.x, z: ramp.z }, truck.pos]) {
       for (let i = 0; i < 1200 && Math.hypot(sim.player.pos.x - to.x, sim.player.pos.z - to.z) > 2; i++) {
         const dx = to.x - sim.player.pos.x, dz = to.z - sim.player.pos.z;
         sim.player.yaw = Math.atan2(-dx, -dz);
@@ -88,6 +88,6 @@ describe('the Hauler', () => {
       }
     }
     run(sim, 0.05);
-    expect(sim.useTarget).toBe('jared');
+    expect(sim.useTarget).toBe('truck');
   });
 });

@@ -14,7 +14,7 @@ import type { Vec3 } from '../game/collision';
 import { CULL, cullShown } from '../game/cull';
 import { ECHO, type EchoKind, FULL, type FullState, INSIDE, frameCorners } from '../game/cullFull';
 import { FIELD_MIDDLE } from '../game/cullArena';
-import { VoltMesh } from './boss';
+import { DepthMesh } from './depth';
 import { EdgeMesh } from './edge';
 import { VertexMesh } from './vertex';
 import { PanelMeshes } from './panels';
@@ -311,7 +311,7 @@ export class CullMesh {
     this.frameFill = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.fillMat);
     this.fullRoot.add(this.frameFill);
     // The lieutenants' cores, one each, in their colours
-    const COLOURS = ['#ffe23a', '#3ad8ff', '#ff9a1f', '#ff5ae0', '#b8f0c8', '#7cff6a', '#ff3b30', '#9a8cff'];
+    const COLOURS = ['#c8f040', '#ff5a6a', '#5fe0ff', '#9adfff', '#ffcf3a', '#b8f0d8', '#b080ff', '#40ffd0'];
     COLOURS.forEach((c, i) => {
       const core = new THREE.Mesh(new THREE.IcosahedronGeometry(0.45, 1), new THREE.MeshBasicMaterial({ color: c }));
       core.visible = false;
@@ -349,14 +349,14 @@ export class CullMesh {
       this.fullRoot.add(g);
       this.ghosts.set(kind, { root: g, mat, line, bright });
     };
-    ghost('volt', '#ffe23a', 2.2, (g) => new VoltMesh(g));
+    ghost('depth', '#9adfff', 1.1, (g) => new DepthMesh(g), 0.3);
     ghost('edge', '#ff5ae0', 2.2, (g) => new EdgeMesh(g), 0.22); // (a dense model: dimmer, or it's a glare)
     ghost('vertex', '#7cff6a', 1.6, (g) => new VertexMesh(g), 0.4);
-    // VOLT's marks and bolts
-    const markGeo = new THREE.RingGeometry(ECHO.volt.radius - 0.2, ECHO.volt.radius, 32);
-    const boltGeo = new THREE.BoxGeometry(0.25, 30, 0.25);
+    // DEPTH's marks, and its columns of light
+    const markGeo = new THREE.RingGeometry(ECHO.depth.radius - 0.2, ECHO.depth.radius, 32);
+    const boltGeo = new THREE.CylinderGeometry(ECHO.depth.radius * 0.8, ECHO.depth.radius * 0.8, 30, 24, 1, true);
     boltGeo.translate(0, 15, 0);
-    for (let i = 0; i < ECHO.volt.rounds * 3; i++) {
+    for (let i = 0; i < ECHO.depth.rounds * 3; i++) {
       const m = new THREE.Mesh(markGeo, this.markMat);
       m.rotation.x = -Math.PI / 2;
       const bolt = new THREE.Mesh(boltGeo, this.boltMat);
@@ -581,17 +581,17 @@ export class CullMesh {
     g.mat.opacity = g.line.opacity = g.bright * k * flick;
     g.root.scale.setScalar(0.4 + 0.6 * k);
     const floor = f.floor;
-    if (e.kind === 'volt') {
+    if (e.kind === 'depth') {
       e.marks.forEach((m, i) => {
         const mark = this.marks[i], bolt = this.bolts[i];
         if (!mark) return;
         const since = e.t - m.t;
         mark.visible = !m.struck;
         mark.position.set(m.at.x, floor + 0.05, m.at.z);
-        mark.scale.setScalar(1.6 - 0.6 * Math.min(1, since / ECHO.volt.warn));
+        mark.scale.setScalar(1.6 - 0.6 * Math.min(1, since / ECHO.depth.warn));
         mark.rotation.z = time * 3;
-        bolt.visible = m.struck && since - ECHO.volt.warn < 0.25;
-        bolt.position.set(m.at.x + (Math.random() - 0.5) * 0.2, floor, m.at.z + (Math.random() - 0.5) * 0.2);
+        bolt.visible = m.struck && since - ECHO.depth.warn < 0.25;
+        bolt.position.set(m.at.x, floor, m.at.z);
       });
       this.markMat.opacity = 0.5 + 0.4 * Math.abs(Math.sin(time * 14));
       this.boltMat.opacity = Math.random() < 0.5 ? 1 : 0.6;

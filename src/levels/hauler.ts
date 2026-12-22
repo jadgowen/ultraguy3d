@@ -1,6 +1,6 @@
 // THE HAULER: the home base from Act 2 on (docs/story.md). Rivet's huge flying repair rig, set down on
 // a beach by the sea (where Mission 3's sunken reef is). Inside: Rivet, Pip, the mission table, the trophy
-// wall and the notes board, saved from the workshop. Out of the open back: a wide beach (Black Jared's food
+// wall and the notes board, saved from the workshop. Out of the open back: a wide beach (Rivet's old tow
 // truck parked beside the hold) laid out as the range: dunes and a nook behind CLIP's wall to the west, open
 // sand down the middle, and to the east a tidal inlet with the Ray Line's anchors and a striped ceiling over
 // it, and the Gravity Boots' climbing wall past it. A bank of rock round the back and sides; the sea in
@@ -61,7 +61,7 @@ export const HAULER_SOURCE: GridLevelSource = {
     N: { on: '.', interact: 'notes' },
     l: { on: '.', prop: 'lamp' },
     t: { on: 'o', prop: 'truck' },
-    j: { on: 'o', interact: 'jared' },
+    j: { on: 'o', interact: 'truck' },
     A: { on: 'o', anchor: true, height: 5 }, // anchors to practise the Ray Line on
     a: { on: 'w', anchor: true, height: 6.4 }, // ...over the inlet
     // The beach (src/render/shore.ts): palms, umbrellas, crabs, boulders, driftwood, the surf
@@ -78,7 +78,7 @@ export const HAULER_SOURCE: GridLevelSource = {
     '!oooooooooo#lW...Nl#oooooooooo!', // the trophy wall, the notes board
     '!oo(ooooooo#.......#oooooo(ooo!',
     '!oooooooooo#.r.....#oooooooooo!', // Rivet, at his bench
-    '!oooooooooo#.b...m.#ootoooojoo!', // Rivet's bench, the mission table; Black Jared's truck
+    '!oooooooooo#.b...m.#ootoooojoo!', // Rivet's bench, the mission table; Rivet's tow truck
     '!oooooo+ooo#.......#oooooooooo!',
     '!oooooooooo#l..p..l#oooooooooo!', // Pip
     '!oooooooooo#.......#oooooooooo!',
@@ -122,7 +122,7 @@ const RANGE_COURSE: RangeSpot[] = [
   { pos: { x: 45, y: 6.4, z: 43 } }, // over the inlet's far anchor
   { pos: { x: 56, y: 7.2, z: 30 }, blade: true }, // on top of the climbing wall: climb it
   { pos: { x: 55, y: 2.2, z: 40 } }, // under the striped ceiling on the sand
-  { pos: { x: 58, y: 1.3, z: 3 }, blade: true }, // behind Black Jared's truck
+  { pos: { x: 58, y: 1.3, z: 3 }, blade: true }, // behind Rivet's tow truck
   { pos: { x: 31, y: -0.4, z: 50 } }, // out in the shallows
 ];
 

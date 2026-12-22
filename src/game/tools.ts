@@ -6,14 +6,17 @@ export type ToolId = 'springBoots' | 'edgeBlade' | 'aegisShell' | 'rayLine' | 'g
 /** Every tool (a sim plays with all of them unless it's told which). */
 export const ALL_TOOLS: readonly ToolId[] = ['springBoots', 'edgeBlade', 'aegisShell', 'rayLine', 'gravityBoots', 'clipDash'];
 
-/** The tools that show on him (src/render/kit.ts): the Spring Boots light his boots up as he double jumps, and the
+/** The tools that show on him (src/render/kit.ts): the Vertex Boots light his boots up as he double jumps, and the
  *  Clip Dash shows in its afterimages, but neither wears anything. */
 export const WORN_TOOLS: readonly ToolId[] = ['edgeBlade', 'aegisShell', 'rayLine', 'gravityBoots'];
 
+/** The ones he takes in the middle of the fight, and uses from then on: Rivet only sees to them, back home. */
+export const HELD_TOOLS: readonly ToolId[] = ['gravityBoots', 'clipDash'];
+
 export const TOOLS: Record<ToolId, { name: string; blurb: string; how: string; colour: string }> = {
   springBoots: {
-    name: 'SPRING BOOTS',
-    blurb: "VERTEX's springs, in your boots",
+    name: 'VERTEX BOOTS',
+    blurb: "VERTEX's one point, under your heels wherever you are",
     how: 'jump again in mid-air: the double jump',
     colour: '#c8f040',
   },

@@ -1,4 +1,4 @@
-// Mission 1's springs (docs/story.md: SPRING LOADED). UltraGuy has no Spring Boots yet, so the city does his
+// Mission 1's springs (docs/story.md: SPRING LOADED). UltraGuy has no Vertex Boots yet, so the city does his
 // jumping for him:
 //  - Coils: springs VERTEX sheds as it goes. Step on one and it throws you, up and over, to where it's aimed.
 //    You always come down where it's meant to put you (the throw's its own, you only lean on it a little).

@@ -1,6 +1,6 @@
 // Mission 1: the way over downtown on nothing but your legs and VERTEX's coils (the throws, the sign, the long roof's
 // shockwaves, the skylight, the crane, the beam), a bot that plays it with no tools; and VERTEX's fight (bouncing,
-// slams and shockwaves, springing off the walls, coming for you if you stand still), ending with the Spring Boots.
+// slams and shockwaves, springing off the walls, coming for you if you stand still), ending with the Vertex Boots.
 import { describe, expect, it } from 'vitest';
 import { v3 } from '../src/game/collision';
 import { BOSS_TOUGHNESS, bossTouches, createBoss, damageBoss, stepBoss } from '../src/game/boss';
@@ -51,7 +51,7 @@ describe('the way there', () => {
     expect(MISSION1.spawn.z - TOWER_HALL.outer.z1).toBeGreaterThan(400);
   });
 
-  it('no double jump on the mission: the Spring Boots are the prize', () => {
+  it('no double jump on the mission: the Vertex Boots are the prize', () => {
     const sim = mission();
     run(sim, 0.2);
     expect(sim.player.maxAirJumps).toBe(0);
@@ -516,7 +516,7 @@ describe('VERTEX', () => {
     expect(slams.length).toBe(VERTEX.slamChain[2]);
   });
 
-  it('beaten, it gives the Spring Boots, and the double jump comes with them', () => {
+  it('beaten, it gives the Vertex Boots, and the double jump comes with them', () => {
     const sim = mission();
     enterTower(sim);
     run(sim, VERTEX.cine.end + 0.2); // (through its cinematic)

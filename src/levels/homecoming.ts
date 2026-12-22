@@ -56,7 +56,7 @@ export const HOMECOMING_SOURCE: GridLevelSource = {
   things: {
     S: { on: '.', spawn: true },
     C: { on: '.', checkpoint: true },
-    t: { on: '.', prop: 'truck-lit' }, // its lights on: it's getting dark
+    t: { on: '.', prop: 'truck-lit' }, // its lights left on
     H: { on: 'i', prop: 'hauler' },
     n: { on: 's', note: 'backs' },
     a: { on: '.', trigger: 'look' },
@@ -97,7 +97,7 @@ export const HOMECOMING_SOURCE: GridLevelSource = {
     '##l...m...j##',
     '##s.......n##', // a developer note
     '##O...m...B##',
-    '##s.t.....s##', // Black Jared's truck
+    '##s.t.....s##', // Rivet's tow truck
     '##Y...m.M.U##',
     '##l.......j##',
     '##s...S...N##',

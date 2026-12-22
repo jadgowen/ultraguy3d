@@ -1,8 +1,9 @@
-// The story's things, drawn from primitives until they get Blender models: Rivet, Pip, Black Jared's
-// food truck, the QUIK MART, the Creator's notes, the workshop's lamps, table, trophy wall and notes
+// The story's things, drawn from primitives until they get Blender models: Rivet, Pip, Rivet's
+// tow truck, the QUIK MART, the Creator's notes, the workshop's lamps, table, trophy wall and notes
 // board. Plus CULL's effects on the world: ground that's only there while you look at it, and whole
 // streets that get deleted, leaving only a faint outline of where they were.
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import type { Block, Level, Placed } from '../game/level';
 import type { Box, Vec3 } from '../game/collision';
 import type { WatchState } from '../game/culling';
@@ -58,47 +59,67 @@ export { pip, rivet } from './characters';
 // --- Props ---
 
 /**
- * Black Jared's food truck: black, a yellow stripe, a serving hatch and a sign on both sides. Faces -Z.
- * `lit`: at dusk, its headlights and tail lights on, beams out ahead, the hatch glowing.
+ * Rivet's tow truck: an old round-nosed thing in his teal and cream, RIVET'S on its doors, a boom and a hook over the
+ * back, a toolbox either side, an amber light on the roof. Faces -Z. `lit`: its headlights left on, beams out ahead.
  */
 export function truck(lit = false): THREE.Group {
   const root = new THREE.Group();
-  const black = mat('#1e1e24', { metalness: 0.5, roughness: 0.35 });
-  add(root, new THREE.BoxGeometry(2.0, 2.1, 3.2), black, 0, 1.55, 0.5); // the kitchen
-  add(root, new THREE.BoxGeometry(2.0, 1.5, 1.3), black, 0, 1.25, -1.7); // the cab
-  const glass = mat('#8fc8e8', { metalness: 0.6, roughness: 0.1 });
-  add(root, new THREE.BoxGeometry(1.8, 0.6, 0.05), glass, 0, 1.6, -2.36);
-  add(root, new THREE.BoxGeometry(2.04, 0.18, 4.6), mat('#ffd23f'), 0, 0.85, -0.15); // the stripe
-  const tex = signTexture(256, 96, (g, w, h) => {
-    g.fillStyle = '#111';
-    g.fillRect(0, 0, w, h);
-    signText(g, "BLACK JARED'S", w / 2, h * 0.36, 20, '#ffd23f');
-    signText(g, 'HOT DOGS', w / 2, h * 0.74, 16, '#ff5a3c');
-  });
+  const teal = mat('#2a8f8a', { metalness: 0.45, roughness: 0.42 }), cream = mat('#f0e4c8', { metalness: 0.2, roughness: 0.5 });
+  const steel = mat('#a8b0b8', { metalness: 0.85, roughness: 0.32 }), dark = mat('#23262c', { metalness: 0.4, roughness: 0.6 }), glass = mat('#8fc8e8', { metalness: 0.6, roughness: 0.1 });
+  const rounded = (w: number, h: number, d: number, r: number) => new RoundedBoxGeometry(w, h, d, 4, r);
+  add(root, new THREE.BoxGeometry(1.5, 0.22, 4.5), dark, 0, 0.62, -0.1); // the frame
+  add(root, rounded(1.9, 0.95, 1.25, 0.12), teal, 0, 1.18, -0.75); // the cab, its lower half
+  add(root, rounded(1.7, 0.85, 1.1, 0.2), cream, 0, 1.95, -0.7); // ...and its upper
+  add(root, rounded(1.35, 0.72, 1.15, 0.26), teal, 0, 1.12, -1.75); // the nose
+  add(root, new THREE.BoxGeometry(1.5, 0.52, 0.04), glass, 0, 1.98, -1.26);
+  for (const x of [-0.86, 0.86]) add(root, new THREE.BoxGeometry(0.03, 0.46, 0.7), glass, x, 1.98, -0.7);
+  for (let i = 0; i < 6; i++) add(root, new THREE.BoxGeometry(0.07, 0.42, 0.05), steel, -0.35 + i * 0.14, 1.1, -2.33); // the grille
+  add(root, rounded(1.9, 0.2, 0.16, 0.07), steel, 0, 0.62, -2.42); // bumpers
+  add(root, rounded(1.9, 0.2, 0.16, 0.07), steel, 0, 0.62, 2.12);
+  // The bed: treadplate, a toolbox each side with its handles
+  add(root, new THREE.BoxGeometry(1.8, 0.08, 2.1), steel, 0, 0.98, 1.0);
   for (const s of [-1, 1]) {
-    const sign = add(root, new THREE.PlaneGeometry(2.6, 0.9), new THREE.MeshStandardMaterial({ map: tex, emissive: '#ffffff', emissiveMap: tex, emissiveIntensity: 0.5 }), s * 1.02, 2.2, 0.5);
-    sign.rotation.y = s * Math.PI / 2;
-    // The serving hatch, and its awning
-    add(root, new THREE.BoxGeometry(0.03, 0.7, 1.6), mat('#ffe9b0', { emissive: '#ffb84a', emissiveIntensity: 0.5 }), s * 1.0, 1.35, 0.6);
-    const awning = add(root, new THREE.BoxGeometry(0.6, 0.04, 1.8), mat('#ff5a3c'), s * 1.25, 1.78, 0.6);
-    awning.rotation.z = s * -0.3;
+    add(root, rounded(0.36, 0.5, 1.9, 0.06), teal, s * 0.78, 1.25, 1.0);
+    for (const z of [0.5, 1.5]) add(root, new THREE.BoxGeometry(0.03, 0.05, 0.3), steel, s * 0.97, 1.36, z);
   }
-  const tyre = mat('#111', { roughness: 0.9 });
-  for (const x of [-0.9, 0.9]) {
-    for (const z of [-1.6, 1.4]) {
-      const w = add(root, new THREE.CylinderGeometry(0.42, 0.42, 0.3, 16), tyre, x, 0.42, z);
-      w.rotation.z = Math.PI / 2;
+  // The boom: two legs up to a pulley, a jib back over the end, the cable and its hook
+  const boom = (x: number, y0: number, z0: number, x1: number, y1: number, z1: number, r: number, m: THREE.Material) => {
+    const from = new THREE.Vector3(x, y0, z0), to = new THREE.Vector3(x1, y1, z1), way = to.clone().sub(from);
+    const bar = add(root, new THREE.CylinderGeometry(r, r, way.length(), 10), m, 0, 0, 0);
+    bar.position.copy(from).addScaledVector(way, 0.5);
+    bar.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), way.normalize());
+  };
+  for (const s of [-1, 1]) {
+    boom(s * 0.5, 1.0, 0.35, 0, 2.75, 2.0, 0.07, cream);
+    boom(s * 0.5, 1.0, 1.7, 0, 2.75, 2.0, 0.05, cream);
+  }
+  boom(0, 2.72, 2.0, 0, 1.62, 2.2, 0.018, dark);
+  add(root, new THREE.CylinderGeometry(0.17, 0.17, 0.12, 18).rotateZ(Math.PI / 2), steel, 0, 2.75, 2.0);
+  add(root, new THREE.CylinderGeometry(0.2, 0.2, 0.7, 18).rotateZ(Math.PI / 2), dark, 0, 1.22, 0.5); // the winch
+  add(root, new THREE.TorusGeometry(0.13, 0.035, 8, 18, Math.PI * 1.4), steel, 0, 1.48, 2.2);
+  add(root, new THREE.CylinderGeometry(0.13, 0.16, 0.16, 16), lit ? glow('#ffb030') : mat('#ff9a20', { emissive: '#ff8a10', emissiveIntensity: 0.25 }), 0, 2.45, -0.7); // the light on top
+  add(root, new THREE.CylinderGeometry(0.05, 0.05, 1.5, 10), steel, -0.98, 1.8, -0.1); // the exhaust
+  const tex = signTexture(256, 96, (g, w, h) => {
+    g.fillStyle = '#2a8f8a';
+    g.fillRect(0, 0, w, h);
+    signText(g, "RIVET'S", w / 2, h * 0.36, 28, '#f0e4c8');
+    signText(g, 'WE COME BACK FOR YOU', w / 2, h * 0.76, 11, '#ffd23f');
+  });
+  for (const s of [-1, 1]) add(root, new THREE.PlaneGeometry(0.98, 0.37), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 }), s * 0.957, 1.2, -0.75).rotation.y = s * Math.PI / 2;
+  // Wheels, their hubs, and the arches over them
+  const tyre = mat('#15161a', { roughness: 0.95 });
+  for (const x of [-0.88, 0.88]) {
+    for (const z of [-1.65, 1.25]) {
+      add(root, new THREE.TorusGeometry(0.32, 0.13, 10, 22).rotateY(Math.PI / 2), tyre, x, 0.44, z);
+      add(root, new THREE.CylinderGeometry(0.23, 0.23, 0.18, 16).rotateZ(Math.PI / 2), cream, x, 0.44, z);
+      add(root, new THREE.CylinderGeometry(0.08, 0.08, 0.24, 8).rotateZ(Math.PI / 2), steel, x, 0.44, z);
+      add(root, new THREE.TorusGeometry(0.52, 0.09, 8, 18, Math.PI).rotateY(Math.PI / 2), teal, x, 0.5, z);
     }
   }
-  // A hot dog on the roof
-  const bun = add(root, new THREE.CapsuleGeometry(0.28, 1.2, 6, 12), mat('#e0a050'), 0, 2.9, 0.5);
-  bun.rotation.x = Math.PI / 2;
-  const dog = add(root, new THREE.CapsuleGeometry(0.16, 1.6, 6, 12), mat('#c0402a'), 0, 3.08, 0.5);
-  dog.rotation.x = Math.PI / 2;
   // Its lights: round headlamps, tail lamps; at dusk, on, with beams and a light out ahead
   for (const x of [-0.7, 0.7]) {
     add(root, new THREE.CylinderGeometry(0.15, 0.15, 0.06, 14).rotateX(Math.PI / 2), lit ? glow('#fff4d0') : mat('#d8dce0', { metalness: 0.7 }), x, 0.85, -2.37);
-    add(root, new THREE.BoxGeometry(0.22, 0.3, 0.05), lit ? glow('#ff3a2a') : mat('#7a2020'), x * 1.2, 1.0, 2.12);
+    add(root, new THREE.BoxGeometry(0.22, 0.3, 0.05), lit ? glow('#ff3a2a') : mat('#7a2020'), x * 1.2, 0.8, 2.16);
   }
   if (lit) {
     const beamTex = signTexture(16, 128, (g, w, h) => {
@@ -733,7 +754,6 @@ export class StoryMeshes {
   private readonly props: { obj: THREE.Object3D; pos: Vec3 }[] = [];
   private truckObj: THREE.Group | null = null;
   private hauler: HaulerRig | null = null;
-  private truckPath: { from: Vec3; to: Vec3[]; t: number } | null = null;
   private lampsFlickered = false;
   private readonly outlineMat = new THREE.LineBasicMaterial({ color: '#7fe8ff', transparent: true, opacity: 0, depthWrite: false });
   private outlines: THREE.LineSegments[] = [];
@@ -848,12 +868,6 @@ export class StoryMeshes {
     }
   }
 
-  /** Black Jared drives off: up the street to `to` (a path of points), facing where he's going. */
-  truckEscape(to: Vec3[]): void {
-    if (!this.truckObj || this.truckPath) return;
-    this.truckPath = { from: this.truckObj.position.clone(), to, t: 0 };
-  }
-
   /** Rivet's Hauler flies in over the rooftops and sets down. */
   haulerArrive(): void {
     this.hauler?.arrive();
@@ -875,17 +889,12 @@ export class StoryMeshes {
     return this.hauler.belly(out);
   }
 
-  /** How far the truck has to go still (0 when parked, or when there's no truck). */
-  get truckDriving(): boolean {
-    return this.truckPath !== null && this.truckPath.t < 1;
-  }
-
   /** A cull group is deleted: its meshes go; a faint outline of where it was stays. */
   culled(group: string, boxes: readonly Box[]): void {
     for (const m of this.grouped.get(group) ?? []) m.visible = false;
     const over = (q: Vec3) => boxes.some((b) => q.x > b.min.x && q.x < b.max.x && q.z > b.min.z && q.z < b.max.z);
     for (const p of this.props) if (over(p.pos)) p.obj.visible = false;
-    if (this.truckObj && !this.truckPath && over(this.truckObj.position)) this.truckObj.visible = false;
+    if (this.truckObj && over(this.truckObj.position)) this.truckObj.visible = false;
     for (const b of boxes) {
       const size = new THREE.Vector3(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z);
       const line = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(size.x, size.y, size.z)), this.outlineMat);
@@ -1000,31 +1009,6 @@ export class StoryMeshes {
     if (this.outlines.length) {
       this.sinceCull += v.dt;
       this.outlineMat.opacity = this.sinceCull < 0.6 ? this.sinceCull / 0.6 : Math.max(0.12, 0.6 - (this.sinceCull - 0.6) * 0.2);
-    }
-
-    // The truck drives its path, about 6 m/s
-    const tp = this.truckPath;
-    if (tp && this.truckObj && tp.t < 1) {
-      const pts = [tp.from, ...tp.to];
-      let total = 0;
-      for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z);
-      // Ease in and out
-      tp.t = Math.min(1, tp.t + (v.dt * 6) / Math.max(total, 0.01));
-      const e = tp.t < 0.5 ? 2 * tp.t * tp.t : 1 - 2 * (1 - tp.t) * (1 - tp.t);
-      let d = e * total;
-      for (let i = 1; i < pts.length; i++) {
-        const a = pts[i - 1], b = pts[i];
-        const len = Math.hypot(b.x - a.x, b.z - a.z);
-        if (d <= len || i === pts.length - 1) {
-          const k = len ? Math.min(1, d / len) : 1;
-          this.truckObj.position.set(a.x + (b.x - a.x) * k, a.y, a.z + (b.z - a.z) * k);
-          const want = Math.atan2(-(b.x - a.x), -(b.z - a.z));
-          const r = this.truckObj.rotation;
-          r.y += Math.atan2(Math.sin(want - r.y), Math.cos(want - r.y)) * Math.min(1, v.dt * 5);
-          break;
-        }
-        d -= len;
-      }
     }
   }
 }

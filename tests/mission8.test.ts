@@ -52,7 +52,7 @@ describe('the way through the back of the world', () => {
     expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(1);
   });
 
-  it("the walls across the swell: too tall from the trough even with the Spring Boots, not from a crest", () => {
+  it("the walls across the swell: too tall from the trough even with the Vertex Boots, not from a crest", () => {
     // (a jump and a double jump: about 4.4 m)
     const low = { ...SWELL, swells: [] };
     expect(WALL_TOP).toBeGreaterThan(4.6);

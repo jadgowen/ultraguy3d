@@ -1,6 +1,6 @@
 // The double jump's kick off the air: under his boots a ring of light bursts out flat (two: a bright thin one
 // racing out, a softer wide one behind it) and a short jet of light fires down from where his feet were. In
-// the Spring Boots' lime, as his boots flash. The sword dash borrows it: a ring of the blade's red, no jet.
+// the Vertex Boots' lime, as his boots flash. The sword dash borrows it: a ring of the blade's red, no jet.
 import * as THREE from 'three';
 
 /** Seconds the burst lasts, and how far its rings reach (m). */

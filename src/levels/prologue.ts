@@ -1,7 +1,6 @@
 // PROLOGUE: THE UNFOLDING (docs/story.md). Downtown, the first game's opening street, the morning it got
-// deeper. Read it bottom to top: you start outside Black Jared's QUIK MART and head north to Rivet's
-// workshop. Crates to jump, the first of CULL's machines, a beam to slide under. (Black Jared himself
-// you meet later, in Mission 2.) Then, past the cull line, everything behind you (the street, the buildings, the store) is
+// deeper. Read it bottom to top: you start outside the QUIK MART and head north to Rivet's
+// workshop. Crates to jump, the first of CULL's machines, a beam to slide under. Then, past the cull line, everything behind you (the street, the buildings, the store) is
 // deleted the moment you're not looking, and the street ahead has been eaten: a bridge that's only
 // there while you look at it crosses the gap, to Rivet's: a garage cut into the end of the street, its
 // door rolled up, its sign over it, the lights on inside. Lines and hints: src/story/script.ts.

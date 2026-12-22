@@ -59,9 +59,9 @@ describe('the cards low on the screen', () => {
   it("don't write over each other: one to read waits its turn, and the first stays up long enough to read", () => {
     const q = new CardQueue();
     expect(q.add(card('DEV NOTE', 6))?.title).toBe('DEV NOTE');
-    expect(q.add(card('SPRING BOOTS', 6))).toBeNull(); // waits
+    expect(q.add(card('VERTEX BOOTS', 6))).toBeNull(); // waits
     expect(run(q, CARD_READ - 0.1)).toEqual([]);
-    expect(run(q, 0.2)).toEqual(['SPRING BOOTS']);
+    expect(run(q, 0.2)).toEqual(['VERTEX BOOTS']);
     expect(q.waiting.length).toBe(0);
   });
 
