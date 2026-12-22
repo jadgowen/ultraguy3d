@@ -15,6 +15,7 @@ import type { PlateSpec } from './viewport';
 import type { ProportionSpec } from './proportion';
 import type { MiniSpec } from './minicity';
 import type { DropshipSpec } from './dropship';
+import type { IllusionSpec } from './illusion';
 import type { GazeSpec, LoopSpec, VantageSpec } from './vantage';
 import type { Rail } from './grind';
 import type { MoverSpec, WatchSpec } from './watch';
@@ -332,6 +333,8 @@ export interface Level {
   loops?: LoopSpec[];
   /** Watched (and shy) stones: there or not by where you look (src/game/vantage.ts). */
   gazes?: GazeSpec[];
+  /** ...and its second half: toys, models, the endless stair, the glass, the fold (src/game/illusion.ts). */
+  illusions?: IllusionSpec;
   /** Rails to grind (the rail yard): land on one from the air (src/game/grind.ts). */
   rails?: Rail[];
   /** Cubes to carry about (their middles), and plates that open gates (src/game/viewport.ts). */

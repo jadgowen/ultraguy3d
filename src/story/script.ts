@@ -836,6 +836,66 @@ export const VANTAGE: Record<string, Line[]> = {
   strike: [R("It's dropping something on its own eye! Off it, then back on!")],
   magma: [R("Its light MELTED the floor! That's magma! Stay off it till it cools, even if its eye drifts in there!")],
   half: [VA("you keep finding the angle. that's... rude.")],
+  // --- The second half
+  vantageStudio: [
+    R("Somebody's studio. Big, isn't it? Or we're small. And there's a cliff in it. In a room. Sure."),
+    R("Pip says that little block there is exactly as big as it looks. So... what if it looked bigger?"),
+  ],
+  toyGrab: [R("It's not getting any bigger to LOOK at. But it's a long way off now, so it must be... oh. OH. Put it down over there!")],
+  vantageJam: [
+    R("There's a great big one jammed in the doorway. No shifting that."),
+    R("Not from there, anyway. Things look a lot smaller from a long way off..."),
+  ],
+  vantageMark: [
+    R("See that island out there? There's a mark on it, and a ghost of a great big block. It wants something on it."),
+    R("You can't get to it. Do you need to, though?"),
+  ],
+  toyLight: [R("Too light! It needs something bigger. Pick it up from nearer to, so it looks bigger, then put it down from as far back as you can.")],
+  toySet: [R("You just put a house down on an island from over here. With one hand! And there's a bridge. I love this place. I hate this place.")],
+  vantageLife: [
+    R("Oh, I don't like those. Wooden people. Why's it always wooden people?"),
+    R("There's two marks on the floor, and a gate. I think it wants somebody posing on them. I don't think it means you."),
+  ],
+  modelWoke: [R("They MOVED! Not while you're looking. While you're NOT looking! Keep your eyes on them!")],
+  modelTouch: [R("It hit you! It was over THERE! Don't turn your back on them. Unless you want them to come to you...")],
+  modelSet: [R("It stopped on the mark, and you looked, and now it's... posing. For good, by the look of it. One more!")],
+  modelGate: [R("That's the class posed, and the gate's open. Go, before somebody sneezes.")],
+  vantageAvenue: [
+    R("There's more of them. All down the walls. Pip counts six."),
+    R("They're quicker than you. They only wake up once you're past them, though... You've walked out of a place backwards before."),
+  ],
+  vantageStair: [R("A stair, and the way out's at the top. You can see the sky up there! Up you go.")],
+  stair1: [R("That's funny. That's the door you came in by. You've gone UP. Haven't you?")],
+  stair3: [R("Up's not getting you up. All right. This is VANTAGE's place. If up goes on for ever... which way haven't you tried?")],
+  stairOut: [R("Down one flight, and you're out at the top. I've stopped asking. Mind the edge!")],
+  vantageGlass: [
+    R("Nothing out there. It's a long way down, and there's nothing. Pip, is there...?"),
+    P('bwip! (it is looking through the picture frame. it can see stones.)'),
+    R("Through the glass! They're there, once you've seen them through it. Not for long, though. Look through it, and keep up with it!"),
+  ],
+  vantageFold: [
+    R("That's a road. All the way down to the last island. It's just... a road. What's the catch?"),
+    VA('mind how you go.'),
+  ],
+  foldStart: [
+    VA("i'm putting this away now."),
+    R("It's folding up behind you! RUN! There's eyes on the way: they'll line up as you get to them. Don't stop, just LOOK!"),
+  ],
+  foldEnd: [R("Down! You're down. The road's gone. The whole ROAD. Sit down a second. I'm sitting down.")],
+  vantageLast: [R("That's its court, over there. Two halves of a bridge, like I said. No, I didn't say. I'm saying it now.")],
+  // --- Its acts
+  act2: [
+    VA('fine. find me in this.'),
+    R("It's flown to bits! Near ones, far ones... it's one of its bridges! There's three eyes. From ONE of them it all lines up. Get on it and look!"),
+  ],
+  snap: [R("That's it! It's in one piece, and it's stunned! You can hit it from anywhere, GO!")],
+  act3: [
+    VA("you're very sure of the floor."),
+    R("It's taken the FLOOR! Blue ones: look at them, or they're gone. Pink ones: DON'T. Its eye's on a pink one. Jump onto it, and look UP!"),
+  ],
+  act4: [VA("i don't have to stand here. i don't have to stand anywhere."), R("It's getting away! Your shots won't reach! Don't let it out of your sight!")],
+  small: [R("Hang on. Look how small it is. In this place, that's... how small it IS. Oh, please. PLEASE just pick it up.")],
+  taken: [VA('put me down.'), R("You've got it! It's a KEYRING! Do what it says! Put it down! HARD!")],
   won: [
     VA('...from where you stand... i was never... there...'),
     R("VANTAGE is down! And the sky's coming together. Everything's in one piece now, from everywhere. Come home."),

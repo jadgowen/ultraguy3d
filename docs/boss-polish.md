@@ -2599,6 +2599,31 @@ the act you'd got to.
 - ☑ A bot plays the fight through on one life, all four acts; another that just stands there goes down
 (`tests/proportion.test.ts`).
 
+## Round 191: POINT OF VIEW, twice as long: five new ways of seeing, and VANTAGE in four acts
+
+Asked for: more fun, excitement, challenge and puzzles, in a stage that's already loved. So nothing's gone: every bridge,
+hall, stone and door is where it was, up to the last island of the colonnade. The new half goes there, before the halves
+and the court (src/levels/vantage2.ts; rules: src/game/illusion.ts; drawn: src/render/illusion.ts).
+
+- **The Studio.** Toy blocks that are as big as they look. Pick one up and it never changes to your eye, however far off
+  you hold it; let go, and that's how big it is. A little one against a cliff is a step. A great one jammed in a doorway,
+  picked up from right across the room and put down at your feet, is a pebble. And a mark on an island you can't get to
+  wants something big on it. (Lose one, or leave it where you can't get it, and it comes home.)
+- **The Life Class.** Three wooden mannequins that only move when you're not looking, and two marks for them to pose on:
+  let them come, and hold them there with your eyes. Then an avenue of six more, faster than you, that wake as you pass.
+- **The endless stair.** Up goes on for ever. Down one flight, and you're out at the top.
+- **The glass.** A picture frame going ahead of you over the void. Stones are there once you've seen them through it, for
+  a couple of seconds.
+- **The fold.** A road down out of the sky, folding up behind you, VANTAGE over it: gaps, strikes, a beam to slide under,
+  bridges that come together at a glance, and a painted door in a wall you're running at.
+- **VANTAGE.** Act 1 is the fight as it was. Then: in bits, with three eyes on the floor and only one that lines it up
+  (it snaps together, stunned, and can be hit from anywhere); its court's floor gone to tiles, blue ones that need looking
+  at and pink ones that need not, its eye always on a pink one; and last it backs off to the horizon, where it looks
+  tiny. So it is. Pick it up, and throw it down. A fresh go starts at the act you got to. It has its own opening shots.
+- Bots do every new room, and fail the ones they should fail; one beats the fight on foot in about a minute and a half.
+
+To watch for in play: whether the tile act is too hard (`PENROSE.tiles`), and the fold too fast (`FOLD.speed`).
+
 ## Next
 
 <!-- Add notes here as you play. -->

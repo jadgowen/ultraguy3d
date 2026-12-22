@@ -78,11 +78,12 @@ import { type Boss, createBoss } from './game/boss';
 import { EXPRESS, stretchHandle } from './game/proportion';
 import { PenroseMesh } from './render/penrose';
 import { VantageMeshes } from './render/vantage';
+import { IllusionMeshes } from './render/illusion';
 import { SplineMesh } from './render/spline';
 import { RailMeshes } from './render/rails';
 import { BlastMarks, NightLine } from './render/nightline';
 import { SPLINE, type SplineEvent } from './game/spline';
-import { PENROSE } from './game/penrose';
+import { PENROSE, penroseEye } from './game/penrose';
 import { SCALE } from './game/scale';
 import { missionNumber, nextMission, renumber } from './story/order';
 import { MiniMeshes } from './render/minicity';
@@ -376,6 +377,9 @@ let proportion: ProportionMeshes | null = null;
 let watcher: { mesh: ScaleMesh; b: Boss; up: number; side: number } | null = null;
 let penroseMesh!: PenroseMesh;
 let vantageMeshes: VantageMeshes | null = null;
+let illusionMeshes: IllusionMeshes | null = null;
+/** VANTAGE, over the road that folds up (not the one you fight). */
+let overRoad: { mesh: PenroseMesh; b: Boss; up: number; chase: boolean } | null = null;
 let splineMesh!: SplineMesh;
 let railMeshes: RailMeshes | null = null;
 /** The night line's lamps and barrier lights (a grind run), and chasers' bombs' warning rings. */
@@ -581,6 +585,14 @@ function build(info: { level: Level; music: MusicName }, s: Sim): void {
   blastMarks?.dispose();
   blastMarks = new BlastMarks(root);
   vantageMeshes?.dispose();
+  illusionMeshes?.dispose();
+  illusionMeshes = info.level.illusions ? new IllusionMeshes(root, info.level.illusions) : null;
+  overRoad = null;
+  if (info.level.illusions) {
+    const b = createBoss({ kind: 'vantage', pos: { x: 0, y: 0, z: 0 }, arena: [] });
+    b.mode = 'idle';
+    overRoad = { mesh: new PenroseMesh(root), b, up: 0, chase: false };
+  }
   vantageMeshes = info.level.vantages || info.level.gazes ? new VantageMeshes(root, info.level.vantages ?? [], info.level.gazes) : null;
   miniMeshes?.dispose();
   miniMeshes = info.level.minis ? new MiniMeshes(root, info.level.minis) : null;
@@ -2139,6 +2151,7 @@ function present(): void {
         sound.play('checkpoint', { volume: 0.8, rate: 1.2 });
         sound.play('whoosh', { volume: 0.6, rate: 0.7 });
         particles.burst(ev.at, ['#ffffff', '#ff8ab8', '#fde8f0'], 40, 6, 0.12, 1.2, -1);
+        if (ev.index >= 6) break; // (on the run: no time to talk)
         dialogue.radio([VANTAGE.aligned, VANTAGE.aligned2, VANTAGE.aligned3, VANTAGE.aligned4, VANTAGE.aligned5, VANTAGE.aligned6][ev.index] ?? VANTAGE.aligned2, true);
         break;
       case 'gazeStone':
@@ -2209,6 +2222,7 @@ function present(): void {
         particles.burst({ ...ev.at, y: ev.at.y + 0.4 }, ['#d8c8a8', '#7fe8ff', '#ffffff'], 18, 5, 0.12, 0.4, 3);
         rumble(input.padDevice, 160, 0.5, 0.3);
         break;
+      case 'toy': case 'model': case 'stair': case 'glass': case 'fold': case 'tileOut': case 'whooshed': case 'vantageCue': illusionCue(ev, ear); break;
       case 'stretch': case 'express': case 'hammer': case 'resize': case 'growHandle': case 'scaleCue': proportionCue(ev, ear); break;
       case 'scalePunted':
         // Knocked flying: a clang off its cube and a trail of dust
@@ -4378,7 +4392,7 @@ function syncWhiteout(dt: number): void {
   stareWhite.style.opacity = white < 0.005 ? '0' : white.toFixed(3);
 }
 
-const cineEnd = (): number => (sim.boss?.mode === 'transform' ? FULL.rise.time : sim.boss?.vertex ? VERTEX.cine.end : sim.boss?.face ? FACE.cine.end : sim.boss?.fog ? FOG.cine.end : sim.boss?.mesh ? MESH.cine.end : sim.boss?.clip ? CLIP.cine.end : sim.boss?.normal ? NORMAL.cine.end : sim.boss?.ray ? RAY.cine.end : sim.boss?.edge ? EDGE.cine.end : sim.boss?.depth ? DEPTH.cine.end : sim.boss?.scale ? SCALE.introTime : VOID.cine.end);
+const cineEnd = (): number => (sim.boss?.mode === 'transform' ? FULL.rise.time : sim.boss?.vertex ? VERTEX.cine.end : sim.boss?.face ? FACE.cine.end : sim.boss?.fog ? FOG.cine.end : sim.boss?.mesh ? MESH.cine.end : sim.boss?.clip ? CLIP.cine.end : sim.boss?.normal ? NORMAL.cine.end : sim.boss?.ray ? RAY.cine.end : sim.boss?.edge ? EDGE.cine.end : sim.boss?.depth ? DEPTH.cine.end : sim.boss?.scale ? SCALE.introTime : sim.boss?.penrose ? PENROSE.introTime : VOID.cine.end);
 
 /** CULL rising (its transformation): low on you, it glitching over you; wide as it climbs over the middle
  *  and the cores come in from everywhere; under it, looking up, as it unfolds; then its eye, opening, on you. */
@@ -4423,6 +4437,7 @@ function cineShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null
   if (b.fog) return fogShot(t);
   if (b.mesh) return meshShot(t);
   if (b.scale) return scaleShot(t);
+  if (b.penrose) return penroseShot(t);
   if (b.clip) return clipShot(t);
   if (b.normal) return normalShot(t);
   if (b.ray) return rayShot(t);
@@ -4704,6 +4719,21 @@ function scaleShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | nul
     [0, () => ({ pos: at.clone().addScaledVector(toYou, -2.6 - size * 1.5 + k(0, 2.2) * 0.4).addScaledVector(side, 0.5).setY(b.pos.y + 0.55 + size * 0.4), look: at.clone().addScaledVector(toYou, 6).setY(b.pos.y + 1.4) })],
     [2.1, () => { const e = ease(k(2.1, 4.4)); return { pos: at.clone().lerp(you, 0.5).addScaledVector(side, 15 + e * 9).setY(b.pos.y + 2.4 + e * 2.4), look: at.clone().lerp(you, 0.5 - e * 0.22).setY(b.pos.y + 1.6 + e * 4) }; }],
     [4.3, () => { const e = ease(k(4.3, end - 0.9)); return { pos: you.clone().addScaledVector(toYou, 5 + e * 1.5).addScaledVector(side, -2.6).setY(p.y + 3), look: at.clone().setY(b.pos.y + 5 + e * 3) }; }],
+  ]);
+}
+
+/** VANTAGE builds itself: from right under it, looking up; round the side of it, where it doesn't meet; and down
+ *  its own eye's line, where it does. */
+function penroseShot(t: number): { pos: THREE.Vector3; look: THREE.Vector3 } | null {
+  const b = sim.boss!, end = PENROSE.introTime;
+  if (t >= end - 0.9) return null;
+  const c = bossCentre(b), it = new THREE.Vector3(c.x, c.y, c.z), e = penroseEye(b), p = sim.player.pos;
+  const eye = new THREE.Vector3(e.x, e.y + 1.55, e.z), away = eye.clone().sub(it).setY(0).normalize(), side = new THREE.Vector3(-away.z, 0, away.x);
+  const k = (a: number, z: number) => { const q = Math.min(1, Math.max(0, (t - a) / (z - a))); return q * q * (3 - 2 * q); };
+  return crossfade(t, [
+    [0, () => ({ pos: new THREE.Vector3(p.x, p.y + 0.5, p.z).lerp(it.clone().setY(p.y + 0.5), 0.35 + 0.1 * k(0, 1.7)), look: it })],
+    [1.6, () => { const a = k(1.6, 3.3); return { pos: it.clone().addScaledVector(side, 17 - a * 3).addScaledVector(away, -6 + a * 12).setY(it.y + 1.5 - a * 5), look: it }; }],
+    [3.1, () => ({ pos: eye.clone().lerp(it, 0.02 + 0.12 * k(3.1, end - 0.9)), look: it })],
   ]);
 }
 
@@ -5205,6 +5235,122 @@ function watchOver(dt: number): void {
   w.b.yaw = Math.atan2(-(p.x - w.b.pos.x), -(p.z - w.b.pos.z)) + 0.55; // (a little aside, so its blue arm's not across its eye)
   w.b.flash = sim.stretches.some((q) => q.spec.kind === 'gate' && q.state === 'out') ? 0.1 : 0;
   w.mesh.sync(w.b, sim.time, dt, []);
+}
+
+/** VANTAGE over the road, ahead of you, turning; it's gone before you're down. */
+function watchRoad(dt: number): void {
+  const w = overRoad, f = sim.fold;
+  if (!w || !f) return;
+  const p = sim.player.pos, on = f.on && p.z > f.spec.end + 14;
+  if (w.chase !== f.on && !f.on && f.gone < f.spec.pieces.length) sound.music('vantage'); // (you fell: back to the top of it, and its peace)
+  w.chase = f.on;
+  w.up += ((on ? 1 : 0) - w.up) * (1 - Math.exp(-2 * dt));
+  if (w.up < 0.02) return w.mesh.sync(null, sim.time, dt, null);
+  const z = p.z - 30, lag = Math.abs(w.b.pos.z - z) > 50 ? 1 : 1 - Math.exp(-2.5 * dt);
+  w.b.pos.x = f.spec.pieces[0].min.x + 3.5 + Math.sin(sim.time * 0.6) * 5;
+  w.b.pos.z += (z - w.b.pos.z) * lag;
+  w.b.pos.y += (p.y + 1 + (1 - w.up) * 40 - w.b.pos.y) * (lag === 1 ? 1 : 1 - Math.exp(-3 * dt));
+  w.b.penrose!.yaw += dt * (0.9 + (f.strikes.some((s) => s.t !== null && s.t > 0) ? 3 : 0));
+  w.b.flash = f.strikes.some((s) => s.t !== null && s.t <= 0 && s.t > -0.15) ? 0.1 : 0;
+  w.mesh.sync(w.b, sim.time, dt, null, null, true);
+}
+
+/** POINT OF VIEW's second half, and VANTAGE's acts: what they sound, look and feel like, and what's said. */
+function illusionCue(ev: SimEvent, ear: THREE.Vector3): void {
+  const once = (id: string) => { if (VANTAGE[id] && !said.has(`il-${id}`)) { said.add(`il-${id}`); dialogue.radio(VANTAGE[id], true); } };
+  const PINK = ['#ffffff', '#ff8ab8', '#fde8f0'];
+  if (ev.type === 'toy') {
+    const deep = Math.max(0.4, 1.7 - Math.log2(Math.max(0.3, ev.size) + 1) * 0.5); // (the bigger, the deeper)
+    switch (ev.what) {
+      case 'grab': sound.play('select', { volume: 0.6, rate: deep }); particles.burst(ev.at, PINK, 8, 2, 0.05, 0.4, 0); once('toyGrab'); break;
+      case 'drop': sound.play('whoosh', { volume: 0.4, rate: deep }); break;
+      case 'nowhere': sound.play('deflect', { volume: 0.5, rate: 0.6 }); hud.say('NO ROOM THERE', 0.9); break;
+      case 'tooBig': sound.play('deflect', { volume: 0.5, rate: 0.6 }); hud.say('TOO BIG FROM HERE: GET FURTHER AWAY', 1.6); break;
+      case 'land': {
+        sound.play('land', { volume: Math.min(1, 0.3 + ev.size * 0.15), rate: deep });
+        if (ev.size > 1.8) { shake = Math.max(shake, Math.min(0.5, ev.size * 0.07)); sound.synth('bash', { volume: Math.min(0.8, ev.size * 0.12) }); }
+        particles.burst({ ...ev.at, y: ev.at.y - ev.size / 2 }, ['#ffffff', '#e8d8d0'], Math.round(6 + ev.size * 5), 2 + ev.size, 0.1, 0.6, 2);
+        break;
+      }
+      case 'lost': sound.synth('pop', { volume: 0.6 }); particles.burst(ev.at, PINK, 20, 4, 0.08, 0.6, 1); hud.say("IT'S BACK WHERE IT WAS", 1.2); break;
+      case 'light': sound.play('deflect', { volume: 0.6, rate: 0.6 }); hud.note('TOO LIGHT', 'it wants something bigger on it', 2.5, '#ff8ab8'); once('toyLight'); break;
+      case 'set':
+        sound.play('checkpoint', { volume: 0.9, rate: 0.9 });
+        sound.synth('rumble', { volume: 0.7 });
+        shake = Math.max(shake, 0.4);
+        particles.burst(ev.at, PINK, 60, 9, 0.14, 1.1, 2);
+        once('toySet');
+    }
+  } else if (ev.type === 'model') {
+    if (ev.what === 'step') sound.play('land', { volume: 0.45, rate: 2.4 + Math.random() * 0.3, at: ev.at, listener: ear });
+    else if (ev.what === 'woke') { sound.play('door', { volume: 0.4, rate: 2, at: ev.at, listener: ear }); once('modelWoke'); }
+    else if (ev.what === 'still') sound.play('land', { volume: 0.35, rate: 2.2, at: ev.at, listener: ear });
+    else if (ev.what === 'touch') { sound.synth('bash', { volume: 0.7 }); shake = Math.max(shake, 0.4); rumble(input.padDevice, 200, 0.7, 0.7); once('modelTouch'); }
+    else if (ev.what === 'set') { sound.play('checkpoint', { volume: 0.7, rate: 1.3 }); particles.burst({ ...ev.at, y: ev.at.y + 1 }, PINK, 30, 4, 0.1, 1, -1); hud.say('POSED', 1); once('modelSet'); }
+    else { sound.play('door', { volume: 1, rate: 0.7 }); sound.synth('rumble', { volume: 0.5 }); once('modelGate'); }
+  } else if (ev.type === 'stair') {
+    if (ev.out) { sound.play('checkpoint', { volume: 0.8, rate: 0.9 }); hud.say('OUT!', 1); once('stairOut'); }
+    else { sound.play('glitch', { volume: 0.25, rate: 1.8 }); if (ev.n === 1) once('stair1'); if (ev.n === 3) once('stair3'); }
+  } else if (ev.type === 'glass') {
+    if (ev.what === 'start') { sound.play('whoosh', { volume: 0.7, rate: 0.8 }); hud.note('THROUGH THE GLASS', "it's there once you've seen it. keep up", 3, '#a8d8f8'); }
+    else if (ev.what === 'on') { sound.play('select', { volume: 0.3, rate: 1.7, at: ev.at, listener: ear }); particles.burst(ev.at, ['#ffffff', '#c8ecff'], 6, 1.6, 0.06, 0.4, -1); }
+    else sound.play('whoosh', { volume: 0.2, rate: 2, at: ev.at, listener: ear });
+  } else if (ev.type === 'fold') {
+    const d = Math.hypot(ev.at.x - sim.player.pos.x, ev.at.z - sim.player.pos.z);
+    if (ev.what === 'start') { sound.synth('rumble', { volume: 1 }); sound.music('chase'); shake = Math.max(shake, 0.6); hud.note('RUN', "it's folding up behind you", 2.5, '#ff4070'); once('foldStart'); }
+    else if (ev.what === 'piece') { const k = Math.max(0, 1 - d / 30); sound.play('land', { volume: 0.8 * k, rate: 0.55 }); sound.play('whoosh', { volume: 0.4 * k, rate: 0.6 }); shake = Math.max(shake, 0.3 * k); particles.burst(ev.at, ['#f4c8b8', '#ffffff', '#c890b0'], 8, 4, 0.12, 0.7, 5); }
+    else if (ev.what === 'aim') sound.synth('whistle', { volume: 0.35 });
+    else if (ev.what === 'fell') { sound.play('explode', { volume: 0.7, rate: 1.1, at: ev.at, listener: ear }); shake = Math.max(shake, 0.35); particles.burst(ev.at, PINK, 30, 9, 0.12, 0.6, 4); }
+    else if (ev.what === 'end') { sound.music('vantage'); once('foldEnd'); }
+  } else if (ev.type === 'tileOut') {
+    sound.play('crumble', { volume: 0.8, rate: 1.2 });
+    particles.burst(ev.at, ['#a8d8f8', '#ffffff', '#3a78b0'], 34, 8, 0.14, 0.8, 9);
+  } else if (ev.type === 'whooshed') {
+    sound.play('whoosh', { volume: 1, rate: 1.1 });
+  } else if (ev.type === 'vantageCue') {
+    switch (ev.what) {
+      case 'scatter':
+        sound.play('glitch', { volume: 0.6, rate: 0.8 });
+        sound.play('whoosh', { volume: 1, rate: 0.6 });
+        particles.burst(ev.at, PINK, 50, 14, 0.16, 0.9, 0);
+        if (!said.has('il-act2')) hud.note('IN BITS', 'three eyes. from one of them, it all lines up', 4, '#ff8ab8');
+        once('act2');
+        break;
+      case 'wrong': sound.play('deflect', { volume: 0.7, rate: 0.5 }); hud.say('NOT FROM HERE', 1); break;
+      case 'snap':
+        sound.synth('clang', { volume: 1 });
+        sound.play('weakHit');
+        hitStop = Math.max(hitStop, 0.09);
+        shake = Math.max(shake, 0.5);
+        particles.burst(ev.at, PINK, 70, 12, 0.16, 1, 2);
+        airBursts.start(ev.at, { colour: '#ff8ab8', reach: 7, jet: false });
+        hud.say("IT'S TOGETHER! SHOOT IT!", 1.6);
+        once('snap');
+        break;
+      case 'floor':
+        sound.synth('rumble', { volume: 1 });
+        shake = Math.max(shake, 0.7);
+        hud.note("DON'T LOOK DOWN", '(at the pink ones.) blue: eyes on them. pink: eyes off them', 5, '#f0a0c8');
+        once('act3');
+        break;
+      case 'away':
+        sound.synth('rumble', { volume: 1 });
+        sound.play('whoosh', { volume: 1, rate: 0.4 });
+        hud.note("IT'S RUNNING", "it's getting smaller. isn't it?", 4, '#ff8ab8');
+        once('act4');
+        break;
+      case 'small': sound.play('select', { volume: 0.9, rate: 1.6 }); hud.note("IT'S TINY", `look at it, and pick it up`, 5, '#ffffff'); once('small'); break;
+      case 'taken': sound.synth('pop', { volume: 1 }); sound.play('select', { volume: 0.8, rate: 2 }); hitStop = Math.max(hitStop, 0.12); once('taken'); break;
+      case 'dashed':
+        sound.synth('clang', { volume: 1 });
+        sound.play('explode', { volume: 1, rate: 1.3 });
+        particles.burst(ev.at, [...PINK, '#b088b8'], 120, 13, 0.14, 1.4, 9);
+        airBursts.start(ev.at, { colour: '#ff8ab8', reach: 6, jet: false });
+        shake = Math.max(shake, 0.9);
+        hitStop = Math.max(hitStop, 0.14);
+        rumble(input.padDevice, 500, 1, 1);
+    }
+  }
 }
 
 /** What the town's handles, the express, the hammers and SCALE's own moves sound, look and feel like. */
@@ -5997,7 +6143,7 @@ function frame(now: number): void {
   document.body.classList.toggle('fitting', !!fit || !!repair);
   // Home from the fall: out of the black as Rivet starts talking
   if (repair && playing) veil.style.opacity = String(Math.max(0, Number(veil.style.opacity || 0) - dt * 0.45));
-  input.useAvailable = playing && !talking && (sim.useTarget !== null || sim.walkerUse !== null);
+  input.useAvailable = playing && !talking && (sim.useTarget !== null || sim.walkerUse !== null || sim.illusionUse !== null);
 
   if (playing && talking) {
     // A conversation: the action waits; any press moves it on
@@ -6387,8 +6533,13 @@ function frame(now: number): void {
     proportion.rings(sim.hammerRings, sim.time);
   }
   watchOver(playing ? dt : 0);
-  penroseMesh.sync(sim.boss, sim.time, playing ? dt : 0, sim.player.pos);
-  vantageMeshes?.sync(sim.vantageT, sim.time, sim.gazeOn, playing ? dt : 0);
+  if (sim.boss?.penrose) {
+    const look = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    penroseMesh.sync(sim.boss, sim.time, playing ? dt : 0, sim.player.pos, { eye: camera.position, look, right: new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion) });
+  } else penroseMesh.sync(null, sim.time, 0, null);
+  vantageMeshes?.sync(sim.vantageT, sim.time, sim.gazeOn, playing ? dt : 0, sim.tiled);
+  illusionMeshes?.sync(sim, playing ? dt : 0);
+  watchRoad(playing ? dt : 0);
   const coil = sim.boss?.spline;
   if (coil && between && Math.hypot(coil.head.x - stepView.head.x, coil.head.z - stepView.head.z) < 1.5 && Math.abs(coil.ps - stepView.ps) < 1.5) {
     const { ps, head } = coil, k = blend.at, from = stepView.head;
@@ -6600,7 +6751,7 @@ function frame(now: number): void {
       said.add('vcineEnd');
       dialogue.radio(VANTAGE.plan, true);
     }
-    if (b.hp <= PENROSE.hp / 2 && b.mode !== 'dying' && b.mode !== 'dead' && !said.has('vhalf')) {
+    if (b.penrose!.act === 3 && b.mode !== 'dying' && b.mode !== 'dead' && !said.has('vhalf')) {
       said.add('vhalf');
       dialogue.radio(VANTAGE.half, true);
     }
@@ -6806,7 +6957,8 @@ function frame(now: number): void {
     sim.cullWhenUnseen('street');
   }
   const walkerUse = input.useAvailable ? sim.walkerUse : null;
-  hud.setUse(useKey(), walkerUse ? (walkerUse === 'grab' ? 'GRAB' : 'THROW') : input.useAvailable && sim.useTarget ? USE_LABELS[sim.useTarget] ?? 'USE' : null);
+  const toyUse = input.useAvailable ? sim.illusionUse : null;
+  hud.setUse(useKey(), toyUse ? { grab: 'PICK IT UP', drop: 'PUT IT THERE', tooBig: 'TOO BIG FROM HERE', pick: 'PICK IT UP', dash: 'THROW IT DOWN' }[toyUse] : walkerUse ? (walkerUse === 'grab' ? 'GRAB' : 'THROW') : input.useAvailable && sim.useTarget ? USE_LABELS[sim.useTarget] ?? 'USE' : null);
   goalMesh?.update(sim.time);
   scenery?.update(sim.time, camera.position);
   followSun(camera.position);

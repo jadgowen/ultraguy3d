@@ -3,10 +3,12 @@
 // other, like the drawing), so from along its diagonal it reads as the triangle that can't be. In the
 // middle of it, its core: dim and hard to see when it's not whole; whole, a bright eye opens there.
 // Also its eye on the floor (a ring with an eye in it, where you stand to see it whole: brighter when you're
-// on it), and its strikes on it (a shrinking ring, then a column of light).
+// on it), and its strikes on it (a shrinking ring, then a column of light). In bits, each bar's out along the right
+// eye's line of sight, near and small or far and huge; backing off, it's enormous, and then it's tiny; and in your hand
+// it's as big as it looked.
 import * as THREE from 'three';
 import type { Boss } from '../game/boss';
-import { PENROSE, penroseCentre, penroseCorners, penroseEye, penroseMid } from '../game/penrose';
+import { PENROSE, barDepth, penroseCentre, penroseCorners, penroseEye, penroseEyes, penroseMid, penroseScale, strikeRadius } from '../game/penrose';
 
 const TONES = ['#fde8f0', '#e8b8d0', '#b088b8'];
 const GLOW = '#ff8ab8';
@@ -77,10 +79,14 @@ export class PenroseMesh {
   private readonly core: THREE.Mesh;
   private readonly coreMat = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, opacity: 0.3 });
   private readonly halo: THREE.Mesh;
-  private readonly haloMat = new THREE.MeshBasicMaterial({ color: GLOW, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  private readonly haloMat = new THREE.MeshBasicMaterial({ color: GLOW, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
   private readonly light = new THREE.PointLight(GLOW, 0, 40, 1.5);
   private readonly world = new THREE.Group();
-  private readonly eye: THREE.Mesh;
+  /** (One; or three, in bits.) */
+  private readonly eyes: THREE.Mesh[] = [];
+  private readonly bars: { mesh: THREE.Mesh; base: THREE.Vector3 }[] = [];
+  /** Taken: where it was, and how big. */
+  private taken: { from: THREE.Vector3; size: number } | null = null;
   private readonly eyeMat: THREE.MeshBasicMaterial;
   private readonly marks: { ring: THREE.Mesh; column: THREE.Mesh }[] = [];
   private readonly markMat = new THREE.MeshBasicMaterial({ color: GLOW, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
@@ -105,7 +111,7 @@ export class PenroseMesh {
       // Each face its own tone: the six faces of a box are +x -x +y -y +z -z
       const faces = [0, 1, 2, 3, 4, 5].map((f) => {
         const tone = f === 2 ? TONES[0] : f === 0 || f === 1 ? TONES[1] : TONES[2];
-        const m = new THREE.MeshStandardMaterial({ color: tone, roughness: 0.55, emissive: GLOW, emissiveIntensity: 0 });
+        const m = new THREE.MeshStandardMaterial({ color: tone, roughness: 0.55, emissive: GLOW, emissiveIntensity: 0, fog: false }); // (no haze: you've to be able to see it a long way off)
         this.mats.push(m);
         return m;
       });
@@ -114,6 +120,7 @@ export class PenroseMesh {
       bar.castShadow = true;
       bar.add(new THREE.LineSegments(new THREE.EdgesGeometry(bar.geometry), new THREE.LineBasicMaterial({ color: '#805878' })));
       this.body.add(bar);
+      this.bars.push({ mesh: bar, base: bar.position.clone() });
     }
     // Its core: in the middle of the triangle you see when it's whole
     this.core = new THREE.Mesh(new THREE.SphereGeometry(0.9, 20, 14), this.coreMat);
@@ -122,9 +129,13 @@ export class PenroseMesh {
     this.root.add(this.halo);
     // Its eye on the floor
     this.eyeMat = new THREE.MeshBasicMaterial({ map: eyeRing(), color: GLOW, transparent: true, opacity: 0.6, depthWrite: false });
-    this.eye = new THREE.Mesh(new THREE.PlaneGeometry(PENROSE.strike.radius * 1.6, PENROSE.strike.radius * 1.6), this.eyeMat);
-    this.eye.rotation.x = -Math.PI / 2;
-    this.world.add(this.eye);
+    const eyeGeo = new THREE.PlaneGeometry(PENROSE.strike.radius * 1.6, PENROSE.strike.radius * 1.6);
+    for (let i = 0; i < 3; i++) {
+      const eye = new THREE.Mesh(eyeGeo, this.eyeMat.clone());
+      eye.rotation.x = -Math.PI / 2;
+      this.world.add(eye);
+      this.eyes.push(eye);
+    }
     for (let i = 0; i < 3; i++) {
       const ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1, 48), this.markMat);
       ring.rotation.x = -Math.PI / 2;
@@ -148,7 +159,9 @@ export class PenroseMesh {
     }
   }
 
-  sync(b: Boss | null, time: number, dt: number, feet: { x: number; z: number } | null): void {
+  /** `hand`: your eye, the way you're looking, and your right (for when it's in your hand). `bare`: only it, nothing
+   *  of it on the floor. */
+  sync(b: Boss | null, time: number, dt: number, feet: { x: number; z: number } | null, hand: { eye: THREE.Vector3; look: THREE.Vector3; right: THREE.Vector3 } | null = null, bare = false): void {
     const s = b?.penrose;
     if (!b || !s || b.mode === 'dormant' || b.mode === 'dead') {
       this.root.visible = false;
@@ -157,17 +170,31 @@ export class PenroseMesh {
       return;
     }
     this.root.visible = true;
-    this.world.visible = true;
+    this.world.visible = !bare;
     const m = penroseMid(b);
     this.root.position.set(0, 0, 0);
     this.body.position.set(m.x, m.y, m.z);
     this.body.rotation.y = s.yaw;
     // The intro: it builds itself out of nothing (grows)
     const grow = b.mode === 'intro' ? Math.min(1, b.t / (PENROSE.introTime * 0.7)) : b.mode === 'dying' ? Math.max(0.05, 1 - b.t / PENROSE.dyingTime) : 1;
-    this.body.scale.setScalar(grow);
+    const size = penroseScale(b);
+    this.body.scale.setScalar(grow * size);
+    // In bits: each bar out along the line from the right eye, as many times as big as it's far
+    if (s.apart) {
+      const e = s.apart.eyes[0], from = new THREE.Vector3(e.x - m.x, e.y + 1.55 - m.y, e.z - m.z).applyAxisAngle(new THREE.Vector3(0, 1, 0), -s.yaw);
+      this.bars.forEach((q, i) => {
+        const k = barDepth(b, i);
+        q.mesh.position.copy(q.base).sub(from).multiplyScalar(k).add(from);
+        q.mesh.scale.setScalar(k);
+      });
+    } else if (s.shift) {
+      // Changing: it shakes itself loose
+      const k = Math.min(1, s.shift.t / PENROSE.shiftTime);
+      this.bars.forEach((q, i) => { q.mesh.position.copy(q.base).multiplyScalar(1 + k * 0.5 * Math.abs(Math.sin(time * 9 + i * 2))); q.mesh.scale.setScalar(1); });
+    } else for (const q of this.bars) { q.mesh.position.copy(q.base); q.mesh.scale.setScalar(1); }
     this.whole = damp(this.whole, s.whole ? 1 : 0, 8, dt);
     const flash = b.flash > 0 ? 1 : 0;
-    for (const mat of this.mats) mat.emissiveIntensity = this.whole * 0.25 + flash * 0.6;
+    for (const mat of this.mats) mat.emissiveIntensity = this.whole * 0.25 + flash * 0.6 + (bare || b.mode === 'intro' ? 0.22 : s.act > 1 ? 0.1 : 0);
     const c = penroseCentre(b);
     this.core.position.set(c.x, c.y, c.z);
     this.core.scale.setScalar(grow * (0.7 + this.whole * 0.5));
@@ -179,12 +206,46 @@ export class PenroseMesh {
     this.halo.scale.setScalar(1 + 0.15 * Math.sin(time * 6));
     this.light.position.copy(this.core.position);
     this.light.intensity = 1 + this.whole * 8 + flash * 6;
+    const bits = !!s.apart && s.apart.stun <= 0;
+    this.core.visible = this.halo.visible = !bits && !s.away;
+    if (s.away && (s.away.small || s.away.held !== null)) for (const mat of this.mats) mat.emissiveIntensity = 0.35 + 0.25 * Math.sin(time * 7);
+    // Small enough: a ring round it, whichever way you're looking
+    if (s.away?.small && s.away.held === null && hand) {
+      this.halo.visible = true;
+      this.halo.lookAt(hand.eye);
+      this.halo.scale.setScalar(this.core.position.distanceTo(hand.eye) * (0.065 + 0.008 * Math.sin(time * 6)));
+      this.haloMat.opacity = 0.2;
+    }
+    // In your hand: it comes in along your look, and it never changes size, to look at; then thrown down
+    const held = s.away?.held ?? null;
+    if (held === null || !hand) this.taken = null;
+    else {
+      this.taken ??= { from: new THREE.Vector3(m.x, m.y, m.z), size };
+      const far = this.taken.from.distanceTo(hand.eye), near = 1.15, k = Math.min(1, held / 0.4), e = 1 - (1 - k) ** 3;
+      const d = far * (near / far) ** e, was = this.taken.from.clone().sub(hand.eye).normalize();
+      const rest = hand.look.clone().addScaledVector(hand.right, 0.24).add(new THREE.Vector3(0, -0.04, 0)).normalize();
+      this.body.position.copy(hand.eye).addScaledVector(was.lerp(rest, e).normalize(), d);
+      this.body.scale.setScalar((this.taken.size * d) / far);
+      this.body.rotation.y = time * 1.6;
+      if (s.away!.dash !== null) {
+        const q = Math.min(1, s.away!.dash / PENROSE.away.dash), to = hand.eye.clone().addScaledVector(hand.look.clone().setY(0).normalize(), 2).setY(s.floorY + 0.15);
+        const up = Math.sin(Math.min(1, q * 2) * Math.PI) * 0.35;
+        this.body.position.lerp(to, Math.max(0, q * 2 - 1) ** 1.5);
+        this.body.position.y += up;
+      }
+      if (b.mode === 'dying') this.root.visible = false;
+    }
     // Its eye on the floor (not while it's turning)
-    const e = penroseEye(b);
-    this.eye.position.set(e.x, e.y + 0.04, e.z);
-    this.eye.rotation.z = -s.yaw;
-    const near = feet ? Math.hypot(feet.x - e.x, feet.z - e.z) < PENROSE.strike.radius : false;
-    this.eyeMat.opacity = b.mode === 'reorient' || b.mode === 'intro' ? 0.12 : near ? 0.95 : 0.55 + 0.15 * Math.sin(time * 3);
+    const at = s.act === 1 || !s.shift ? penroseEyes(b) : [penroseEye(b)];
+    this.eyes.forEach((q, i) => {
+      const e = at[i], mat = q.material as THREE.MeshBasicMaterial;
+      q.visible = !!e && !(s.apart && s.apart.stun > 0);
+      if (!e) return;
+      q.position.set(e.x, e.y + 0.04 + i * 0.002, e.z);
+      q.rotation.z = s.apart ? Math.atan2(b.pos.x - e.x, b.pos.z - e.z) + Math.PI : -s.yaw;
+      const near = feet ? Math.hypot(feet.x - e.x, feet.z - e.z) < PENROSE.strike.radius : false;
+      mat.opacity = b.mode === 'reorient' || b.mode === 'intro' || s.shift ? 0.12 : near ? 0.95 : 0.55 + 0.15 * Math.sin(time * 3 + i);
+    });
     // Its magma: bright while it's hot, darkening to crust as it cools
     this.magmaTex.offset.set(Math.sin(time * 0.3) * 0.05, time * 0.03);
     this.pools.forEach((k, i) => {
@@ -208,7 +269,7 @@ export class PenroseMesh {
       k.ring.visible = !!mk && mk.warn > 0;
       k.column.visible = !!mk && mk.warn <= 0;
       if (!mk) return;
-      const r = PENROSE.strike.radius;
+      const r = strikeRadius(b);
       k.ring.position.set(mk.pos.x, mk.pos.y + 0.06, mk.pos.z);
       k.ring.scale.setScalar(r * (0.3 + 0.7 * Math.max(0, mk.warn / PENROSE.strike.warn)) + 0.0001);
       k.column.position.set(mk.pos.x, mk.pos.y + 15, mk.pos.z);

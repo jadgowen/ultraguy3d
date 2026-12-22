@@ -25,6 +25,8 @@ export interface VantageSpec {
   depth: number[];
   /** A painted door: a group that's gone once it lines up (the wall inside its frame). */
   opens?: string;
+  /** On the run: it only wants a glance, comes together at once, and is in bits again if you go back. */
+  quick?: { tolerance: number; settle: number };
 }
 
 export const VANTAGE_VIEW = {
@@ -74,7 +76,7 @@ export function lookingAlong(spec: VantageSpec, feet: Vec3, look: Vec3): boolean
   const dx = m.x - spec.eye.x, dy = m.y - spec.eye.y, dz = m.z - spec.eye.z;
   const d = Math.hypot(dx, dy, dz) || 1;
   const cos = (dx * look.x + dy * look.y + dz * look.z) / d;
-  return cos > Math.cos(VANTAGE_VIEW.tolerance);
+  return cos > Math.cos(spec.quick?.tolerance ?? VANTAGE_VIEW.tolerance);
 }
 
 /** A loop hall. Crossing `at` (on its axis) going `dir`, you're carried back by `back` (to its start): unless
@@ -110,6 +112,8 @@ export interface GazeSpec {
   group: string;
   /** Shy: there only while you're not looking at it. */
   shy: boolean;
+  /** Only there at all in this act of VANTAGE's fight (its court's floor, in bits). */
+  act?: number;
 }
 
 export const GAZE = {
@@ -127,6 +131,11 @@ export function lookedAt(b: Box, eye: Vec3, look: Vec3): boolean {
     { x: (b.min.x + b.max.x) / 2, y, z: (b.min.z + b.max.z) / 2 },
     { x: b.min.x, y, z: b.min.z }, { x: b.max.x, y, z: b.min.z }, { x: b.min.x, y, z: b.max.z }, { x: b.max.x, y, z: b.max.z },
   ];
+  // (a big one, a tile: wherever on it you're looking, not just its corners)
+  if (b.max.x - b.min.x > 4 && look.y < -0.05 && eye.y > y) {
+    const k = (eye.y - y) / -look.y;
+    pts.push({ x: Math.max(b.min.x, Math.min(b.max.x, eye.x + look.x * k)), y, z: Math.max(b.min.z, Math.min(b.max.z, eye.z + look.z * k)) });
+  }
   const cos = Math.cos(GAZE.cone);
   return pts.some((p) => {
     const dx = p.x - eye.x, dy = p.y - eye.y, dz = p.z - eye.z, d = Math.hypot(dx, dy, dz);

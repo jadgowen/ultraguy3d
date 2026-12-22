@@ -20,6 +20,7 @@
 //    pink (eyes on the sky), another resting stone, blue again.
 //  - The endless colonnade: a colonnade over the void, east, with the last island just there off its side. It
 //    goes on for ever, like the hall; walk it backwards, and a gate opens in its side.
+//  - The second half (src/levels/vantage2.ts): the Studio, the Life Class, the endless stair, the glass, the fold.
 //  - The halves: from the last island, an eye lines up half a bridge; at its end, on its last slab, another eye lines up
 //    the rest.
 //  - VANTAGE's court: a square of pale stone high in the sky, low walls round it, plinths to hide behind.
@@ -29,6 +30,7 @@ import type { Box, Vec3 } from '../game/collision';
 import type { EnemySpawn } from '../game/enemies';
 import type { Block, BlockKind, Checkpoint, Level } from '../game/level';
 import type { GazeSpec, LoopSpec, VantageSpec } from '../game/vantage';
+import { secondHalf } from './vantage2';
 
 const box = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): Box => ({
   min: { x: Math.min(x0, x1), y: Math.min(y0, y1), z: Math.min(z0, z1) },
@@ -141,19 +143,23 @@ export const ARCADE_OUT = { x: ARCADE.x0 + 2 * PERIOD + 12, half: 2 };
 export const ISLE3 = box(ARCADE_OUT.x - 7, Y - 2, ARCADE.z - ARCADE.half - 20, ARCADE_OUT.x + 7, Y, ARCADE.z - ARCADE.half);
 const MX = ARCADE_OUT.x;
 
+/** The second half (src/levels/vantage2.ts): from here to the island before the court. */
+export const SECOND = secondHalf(MX, Y, ISLE3.min.z);
+export const ISLE4 = SECOND.isle;
+
 /** The halves: from the last island's eye, the first half (five slabs); from the eye on its last slab, the rest. */
 const slabs = (z0: number): Box[] => Array.from({ length: 5 }, (_, i) => box(MX - 1.5, TOWER_Y - 0.5, z0 - 4 * i, MX + 1.5, TOWER_Y, z0 - 4 * (i + 1)));
-const HALF_A = slabs(ISLE3.min.z), HALF_B = slabs(ISLE3.min.z - 20);
+const HALF_A = slabs(ISLE4.min.z), HALF_B = slabs(ISLE4.min.z - 20);
 export const VANTAGE4: VantageSpec = {
-  pad: box(MX - 1, TOWER_Y - 0.1, ISLE3.min.z + 2, MX + 1, TOWER_Y, ISLE3.min.z + 4),
-  eye: { x: MX, y: TOWER_Y + EYE, z: ISLE3.min.z + 3 },
+  pad: box(MX - 1, TOWER_Y - 0.1, ISLE4.min.z + 2, MX + 1, TOWER_Y, ISLE4.min.z + 4),
+  eye: { x: MX, y: TOWER_Y + EYE, z: ISLE4.min.z + 3 },
   bridge: HALF_A,
   group: 'vbridge4',
   depth: [0.4, 2.3, 0.65, 3.4, 1.6],
 };
 export const VANTAGE5: VantageSpec = {
-  pad: box(MX - 1, TOWER_Y - 0.1, ISLE3.min.z - 19.5, MX + 1, TOWER_Y, ISLE3.min.z - 17.5),
-  eye: { x: MX, y: TOWER_Y + EYE, z: ISLE3.min.z - 18.5 },
+  pad: box(MX - 1, TOWER_Y - 0.1, ISLE4.min.z - 19.5, MX + 1, TOWER_Y, ISLE4.min.z - 17.5),
+  eye: { x: MX, y: TOWER_Y + EYE, z: ISLE4.min.z - 18.5 },
   bridge: HALF_B,
   group: 'vbridge5',
   depth: [2.8, 0.45, 1.7, 0.6, 3.6],
@@ -161,8 +167,27 @@ export const VANTAGE5: VantageSpec = {
 
 /** VANTAGE's court: a square of stone high in the sky, its middle where VANTAGE hangs over; in at its south side
  *  off the end of the halves. */
-export const COURT = { x: MX, z: ISLE3.min.z - 40 - 26, half: 26, y: TOWER_Y };
+export const COURT = { x: MX, z: ISLE4.min.z - 40 - 26, half: 26, y: TOWER_Y };
 const WAY_IN = { x0: MX - 2, x1: MX + 2 };
+
+/** The court's floor, past its rim: in VANTAGE's third act it's in tiles, watched ones, and a shy one everywhere its
+ *  eye can fall (it only ever turns by eighths then). */
+export const TILE = 5;
+const TILES = 9;
+export const RIM = COURT.half - (TILE * TILES) / 2;
+/** (How high VANTAGE hangs: PENROSE.height.) */
+export const HANG = 12;
+const EYE_AT = (HANG - EYE) * Math.SQRT2;
+export const EYES: Vec3[] = Array.from({ length: 8 }, (_, i) => ({ x: COURT.x + Math.sin((i * Math.PI) / 4) * EYE_AT, y: COURT.y, z: COURT.z + Math.cos((i * Math.PI) / 4) * EYE_AT }));
+const tiles: Box[] = Array.from({ length: TILES * TILES }, (_, i) => {
+  const x = COURT.x - COURT.half + RIM + (i % TILES) * TILE, z = COURT.z - COURT.half + RIM + Math.floor(i / TILES) * TILE;
+  return box(x + 0.12, COURT.y - 0.6, z + 0.12, x + TILE - 0.12, COURT.y, z + TILE - 0.12);
+});
+const isEyes = (b: Box) => EYES.some((e) => e.x > b.min.x - 0.7 && e.x < b.max.x + 0.7 && e.z > b.min.z - 0.7 && e.z < b.max.z + 0.7);
+export const TILES_SHY: GazeSpec = { stones: tiles.filter(isEyes), group: 'courtShy', shy: true, act: 3 };
+export const TILES_WATCHED: GazeSpec = { stones: tiles.filter((b) => !isEyes(b)), group: 'courtWatched', shy: false, act: 3 };
+/** Everything of the court's that goes when its floor does. */
+export const COURT_FLOOR = 'courtFloor';
 
 function arcade(): Block[] {
   const { x0, z, half, height, parapet } = ARCADE;
@@ -236,17 +261,23 @@ const blocks: Block[] = [
   // The endless colonnade: its floor, its parapets (the way in, the gate), its columns, its roof, its west end
   ...arcade(),
   block('floor', ISLE3, { look: 'marble' }),
+  ...SECOND.blocks,
   ...HALF_A.map((b) => block('platform', b, { unseen: true, group: VANTAGE4.group })),
   ...HALF_B.map((b) => block('platform', b, { unseen: true, group: VANTAGE5.group })),
   // VANTAGE's court: its floor, low walls round it (but the way in), plinths
-  block('floor', box(COURT.x - COURT.half, COURT.y - 2, COURT.z - COURT.half, COURT.x + COURT.half, COURT.y, COURT.z + COURT.half), { look: 'marble' }),
+  block('floor', box(COURT.x - COURT.half + RIM, COURT.y - 2, COURT.z - COURT.half + RIM, COURT.x + COURT.half - RIM, COURT.y, COURT.z + COURT.half - RIM), { look: 'marble', group: COURT_FLOOR }),
+  block('floor', box(COURT.x - COURT.half, COURT.y - 2, COURT.z - COURT.half, COURT.x + COURT.half, COURT.y, COURT.z - COURT.half + RIM), { look: 'marble' }),
+  block('floor', box(COURT.x - COURT.half, COURT.y - 2, COURT.z + COURT.half - RIM, COURT.x + COURT.half, COURT.y, COURT.z + COURT.half), { look: 'marble' }),
+  block('floor', box(COURT.x - COURT.half, COURT.y - 2, COURT.z - COURT.half + RIM, COURT.x - COURT.half + RIM, COURT.y, COURT.z + COURT.half - RIM), { look: 'marble' }),
+  block('floor', box(COURT.x + COURT.half - RIM, COURT.y - 2, COURT.z - COURT.half + RIM, COURT.x + COURT.half, COURT.y, COURT.z + COURT.half - RIM), { look: 'marble' }),
+  ...[TILES_SHY, TILES_WATCHED].flatMap((g) => g.stones.map((b, i) => block('platform', b, { unseen: true, group: `${g.group}${i}` }))),
   block('wall', box(COURT.x - COURT.half - 1, COURT.y - 2, COURT.z - COURT.half - 1, COURT.x + COURT.half + 1, COURT.y + 1.2, COURT.z - COURT.half)),
   block('wall', box(COURT.x - COURT.half - 1, COURT.y - 2, COURT.z - COURT.half, COURT.x - COURT.half, COURT.y + 1.2, COURT.z + COURT.half + 1)),
   block('wall', box(COURT.x + COURT.half, COURT.y - 2, COURT.z - COURT.half, COURT.x + COURT.half + 1, COURT.y + 1.2, COURT.z + COURT.half + 1)),
   block('wall', box(COURT.x - COURT.half, COURT.y - 2, COURT.z + COURT.half, WAY_IN.x0, COURT.y + 1.2, COURT.z + COURT.half + 1)),
   block('wall', box(WAY_IN.x1, COURT.y - 2, COURT.z + COURT.half, COURT.x + COURT.half, COURT.y + 1.2, COURT.z + COURT.half + 1)),
   ...[[-14, -14], [14, -14], [-14, 14], [14, 14], [0, -20], [0, 20], [-20, 0], [20, 0]].map(([dx, dz]) =>
-    block('block', box(COURT.x + dx - 1.2, COURT.y, COURT.z + dz - 1.2, COURT.x + dx + 1.2, COURT.y + 2.2, COURT.z + dz + 1.2)),
+    block('block', box(COURT.x + dx - 1.2, COURT.y, COURT.z + dz - 1.2, COURT.x + dx + 1.2, COURT.y + 2.2, COURT.z + dz + 1.2), { group: COURT_FLOOR }),
   ),
 ];
 
@@ -271,6 +302,7 @@ const enemies: EnemySpawn[] = [
   // The colonnade, and the last island
   { kind: 'hopper', pos: { x: ARCADE.x0 + 30, y: Y + 0.5, z: ARCADE.z } },
   { kind: 'drone', pos: { x: ISLE3.max.x - 3, y: Y + 4, z: ISLE3.max.z - 8 } },
+  ...SECOND.enemies,
 ];
 
 const checkpoints: Checkpoint[] = [
@@ -285,6 +317,7 @@ const checkpoints: Checkpoint[] = [
   { area: box(REST_A.min.x, Y - 1, REST_A.min.z, REST_A.max.x, Y + 3, REST_A.max.z), spawn: { x: 63, y: Y, z: REST_A.min.z + 1 }, yaw: 0 },
   { area: box(ARCADE.x0, Y - 1, ARCADE.z - ARCADE.half, ARCADE.x0 + 12, Y + 3, ARCADE.z + ARCADE.half), spawn: { x: ARCADE_IN.x, y: Y, z: ARCADE.z }, yaw: -Math.PI / 2 },
   { area: box(ISLE3.min.x, Y - 1, ISLE3.min.z, ISLE3.max.x, Y + 3, ISLE3.max.z), spawn: { x: MX, y: Y, z: ISLE3.max.z - 3 }, yaw: 0 },
+  ...SECOND.checkpoints,
 ];
 
 const trigger = (id: string, b: Box) => ({ id, areas: [b] });
@@ -310,6 +343,7 @@ export const VANTAGE_LEVEL: Level = {
   spawn: checkpoints[0].spawn,
   spawnYaw: 0,
   killY: -30,
+  fallFar: 26, // (the second half's a long way up: no need to fall all of it)
   checkpoints,
   enemies,
   pickups: [
@@ -324,15 +358,17 @@ export const VANTAGE_LEVEL: Level = {
     { pos: { x: 66, y: Y + 0.5, z: REST_B.min.z + 2 }, big: true },
     { pos: { x: ARCADE.x0 + 12, y: Y + 0.5, z: ARCADE.z }, big: false },
     { pos: { x: ISLE3.min.x + 2, y: Y + 0.5, z: ISLE3.max.z - 4 }, big: true },
-    { pos: { x: COURT.x - 20, y: COURT.y + 0.5, z: COURT.z }, big: true },
-    { pos: { x: COURT.x + 20, y: COURT.y + 0.5, z: COURT.z }, big: true },
+    ...SECOND.pickups,
+    { pos: { x: COURT.x - 24, y: COURT.y + 0.5, z: COURT.z }, big: true },
+    { pos: { x: COURT.x + 24, y: COURT.y + 0.5, z: COURT.z }, big: true },
   ],
   doors: [],
   water: [],
   goal: null,
   boss: { kind: 'vantage', pos: VANTAGE_POS, arena: [] },
-  vantages: [VANTAGE1, VANTAGE2, VANTAGE3, VANTAGE4, VANTAGE5, VANTAGE6],
-  gazes: [WATCHED, SHY, CROSS_WATCHED, CROSS_SHY],
+  vantages: [VANTAGE1, VANTAGE2, VANTAGE3, VANTAGE4, VANTAGE5, VANTAGE6, ...SECOND.vantages],
+  illusions: SECOND.illusions,
+  gazes: [WATCHED, SHY, CROSS_WATCHED, CROSS_SHY, TILES_SHY, TILES_WATCHED],
   loops: [LOOP, ARC_LOOP],
   triggers: [
     trigger('vantageGap', box(-6, -1, 6, 6, 4, 12)),
@@ -347,6 +383,7 @@ export const VANTAGE_LEVEL: Level = {
     trigger('vantageRest2', box(REST_B.min.x, Y - 1, REST_B.min.z, REST_B.max.x, Y + 4, REST_B.max.z)),
     trigger('vantageArcade', box(ARCADE.x0, Y - 1, ARCADE.z - ARCADE.half, ARCADE.x0 + 10, Y + 4, ARCADE.z + ARCADE.half)),
     trigger('vantageIsle3', box(ISLE3.min.x, Y - 1, ISLE3.min.z, ISLE3.max.x, Y + 4, ISLE3.max.z)),
+    ...SECOND.triggers,
   ],
   props: [],
   // A pastel sky, and the rest of its world round about, all of it the wrong way up from here: towers up out of

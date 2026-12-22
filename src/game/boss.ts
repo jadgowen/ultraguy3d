@@ -28,7 +28,7 @@ import { FULL } from './cullFull';
 import { CLIP, type ClipOut, type ClipState, clipCentre, clipFloor, clipHurt, clipTangible, clipTouches, createClip, stepClip } from './clip';
 import { DEPTH, type DepthOut, type DepthState, createDepth, depthCentre, depthTangible, stepDepth } from './depth';
 import { SPLINE, type SplineOut, type SplineState, createSpline, splineCentre, splineFloor, splineOpen, splineTangible, splineTouches, stepSpline } from './spline';
-import { PENROSE, type PenroseOut, type PenroseState, createPenrose, penroseCentre, penroseHurt, penroseOpen, penroseTangible, penroseTouches, stepPenrose } from './penrose';
+import { PENROSE, type PenroseOut, type PenroseState, createPenrose, penroseCentre, penroseFloor, penroseHurt, penroseTakes, penroseOpen, penroseTangible, penroseTouches, stepPenrose } from './penrose';
 import { SCALE, scaleFloor, scaleHurt, type ScaleOut, type ScaleState, createScale, scaleCentre, scaleOpen, scaleRadius, scaleTangible, scaleTouches, stepScale } from './scale';
 import { FOG, type FogOut, type FogState, createFog, fogCentre, fogFloor, fogHurt, fogRadius, fogTangible, fogTouches, stepFog } from './fog';
 
@@ -129,7 +129,7 @@ export const VOLT = {
   dyingTime: 2.6,
 };
 
-export type BossMode = 'dormant' | 'intro' | 'idle' | 'warpOut' | 'warpIn' | 'orbs' | 'strike' | 'surface' | 'lunge' | 'bounce' | 'slam' | 'bank' | 'crack' | 'slash' | 'wave' | 'dash' | 'volley' | 'pulse' | 'hop' | 'dazed' | 'sink' | 'phase' | 'burst' | 'dive' | 'stuck' | 'reorient' | 'rain' | 'netted' | 'deploy' | 'scan' | 'fortify' | 'split' | 'merge' | 'echo' | 'grid' | 'pulled' | 'pinned' | 'focus' | 'caught' | 'counter' | 'siphon' | 'bits' | 'gaze' | 'arms' | 'flash' | 'suns' | 'hunt' | 'fade' | 'last' | 'gale' | 'sweep' | 'ring' | 'transform' | 'point' | 'heave' | 'fumble' | 'tear' | 'bolt' | 'hang' | 'roll' | 'mask' | 'press' | 'shout' | 'drop' | 'plumb' | 'dying' | 'dead';
+export type BossMode = 'dormant' | 'intro' | 'idle' | 'warpOut' | 'warpIn' | 'orbs' | 'strike' | 'surface' | 'lunge' | 'bounce' | 'slam' | 'bank' | 'crack' | 'slash' | 'wave' | 'dash' | 'volley' | 'pulse' | 'hop' | 'dazed' | 'sink' | 'phase' | 'burst' | 'dive' | 'stuck' | 'reorient' | 'rain' | 'netted' | 'deploy' | 'scan' | 'fortify' | 'split' | 'merge' | 'echo' | 'grid' | 'pulled' | 'pinned' | 'focus' | 'caught' | 'counter' | 'siphon' | 'bits' | 'gaze' | 'arms' | 'flash' | 'suns' | 'hunt' | 'fade' | 'last' | 'gale' | 'sweep' | 'ring' | 'transform' | 'point' | 'heave' | 'fumble' | 'tear' | 'bolt' | 'hang' | 'roll' | 'mask' | 'press' | 'shout' | 'drop' | 'plumb' | 'away' | 'dying' | 'dead';
 
 export interface Strike {
   pos: Vec3; // on the floor
@@ -362,8 +362,8 @@ export function damageBoss(
   const weak = weapon === bossDef(b).weakness;
   const dmg0 = weak ? WEAKNESS_DAMAGE : weapon === 'buster' ? amount : 1;
   const dmg1 = dmg0 * BOSS_TOUGHNESS;
-  const dmg = b.mesh ? meshHurt(b, dmg1) : b.clip ? clipHurt(b, dmg1) : b.ray ? rayHurt(b, amount, dmg1, from ?? null).dmg : b.scale ? scaleHurt(b, dmg1) : dmg1;
-  b.hp = Math.max(b.spline ? splineFloor(b) : b.ray ? rayFloor(b) : b.fog ? fogFloor(b) : b.normal ? normalFloor(b) : b.scale ? scaleFloor(b) : 0, Math.round((b.hp - dmg) * 1000) / 1000); // (a fraction a bolt: kept tidy; SPLINE, no further than its phase goes; RAY, its act)
+  const dmg = b.mesh ? meshHurt(b, dmg1) : b.clip ? clipHurt(b, dmg1) : b.ray ? rayHurt(b, amount, dmg1, from ?? null).dmg : b.scale ? scaleHurt(b, dmg1) : b.penrose ? penroseTakes(b, dmg1) : dmg1;
+  b.hp = Math.max(b.spline ? splineFloor(b) : b.ray ? rayFloor(b) : b.fog ? fogFloor(b) : b.normal ? normalFloor(b) : b.scale ? scaleFloor(b) : b.penrose ? penroseFloor(b) : 0, Math.round((b.hp - dmg) * 1000) / 1000); // (a fraction a bolt: kept tidy; SPLINE, no further than its phase goes; RAY, its act)
   b.flash = weak ? 0.25 : 0.12;
   if (b.cull) cullHit(b); // caught mid-strike
   if (b.fog) fogHurt(b, dmg); // hurt enough in the light, it goes down

@@ -51,7 +51,7 @@ export class VantageMeshes {
   /** Watched and shy stones: each one's mesh, and how solid it looks now (eased). */
   private readonly stones: { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial; edge: THREE.LineBasicMaterial; k: number }[][] = [];
 
-  constructor(scene: THREE.Object3D, specs: readonly VantageSpec[], gazes: readonly GazeSpec[] = []) {
+  constructor(scene: THREE.Object3D, specs: readonly VantageSpec[], private readonly gazes: readonly GazeSpec[] = []) {
     scene.add(this.root);
     for (const g of gazes) {
       const colour = g.shy ? '#f0a0c8' : '#a8d8f8';
@@ -86,8 +86,13 @@ export class VantageMeshes {
   }
 
   /** `t`: each bridge's progress (-1 scattered, 0..1 sliding into place); `gaze`: each stone there or not. */
-  sync(t: readonly number[], time: number, gaze: readonly (readonly boolean[])[] = [], dt = 0): void {
+  sync(t: readonly number[], time: number, gaze: readonly (readonly boolean[])[] = [], dt = 0, tiled = false): void {
     this.stones.forEach((row, g) => row.forEach((st, i) => {
+      // (its court's tiles: only in their act)
+      if (this.gazes[g].act) {
+        st.mesh.visible = tiled;
+        if (!tiled) return;
+      }
       const on = gaze[g]?.[i] ?? false;
       st.k = on ? 1 : Math.max(0, st.k - dt * 6);
       if (on && st.k < 1) st.k = 1;

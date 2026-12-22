@@ -104,7 +104,8 @@ import { inGap, GRIND, type GrindState, type Rail, boostGrind, nearestOnRail, pl
 import { type RunHazard, cullState, hazardHits } from './runHazards';
 import { SPLINE, type SplineEvent, grindNodes, handleAt, handleUp, hitKnot, hitSplineHandle, knotAt, rodeThrough, splineHurt, splineRails, splineReturn, splineStrikes } from './spline';
 import { GAZE, VANTAGE_VIEW, crossLoop, gazeWants, lookingAlong, onPad } from './vantage';
-import { PENROSE, inMagma, penroseEye, penroseMarkHits } from './penrose';
+import { PENROSE, type PenroseCue, dashPenrose, inMagma, penroseCentre, penroseEye, penroseInReach, penroseMarkHits, strikeRadius, takePenrose } from './penrose';
+import { FOLD, type Fold, type Glass, MODEL, type Model, type Toy, climbStair, createFold, createGlass, createModel, createToy, grabToy, holdToy, onMark, stepFold, stepGlass, stepModel, stepToy, toyAt, toyMid, watching } from './illusion';
 import { AXES, SCALE, handlePos, handleRadius, handlesLeft, hitHandle, puntScale, scaleRingHits, type Axis, scaleHandleUp, moveScale, treadScale, type ScaleCue, type ScaleRing } from './scale';
 import { EXPRESS, type Express, HAMMER, type Hammer, RATIO, type Resizing, SHRINK, STRETCH, type Stretch, type StretchKind, aimHammer, createExpress, createHammer, createStretch, expressBox, expressEngine, expressLive, hammerCatches, hitExpress, hitStretch, resizeAt, stepExpress, stepHammer, stepStretch, stretchHandle, stretchLive } from './proportion';
 
@@ -196,7 +197,22 @@ export type SimEvent =
   | { type: 'looped'; n: number }
   | { type: 'loopThrough'; index: number }
   | { type: 'vantageWhole'; whole: boolean }
+  /** VANTAGE: in bits, together, the floor gone, backing off, small enough, in your hand, thrown down. */
+  | { type: 'vantageCue'; what: PenroseCue; at: Vec3 }
+  /** Something that's as big as it looks: picked up, put down, landed, back home, too big from here, on its mark (or too light). */
+  | { type: 'toy'; what: 'grab' | 'drop' | 'land' | 'lost' | 'tooBig' | 'nowhere' | 'set' | 'light'; at: Vec3; size: number }
+  /** A mannequin: it woke, a footfall, it's got you, it's posed on its mark; the gate they open. */
+  | { type: 'model'; what: 'woke' | 'step' | 'touch' | 'set' | 'gate' | 'still'; at: Vec3 }
+  /** The endless stair carried you round again (n times), or let you out. */
+  | { type: 'stair'; n: number; out: boolean }
+  /** The glass has started; a stone's come, or gone. */
+  | { type: 'glass'; what: 'start' | 'on' | 'off' | 'end'; at: Vec3 }
+  /** The fold: it's started; a piece has gone; a strike's aimed, fallen, hit you. */
+  | { type: 'fold'; what: 'start' | 'piece' | 'aim' | 'fell' | 'hit' | 'end'; at: Vec3 }
   | { type: 'vantageTurned'; at: Vec3 }
+  /** A tile of its court knocked out; something of yours thrown down. */
+  | { type: 'tileOut'; at: Vec3 }
+  | { type: 'whooshed'; at: Vec3 }
   | { type: 'scaleSlam'; at: Vec3 }
   | { type: 'scaleShrink'; at: Vec3; left: number }
   | { type: 'scaleGrow'; at: Vec3 }
@@ -724,13 +740,7 @@ export class Sim {
     this.weights.push(...(level.weights ?? []).map(createWeight));
     this.plates.push(...(level.weightPlates ?? []).map(createPlate));
     this.tips.push(...(level.tips ?? []).map((spec) => ({ spec, t: -1, done: false })));
-    // VANTAGE's bridges aren't there till you see them from the right place
-    this.vantageT = (level.vantages ?? []).map(() => -1);
-    for (const v of level.vantages ?? []) this.cullGroup(v.group, 'hidden');
-    // Watched stones start gone (nobody's looking yet); shy ones start there
-    this.gazeOn = (level.gazes ?? []).map((g) => g.stones.map(() => g.shy));
-    this.gazeWrong = (level.gazes ?? []).map((g) => g.stones.map(() => 0));
-    (level.gazes ?? []).forEach((g) => { if (!g.shy) g.stones.forEach((_, i) => this.cullGroup(`${g.group}${i}`, 'hidden')); });
+    this.startVantage();
     this.collapse = level.collapse ? createCollapse(level.collapse) : null;
     this.sheets = (level.sheets ?? []).map((q) => createSheet(q));
     this.sweep = level.sweep ? createSweep(level.sweep) : null;
@@ -1216,6 +1226,9 @@ export class Sim {
     }
     // NORMAL's weights, at rest (or held up)
     for (const w of this.weights) if (weightSolid(w) && !this.rooms.some((r) => r.turning && r.spec.id === w.spec.room)) this.solidsNow.push(w.box);
+    // Toys and mannequins (moved in place: updateIllusion)
+    for (const t of this.toys) if (!t.held) this.solidsNow.push(t.box);
+    for (const m of this.models) this.solidsNow.push(m.box);
     // What moves (its boxes are moved in place: stepMovers)
     for (const m of this.movers) this.solidsNow.push(...m.boxes);
     // What's been stretched (moved in place: updateProportion)
@@ -2071,11 +2084,11 @@ export class Sim {
     (this.level.vantages ?? []).forEach((v, i) => {
       const t = this.vantageT[i];
       if (t >= 0) {
-        if (t < 1) this.vantageT[i] = Math.min(1, t + dt / VANTAGE_VIEW.settle);
+        if (t < 1) this.vantageT[i] = Math.min(1, t + dt / (v.quick?.settle ?? VANTAGE_VIEW.settle));
         return;
       }
       const on = onPad(v, p.pos);
-      if (on && this.onVantage !== i) this.emit({ type: 'vantagePad', index: i });
+      if (on && this.onVantage !== i && !v.quick) this.emit({ type: 'vantagePad', index: i });
       if (on) this.onVantage = i;
       else if (this.onVantage === i) this.onVantage = -1;
       if (!this.cinema && lookingAlong(v, p.pos, look)) {
@@ -2088,9 +2101,17 @@ export class Sim {
     });
     // Watched and shy stones
     const eye = this.eye();
+    for (const [id, t] of this.tileOut) if (t <= dt) this.tileOut.delete(id); else this.tileOut.set(id, t - dt);
     (this.level.gazes ?? []).forEach((g, gi) => {
+      // (a court in tiles is only in tiles in its act)
+      if (g.act && !this.tiled) {
+        g.stones.forEach((_, i) => { this.gazeOn[gi][i] = false; this.cullGroup(`${g.group}${i}`, 'hidden'); });
+        return;
+      }
       g.stones.forEach((b, i) => {
-        const want = this.cinema ? this.gazeOn[gi][i] : gazeWants(g, b, eye, look);
+        const out = this.tileOut.has(`${g.group}${i}`);
+        const want = this.cinema ? this.gazeOn[gi][i] : !out && gazeWants(g, b, eye, look);
+        if (out) this.gazeWrong[gi][i] = GAZE.linger;
         const on = this.gazeOn[gi][i];
         if (want === on) {
           this.gazeWrong[gi][i] = 0;
@@ -2112,6 +2133,7 @@ export class Sim {
         }
       });
     });
+    this.updateIllusion(dt, eye, look);
     (this.level.loops ?? []).forEach((l, i) => {
       if (this.loopsPassed.has(i)) return;
       const r = crossLoop(l, before, p.pos, p.yaw);
@@ -2126,6 +2148,195 @@ export class Sim {
         this.emit({ type: 'looped', n: ++this.loopCount });
       }
     });
+  }
+
+  /** VANTAGE's world, as it's found: its bridges in bits, its watched stones gone (nobody's looking yet) and its shy
+   *  ones there; its toys, its mannequins, its glass, its fold. */
+  private startVantage(): void {
+    const level = this.level, q = level.illusions;
+    this.vantageT = (level.vantages ?? []).map(() => -1);
+    for (const v of level.vantages ?? []) this.cullGroup(v.group, 'hidden');
+    this.gazeOn = (level.gazes ?? []).map((g) => g.stones.map(() => g.shy && !g.act));
+    this.gazeWrong = (level.gazes ?? []).map((g) => g.stones.map(() => 0));
+    (level.gazes ?? []).forEach((g) => { if (!g.shy || g.act) g.stones.forEach((_, i) => this.cullGroup(`${g.group}${i}`, 'hidden')); });
+    this.loopsPassed.clear();
+    this.loopCount = 0;
+    this.stairs = 0;
+    if (!q) return;
+    this.toys = q.toys.map(createToy);
+    this.marksSet = q.marks.map(() => false);
+    for (const m of q.marks) if (m.bridge) this.cullGroup(m.opens, 'hidden');
+    this.models = q.models.map(createModel);
+    this.posed = q.poses.map(() => false);
+    this.freshRun();
+    this.updateSolids();
+  }
+
+  /** The glass and the fold, as they start (you've gone back to before them). */
+  private freshRun(): void {
+    const q = this.level.illusions;
+    if (!q) return;
+    for (const t of this.toys) t.held = false;
+    this.tileOut.clear();
+    if (this.culled.has('courtFloor')) this.restoreGroup('courtFloor');
+    // Mannequins not on their marks go back to theirs
+    this.models = this.models.map((m) => (m.set ? m : createModel(m.spec)));
+    this.glass = createGlass(q.glass);
+    q.glass.stones.forEach((_, i) => this.cullGroup(`${q.glass.group}${i}`, 'hidden'));
+    this.fold = createFold(q.fold);
+    q.fold.pieces.forEach((_, i) => { if (this.culled.has(`${q.fold.group}${i}`)) this.restoreGroup(`${q.fold.group}${i}`); });
+    (this.level.vantages ?? []).forEach((v, i) => {
+      if (!v.quick) return;
+      this.vantageT[i] = -1;
+      this.cullGroup(v.group, 'hidden');
+      if (v.opens && this.culled.has(v.opens)) this.restoreGroup(v.opens);
+    });
+    this.updateSolids();
+  }
+
+  toys: Toy[] = [];
+  models: Model[] = [];
+  glass: Glass | null = null;
+  fold: Fold | null = null;
+  /** Which marks have their toy, and which have their mannequin. */
+  marksSet: boolean[] = [];
+  posed: boolean[] = [];
+  /** Times round the endless stair. */
+  private stairs = 0;
+  /** Tiles of VANTAGE's court knocked out: seconds till each can be there again. */
+  private readonly tileOut = new Map<string, number>();
+  /** The act of VANTAGE's fight you've got to: a fresh go starts there. */
+  vantageAct: 1 | 2 | 3 | 4 = 1;
+  get heldToy(): Toy | null { return this.toys.find((t) => t.held) ?? null; }
+  /** VANTAGE, in your hand. */
+  get handful(): boolean { return this.boss?.penrose?.away?.held != null && this.boss.mode === 'away'; }
+  /** VANTAGE's court is in tiles. */
+  get tiled(): boolean { const b = this.boss; return !!b?.penrose && b.penrose.act === 3 && !b.penrose.shift && (b.mode === 'idle' || b.mode === 'volley' || b.mode === 'reorient'); }
+
+  /** What the use button would do here to something that's as big as it looks. */
+  get illusionUse(): 'grab' | 'drop' | 'tooBig' | 'pick' | 'dash' | null {
+    if (!this.toys.length || this.cinema || this.dying > 0) return null;
+    if (this.heldToy) return 'drop';
+    if (this.handful) return this.boss!.penrose!.away!.held! > 0.5 ? 'dash' : null;
+    const eye = this.eye(), look = lookDir(this.player.yaw, this.player.pitch);
+    if (this.boss?.penrose && penroseInReach(this.boss, eye, look)) return 'pick';
+    if (!this.toyRoom()) return null;
+    const t = toyAt(this.toys, eye, look, this.solids);
+    return !t || this.standingOn(t.toy) ? null : t.tooBig ? 'tooBig' : 'grab';
+  }
+  private toyRoom(): boolean {
+    const r = this.toys[0].spec.room, p = this.player.pos;
+    return p.x > r.min.x && p.x < r.max.x && p.z > r.min.z && p.z < r.max.z && p.y > r.min.y && p.y < r.max.y;
+  }
+  private standingOn(t: Toy): boolean {
+    const p = this.player.pos;
+    return Math.abs(p.y - t.box.max.y) < 0.1 && p.x > t.box.min.x - 0.35 && p.x < t.box.max.x + 0.35 && p.z > t.box.min.z - 0.35 && p.z < t.box.max.z + 0.35;
+  }
+
+  private useIllusion(): boolean {
+    const what = this.illusionUse;
+    if (!what) return false;
+    const eye = this.eye(), look = lookDir(this.player.yaw, this.player.pitch);
+    if (what === 'drop') {
+      const t = this.heldToy!;
+      if (!t.fits) { this.emit({ type: 'toy', what: 'nowhere', at: toyMid(t), size: t.size }); return true; }
+      t.held = false;
+      this.updateSolids();
+      this.emit({ type: 'toy', what: 'drop', at: toyMid(t), size: t.size });
+    } else if (what === 'dash') {
+      if (dashPenrose(this.boss!)) this.emit({ type: 'whooshed', at: this.chest() });
+    } else if (what === 'pick') {
+      takePenrose(this.boss!);
+      this.emit({ type: 'vantageCue', what: 'taken', at: penroseCentre(this.boss!) });
+    } else {
+      const t = toyAt(this.toys, eye, look, this.solids)!.toy;
+      if (what === 'tooBig') { this.emit({ type: 'toy', what, at: toyMid(t), size: t.size }); return true; }
+      grabToy(t, eye);
+      this.updateSolids();
+      this.emit({ type: 'toy', what: 'grab', at: toyMid(t), size: t.size });
+    }
+    return true;
+  }
+
+  /** Toys held and falling, marks; mannequins; the endless stair; the glass; the fold. */
+  private updateIllusion(dt: number, eye: Vec3, look: Vec3): void {
+    const q = this.level.illusions;
+    if (!q || this.cinema || this.dying > 0) return;
+    const p = this.player, you = bodyBox(p.pos, bodyOf(p));
+    for (const t of this.toys) {
+      if (t.held) {
+        holdToy(t, eye, look, this.solids, you);
+        if (!this.toyRoom()) { t.held = false; t.box.min.y = t.box.max.y = -999; this.updateSolids(); } // (it stays in its room)
+        else continue;
+      }
+      const what = stepToy(t, dt, this.solids, you);
+      if (what) this.emit({ type: 'toy', what, at: toyMid(t), size: t.size });
+      q.marks.forEach((m, i) => {
+        if (this.marksSet[i]) return;
+        const on = onMark(m, t);
+        if (on === 'set') {
+          this.marksSet[i] = true;
+          if (m.bridge) this.restoreGroup(m.opens);
+          else this.cullGroup(m.opens);
+          this.emit({ type: 'toy', what: 'set', at: toyMid(t), size: t.size });
+        } else if (on === 'light' && what === 'land') this.emit({ type: 'toy', what: 'light', at: toyMid(t), size: t.size });
+      });
+    }
+    const marks = q.poses.map((k, i) => ({ ...k, done: this.posed[i] }));
+    for (const m of this.models) {
+      if (m.set || Math.abs(m.pos.z - p.pos.z) > 60 || Math.abs(m.pos.y - p.pos.y) > 8) continue;
+      const clear = (a: Vec3, b: Vec3) => {
+        const d = { x: b.x - a.x, y: b.y - a.y, z: b.z - a.z };
+        return !this.solids.some((k) => k !== m.box && (rayVsBox(a, d, k, 1) ?? 2) < 0.97);
+      };
+      const seen = watching(m, eye, look, clear), was = m.watched;
+      const what = stepModel(m, dt, p.pos, seen, marks, this.solids);
+      if (m.awake && seen && !was) this.emit({ type: 'model', what: 'still', at: { ...m.pos } });
+      if (!what) continue;
+      if (what === 'touch') this.hurt(MODEL.damage, m.pos);
+      this.emit({ type: 'model', what, at: { ...m.pos } });
+      if (what === 'set') {
+        const i = q.poses.findIndex((k, n) => !this.posed[n] && k.at.x === m.pos.x && k.at.z === m.pos.z);
+        this.posed[i] = marks[i].done = true;
+        const gate = q.poses[i].gate;
+        if (q.poses.every((k, n) => k.gate !== gate || this.posed[n])) {
+          this.cullGroup(gate);
+          this.emit({ type: 'model', what: 'gate', at: { ...m.pos } });
+        }
+      }
+    }
+    const up = climbStair(q.stair, p.pos);
+    if (up) {
+      p.pos.y += up.by;
+      this.fallTop = p.pos.y;
+      this.emit({ type: 'stair', n: up.out ? 0 : ++this.stairs, out: up.out });
+    }
+    const g = this.glass;
+    if (g && Math.abs(p.pos.y - g.pos.y) < 40) {
+      const was = g.on;
+      for (const c of stepGlass(g, dt, p.pos, eye, look)) {
+        const b = g.spec.stones[c.i], id = `${g.spec.group}${c.i}`;
+        if (c.on) this.restoreGroup(id);
+        else this.cullGroup(id, 'hidden');
+        this.emit({ type: 'glass', what: c.on ? 'on' : 'off', at: { x: (b.min.x + b.max.x) / 2, y: b.max.y, z: (b.min.z + b.max.z) / 2 } });
+      }
+      if (g.on && !was) this.emit({ type: 'glass', what: 'start', at: { ...g.pos } });
+    }
+    const f = this.fold;
+    if (f && (f.on || p.pos.z < q.fold.area.max.z)) {
+      const end = f.gone >= f.spec.pieces.length;
+      const o = stepFold(f, dt, p.pos);
+      if (o.started) this.emit({ type: 'fold', what: 'start', at: { ...p.pos } });
+      for (const i of o.folded) {
+        const b = f.spec.pieces[i];
+        this.cullGroup(`${f.spec.group}${i}`, 'hidden');
+        this.emit({ type: 'fold', what: 'piece', at: { x: (b.min.x + b.max.x) / 2, y: b.max.y, z: (b.min.z + b.max.z) / 2 } });
+      }
+      for (const at of o.aimed) this.emit({ type: 'fold', what: 'aim', at });
+      for (const at of o.fell) this.emit({ type: 'fold', what: 'fell', at });
+      if (o.hit) { this.hurt(FOLD.strike.damage, null); this.emit({ type: 'fold', what: 'hit', at: o.hit }); }
+      if (!end && f.gone >= f.spec.pieces.length) this.emit({ type: 'fold', what: 'end', at: { ...p.pos } });
+    }
   }
 
   /** In SPLINE's roundhouse (the spurs start from its open end). */
@@ -2191,6 +2402,7 @@ export class Sim {
     if (this.web?.hunter && this.web.hunter.mode !== 'gone' && this.web.hunter.mode !== 'sleep') Object.assign(this.web.hunter, { mode: 'stalk', t: 0, x: p.pos.x, z: p.pos.z - 14, a: 0 });
     if (this.glow) resetGlow(this.glow);
     for (const c of this.cubes) c.held = false;
+    this.freshRun();
     if (this.collapse?.on) {
       resetCollapse(this.collapse, cp.spawn.z);
       this.updateSolids();
@@ -2881,6 +3093,7 @@ export class Sim {
       if (!best || d < best.d) best = { id: it.id, d };
     }
     this.useTarget = best?.id ?? null;
+    if (input.usePressed && this.useIllusion()) return;
     if (input.usePressed && this.cubes.length && this.useCube()) return;
     if (input.usePressed && this.useTarget) this.emit({ type: 'interact', id: this.useTarget });
   }
@@ -2913,6 +3126,8 @@ export class Sim {
     // (From the start again: the miniboss is there to beat again too)
     if (this.mini?.state === 'done') this.mini.state = 'waiting';
     this.scaleAct = 1;
+    this.vantageAct = 1;
+    this.startVantage();
     this.startProportion();
     this.resetActors();
     this.placeAtCheckpoint();
@@ -3142,6 +3357,11 @@ export class Sim {
     }
     this.stepHeat(dt);
     this.stepOverdrive(input, dt);
+    // (your hands are full: fire puts it down)
+    if (this.heldToy || this.handful) {
+      if (input.firePressed) this.useIllusion();
+      return;
+    }
     if (input.blastPressed) {
       if (this.blastWait > 0) this.emit({ type: 'blastWait' });
       else {
@@ -4976,7 +5196,7 @@ export class Sim {
     if (p.pos.y < this.level.killY || spiked || fell) {
       this.fallTop = -Infinity;
       this.emit(spiked ? { type: 'spiked', at: { ...p.pos } } : { type: 'pit' });
-      this.hurt(PIT_DAMAGE, null, true);
+      this.hurt(this.boss?.penrose?.act === 3 && this.boss.mode !== 'dormant' ? PENROSE.tiles.fall : PIT_DAMAGE, null, true);
       // Fell out of a turning room: it's back as it was, so you can get in again
       if (this.rooms.length) this.resetRooms(false);
       // Caught by CULL's sweep (or just fell): the way from your checkpoint on is there again, the clock reset
@@ -4984,6 +5204,17 @@ export class Sim {
       const sb = this.boss;
       if (sb?.spline && sb.mode !== 'dormant' && sb.spline.act !== 'wait') this.backOnCircuit(sb);
       else if (sb?.edge?.split && sb.mode !== 'dormant') this.backOnSquare(sb);
+      else if (sb?.penrose && sb.mode !== 'dormant') {
+        // Down through its tiles (or off the edge): back up on the rim, the side you fell from
+        const q = this.player, dx = q.pos.x - sb.pos.x, dz = q.pos.z - sb.pos.z, k = 24.4 / Math.max(0.5, Math.abs(dx), Math.abs(dz));
+        q.pos = { x: sb.pos.x + Math.max(-24.4, Math.min(24.4, dx * k)), y: sb.pos.y + 0.05, z: sb.pos.z + Math.max(-24.4, Math.min(24.4, dz * k)) };
+        q.vel = v3();
+        q.stun = 0;
+        q.yaw = Math.atan2(q.pos.x - sb.pos.x, q.pos.z - sb.pos.z);
+        q.pitch = -0.5;
+        this.line = null;
+        this.invuln = INVULN_TIME * 1.5;
+      }
       else if (sb?.clip && sb.clip.act > 0) this.backOnIsland(sb);
       else if (sb?.ray && sb.mode !== 'dormant') this.player.pos = { x: sb.spawn.x, y: sb.spawn.y + 0.1, z: sb.spawn.z + 9 };
       else this.placeAtCheckpoint();
@@ -5155,6 +5386,7 @@ export class Sim {
         if (b.penrose) {
           b.penrose.cinematic = !this.vantageSeen; // the first time: it builds itself, a bar at a time
           this.vantageSeen = true;
+          b.penrose.resume = this.vantageAct;
           if (!b.penrose.cinematic) b.t = PENROSE.introTime - 0.5;
           else {
             p.vel = { x: 0, y: 0, z: 0 };
@@ -5215,14 +5447,43 @@ export class Sim {
           }
         }
       }
-      const po = out.penrose;
+      const po = out.penrose, look0 = lookDir(p.yaw, 0);
       if (po && b.penrose) {
         if (po.wholeNow !== null) this.emit({ type: 'vantageWhole', whole: po.wholeNow });
         if (po.turned) this.emit({ type: 'vantageTurned', at: penroseEye(b) });
         if (po.marked) this.emit({ type: 'strikeMarked', at: po.marked });
-        for (const at of po.melted) this.emit({ type: 'magma', at });
+        for (const at of po.melted) {
+          if (b.penrose.act !== 3) { this.emit({ type: 'magma', at }); continue; }
+          // (over its tiles: the watched ones it hits are knocked out for a bit. Not a shy one: you'd never know, since
+          // they're never there when you look)
+          (this.level.gazes ?? []).forEach((g) => { if (g.act && !g.shy) g.stones.forEach((k, i) => {
+            if (at.x + 1.4 > k.min.x && at.x - 1.4 < k.max.x && at.z + 1.4 > k.min.z && at.z - 1.4 < k.max.z) this.tileOut.set(`${g.group}${i}`, PENROSE.tiles.out);
+          }); });
+          this.emit({ type: 'tileOut', at });
+        }
+        if (po.cue) {
+          this.vantageAct = b.penrose.act;
+          this.emit({ type: 'vantageCue', what: po.cue.what, at: po.cue.at });
+          // (a new act: something to be going on with, on the rim, your side)
+          if (po.cue.what === 'floor' || po.cue.what === 'away') {
+            const dx = p.pos.x - b.pos.x, dz = p.pos.z - b.pos.z, k = 24.2 / Math.max(0.5, Math.abs(dx), Math.abs(dz));
+            this.dropHealth({ x: b.pos.x + dx * k, y: b.pos.y + 0.6, z: b.pos.z + dz * k });
+          }
+        }
+        const floorless = this.tiled;
+        if (floorless !== this.culled.has('courtFloor')) {
+          if (floorless) this.cullGroup('courtFloor', 'hidden');
+          else {
+            this.restoreGroup('courtFloor');
+            if (p.pos.y < b.pos.y + 0.05 && p.pos.y > b.pos.y - 4) p.pos.y = b.pos.y + 0.05; // (it comes back under you)
+          }
+        }
+        if (po.done) {
+          this.emit({ type: 'vantageCue', what: 'dashed', at: { x: p.pos.x + look0.x * 2, y: b.pos.y + 0.2, z: p.pos.z + look0.z * 2 } });
+          this.hitBoss(99, 'buster', penroseCentre(b));
+        }
         for (const m of b.penrose.marks) {
-          if (penroseMarkHits(m, p.pos)) {
+          if (penroseMarkHits(m, p.pos, strikeRadius(b))) {
             m.hit = true;
             this.hurt(PENROSE.strike.damage, m.pos);
           }

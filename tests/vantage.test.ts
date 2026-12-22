@@ -205,7 +205,7 @@ describe('the way on from the high platform', () => {
 
   it('every stretch has its checkpoint', () => {
     const cps = VANTAGE_LEVEL.checkpoints;
-    expect(cps.length).toBe(11);
+    expect(cps.length).toBe(20); // (nine of them the second half's: tests/illusion.test.ts)
     for (const b of [ISLE, TOWER, ISLE2, PORCH, REST_A, ISLE3]) expect(cps.some((c) => c.area && c.area.min.x <= b.min.x && c.area.max.z >= b.max.z - 0.01)).toBe(true);
     expect(WATCHED.stones.length).toBeGreaterThan(6);
     expect(SHY.stones.length).toBeGreaterThan(6);
@@ -403,20 +403,19 @@ describe('VANTAGE', () => {
     expect(b.hp).toBe(hp);
   });
 
-  it('from its eye, it can be hurt; hurt enough, it turns away; and it can be beaten', () => {
+  it('from its eye, it can be hurt; hurt enough, it turns away; and enough of that, it goes to bits', () => {
     const sim = fight();
     const b = sim.boss!;
-    let turned = false, dead = false;
-    for (let i = 0; i < 1500 && !dead; i++) {
+    let turned = false;
+    for (let i = 0; i < 1500 && b.penrose!.act === 1; i++) {
       const e = penroseEye(b);
       sim.player.pos = { x: e.x, y: COURT.y, z: e.z };
       aimAt(sim, penroseCentre(b));
       const ev = run(sim, 0.05, { fireHeld: true, blastPressed: i % 20 === 0 });
       if (ev.some((x) => x.type === 'vantageTurned')) turned = true;
-      if (ev.some((x) => x.type === 'bossDefeated')) dead = true;
     }
     expect(turned).toBe(true);
-    expect(dead).toBe(true);
+    expect(b.penrose!.act).toBe(2); // (the rest of it: tests/illusion.test.ts)
   });
 
   it("where its beam falls the floor melts: stand in the magma and it burns you and throws you out; it cools in time", () => {
@@ -448,10 +447,10 @@ describe('VANTAGE', () => {
     expect(b.penrose!.magma.every((k) => k.pos.x !== at!.x || k.pos.z !== at!.z)).toBe(true);
   });
 
-  it('half beaten, its beam falls on you too, not just its eye', () => {
+  it('some way through its first act, its beam falls on you too, not just its eye', () => {
     const sim = fight();
     const b = sim.boss!;
-    b.hp = PENROSE.hp / 2;
+    b.hp = PENROSE.hp * 0.8;
     const e = penroseEye(b);
     sim.player.pos = { x: e.x + 12 * Math.sign(COURT.x - e.x || 1), y: COURT.y, z: e.z + 12 * Math.sign(COURT.z - e.z || 1) };
     let onYou = false;
