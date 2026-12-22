@@ -204,9 +204,9 @@ function house(): Block[] {
   const arches = (h: number, at: (z0: number, z1: number, u0: number, u1: number) => [number, number, number, number, number, number]) => {
     for (const [z0, z1, u0] of [[-12, -9.2, 0], [-4.8, 4.8, 0], [9.2, 12, 0], [-9.2, -4.8, 4.2], [4.8, 9.2, 4.2]]) put('block', 'marble', ...at(z0, z1, u0, h));
   };
-  /** Stairs: `n` steps, each `s` on and `s * 0.55` up. */
+  /** Stairs: `n` steps, each `s` on and `s * 0.49` up. */
   const stairs = (n: number, s: number, at: (a0: number, a1: number, u: number) => [number, number, number, number, number, number]) => {
-    for (let i = 0; i < n; i++) put('platform', 'marble', ...at(i * s, (i + 1) * s, (i + 1) * s * 0.55));
+    for (let i = 0; i < n; i++) put('platform', 'marble', ...at(i * s, (i + 1) * s, (i + 1) * s * 0.49));
   };
   // The floor, as you come in: a stair up to nothing, either side of the hall
   stairs(6, 0.9, (a, z, u) => [-11.5 + a, 0, 9.4, -11.5 + z, u, 12]);

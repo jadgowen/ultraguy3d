@@ -233,8 +233,8 @@ const lid = (p: Piece, w0 = 0, w1 = p.len) => p.box('wall', -6, 6, w0, w1, LID, 
 const slide = (p: Piece, w: number, y = SUB) => p.box('block', -6, 6, w, w + 1.6, y + 1, LID, { look: 'hazard' });
 const plaza = under
   .add(16, (p) => {
-    const top = TOWER - 2.4, n = 7;
-    for (let i = 0; i < n; i++) p.box('floor', -6, 6, i * 2, i === n - 1 ? 16 : i * 2 + 2, SUB - 1.2, top - ((top - SUB) * (i + 1)) / n, { look: 'concrete' });
+    const top = TOWER - 2.4, n = Math.ceil((top - SUB) / 0.4), run = 14 / n;
+    for (let i = 0; i < n; i++) p.box('floor', -6, 6, i * run, i === n - 1 ? 16 : (i + 1) * run, SUB - 1.2, top - ((top - SUB) * (i + 1)) / n, { look: 'concrete' });
     p.building(-19, -6, 0, 16, 26).building(6, 19, 0, 16, 32).foe('hopper', 2, 14.6, SUB);
   })
   .add(14, (p) => { p.box('floor', -6, 6, 0, 14, SUB - 1.2, SUB, { look: 'gravel' }).say('dark', 0, 3, SUB).foe('splitter', 0, 6, SUB).foe('hopper', 3, 8.4, SUB).health(-5, 5, SUB); slide(lid(p), 10); })
@@ -242,7 +242,7 @@ const plaza = under
   .add(16, (p) => lid(p).box('floor', -6, 6, 0, 16, SUB - 1.2, SUB, { look: 'gravel' }).box('block', -1.6, 1.4, 1, 14, SUB, SUB + 2.9, { look: 'boxcar' }).foe('mine', -4, 6, SUB).foe('mine', -4, 11, SUB).foe('hopper', 4, 8, SUB).foe('hopper', 3.6, 13, SUB).vend(5.4, 3, SUB))
   .add(14, (p) => { slide(lid(p).box('floor', -6, 6, 0, 8, SUB - 1.2, SUB, { look: 'gravel' }).box('floor', -6, 6, 11.5, 14, SUB - 1.2, SUB, { look: 'gravel' }), 1.4); p.wall(5.4, 2.4, 0, SUB, 6).foe('drone', 0, 13, SUB - 0.6).foe('sentry', 3, 13, SUB); })
   .add(14, (p) => {
-    for (let i = 0; i < 5; i++) p.box('floor', -6, 6, i * 2, i === 4 ? 14 : i * 2 + 2, SUB - 1.2, SUB + ((i + 1) * -SUB) / 5, { look: 'concrete' });
+    for (let i = 0; i < 10; i++) p.box('floor', -6, 6, i, i === 9 ? 14 : i + 1, SUB - 1.2, SUB + ((i + 1) * -SUB) / 10, { look: 'concrete' });
     p.building(-19, -6, 0, 14, 30).building(6, 19, 0, 14, 24).foe('rammer', 0, 12).foe('hopper', 3, 12.6).checkpoint(11.5, 0, 'n', 6).say('plaza', 10, 14);
   });
 

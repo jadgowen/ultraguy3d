@@ -60,10 +60,20 @@ export const PILLAR = box(-3, -25, 31, 3, 6, 39);
 export const RAVINE_ANCHOR: Vec3 = { x: 0, y: 10.5, z: 35 };
 /** The road that isn't: from its near end to its far. */
 export const ROAD = { z0: 4, z1: -52 };
-/** The clock tower: its middle, its face, its steps (each a jump up from the last, round and round), its top. */
+/** The clock tower: its middle, its face, its landings (round and round, stairs from each to the next), its top. */
 export const TOWER = { x: 0, z: -88, half: 4.5, top: HIGH + 20, rise: 1.25 };
 const RING: [number, number][] = [[-2, 6], [2, 6], [6, 6], [6, 2], [6, -2], [6, -6], [2, -6], [-2, -6], [-6, -6], [-6, -2], [-6, 2], [-6, 6]];
 export const STEPS: Vec3[] = Array.from({ length: 15 }, (_, i) => ({ x: TOWER.x + RING[i % 12][0], y: HIGH + TOWER.rise * (i + 1), z: TOWER.z + RING[i % 12][1] }));
+/** Half as wide as a landing is. */
+const LANDING = 1.45;
+/** The stairs, two treads a flight: up from the square to the first landing, between each and the next, and on to the top. */
+export const TREADS: Box[] = [...STEPS.map((q, i): [Vec3, { x: number; z: number }, number] => {
+  const p = STEPS[i - 1];
+  return p ? [p, { x: Math.sign(q.x - p.x), z: Math.sign(q.z - p.z) }, 0.55] : [{ x: q.x - 4.5, y: HIGH, z: q.z }, { x: 1, z: 0 }, 0.8];
+}), [STEPS[14], { x: 0, z: -1 }, 1] as [Vec3, { x: number; z: number }, number]].flatMap(([p, d, deep]) => [1, 2].map((k) => {
+  const at = LANDING + deep * (k - 0.5), x = p.x + d.x * at, z = p.z + d.z * at, y = p.y + (TOWER.rise * k) / 3, hx = d.x ? deep / 2 : LANDING, hz = d.z ? deep / 2 : LANDING;
+  return box(x - hx, y - 0.5, z - hz, x + hx, y, z + hz);
+}));
 /** The power line down from the top of it. */
 export const WIRE_DOWN: Vec3[] = [
   { x: 0, y: TOWER.top + 0.5, z: -92 }, { x: 0, y: TOWER.top - 0.2, z: -97 }, { x: 2.5, y: TOWER.top - 3, z: -105 }, { x: 4.5, y: 19, z: -113 },
@@ -180,7 +190,8 @@ const blocks: Block[] = [
   ...scrap(deck(-9, 9, TOWER.z - 9, -78, HIGH, 'floor'), 'paving', 1.8),
   ...cut('tower',
     block('block', box(-TOWER.half, HIGH, TOWER.z - TOWER.half, TOWER.half, TOWER.top - 0.6, TOWER.z + TOWER.half), { look: 'cobbles' }),
-    ...STEPS.map((s) => block('platform', box(s.x - 1.45, s.y - 0.5, s.z - 1.45, s.x + 1.45, s.y, s.z + 1.45), { look: 'planks' }))),
+    ...STEPS.map((s) => block('platform', box(s.x - LANDING, s.y - 0.5, s.z - LANDING, s.x + LANDING, s.y, s.z + LANDING), { look: 'planks' })),
+    ...TREADS.map((b) => block('platform', b, { look: 'planks' }))),
   ...wire('tower', box(-TOWER.half - 0.1, HIGH, TOWER.z - TOWER.half - 0.1, TOWER.half + 0.1, TOWER.top - 0.6, TOWER.z + TOWER.half + 0.1)),
   { ...deck(-TOWER.half - 0.1, TOWER.half + 0.1, TOWER.z - TOWER.half - 0.1, TOWER.z + TOWER.half + 0.1, TOWER.top, 'floor'), look: 'planks' },
   ...[-1, 1].flatMap((x) => [-1, 1].map((z) => block('block', box(x * 4.5, TOWER.top, TOWER.z + z * 4.5, x * 3.9, TOWER.top + 3.4, TOWER.z + z * 3.9), { look: 'cobbles' }))),

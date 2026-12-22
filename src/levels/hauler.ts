@@ -9,6 +9,7 @@ import { type GridLevelSource, buildGridLevel } from '../game/gridLevel';
 import type { RangeSpot } from '../game/range';
 import { type HomeLight, NEIGHBOURS, homeLight, neighboursHome } from '../game/home';
 import type { Level, Theme } from '../game/level';
+import { dressing } from './dressing';
 
 const CEILING = 4.6;
 const SAND = { kind: 'platform' as const, bottom: -3, top: 0, look: 'sand' as const };
@@ -75,6 +76,7 @@ export const HAULER_SOURCE: GridLevelSource = {
     '/': { on: 'o', prop: 'foam:62', yaw: Math.PI },
     R: { on: 'o', interact: 'range' }, // the range's board
   },
+  ease: [{ cells: 'dD', by: 'lower' }], // (the dunes: you walk up them)
   rows: [
     '!!!!!!!!!!!#########!!!!!!!!!!!', // the cab, up front; a bank of rock round the beach
     '!oooooooooo#lW...Nl#oooooooooo!', // the trophy wall, the notes board
@@ -137,9 +139,13 @@ export const HAULER_HOLD = {
   ramp: { halfX: 5, depth: 2 }, // the open back
 };
 
+/** What's solid of the hold's and the camp's dressing, with this about it (src/game/dressing.ts). */
+const dressed = (...parts: string[]) => ['base', ...parts].flatMap((k) => dressing(`home:${k}`));
+
 const built = buildGridLevel(HAULER_SOURCE);
 export const HAULER = {
   ...built,
+  dressing: dressed(),
   range: RANGE_COURSE,
   // The hold's dressing: hull, portholes, the cab, the ramp (only to look at; nothing solid)
   // ...and round the beach, the sand going on and the sea (src/render/shore.ts)
@@ -180,6 +186,7 @@ export function haulerNow(done: readonly string[]): Level {
   const light = homeLight(done), who = neighboursHome(done);
   return {
     ...HAULER,
+    dressing: dressed(...who, ...(cull ? ['dawn'] : [])),
     theme: light === 'day' ? HAULER.theme : { ...HAULER.theme!, ...LIGHTS[light] },
     npcs: [...(HAULER.npcs ?? []), ...who.map((id) => { const { x, z, yaw } = NEIGHBOURS[id].at; return { id, pos: { x, y: id === 'mayor' ? 0.5 : 0, z }, yaw }; })],
     interacts: [...(HAULER.interacts ?? []), { id: 'radio', pos: { x: 24.36, y: 0, z: 12.6 }, yaw: 0 }, { id: 'seek', pos: { x: 37.6, y: 0, z: 23.2 }, yaw: Math.PI }, ...(cull ? [{ id: 'cull', pos: { x: CULL_SITS.x, y: 0, z: CULL_SITS.z }, yaw: 0 }] : [])],

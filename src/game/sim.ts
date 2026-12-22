@@ -33,6 +33,7 @@ import { type Box, type Vec3, bodyBox, boxesOverlap, moveAndCollide, rayVsBox, v
 import { type Door, createDoor, doorSolid, stepDoor } from './doors';
 import { RULES, type Rules, hitTakes } from './difficulty';
 import { type Enemy, type EnemyShot, EYE, HEAVY, eyeOpen, splitPieces, createEnemy, damageEnemy } from './enemies';
+import { type Dressing, dressingNow, dressingOf } from './dressing';
 import type { Block, Checkpoint, Level } from './level';
 import { currentOn } from './level';
 import { edgesLit, isEdge } from './cullFull';
@@ -115,6 +116,8 @@ export class Sim {
   /** The player's movement, with the High Kick' higher double jump if fitted. */
   tuning: Tuning = TUNING;
   doors: Door[] = [];
+  /** Furniture, people: solid to you alone (src/game/dressing.ts). */
+  readonly dressing: Dressing[];
   boss: Boss | null = null;
   ring: SparkRing | null = null;
   bubbles: BubbleBomb[] = [];
@@ -256,6 +259,7 @@ export class Sim {
     /** Tools he has (default: everything so far) and notes already found. */
     opts: { tools?: readonly ToolId[]; notes?: readonly string[]; upgrades?: readonly UpgradeId[]; levels?: Readonly<Levels>; bolts?: boolean } = {},
   ) {
+    this.dressing = level.walker ? [] : dressingOf(level);
     // In the walker you've none of your own kit: it's the walker's guns and feet
     this.tools = new Set(level.walker ? [] : opts.tools ?? ALL_TOOLS);
     this.upgrades = new Set(opts.upgrades ?? []);
@@ -1560,6 +1564,7 @@ export class Sim {
     if (!carried && !this.line && this.tools.has('clipDash') && tryClipDash(this.clipDash, p, input)) this.emit({ type: 'clipDash', at: { ...p.pos } });
     let mine = phasing(this.clipDash) && this.glitchNow.length ? solids.filter((b) => !(b as Block).glitch) : solids;
     if (this.cubes.length) mine = [...mine, ...this.cubes.filter((c) => !c.held && c.away <= 0).map(cubeBox)];
+    if (this.dressing.length) mine = [...mine, ...dressingNow(this.dressing, bodyBox(p.pos, bodyOf(p)), solids, this.movers)];
     const wire = (this.web || this.boss?.mesh) && !carried ? wirePlate(this, dt) : null;
     if (wire) mine = [...mine, wire.plate];
     const before = { ...p.pos };

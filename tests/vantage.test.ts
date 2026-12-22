@@ -85,12 +85,12 @@ describe('vantage bridges', () => {
     aimAt(sim, bridgeMiddle(VANTAGE2));
     run(sim, 1.5);
     expect(sim.vantageT[1]).toBe(1);
-    // Up it: a jump a step
+    // Up it: walked, not a jump in it
     sim.player.yaw = -Math.PI / 2;
     sim.player.pitch = 0;
     sim.player.pos = { x: 11, y: 0, z: HALL_OUT.z };
-    for (let i = 0; i < 12 * 120; i++) {
-      sim.step({ ...idle, moveZ: 1, jumpPressed: i % 40 === 0, jumpHeld: true }, DT);
+    for (let i = 0; i < 12 * 120 && sim.player.pos.x < HIGH.min.x + 1; i++) {
+      sim.step({ ...idle, moveZ: 1 }, DT);
       sim.drain();
     }
     expect(sim.player.pos.y).toBeGreaterThan(HIGH_Y - 0.2);

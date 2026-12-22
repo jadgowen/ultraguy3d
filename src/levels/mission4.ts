@@ -256,6 +256,7 @@ export const STEPS = Array.from({ length: CLIMB.n }, (_, i) => {
 // (On the floor, before you start)
 box('block', [-11.6, -11.2], [D, D + 3], [0.4, 5], { look: 'wood' });
 box('block', [-HALF, -11.2], [D + 3, D + 3.3], [0.4, 5], { look: 'wood' });
+const landings: [R2, R2][] = [];
 for (const k of STEPS) {
   const cx = Math.abs(k.dir.x) > 0.5, corner = Math.abs(k.x) > 11.5 && Math.abs(k.z) > 11.5, l = corner ? 2.2 : 1.9;
   // Out from its wall: which wall
@@ -263,6 +264,7 @@ for (const k of STEPS) {
   const x: R2 = cx ? [k.x - l, k.x + l] : [wx * HALF, wx * (HALF - wide)], z: R2 = cx ? [wz * HALF, wz * (HALF - wide)] : [k.z - l, k.z + l];
   const X: R2 = [Math.max(-HALF, Math.min(...x)), Math.min(HALF, Math.max(...x))], Z: R2 = [Math.max(-HALF, Math.min(...z)), Math.min(HALF, Math.max(...z))];
   box('platform', X, [k.y - 0.45, k.y], Z, { look: 'marble' });
+  landings.push([X, Z]);
   if (!k.booth) continue;
   // A box: a roof and a front, over its back half
   // (Just round a corner you come at it from the side: its box is further along, out of your way)
@@ -279,6 +281,27 @@ for (const k of STEPS) {
     box('block', [wx * (HALF - wide), wx * (HALF - wide + 0.25)], [k.y, k.y + roof], front, { look: 'wood' });
   }
 }
+/** Stairs along x or z, from `a` to `b`, `across` wide: they start at y0 and leave you a stair below y1. */
+function flight(ax: 'x' | 'z', a: number, b: number, across: R2, y0: number, y1: number): void {
+  const n = Math.ceil((y1 - y0) / 0.42) - 1, at = (i: number) => a + ((b - a) * i) / n;
+  for (let i = 0; i < n; i++) {
+    const y = y0 + ((y1 - y0) * (i + 1)) / (n + 1), along: R2 = [Math.min(at(i), at(i + 1)), Math.max(at(i), at(i + 1))];
+    box('platform', ax === 'x' ? along : across, [y - 0.5, y], ax === 'x' ? across : along, { look: 'marble' });
+  }
+}
+// (Every one of them two metres long at least: where there isn't the gap for it, it starts on the landing below)
+STEPS.forEach((k, i) => {
+  if (!i) return flight('z', -3, landings[0][1][1], landings[0][0], D, k.y); // (up from the floor)
+  const [fx, fz] = landings[i - 1], [tx, tz] = landings[i], y = STEPS[i - 1].y, long = 2.1;
+  if (i === 16) {
+    // The last corner's landings are one over the other: out round the corner, and on to it from behind
+    flight('x', fx[0], -14.4, [tz[1], HALF], y, k.y - 0.4);
+    box('platform', [-HALF, -14.4], [k.y - 0.9, k.y - 0.4], [tz[1], HALF], { look: 'marble' });
+  } else if (tx[0] >= fx[1]) flight('x', tx[0] - long, tx[0], i === 2 ? [fz[0], -13.2] : tz, y, k.y); // (2: past the front of its box)
+  else if (tx[1] <= fx[0]) flight('x', tx[1] + long, tx[1], tz, y, k.y);
+  else if (tz[0] >= fz[1]) flight('z', tz[0] - long, tz[0], i === 11 ? [13.05, tx[1]] : tx, y, k.y);
+  else flight('z', tz[1] + long, tz[1], tx, y, k.y);
+});
 sleeper('drone', -8, 46, -8); sleeper('drone', 8, 54, -8); sleeper('drone', 8, 62, 8); sleeper('drone', -8, 70, 8);
 checkpoint([-16, -11], D, [-0.5, 5.4], N, v(-13.8, D, 2.4));
 say('shaft', [-16, -9], [D - 1, D + 4], [-3, 6]);
@@ -297,6 +320,8 @@ export const HATCH: Box = span([-HALF, -11.4], [T - 0.6, T], [last.z - 7.2, last
 // (And one more, up into it)
 export const TOP = v(-13.9, T - 1.8, last.z - 3.7);
 box('platform', [-HALF, -11.8], [TOP.y - 0.45, TOP.y], [TOP.z - 1.3, TOP.z + 1.3], { look: 'marble' });
+flight('z', TOP.z + 2.8, TOP.z + 1.3, [-HALF, -11.8], last.y, TOP.y);
+flight('z', TOP.z - 1.3, HATCH.min.z, [-HALF, -11.8], TOP.y, T);
 export const ROOM = { half: 19, cut: 11 };
 {
   const h = HATCH, R = ROOM.half, K = ROOM.cut, Q = (R + K) / 2;

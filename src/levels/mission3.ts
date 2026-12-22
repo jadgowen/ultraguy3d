@@ -19,7 +19,7 @@ import type { Box, Vec3 } from '../game/collision';
 import { bx, carve, fillWater } from '../game/cave';
 import { type DeepSpec, alongTrack, track } from '../game/deep';
 import type { EnemyKind, EnemySpawn } from '../game/enemies';
-import { type BlockSpec, type GridLevelSource, PYLON_CORE, buildGridLevel } from '../game/gridLevel';
+import { type BlockSpec, type GridLevelSource, PYLON_CORE, STAIR, buildGridLevel, easedTops } from '../game/gridLevel';
 import type { Block, CaveSpec, Checkpoint, Level, PickupSpawn, Placed, Trigger } from '../game/level';
 import type { PodSite } from '../game/face';
 
@@ -89,6 +89,8 @@ export const MISSION3_SOURCE: GridLevelSource = {
     D: { on: 'd', door: true },
     F: { on: 'f', boss: 'face' },
   },
+  // (Stairs, all of it: the tunnel's floor comes up to each rise, the dome's steps go down to its floor)
+  ease: [{ cells: '01237456', by: 'raise' }, { cells: 'Ll:_', by: 'lower' }],
   rows: [
     '###############',
     '###LLfffffLL###',
@@ -199,17 +201,16 @@ export function domeFaces(src: GridLevelSource = MISSION3_SOURCE): DomeFace[] {
 
 /** The dome's cells you can stand in: where, and how high their tops are (floor, steps, platforms). */
 export function domeCells(src: GridLevelSource = MISSION3_SOURCE): { r: number; c: number; top: number }[] {
-  const out: { r: number; c: number; top: number }[] = [];
-  for (let r = 0; r < DOME_ROWS - 1; r++) {
-    for (let c = 0; c < src.rows[r].length; c++) {
-      const ch = src.rows[r][c];
+  const out: { r: number; c: number; top: number }[] = [], n = src.cell / STAIR.tread, eased = easedTops(src);
+  for (let r = 0; r < (DOME_ROWS - 1) * n; r++) {
+    for (let c = 0; c < src.rows[0].length * n; c++) {
+      const ch = src.rows[Math.floor(r / n)][Math.floor(c / n)];
       if (!'fLl:_F'.includes(ch)) continue;
-      out.push({ r, c, top: src.terrain[src.things[ch]?.on ?? ch][0].top });
+      out.push({ r, c, top: eased[r][c] ?? src.terrain[src.things[ch]?.on ?? ch][0].top });
     }
   }
   return out;
 }
-
 /**
  * Where FACE's pods can latch: the dome's walls (every face of one next to the hall, low and high), and
  * its pylons' sides. Each faces into the room.

@@ -123,6 +123,8 @@ let pendingLine = false;
 let pendingUltra = false;
 let last = performance.now();
 let acc = 0;
+/** On stairs: how far he's drawn from where he is, so he goes up and down them smoothly. */
+let stairs = 0;
 
 if (import.meta.env.DEV) {
   Object.assign(window, {
@@ -250,6 +252,11 @@ function frame(now: number): void {
         { moveX: f.moveX, moveZ: f.moveZ, jumpHeld: f.jumpHeld, jumpPressed: pendingJump, firePressed: pendingFire, blastPressed: pendingBlast, fireHeld: (fireHeldNow = f.fireHeld), slidePressed: pendingSlide, slideHeld: f.slideHeld, usePressed: pendingUse, meleePressed: pendingMelee, meleeHeld: f.meleeHeld, linePressed: pendingLine, ultraPressed: pendingUltra, aimHeld },
         STEP,
       );
+      // (a stair: it's eased out below, not in the blend between steps)
+      const stair = sim.player.stepped ?? 0;
+      sim.player.stepped = 0;
+      stepFrom.y += stair;
+      stairs = Math.max(-0.9, Math.min(0.9, stairs - stair));
       stepView.yaw = sim.player.yaw - stepView.yaw;
       stepView.pitch = sim.player.pitch - stepView.pitch;
       pendingJump = pendingFire = pendingBlast = pendingSlide = pendingUse = pendingMelee = pendingLine = pendingUltra = false;
@@ -288,7 +295,7 @@ function frame(now: number): void {
   if (between) {
     const k = blend.at;
     here.x = stepFrom.x + (real.x - stepFrom.x) * k;
-    here.y = stepFrom.y + (real.y - stepFrom.y) * k;
+    here.y = stepFrom.y + (real.y - stepFrom.y) * k + stairs;
     here.z = stepFrom.z + (real.z - stepFrom.z) * k;
     // (a turn that big in one step isn't a turn: he's been put somewhere)
     if (Math.abs(stepView.yaw) < 0.1) back.yaw = stepView.yaw * (1 - k);
@@ -296,6 +303,7 @@ function frame(now: number): void {
     sim.player.yaw -= back.yaw;
     sim.player.pitch -= back.pitch;
   }
+  stairs *= Math.exp(-14 * dt);
   placeCamera(dt);
   if (theEnd) {
     theEnd.update(mode === 'paused' ? 0 : dt, camera, scene.fog as THREE.Fog | null);

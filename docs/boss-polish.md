@@ -2907,6 +2907,19 @@ six lines. Now (`src/game/home.ts`; words in `src/story/home.ts`):
 - Something that several files change (`shake`, `hitStop`...) is on `view` (`src/play/stage.ts`); anything else has one owner,
   and a `set...` beside it for the odd change from elsewhere.
 
+## Round 211: solid furniture, and stairs you walk up
+
+- **Nothing to walk through:** the shelves, lockers, crates, console and truck at home, the lampposts, dumpsters, cafe tables
+  and planters in the streets, the shop's furniture, braziers, gravestones, boulders, palms... about 200 of them, and anybody
+  standing about (not Pip). They stop *you* only: shots, machines and bosses go by as they did, so no fight's changed. If
+  you're ever in one, it lets you out. `src/game/dressing.ts`; the boxes are `src/levels/dressing.json` (move a prop, move its box).
+- **Stairs:** RAY's shaft (all the way to the lantern room), FOG's bell tower, CLIP's clock tower, EDGE's underpass, FACE's
+  tunnel and the corners of its dome, VANTAGE's two stairs, NORMAL's folly, the dunes at home: all walked, no jump in them.
+  Still jumps, on purpose: anything with a drop between (the ledges round the outside of the lighthouse, FOG's boards, CLIP's roofs).
+- He keeps his feet on them going down too, and the view goes up and down them smoothly, not a step at a time.
+- A map can ask for its steps to be eased: `ease` in a grid level (`src/game/gridLevel.ts`).
+- Not gone over for props: MISSION 6's turning rooms, the night line, BEHIND EVERYTHING, POINT OF VIEW, the walker, FACE's coral.
+
 ## Next
 
 <!-- Add notes here as you play. -->

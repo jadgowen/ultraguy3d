@@ -152,11 +152,18 @@ const T = TOWER;
   wall([T.x - 2.2, T.x + 2.2], [4.6, T.roof], [z1, z1 + 1]);
   box('block', [T.x - 1, T.x + 1], [0, 3], [T.z - 1, T.z + 1], { look: 'rock' }); // the old bell's stand
 }
-/** The way up: round the inside, by lamplight, with a landing every third of the way. */
+/** The way up: round the inside, by lamplight, with a landing every third of the way. (Each a point on the stair:
+ *  it's three steps from one to the next.) */
 export const STEPS: { at: Vec3; solid: boolean }[] = Array.from({ length: 21 }, (_, i) => {
   const a = Math.PI - 0.5 + (i * Math.PI) / 6, solid = i === 6 || i === 13;
   return { at: v(T.x + Math.sin(a) * 7.8, 1.2 * (i + 1), T.z + Math.cos(a) * 7.8), solid };
 });
+// (From the floor to the first, between each and the next, and off the last to the roof)
+for (let k = -2; k <= 61; k++) {
+  if (k % 3 === 0 && k >= 0 && k <= 60) continue;
+  const a = Math.PI - 0.5 + (k * Math.PI) / 18;
+  board(T.x + Math.sin(a) * 7.8, 1.2 + k * 0.4, T.z + Math.cos(a) * 7.8, 2.5, 2.5);
+}
 for (const { at, solid } of STEPS) {
   if (solid) box('platform', [at.x - 2.1, at.x + 2.1], [at.y - 0.5, at.y], [at.z - 2.1, at.z + 2.1], { look: 'cobbles' });
   else board(at.x, at.y, at.z, 2.5, 2.5);

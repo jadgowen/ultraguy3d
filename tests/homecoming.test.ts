@@ -37,7 +37,7 @@ describe('the way home', () => {
     expect(HOMECOMING.triggers!.map((t) => t.id).sort()).toEqual(['board', 'edge', 'look']);
     for (const id of ['look', 'edge'] as const) expect(LINES[id].length).toBeGreaterThan(0);
     expect(NOTES[HOMECOMING.notes![0].id]).toBeDefined();
-    expect(CHAPTERS.homecoming.level).toBe(HOMECOMING);
+    expect(CHAPTERS.homecoming.level).toMatchObject({ name: HOMECOMING.name, blocks: HOMECOMING.blocks });
   });
 
   it('where the workshop stood there is nothing: walk on and you fall', () => {

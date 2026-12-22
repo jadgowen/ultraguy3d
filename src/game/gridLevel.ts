@@ -72,6 +72,40 @@ export interface GridLevelSource {
   terrain: Record<string, CellSpec>;
   things: Record<string, ThingSpec>;
   rows: string[];
+  /**
+   * Steps too high to walk up, made into stairs: these cells' tops go down (`lower`), or the cells below them come up
+   * (`raise`), half a metre at a time, till no two next to each other are more than a stair apart.
+   */
+  ease?: { cells: string; by: 'raise' | 'lower' }[];
+}
+
+/** An eased stair: this high, this deep (he walks up anything under TUNING.stepUp). */
+export const STAIR = { rise: 0.4, tread: 0.5 };
+
+/** The eased cells' tops, on a grid of half metres (undefined where nothing's eased). */
+export function easedTops(src: GridLevelSource): (number | undefined)[][] {
+  const n = Math.round(src.cell / STAIR.tread), under = (ch: string) => (ch in src.terrain ? ch : src.things[ch].on);
+  const own = src.rows.flatMap((row) => { const r = [...row].map((ch) => src.terrain[under(ch)][0]); return Array.from({ length: n }, () => r.flatMap((b) => Array.from({ length: n }, () => (b && b.kind !== 'water' ? b.top : undefined)))); });
+  const out: (number | undefined)[][] = own.map((r) => r.map(() => undefined));
+  for (const e of src.ease ?? []) {
+    const sign = e.by === 'lower' ? 1 : -1, tops = own.map((r) => [...r]);
+    const eased = (r: number, c: number) => e.cells.includes(under(src.rows[Math.floor(r / n)][Math.floor(c / n)]));
+    // (Only from the next one the way it goes: down to a floor, not to a pit's bottom or a wall's top)
+    for (let again = true; again; ) {
+      again = false;
+      for (let r = 0; r < tops.length; r++) for (let c = 0; c < tops[r].length; c++) {
+        if (!eased(r, c)) continue;
+        for (const [dr, dc] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const q = tops[r + dr]?.[c + dc];
+          if (q === undefined || Math.abs(q - own[r][c]!) > 2.5) continue;
+          const to = q + sign * STAIR.rise;
+          if ((tops[r][c]! - to) * sign > 1e-6) { tops[r][c] = to; again = true; }
+        }
+      }
+    }
+    tops.forEach((row, r) => row.forEach((t, c) => { if (eased(r, c)) out[r][c] = t; }));
+  }
+  return out;
 }
 
 const DEFAULT_DRONE_HEIGHT = 3;
@@ -151,9 +185,11 @@ export function buildGridLevel(src: GridLevelSource): Level {
 
   // Terrain: one mask per distinct box, merged.
   const byKey = new Map<string, { spec: BlockSpec; mask: boolean[][] }>();
+  const eased = new Set((src.ease ?? []).flatMap((e) => [...e.cells]));
   terrainAt.forEach((row, r) =>
     row.forEach((ch, c) => {
       for (const spec of src.terrain[ch]) {
+        if (eased.has(ch) && spec === src.terrain[ch][0]) continue; // (its top's in stairs: below)
         // Watched ground comes in one piece per row, so it goes a piece at a time
         const group = spec.group?.endsWith('#') ? `${spec.group.slice(0, -1)}${r}` : spec.group;
         const key = `${spec.kind}|${spec.bottom}|${spec.top}|${spec.watched ? `w${r}` : ''}|${group ?? ''}|${spec.breakable ?? ''}|${spec.grip ? 'g' : ''}|${spec.glitch ? 'x' : ''}|${spec.unseen ? 'u' : ''}|${spec.look ?? ''}`;
@@ -184,6 +220,22 @@ export function buildGridLevel(src: GridLevelSource): Level {
         if (spec.breakable) block.breakable = spec.breakable;
         blocks.push(block);
       }
+    }
+  }
+
+  if (src.ease) {
+    const tops = easedTops(src), n = Math.round(cell / STAIR.tread), kinds = new Map<string, { spec: BlockSpec; mask: boolean[][] }>();
+    tops.forEach((row, r) => row.forEach((top, c) => {
+      if (top === undefined) return;
+      const spec = src.terrain[terrainAt[Math.floor(r / n)][Math.floor(c / n)]][0], y = Math.round(top * 1000) / 1000, key = `${spec.kind}|${spec.bottom}|${y}|${spec.look ?? ''}`;
+      let k = kinds.get(key);
+      if (!k) kinds.set(key, (k = { spec: { ...spec, top: y }, mask: tops.map((q) => q.map(() => false)) }));
+      k.mask[r][c] = true;
+    }));
+    for (const { spec, mask } of kinds.values()) for (const q of mergeCells(mask)) {
+      const s = STAIR.tread, b: Block = { kind: spec.kind as BlockKind, min: { x: q.c0 * s, y: spec.bottom, z: q.r0 * s }, max: { x: q.c1 * s, y: spec.top, z: q.r1 * s } };
+      if (spec.look) b.look = spec.look;
+      blocks.push(b);
     }
   }
 

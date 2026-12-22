@@ -67,13 +67,20 @@ export const LEDGE = box(HALL.half, -2, HALL_OUT.z - 6, 12, 0, HALL_OUT.z + 6);
 export const HIGH_Y = 12;
 export const HIGH = box(30, HIGH_Y - 2, HALL_OUT.z - 10, 42, HIGH_Y, HALL_OUT.z + 8);
 const STEPS = 10;
-const STAIR: Box[] = Array.from({ length: STEPS }, (_, i) => box(12 + i * 1.8, -0.5 + (i + 1) * (HIGH_Y / (STEPS + 0.5)) - 0.6, HALL_OUT.z - 2, 13.8 + i * 1.8, (i + 1) * (HIGH_Y / (STEPS + 0.5)), HALL_OUT.z + 2));
+/** A stair in bits: each bit's a short flight, `EACH` steps you walk up, all hanging together. */
+const EACH = 3;
+const flight = (n: number, x: number, run: number, y0: number, y1: number, z: number): Box[] => {
+  const rise = (y1 - y0) / (n * EACH + 1), d = run / EACH;
+  return Array.from({ length: n * EACH }, (_, i) => box(x + i * d, y0 + (i + 1) * rise - 0.8, z - 2, x + (i + 1) * d, y0 + (i + 1) * rise, z + 2));
+};
+const perStep = (depth: number[]): number[] => depth.flatMap((d) => Array<number>(EACH).fill(d));
+const STAIR = flight(STEPS, 12, 1.8, 0, HIGH_Y, HALL_OUT.z);
 export const VANTAGE2: VantageSpec = {
   pad: box(4.5, -0.1, HALL_OUT.z - 1, 6.5, 0, HALL_OUT.z + 1),
   eye: { x: 5.5, y: EYE, z: HALL_OUT.z },
   bridge: STAIR,
   group: 'vbridge2',
-  depth: [0.4, 2.2, 0.7, 3.2, 0.5, 1.5, 2.6, 0.6, 1.9, 0.8],
+  depth: perStep([0.4, 2.2, 0.7, 3.2, 0.5, 1.5, 2.6, 0.6, 1.9, 0.8]),
 };
 
 /** Watched stones off the platform's far side: a row over the void, weaving a little. */
@@ -88,14 +95,13 @@ export const ISLE = box(28, HIGH_Y - 2, -146, 44, HIGH_Y, WATCHED.stones.at(-1)!
 /** The tower, up east of the island; and the stair to it, in bits. */
 export const TOWER_Y = 20;
 export const TOWER = box(56, TOWER_Y - 2, -147, 66, TOWER_Y, -133);
-const CLIMB: Box[] = Array.from({ length: 8 }, (_, i) =>
-  box(ISLE.max.x + i * 1.6, HIGH_Y - 0.5 + (i + 1) * ((TOWER_Y - HIGH_Y) / 8.5) - 0.6, -142, ISLE.max.x + (i + 1) * 1.6, HIGH_Y + (i + 1) * ((TOWER_Y - HIGH_Y) / 8.5), -138));
+const CLIMB = flight(8, ISLE.max.x, 1.6, HIGH_Y, TOWER_Y, -140);
 export const VANTAGE3: VantageSpec = {
   pad: box(34, HIGH_Y - 0.1, -141, 36, HIGH_Y, -139),
   eye: { x: 35, y: HIGH_Y + EYE, z: -140 },
   bridge: CLIMB,
   group: 'vbridge3',
-  depth: [0.5, 2.6, 0.35, 1.9, 3.1, 0.7, 2.2, 0.45],
+  depth: perStep([0.5, 2.6, 0.35, 1.9, 3.1, 0.7, 2.2, 0.45]),
 };
 /** Shy stones off the tower's far side, to the second island. */
 export const SHY: GazeSpec = { stones: stoneRow(8, 61, TOWER_Y, TOWER.min.z, 0.9), group: 'shy', shy: true };

@@ -266,6 +266,8 @@ export interface Level {
   npcs?: Placed[];
   /** Home (src/game/home.ts): where Pip hides, and where the beach ball starts. */
   home?: { hides: Vec3[]; ball: Vec3; bounds: { x0: number; z0: number; x1: number; z1: number } };
+  /** Furniture and the like: only drawn, but solid to you (src/game/dressing.ts). */
+  dressing?: Box[];
   /** Scenery the story moves (Rivet's Hauler, his tow truck...). */
   props?: Placed[];
   /** Where enemies come from (FACE's collectors, from the deep). */

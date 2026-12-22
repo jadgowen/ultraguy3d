@@ -21,6 +21,7 @@ import { PROLOGUE } from './prologue';
 import { WORKSHOP } from './workshop';
 import { MINIBOSSES } from './minibosses';
 import { FINISH } from './finish';
+import { dressing } from './dressing';
 import { eyeSpawns } from '../game/miniboss';
 import { withCast } from './cast';
 import { withChampion } from './champions';
@@ -63,6 +64,9 @@ export const CHAPTERS: Record<Chapter, StoryStage> = {
   mission9: { id: 'mission9', level: withMini(MISSION9, 'mission9'), music: 'cullwalk' },
   finish: { id: 'finish', level: FINISH, music: 'ending' },
 };
+
+// (What each is dressed with, solid: the Hauler sees to its own, as it changes)
+for (const s of Object.values(CHAPTERS)) if (s.id !== 'hauler') s.level = { ...s.level, dressing: dressing(s.id) };
 
 /** Each mission's boss's own music (two phases: src/audio.ts PHASED). CULL's is its own thing (finalboss). */
 export const BOSS_THEMES: Partial<Record<Chapter, Extract<MusicName, `boss_${string}`>>> = {

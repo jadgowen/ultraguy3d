@@ -91,6 +91,8 @@ export interface PlayerState {
   jetVel?: Vec3;
   /** Flung out of a viewport (Mission 8) and not down yet: the air keeps your speed (TUNING.airKeep). */
   flung?: boolean;
+  /** Stairs: how far a step's just put him up (or down) at once. What draws him takes it, and eases it out. */
+  stepped?: number;
   /** In Rivet's walker: its body, its cockpit's height, its middle (src/game/walker.ts). */
   big?: { body: Body; eye: number; chest: number };
 }
@@ -155,6 +157,15 @@ export function lookDir(yaw: number, pitch: number): Vec3 {
 /** Is this point inside any of the water? */
 export function inWater(x: number, y: number, z: number, water: readonly Box[]): boolean {
   return water.some((w) => x > w.min.x && x < w.max.x && y > w.min.y && y < w.max.y && z > w.min.z && z < w.max.z);
+}
+
+/** Steps down: is there one under him, no further than `height`? Sets him on it (and says how far down it was). */
+function stepDown(pos: Vec3, body: Body, height: number, solids: readonly Box[]): number {
+  const to = { ...pos };
+  if (!moveAndCollide(to, body, { x: 0, y: -height, z: 0 }, solids).hitY) return 0;
+  const d = to.y - pos.y;
+  pos.y = to.y;
+  return d;
 }
 
 /**
@@ -289,9 +300,19 @@ export function stepPlayer(
   if ((hit.hitX || hit.hitZ) && wasGrounded && p.vel.y <= 0 && t.stepUp > 0) {
     const up = tryStepUp(from, bodyOf(p), { x: p.vel.x * dt, z: p.vel.z * dt }, t.stepUp, solids);
     if (up && Math.hypot(up.x - from.x, up.z - from.z) > Math.hypot(p.pos.x - from.x, p.pos.z - from.z) + 1e-4) {
+      p.stepped = (p.stepped ?? 0) + up.y - from.y;
       p.pos = up;
       hit = { hitX: false, hitY: true, hitZ: false };
       p.vel.y = -0.001; // (landed on the step)
+    }
+  }
+  // ...and down again: walking off one onto the next, he keeps his feet on them (he doesn't fall down the flight)
+  if (wasGrounded && !hit.hitY && p.vel.y <= 0 && !ev.jumped && !p.big && !swim && !p.flung && p.dash === 0 && !stunned && t.stepUp > 0) {
+    const d = stepDown(p.pos, bodyOf(p), t.stepUp, solids);
+    if (d) {
+      p.stepped = (p.stepped ?? 0) + d;
+      hit = { ...hit, hitY: true };
+      p.vel.y = -0.001;
     }
   }
   if (hit.hitX) p.vel.x = 0;

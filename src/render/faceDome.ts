@@ -7,6 +7,7 @@
 //  - the walls clad in dark plates, cyan strips along them, and the pylons the same, an emitter on each
 //    top: a hex crystal turning in a ring, beaming up to the dome.
 import * as THREE from 'three';
+import { STAIR } from '../game/gridLevel';
 import { DOME_FLOOR, DOME_ROWS, MISSION3_SOURCE, PYLON, domeCells, domeFaces } from '../levels/mission3';
 import { throb } from './calm';
 
@@ -140,17 +141,24 @@ export class DomeDressing {
     const tiles = floorTex();
     tiles.repeat.set(1, 2); // whole repeats a tile, so they meet
     const tileMat = new THREE.MeshStandardMaterial({ map: tiles, metalness: 0.6, roughness: 0.45, color: '#c8d8e0' });
-    const tileGeo = new THREE.PlaneGeometry(C, C);
-    tileGeo.rotateX(-Math.PI / 2);
-    const tileSet = new THREE.InstancedMesh(tileGeo, tileMat, cells.length);
-    const m = new THREE.Matrix4();
+    // (One mesh of them all, the pattern going on from each to the next by where it is, whatever's stairs)
+    const S = STAIR.tread, at: number[] = [], uv: number[] = [], up: number[] = [], idx: number[] = [];
     cells.forEach((cell, i) => {
-      // The texture's world-aligned: shift each tile's uvs by where it is (an offset in the matrix won't do)
-      m.makeTranslation((cell.c + 0.5) * C, cell.top + 0.015, (cell.r + 0.5) * C);
-      tileSet.setMatrixAt(i, m);
+      for (const [dc, dr] of [[0, 0], [0, 1], [1, 1], [1, 0]]) {
+        const x = (cell.c + dc) * S, z = (cell.r + dr) * S;
+        at.push(x, cell.top + 0.015, z);
+        uv.push(x / C, -z / C);
+        up.push(0, 1, 0);
+      }
+      idx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
     });
+    const tileGeo = new THREE.BufferGeometry();
+    tileGeo.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+    tileGeo.setAttribute('normal', new THREE.Float32BufferAttribute(up, 3));
+    tileGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    tileGeo.setIndex(idx);
+    const tileSet = new THREE.Mesh(tileGeo, tileMat);
     tileSet.receiveShadow = true;
-    tileSet.frustumCulled = false; // (its bounds are one tile's, at the origin)
     this.group.add(tileSet);
     // Step and platform faces: where a cell's top stands over its neighbour's
     const top = new Map(cells.map((c) => [`${c.r},${c.c}`, c.top]));
@@ -166,9 +174,9 @@ export class DomeDressing {
         const h = c.top - below;
         q.setFromEuler(new THREE.Euler(0, Math.atan2(dc, dr), 0));
         stepFaces.push(new THREE.Matrix4().compose(
-          new THREE.Vector3((c.c + 0.5 + dc * 0.5) * C + dc * 0.015, below + h / 2, (c.r + 0.5 + dr * 0.5) * C + dr * 0.015),
+          new THREE.Vector3((c.c + 0.5 + dc * 0.5) * S + dc * 0.015, below + h / 2, (c.r + 0.5 + dr * 0.5) * S + dr * 0.015),
           q,
-          new THREE.Vector3(C, h, 1),
+          new THREE.Vector3(S, h, 1),
         ));
       }
     }

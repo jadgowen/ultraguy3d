@@ -24,7 +24,7 @@ export const ROUTE: Way[] = [
   w(-4.8, 0, 71, stop), w(-2.9, 0, 66), w(-3.3, 0, 59.2, stop), w(-3.4, 0, 53.6, stop), w(2.9, 0, 49.6, stop), w(5.7, 0, 38.4, stop), w(0, 0, 34.6, stop), w(5.6, 0, 28.8, stop), w(2.4, 0, 24), w(0, 0, 17), w(0, 0, 14.4, stop),
   w(5.7, 0, 11.7, stop), w(11.2, 0, 5.3, stop), w(9.9, 0, -4.2, stop), w(12.2, 0, -10.6, stop), w(15, 0, -12.4), w(15, 0, -14.7), w(0.4, 8, -14.7),
   w(-5.2, 8, -12.4, stop), w(-12.4, 8, -12.8), w(-12.6, 8, -8.2, stop), w(-12.6, 8, -2.4, stop), w(-12.8, 8, 3, jump), w(-12.6, 8, 4.8, stop), w(-12.6, 8, 12.4, stop), w(-4.7, 8, 12.7, stop), w(-2.8, 8, 13.2), w(2.2, 8, 13.2, jump), w(4, 8, 12.7, stop), w(9.7, 8, 12.8, stop), w(14.7, 8, 11.4), w(14.7, 16, -3),
-  w(14.6, 16, -4.6, stop), w(11.4, 16, -4.4), w(5.6, 16, -4, stop), w(5.4, 16, 4, stop), w(3.4, 16, 7), w(-1.4, 16, 6.9, stop), w(-1.6, 16, 2.2, stop), w(-10.4, 16, 2.2, stop), w(-10.6, 16, -2.6, stop), w(-1.2, 16, -2.8, stop), w(-1.2, 16, -7.6, stop), w(-11.4, 16, -7.8, stop), w(-11.6, 16, -12.4), w(-14.7, 16, -13), w(-14.7, 24, 3),
+  w(14.6, 16, -4.6, stop), w(11.4, 16, -4.4), w(5.6, 16, -4, stop), w(5.4, 16, 4, stop), w(3.4, 16, 7), w(1, 16, 5.6), w(-1.4, 16, 5.6, stop), w(-1.6, 16, 2.2, stop), w(-10.4, 16, 2.2, stop), w(-10.6, 16, -2.6, stop), w(-1.2, 16, -2.8, stop), w(-1.2, 16, -7.6, stop), w(-11.4, 16, -7.8, stop), w(-11.6, 16, -12.4), w(-14.7, 16, -13), w(-14.7, 24, 3),
   w(-14.4, 24, 4), w(-10, 24, 5), w(0.5, 24, 5), w(9.5, 24, 5, { when: (s) => s.midOver }), w(12.3, 24, 2.6), w(12.6, 24, -1.6),
   w(13.6, 24, -2.6, { stop: true, turn: true }), w(13.8, 24, -9.2, { when: (s) => !!s.watching!.beam!.open }), w(19.2, 24, -9.2), w(18.6, 24, -11.4),
   w(18.6, 25.4, -16.2, jump), w(18.4, 25.4, -18.6, stop), w(13.6, 27, -19, jump), w(12, 27, -18.4, stop), w(9.2, 27, -19),
@@ -34,13 +34,16 @@ export const ROUTE: Way[] = [
 ];
 /** Where the shaft starts, in the route. */
 export const SHAFT = ROUTE.length;
+// (Stairs between them: walked, no jumps. Round the corners by what's past the box, and what's behind it)
+const near: Record<number, [number, number]> = { 2: [-12.6, -14.2], 11: [13.8, 10.2] };
 for (const k of STEPS) {
-  const d = k.dir;
-  // (Up under its near edge, then on)
-  if (k.i === 11) ROUTE.push(w(k.x - d.x * 1.3, k.y, k.z, jump));
-  ROUTE.push(w(k.x - d.x * (k.i === 11 ? -0.4 : k.booth ? 0.1 : 1.1), k.y, k.z - d.z * (k.i === 11 ? -0.4 : k.booth ? 0.1 : 1.1), { ...(k.i === 11 ? {} : jump), ...(k.booth ? stop : {}) }), w(k.x + d.x * 1.45, k.y, k.z + d.z * 1.45));
+  const d = k.dir, back = k.i === 16 ? -1 : k.i === 11 ? -0.4 : k.booth ? 0.1 : 1.1;
+  if (near[k.i]) ROUTE.push(w(near[k.i][0], k.y - 2, near[k.i][1]));
+  if (k.i === 11) ROUTE.push(w(13.8, k.y, 13));
+  if (k.i === 16) ROUTE.push(w(-11.9, k.y - 2, 14.6), w(-15, k.y - 0.4, 14.6), w(-15, k.y, 12.4));
+  ROUTE.push(w(k.x - d.x * back, k.y, k.z - d.z * back, k.booth ? stop : {}), w(k.x + d.x * 1.45, k.y, k.z + d.z * 1.45));
 }
-ROUTE.push(w(TOP.x, TOP.y, TOP.z, jump), w(TOP.x + 1.6, TOP.y, TOP.z), w(-10.2, 80, TOP.z, jump), w(-6, 80, 1));
+ROUTE.push(w(TOP.x, TOP.y, TOP.z), w(TOP.x, 80, TOP.z - 4.4), w(-6, 80, 1));
 
 export class TowerBot {
   i = 0;
