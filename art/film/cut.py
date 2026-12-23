@@ -62,14 +62,14 @@ if sys.argv[1]=='picture':
     H=int(sys.argv[2]) if len(sys.argv)>2 else 1608; w=round(H*3840/1608/2)*2; os.makedirs(W+'/parts',exist_ok=True); L=[]
     for i,x in enumerate(T):
         o=f'{W}/parts/{i:02d}_{H}.mkv'; L.append(o); n=x['n']; h=x.get('hold',0)
-        if x['x'].startswith('card'): src=['-loop','1','-framerate','24','-i',f"{W}/cards/{x['x'][5:]}.png"]; vf=f"zoompan=z='1+.03*on/{n}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=3840x1608:fps=24,fade=t=in:d=.5,fade=t=out:st={n/24-.35}:d=.35"
+        if x['x'].startswith('card'): src=['-loop','1','-framerate','24','-i',f"{W}/cards/{x['x'][5:]}.png"]; vf=f"zoompan=z='1+.03*on/{n}':x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s=3840x1608:fps=24,fade=t=in:d=0.5,fade=t=out:st={n/24-.35}:d=0.35"
         else:
             d=W+('/frames' if x['x']=='beach' else '/out/'+x['x']); src=['-framerate','24','-start_number',str(x['a']),'-i',d+'/%04d.png']; vf='null'
-            if x['x']=='street': vf='fade=t=in:d=.8,fade=t=out:st=3.5:d=.5'
-            if x['x']=='visor': vf='fade=t=in:d=.4'
-            if x['x']=='home': vf='fade=t=in:d=.25,fade=t=out:st=3.43:d=.4'
-            if x['x']=='beach': vf='fade=t=in:d=.5'
-            if x['x']=='charge': vf='fade=t=out:st=2.79:d=.17:color=0xcfeaff'
-            if x['x']=='logo': vf=f'fade=t=in:d=.35:color=0xcfeaff,tpad=stop_mode=clone:stop_duration=3,fade=t=out:st={(n+h)/24-1.3}:d=1.2'
+            if x['x']=='street': vf='fade=t=in:d=0.8,fade=t=out:st=3.5:d=0.5'
+            if x['x']=='visor': vf='fade=t=in:d=0.4'
+            if x['x']=='home': vf='fade=t=in:d=0.25,fade=t=out:st=3.43:d=0.4'
+            if x['x']=='beach': vf='fade=t=in:d=0.5'
+            if x['x']=='charge': vf='fade=t=out:st=2.79:d=0.17:color=0xcfeaff'
+            if x['x']=='logo': vf=f'fade=t=in:d=0.35:color=0xcfeaff,tpad=stop_mode=clone:stop_duration=3,fade=t=out:st={(n+h)/24-1.3}:d=1.2'
         subprocess.run(['ffmpeg','-v','error','-y',*src,'-frames:v',str(n+h),'-vf',vf+f',scale={w}:{H}:flags=lanczos,format=yuv422p10le','-c:v','ffv1','-r','24',o],check=True)
     open(W+'/parts/list.txt','w').write(''.join(f"file '{o}'\n" for o in L))
