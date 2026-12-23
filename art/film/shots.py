@@ -76,8 +76,19 @@ def city():
     N=84; S=begin(N); heropaint(); I=info('mission1'); place('mission1',0); h=V3(I['hero'][0][:3]); st=lambda f:h+Vector((0,-3+f*.21,0)); hero('run',lambda f:(st(f),math.pi),N)
     sd=Vector((-.5,1,.28)); sky(S,(.03,.10,.32),(.32,.36,.5),(1,.62,.34),sun=sd,suncol=(1,.68,.36),glow=.9,k=1); sunlamp(S,sd,5,(1,.68,.38)); gamelights(S,I,.8,h)
     camera(S,lambda f:st(f)+Vector((1.7-.9*f/N,-3.4,.5+.5*f/N)),lambda f:st(f)+Vector((-.1,4,1.7)),N,lens=24,fstop=3.2,focus=lambda f:st(f)+Vector((0,0,1.2)),shake=.05); allhaze((.72,.42,.26),16,150,.85); finish(S,.05); return S
-SHOTS=dict(street=street,city=city,
+def m_depth(S,I,h,b,d,r):
+    sky(S,(.0,.006,.012),(.0,.012,.02),(.005,.02,.03),k=.5,cloud=0); gamelights(S,I,1.2,b); lamp(S,'AREA',b+Vector((0,0,11))+d*4,3200,(.35,.75,1),to=b,size=5); lamp(S,'AREA',b-r*7-d*7+Vector((0,0,6)),1500,(.45,.7,1),to=b+Vector((0,0,4)),size=4); lamp(S,'AREA',b+r*8-d*3+Vector((0,0,3)),1900,(1,.5,.18),to=b+Vector((0,0,2)),size=2.5); rim(S,h,d,r,(1,.6,.3),(.3,.7,1),120); allhaze((.02,.06,.09),9,38,.85)
+def m_vantage(S,I,h,b,d,r):
+    sd=(d*.9+r*.6+Vector((0,0,.3))); sky(S,(.03,.05,.2),(.25,.18,.38),(1,.42,.36),sun=sd,suncol=(1,.52,.4),glow=.8,k=.9); sunlamp(S,sd,4,(1,.55,.42)); gamelights(S,I,.8,b); lamp(S,'AREA',b-d*7-r*5+Vector((0,0,4)),700,(.55,.6,1),to=b+Vector((0,0,2)),size=4); rim(S,h,d,r,(1,.6,.45),(.5,.6,1),130); allhaze((.42,.22,.26),14,90,.75)
+def home(cam=((32.7,-17.6,1.25),(32.2,-17.1,1.3)),to=((30.9,-12.4,1.3),(30.8,-12.4,1.32)),at=(32.9,-13.9,0),face=-2.0,lens=33,N=96):
+    S=begin(N); heropaint(); I=info('home'); place('home',0); hero('stand',lambda f:(Vector(at),face),N,look=-16)
+    sd=Vector((-1,.55,.16)); sky(S,(.03,.05,.16),(.30,.14,.20),(1,.42,.18),sun=sd,suncol=(1,.52,.25),glow=.8,k=.85); sunlamp(S,sd,4.2,(1,.5,.25)); gamelights(S,I,1.0,Vector((30,-12,1)),most=12)
+    lamp(S,'AREA',(36,-19,4),190,(.55,.68,1),to=(30,-12,1),size=4)
+    L=lambda a,b:(lambda f:Vector(a).lerp(Vector(b),f/N)); camera(S,L(*cam),L(*to),N,lens=lens,fstop=2.2,shake=.006,focus=lambda f:Vector((31,-13,1))); allhaze((.45,.20,.12),18,120,.7); return S
+SHOTS=dict(home=home,street=street,city=city,
  vertex=lambda:fight('vertex',2.0,48,mood=m_vertex,at=(-3,0,-436),aimz=1.6,shots=(8,20,32),hits=(20,),dist=6.5,cam=((1.1,2.4,.6),(.7,2.0,.7)),lens=26),
+ depth=lambda:fight('depth',.5,48,mood=m_depth,cam=((1.3,2.5,.5),(.9,2.1,.7)),dist=7,aimz=2.6,lens=25,shots=(12,26)),
+ vantage=lambda:fight('vantage',.5,48,mood=m_vantage,cam=((-1.4,2.5,.5),(-1.0,2.1,.7)),dist=7,aimz=2.4,lens=25,shots=(12,28)),
  edge=lambda:fight('edge',4.0,48,mood=m_edge,cam=((-1.3,2.4,.5),(-1.0,2.9,.6)),dist=5.5,aimz=1.9,lens=28,shots=(18,30)),
  ray=lambda:fight('ray',0.2,48,mood=m_ray,cam=((1.0,2.7,.7),(1.4,2.3,.9)),aimz=.4,shots=(14,26,38)),
  fog=lambda:fight('fog',1.9,40,mood=m_fog,cam=((1.7,2.4,.45),(1.2,2.0,.65)),aimz=2.4,at=(1.2,0,-418.3),pose='stand',lens=26,mix=.85),

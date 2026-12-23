@@ -185,7 +185,7 @@ def gamelights(S,info,k=1.0,near=None,R_=60,most=10,to=None):
 
 # ---------- the camera: at P(f), looking at A(f)
 def camera(S,P,A,frames,lens=35,fstop=2.8,focus=None,shake=.04,hits=(),roll=None):
-    cd=bpy.data.cameras.new('cam'); cam=bpy.data.objects.new('cam',cd); S.collection.objects.link(cam); S.camera=cam; cd.lens=lens; cd.sensor_width=36; cd.clip_end=3000; cd.clip_start=.05; cd.dof.use_dof=fstop>0; cd.dof.aperture_fstop=max(.1,fstop)
+    cd=bpy.data.cameras.new('cam'); cam=bpy.data.objects.new('cam',cd); S.collection.objects.link(cam); S.camera=cam; cd.lens=lens(0) if callable(lens) else lens; cd.sensor_width=36; cd.clip_end=3000; cd.clip_start=.05; cd.dof.use_dof=fstop>0; cd.dof.aperture_fstop=max(.1,fstop)
     for f in range(0,frames+2):
         p=Vector(P(f)); a=Vector(A(f)); D=(a-p).length; k=max([math.exp(-(f-h)/5) for h in hits if f>=h] or [0])
         n=Vector((noise.noise(Vector((f*.045,1,1))),noise.noise(Vector((f*.045,9,1))),noise.noise(Vector((f*.045,5,1)))))*shake+Vector((math.sin(f*2.5),math.cos(f*3.1),math.sin(f*2.1+1)))*.028*k; a=a+n*D

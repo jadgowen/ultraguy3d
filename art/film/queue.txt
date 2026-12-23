@@ -1,6 +1,11 @@
+logo
+charge
+visor
+home
 street
 vertex
 fog
+depth
 scale
 edge
 ray

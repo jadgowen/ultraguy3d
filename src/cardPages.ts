@@ -20,7 +20,7 @@ function portrait(id: CardId): HTMLElement {
   return e;
 }
 const FACE_OF: Record<PlayerId, CardId> = { dot: 'dot', pip: 'pip', coral: 'coral', wick: 'wick', miles: 'miles', reed: 'reed', plum: 'plum', mayor: 'mayor', percy: 'percy', rivet: 'rivet', cull: 'cull' };
-const chips = (rules: readonly Rule[], trade: Trade): string => [...rules.map((r) => `<i>${RULE_WORDS[r][0]}</i>`), `<i class="trade">${TRADE_WORDS[trade][0]}</i>`].join('');
+const chips = (rules: readonly Rule[], trade: Trade | null): string => [...rules.map((r) => `<i>${RULE_WORDS[r][0]}</i>`), ...(trade ? [`<i class="trade">${TRADE_WORDS[trade][0]}</i>`] : [])].join('');
 
 export interface PlayersPage {
   who: readonly PlayerId[];
@@ -56,6 +56,8 @@ export function playersPage(p: PlayersPage) {
 }
 
 export interface HandPage {
+  /** In the Cup: its rules, and nobody's cards change hands. */
+  cup: boolean;
   who: PlayerId;
   cards: Collection;
   chosen: CardId[];
@@ -68,7 +70,7 @@ export function handPage(p: HandPage) {
   return (el: HTMLElement, button: Button): HTMLElement | null => {
     const w = PLAYERS[p.who], chosen = [...p.chosen];
     head(el, `AGAINST ${w.name}`, 'PICK FIVE');
-    el.append(make('chips big', chips(w.rules, w.trade)));
+    el.append(make('chips big', p.cup ? chips(cupRules(p.who), null) : chips(w.rules, w.trade)));
     const five = make('five'), grid = make('grid mine'), end = make('buttons across');
     const go = button('DEAL', () => chosen.length === HAND && p.play(chosen), 'big'), best = button('MY BEST FIVE', () => { chosen.splice(0, HAND, ...allYours(p.cards).slice(0, HAND)); p.sound('in'); show(); });
     const tiles = new Map<CardId, HTMLButtonElement>();
@@ -218,7 +220,7 @@ export function cupPage(p: { cup: Cup; who: PlayerId | null; round: string | nul
     el.append(draw);
     let first: HTMLElement;
     if (p.who) {
-      el.append(make('chips big', cupRules(p.who).map((r) => `<i>${RULE_WORDS[r][0]}</i>`).join('')));
+      el.append(make('chips big', chips(cupRules(p.who), null)));
       end.append(first = button(`PLAY ${name(p.who)}`, p.play, 'big'), button('PULL OUT', p.shut));
     } else end.append(first = button('BACK TO THE TABLE', p.shut, 'big'));
     el.append(end);

@@ -15,3 +15,6 @@ CULL is `cull.glb` (from `export-cull.js`).
 3. `zsh queue.sh` renders everything in `queue.txt`, one after another. Frames done are kept, so stop and start it as you like.
 
 `scenes.py` has what they share: bringing a place in, UltraGuy's poses, light, haze, the camera. A shot's a line in `shots.py`.
+
+`logo.py` (the name in letters, their outlines from `glyph.swift`), `charge.py` (the leap at CULL, from the beach's `shot.blend`) and `visor.py`
+are shots on their own: `look` and `save` the same way. `cards.py` makes the words between.

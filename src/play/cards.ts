@@ -100,7 +100,7 @@ function bracket(): void {
 }
 function hand(who: PlayerId): void {
   menus.showPage(handPage({
-    who, cards: save.cards, chosen: lastFive(save.cards), back: players,
+    who, cup: !!cup, cards: save.cards, chosen: lastFive(save.cards), back: players,
     sound: (k) => (k === 'no' ? sound.play('deflect', { volume: 0.3 }) : sound.play('whoosh', { volume: 0.35, rate: k === 'in' ? 1.7 : 1.2 })),
     play: (five) => begin(who, five),
   }), players);
