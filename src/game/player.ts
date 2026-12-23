@@ -343,6 +343,11 @@ export function stepPlayer(
     const ended = p.slide === 0 || hit.hitX || hit.hitZ || !p.grounded;
     // Still under something low? Keep sliding until you're out.
     if (ended) p.slide = canStand(p, solids) ? 0 : dt;
+    // (Up against something in there: whichever way you push, so there's always a way back out)
+    if (ended && p.slide > 0 && (hit.hitX || hit.hitZ) && holding) {
+      const l = Math.hypot(wish.x, wish.z);
+      p.slideDir = { x: wish.x / l, z: wish.z / l };
+    }
   }
 
   if (p.grounded && !wasGrounded) {

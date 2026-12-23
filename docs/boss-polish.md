@@ -3006,6 +3006,13 @@ six lines. Now (`src/game/home.ts`; words in `src/story/home.ts`):
   games each against a hand of about their level (won/lost/drew): Wick 28/29/43, Rivet 33/38/29, CULL 36/64/0.
 - **A film** (`art/film`): the game's own places and bosses, lit and shot again in Blender. `art/film/README.md` says how.
 
+## Round 218: somebody daft at the keys
+
+- `tests/monkey.test.ts`: random input from checkpoints on every level. Never a crash, never in a wall, out of the world, or anywhere there's no
+  way out of. Left running for hours of play it found one: slide under something low with no way on, and you were pushed at the wall for good.
+  Now, up against something, a slide goes whichever way you push.
+- The same at every boss, plain and EX: nothing breaks.
+
 ## Next
 
 <!-- Add notes here as you play. -->
