@@ -3012,6 +3012,8 @@ six lines. Now (`src/game/home.ts`; words in `src/story/home.ts`):
   way out of. Left running for hours of play it found one: slide under something low with no way on, and you were pushed at the wall for good.
   Now, up against something, a slide goes whichever way you push.
 - The same at every boss, plain and EX: nothing breaks.
+- LOADING waited for 90 frames before it gave up on a place running smoothly: up to 40 seconds on a slow machine. Four seconds of trying
+  now (`LOADING.longest`).
 
 ## Next
 

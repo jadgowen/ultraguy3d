@@ -69,7 +69,7 @@ export class VertexMesh {
     mats.seam = this.seamMat;
 
     // The shell: an icosahedron, turned so one plate faces front (a little up), each face a plate
-    const ico = new THREE.IcosahedronGeometry(r, 0).toNonIndexed();
+    const ico = new THREE.IcosahedronGeometry(r, 0);
     const pos = ico.getAttribute('position');
     const faces: { a: THREE.Vector3; b: THREE.Vector3; c: THREE.Vector3 }[] = [];
     for (let i = 0; i < pos.count; i += 3) {

@@ -68,7 +68,7 @@ renderer.setPixelRatio(FINE);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.autoUpdate = false; // (once a frame: `frame` asks for them; not again for the arm, or each portal's view)
 quickTree();
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.autoClear = false;
 renderer.localClippingEnabled = true; // the world's edge (Mission 7)
 container.appendChild(renderer.domElement);
