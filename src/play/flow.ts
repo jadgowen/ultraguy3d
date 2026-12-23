@@ -12,6 +12,7 @@ import { type Slot, currentSlot, emptySave, loadSave, pickSlot, storeSave } from
 import { type Difficulty } from '../game/difficulty';
 import { dialogue, feel, hud, input, save, settings, sound, titleScene } from './stage';
 import { book, bookOpen, boutBegins, boutName } from './bout';
+import { flight } from './fly';
 import { goTo } from './loading';
 import { bossTheme, bout, chapter, replaying, setBeamT, setStarted, sim, stage, started } from './load';
 import { menus, suits } from './menus';
@@ -30,13 +31,13 @@ export let toldNotYet = false;
 let arriving: Chapter | null = null;
 
 // --- Title, playing, paused ---
-type Mode = 'title' | 'playing' | 'paused' | 'crawl' | 'missions' | 'bench' | 'sketchbook' | 'cards' | 'loading';
+type Mode = 'title' | 'playing' | 'paused' | 'crawl' | 'missions' | 'bench' | 'sketchbook' | 'cards' | 'loading' | 'photo';
 
 export let mode: Mode = 'title';
 export let playing = false;
 
 /** In a stage (the action slots show): playing, or paused over it. */
-export const inStageNow = () => mode === 'playing' || mode === 'paused' || mode === 'missions' || mode === 'bench' || mode === 'sketchbook';
+export const inStageNow = () => mode === 'playing' || mode === 'paused' || mode === 'missions' || mode === 'bench' || mode === 'sketchbook' || mode === 'photo';
 
 export function setMode(m: Mode): void {
   if (m === 'title') titleScene.begin(save.skin);
@@ -53,6 +54,7 @@ export function setMode(m: Mode): void {
   else if (m === 'bench') menus.showBench(save.bolts, save.upgrades, save.levels, save.tools, suits());
   else menus.show(m === 'title' ? 'title' : m === 'paused' ? 'pause' : null);
   if (m === 'title') menus.setContinue(save.chapter !== null, save.chapter ? CHAPTERS[save.chapter].level.name : '');
+  if (m === 'paused') menus.setPhoto(!flight && !(sim.unfold && sim.unfold.mode !== 'open'));
   if (m === 'paused') menus.setPlace(bout ? boutName(bout) : sim.level.name);
 }
 

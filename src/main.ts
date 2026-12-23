@@ -44,6 +44,7 @@ import { readouts } from './play/readouts';
 import { drawn } from './play/drawn';
 import { goTo, loadingFrame } from './play/loading';
 import { nudge } from './play/nudge';
+import { photoFrame } from './play/photo';
 import { boutFrame, closeBook, rulesNow } from './play/bout';
 import { cardsFrame } from './play/cards';
 import { bossFilms } from './play/bossFilms';
@@ -175,6 +176,8 @@ function frame(now: number): void {
     post.present(() => { renderer.clear(); renderer.render(table.scene, table.camera); }, table.camera, { bloom: settings.bloom, outlines: false, ...comforts() });
     return;
   }
+  // (stopped where it is, and the camera let go)
+  if (mode === 'photo' && photoFrame(dt)) return;
   if (flight) {
     flightFrame(dt);
     return;

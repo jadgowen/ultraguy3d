@@ -2992,6 +2992,20 @@ six lines. Now (`src/game/home.ts`; words in `src/story/home.ts`):
   `const A = await import('/src/render/cardArt.ts'); (await A.cardSheet(__ug.renderer)).toBlob((b) => open(URL.createObjectURL(b)), 'image/webp', 0.9)`
   and save what opens as `public/cards.webp`. A new card goes on the end of `CARDS`, so the others keep their places.
 
+## Round 217: BOSS RUSH, the TUESDAY CUP, PHOTO MODE; FLIPSIDE evened out
+
+- **BOSS RUSH** (`src/game/gauntlet.ts`), in the Sketchbook once you've beaten three: everybody you've beaten, in the order you met
+  them, on one life. You get back 40% of a full life between them. Gold's 75 seconds a boss, silver 120 (`MEDALS`). 6 bolts a boss, 60
+  for all of them.
+- **THE TUESDAY CUP** (`src/game/cup.ts`), at Dot's card table once seven of them are about: eight of you, knocked out. Nobody
+  keeps anybody's cards, and no draws. The games you're not in are really played. Win it: 40 bolts, a good card you haven't got,
+  and the cup stands on the table.
+- **PHOTO MODE** (`src/play/photo.ts`), off the pause menu (not in the glider, nor on the page): fly the camera, zoom, tip it, him in
+  or out, six ways to print it, and save the picture. Keys, mouse or a controller; there's nothing for touch.
+- **FLIPSIDE:** RIVET and WICK beat a sensible player far more than they lost. They slip more now, and CULL a little more. Over 120
+  games each against a hand of about their level (won/lost/drew): Wick 28/29/43, Rivet 33/38/29, CULL 36/64/0.
+- **A film** (`art/film`): the game's own places and bosses, lit and shot again in Blender. `art/film/README.md` says how.
+
 ## Next
 
 <!-- Add notes here as you play. -->

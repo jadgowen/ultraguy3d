@@ -5,6 +5,7 @@ import { BOSS_DEFS } from '../game/boss';
 import { RULES, type Rules } from '../game/difficulty';
 import { exRules } from '../game/ex';
 import { clock, wentDown, wonBout } from '../game/records';
+import { RUSH_LEAST, rushBetter, rushBolts, rushDown, rushMedal, startRush } from '../game/gauntlet';
 import { SKINS } from '../game/skins';
 import { BOONS, type RunEvent, bossDown, leftIn, runBolts, runRules, startRun, stepRun } from '../game/survival';
 import { type Fighter, FIGHTERS, chapterOf } from '../levels/bouts';
@@ -21,7 +22,7 @@ import { play, setArriving, setMode } from './flow';
 export const bookOpen = (): boolean => save.done.includes('mission9');
 export const nameOf = (who: Fighter): string => MISSIONS.find((m) => m.id === chapterOf(who))!.boss;
 export const colourOf = (who: Fighter): string => MISSIONS.find((m) => m.id === chapterOf(who))!.colour;
-export const boutName = (b: Bout): string => (b.run ? `SURVIVAL · ROUND ${b.run.round}` : `${nameOf(b.who!)}${b.ex ? ' EX' : ''}`);
+export const boutName = (b: Bout): string => (b.rush ? `BOSS RUSH · ${nameOf(b.who!)}` : b.run ? `SURVIVAL · ROUND ${b.run.round}` : `${nameOf(b.who!)}${b.ex ? ' EX' : ''}`);
 /** Who you can fight: whoever you've beaten. */
 const beaten = (): Fighter[] => FIGHTERS.filter((f) => save.done.includes(chapterOf(f)));
 
@@ -41,7 +42,7 @@ export function rulesNow(): Rules {
 
 function go(b: Bout, after?: () => void): void {
   dialogue.clear();
-  goThrough({ name: b.who ? `${nameOf(b.who)}${b.ex ? ' EX' : ''}` : 'SURVIVAL', over: b.run ? `ROUND ${b.run.round}` : 'THE SKETCHBOOK', colour: b.who ? MISSIONS.find((m) => m.id === chapterOf(b.who!))?.colour : undefined }, () => {
+  goThrough({ name: b.who ? `${nameOf(b.who)}${b.ex ? ' EX' : ''}` : 'SURVIVAL', over: b.run ? `ROUND ${b.run.round}` : b.rush ? `BOSS RUSH · ${b.rush.at + 1} OF ${b.rush.list.length}` : 'THE SKETCHBOOK', colour: b.who ? MISSIONS.find((m) => m.id === chapterOf(b.who!))?.colour : undefined }, () => {
     loadBout(b);
     last = downed = 0;
     result = null;
@@ -50,10 +51,13 @@ function go(b: Bout, after?: () => void): void {
 // (Functions, not consts: the menus are handed them while this file's still waiting its turn to run)
 export function startRematch(who: Fighter, ex: boolean): void { go({ who, ex, t: 0, hits: 0, run: null, over: false }); }
 export function startSurvival(): void { go({ who: null, ex: false, t: 0, hits: 0, run: startRun(beaten(), Math.random), over: false }); }
+/** Everybody, one after another. */
+export function startBossRush(): void { const list = beaten(); go({ who: list[0], ex: false, t: 0, hits: 0, run: null, rush: startRush(list), over: false }); }
 /** The same again, from the start. */
 export function againBout(): void {
   if (!bout) return;
-  if (bout.run) startSurvival();
+  if (bout.rush) startBossRush();
+  else if (bout.run) startSurvival();
   else startRematch(bout.who!, bout.ex);
 }
 /** Put back at the start of it, without going anywhere (SKYBOX: the glider's own way back). */
@@ -126,7 +130,7 @@ function runCue(e: RunEvent): boolean {
 }
 
 /** It's down (or, in the ring, you are). */
-export function finishBout(): void {
+export function finishBout(lost = false): void {
   const b = bout!;
   if (b.over || isLoading()) return;
   if (b.run && sim.dying <= 0 && b.who && b.run.phase !== 'over') {
@@ -138,8 +142,19 @@ export function finishBout(): void {
     });
     return;
   }
+  if (b.rush && sim.dying <= 0 && !lost) {
+    const r = b.rush;
+    if (!rushDown(r, b.t, b.hits, b.who === 'skybox' ? null : sim.hp)) return go({ ...b, who: r.list[r.at], t: 0, hits: 0 });
+  }
   b.over = true;
-  if (b.run) {
+  if (b.rush) {
+    const r = b.rush;
+    if (lost || sim.dying > 0) r.time += b.t;
+    const medal = rushMedal(r), pay = rushBolts(r), best = { at: r.at, of: r.list.length, time: r.time, medal }, record = r.at > 0 && rushBetter(best, save.records.rush), had = !!save.records.rush;
+    if (record) save.records.rush = best;
+    save.bolts += pay;
+    result = { title: medal ? `BOSS RUSH: ${medal.toUpperCase()}` : `DOWN TO ${nameOf(r.list[r.at])}`, record: record && had, lines: [`${r.at} OF ${r.list.length} · ${clock(r.time)}`, ...(medal && !r.hits && !b.hits ? ['NOT A SCRATCH'] : []), ...(pay ? [`+${pay} BOLTS`] : [])] };
+  } else if (b.run) {
     const { round, time, beaten: down, machines } = b.run, had = save.records.survival, w = wentDown(save.records, round, time), pay = runBolts(b.run), suit = w.suit && !save.skins.includes(w.suit) ? w.suit : null;
     b.run.phase = 'over';
     save.bolts += pay;
@@ -165,6 +180,7 @@ export function book(): BookPage {
   return {
     survival: r.survival ? { round: r.survival.round, time: clock(r.survival.time) } : null,
     fighters: beaten().map((f) => { const b = r.bouts[f]; return { id: f, name: nameOf(f), colour: colourOf(f), best: b?.best ? clock(b.best) : null, clean: !!b?.clean, ex: b?.ex ? clock(b.ex) : null, exClean: !!b?.exClean }; }),
+    rush: beaten().length >= RUSH_LEAST ? { of: beaten().length, best: r.rush ? { ...r.rush, time: clock(r.rush.time) } : null } : null,
     result, again: !!bout,
   };
 }
@@ -187,6 +203,7 @@ export function leaveBout(): void {
 export function boutLine(): string {
   if (!bout || bout.over) return '';
   const run = bout.run, pylons = sim.cores.length ? ` · PYLONS ${sim.coresStanding}` : '';
+  if (bout.rush) return `${bout.rush.at + 1} OF ${bout.rush.list.length} · ${clock(bout.rush.time + bout.t)}${pylons}`;
   if (!run) return `${clock(bout.t)}${pylons}`;
   if (bout.who) return `ROUND ${run.round} · ${clock(run.time)}${pylons}`;
   const left = run.phase === 'wave' ? leftIn(run, sim) : 0;

@@ -1,9 +1,10 @@
 // FLIPSIDE, played: sat down at Dot's table on the beach, you're in its arena (src/render/cardTable.ts) till you get up. Who
 // you play, which five you take, whose go it is and what they do with it, what changes hands after. The rules are
 // src/game/flipside.ts, everybody's cards src/game/players.ts, the pages src/cardPages.ts.
-import { CardHud, albumPage, endPage, handPage, playersPage, quitPage, rulesPage } from '../cardPages';
+import { CardHud, albumPage, cupPage, endPage, handPage, playersPage, quitPage, rulesPage } from '../cardPages';
 import { CARDS, type CardId, oneOnly } from '../game/cards';
 import { type Move, type Result, type Table, again, beside, deal, direct, over, picks, put, result, score, think, worth } from '../game/flipside';
+import { CUP_NEEDS, CUP_PAY, type Cup, ROUNDS, cupPrize, cupRules, cupWon, nextRound, roundOf, startCup, yourMatch } from '../game/cup';
 import { ALBUM_SUIT, HAND, PLAYERS, type PlayerId, about, albumFull, anyFive, dropped, gain, handOf, holds, lastFive, lose, played, topUp } from '../game/players';
 import { SKINS } from '../game/skins';
 import { neighboursHome } from '../game/home';
@@ -15,7 +16,7 @@ import { PATTER, TOPPED_UP } from '../story/flipside';
 import { hud, input, save, sound } from './stage';
 import { mode, play, setMode } from './flow';
 import { menuInput, menus } from './menus';
-import { stage } from './load';
+import { stage, storyMeshes } from './load';
 
 let arena: CardTable | null = null, board: CardHud | null = null;
 /** The game that's on: the five each sat down with, the table as it is, and what's happening. */
@@ -30,6 +31,8 @@ let game: {
   cell: number;
   redone: number;
 } | null = null;
+/** THE TUESDAY CUP, if you're in one. Get up from the table, and you're out of it. */
+let cup: Cup | null = null;
 let last: PlayerId | null = null;
 /** Things due: in this long (s, not counting while there's a page up over the game). */
 let due: { t: number; run: () => void }[] = [];
@@ -51,12 +54,14 @@ export function openCards(): void {
   }
   setMode('cards');
   sound.music('memories');
+  cup = null;
   sit(last && about(save.done).includes(last) ? last : 'dot');
   players();
 }
 /** ...and up again, back on the beach. */
 function leave(): void {
   game = null;
+  cup = null;
   due = [];
   board!.show(false);
   arena!.clear();
@@ -69,6 +74,7 @@ function sit(who: PlayerId): void { arena!.sit(who, neighboursHome(save.done)); 
 // --- The pages ---
 
 function players(): void {
+  if (cup) return bracket();
   game = null;
   due = [];
   arena!.clear();
@@ -78,8 +84,19 @@ function players(): void {
     play: (who) => { last = who; sit(who); if (PLAYERS[who].rules.includes('random')) begin(who, anyFive(save.cards, rng)); else hand(who); },
     album: () => menus.showPage(albumPage(save.cards, players), players),
     rules: () => menus.showPage(rulesPage(players), players),
+    cup: { open: about(save.done).length >= CUP_NEEDS, won: save.cards.cups, go: () => { cup = startCup(about(save.done), rng); sound.play('ready', { volume: 0.6 }); bracket(); } },
     leave,
   }), leave);
+}
+/** The Cup's page: who's playing who, who's gone through, and you next. */
+function bracket(): void {
+  game = null;
+  due = [];
+  arena!.clear();
+  board!.show(false);
+  const c = cup!, who = yourMatch(c), shut = () => { cup = null; players(); };
+  if (who) sit(who);
+  menus.showPage(cupPage({ cup: c, who, round: who ? ROUNDS[roundOf(c)] : null, play: () => (cupRules(who!).includes('random') ? begin(who!, anyFive(save.cards, rng)) : hand(who!)), shut }), shut);
 }
 function hand(who: PlayerId): void {
   menus.showPage(handPage({
@@ -98,7 +115,7 @@ function begin(who: PlayerId, five: CardId[]): void {
   menus.show(null);
   board!.names(who);
   board!.show(true);
-  game = { who, dealt: [[...five], theirs], table: deal(five, theirs, PLAYERS[who].rules, rng), step: 'busy', card: 0, up: false, cell: 4, redone: 0 };
+  game = { who, dealt: [[...five], theirs], table: deal(five, theirs, cup ? cupRules(who) : PLAYERS[who].rules, rng), step: 'busy', card: 0, up: false, cell: 4, redone: 0 };
   say(pick(PATTER[who].hello));
   dealt();
 }
@@ -165,7 +182,8 @@ function go(m: Move): void {
 }
 
 function finish(): void {
-  const g = game!, r = result(g.table);
+  const g = game!;
+  let r = result(g.table);
   g.step = 'over';
   board!.turn(null);
   if (r === 'drew' && g.table.rules.includes('sudden') && g.redone < 4) {
@@ -175,6 +193,8 @@ function finish(): void {
     after(1.5, () => { g.table = again(g.table, rng); g.card = 0; g.step = 'busy'; dealt(); });
     return;
   }
+  // (nothing's a draw in the Cup: still level after all that, it's a coin)
+  if (r === 'drew' && cup) { r = rng() < 0.5 ? 'won' : 'lost'; say(r === 'won' ? 'Heads! That’s you, love.' : 'Tails! Oh, hard luck.'); }
   arena!.finish(r === 'drew' ? null : r === 'won' ? 0 : 1);
   arena!.cheer(r === 'lost' ? 0 : 4);
   board!.shout(r === 'won' ? 'YOU WIN!' : r === 'lost' ? 'YOU LOSE' : 'A DRAW', r === 'won' ? 'gold' : r === 'lost' ? 'red' : '');
@@ -184,6 +204,7 @@ function finish(): void {
 
 /** What it was worth, and to whom. */
 function settle(r: Result, gaveUp: boolean): void {
+  if (cup) return cupSettle(r === 'won' && !gaveUp);
   const g = game!, c = save.cards, who = g.who, p = PLAYERS[who], [a, b] = score(g.table), extra: string[] = [];
   const knew = holds(c, who, save.done), pay = played(c, who, r), got: CardId[] = [], gone: CardId[] = [];
   if (pay) { save.bolts += pay; extra.push(`${pay} BOLTS`); }
@@ -219,12 +240,38 @@ function settle(r: Result, gaveUp: boolean): void {
   done();
 }
 
+/** A game of the Cup's done: nobody's cards change hands. On, or out; or that's it, you've won it. */
+function cupSettle(won: boolean): void {
+  const g = game!, c = cup!, who = g.who, [a, b] = score(g.table), got: CardId[] = [], extra: string[] = [], round = roundOf(c);
+  nextRound(c, won, save.cards, save.done, rng);
+  if (won) { save.bolts += CUP_PAY.round; extra.push(`${CUP_PAY.round} BOLTS`); }
+  const all = cupWon(c);
+  if (all) {
+    const card = cupPrize(save.cards, rng);
+    save.cards.cups++;
+    storyMeshes.setCup(true);
+    save.bolts += CUP_PAY.won;
+    gain(save.cards, card);
+    got.push(card);
+    extra[0] = `${CUP_PAY.round + CUP_PAY.won} BOLTS`;
+    extra.push(save.cards.cups === 1 ? 'YOUR CUP’S ON THE CARD TABLE' : `${save.cards.cups} CUPS NOW`);
+    if (albumFull(save.cards) && !save.skins.includes(ALBUM_SUIT)) { save.skins.push(ALBUM_SUIT); extra.push(`THE ALBUM’S FULL! A NEW SUIT, ON RIVET’S BENCH: <b>${SKINS[ALBUM_SUIT].name}</b>`); }
+    sound.play('checkpoint', { volume: 0.9 });
+  }
+  storeSave(save);
+  board!.show(false);
+  menus.showPage(endPage({
+    title: all ? 'THE TUESDAY CUP IS YOURS' : won ? 'YOU’RE THROUGH' : 'OUT OF THE CUP', sub: `${ROUNDS[round]} · ${a} — ${b}`, who, says: pick(PATTER[who][won ? 'ouch' : 'good']), got, gone: [], extra,
+    on: ['THE DRAW', bracket],
+  }), bracket);
+}
+
 function quit(): void {
   const g = game;
   if (!g || g.step === 'over' || menus.screen) return;
   const stay = () => { menus.show(null); board!.show(true); };
   board!.show(false);
-  menus.showPage(quitPage(PLAYERS[g.who].name, stay, () => { due = []; settle('lost', true); }), stay);
+  menus.showPage(quitPage(PLAYERS[g.who].name, !!cup, stay, () => { due = []; settle('lost', true); }), stay);
 }
 
 // --- Your go ---

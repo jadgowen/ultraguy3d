@@ -267,6 +267,10 @@ export class HeroModel {
     return this.rig !== null;
   }
 
+  /** Drawn, or not (PHOTO MODE: him in it, or out of it). */
+  get shown(): boolean { return (this.rig ?? this.simple).root.visible; }
+  set shown(on: boolean) { (this.rig ?? this.simple).root.visible = on; }
+
   /** How thick he is, side to side (the Prologue's page: hardly at all). */
   flatten(k: number): void {
     this.simple.root.scale.x = k;

@@ -243,6 +243,10 @@
       /* On the title screen the game HUD hides (what's behind it: src/render/title.ts) */
       body.on-title #gauge, body.on-title #boss, body.on-title #crosshair, body.on-title #score, body.on-title #banner, body.on-title #clock, body.on-title #bolts, body.on-title #card { display: none; }
 
+      #photo { display: none; position: fixed; left: 0; right: 0; bottom: 0; padding: 26px 24px 18px; background: linear-gradient(#070a1e00, #070a1ed0); color: #fff; font: 700 13px var(--font, ui-monospace, monospace); letter-spacing: 1px; text-align: center; pointer-events: none; }
+      #photo b { display: block; margin-bottom: 8px; color: var(--gold, #ffd23f); letter-spacing: 3px; } #photo div { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: center; } #photo span { white-space: nowrap; } #photo kbd { margin-right: 7px; padding: 2px 6px; border: 1px solid #ffffff70; border-radius: 3px; font: inherit; font-size: 11px; background: #0a1430c0; }
+      body.photo > *:not(#game):not(#photo), body.photo #game canvas ~ canvas { display: none !important; } body.photo #photo { display: block; } body.photo #game { cursor: grab; }
+      body.photo-flash #game::after { content: ''; position: absolute; inset: 0; background: #fff; pointer-events: none; animation: photo-flash 0.35s ease-out forwards; } @keyframes photo-flash { from { opacity: 0.8; } to { opacity: 0; } }
       body.paused #banner, body.paused #card { display: none; }
 
       /* Menus: title, pause, options. What you're on is a gold slab, cut at the action slots' slant; everything else
@@ -466,6 +470,14 @@
       #menu .cards .pick.in:focus { outline-color: #ffd23f; }
       #menu .cards .pick > i { position: absolute; right: 6px; bottom: 21%; font-style: normal; font-size: 13px; text-shadow: 0 0 4px #000, 0 2px 0 #000; }
       #menu .cards .album .pick.none .card-face { opacity: 0.8; }
+      #menu .cards .draw { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; width: min(100%, 900px); }
+      #menu .cards .col { position: relative; padding-top: 20px; display: flex; flex-direction: column; justify-content: space-around; gap: 5px; min-width: 0; }
+      #menu .cards .col h4 { position: absolute; top: 0; left: 0; right: 0; margin: 0; text-align: center; font-size: 11px; letter-spacing: 1.5px; color: var(--blue); flex: 0 0 auto; }
+      #menu .cards .slot { display: flex; align-items: center; gap: 8px; height: 38px; padding: 3px 10px 3px 4px; box-sizing: border-box; background: #0a1430d8; border: 1px solid #ffffff26; font-weight: 800; font-size: 13px; letter-spacing: 1px; }
+      #menu .cards .slot .portrait { flex: 0 0 30px; height: 30px; border-radius: 6px; } #menu .cards .slot span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      #menu .cards .slot.me { border-color: #5fb4ff; color: #8fd0ff; padding-left: 12px; } #menu .cards .slot.gone { opacity: 0.4; text-decoration: line-through; } #menu .cards .slot.none { border-style: dashed; background: none; }
+      #menu .cards .slot.top { border-color: var(--gold); color: var(--gold); height: 52px; font-size: 16px; } #menu .cards .slot.under { margin-bottom: 7px; }
+      #menu .cards .buttons em { font-style: normal; color: var(--gold); }
       #menu .cards .page-about { display: flex; flex-direction: column; align-items: center; gap: 2px; min-height: 58px; text-align: center; }
       #menu .cards .page-about span { font-size: 14px; } #menu .cards .page-about i { font-style: normal; font-size: 11px; letter-spacing: 1.5px; color: var(--blue); }
       #menu .cards .spoils { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }

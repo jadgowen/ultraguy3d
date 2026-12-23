@@ -29,7 +29,7 @@ describe('records', () => {
     wonBout(r, 'cull', true, 150.5, 0);
     wentDown(r, 8, 400);
     expect(readRecords(JSON.parse(JSON.stringify(r)))).toEqual(r);
-    expect(readRecords({ bouts: { nobody: { best: 1 }, edge: { best: -4, clean: 'yes', ex: 'x' } }, survival: { round: 'a' } })).toEqual({ bouts: { edge: { best: null, clean: false, ex: null, exClean: false } }, survival: null });
+    expect(readRecords({ bouts: { nobody: { best: 1 }, edge: { best: -4, clean: 'yes', ex: 'x' } }, survival: { round: 'a' } })).toEqual({ bouts: { edge: { best: null, clean: false, ex: null, exClean: false } }, survival: null, rush: null });
     for (const v of [null, undefined, 4, 'x', []]) expect(readRecords(v)).toEqual(NO_RECORDS());
   });
   it('reads as a clock', () => { expect(clock(83.46)).toBe('1:23.4'); expect(clock(59.99)).toBe('0:59.9'); });

@@ -1,6 +1,7 @@
 // What the Sketchbook remembers: the best you've done against each boss, as it was and as CULL's drawn it since (EX), and
 // how far you've got in SURVIVAL. And what it pays. Pure; kept in the save (src/save.ts).
 import { type Fighter, FIGHTERS } from '../levels/bouts';
+import { type RushBest } from './gauntlet';
 import type { SkinId } from './skins';
 
 export interface Beaten {
@@ -10,8 +11,8 @@ export interface Beaten {
   ex: number | null;
   exClean: boolean;
 }
-export interface Records { bouts: Partial<Record<Fighter, Beaten>>; survival: { round: number; time: number } | null }
-export const NO_RECORDS = (): Records => ({ bouts: {}, survival: null });
+export interface Records { bouts: Partial<Record<Fighter, Beaten>>; survival: { round: number; time: number } | null; rush: RushBest | null }
+export const NO_RECORDS = (): Records => ({ bouts: {}, survival: null, rush: null });
 
 /** Bolts: a first win, and any after; EX, the same. */
 export const PAY = { first: 15, again: 5, exFirst: 60, exAgain: 15 };
@@ -21,13 +22,15 @@ export const EARNED = { inked: 'inked' as SkinId, paper: 'paper' as SkinId, roun
 const positive = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
 /** From a save, whatever's in it. */
 export function readRecords(raw: unknown): Records {
-  const out = NO_RECORDS(), r = (raw && typeof raw === 'object' ? raw : {}) as { bouts?: Record<string, Partial<Beaten>>; survival?: { round?: unknown; time?: unknown } };
+  const out = NO_RECORDS(), r = (raw && typeof raw === 'object' ? raw : {}) as { bouts?: Record<string, Partial<Beaten>>; survival?: { round?: unknown; time?: unknown }; rush?: { at?: unknown; of?: unknown; time?: unknown; medal?: unknown } };
   for (const who of FIGHTERS) {
     const b = r.bouts?.[who];
     if (b && typeof b === 'object') out.bouts[who] = { best: positive(b.best), clean: b.clean === true, ex: positive(b.ex), exClean: b.exClean === true };
   }
   const round = positive(r.survival?.round);
   if (round) out.survival = { round: Math.floor(round), time: positive(r.survival?.time) ?? 0 };
+  const at = positive(r.rush?.at), of = positive(r.rush?.of);
+  if (at && of) out.rush = { at: Math.min(Math.floor(at), Math.floor(of)), of: Math.floor(of), time: positive(r.rush?.time) ?? 0, medal: (['gold', 'silver', 'bronze'] as const).find((m) => m === r.rush?.medal) ?? null };
   return out;
 }
 

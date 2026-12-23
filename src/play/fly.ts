@@ -249,6 +249,7 @@ function flightEvent(e: FlightEvent): void {
       say(SORTIE.crash, true);
       break;
     case 'respawned':
+      if (bout?.rush) return finishBout(true);
       if (bout) resetBout();
       hud.note(LEGS[fl.sim.leg].name, 'go again', 2, '#8cc8ff'); break;
     case 'ace':

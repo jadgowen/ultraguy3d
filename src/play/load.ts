@@ -55,6 +55,7 @@ import { MiniMeshes } from '../render/minicity';
 import { trophiesUp } from '../game/home';
 import { HomeToys } from '../render/homeToys';
 import { haulerNow } from '../levels/hauler';
+import { type Rush, patched } from '../game/gauntlet';
 import { type Fighter, boutLevel, chapterOf, toBoss } from '../levels/bouts';
 import { type Run, carryIn, runLevels } from '../game/survival';
 import { ExMeshes } from '../render/ex';
@@ -254,6 +255,8 @@ export interface Bout {
   hits: number;
   /** SURVIVAL: how it's going. (null: one boss, and that's it.) */
   run: Run | null;
+  /** BOSS RUSH: how that's going (src/game/gauntlet.ts). */
+  rush?: Rush | null;
   /** It's over: only the page to look at. */
   over: boolean;
 }
@@ -274,6 +277,7 @@ export function loadBout(b: Bout): void {
     carryIn(b.run, sim);
     sim.blastK = 1 - 0.25 * (b.run.have.sharp ?? 0);
   }
+  if (b.rush) sim.hp = patched(b.rush, sim.maxHp);
   exMeshes = new ExMeshes(stageRoot!, MISSIONS.find((m) => m.id === id)?.colour ?? '#ff4a4a');
   sketchbook = who ? null : new SketchbookMeshes(stageRoot!);
   setFlight(who === 'skybox', b.ex ? 'ex' : 'plain');
@@ -297,6 +301,7 @@ export function loadChapter(id: Chapter): void {
   build({ ...CHAPTERS[id], level }, new Sim(level, Math.random, [], { tools: save.tools.filter((t) => (!save.fitting.includes(t) || HELD_TOOLS.includes(t))), notes: save.notes, upgrades: save.upgrades, levels: save.levels, bolts: true }));
   setFlight(id === 'sortie');
   // Back from the Works: Rivet's Viewport Gun on his bench
+  storyMeshes.setCup(save.cards.cups > 0);
   if (id === 'hauler') storyMeshes.setBenchGun(save.done.includes('depthworks'));
   if (id === 'hauler' && pipTaken()) {
     // The fog took Pip: its dock's empty until you bring it home

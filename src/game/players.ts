@@ -28,14 +28,14 @@ export const PLAYERS: Record<PlayerId, Player> = {
   dot: { name: 'DOT', rules: ['open'], trade: 'one', mind: { ahead: 0, slip: 0.5 }, pile: [1, 2], rares: 1, has: [['vertex', 'mission1'], ['edge', 'mission2']], own: { id: 'dot', after: 3 } },
   pip: { name: 'PIP', rules: ['open', 'random'], trade: 'one', mind: { ahead: 0, slip: 0.4 }, pile: [1, 4], rares: 1, has: [['whale', 'sortie'], ['skybox', 'sortie']], own: { id: 'pip', after: 5 } },
   coral: { name: 'CORAL', rules: ['open', 'elements'], trade: 'one', mind: { ahead: 0, slip: 0.1 }, pile: [1, 3], rares: 1, has: [['face', 'mission3'], ['depth', 'depthworks']], own: { id: 'coral', after: 3 } },
-  wick: { name: 'WICK', rules: ['open', 'same'], trade: 'one', mind: { ahead: 1, slip: 0.22 }, pile: [2, 3], rares: 1, has: [['ray', 'mission4']], own: { id: 'wick', after: 3 } },
+  wick: { name: 'WICK', rules: ['open', 'same'], trade: 'one', mind: { ahead: 1, slip: 0.32 }, pile: [2, 3], rares: 1, has: [['ray', 'mission4']], own: { id: 'wick', after: 3 } },
   miles: { name: 'MILES', rules: ['open', 'plus'], trade: 'diff', mind: { ahead: 1, slip: 0.1 }, pile: [2, 4], rares: 1, has: [['spline', 'railyard']], own: { id: 'miles', after: 3 } },
   reed: { name: 'REED', rules: ['elements'], trade: 'one', mind: { ahead: 1, slip: 0.06 }, pile: [3, 4], rares: 1, has: [['fog', 'mission5']], own: { id: 'reed', after: 3 } },
   plum: { name: 'PLUM', rules: ['open', 'same', 'sudden'], trade: 'one', mind: { ahead: 2, slip: 0.22 }, pile: [3, 5], rares: 1, has: [['normal', 'mission6']], own: { id: 'plum', after: 3 } },
   mayor: { name: 'THE MAYOR', rules: ['open'], trade: 'all', mind: { ahead: 1, slip: 0.12 }, pile: [4, 5], rares: 2, has: [['scale', 'walker']], own: { id: 'mayor', after: 2 } },
   percy: { name: 'PERCY', rules: ['same', 'edges'], trade: 'direct', mind: { ahead: 1, slip: 0.04 }, pile: [4, 6], rares: 1, has: [['vantage', 'vantage']], own: { id: 'percy', after: 3 } },
-  rivet: { name: 'RIVET', rules: ['open', 'same', 'plus'], trade: 'diff', mind: { ahead: 2, slip: 0.14 }, pile: [4, 6], rares: 2, has: [['clip', 'mission7'], ['mesh', 'mission8']], own: { id: 'rivet', after: 5 } },
-  cull: { name: 'CULL', rules: ['same', 'edges', 'plus', 'elements', 'sudden'], trade: 'diff', mind: { ahead: 2, slip: 0.05 }, pile: [5, 6], rares: 3, has: [['cull', 'mission9']], own: { id: 'ultraguy', after: 3 } },
+  rivet: { name: 'RIVET', rules: ['open', 'same', 'plus'], trade: 'diff', mind: { ahead: 2, slip: 0.32 }, pile: [4, 6], rares: 2, has: [['clip', 'mission7'], ['mesh', 'mission8']], own: { id: 'rivet', after: 5 } },
+  cull: { name: 'CULL', rules: ['same', 'edges', 'plus', 'elements', 'sudden'], trade: 'diff', mind: { ahead: 2, slip: 0.12 }, pile: [5, 6], rares: 3, has: [['cull', 'mission9']], own: { id: 'ultraguy', after: 3 } },
 };
 
 export interface Collection {
@@ -50,8 +50,10 @@ export interface Collection {
   /** One-of-a-kinds somebody took off you: who. */
   took: Partial<Record<CardId, PlayerId>>;
   tally: Partial<Record<PlayerId, { won: number; lost: number; drew: number }>>;
+  /** Tuesday Cups won (src/game/cup.ts). */
+  cups: number;
 }
-export const NO_CARDS = (): Collection => ({ begun: false, have: {}, seen: [], hand: [], took: {}, tally: {} });
+export const NO_CARDS = (): Collection => ({ begun: false, have: {}, seen: [], hand: [], took: {}, tally: {}, cups: 0 });
 
 /** What Dot gives you to start with. */
 export const STARTERS: readonly CardId[] = ['collector', 'hopper', 'drone', 'mine', 'jack', 'tank', 'sentry'];
@@ -70,6 +72,7 @@ export function readCards(raw: unknown): Collection {
   const obj = (v: unknown) => (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
   const list = (v: unknown) => (Array.isArray(v) ? v.filter(isCard) : []);
   out.begun = r.begun === true;
+  out.cups = Math.min(999, count(r.cups));
   for (const [id, n] of Object.entries(obj(r.have))) if (isCard(id) && count(n)) out.have[id] = oneOnly(id) ? 1 : Math.min(99, count(n));
   out.seen = [...new Set([...list(r.seen), ...(Object.keys(out.have) as CardId[])])];
   out.hand = list(r.hand).slice(0, HAND);

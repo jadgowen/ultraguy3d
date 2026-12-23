@@ -77,6 +77,15 @@ export function cardStall(): THREE.Group {
   const sign = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.08, 0.04), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.6 }));
   sign.position.set(-1.25, 2.35, 0);
   root.add(sign);
+  // THE TUESDAY CUP, once it's yours (src/game/cup.ts)
+  const c = new Lump(), gold = '#ffc83a';
+  c.add(tube(0.1, 0.12, 0.05), '#3a2418', 0, 0.025, 0).add(tube(0.02, 0.05, 0.12), gold, 0, 0.11, 0).add(tube(0.12, 0.05, 0.18), gold, 0, 0.26, 0).add(tube(0.13, 0.13, 0.02), '#ffe08a', 0, 0.355, 0);
+  for (const s of [-1, 1]) c.add(new THREE.TorusGeometry(0.055, 0.013, 8, 16), gold, s * 0.12, 0.27, 0);
+  const cup = c.mesh(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.25, metalness: 0.6 }));
+  cup.position.set(0.56, at + 0.04, 0.42);
+  cup.visible = false;
+  root.add(cup);
+  root.userData.cup = cup;
   root.userData.update = (t: number) => { sign.rotation.y = Math.sin(t * 0.8) * 0.9; };
   return root;
 }

@@ -10,7 +10,8 @@ import { comfort, dialogue, input, save, settings, sound } from './stage';
 import type { Fighter } from '../levels/bouts';
 import { bout, chapter, sim } from './load';
 import { goTo } from './loading';
-import { againBout, closeBook, leaveBout, startRematch, startSurvival } from './bout';
+import { openPhoto } from './photo';
+import { againBout, closeBook, leaveBout, startBossRush, startRematch, startSurvival } from './bout';
 import { continueGame, mode, newGame, play, toTitle } from './flow';
 import { dress } from './bench';
 
@@ -69,6 +70,8 @@ export const menus = new Menus(document.getElementById('menu')!, settings, {
     else play();
   },
   quit: toTitle,
+  photo: () => openPhoto(),
+  rush: () => startBossRush(),
   survival: startSurvival,
   bout: (who, ex) => startRematch(who as Fighter, ex),
   again: againBout,

@@ -5,3 +5,10 @@ dist
 *.blend1
 # Python bytecode (from the Blender scripts)
 __pycache__/
+# The film (art/film): what it makes on the way, and the films themselves. Big, and made again from the scripts
+art/film/glb/
+art/film/blend/
+art/film/out/
+art/film/renders/
+art/film/*.blend
+art/film/*.wav

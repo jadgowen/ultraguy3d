@@ -1,6 +1,7 @@
 // FLIPSIDE's pages, over its arena: who to play, which five to take, how it went, the album, and how it goes. And what's
 // written over the table while you're at it. Only what they look like; what they do is src/play/cards.ts.
 import { CARDS, CARD_IDS, type CardId, ELEMENT_LOOK, SHEET, oneOnly } from './game/cards';
+import { type Cup, type Entrant, ROUNDS, cupRules, cupWon } from './game/cup';
 import type { Rule, Trade } from './game/flipside';
 import { type Collection, HAND, PLAYERS, type PlayerId, allYours, tallyOf, whoHas } from './game/players';
 import { cardCanvas } from './render/cardFace';
@@ -30,6 +31,8 @@ export interface PlayersPage {
   play: (who: PlayerId) => void;
   album: () => void;
   rules: () => void;
+  /** THE TUESDAY CUP: enough of them about for it, and how many you've won. */
+  cup: { open: boolean; won: number; go: () => void };
   leave: () => void;
 }
 export function playersPage(p: PlayersPage) {
@@ -45,6 +48,7 @@ export function playersPage(p: PlayersPage) {
       grid.append(b);
     }
     const end = make('buttons across');
+    if (p.cup.open) end.append(button(`THE TUESDAY CUP${p.cup.won ? ` ★ ${p.cup.won}` : ''}`, p.cup.go));
     end.append(button('THE ALBUM', p.album), button('HOW IT GOES', p.rules), button('BACK TO THE BEACH', p.leave));
     el.append(grid, end);
     return first;
@@ -107,6 +111,8 @@ export interface EndPage {
   got: readonly CardId[];
   gone: readonly CardId[];
   extra: readonly string[];
+  /** One way on, called this. */
+  on?: [string, () => void];
   again?: () => void;
   others?: () => void;
 }
@@ -141,6 +147,12 @@ export function endPage(p: EndPage) {
       el.append(make('sub', what), row);
     }
     for (const x of p.extra) el.append(make('extra', x));
+    if (p.on) {
+      const end = make('buttons across');
+      first = button(p.on[0], p.on[1], 'big');
+      end.append(first);
+      el.append(end);
+    }
     if (p.again) {
       const end = make('buttons across'), a = button('AGAIN', p.again, 'big');
       end.append(a, button('SOMEBODY ELSE', p.others!));
@@ -187,10 +199,37 @@ export function rulesPage(back: () => void) {
   };
 }
 
-/** Giving up's losing: sure? */
-export function quitPage(name: string, stay: () => void, go: () => void) {
+/** The Cup's draw: a column a round, whoever's through in the next one along. */
+export function cupPage(p: { cup: Cup; who: PlayerId | null; round: string | null; play: () => void; shut: () => void }) {
   return (el: HTMLElement, button: Button): HTMLElement | null => {
-    head(el, 'LEAVE THE TABLE?', `THAT’S A WIN FOR ${name}, AND THEY’LL TAKE THEIR PICK`);
+    const c = p.cup, name = (e: Entrant | undefined) => (!e ? '' : e === 'you' ? 'YOU' : PLAYERS[e].name), top = c.rounds[3]?.[0];
+    head(el, 'THE TUESDAY CUP', cupWon(c) ? 'IT’S YOURS!' : top ? `${name(top)} ${top === 'mayor' ? 'WINS IT, AND WON’T STOP SAYING SO' : 'WINS IT'}` : 'EIGHT OF YOU · NOBODY KEEPS ANYBODY’S CARDS · NO DRAWS');
+    const draw = make('draw');
+    for (let r = 0; r < 4; r++) {
+      const col = make('col', `<h4>${ROUNDS[r] ?? 'THE CUP'}</h4>`);
+      for (let i = 0; i < 8 >> r; i++) {
+        const e = c.rounds[r]?.[i], through = !!e && c.rounds[r + 1]?.includes(e), b = make(`slot${!e ? ' none' : ''}${e === 'you' ? ' me' : ''}${e && c.rounds[r + 1] && !through ? ' gone' : ''}${r === 3 && e ? ' top' : ''}${i % 2 ? ' under' : ''}`, `<span>${name(e)}</span>`);
+        if (e && e !== 'you') b.prepend(portrait(FACE_OF[e]));
+        col.append(b);
+      }
+      draw.append(col);
+    }
+    const end = make('buttons across');
+    el.append(draw);
+    let first: HTMLElement;
+    if (p.who) {
+      el.append(make('chips big', cupRules(p.who).map((r) => `<i>${RULE_WORDS[r][0]}</i>`).join('')));
+      end.append(first = button(`PLAY ${name(p.who)}`, p.play, 'big'), button('PULL OUT', p.shut));
+    } else end.append(first = button('BACK TO THE TABLE', p.shut, 'big'));
+    el.append(end);
+    return first;
+  };
+}
+
+/** Giving up's losing: sure? */
+export function quitPage(name: string, cup: boolean, stay: () => void, go: () => void) {
+  return (el: HTMLElement, button: Button): HTMLElement | null => {
+    head(el, 'LEAVE THE TABLE?', cup ? `${name} GOES THROUGH, AND YOU’RE OUT OF THE CUP` : `THAT’S A WIN FOR ${name}, AND THEY’LL TAKE THEIR PICK`);
     const end = make('buttons'), b = button('KEEP PLAYING', stay, 'big');
     end.append(b, button('GIVE UP', go, 'danger'));
     el.append(end);

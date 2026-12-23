@@ -18,6 +18,8 @@ export type Screen = 'title' | 'files' | 'level' | 'pause' | 'options' | 'contro
 /** The Sketchbook's page: how the last one went, SURVIVAL's best, and everybody you've beaten. */
 export interface BookPage {
   survival: { round: number; time: string } | null;
+  /** BOSS RUSH: how many of them, and the furthest you've got (null: you've not met enough of them). */
+  rush: { of: number; best: { at: number; of: number; time: string; medal: string | null } | null } | null;
   fighters: { id: string; name: string; colour: string; best: string | null; clean: boolean; ex: string | null; exClean: boolean }[];
   result: { title: string; lines: string[]; record: boolean } | null;
   /** You've just been in it: AGAIN's on it. */
@@ -53,10 +55,13 @@ export interface MenuHandlers {
   /** A suit at the bench: bought (and put on), or put on. */
   suit(id: SkinId): void;
   resume(): void;
+  /** Pause menu: PHOTO MODE. */
+  photo(): void;
   restart(): void;
   /** The Sketchbook: SURVIVAL; a boss again (as it was, or EX); the same once more; shut it; out of a fight, home. */
   survival(): void;
   bout(who: string, ex: boolean): void;
+  rush(): void;
   again(): void;
   closeBook(): void;
   leave(): void;
@@ -311,6 +316,7 @@ export class Menus {
   }
 
   /** What you're in the middle of, under PAUSED. */
+  setPhoto(on: boolean): void { this.screens.get('pause')!.querySelector<HTMLButtonElement>('[data-photo]')!.hidden = !on; }
   setPlace(name: string): void {
     this.screens.get('pause')!.querySelector('.sub')!.textContent = name;
   }
@@ -402,6 +408,11 @@ export class Menus {
     const s = this.button('SURVIVAL', () => this.on.survival(), 'big');
     s.dataset.sub = p.survival ? `BEST: ROUND ${p.survival.round} · ${p.survival.time}` : 'ONE LIFE · HOW FAR CAN YOU GET?';
     top.append(s);
+    if (p.rush) {
+      const b = this.button('BOSS RUSH', () => this.on.rush(), 'big'), q = p.rush.best;
+      b.dataset.sub = q ? `BEST: ${q.medal ? `${q.medal.toUpperCase()} · ` : ''}${q.at} OF ${q.of} · ${q.time}` : `ALL ${p.rush.of}, ONE LIFE`;
+      top.append(b);
+    }
     const grid = el.querySelector('.grid')!;
     for (const f of p.fighters) {
       const c = document.createElement('div');
@@ -532,8 +543,11 @@ export class Menus {
     const restart = this.button('RESTART CHAPTER', () => this.on.restart()), leave = this.button('LEAVE THE PAGE', () => this.on.leave());
     restart.dataset.restart = leave.dataset.leave = '1';
     leave.hidden = true;
+    const photo = this.button('PHOTO MODE', () => this.on.photo());
+    photo.dataset.photo = '1';
     el.querySelector('.buttons')!.append(
       this.button('RESUME', () => this.on.resume(), 'big'),
+      photo,
       this.button('OPTIONS', () => this.show('options')),
       restart,
       leave,

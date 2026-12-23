@@ -791,6 +791,10 @@ export class StoryMeshes {
   /** Seconds since the last cull, for the outline's fade in. */
   private sinceCull = 0;
 
+  /** THE TUESDAY CUP, on the card table: there once you've won one. */
+  private cup: THREE.Object3D | null = null;
+  setCup(won: boolean): void { if (this.cup) this.cup.visible = won; }
+
   constructor(private readonly root: THREE.Object3D, level: Level) {
     // The world's blocks, tagged by buildWorld
     root.traverse((o) => {
@@ -909,7 +913,11 @@ export class StoryMeshes {
         const o = place(it.id === 'radio' ? radioSet() : bell(), it);
         this.toys.set(it.id, o);
         this.shops.push(o.userData.update as (t: number, dt: number) => void);
-      } else if (it.id === 'cards') this.shops.push(place(cardStall(), it).userData.update as (t: number, dt: number) => void);
+      } else if (it.id === 'cards') {
+        const o = place(cardStall(), it);
+        this.cup = o.userData.cup as THREE.Object3D;
+        this.shops.push(o.userData.update as (t: number, dt: number) => void);
+      }
       else if (it.id === 'sketchbook') this.shops.push(place(easel(), it).userData.update as (t: number, dt: number) => void);
     }
   }

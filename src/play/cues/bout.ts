@@ -43,7 +43,7 @@ export function boutCues(ev: SimEvent, { ear }: Heard): boolean {
     case 'hurt': bout.hits++; return false;
     case 'died':
       rumble(input.padDevice, 450, 1, 1);
-      hud.say(bout.run ? `DOWN, ON ROUND ${bout.run.round}` : 'DOWN!', DEATH_TIME);
+      hud.say(bout.run ? `DOWN, ON ROUND ${bout.run.round}` : bout.rush ? `DOWN, WITH ${bout.rush.list.length - bout.rush.at} TO GO` : 'DOWN!', DEATH_TIME);
       particles.burst(ev.at, ['#ffc070', '#f28c28', '#ffffff'], 40, 6, 0.15, 1.4, 0);
       sound.music(null);
       sound.play('die');
@@ -53,11 +53,12 @@ export function boutCues(ev: SimEvent, { ear }: Heard): boolean {
         bout.run.phase = 'over';
         enemyMeshes.build(sim.enemies);
         finishBout();
-      } else againBout();
+      } else if (bout.rush) finishBout(true);
+      else againBout();
       return true;
     // --- Won: said, and that's all (nothing's yours that wasn't; nowhere's further on) ---
     case 'stageClear':
-      hud.say(`${boutName(bout).replace(/^SURVIVAL.*/, introName())}: BEATEN`, CLEAR_TIME);
+      hud.say(`${boutName(bout).replace(/^(SURVIVAL|BOSS RUSH).*/, introName())}: BEATEN`, CLEAR_TIME);
       sound.music('victory');
       if (bout.run) { bout.run.hp = sim.hp; bout.run.shell = sim.shell; }
       return true;
