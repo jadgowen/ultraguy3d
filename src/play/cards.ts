@@ -364,6 +364,7 @@ export function cardsFrame(dt: number, aspect: number): CardTable {
     const up = !!game?.up;
     board!.keys(game?.step !== 'you' ? '' : document.body.classList.contains('pad')
       ? `<span><b>D-PAD</b>${up ? 'WHERE' : 'WHICH'}</span><span><b>${padName('A', input.padKind)}</b>${up ? 'PUT IT DOWN' : 'PICK IT UP'}</span><span><b>${padName('B', input.padKind)}</b>${up ? 'PUT IT BACK' : 'LEAVE'}</span>`
+      : document.body.classList.contains('phone') ? `<span>${up ? 'TAP A SQUARE, OR THE CARD TO PUT IT BACK' : 'TAP A CARD, THEN A SQUARE'}</span>`
       : `<span><b>↑ ↓${up ? ' ← →' : ''}</b>${up ? 'WHERE' : 'WHICH'}</span><span><b>ENTER</b>${up ? 'PUT IT DOWN' : 'PICK IT UP'}</span><span><b>ESC</b>${up ? 'PUT IT BACK' : 'LEAVE'}</span><span>OR THE MOUSE</span>`);
   }
   board!.tick(dt);

@@ -245,6 +245,7 @@
 
       #photo { display: none; position: fixed; left: 0; right: 0; bottom: 0; padding: 26px 24px 18px; background: linear-gradient(#070a1e00, #070a1ed0); color: #fff; font: 700 13px var(--font, ui-monospace, monospace); letter-spacing: 1px; text-align: center; pointer-events: none; }
       #photo b { display: block; margin-bottom: 8px; color: var(--gold, #ffd23f); letter-spacing: 3px; } #photo div { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: center; } #photo span { white-space: nowrap; } #photo kbd { margin-right: 7px; padding: 2px 6px; border: 1px solid #ffffff70; border-radius: 3px; font: inherit; font-size: 11px; background: #0a1430c0; }
+      #photo button { min-width: 44px; padding: 10px 12px; border: 1px solid #ffffff70; border-radius: 6px; background: #0a1430c0; color: #fff; font: inherit; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; }
       body.photo > *:not(#game):not(#photo), body.photo #game canvas ~ canvas { display: none !important; } body.photo #photo { display: block; } body.photo #game { cursor: grab; }
       body.photo-flash #game::after { content: ''; position: absolute; inset: 0; background: #fff; pointer-events: none; animation: photo-flash 0.35s ease-out forwards; } @keyframes photo-flash { from { opacity: 0.8; } to { opacity: 0; } }
       body.paused #banner, body.paused #card { display: none; }

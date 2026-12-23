@@ -3001,7 +3001,7 @@ six lines. Now (`src/game/home.ts`; words in `src/story/home.ts`):
   keeps anybody's cards, and no draws. The games you're not in are really played. Win it: 40 bolts, a good card you haven't got,
   and the cup stands on the table.
 - **PHOTO MODE** (`src/play/photo.ts`), off the pause menu (not in the glider, nor on the page): fly the camera, zoom, tip it, him in
-  or out, six ways to print it, and save the picture. Keys, mouse or a controller; there's nothing for touch.
+  or out, six ways to print it, and save the picture. Keys, mouse, a controller, or buttons to press on a phone.
 - **FLIPSIDE:** RIVET and WICK beat a sensible player far more than they lost. They slip more now, and CULL a little more. Over 120
   games each against a hand of about their level (won/lost/drew): Wick 28/29/43, Rivet 33/38/29, CULL 36/64/0.
 - **A film** (`art/film`): the game's own places and bosses, lit and shot again in Blender. `art/film/README.md` says how.

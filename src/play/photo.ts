@@ -46,7 +46,24 @@ export function closePhoto(): void {
 
 /** What each button does, on the keys and on a pad: also what's written along the bottom. */
 function show(): void {
-  panel ??= document.body.appendChild(Object.assign(document.createElement('div'), { id: 'photo' }));
+  if (!panel) {
+    panel = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'photo' }));
+    // (On a phone what's along the bottom is buttons: each as good as its key, for as long as it's held)
+    panel.addEventListener('pointerdown', (e) => {
+      const code = (e.target as HTMLElement).dataset.code;
+      if (!code) return;
+      e.preventDefault();
+      thumb = code;
+      down.add(code);
+      press(code);
+    });
+  }
+  if (!input.padActive && document.body.classList.contains('phone')) {
+    const go = (['forward', 'back', 'left', 'right'] as const).map((a, i) => [settings.keys[a][0], '▲▼◂▸'[i]]);
+    const all = [...go, ['KeyE', 'UP'], ['KeyQ', 'DOWN'], ['Equal', '+'], ['Minus', '−'], ['KeyZ', 'TIP'], ['KeyH', 'HIM: ' + (hero.shown ? 'IN' : 'OUT')], ['KeyF', LOOKS[look].name], ['Enter', 'TAKE IT'], ['Escape', 'BACK']];
+    panel.innerHTML = `<b>PHOTO MODE · DRAG TO LOOK</b><div>${all.map(([c, t]) => `<button data-code="${c}">${t}</button>`).join('')}</div>`;
+    return;
+  }
   const k = (t: string) => `<kbd>${t}</kbd>`, pad = input.padActive;
   const rows: [string, string][] = pad
     ? [['STICKS', 'FLY'], ['LB RB', 'DOWN · UP'], ['LT RT', 'ZOOM'], ['D-PAD ◂ ▸', 'TIP'], ['X', 'HIM: ' + (hero.shown ? 'IN' : 'OUT')], ['Y', LOOKS[look].name], ['A', 'TAKE IT'], ['B', 'BACK']]
@@ -55,6 +72,7 @@ function show(): void {
 }
 
 const down = new Set<string>();
+let thumb = '';
 let drag = false, dx = 0, dy = 0, wheel = 0;
 addEventListener('keydown', (e) => {
   if (!photoOn()) return;
@@ -67,7 +85,7 @@ addEventListener('keydown', (e) => {
 addEventListener('keyup', (e) => { down.delete(e.code); }, true);
 addEventListener('blur', () => down.clear());
 renderer.domElement.addEventListener('pointerdown', () => { drag = photoOn(); });
-addEventListener('pointerup', () => { drag = false; });
+for (const end of ['pointerup', 'pointercancel'] as const) addEventListener(end, () => { drag = false; down.delete(thumb); thumb = ''; });
 addEventListener('pointermove', (e) => { if (drag && photoOn()) { dx += e.movementX; dy += e.movementY; } });
 addEventListener('wheel', (e) => { if (photoOn()) wheel += Math.sign(e.deltaY); }, { passive: true });
 
@@ -111,7 +129,7 @@ export function photoFrame(dt: number): boolean {
     x: (p?.moveX ?? 0) + (held('right') ? 1 : 0) - (held('left') ? 1 : 0), z: (p?.moveZ ?? 0) + (held('forward') ? 1 : 0) - (held('back') ? 1 : 0),
     y: on('KeyE') - on('KeyQ') + ph('RB') - ph('LB'),
     turn: -dx * 0.004 - (p?.lookX ?? 0), tilt: -dy * 0.004 - (p?.lookY ?? 0),
-    zoom: wheel * 0.9 + (ph('LT') - ph('RT')) * dt * 14, tip: on('KeyZ') - on('KeyX') + ph('LEFT') - ph('RIGHT'),
+    zoom: wheel * 0.9 + (ph('LT') - ph('RT') + on('Minus') - on('Equal')) * dt * 14, tip: on('KeyZ') - on('KeyX') + ph('LEFT') - ph('RIGHT'),
     quick: down.has('ShiftLeft') || down.has('ShiftRight'),
   }, dt, sim.solids);
   dx = dy = wheel = 0;
