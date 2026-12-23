@@ -18,3 +18,5 @@ CULL is `cull.glb` (from `export-cull.js`).
 
 `logo.py` (the name in letters, their outlines from `glyph.swift`), `charge.py` (the leap at CULL, from the beach's `shot.blend`) and `visor.py`
 are shots on their own: `look` and `save` the same way. `cards.py` makes the words between.
+
+**The trailer:** `cut.py` has every cut, on the bars of VERTEX's music (`beats.py` finds them): `cut.py list`, `cut.py sound`, `cut.py picture 1608`.

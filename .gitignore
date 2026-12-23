@@ -12,3 +12,5 @@ art/film/out/
 art/film/renders/
 art/film/*.blend
 art/film/*.wav
+art/film/parts/
+art/film/frames/
