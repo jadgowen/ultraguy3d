@@ -11,12 +11,13 @@ export interface SuitLook {
   light: string;
   pattern?: { kind: PatternKind; colour: string } | null;
   metal?: number;
-  glow?: boolean;
+  /** How much its trim glows. */
+  glow?: number;
 }
 
 export function skinLook(id: SkinId): SuitLook {
   const s = SKINS[id];
-  return { main: s.main, light: s.light, pattern: s.pattern ?? null, metal: s.metal ?? 0, glow: !!s.glow };
+  return { main: s.main, light: s.light, pattern: s.pattern ?? null, metal: s.metal ?? 0, glow: Number(s.glow ?? 0) * (s.glow === true ? 0.9 : 1) };
 }
 
 const textures = new Map<string, THREE.CanvasTexture>();
@@ -159,6 +160,6 @@ export function paintSuit(main: THREE.MeshStandardMaterial | undefined, light: T
     m.metalness = was.metalness + (0.55 - was.metalness) * metal;
     m.roughness = was.roughness + (0.22 - was.roughness) * metal;
     m.emissive.set(look.glow && !isMain ? colour : '#000000');
-    m.emissiveIntensity = look.glow && !isMain ? 0.9 : 1;
+    m.emissiveIntensity = look.glow && !isMain ? look.glow : 1;
   }
 }
